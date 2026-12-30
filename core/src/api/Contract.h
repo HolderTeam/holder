@@ -2944,6 +2944,7 @@ void register_text_segmenter(std::shared_ptr<TextSegmenter> provider);
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not
 /// have, lists none. The daemon serves this as GET /locations.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 StorageLocationList list_storage_locations(holder_context& context, std::string project_id);
 
 /// Get a storage declaration and this device's binding status.
@@ -3168,7 +3169,7 @@ Card remove_card_tag(
 /// List a project's tags.
 /// Each tag carried by a live card in the project, with how many carry it, by descending count and
 /// then by tag.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<TagCount> list_project_tags(holder_context& context, std::string project_id);
 
 /// List the link kinds Holder knows, with their labels.
@@ -3290,7 +3291,7 @@ std::vector<Milestone> remove_card_milestone(
 /// last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones
 /// on cards in the trash are left out.
 /// @param role Only dates with this role; omit for any.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> list_milestones_by_day(
     holder_context& context,
     std::string project_id,
@@ -3304,7 +3305,7 @@ std::vector<Milestone> list_milestones_by_day(
 /// first_instant is after last_instant. A milestone is listed once, by its first instant in the
 /// range and then by ID. Milestones on cards in the trash are left out.
 /// @param role Only dates with this role; omit for any.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> list_milestones_by_instant(
     holder_context& context,
     std::string project_id,
@@ -3324,7 +3325,7 @@ std::vector<Milestone> list_milestones_by_instant(
 /// @param time_zone The zone the days are in, such as Europe/London; omit for this device's zone.
 /// @param include_cards Whether to list the cards made and changed in the window; false for
 /// milestones only.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Calendar get_calendar(
     holder_context& context,
     std::string project_id,
@@ -3359,7 +3360,7 @@ AssetFile retrieve_asset_file(
 
 /// List a project's resources.
 /// By when they last changed, latest first, then by ID.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Resource> list_resources(holder_context& context, std::string project_id);
 
 /// Fetch a resource.
@@ -3764,7 +3765,7 @@ ReindexResult reindex_search(holder_context& context);
 /// Read up to limit records of a project's recovery snapshot.
 /// Store every line until next_cursor is null. People and claims have their own lines without
 /// card previews. The daemon serves the complete snapshot separately.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 RecoverySnapshotPage read_recovery_snapshot(
     holder_context& context,
     std::string project_id,
@@ -4235,6 +4236,7 @@ Claim withdraw_claim(holder_context& context, std::string project_id, std::strin
 /// A project that is not registered has an empty Trash.
 /// @param project_id The project whose Trash is listed.
 /// @param type card, ai_message, or all; an unknown type lists nothing.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<TrashItem> list_trash(
     holder_context& context,
     std::string project_id,

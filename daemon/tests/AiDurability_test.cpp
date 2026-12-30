@@ -287,7 +287,7 @@ TEST_CASE("The saved state of a deleted AI thread does not stop a rebuild", "[du
   DurabilityFixture f;
   REQUIRE(holder::ai::persist_thread_compaction_state(f.db, {"thread-one", {}, {}, {}, 13}));
   f.db.exec("DELETE FROM ai_threads");
-  CHECK(holder::ai::restore_thread_compaction_states(f.db) == 0);
+  CHECK(holder::ai::restore_thread_compaction_states(f.db, f.project) == 0);
 }
 
 TEST_CASE("Managed file removal stays with the directory it opened", "[durability]") {
@@ -332,7 +332,7 @@ TEST_CASE("AI durable state backfills and restores optional fields", "[durabilit
   CHECK(holder::ai::backfill_thread_compaction_states(f.db) == 0);
   f.db.exec("DELETE FROM ai_thread_compaction_state");
   std::ofstream(f.state_path().parent_path() / "._thread-one.json") << "left by macOS";
-  CHECK(holder::ai::restore_thread_compaction_states(f.db) == 1);
+  CHECK(holder::ai::restore_thread_compaction_states(f.db, f.project) == 1);
   const auto restored = holder::api::support::load_thread_compaction_state(f.db, "thread-one");
   REQUIRE(restored.has_value());
   CHECK(restored->rolling_summary == "summary");
@@ -340,7 +340,7 @@ TEST_CASE("AI durable state backfills and restores optional fields", "[durabilit
   CHECK(restored->last_compacted_message_id == "message-last");
   CHECK(restored->updated_at == 12);
   CHECK(holder::ai::persist_thread_compaction_state(f.db, {"thread-one", {}, {}, {}, 13}));
-  CHECK(holder::ai::restore_thread_compaction_states(f.db) == 1);
+  CHECK(holder::ai::restore_thread_compaction_states(f.db, f.project) == 1);
   const auto cleared = holder::api::support::load_thread_compaction_state(f.db, "thread-one");
   REQUIRE(cleared.has_value());
   CHECK_FALSE(cleared->rolling_summary.has_value());
@@ -380,7 +380,7 @@ TEST_CASE(
   std::filesystem::create_directories(f.state_path().parent_path());
   std::ofstream(f.state_path()) << state.dump();
   REQUIRE_THROWS_WITH(
-      holder::ai::restore_thread_compaction_states(f.db),
+      holder::ai::restore_thread_compaction_states(f.db, f.project),
       Catch::Matchers::ContainsSubstring(expected)
   );
   check_no_busy_statements(f.db);
@@ -424,7 +424,7 @@ TEST_CASE("AI nudge dismissals backfill and restore encrypted and plain metadata
   std::ofstream(
       std::filesystem::path(f.project.root_path) / "ai_nudge_dismissals/nu/dg/._nudge-one.json"
   ) << "left by macOS";
-  CHECK(holder::ai::restore_nudge_dismissals(f.db) == 1);
+  CHECK(holder::ai::restore_nudge_dismissals(f.db, f.project) == 1);
   const auto restored = holder::ai::AiNudgeRepo(f.db).find_by_id("nudge-one");
   REQUIRE(restored.has_value());
   CHECK(restored->dismissed);
@@ -450,7 +450,7 @@ TEST_CASE("AI durability reports missing schemas and encryption keys", "[durabil
     );
     std::filesystem::create_directories(f.state_path().parent_path());
     std::ofstream(f.state_path()) << "encrypted";
-    REQUIRE_THROWS(holder::ai::restore_thread_compaction_states(f.db));
+    REQUIRE_THROWS(holder::ai::restore_thread_compaction_states(f.db, f.project));
     f.db.exec(
         "INSERT INTO ai_nudges(nudge_id,kind,project_id,title,body,meta_json,created_at,dismissed_at) VALUES('nudge-one','test','project','Title','Body','{}',1,2)"
     );
@@ -459,7 +459,7 @@ TEST_CASE("AI durability reports missing schemas and encryption keys", "[durabil
                       "ai_nudge_dismissals/nu/dg/nudge-one.json";
     std::filesystem::create_directories(path.parent_path());
     std::ofstream(path) << "encrypted";
-    REQUIRE_THROWS(holder::ai::restore_nudge_dismissals(f.db));
+    REQUIRE_THROWS(holder::ai::restore_nudge_dismissals(f.db, f.project));
   }
   check_no_busy_statements(f.db);
 }
@@ -512,7 +512,7 @@ TEST_CASE("AI nudge restore rejects corrupt tombstones and SQL failures", "[dura
   std::filesystem::create_directories(path.parent_path());
   std::ofstream(path) << body.dump();
   REQUIRE_THROWS_WITH(
-      holder::ai::restore_nudge_dismissals(f.db),
+      holder::ai::restore_nudge_dismissals(f.db, f.project),
       Catch::Matchers::ContainsSubstring(expected)
   );
   check_no_busy_statements(f.db);
