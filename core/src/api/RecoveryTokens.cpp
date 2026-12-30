@@ -46,10 +46,10 @@ std::string unwrap_recovery_key(const std::string& text) {
     if (payload.is_object() && !payload.contains("plain_project")) {
       const auto version = payload.value("version", nlohmann::json());
       if (version.is_number_integer() && version != holder::privacy::kRecoveryTokenVersion)
-        throw RecoveryTokenInvalid(
+        throw RecoveryTokenFromAnotherVersion(
             version < holder::privacy::kRecoveryTokenVersion
-                ? "this file was made by an older Holder and can't be opened any more: make a new one"
-                : "this file was made by a newer Holder: update Holder to open it"
+                ? "This file was made by an older Holder and can't be opened any more. Make a new one."
+                : "This file was made by a newer Holder. Update Holder to open it."
         );
     }
     return payload.dump();
@@ -89,7 +89,10 @@ template <class Body> decltype(auto) with_recovery_errors(Body&& body) {
     if (error.code() == Code::RecoveryTokenInvalid)
       throw RecoveryTokenInvalid("invalid recovery token or password");
     if (error.code() == Code::PrivacyCryptoFailed)
-      throw DataCorrupted("recovery token cryptography failed");
+      throw DataCorrupted(
+          "recovery token cryptography failed: this device may be short of memory, so close some "
+          "apps and try again"
+      );
     throw; // LCOV_EXCL_LINE - with_contract_errors maps the other six declared privacy error codes.
   }
 }

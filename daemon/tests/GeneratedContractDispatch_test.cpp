@@ -1990,6 +1990,11 @@ TEST_CASE(
             [] {
               throw holder::contract::RecoveryTokenInvalid("operation rejected");
             }},
+           {"recovery_token_from_another_version",
+            400,
+            [] {
+              throw holder::contract::RecoveryTokenFromAnotherVersion("operation rejected");
+            }},
            {"keyring_unavailable",
             503,
             [] {
@@ -2015,6 +2020,11 @@ TEST_CASE(
             400,
             [] {
               throw holder::contract::RecoveryTokenInvalid("operation rejected");
+            }},
+           {"recovery_token_from_another_version",
+            400,
+            [] {
+              throw holder::contract::RecoveryTokenFromAnotherVersion("operation rejected");
             }},
            {"keyring_unavailable",
             503,

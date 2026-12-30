@@ -89,8 +89,10 @@ Wrapped payload contents (decrypted with the password):
 - `default_branch` (optional)
 - `exported_at` (optional)
 
-Everything outside `wrapped` is authenticated with the encrypted payload, so a
-file with any of it changed doesn't open. This is the only version Holder opens.
+`version`, `kdf` and the cipher's name are authenticated with the encrypted
+payload, so a file with any of them changed doesn't open. Other fields may be
+added beside them, such as `github_invitation_id`. This is the only version
+Holder opens.
 
 ## The Password
 

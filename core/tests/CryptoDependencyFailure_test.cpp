@@ -163,7 +163,8 @@ TEST_CASE(
   }
   CHECK(result == nullptr);
   REQUIRE(host.error != nullptr);
-  CHECK(std::string(holder_error_message(host.error)) == "recovery token cryptography failed");
+  CHECK(std::string(holder_error_message(host.error))
+            .starts_with("recovery token cryptography failed"));
   const auto stored = holder::project::ProjectRepo(host.db).get(project.project_id);
   REQUIRE(stored.has_value());
   CHECK(stored->project_key_id == project.project_key_id);
@@ -222,7 +223,7 @@ TEST_CASE(
                                     &local,
                                     &host.error
                                 );
-    CHECK(status == HOLDER_ERROR_RECOVERY_TOKEN_INVALID);
+    CHECK(status == HOLDER_ERROR_DATA_CORRUPTED);
     CHECK(fault.consumed());
   }
   CHECK(imported == nullptr);

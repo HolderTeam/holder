@@ -137,6 +137,12 @@ struct RebuildFailed : Error {
   using Error::Error;
 };
 
+/// The recovery token was made by an older or newer Holder. The message says which, and what to do,
+/// for the user.
+struct RecoveryTokenFromAnotherVersion : Error {
+  using Error::Error;
+};
+
 /// The recovery token or its password is invalid, or the token belongs to another project.
 struct RecoveryTokenInvalid : Error {
   using Error::Error;
@@ -3806,7 +3812,8 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
 
 /// Restore an encrypted project's key from a token for that project. A plain project's token holds
 /// no key, so it's RecoveryTokenInvalid.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
+/// @throws NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+/// DataCorrupted, RepositoryLocked
 ProjectRecoveryTokenImportResult import_project_recovery_token(
     holder_context& context,
     std::string project_id,
@@ -3814,13 +3821,13 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 );
 
 /// Restore a token, finding its project here or making one from the token's metadata.
-/// A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
 /// If the token names a Git remote, configure it and attempt a pull. A project this device already
 /// has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
 /// reported in the result. Returns 201 when the project was created, otherwise 200. A plain
 /// project's token needs no password; one for a project this device holds in the other privacy mode
 /// is RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
+/// @throws NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+/// DataCorrupted, RepositoryLocked
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request

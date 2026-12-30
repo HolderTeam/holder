@@ -103,8 +103,7 @@ def sync_detailed(
 ) -> Response[ErrorResponse | RecoveryTokenGlobalImportResultResponse]:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
-    If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
@@ -142,8 +141,7 @@ def sync(
 ) -> ErrorResponse | RecoveryTokenGlobalImportResultResponse | None:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
-    If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
@@ -176,8 +174,7 @@ async def asyncio_detailed(
 ) -> Response[ErrorResponse | RecoveryTokenGlobalImportResultResponse]:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
-    If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
@@ -213,8 +210,7 @@ async def asyncio(
 ) -> ErrorResponse | RecoveryTokenGlobalImportResultResponse | None:
     """Restore a token, finding its project here or making one from the token's metadata.
 
-     A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
-    If the token names a Git remote, configure it and attempt a pull. A project this device already has
+     If the token names a Git remote, configure it and attempt a pull. A project this device already has
     keeps its
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain

@@ -345,7 +345,7 @@ Three test cases (86 assertions across their sections) cover:
   Git HEAD stay unchanged; the existing token is still readable. A healthy export
   works after injection is disabled.
 - Existing-project and global token import translate an initialization failure to
-  `HOLDER_ERROR_RECOVERY_TOKEN_INVALID`, matching the current recovery policy.
+  `HOLDER_ERROR_DATA_CORRUPTED`, as the file and its password may be fine.
   Neither the existing project/key nor an empty target is changed. Retrying with
   the same valid token and healthy dependency succeeds and restores the same key.
 

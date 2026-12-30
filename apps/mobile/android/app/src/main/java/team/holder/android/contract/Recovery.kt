@@ -252,6 +252,9 @@ data class RecoveryTokenImportRequest(
     val recoveryToken: String,
 )
 
+/** The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user. */
+class RecoveryTokenFromAnotherVersionException(message: String) : ContractException(4003, message)
+
 /** The recovery token or its password is invalid, or the token belongs to another project. */
 class RecoveryTokenInvalidException(message: String) : ContractException(4001, message)
 
@@ -339,7 +342,6 @@ object Recovery {
 
     /**
      * Restore a token, finding its project here or making one from the token's metadata.
-     * A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
      * If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
      * own remote: the token's only fills in a missing one. Remote and pull failures
      * are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token

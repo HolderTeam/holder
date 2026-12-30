@@ -132,11 +132,15 @@ std::int64_t number_between(
   return number;
 }
 
-// Everything in a token but the encrypted text itself. It is authenticated with that text, so no
-// part of it can be changed.
-std::string token_header(nlohmann::json token) {
-  token.at("cipher").erase("wrapped");
-  return token.dump();
+// How a token is encrypted, authenticated with the encrypted text so that it can't be changed. Not
+// the whole token: whoever sends one may add something beside it, such as a GitHub invitation.
+std::string token_header(const nlohmann::json& token) {
+  return nlohmann::json{
+      {"version", token.at("version")},
+      {"kdf", token.at("kdf")},
+      {"cipher", token.at("cipher").at("name")},
+  }
+      .dump();
 }
 
 void store_key_test_override(
@@ -591,6 +595,13 @@ OpenedRecoveryToken open_recovery_token(const std::string& pin, const std::strin
     // Validate key shape before anything is stored.
     (void)holder::privacy::key_from_base64(opened.project_key_material_b64);
     return opened;
+  } catch (const PrivacyError& ex) {
+    // This device's trouble, such as too little memory, says nothing about the file.
+    if (ex.code() == PrivacyErrorCode::PrivacyCryptoFailed) throw;
+    throw PrivacyError(
+        PrivacyErrorCode::RecoveryTokenInvalid,
+        std::string("invalid recovery token: ") + ex.what()
+    );
   } catch (const std::exception& ex) {
     throw PrivacyError(
         PrivacyErrorCode::RecoveryTokenInvalid,

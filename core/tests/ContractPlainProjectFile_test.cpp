@@ -307,7 +307,7 @@ TEST_CASE("A file from another version of Holder says so", "[contract][recovery]
         import_request(holder::message::write(std::move(message)), "velvet badger lantern");
     try {
       contract::import_recovery_token_global(owner.context, request);
-    } catch (const contract::RecoveryTokenInvalid& error) {
+    } catch (const contract::RecoveryTokenFromAnotherVersion& error) {
       return std::string(error.what());
     }
     return std::string("opened");

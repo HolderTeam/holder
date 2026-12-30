@@ -16121,7 +16121,7 @@
             }
           },
           "400": {
-            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project.",
+            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project. The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17823,7 +17823,7 @@
     "/recovery-token/import": {
       "post": {
         "summary": "Restore a token, finding its project here or making one from the token's metadata.",
-        "description": "A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.\nIf the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
+        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -17856,7 +17856,7 @@
             }
           },
           "400": {
-            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project.",
+            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project. The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user.",
             "content": {
               "application/json": {
                 "schema": {

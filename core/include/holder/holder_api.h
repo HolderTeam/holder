@@ -34,6 +34,9 @@ typedef struct holder_arena holder_arena;
 #define HOLDER_ERROR_RECOVERY_TOKEN_INVALID 4001
 /* A project's files cannot be read back into the database. */
 #define HOLDER_ERROR_REBUILD_FAILED 4002
+/* The recovery token was made by an older or newer Holder. The message says which, and what to do,
+ * for the user. */
+#define HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION 4003
 /* The thing asked for does not exist, or is in the trash. */
 #define HOLDER_ERROR_NOT_FOUND 4040
 /* The request conflicts with what exists: what would be created already exists, such as a card with
@@ -5302,8 +5305,8 @@ int holder_export_project_recovery_token(
 
 /* Restore an encrypted project's key from a token for that project. A plain project's token holds
  * no key, so it's RecoveryTokenInvalid. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_project_recovery_token(
     holder_context* context,
@@ -5315,14 +5318,14 @@ int holder_import_project_recovery_token(
 );
 
 /* Restore a token, finding its project here or making one from the token's metadata.
- * A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
  * If the token names a Git remote, configure it and attempt a pull. A project this device already
  * has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
  * reported in the result. Returns 201 when the project was created, otherwise 200. A plain
  * project's token needs no password; one for a project this device holds in the other privacy mode
  * is RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_recovery_token_global(
     holder_context* context,

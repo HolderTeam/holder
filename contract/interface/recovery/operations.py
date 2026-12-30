@@ -10,7 +10,7 @@ from authoring.routes import ErrorResponse
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from ..projects.models import Project, ProjectName
-from .errors import RecoveryTokenInvalid
+from .errors import RecoveryTokenFromAnotherVersion, RecoveryTokenInvalid
 from .models import (
     ProjectRecoveryTokenExportResult,
     ProjectRecoveryTokenImportResult,
@@ -101,7 +101,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/import",
-                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked])
+                    errors=[NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+                            DataCorrupted, RepositoryLocked])
     def import_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenImportRequest, Body()],
     ) -> ProjectRecoveryTokenImportResult:
@@ -110,12 +111,12 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/recovery-token/import",
-                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked],
+                    errors=[NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+                            DataCorrupted, RepositoryLocked],
                     created_when="project_created")
     def import_recovery_token_global(request: Annotated[RecoveryTokenImportRequest, Body()]) -> RecoveryTokenGlobalImportResult:
         """Restore a token, finding its project here or making one from the token's metadata.
 
-        A file from another version of Holder is RecoveryTokenInvalid, and the message says which kind.
         If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
         own remote: the token's only fills in a missing one. Remote and pull failures
         are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token

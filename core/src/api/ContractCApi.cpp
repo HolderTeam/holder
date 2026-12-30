@@ -218,6 +218,12 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE, e.what());
   } catch (const contract::RebuildFailed& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_REBUILD_FAILED, e.what());
+  } catch (const contract::RecoveryTokenFromAnotherVersion& e) {
+    return contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION,
+        e.what()
+    );
   } catch (const contract::RecoveryTokenInvalid& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_RECOVERY_TOKEN_INVALID, e.what());
   } catch (const contract::NotTrashed& e) {

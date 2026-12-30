@@ -5,6 +5,7 @@
 #endif
 
 #include "core_test_helpers.h"
+#include "message/HolderMessage.h"
 #include "privacy/CryptoService.h"
 #include "privacy/Password.h"
 #include "privacy/ProjectPrivacy.h"
@@ -13,6 +14,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -87,17 +89,22 @@ TEST_CASE("A file opens however its password is typed", "[privacy][password]") {
   CHECK_FALSE(file.opens("\xff"));
 }
 
-TEST_CASE("Nothing outside the encrypted text can be changed", "[privacy][password]") {
+TEST_CASE("How a file is encrypted can't be changed", "[privacy][password]") {
   File file;
   REQUIRE(file.opens(kWords));
   CHECK(file.token.at("version") == 2);
   CHECK(file.token.at("kdf").at("name") == "Argon2id");
   SECTION("more memory, still allowed") { file.token["kdf"]["memory_kib"] = 65537; }
   SECTION("more passes, still allowed") { file.token["kdf"]["passes"] = 4; }
-  SECTION("something added beside") { file.token["note"] = "hello"; }
-  SECTION("something added within") { file.token["kdf"]["note"] = "hello"; }
+  SECTION("something added to the settings") { file.token["kdf"]["note"] = "hello"; }
   SECTION("another salt") { file.token["kdf"]["salt_b64"] = "AAAAAAAAAAAAAAAAAAAAAA=="; }
   CHECK_FALSE(file.opens(kWords));
+}
+
+TEST_CASE("Something can be added beside the encryption", "[privacy][password]") {
+  File file;
+  file.token["github_invitation_id"] = 40;
+  CHECK(file.opens(kWords));
 }
 
 TEST_CASE("A file can't ask for too much work", "[privacy][password]") {
@@ -128,4 +135,16 @@ TEST_CASE("Only what this Holder writes is opened", "[privacy][password]") {
   SECTION("a short salt") { file.token["kdf"]["salt_b64"] = "AAAA"; }
   SECTION("no encrypted text") { file.token["cipher"].erase("wrapped"); }
   CHECK_FALSE(file.opens(kWords));
+}
+
+// Made once and kept: if this ever stops opening, so do people's own files.
+TEST_CASE("A file made earlier still opens", "[privacy][password]") {
+  std::ifstream in(RECOVERY_FILE_PATH);
+  const std::string text{std::istreambuf_iterator<char>(in), {}};
+  const auto token = holder::message::read(text).payload.dump();
+  // With its accent typed as a separate character, and no spaces.
+  const auto opened = holder::privacy::open_recovery_token("CAFe\xcc\x81velvet-badger7", token);
+  CHECK(opened.metadata.project_id == "project");
+  CHECK(opened.metadata.project_name == "Garden");
+  CHECK(opened.project_key_material_b64 == "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
 }

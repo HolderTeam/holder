@@ -553,6 +553,8 @@ class HolderNativeIntegrationTest {
         assertTrue(exported.keyId.isNotEmpty())
 
         HolderNative.importRecoveryToken(project.projectId, pin, exported.recoveryToken)
+        // Naming whoever was invited mustn't keep it from opening.
+        HolderNative.importRecoveryToken(project.projectId, pin, OpenedFile.withInvitation(exported.recoveryToken, 40))
         val global = HolderNative.importRecoveryTokenGlobal(pin, exported.recoveryToken)
         assertEquals(project.projectId, global.projectId)
         assertFalse(global.projectCreated)

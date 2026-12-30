@@ -17,9 +17,15 @@ bool is_white_space(utf8proc_int32_t code) {
          code == 0x202f || code == 0x205f || code == 0x3000;
 }
 
-// What messengers slip into text that is pasted.
+// Unicode's Default_Ignorable_Code_Point property: what nobody sees, but messengers and web pages
+// slip into text that is copied, such as joiners, soft hyphens and marks of its direction.
 bool is_invisible(utf8proc_int32_t code) {
-  return (code >= 0x200b && code <= 0x200d) || code == 0x2060 || code == 0xfeff;
+  return code == 0xad || code == 0x34f || code == 0x61c || (code >= 0x115f && code <= 0x1160) ||
+         (code >= 0x17b4 && code <= 0x17b5) || (code >= 0x180b && code <= 0x180f) ||
+         (code >= 0x200b && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) ||
+         (code >= 0x2060 && code <= 0x206f) || code == 0x3164 ||
+         (code >= 0xfe00 && code <= 0xfe0f) || code == 0xfeff || code == 0xffa0 ||
+         (code >= 0xfff0 && code <= 0xfff8) || (code >= 0xe0000 && code <= 0xe0fff);
 }
 
 std::string without_spaces(std::string_view text) {
