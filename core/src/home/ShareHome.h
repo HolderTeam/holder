@@ -43,12 +43,12 @@ class HomeInvitation {
     Sent, // It has what opens Home.
     Ended, // Too late, too many wrong numbers, or two devices with the same code.
   };
-  // Looks for a device, and sends what couldn't be sent before. Waits for the network. Call it
-  // every few seconds.
+  // Looks for a device, and finishes what confirm() couldn't. Waits for the network. Call it every
+  // few seconds.
   Step check(long long now);
 
   // The right number notes the device in Home, and then sends what opens Home. Waits for the
-  // network only then. If that fails, the device is noted already, and check() sends it.
+  // network only then. If either fails, this throws, and check() goes on from there.
   DeviceInvitation::Typed confirm(const std::string& typed, long long now);
 
   // When the person closes the code. Afterwards, clears the messages, except those a device was
@@ -64,6 +64,7 @@ class HomeInvitation {
   std::string asked_; // The request that was answered.
   std::string number_; // Its answer, until it has been sent.
   std::string opens_home_; // The same for the last message.
+  std::string device_id_; // Until the device is noted, which is before that is sent.
   bool sent_ = false;
 };
 

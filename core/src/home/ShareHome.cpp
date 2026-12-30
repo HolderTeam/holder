@@ -99,6 +99,9 @@ HomeInvitation::HomeInvitation(
 HomeInvitation::Step HomeInvitation::check(long long now) {
   if (sent_) return Step::Sent;
   if (!opens_home_.empty()) {
+    // First, so that no device can have the key and not be in the list.
+    if (!device_id_.empty()) note_device_being_added(git_, home_, device_id_, device_name(), now);
+    device_id_.clear();
     messages_.answer(asked_, DeviceMessages::Answer::Home, opens_home_, now);
     opens_home_.clear();
     sent_ = true;
@@ -139,9 +142,8 @@ DeviceInvitation::Typed HomeInvitation::confirm(const std::string& typed, long l
   const auto result = invitation_.confirm(typed, opens_home, message, now);
   erase(opens_home);
   if (result != DeviceInvitation::Typed::Right) return result;
-  // Before it's sent, so that no device can have the key and not be in the list.
-  note_device_being_added(git_, home_, id, device_name(), now);
   opens_home_ = std::move(message);
+  device_id_ = id;
   check(now);
   return result;
 }

@@ -343,6 +343,27 @@ TEST_CASE("Wrong numbers give a new device nothing", "[home][share-home]") {
   CHECK(invitation->code().empty());
 }
 
+TEST_CASE("A right number is good until the device can be noted", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  world.ask(joining);
+  REQUIRE(world.check(*invitation) == Step::WaitingForNumber);
+  const auto number = world.number(joining).value();
+
+  // Another program is using Home's repository.
+  const auto lock = fs::path(world.laptop.home().root_path) / ".git" / "index.lock";
+  std::ofstream(lock) << "";
+  CHECK_THROWS(world.confirm(*invitation, number));
+  CHECK_THROWS(world.check(*invitation));
+  CHECK_FALSE(world.receive(joining));
+  fs::remove(lock);
+  CHECK(world.check(*invitation) == Step::Sent);
+  CHECK(world.laptop.devices().size() == 1);
+  CHECK(world.receive(joining));
+}
+
 TEST_CASE("Two devices with the same code both get nothing", "[home][share-home]") {
   World world;
   world.sync_laptop();

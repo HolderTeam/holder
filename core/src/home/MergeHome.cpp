@@ -14,6 +14,7 @@
 #include "card/TagRepo.h"
 #include "git/GitRepo.h"
 #include "home/Home.h"
+#include "home/HomeDevices.h"
 #include "home/ProjectList.h"
 #include "identity/IdentityManifest.h"
 #include "model/ConflictError.h"
@@ -58,7 +59,9 @@ bool belongs_to_the_project(const std::string& path) {
   return path == ".holder/README.md" || path == holder::project::kProjectBootstrapPath ||
          path == holder::project::kProjectManifestPath || path == kHomeMarkPath ||
          below(path, std::string(kHomeDir) + "/" + kProjectRecords + "/") ||
-         below(path, std::string(kHomeDir) + "/" + kKeyRecords + "/");
+         below(path, std::string(kHomeDir) + "/" + kKeyRecords + "/") ||
+         // Those devices don't have the other Home's key.
+         below(path, std::string(kHomeDir) + "/" + kDeviceRecords + "/");
 }
 
 // What the daemon works out for itself, and does again when it's needed. No other device relies on
