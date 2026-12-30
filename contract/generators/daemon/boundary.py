@@ -898,6 +898,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             arguments=("request",),
             exceptions={},
         ),
+        "set_project_translation_language": BoundaryBinding(
+            handler="holder::api::set_project_translation_language",
+            header="api/TranslationPreviewRoutes.h",
+            services=("db", "translation_jobs"),
+            arguments=("project_id", "request"),
+            exceptions={"holder::api::TranslationPreviewNotFound": 404},
+            response_mode="envelope",
+        ),
         "get_automatic_pdf_translation_needs": BoundaryBinding(
             handler="holder::api::get_automatic_pdf_translation_needs",
             header="api/TranslationPreviewRoutes.h",

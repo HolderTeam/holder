@@ -596,13 +596,22 @@ TranslationGpuSettings set_translation_gpu_enabled(
 }
 
 PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJobs*) {
-  return {"en", {"en", "fr"}};
+  return {"en", {"en", "fr"}, {{"project", "fr"}}};
 }
 
 PrimaryTranslationSettings set_primary_translation_language(
     holder::platform::Db&, TranslationPreviewJobs*, PrimaryTranslationLanguage request
 ) {
-  return {std::move(request.language), {"en", "fr"}};
+  return {std::move(request.language), {"en", "fr"}, {}};
+}
+
+PrimaryTranslationSettings set_project_translation_language(
+    holder::platform::Db&, TranslationPreviewJobs*, std::string project_id, ProjectTranslationLanguage request
+) {
+  if (project_id != "project") throw TranslationPreviewNotFound("Project not found");
+  PrimaryTranslationSettings settings{"en", {"en", "fr"}, {}};
+  if (request.language) settings.project_languages.push_back({std::move(project_id), *request.language});
+  return settings;
 }
 
 AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
@@ -790,6 +799,19 @@ int main() {
       "PUT", "/translation/primary-language", R"({"language":"fr"})", context
   );
   assert(set_primary && set_primary->status == 200 && set_primary->body["language"] == "fr");
+  assert(primary->body["project_languages"][0]["project_id"] == "project");
+  const auto own = daemon_http::dispatch(
+      "PUT", "/projects/project/translation-language", R"({"language":"fr"})", context
+  );
+  assert(own && own->status == 200 && own->body["data"]["project_languages"][0]["language"] == "fr");
+  const auto back = daemon_http::dispatch(
+      "PUT", "/projects/project/translation-language", R"({"language":null})", context
+  );
+  assert(back && back->status == 200 && back->body["data"]["project_languages"].empty());
+  const auto nowhere = daemon_http::dispatch(
+      "PUT", "/projects/other/translation-language", R"({"language":"fr"})", context
+  );
+  assert(nowhere && nowhere->status == 404);
   const auto needs = daemon_http::dispatch(
       "GET", "/projects/project/extractions/example/translation-needs", "", context
   );

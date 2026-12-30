@@ -130,7 +130,8 @@ def test_primary_translation_language_uses_device_settings():
                 language = requested
         else:
             assert request.method == "GET"
-        return httpx.Response(200, json={"language": language, "supported_languages": supported})
+        return httpx.Response(200, json={"language": language, "supported_languages": supported,
+                                         "project_languages": []})
 
     with holder_for(respond) as holder:
         assert holder.get_primary_translation_language() == {"language": "en", "supported_languages": supported}

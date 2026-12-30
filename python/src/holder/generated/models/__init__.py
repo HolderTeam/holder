@@ -399,6 +399,7 @@ from .preferred_location_request import PreferredLocationRequest
 from .preferred_name import PreferredName
 from .primary_translation_language import PrimaryTranslationLanguage
 from .primary_translation_settings import PrimaryTranslationSettings
+from .primary_translation_settings_response import PrimaryTranslationSettingsResponse
 from .privacy_mode import PrivacyMode
 from .project import Project
 from .project_activity import ProjectActivity
@@ -424,6 +425,8 @@ from .project_settings_response import ProjectSettingsResponse
 from .project_settings_update import ProjectSettingsUpdate
 from .project_storage_location import ProjectStorageLocation
 from .project_storage_location_response import ProjectStorageLocationResponse
+from .project_translation_language import ProjectTranslationLanguage
+from .project_translation_target import ProjectTranslationTarget
 from .project_update import ProjectUpdate
 from .pull_changes import PullChanges
 from .pull_clash import PullClash
@@ -927,6 +930,7 @@ __all__ = (
     "PreferredName",
     "PrimaryTranslationLanguage",
     "PrimaryTranslationSettings",
+    "PrimaryTranslationSettingsResponse",
     "PrivacyMode",
     "Project",
     "ProjectActivity",
@@ -948,6 +952,8 @@ __all__ = (
     "ProjectSettingsUpdate",
     "ProjectStorageLocation",
     "ProjectStorageLocationResponse",
+    "ProjectTranslationLanguage",
+    "ProjectTranslationTarget",
     "ProjectUpdate",
     "PullChanges",
     "PullClash",

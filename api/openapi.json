@@ -17287,6 +17287,84 @@
         }
       }
     },
+    "/projects/{project_id}/translation-language": {
+      "put": {
+        "summary": "Give a project its own Primary language on this device, or null to use the daemon's again.",
+        "description": "It must be one of the supported_languages. Nobody else in the project gets it.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTranslationLanguage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrimaryTranslationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/translation-previews": {
       "post": {
         "summary": "Pin a saved extraction and queue a translation preview.",
@@ -24280,7 +24358,7 @@
           "target_language": {
             "type": "string",
             "title": "Target Language",
-            "description": "The daemon's current Primary language."
+            "description": "The project's current Primary language."
           },
           "missing_packs": {
             "items": {
@@ -32124,16 +32202,43 @@
             "type": "array",
             "title": "Supported Languages",
             "description": "Target language tags supported by the daemon's model catalog."
+          },
+          "project_languages": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTranslationTarget"
+            },
+            "type": "array",
+            "title": "Project Languages",
+            "description": "Projects with a Primary language of their own. Every other project uses `language`."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "language",
-          "supported_languages"
+          "supported_languages",
+          "project_languages"
         ],
         "title": "PrimaryTranslationSettings",
         "description": "The current target and the daemon's available target language choices."
+      },
+      "PrimaryTranslationSettingsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PrimaryTranslationSettings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "PrimaryTranslationSettingsResponse"
       },
       "PrivacyMode": {
         "type": "string",
@@ -32855,6 +32960,52 @@
           "data"
         ],
         "title": "ProjectStorageLocationResponse"
+      },
+      "ProjectTranslationLanguage": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The target language tag, or null to use the daemon's Primary language again."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "ProjectTranslationLanguage",
+        "description": "A project's own Primary language, kept on this device and never shared with the project."
+      },
+      "ProjectTranslationTarget": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "The project it applies to."
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "description": "The project's target language tag."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "language"
+        ],
+        "title": "ProjectTranslationTarget",
+        "description": "A project that has its own Primary language on this device."
       },
       "ProjectUpdate": {
         "properties": {

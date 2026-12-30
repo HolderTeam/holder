@@ -926,6 +926,10 @@ template <> struct codec<holder::api::TranslationGpuPreference> {
   static json encode(const holder::api::TranslationGpuPreference& value);
   static holder::api::TranslationGpuPreference decode(const json& value);
 };
+template <> struct codec<holder::api::ProjectTranslationTarget> {
+  static json encode(const holder::api::ProjectTranslationTarget& value);
+  static holder::api::ProjectTranslationTarget decode(const json& value);
+};
 template <> struct codec<holder::api::PrimaryTranslationSettings> {
   static json encode(const holder::api::PrimaryTranslationSettings& value);
   static holder::api::PrimaryTranslationSettings decode(const json& value);
@@ -933,6 +937,10 @@ template <> struct codec<holder::api::PrimaryTranslationSettings> {
 template <> struct codec<holder::api::PrimaryTranslationLanguage> {
   static json encode(const holder::api::PrimaryTranslationLanguage& value);
   static holder::api::PrimaryTranslationLanguage decode(const json& value);
+};
+template <> struct codec<holder::api::ProjectTranslationLanguage> {
+  static json encode(const holder::api::ProjectTranslationLanguage& value);
+  static holder::api::ProjectTranslationLanguage decode(const json& value);
 };
 template <> struct codec<holder::api::AutomaticPdfTranslationNeeds> {
   static json encode(const holder::api::AutomaticPdfTranslationNeeds& value);
@@ -7475,6 +7483,43 @@ inline holder::api::TranslationGpuPreference codec<holder::api::TranslationGpuPr
   return result;
 }
 
+inline json codec<holder::api::ProjectTranslationTarget>::encode(
+    const holder::api::ProjectTranslationTarget& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["language"] = codec<std::string>::encode(value.language);
+  return result;
+}
+inline holder::api::ProjectTranslationTarget codec<holder::api::ProjectTranslationTarget>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "language")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ProjectTranslationTarget result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("language")) throw std::invalid_argument("language must be a string");
+  if (value.contains("language")) {
+    result.language = check_text(
+        decode_field<std::string>(value.at("language"), "language"),
+        "language",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
 inline json codec<holder::api::PrimaryTranslationSettings>::encode(
     const holder::api::PrimaryTranslationSettings& value
 ) {
@@ -7482,13 +7527,17 @@ inline json codec<holder::api::PrimaryTranslationSettings>::encode(
   result["language"] = codec<std::string>::encode(value.language);
   result["supported_languages"] = codec<std::vector<std::string>>::encode(value.supported_languages
   );
+  result["project_languages"] = codec<std::vector<holder::api::ProjectTranslationTarget>>::encode(
+      value.project_languages
+  );
   return result;
 }
 inline holder::api::PrimaryTranslationSettings codec<
     holder::api::PrimaryTranslationSettings>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "language" && it.key() != "supported_languages")
+    if (it.key() != "language" && it.key() != "supported_languages" &&
+        it.key() != "project_languages")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::PrimaryTranslationSettings result{};
   if (!value.contains("language")) throw std::invalid_argument("language must be a string");
@@ -7506,6 +7555,14 @@ inline holder::api::PrimaryTranslationSettings codec<
     result.supported_languages = decode_field<std::vector<std::string>>(
         value.at("supported_languages"),
         "supported_languages"
+    );
+  }
+  if (!value.contains("project_languages"))
+    throw std::invalid_argument("project_languages must be an array");
+  if (value.contains("project_languages")) {
+    result.project_languages = decode_field<std::vector<holder::api::ProjectTranslationTarget>>(
+        value.at("project_languages"),
+        "project_languages"
     );
   }
   return result;
@@ -7537,6 +7594,35 @@ inline holder::api::PrimaryTranslationLanguage codec<
   }
   if (value.contains("seed_if_unset")) {
     result.seed_if_unset = decode_field<bool>(value.at("seed_if_unset"), "seed_if_unset");
+  }
+  return result;
+}
+
+inline json codec<holder::api::ProjectTranslationLanguage>::encode(
+    const holder::api::ProjectTranslationLanguage& value
+) {
+  json result = json::object();
+  result["language"] = value.language ? codec<std::string>::encode(*value.language) : json(nullptr);
+  return result;
+}
+inline holder::api::ProjectTranslationLanguage codec<
+    holder::api::ProjectTranslationLanguage>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "language") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ProjectTranslationLanguage result{};
+  if (!value.contains("language")) throw std::invalid_argument("language must be a string");
+  if (value.contains("language")) {
+    if (value.at("language").is_null()) {
+      result.language.reset();
+    } else {
+      result.language = check_text(
+          decode_field<std::string>(value.at("language"), "language"),
+          "language",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
   }
   return result;
 }
