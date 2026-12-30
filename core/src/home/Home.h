@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -40,6 +41,14 @@ bool is_marked_home(const holder::model::Project& project);
 // Makes an encrypted project this device's Home: commits the mark, then leaves the device's note.
 void make_home(holder::git::GitOps& git, const holder::model::Project& project);
 
+// The encrypted mark also holds preferences that belong to Home itself.
+nlohmann::json home_mark(const holder::model::Project& home);
+void update_home_mark(
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    nlohmann::json body
+);
+
 // Run at startup, on a device that has projects. An existing Home gets the mark if it lost it. A
 // device from before there was a mark gives it to the project called "Home", but only one that is
 // encrypted and that nobody else can have: never synced, no other devices, not opened from a file.
@@ -63,6 +72,12 @@ struct HomeRecords {
 // keeps the fields it doesn't know, with an "updated_at". Both names are visible on a Git server;
 // the text isn't. They are lowercase letters, digits and hyphens.
 HomeRecords list_home_records(const holder::model::Project& home, const std::string& kind);
+// None only if absent. A damaged record must never be mistaken for a new one.
+std::optional<nlohmann::json> get_home_record(
+    const holder::model::Project& home,
+    const std::string& kind,
+    const std::string& id
+);
 // Only for this device's Home, once it has pulled. Commits, unless nothing changes.
 void put_home_record(
     holder::git::GitOps& git,

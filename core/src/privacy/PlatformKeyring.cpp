@@ -180,12 +180,22 @@ PlatformKeyringLookupResult libsecret_lookup_generic(
   // LCOV_EXCL_STOP
 }
 
+LibsecretProjectKeyLookupHook& libsecret_project_key_lookup_hook_storage() {
+  static LibsecretProjectKeyLookupHook hook = nullptr;
+  return hook;
+}
+
 // LCOV_EXCL_START: direct libsecret lookup depends on host keyring services.
-PlatformKeyringLookupResult libsecret_lookup_project_key(
+LibsecretProjectKeyLookupResult ask_libsecret_for_project_key(
     const std::string& project_id,
     const std::string& key_id
 ) {
+  LibsecretProjectKeyLookupResult result;
   GError* error = nullptr;
+  const auto note_error = [&] {
+    result.error_message = error->message ? error->message : "unknown error";
+    g_error_free(error);
+  };
   gchar* secret = secret_password_lookup_sync(
       holder_project_key_schema(),
       nullptr,
@@ -196,22 +206,54 @@ PlatformKeyringLookupResult libsecret_lookup_project_key(
       project_id.c_str(),
       nullptr
   );
-  if (!secret) {
-    std::string message = "project key material not found in libsecret";
-    if (error && error->message) {
-      message += ": ";
-      message += error->message;
-    }
-    if (error) {
-      g_error_free(error);
-    }
-    return {.secret = std::nullopt, .error_message = std::move(message)};
+  if (secret) {
+    result.secret = secret;
+    secret_password_free(secret);
+    return result;
   }
-  std::string out(secret);
-  secret_password_free(secret);
-  return {.secret = std::move(out), .error_message = std::nullopt};
+  if (error) {
+    note_error();
+    return result;
+  }
+  // A key in a keyring that stayed locked also gives no secret and no error. Searching finds it
+  // without asking anyone to unlock anything. A locked gnome-keyring doesn't match the schema's
+  // name, so only the IDs are searched for.
+  SecretSchema any_name = *holder_project_key_schema();
+  any_name.flags = SECRET_SCHEMA_DONT_MATCH_NAME;
+  GList* found = secret_password_search_sync(
+      &any_name,
+      SECRET_SEARCH_NONE,
+      nullptr,
+      &error,
+      "key_id",
+      key_id.c_str(),
+      "project_id",
+      project_id.c_str(),
+      nullptr
+  );
+  if (error) note_error();
+  result.locked = found != nullptr;
+  g_list_free_full(found, g_object_unref);
+  return result;
 }
 // LCOV_EXCL_STOP
+
+// Only a key that really isn't there comes back without a message, as it may then be put back.
+PlatformKeyringLookupResult libsecret_lookup_project_key(
+    const std::string& project_id,
+    const std::string& key_id
+) {
+  const auto hook = libsecret_project_key_lookup_hook_storage();
+  auto result = hook ? hook(project_id, key_id) : ask_libsecret_for_project_key(project_id, key_id);
+  if (result.secret) return {.secret = std::move(result.secret), .error_message = std::nullopt};
+  std::optional<std::string> message;
+  if (result.error_message) {
+    message = "project key lookup failed in libsecret: " + *result.error_message;
+  } else if (result.locked) {
+    message = "the keyring with the project key is locked";
+  }
+  return {.secret = std::nullopt, .error_message = std::move(message)};
+}
 
 PlatformKeyringLookupResult libsecret_lookup_secret(const PlatformKeyringSecretRef& ref) {
   if (ref.kind == PlatformKeyringSecretKind::GenericSecret) {
@@ -226,7 +268,7 @@ PlatformKeyringLookupResult libsecret_lookup_secret(const PlatformKeyringSecretR
     return libsecret_lookup_generic(ref.service, ref.account);
   }
 
-  return libsecret_lookup_project_key(ref.project_id.value(), ref.account); // LCOV_EXCL_LINE
+  return libsecret_lookup_project_key(ref.project_id.value(), ref.account);
 }
 
 // LCOV_EXCL_START: direct libsecret store/remove depends on host keyring services.
@@ -926,6 +968,11 @@ void secret_store_set_libsecret_lookup_hook_for_tests(LibsecretLookupHook hook) 
 
 void secret_store_set_libsecret_api_lookup_hook_for_tests(LibsecretApiLookupHook hook) {
   libsecret_api_lookup_hook_storage() = hook;
+}
+
+void secret_store_set_libsecret_project_key_lookup_hook_for_tests(LibsecretProjectKeyLookupHook hook
+) {
+  libsecret_project_key_lookup_hook_storage() = hook;
 }
 #endif
 

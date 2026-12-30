@@ -54,7 +54,7 @@ def _frame(
             frame[column] = frame[column].astype("float64")
         elif column == "child_count":
             frame[column] = frame[column].astype("Int64")
-        elif column in {"dates", "metadata", "assets"}:
+        elif column in {"dates", "people", "metadata", "assets"}:
             frame[column] = frame[column].astype("object")
         else:
             frame[column] = frame[column].astype("string")
@@ -67,7 +67,7 @@ def to_dataframes(
     """Convert one or more project exports to detached pandas tables with UTC timestamps.
 
     The cards table includes a content column when the records contain bodies.
-    Milestone dates keep their role and original day or instant.
+    Milestones keep their labelled dates and people as separate lists.
     When the exports include resources, the resources table retains their
     nested metadata and asset records.
     """
@@ -81,7 +81,7 @@ def to_dataframes(
         if field != "content" or have_content
     ]
     milestones = (
-        {**row, "dates": deepcopy(row["dates"])}
+        deepcopy(row)
         for project in projects
         for row in project["milestones"]
     )

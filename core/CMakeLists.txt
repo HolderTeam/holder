@@ -272,8 +272,10 @@ set(HOLDER_CORE_SOURCES
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
+  src/home/AddDevice.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
+  src/home/MergeHome.cpp
   src/home/UseHome.cpp
   src/git/KnownServers.cpp
   src/git/RemoteAddress.cpp

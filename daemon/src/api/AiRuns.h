@@ -19,6 +19,10 @@ inline std::string connections_metadata(const std::string& id, const std::string
   return nlohmann::json{{"connections_for", id}, {"source_revision", revision}}.dump();
 }
 
+inline std::string plan_metadata(const std::string& id, const std::string& revision) {
+  return nlohmann::json{{"plan_for", id}, {"source_revision", revision}}.dump();
+}
+
 struct AiRunsMissingScope : std::invalid_argument {
   AiRunsMissingScope()
       : std::invalid_argument("Missing project_id or thread_id.") {}

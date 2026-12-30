@@ -4,8 +4,10 @@
 #include "api/CardAccess.h"
 #include "api/CardCursor.h"
 #include "api/CoreErrors.h"
+#include "home/ProjectList.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
+#include "project/ProjectRepo.h"
 #include "text/Segment.h"
 
 namespace holder::contract {
@@ -143,7 +145,41 @@ std::string page_after(
   return decode_page(*cursor, query, field).at(field).get<std::string>();
 }
 
+MyIdentity my_identity(
+    holder_context& context,
+    const std::string& project_id,
+    const std::optional<home::IdentityChange>& change
+) {
+  return with_people(context, [&](auto& store) {
+    const auto lock = home::hold_project_list();
+    const auto project = project::ProjectRepo(context.db).get(project_id);
+    if (!project) throw NotFound("project not found");
+    if (change && !store.available(*project, change->selected) && change->selected)
+      throw NotFound("identity not found in this project");
+    std::optional<git::RealGitOps> own_git;
+    auto& git = context.git ? *context.git : own_git.emplace();
+    const auto id = home::my_identity(context.db, git, *project, now_epoch_seconds(), change);
+    return MyIdentity{project_id, id, change ? id.has_value() : store.available(*project, id)};
+  });
+}
+
 } // namespace
+
+MyIdentity get_my_identity(holder_context& context, std::string project_id) {
+  return my_identity(context, project_id, std::nullopt);
+}
+
+MyIdentity set_my_identity(
+    holder_context& context,
+    std::string project_id,
+    const MyIdentityChoice& choice
+) {
+  return my_identity(
+      context,
+      project_id,
+      home::IdentityChange{choice.expected_identity_id, choice.identity_id}
+  );
+}
 
 Identity create_identity(holder_context& context, std::string project_id) {
   return with_people(context, [&](auto& store) {

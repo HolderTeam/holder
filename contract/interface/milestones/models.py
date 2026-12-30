@@ -1,10 +1,11 @@
 """Milestones: the dates on a card, each a calendar day or an instant with a role, and a project's calendar."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from authoring import MISSING, Field, Input, Record, Resource, ResourceField, Timestamp
 
 from ..cards.models import Card, CardId, CardMetadata
+from ..identities.models import IdentityId
 from ..projects.ids import ProjectId
 
 type MilestoneId = Annotated[str, Field(min_length=1)]
@@ -34,6 +35,15 @@ class MilestoneDate(Record):
     """The calendar day; present when the date is a day."""
     datetime: DateTime | MISSING = MISSING
     """The instant; present when the date is an instant."""
+
+
+class MilestonePerson(Record):
+    """One person's role on this particular milestone."""
+
+    identity_id: IdentityId
+    """A person in the card's project. A name alone cannot identify them."""
+    role: Literal["participant", "responsible", "promised_to"]
+    """A participant has no implied obligation. A responsible person owes the action to the person promised_to."""
 
 
 class Milestone(
@@ -79,6 +89,14 @@ class Milestone(
     """When the milestone was made."""
     updated_at: Timestamp
     """When the milestone was last changed."""
+    people: Annotated[
+        list[MilestonePerson],
+        ResourceField(
+            create=Input(default=MISSING, doc="People and their roles. Omit for none."),
+            update=Input(doc="Replace the people and roles. An empty list clears them. Omit to keep them."),
+        ),
+    ]
+    """People in recorded order. Each person and role pair can appear once. Roles do not imply completion."""
 
 
 NewMilestone = Milestone.create_record("NewMilestone", doc="A milestone to put on a card.")

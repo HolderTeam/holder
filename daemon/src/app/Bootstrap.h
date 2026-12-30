@@ -17,6 +17,10 @@ namespace holder::core {
 struct Paths;
 } // namespace holder::core
 
+namespace holder::privacy {
+class SecretStore;
+} // namespace holder::privacy
+
 namespace holder::app {
 
 std::string generate_uuid_v4();
@@ -27,6 +31,15 @@ void recover_existing_projects(
     holder::index::FtsIndexer* fts,
     const holder::core::Paths& paths,
     bool require_durable_manifest
+);
+
+// Finishes merging two Homes, if the daemon was stopped while it did. Run it before anything reads
+// or syncs a project. Never throws: the next start tries again.
+void finish_merging_home(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer& fts,
+    const holder::core::Paths& paths,
+    holder::privacy::SecretStore& secret_store
 );
 
 // If no project exists yet, makes Home with the contract's welcome card (see

@@ -94,6 +94,28 @@ std::optional<std::string> head_with_extraction(
 
 } // namespace
 
+std::vector<std::pair<std::string, std::string>> extraction_ids_after_move(
+    const std::string& asset_id,
+    const std::string& from_project,
+    const std::string& to_project
+) {
+  std::vector<std::pair<std::string, std::string>> out;
+  for (const auto* op : {"pdf_embedded_text", image_ocr_operation})
+    for (const auto* kind : {"automatic_extraction", extraction_suppression_type})
+      out.emplace_back(
+          scoped_id(kind, from_project, asset_id, op),
+          scoped_id(kind, to_project, asset_id, op)
+      );
+  return out;
+}
+
+std::string extraction_deletion_id(
+    const std::string& project_id,
+    const std::string& extraction_id
+) {
+  return scoped_id(deleted_id, project_id, extraction_id, {});
+}
+
 std::string extraction_id(const ResourceRepo::AssetSource& source, std::string_view op) {
   return scoped_id("automatic_extraction", source.project_id, source.asset_id, op);
 }

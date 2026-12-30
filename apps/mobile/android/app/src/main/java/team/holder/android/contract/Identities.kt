@@ -57,6 +57,16 @@ sealed interface ClaimValue
 
 sealed interface ClaimValidity
 
+/** The owner's private choice in this project. It grants no access and proves no authorship. */
+data class MyIdentity(
+    /** The project in which the person was chosen. */
+    val projectId: String,
+    /** The saved person, even before their record arrives on this device. Null means no choice. */
+    val identityId: String? = null,
+    /** True when the chosen person is present here and can be cited in a claim. */
+    val available: Boolean,
+)
+
 /** A person a project refers to, whether or not they use Holder. */
 data class Identity(
     /** The project that owns this Identity and scopes its references. */
@@ -193,6 +203,14 @@ data class Claim(
     val withdrawn: Boolean,
 )
 
+/** Confirm, correct or clear the owner's choice without changing earlier claims. */
+data class MyIdentityChoice(
+    /** The previous choice, or null if none was set. */
+    val expectedIdentityId: String? = null,
+    /** An existing person in this project, or null to clear the choice. */
+    val identityId: String? = null,
+)
+
 /** Select a display name only if the previous choice is still current. */
 data class PreferredName(
     /** The preferred claim ID last read, or null if none was chosen. */
@@ -224,6 +242,26 @@ object Identities {
     init {
         System.loadLibrary("holder_jni")
     }
+
+    /**
+     * Read the private choice of who I am in this project.
+     * If unset, offer existing people or create one on request. Never infer a choice from a name.
+     * Wait for a saved person to sync before using their ID as asserted_by.
+     */
+    external fun getMyIdentity(
+        contextHandle: Long,
+        projectId: String,
+    ): MyIdentity
+
+    /**
+     * Remember who I am in this project privately in Home, or on this device until Home is ready.
+     * A stale choice is a conflict. This never changes the person, any claims or Git author details.
+     */
+    external fun setMyIdentity(
+        contextHandle: Long,
+        projectId: String,
+        choice: MyIdentityChoice,
+    ): MyIdentity
 
     /**
      * Create an unnamed person in this project.

@@ -8,7 +8,8 @@ const val USE_MY_HOME_LABEL = "I already use Holder, import my existing data"
 
 const val USE_MY_HOME_HELP =
     "On your other device, make sure Home syncs. Then open Home's recovery key, choose a password, and send yourself " +
-        "the file. Choose that file here. Only use one you made yourself: it becomes this phone's Home."
+        "the file. Choose that file here and type its password. Only use one you made yourself: it becomes this phone's Home, " +
+        "and anything you've written in the Home here moves into it."
 
 const val HOME_IS_HERE = "Your Home is here. Your other projects are on their way."
 
@@ -25,7 +26,9 @@ class HomeDoesNotSyncException : Exception()
 /** Why an imported Home couldn't become this phone's. */
 fun homeNotUsedText(error: Throwable): String = when (error) {
     is ConflictException ->
-        "You've already written something in this phone's own Home. Holder can't merge two Homes yet, so nothing was changed."
+        // Core says why, and names the file when one is in the way.
+        "Holder couldn't merge this phone's own Home into that one, so nothing was changed.\n\nThe reason: " +
+            "${error.message.orEmpty().removePrefix("conflict: ")}."
     is HomeDoesNotSyncException ->
         "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +
             "syncing for Home, then make a new recovery file and choose that one here."

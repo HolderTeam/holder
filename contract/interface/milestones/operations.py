@@ -29,8 +29,9 @@ def register(contract: Contract) -> None:
         name="add_card_milestone",
         doc="""Put a milestone on a card.
 
-        The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in another project
-        is not found.
+        The milestone gets a new ID. Each date must be a real day or instant. Use a person from the card's project
+        for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person in
+        another project is not found.
         """,
         mcp=McpTool(receipt_fields=("card_id", "milestone_id")),
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
@@ -43,9 +44,10 @@ def register(contract: Contract) -> None:
         name="update_card_milestone",
         doc="""Change a milestone.
 
-        Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a real
-        day or instant. A card in the trash or in another project is not found, and neither is a milestone that is not
-        on the card.
+        Each field left out keeps its value, and an update that changes nothing writes nothing. Each date must be a
+        real day or instant. Supplied people must exist in the card's project. Supply the full list of roles to
+        correct them. A card in the trash or in another project is not found, and neither is a milestone that is
+        not on the card.
         """,
         mcp=McpTool(destructive=True),
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],

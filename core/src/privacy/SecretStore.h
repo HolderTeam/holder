@@ -66,6 +66,18 @@ using LibsecretApiLookupHook =
     LibsecretApiLookupResult (*)(const std::string& service, const std::string& account);
 
 void secret_store_set_libsecret_api_lookup_hook_for_tests(LibsecretApiLookupHook hook);
+
+// What libsecret itself says about a project's key.
+struct LibsecretProjectKeyLookupResult {
+  std::optional<std::string> secret;
+  std::optional<std::string> error_message;
+  // It has the key, but nobody unlocked the keyring.
+  bool locked = false;
+};
+using LibsecretProjectKeyLookupHook =
+    LibsecretProjectKeyLookupResult (*)(const std::string& project_id, const std::string& key_id);
+void secret_store_set_libsecret_project_key_lookup_hook_for_tests(LibsecretProjectKeyLookupHook hook
+);
 #endif
 
 } // namespace holder::privacy

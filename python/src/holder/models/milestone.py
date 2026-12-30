@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, fields
 from datetime import date, datetime, timedelta
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Self, override
+from typing import TYPE_CHECKING, Any, Literal, Self, override
 
 from .._workspace_adapters import (
     MilestoneCreateBody,
@@ -20,6 +20,8 @@ from .._workspace_adapters import (
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
 from ..generated.models import MilestoneDate as MilestoneDateValue
+from ..generated.models import MilestonePerson as MilestonePersonValue
+from ..generated.models import MilestonePersonRole
 from ..generated.types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -85,6 +87,36 @@ def _dates(
     return [value._generated() for value in values]
 
 
+@dataclass(frozen=True)
+class MilestonePerson:
+    """An explicit role for one person in the card's project."""
+
+    identity_id: str
+    role: Literal["participant", "responsible", "promised_to"]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.identity_id, str) or not self.identity_id:
+            raise ValueError("identity_id must be a nonempty string")
+        MilestonePersonRole(self.role)
+
+
+def _people(
+    values: list[MilestonePerson] | tuple[MilestonePerson, ...] | Unset,
+) -> list[MilestonePersonValue] | Unset:
+    if isinstance(values, Unset):
+        return UNSET
+    if not isinstance(values, (list, tuple)) or any(
+        not isinstance(value, MilestonePerson) for value in values
+    ):
+        raise TypeError("people must be a list or tuple of MilestonePerson values")
+    return [
+        MilestonePersonValue(
+            identity_id=value.identity_id, role=MilestonePersonRole(value.role)
+        )
+        for value in values
+    ]
+
+
 def _optional_text(name: str, value: str | None | Unset) -> None:
     if not isinstance(value, (str, type(None), Unset)):
         raise TypeError(f"{name} must be a string or None")
@@ -123,6 +155,7 @@ class CardMilestoneCollection(Collection["Milestone"]):
         self,
         *,
         dates: list[MilestoneDate] | tuple[MilestoneDate, ...] = (),
+        people: list[MilestonePerson] | tuple[MilestonePerson, ...] | Unset = UNSET,
         kind: str | None = None,
         description: str | None = None,
     ) -> Milestone:
@@ -134,7 +167,12 @@ class CardMilestoneCollection(Collection["Milestone"]):
             self._holder._call,
             self._card.project_id,
             self._card.id,
-            MilestoneCreateBody(dates=encoded, kind=kind, description=description),
+            MilestoneCreateBody(
+                dates=encoded,
+                kind=kind,
+                description=description,
+                people=_people(people),
+            ),
         )
         self.refresh()
         return Milestone._from(self._card._project, self, row, card_id=self._card.id)
@@ -224,6 +262,7 @@ class Milestone:
     project_id: str
     card_id: str
     dates: tuple[MilestoneDate, ...]
+    people: tuple[MilestonePerson, ...]
     kind: str | None
     description: str | None
     created_at: int
@@ -259,6 +298,10 @@ class Milestone:
             project_id=row.project_id,
             card_id=row.card_id,
             dates=tuple(MilestoneDate._from(value) for value in row.dates),
+            people=tuple(
+                MilestonePerson(person.identity_id, person.role.value)
+                for person in row.people
+            ),
             kind=row.kind,
             description=row.description,
             created_at=row.created_at,
@@ -280,12 +323,15 @@ class Milestone:
         self,
         *,
         dates: list[MilestoneDate] | tuple[MilestoneDate, ...] | Unset = UNSET,
+        people: list[MilestonePerson] | tuple[MilestonePerson, ...] | Unset = UNSET,
         kind: str | None | Unset = UNSET,
         description: str | None | Unset = UNSET,
     ) -> Self:
-        """Partially update; dates replace the full sequence when supplied."""
-        if all(isinstance(value, Unset) for value in (dates, kind, description)):
-            raise TypeError("Supply dates, kind, or description")
+        """Replace only supplied fields. Pass an empty sequence to clear dates or people."""
+        if all(
+            isinstance(value, Unset) for value in (dates, people, kind, description)
+        ):
+            raise TypeError("Supply dates, people, kind, or description")
         encoded = UNSET if isinstance(dates, Unset) else _dates(dates)
         _optional_text("kind", kind)
         _optional_text("description", description)
@@ -294,7 +340,12 @@ class Milestone:
             self.project_id,
             self.card_id,
             self.id,
-            MilestoneUpdateBody(dates=encoded, kind=kind, description=description),
+            MilestoneUpdateBody(
+                dates=encoded,
+                kind=kind,
+                description=description,
+                people=_people(people),
+            ),
         )
         self._listing.refresh()
         self._replace(

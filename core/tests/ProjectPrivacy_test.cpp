@@ -4,6 +4,7 @@
 #include "privacy/CryptoService.h"
 #include "privacy/PlatformKeyring.h"
 #include "privacy/ProjectPrivacy.h"
+#include "privacy/SecretStore.h"
 #include "project/ProjectRepo.h"
 
 #if __has_include(<catch2/catch_test_macros.hpp>)
@@ -138,6 +139,23 @@ TEST_CASE("Privacy safety check ignores what a file manager leaves", "[privacy]"
   CHECK(holder::privacy::run_encryption_safety_check(root.string()).ok);
   write_file(root / "ai_messages" / "ab" / "a.md", "x");
   CHECK_FALSE(holder::privacy::run_encryption_safety_check(root.string()).ok);
+}
+
+TEST_CASE("A file Holder was stopped while writing doesn't stop a push", "[privacy]") {
+  const auto root = make_temp_dir_local();
+  const std::string path = "cards/ab/.holder-write-6b451425-7056-48ed-b11b-848712da62c1";
+  const std::string written = GENERATE("", "Holder", "readable");
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  repo.write_file(path, written);
+  CHECK_NOTHROW(holder::privacy::assert_encryption_push_safe(root.string()));
+
+  // The name is no way to get readable text into a commit.
+  repo.stage_path(path);
+  CHECK_THROWS_AS(
+      holder::privacy::assert_encryption_index_paths_safe(root.string(), {path}),
+      holder::privacy::PrivacyError
+  );
 }
 
 TEST_CASE("Both privacy checks cover every folder of private records", "[privacy]") {
@@ -1052,3 +1070,40 @@ TEST_CASE(
   CHECK(holder::privacy::run_encryption_safety_check(root.string()).ok);
   REQUIRE_NOTHROW(holder::privacy::assert_encryption_index_paths_safe(root.string(), paths));
 }
+
+#if HOLDER_HAVE_LIBSECRET
+// A key that isn't there may be put back from Home. One that can't be read just now may not.
+TEST_CASE("libsecret tells a missing project key from one it can't read") {
+  using holder::privacy::LibsecretProjectKeyLookupResult;
+  using holder::privacy::PrivacyErrorCode;
+  EnvUnsetGuard no_test_keystore("HOLDER_TEST_KEYSTORE_DIR");
+  struct Hook {
+    explicit Hook(holder::privacy::LibsecretProjectKeyLookupHook hook) {
+      holder::privacy::secret_store_set_libsecret_project_key_lookup_hook_for_tests(hook);
+    }
+    ~Hook() {
+      holder::privacy::secret_store_set_libsecret_project_key_lookup_hook_for_tests(nullptr);
+    }
+  };
+  const auto code_with = [](holder::privacy::LibsecretProjectKeyLookupHook answer) {
+    const Hook hook(answer);
+    try {
+      (void)holder::privacy::load_project_key_bytes("p", "k");
+    } catch (const holder::privacy::PrivacyError& error) {
+      return error.code();
+    }
+    FAIL("the key was read");
+    return PrivacyErrorCode::KeyringUnavailable;
+  };
+
+  CHECK(code_with([](const std::string&, const std::string&) {
+          return LibsecretProjectKeyLookupResult{};
+        }) == PrivacyErrorCode::KeyMaterialMissing);
+  CHECK(code_with([](const std::string&, const std::string&) {
+          return LibsecretProjectKeyLookupResult{.secret = {}, .error_message = "no service"};
+        }) == PrivacyErrorCode::KeyringUnavailable);
+  CHECK(code_with([](const std::string&, const std::string&) {
+          return LibsecretProjectKeyLookupResult{.secret = {}, .error_message = {}, .locked = true};
+        }) == PrivacyErrorCode::KeyringUnavailable);
+}
+#endif

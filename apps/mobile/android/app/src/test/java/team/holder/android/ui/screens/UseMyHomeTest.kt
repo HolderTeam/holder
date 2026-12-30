@@ -24,7 +24,9 @@ class UseMyHomeTest {
 
     @Test
     fun `it says why a Home wasn't taken on`() {
-        assertTrue("nothing was changed" in homeNotUsedText(ConflictException("used")))
+        val refused = homeNotUsedText(ConflictException("conflict: notes.txt is in the way"))
+        assertTrue("nothing was changed" in refused)
+        assertTrue(refused.endsWith("The reason: notes.txt is in the way."))
         assertTrue("set up syncing for Home" in homeNotUsedText(HomeDoesNotSyncException()))
         assertTrue("ordinary project" in homeNotUsedText(InvalidArgumentException("not a Home")))
         assertTrue("the keyring is locked" in homeNotUsedText(IllegalStateException("the keyring is locked")))
