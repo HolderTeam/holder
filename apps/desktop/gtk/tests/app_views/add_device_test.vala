@@ -1,0 +1,173 @@
+using GLib;
+
+namespace HolderLinuxTests {
+
+// Answers with whatever [now] is, as the daemon would.
+internal class FakeHomeInvitationApi : MainControllerFakeApi, HolderLinux.IHomeInvitationApi {
+    public HolderLinux.HomeInvitationState now = new HolderLinux.HomeInvitationState("i1", "starting");
+    public string? failure = null;
+    public int reads = 0;
+    public Gee.ArrayList<string> typed = new Gee.ArrayList<string>();
+    public Gee.ArrayList<string> cancelled = new Gee.ArrayList<string>();
+
+    public void becomes(string status, string device_name = "", bool wrong_number = false, string message = "") {
+        now = new HolderLinux.HomeInvitationState("i1", status, status == "waiting_for_device" ? "HTTPS://CODE" : "",
+                                                  device_name, wrong_number, message);
+    }
+
+    private HolderLinux.HomeInvitationState answer() throws Error {
+        if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
+        return now;
+    }
+
+    public async HolderLinux.HomeInvitationState start_home_invitation() throws Error { return answer(); }
+
+    public async HolderLinux.HomeInvitationState get_home_invitation(string invitation_id) throws Error {
+        reads++;
+        return answer();
+    }
+
+    public async HolderLinux.HomeInvitationState type_home_invitation_number(string invitation_id,
+                                                                            string number) throws Error {
+        if (failure == null) {
+            typed.add(number);
+            becomes("sending", now.device_name);
+        }
+        return answer();
+    }
+
+    public async HolderLinux.HomeInvitationState cancel_home_invitation(string invitation_id) throws Error {
+        cancelled.add(invitation_id);
+        return answer();
+    }
+}
+
+private class AddDeviceFixture : Object {
+    public FakeHomeInvitationApi api = new FakeHomeInvitationApi();
+    public HolderLinux.AddDeviceDialog dialog;
+    private Adw.Window window = new Adw.Window();
+
+    public void open() {
+        dialog = new HolderLinux.AddDeviceDialog(api, 5);
+        window.set_default_size(900, 800);
+        window.present();
+        dialog.present(window);
+        dialog.start.begin();
+        av_settle();
+    }
+
+    // Once the window has heard it.
+    public void hears(string status, string device_name = "", bool wrong_number = false, string message = "") {
+        api.becomes(status, device_name, wrong_number, message);
+        var reads = api.reads;
+        assert(wait_for_condition(() => api.reads > reads + 1));
+    }
+
+    public void close() {
+        dialog.force_close();
+        av_settle();
+        window.destroy();
+        av_settle();
+    }
+}
+
+private void test_a_phone_is_added_by_its_number() {
+    var f = new AddDeviceFixture();
+    f.open();
+    assert(f.dialog.note_text == HolderLinux.AddDeviceText.STARTING);
+    assert(!f.dialog.qr.visible && !f.dialog.number.visible);
+
+    f.hears("waiting_for_device");
+    assert(f.dialog.note_text == HolderLinux.AddDeviceText.SCAN);
+    assert(f.dialog.qr.visible && f.dialog.qr.has_code);
+    f.hears("waiting_for_device", "", false, "no network");
+    assert(f.dialog.trouble_text == "Still trying: no network.");
+
+    // Names are shown as they are, not as markup.
+    f.hears("waiting_for_number", "Pixel <3");
+    assert(f.dialog.note_text == "“Pixel <3” asks to join. Type the number it shows.");
+    assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.NO_NUMBER);
+    assert(!f.dialog.qr.visible && !f.dialog.qr.has_code && f.dialog.number.visible);
+
+    f.dialog.number.text = "12";
+    f.dialog.add_btn.clicked();
+    assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.NOT_A_NUMBER);
+    assert(f.api.typed.is_empty);
+
+    f.dialog.number.text = "482 913";
+    f.dialog.add_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.note_text == HolderLinux.AddDeviceText.SENDING));
+    assert(f.api.typed.size == 1 && f.api.typed[0] == "482913");
+    f.hears("waiting_for_number", "Pixel <3", true);
+    assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.WRONG_NUMBER);
+    assert(f.dialog.number.text == "");
+
+    f.dialog.number.text = "482914";
+    f.dialog.add_btn.clicked();
+    f.api.becomes("sent", "Pixel <3");
+    assert(wait_for_condition(() => f.dialog.done_btn.visible));
+    assert(f.dialog.note_text.has_prefix("“Pixel <3” can open your Home now."));
+    assert(!f.dialog.again_btn.visible && !f.dialog.number.visible);
+    f.close();
+    assert(f.api.cancelled.is_empty);
+}
+
+private void test_closing_the_window_ends_the_code() {
+    var f = new AddDeviceFixture();
+    f.open();
+    f.hears("waiting_for_device");
+    f.close();
+    assert(f.api.cancelled.size == 1 && f.api.cancelled[0] == "i1");
+    var reads = f.api.reads;
+    av_settle();
+    assert(f.api.reads <= reads + 1);
+}
+
+private void test_why_a_phone_was_not_added_is_said() {
+    var f = new AddDeviceFixture();
+    f.open();
+    foreach (var status in new string[] { "expired", "wrong_numbers", "two_devices", "cancelled", "failed" }) {
+        f.api.becomes(status, "", false, "Home is locked");
+        assert(wait_for_condition(() => f.dialog.again_btn.visible));
+        assert(f.dialog.note_text == HolderLinux.AddDeviceText.ended(f.api.now));
+        assert(!f.dialog.qr.visible && !f.dialog.number.visible && !f.dialog.done_btn.visible);
+        f.api.becomes("waiting_for_device");
+        f.dialog.again_btn.clicked();
+        assert(wait_for_condition(() => f.dialog.qr.visible));
+    }
+    // As when the daemon started again, and knows nothing of this one.
+    f.api.failure = "404";
+    assert(wait_for_condition(() => f.dialog.note_text == HolderLinux.AddDeviceText.LOST));
+    f.dialog.again_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.note_text == "Couldn't make a code: 404"));
+    f.close();
+}
+
+// The squares that every QR code has in three of its corners, and the empty border.
+private void test_a_qr_code_is_drawn() {
+    var qr = new HolderLinux.QrCode("code");
+    qr.show_text("HTTPS://EXAMPLE.COM"); // 21 squares a side, and the border
+    var surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, 290, 290);
+    qr.render(new Cairo.Context(surface), 290, 290);
+    surface.flush();
+    unowned uint8[] pixels = surface.get_data();
+    var stride = surface.get_stride();
+    var row = "";
+    for (var x = 0; x < 29; x++) row += pixels[45 * stride + (x * 10 + 5) * 4] == 0 ? "#" : ".";
+    assert(row.has_prefix("....#######.") && row.has_suffix(".#######...."));
+    for (var x = 0; x < 290; x++) assert(pixels[39 * stride + x * 4] == 255);
+
+    qr.show_text(string.nfill(8000, 'a'));
+    assert(!qr.has_code);
+    qr.show_text("");
+    assert(!qr.has_code);
+}
+
+internal void register_add_device_tests() {
+    av_add_test("/app_views/add_device/number", test_a_phone_is_added_by_its_number);
+    av_add_test("/app_views/add_device/close", test_closing_the_window_ends_the_code);
+    av_add_test("/app_views/add_device/ended", test_why_a_phone_was_not_added_is_said);
+    av_add_test("/app_views/add_device/qr", test_a_qr_code_is_drawn);
+}
+
+}

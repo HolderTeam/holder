@@ -33,6 +33,9 @@ class SessionManager;
 namespace holder::github {
 struct GitHubSharing;
 }
+namespace holder::home {
+class DeviceInvitations;
+}
 
 namespace holder::api {
 
@@ -62,7 +65,8 @@ class Listener {
       const mcp::Access* mcp_access = nullptr,
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
-      github::GitHubSharing* github_sharing = nullptr
+      github::GitHubSharing* github_sharing = nullptr,
+      home::DeviceInvitations* device_invitations = nullptr
   );
 
   BoundInfo start();
@@ -108,6 +112,7 @@ class Listener {
   TranslationPreviewJobs* translation_jobs_;
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
+  home::DeviceInvitations* device_invitations_;
   std::mutex event_service_mutex_;
   std::shared_ptr<holder::api::support::EventService> events_;
   // Only when the caller supplied git_ops_; otherwise each worker has its own.

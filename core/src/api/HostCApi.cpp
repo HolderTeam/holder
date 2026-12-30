@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The C callback adapters for host-implemented contract interfaces.
 #include "Contract.h"

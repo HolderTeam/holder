@@ -305,6 +305,16 @@ NATIVE = {
         }.items()
         for name in names
     },
+    **{
+        name: (
+            "HTTP",
+            "daemon/tests/HttpHomeInvitations_test.cpp",
+            "A device is added to Home over HTTP by the number it shows",
+        )
+        for name in (
+            "start_home_invitation", "get_home_invitation", "type_home_invitation_number", "cancel_home_invitation",
+        )
+    },
     "register_ssh_signer": (
         "C",
         "core/tests/CApiLegacyHostResource_test.cpp",

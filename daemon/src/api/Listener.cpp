@@ -268,7 +268,8 @@ Listener::Listener(
     const mcp::Access* mcp_access,
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
-    github::GitHubSharing* github_sharing
+    github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations
 )
     : acceptor_(ioc_),
       bind_(std::move(bind)),
@@ -285,7 +286,8 @@ Listener::Listener(
       mcp_access_(mcp_access),
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
-      github_sharing_(github_sharing) {}
+      github_sharing_(github_sharing),
+      device_invitations_(device_invitations) {}
 
 Listener::BoundInfo Listener::start() {
   boost::system::error_code ec;
@@ -894,6 +896,7 @@ void Listener::run_lane_worker(
         translation_jobs_,
         provider_sessions_,
         github_sharing_,
+        device_invitations_,
         nudge_wording_.get()
     );
     auto response = session.execute();
@@ -992,6 +995,7 @@ void Listener::run_general_worker() {
         translation_jobs_,
         provider_sessions_,
         github_sharing_,
+        device_invitations_,
         nudge_wording_.get()
     );
     auto response = session.execute();

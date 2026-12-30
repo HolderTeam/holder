@@ -333,6 +333,7 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations,
     holder::ai::NudgeWording* nudge_wording
 )
     : socket_(std::move(socket)),
@@ -349,6 +350,7 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
+      device_invitations_(device_invitations),
       nudge_wording_(nudge_wording) {}
 
 Session::Session(
@@ -366,6 +368,7 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations,
     holder::ai::NudgeWording* nudge_wording
 )
     : socket_(std::move(prepared.socket)),
@@ -382,6 +385,7 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
+      device_invitations_(device_invitations),
       nudge_wording_(nudge_wording),
       req_(std::move(prepared.req)),
       request_started_(prepared.request_started),
@@ -523,6 +527,7 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  translation_jobs_,
                  provider_sessions_,
                  github_sharing_,
+                 device_invitations_,
                  nudge_wording_
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated

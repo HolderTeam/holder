@@ -18,6 +18,7 @@ from .git import operations as git_operations
 from .github import operations as github_operations
 from .history import operations as history_operations
 from .history.errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
+from .home import operations as home_operations
 from .identities import operations as identity_operations
 from .links import operations as link_operations
 from .locations import operations as location_operations
@@ -83,5 +84,6 @@ event_operations.register(contract)
 document_operations.register(contract)
 ai_operations.register(contract)
 github_operations.register(contract)
+home_operations.register(contract)
 
 app = contract.app

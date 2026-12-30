@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon boundary JSON codecs.
 #pragma once
@@ -321,6 +321,14 @@ template <> struct codec<holder::api::Error> {
 template <> struct codec<holder::api::ErrorResponse> {
   static json encode(const holder::api::ErrorResponse& value);
   static holder::api::ErrorResponse decode(const json& value);
+};
+template <> struct codec<holder::api::HomeInvitation> {
+  static json encode(const holder::api::HomeInvitation& value);
+  static holder::api::HomeInvitation decode(const json& value);
+};
+template <> struct codec<holder::api::HomeInvitationNumber> {
+  static json encode(const holder::api::HomeInvitationNumber& value);
+  static holder::api::HomeInvitationNumber decode(const json& value);
 };
 template <> struct codec<holder::api::GitHubAccount> {
   static json encode(const holder::api::GitHubAccount& value);
@@ -1011,6 +1019,135 @@ inline holder::api::ErrorResponse codec<holder::api::ErrorResponse>::decode(cons
   if (!value.contains("error")) throw std::invalid_argument("error must be an object");
   if (value.contains("error")) {
     result.error = decode_field<holder::api::Error>(value.at("error"), "error");
+  }
+  return result;
+}
+
+inline json codec<holder::api::HomeInvitation>::encode(const holder::api::HomeInvitation& value) {
+  json result = json::object();
+  result["invitation_id"] = codec<std::string>::encode(value.invitation_id);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["code"] = value.code ? codec<std::string>::encode(*value.code) : json(nullptr);
+  result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
+                                            : json(nullptr);
+  result["wrong_number"] = codec<bool>::encode(value.wrong_number);
+  result["expires_at"] = value.expires_at ? codec<long long>::encode(*value.expires_at)
+                                          : json(nullptr);
+  result["message"] = value.message ? codec<std::string>::encode(*value.message) : json(nullptr);
+  return result;
+}
+inline holder::api::HomeInvitation codec<holder::api::HomeInvitation>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "invitation_id" && it.key() != "status" && it.key() != "code" &&
+        it.key() != "device_name" && it.key() != "wrong_number" && it.key() != "expires_at" &&
+        it.key() != "message")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::HomeInvitation result{};
+  if (!value.contains("invitation_id"))
+    throw std::invalid_argument("invitation_id must be a string");
+  if (value.contains("invitation_id")) {
+    result.invitation_id = check_text(
+        decode_field<std::string>(value.at("invitation_id"), "invitation_id"),
+        "invitation_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"starting",
+         "waiting_for_device",
+         "waiting_for_number",
+         "sending",
+         "sent",
+         "cancelled",
+         "expired",
+         "wrong_numbers",
+         "two_devices",
+         "failed"}
+    );
+  }
+  if (!value.contains("code")) throw std::invalid_argument("code must be a string");
+  if (value.contains("code")) {
+    if (value.at("code").is_null()) {
+      result.code.reset();
+    } else {
+      result.code = check_text(
+          decode_field<std::string>(value.at("code"), "code"),
+          "code",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("device_name")) throw std::invalid_argument("device_name must be a string");
+  if (value.contains("device_name")) {
+    if (value.at("device_name").is_null()) {
+      result.device_name.reset();
+    } else {
+      result.device_name = check_text(
+          decode_field<std::string>(value.at("device_name"), "device_name"),
+          "device_name",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("wrong_number"))
+    throw std::invalid_argument("wrong_number must be a boolean");
+  if (value.contains("wrong_number")) {
+    result.wrong_number = decode_field<bool>(value.at("wrong_number"), "wrong_number");
+  }
+  if (!value.contains("expires_at")) throw std::invalid_argument("expires_at must be an integer");
+  if (value.contains("expires_at")) {
+    if (value.at("expires_at").is_null()) {
+      result.expires_at.reset();
+    } else {
+      result.expires_at = decode_field<long long>(value.at("expires_at"), "expires_at");
+    }
+  }
+  if (!value.contains("message")) throw std::invalid_argument("message must be a string");
+  if (value.contains("message")) {
+    if (value.at("message").is_null()) {
+      result.message.reset();
+    } else {
+      result.message = check_text(
+          decode_field<std::string>(value.at("message"), "message"),
+          "message",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::HomeInvitationNumber>::encode(
+    const holder::api::HomeInvitationNumber& value
+) {
+  json result = json::object();
+  result["number"] = codec<std::string>::encode(value.number);
+  return result;
+}
+inline holder::api::HomeInvitationNumber codec<holder::api::HomeInvitationNumber>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "number") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::HomeInvitationNumber result{};
+  if (!value.contains("number")) throw std::invalid_argument("number must be a string");
+  if (value.contains("number")) {
+    result.number = check_text(
+        decode_field<std::string>(value.at("number"), "number"),
+        "number",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

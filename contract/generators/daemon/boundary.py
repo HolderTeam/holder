@@ -33,7 +33,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs", "provider_sessions", "github_sharing", "nudge_wording",
+    "translation_jobs", "provider_sessions", "github_sharing", "device_invitations", "nudge_wording",
 ]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
@@ -49,6 +49,7 @@ SERVICE_TYPES = {
     "translation_jobs": "holder::api::TranslationPreviewJobs*",
     "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
     "github_sharing": "holder::github::GitHubSharing*",
+    "device_invitations": "holder::home::DeviceInvitations*",
     "nudge_wording": "holder::ai::NudgeWording*",
 }
 CORE_RECORDS = frozenset({
@@ -103,7 +104,28 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         "holder::api::GitHubFailed": 502,
         "holder::api::GitHubUnavailable": 503,
     }
+    home_invitation_errors = {
+        "holder::api::HomeInvitationNotFound": 404,
+        "holder::api::HomeInvitationConflict": 409,
+        "holder::api::HomeInvitationsUnavailable": 503,
+    }
     return {
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/HomeInvitations.h",
+                services=("device_invitations",),
+                arguments=arguments,
+                exceptions={error: status for error, status in home_invitation_errors.items() if status in statuses},
+                response_mode="envelope",
+            )
+            for name, arguments, statuses in (
+                ("start_home_invitation", (), {503}),
+                ("get_home_invitation", ("invitation_id",), {404, 503}),
+                ("type_home_invitation_number", ("invitation_id", "request"), {404, 409, 503}),
+                ("cancel_home_invitation", ("invitation_id",), {404, 503}),
+            )
+        },
         **{
             name: BoundaryBinding(
                 handler=f"holder::api::{name}",

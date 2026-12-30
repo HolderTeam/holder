@@ -14,6 +14,10 @@ SERVICE_UNAVAILABLE_OPERATIONS = {
     "start_translation_preview",
     "install_translation_pack",
     "install_ocr_pack",
+    "start_home_invitation",
+    "get_home_invitation",
+    "type_home_invitation_number",
+    "cancel_home_invitation",
 }
 
 

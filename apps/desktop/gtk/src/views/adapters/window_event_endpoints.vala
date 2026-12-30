@@ -369,6 +369,10 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.show_use_my_home();
     }
 
+    public void on_add_device_requested() {
+        owner.show_add_device();
+    }
+
     public void on_new_card_requested() {
         owner.handle_new_card_action();
     }

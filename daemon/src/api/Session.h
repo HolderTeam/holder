@@ -29,6 +29,9 @@ class SessionManager;
 namespace holder::github {
 struct GitHubSharing;
 }
+namespace holder::home {
+class DeviceInvitations;
+}
 
 namespace holder::api {
 
@@ -91,6 +94,7 @@ class Session {
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
+      home::DeviceInvitations* device_invitations = nullptr,
       holder::ai::NudgeWording* nudge_wording = nullptr
   );
   Session(
@@ -108,6 +112,7 @@ class Session {
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
+      home::DeviceInvitations* device_invitations = nullptr,
       holder::ai::NudgeWording* nudge_wording = nullptr
   );
 
@@ -144,6 +149,7 @@ class Session {
   TranslationPreviewJobs* translation_jobs_;
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
+  home::DeviceInvitations* device_invitations_;
   holder::ai::NudgeWording* nudge_wording_;
   Request req_;
   std::chrono::steady_clock::time_point request_started_;

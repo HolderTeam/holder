@@ -3066,6 +3066,173 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /home/invitations:
+    post:
+      summary: Start adding a device to Home
+      description: 'Not ready to use: it is turned off unless the daemon is told otherwise. The daemon
+        makes a code for the new
+
+        device to scan, and waits for it; read the attempt to follow it. One still going on is returned
+        as it is.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /home/invitations/{invitation_id}:
+    get:
+      summary: Read how adding a device stands
+      description: Read how adding a device stands
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: {type: string, title: Invitation Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: It isn't the latest attempt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    delete:
+      summary: Stop adding a device
+      description: One that is over already is returned as it is, and so is one still sending, which ends
+        by itself.
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: {type: string, title: Invitation Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: It isn't the latest attempt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /home/invitations/{invitation_id}/number:
+    post:
+      summary: Give the number that the new device shows
+      description: 'Read the attempt for the result. The right one lists the device in Home and sends
+        it what opens Home. A few
+
+        wrong ones end the attempt.'
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: {type: string, title: Invitation Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HomeInvitationNumber'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: It isn't the latest attempt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: It isn't waiting for a number
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /imports:
     post:
       summary: Start a local-file asset import.
@@ -15519,6 +15686,63 @@ components:
     HolderMessageType:
       type: string
       enum: [recovery.key, device.request]
+    HomeInvitation:
+      properties:
+        invitation_id: {type: string, title: Invitation Id, description: The attempt's ID.}
+        status: {$ref: '#/components/schemas/HomeInvitationStatus', description: How it stands.}
+        code:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Code
+          description: What the QR code says; null before there is one, and once it can't be used. Whoever
+            has it can ask to join.
+        device_name:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Device Name
+          description: What the device that asked calls itself, which can be anything; null when it hasn't
+            said.
+        wrong_number: {type: boolean, title: Wrong Number, description: Whether the last number typed
+            was wrong.}
+        expires_at:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Expires At
+          description: When the code stops working, in seconds since the Unix epoch; null before there
+            is one.
+        message:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Message
+          description: What failed, or what is in the way while Holder keeps trying; null otherwise.
+      additionalProperties: false
+      type: object
+      required: [invitation_id, status, code, device_name, wrong_number, expires_at, message]
+      title: HomeInvitation
+      description: An attempt to add a device to Home.
+    HomeInvitationNumber:
+      properties:
+        number: {type: string, title: Number, description: 'Its six digits, and nothing else.'}
+      additionalProperties: false
+      type: object
+      required: [number]
+      title: HomeInvitationNumber
+      description: The number the new device shows.
+    HomeInvitationResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/HomeInvitation'}
+      type: object
+      required: [ok, data]
+      title: HomeInvitationResponse
+    HomeInvitationStatus:
+      type: string
+      enum: [starting, waiting_for_device, waiting_for_number, sending, sent, cancelled, expired, wrong_numbers,
+        two_devices, failed]
     Identity:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project that owns this Identity

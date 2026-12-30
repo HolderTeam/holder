@@ -320,6 +320,10 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_invitation import HomeInvitation
+from .home_invitation_number import HomeInvitationNumber
+from .home_invitation_response import HomeInvitationResponse
+from .home_invitation_status import HomeInvitationStatus
 from .identity import Identity
 from .identity_card_match import IdentityCardMatch
 from .identity_name_match import IdentityNameMatch
@@ -843,6 +847,10 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeInvitation",
+    "HomeInvitationNumber",
+    "HomeInvitationResponse",
+    "HomeInvitationStatus",
     "Identity",
     "IdentityCardMatch",
     "IdentityNameMatch",

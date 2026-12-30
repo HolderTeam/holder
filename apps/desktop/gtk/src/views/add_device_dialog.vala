@@ -1,0 +1,242 @@
+namespace HolderLinux {
+
+// What Desktop says about adding a phone to the person's Home.
+public class AddDeviceText : Object {
+    public const string TITLE = "Add Your Phone";
+    public const string STARTING = "Making a code…";
+    public const string SCAN =
+        "On your phone, open Holder, choose “I already use Holder” and scan this code. It works once, for ten minutes, " +
+        "and stops when you close this window.";
+    public const string NO_NUMBER = "If your phone isn't showing a number, close this window: another device may have used the code.";
+    public const string WRONG_NUMBER = "That isn't the number your phone is showing. Check it and try again.";
+    public const string NOT_A_NUMBER = "Type the six digits your phone is showing.";
+    public const string SENDING = "Adding it…";
+    public const string LOST = "Holder stopped while this was going on. Nothing more was sent. Start again for a new code.";
+
+    public static string name_or_default(string device_name) {
+        return device_name != "" ? "“%s”".printf(device_name) : "Your phone";
+    }
+
+    public static string asks(string device_name) {
+        return "%s asks to join. Type the number it shows.".printf(
+            device_name != "" ? name_or_default(device_name) : "A device");
+    }
+
+    // How it ended; empty while it goes on.
+    public static string ended(HomeInvitationState state) {
+        switch (state.status) {
+        case "sent":
+            return ("%s can open your Home now. Keep Holder open on it while your projects arrive.")
+                .printf(name_or_default(state.device_name));
+        case "cancelled":
+            return "This was stopped. Nothing was added.";
+        case "expired":
+            return "The code ran out, so nothing was added. Start again for a new one.";
+        case "wrong_numbers":
+            return "Too many wrong numbers, so the code was cancelled and nothing was added.";
+        case "two_devices":
+            return "Two devices used this code, so neither was added. Somebody else may have seen it. Start again " +
+                "where nobody can see your screen.";
+        case "failed":
+            return "Couldn't add your phone: %s.".printf(state.message);
+        default:
+            return "";
+        }
+    }
+}
+
+// Shows a code for the person's phone to scan, and takes the number that the phone shows. The daemon
+// does the rest. Closing it ends the code.
+//
+// Nothing may show this yet, except to work on it: a person who knows cryptography first has to check
+// the exchange behind it (#1014).
+internal class AddDeviceDialog : Adw.Dialog {
+    public const uint POLL_MS = 1000;
+
+    private IHomeInvitationApi api;
+    private uint poll_ms;
+    // Changes when this starts again or closes, so that late answers are dropped.
+    private uint generation = 0;
+    private HomeInvitationState? state = null;
+    // The daemon has it, and no later answer has said what came of it.
+    private bool checking = false;
+
+    private Gtk.Label note = new Gtk.Label("") {
+        xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
+    };
+    private Gtk.Label trouble = new Gtk.Label("") {
+        xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
+    };
+    internal QrCode qr = new QrCode("QR code to scan with your phone") { halign = Gtk.Align.CENTER };
+    internal Gtk.Entry number = new Gtk.Entry() {
+        input_purpose = Gtk.InputPurpose.DIGITS, max_length = 12, halign = Gtk.Align.CENTER, activates_default = true
+    };
+    internal Gtk.Button add_btn = new Gtk.Button.with_label("Add");
+    internal Gtk.Button again_btn = new Gtk.Button.with_label("Start Again");
+    internal Gtk.Button done_btn = new Gtk.Button.with_label("Done");
+
+    public string note_text { get { return note.label; } }
+    public string trouble_text { get { return trouble.visible ? trouble.label : ""; } }
+
+    public AddDeviceDialog(IHomeInvitationApi api, uint poll_ms = POLL_MS) {
+        Object(title: AddDeviceText.TITLE, content_width: 460);
+        this.api = api;
+        this.poll_ms = poll_ms;
+
+        trouble.add_css_class("dim-label");
+        number.update_property(Gtk.AccessibleProperty.LABEL, "The number your phone shows", -1);
+        foreach (var button in new Gtk.Button[] { add_btn, again_btn, done_btn }) {
+            button.add_css_class("pill");
+            button.halign = Gtk.Align.CENTER;
+        }
+        add_btn.add_css_class("suggested-action");
+        add_btn.clicked.connect(() => { send_number.begin(); });
+        again_btn.clicked.connect(() => { start.begin(); });
+        done_btn.clicked.connect(() => { close(); });
+        closed.connect(() => { stop.begin(); });
+
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 18) {
+            margin_top = 12, margin_bottom = 24, margin_start = 24, margin_end = 24
+        };
+        box.append(note);
+        box.append(qr);
+        box.append(number);
+        box.append(trouble);
+        box.append(add_btn);
+        box.append(again_btn);
+        box.append(done_btn);
+        // So that it fits a small screen.
+        var scroll = new Gtk.ScrolledWindow() {
+            hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true, child = box
+        };
+        var view = new Adw.ToolbarView() { content = scroll };
+        view.add_top_bar(new Adw.HeaderBar());
+        child = view;
+        default_widget = add_btn;
+        render();
+    }
+
+    public async void start() {
+        var current = ++generation;
+        state = null;
+        checking = false;
+        number.text = "";
+        render();
+        try {
+            var latest = yield api.start_home_invitation();
+            while (current == generation) {
+                show_state(latest);
+                if (AddDeviceText.ended(latest) != "") return;
+                yield wait();
+                if (current != generation) return;
+                try {
+                    latest = yield api.get_home_invitation(latest.invitation_id);
+                } catch (ApiError.TRANSPORT e) {
+                    continue; // the daemon may only be busy
+                }
+            }
+            // Closed before there was an answer, so nothing else stops it.
+            if (state == null) yield api.cancel_home_invitation(latest.invitation_id);
+        } catch (Error e) {
+            if (current != generation) return;
+            var had_code = state != null;
+            state = new HomeInvitationState("", "failed");
+            render();
+            note.label = had_code ? AddDeviceText.LOST : "Couldn't make a code: %s".printf(e.message);
+        }
+    }
+
+    internal async void send_number() {
+        if (state == null || ((!) state).status != "waiting_for_number" || checking) return;
+        var digits = number.text.replace(" ", "");
+        if (!Regex.match_simple("^[0-9]{6}$", digits)) {
+            say(AddDeviceText.NOT_A_NUMBER);
+            return;
+        }
+        var current = generation;
+        checking = true;
+        render();
+        try {
+            var latest = yield api.type_home_invitation_number(((!) state).invitation_id, digits);
+            if (current != generation) return;
+            checking = false;
+            show_state(latest);
+        } catch (Error e) {
+            if (current != generation) return;
+            checking = false;
+            render();
+            say("Couldn't check the number: %s".printf(e.message));
+        }
+    }
+
+    private async void stop() {
+        generation++;
+        var open = state;
+        if (open == null || AddDeviceText.ended((!) open) != "") return;
+        try {
+            yield api.cancel_home_invitation(((!) open).invitation_id);
+        } catch (Error e) {
+            // It runs out by itself.
+        }
+    }
+
+    private void show_state(HomeInvitationState latest) {
+        // An answer from just before the number was given.
+        if (checking && latest.status == "waiting_for_number") return;
+        var before = state != null ? ((!) state).status : "";
+        state = latest;
+        render();
+        if (latest.status == "waiting_for_number" && before != latest.status) {
+            number.text = "";
+            number.grab_focus();
+        }
+    }
+
+    private void say(string text) {
+        trouble.label = text;
+        trouble.visible = text != "";
+    }
+
+    private void render() {
+        var status = state != null ? ((!) state).status : "starting";
+        var ended = state != null ? AddDeviceText.ended((!) state) : "";
+        var asked = status == "waiting_for_number" && !checking;
+        qr.show_text(state != null && status == "waiting_for_device" ? ((!) state).code : "");
+        qr.visible = status == "waiting_for_device" && qr.has_code;
+        number.visible = asked;
+        add_btn.visible = asked;
+        again_btn.visible = ended != "" && status != "sent";
+        done_btn.visible = status == "sent";
+
+        if (ended != "") {
+            note.label = ended;
+        } else if (status == "starting") {
+            note.label = AddDeviceText.STARTING;
+        } else if (status == "waiting_for_device") {
+            note.label = AddDeviceText.SCAN;
+        } else if (asked) {
+            note.label = AddDeviceText.asks(((!) state).device_name);
+        } else {
+            note.label = AddDeviceText.SENDING;
+        }
+
+        var problem = state != null && ended == "" ? ((!) state).message : "";
+        if (problem != "") {
+            say("Still trying: %s.".printf(problem));
+        } else if (asked) {
+            say(((!) state).wrong_number ? AddDeviceText.WRONG_NUMBER : AddDeviceText.NO_NUMBER);
+        } else {
+            say("");
+        }
+    }
+
+    private async void wait() {
+        Timeout.add(poll_ms, () => {
+            wait.callback();
+            return Source.REMOVE;
+        });
+        yield;
+    }
+}
+
+}

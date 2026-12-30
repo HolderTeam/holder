@@ -148,6 +148,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_open_shared_project_requested();
     public abstract void on_show_missing_projects_requested();
     public abstract void on_use_my_home_requested();
+    public abstract void on_add_device_requested();
     public abstract void on_save_recovery_file_requested();
     public abstract void on_new_card_requested();
     public abstract void on_flowboard_new_child_card_requested();
@@ -741,6 +742,10 @@ public class MainWindow : Object {
     public int show_use_my_home_calls = 0;
     public void show_use_my_home() {
         show_use_my_home_calls++;
+    }
+    public int show_add_device_calls = 0;
+    public void show_add_device() {
+        show_add_device_calls++;
     }
 
     public void request_import_recovery_key() {
@@ -1521,6 +1526,8 @@ private void test_window_action_sink_forwards_every_action() {
     assert(mw.save_home_recovery_file_calls == 1);
     sink.on_use_my_home_requested();
     assert(mw.show_use_my_home_calls == 1);
+    sink.on_add_device_requested();
+    assert(mw.show_add_device_calls == 1);
 
     sink.on_new_card_requested();
     assert(mw.handle_new_card_action_calls == 1);

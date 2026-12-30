@@ -476,6 +476,10 @@ public class WorkspacePane : Object {
         project_section.append("Open Shared Project…", "win.open-shared-project");
         project_section.append("Projects Not on This Device…", "win.show-missing-projects");
         project_section.append("I Already Use Holder…", "win.use-my-home");
+        // Off until a person who knows cryptography has checked it (#1014). The daemon has the same switch.
+        if (Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE") == "1") {
+            project_section.append("Add Your Phone…", "win.add-device");
+        }
         project_section.append("Save Recovery File…", "win.save-recovery-file");
         var editing_section = new GLib.Menu();
         editing_section.append("Find/Replace", "win.find-replace");
