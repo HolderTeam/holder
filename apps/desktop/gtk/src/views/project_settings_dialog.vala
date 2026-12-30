@@ -11,6 +11,8 @@ public class ProjectSettingsDialog : SettingsDialog {
         base(project.label);
         this.sharing = sharing;
         add_category(sharing.page, SharingSettings.summary(project));
+        // In a narrow window, the list would hide the only page there is.
+        show_category(sharing.page.name);
         sharing.said.connect(say);
         sharing.refresh.begin();
     }

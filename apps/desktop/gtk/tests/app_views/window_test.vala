@@ -2788,6 +2788,10 @@ private void test_a_project_opens_its_own_settings() {
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
     var dialog = (HolderLinux.ProjectSettingsDialog) f.window.get_visible_dialog();
     assert(dialog.shown_category() == "sharing");
+    foreach (var widget in av_descendants(dialog)) {
+        var split = widget as Adw.NavigationSplitView;
+        if (split != null) assert(((!) split).show_content);
+    }
     f.window.show_project_settings("not here");
     assert(f.window.get_visible_dialog() == dialog);
     dialog.sharing.new_project_requested();
