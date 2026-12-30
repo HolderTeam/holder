@@ -189,3 +189,48 @@ Use `session.get_calendar(project_id, first_day, last_day,
 time_zone="Europe/London")` to read milestones, newly created cards, and
 updated cards in a window. Calendar dates stay on their labelled day. Holder
 uses the selected time zone to decide which timestamps fall inside the window.
+
+### Record a meeting and two promises
+
+Given a `card` for the meeting notes and two identity IDs in its project,
+record who attended, who owes the draft and who owes the review.
+
+```python
+from datetime import date
+from holder import MilestoneDate, MilestonePerson
+
+def record_meeting(card, alice_id, bob_id):
+    card.milestones.create(
+        description="Discuss the paper",
+        dates=[MilestoneDate("start", date(2026, 6, 1))],
+        people=[MilestonePerson(p, "participant") for p in (alice_id, bob_id)],
+    )
+    draft = card.milestones.create(
+        description="Send the draft",
+        people=[MilestonePerson(bob_id, "responsible"),
+                MilestonePerson(alice_id, "promised_to")],
+    )
+    card.milestones.create(
+        description="Return comments",
+        people=[MilestonePerson(alice_id, "responsible"),
+                MilestonePerson(bob_id, "promised_to")],
+    )
+    draft.update(dates=[MilestoneDate("due", date(2026, 6, 3))])
+```
+
+The draft now has a due date. The review remains undated. Both retain
+their original roles. To find what Bob promised Alice on this card, check
+both roles on the same milestone.
+
+```python
+for milestone in card.milestones:
+    if (MilestonePerson(bob_id, "responsible") in milestone.people
+            and MilestonePerson(alice_id, "promised_to") in milestone.people):
+        print(milestone.description, milestone.card_id, milestone.id)
+```
+
+This returns the draft and its source IDs. It says nothing about whether
+Bob has sent the draft.
+Use `milestone.update(people=[...])` to replace the roles or
+`milestone.update(people=[])` to clear them. The dictionary API accepts
+the same pairs as `{"identity_id": alice_id, "role": "responsible"}`.

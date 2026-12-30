@@ -70,6 +70,8 @@ data class RecoverySnapshotMilestone(
     val kind: String? = null,
     /** More about the milestone; null when unset. */
     val description: String? = null,
+    /** People with roles on this milestone. Restore remaps them with the project's other identity references. */
+    val people: List<MilestonePerson>,
 )
 
 /** Where a stored copy of an asset's bytes is, so a restored resource can still be read. */
@@ -274,8 +276,8 @@ object Recovery {
     /**
      * Make a new project from a recovery snapshot's lines and commit the restored cards to it.
      * Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
-     * relationships, holder://resource/ references and the card tree follow them. Supply version 1
-     * or version 2 lines in any order. Historical claims and links to people can outlive their
+     * milestone roles, relationships, holder://resource/ references and the card tree follow them.
+     * Supply lines of one version (1, 2 or 3) in any order. Claims and roles can outlive their
      * targets. Each absent target gets one fresh ID without creating a record. Invalid records
      * or missing required storage locations leave no project.
      * The daemon does not serve this.

@@ -39,6 +39,10 @@ from .ai_nudge_evaluate_response import AiNudgeEvaluateResponse
 from .ai_nudge_list_data import AiNudgeListData
 from .ai_nudge_list_response import AiNudgeListResponse
 from .ai_nudge_meta_json import AiNudgeMetaJson
+from .ai_plan_change import AiPlanChange
+from .ai_plan_change_kind import AiPlanChangeKind
+from .ai_plan_decision import AiPlanDecision
+from .ai_plan_decision_action import AiPlanDecisionAction
 from .ai_project_access_response import AiProjectAccessResponse
 from .ai_project_access_update import AiProjectAccessUpdate
 from .ai_provider_account import AiProviderAccount
@@ -356,11 +360,16 @@ from .merged_text_response import MergedTextResponse
 from .milestone import Milestone
 from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
+from .milestone_person import MilestonePerson
+from .milestone_person_role import MilestonePersonRole
 from .milestone_response import MilestoneResponse
 from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
 from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
+from .my_identity import MyIdentity
+from .my_identity_choice import MyIdentityChoice
+from .my_identity_response import MyIdentityResponse
 from .new_card import NewCard
 from .new_claim import NewClaim
 from .new_link import NewLink
@@ -568,6 +577,10 @@ __all__ = (
     "AiNudgeListData",
     "AiNudgeListResponse",
     "AiNudgeMetaJson",
+    "AiPlanChange",
+    "AiPlanChangeKind",
+    "AiPlanDecision",
+    "AiPlanDecisionAction",
     "AiProjectAccessResponse",
     "AiProjectAccessUpdate",
     "AiProviderAccount",
@@ -867,11 +880,16 @@ __all__ = (
     "Milestone",
     "MilestoneDate",
     "MilestoneListResponse",
+    "MilestonePerson",
+    "MilestonePersonRole",
     "MilestoneResponse",
     "MilestoneUpdate",
     "MissingProject",
     "MissingProjectListResponse",
     "MissingProjectReason",
+    "MyIdentity",
+    "MyIdentityChoice",
+    "MyIdentityResponse",
     "NewCard",
     "NewClaim",
     "NewLink",

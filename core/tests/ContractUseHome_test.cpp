@@ -10,20 +10,29 @@
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
+#include "git/InterruptedPull.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "home/ProjectList.h"
+#include "model/Resource.h"
+#include "platform/DatabaseRebuild.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
+#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
+#include <holder/holder_api.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -53,6 +62,7 @@ struct Device {
             holder::test::open_db_with_schema(at / "holder.db"))) {
     context.projects_root = root / "projects";
     context.registry_path = root / "projects.json";
+    context.data_dir = root / "data";
     first_home = use([&] {
       return contract::ensure_home_project(context).project->project_id;
     });
@@ -140,6 +150,29 @@ struct Device {
     });
   }
 
+  std::vector<std::string> titles(const std::string& project_id) {
+    return use([&] {
+      std::vector<std::string> out;
+      for (const auto& card : holder::card::CardRepo(db).list_all(project_id))
+        if (!card.deleted_at) out.push_back(card.title);
+      std::ranges::sort(out);
+      return out;
+    });
+  }
+
+  void sync(const std::string& project_id) {
+    use([&] {
+      REQUIRE(holder::sync::run_project_sync(
+                  db,
+                  &fts,
+                  git,
+                  project_id,
+                  {.pull = true, .push = true, .branch = "", .now = 6}
+      )
+                  .succeeded());
+    });
+  }
+
   std::vector<std::string> listed() {
     return use([&] {
       std::vector<std::string> out;
@@ -195,6 +228,14 @@ TEST_CASE(
   const auto home = world.synced_home();
   // Holder was already in use here, a little.
   const auto photos = phone.make("Photos");
+  const auto me = phone.use([&] {
+    const auto person = contract::create_identity(phone.context, photos.project_id);
+    return contract::set_my_identity(
+        phone.context,
+        photos.project_id,
+        {std::nullopt, person.identity_id}
+    );
+  });
   const auto taken_off = phone.make("Old notes", world.server("old"));
   phone.use([&] {
     contract::delete_project(phone.context, taken_off.project_id);
@@ -216,6 +257,11 @@ TEST_CASE(
   // The laptop's project follows, and the phone's are in the list for the laptop.
   CHECK(phone.stored(garden.project_id));
   CHECK(phone.stored(photos.project_id));
+  phone.use([&] {
+    CHECK(
+        contract::get_my_identity(phone.context, photos.project_id).identity_id == me.identity_id
+    );
+  });
   auto listed = phone.listed();
   for (const auto& id : {garden.project_id, photos.project_id, taken_off.project_id})
     CHECK(std::ranges::count(listed, id) == 1);
@@ -274,6 +320,31 @@ TEST_CASE(
   CHECK_FALSE(fs::exists(root));
 }
 
+TEST_CASE("Sharing a project leaves my choice at home", "[contract][projects][home][use-home]") {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto id = laptop.make("Garden", world.server("garden")).project_id;
+  const auto alice = laptop.use([&] {
+    const auto person = contract::create_identity(laptop.context, id);
+    return contract::set_my_identity(laptop.context, id, {std::nullopt, person.identity_id});
+  });
+  laptop.push(id);
+  // Another person's device can see the same ordinary person without Alice's preference.
+  phone.open(laptop.file_of(id));
+  phone.use([&] {
+    CHECK(
+        contract::get_identity(phone.context, id, *alice.identity_id).identity_id ==
+        alice.identity_id
+    );
+    CHECK_FALSE(contract::get_my_identity(phone.context, id).identity_id);
+    const auto bob = contract::create_identity(phone.context, id);
+    contract::set_my_identity(phone.context, id, {std::nullopt, bob.identity_id});
+  });
+  laptop.use([&] {
+    CHECK(contract::get_my_identity(laptop.context, id).identity_id == alice.identity_id);
+  });
+}
+
 TEST_CASE("Doing it again finishes one that was stopped", "[contract][projects][home][use-home]") {
   World world;
   auto& phone = world.phone;
@@ -313,6 +384,8 @@ TEST_CASE(
   CHECK(early.project_created);
   phone.use([&] {
     contract::delete_project(phone.context, early.project_id);
+    // Bringing it back would only make a second, empty Home.
+    CHECK(contract::list_missing_projects(phone.context).empty());
   });
   const auto home = world.synced_home();
   CHECK(
@@ -324,13 +397,12 @@ TEST_CASE(
   CHECK_FALSE(phone.stored(phone.first_home));
 }
 
-TEST_CASE("A Home that was used is never replaced", "[contract][projects][home][use-home]") {
+TEST_CASE("A welcome card someone used moves too", "[contract][projects][home][use-home]") {
   World world;
   auto& phone = world.phone;
   const auto home = world.synced_home();
   const auto welcome = phone.welcome();
   const auto own = *phone.stored(phone.first_home);
-  SECTION("A card was written") { phone.write(phone.first_home, "Mine"); }
   SECTION("The welcome card was changed") {
     phone.use([&] {
       contract::CardUpdate update;
@@ -375,6 +447,27 @@ TEST_CASE("A Home that was used is never replaced", "[contract][projects][home][
       );
     });
   }
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(phone.stored(phone.first_home));
+  CHECK(phone.titles(home).size() == 2);
+  CHECK(holder::card::CardRepo(phone.db).get(welcome.card_id)->project_id == home);
+  // Its old folder stays, but is not used, or found again.
+  CHECK(fs::exists(own.root_path));
+  const auto roots = holder::core::ProjectRegistry(phone.context.registry_path)
+                         .discover_roots(phone.context.projects_root);
+  CHECK(std::ranges::none_of(roots, [&](const fs::path& root) {
+    return fs::equivalent(root, own.root_path);
+  }));
+}
+
+TEST_CASE("A Home that can't be moved is left alone", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const auto own = *phone.stored(phone.first_home);
   SECTION("Something Holder doesn't know was put in it") {
     std::ofstream(fs::path(own.root_path) / "notes.txt") << "mine";
   }
@@ -445,6 +538,33 @@ TEST_CASE("Only a Home that has arrived can be used", "[contract][projects][home
   CHECK_FALSE(phone.stored(phone.first_home));
 }
 
+TEST_CASE(
+    "Home's file unlocks every project in a copied Holder folder",
+    "[contract][projects][home][recovery]"
+) {
+  Device device(holder::test::make_temp_dir() / "copy");
+  // None of them has ever been on a server.
+  const auto garden = device.make("Garden").project_id;
+  const auto work = device.make("Work").project_id;
+  const auto card = device.write(garden, "Beans");
+  const auto file = device.file_of(device.first_home);
+
+  // The keys are in the keyring, so a copy of the folder doesn't have them.
+  for (const auto& key : fs::directory_iterator(device.root / "keys"))
+    fs::remove_all(key.path());
+  CHECK_THROWS(device.write(garden, "Peas"));
+  CHECK_THROWS(device.write(work, "Monday"));
+
+  const auto opened = device.open(file);
+  CHECK_FALSE(opened.project_created);
+  CHECK_NOTHROW(device.write(garden, "Peas"));
+  CHECK_NOTHROW(device.write(work, "Monday"));
+  CHECK_NOTHROW(device.write(device.first_home, "Hello"));
+  CHECK(device.use([&] {
+    return contract::get_card(device.context, garden, card.card_id).title;
+  }) == "Beans");
+}
+
 TEST_CASE("A device without a Home takes one on", "[contract][projects][home][use-home]") {
   World world;
   auto& phone = world.phone;
@@ -457,4 +577,385 @@ TEST_CASE("A device without a Home takes one on", "[contract][projects][home][us
   phone.use_as_home(home);
   CHECK(phone.is_home(home));
   CHECK(phone.stored(phone.first_home));
+}
+
+TEST_CASE("Two Homes that were both used become one", "[contract][projects][home][use-home]") {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  laptop.write(laptop.first_home, "Laptop's card");
+  const auto home = world.synced_home();
+  const auto photos = phone.make("Photos");
+  const auto& own = phone.first_home;
+
+  const auto shopping = phone.write(own, "Shopping");
+  const auto milk = phone.write(own, "Milk");
+  const auto gone = phone.write(own, "Thrown away");
+  const auto outside = phone.write(photos.project_id, "Holiday");
+  std::string person;
+  std::string file;
+  std::string text;
+  std::string translation;
+  contract::AssetImport ticket;
+  phone.use([&] {
+    contract::NewLink link;
+    link.target_type = contract::NewLinkTargetType::Card;
+    link.target_id = milk.card_id;
+    contract::add_card_link(phone.context, own, shopping.card_id, link);
+    // From another project, into the Home that goes.
+    link.target_project_id = own;
+    contract::add_card_link(phone.context, photos.project_id, outside.card_id, link);
+    contract::add_card_tag(phone.context, own, milk.card_id, "food");
+    contract::NewMilestone milestone;
+    milestone.description = "Buy it";
+    contract::add_card_milestone(phone.context, own, milk.card_id, milestone);
+    contract::trash_card(phone.context, own, gone.card_id, contract::TrashCardChildren::Promote);
+    person = contract::create_identity(phone.context, own).identity_id;
+    contract::NewLink about;
+    about.target_type = contract::NewLinkTargetType::Identity;
+    about.target_id = person;
+    about.kind = "about";
+    contract::add_card_link(phone.context, own, milk.card_id, about);
+
+    contract::NewStorageLocation location;
+    location.project_id = own;
+    location.name = "Local";
+    location.provider = contract::NewStorageLocationProvider::LocalDirectory;
+    const auto place = contract::create_storage_location(phone.context, location).location_id;
+    file = (dir / "ticket.pdf").string();
+    std::ofstream(file) << "%PDF-1.4\nticket\n";
+    ticket = contract::import_asset_file(phone.context, {own, milk.card_id, place, file});
+    const auto asset = contract::get_resource(phone.context, own, ticket.resource_id).assets.at(0);
+    contract::NewResource extraction;
+    extraction.type = "extraction";
+    extraction.label = "Ticket";
+    extraction.metadata = holder::model::ResourceMetadata{
+        {"extraction.source.resource_id", {ticket.resource_id}},
+        {"extraction.source.asset_id", {ticket.asset_id}},
+        {"extraction.source.plaintext_sha256", {asset.plaintext_sha256}},
+        {"extraction.operation", {"pdf_embedded_text"}},
+        {"extraction.processor", {"test"}},
+        {"extraction.processor_version", {"1"}},
+        {"extraction.text_layout", {"reading_order"}},
+        {"extraction.pages", {"Bonjour"}},
+    };
+    text = contract::create_resource(phone.context, own, extraction).resource_id;
+    const auto pending = contract::pending_automatic_translation(phone.context, own, text, "en");
+    REQUIRE(pending.pinned);
+    translation = contract::save_automatic_translation(
+                      phone.context,
+                      own,
+                      {pending.pinned->source,
+                       "en",
+                       {{1, "Hello", std::nullopt}},
+                       {"test", "1", std::nullopt, std::nullopt, "fr"}}
+    ).saved->resource_id;
+  });
+
+  phone.open(laptop.file_of(home));
+  phone.use_as_home(home);
+
+  const std::vector<std::string> everything{
+      "Laptop's card",
+      "Milk",
+      "Shopping",
+      "Welcome to Holder"
+  };
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(phone.stored(own));
+  // Only the welcome card nobody touched is dropped.
+  CHECK(phone.titles(home) == everything);
+  phone.use([&] {
+    CHECK(holder::card::CardRepo(phone.db).get(gone.card_id)->deleted_at);
+    const auto links = contract::list_card_links(phone.context, home, shopping.card_id, false);
+    REQUIRE(links.size() == 1);
+    CHECK(links[0].target_id == milk.card_id);
+    const auto into =
+        contract::list_card_links(phone.context, photos.project_id, outside.card_id, false);
+    REQUIRE(into.size() == 1);
+    CHECK(into[0].target_project_id == home);
+    CHECK(contract::search_cards(phone.context, home, "Milk", 10, 0).size() == 1);
+    CHECK(contract::get_identity(phone.context, home, person).identity_id == person);
+    // The file in storage is still locked with the old Home's key.
+    const auto copy = dir / "phone-copy.pdf";
+    contract::retrieve_asset_file(
+        phone.context,
+        ticket.resource_id,
+        ticket.asset_id,
+        std::nullopt,
+        copy.string()
+    );
+    CHECK(holder::core::RealFs().read_file(copy) == holder::core::RealFs().read_file(file));
+    // The translation is up to date, so it isn't made a second time.
+    CHECK_FALSE(contract::pending_automatic_translation(phone.context, home, text, "en").pinned);
+  });
+
+  // The laptop gets it all, and the key to the file.
+  phone.sync(home);
+  laptop.sync(home);
+  CHECK(laptop.titles(home) == everything);
+  fs::copy(phone.root / "data", laptop.root / "data", fs::copy_options::recursive);
+  laptop.use([&] {
+    const auto copy = dir / "laptop-copy.pdf";
+    contract::retrieve_asset_file(
+        laptop.context,
+        ticket.resource_id,
+        ticket.asset_id,
+        std::nullopt,
+        copy.string()
+    );
+    CHECK(holder::core::RealFs().read_file(copy) == holder::core::RealFs().read_file(file));
+  });
+
+  // Rebuilding from its files gives the same.
+  phone.use([&] {
+    holder::store::Rebuilder(phone.db, &phone.fts).rebuild_project(*phone.stored(home));
+  });
+  CHECK(phone.titles(home) == everything);
+}
+
+TEST_CASE("Merging Homes finishes after it was stopped", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const auto own = *phone.stored(phone.first_home);
+  phone.open(world.laptop.file_of(home));
+  // As it is when Holder is stopped once the cards are in both.
+  phone.use([&] {
+    const auto chosen = *phone.stored(home);
+    holder::core::RealFs().write_file(
+        fs::path(chosen.root_path) / ".git/holder-taking-in-home",
+        own.project_id
+    );
+    holder::home::copy_home_into(phone.git, own, chosen, {}, 7);
+    // Written after that.
+    contract::NewCard card;
+    card.title = "Mine too";
+    contract::create_card(phone.context, own.project_id, card);
+  });
+  const fs::path root = phone.stored(home)->root_path;
+  const auto start = [&] {
+    phone.use([&] {
+      contract::ensure_home_project(phone.context);
+    });
+  };
+  SECTION("At the next start") {}
+  SECTION("Though the next start can't") {
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    start();
+    CHECK(phone.is_home(own.project_id));
+    CHECK(fs::exists(root / ".git/holder-taking-in-home"));
+    CHECK_FALSE(holder::project::is_deleted_here(own.root_path));
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  start();
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(phone.stored(own.project_id));
+  phone.sync(home);
+  const auto titles = phone.titles(home);
+  CHECK(std::ranges::count(titles, "Mine") == 1);
+  CHECK(std::ranges::count(titles, "Mine too") == 1);
+  CHECK_FALSE(fs::exists(root / ".git/holder-taking-in-home"));
+}
+
+TEST_CASE(
+    "A phone that loses its database after a merge still opens",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const fs::path old = phone.stored(phone.first_home)->root_path;
+  phone.open(world.laptop.file_of(home));
+  // A phone keeps no list of where its projects are.
+  phone.context.registry_path.clear();
+  phone.use_as_home(home);
+  REQUIRE(fs::exists(old));
+  const auto titles = phone.titles(home);
+  std::ifstream in(SCHEMA_SQL_PATH);
+  const std::string schema{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+  phone.use([&] {
+    // This looks for its database elsewhere, so it finds only the projects' folders.
+    const auto ready = holder::capi::rebuild_readiness_path(phone.root);
+    fs::create_directories(ready.parent_path());
+    holder::platform::mark_database_rebuild_ready(ready);
+    holder_context* opened = nullptr;
+    holder_error* error = nullptr;
+    const int result =
+        holder_context_open(phone.root.string().c_str(), schema.c_str(), &opened, &error);
+    INFO((error ? holder_error_message(error) : ""));
+    REQUIRE(result == HOLDER_OK);
+    std::vector<std::string> found;
+    for (const auto& card : holder::card::CardRepo(opened->db).list_all(home))
+      found.push_back(card.title);
+    std::ranges::sort(found);
+    CHECK(found == titles);
+    CHECK_FALSE(holder::project::ProjectRepo(opened->db).get(phone.first_home));
+    holder_context_destroy(opened);
+  });
+}
+
+TEST_CASE("What Holder's AI saved doesn't stop a merge", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const fs::path own = phone.stored(phone.first_home)->root_path;
+  for (const auto* path :
+       {"ai_nudge_dismissals/11/11/1111.json", "ai_thread_state/22/22/22.json"}) {
+    fs::create_directories((own / path).parent_path());
+    std::ofstream(own / path) << "anything";
+  }
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK(std::ranges::count(phone.titles(home), "Mine") == 1);
+  const fs::path root = phone.stored(home)->root_path;
+  CHECK_FALSE(fs::exists(root / "ai_nudge_dismissals"));
+  CHECK_FALSE(fs::exists(root / "ai_thread_state"));
+}
+
+TEST_CASE("Who someone is in a Home comes along with it", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const std::string me = "66666666-6666-4666-8666-666666666666";
+  holder::git::RealGitOps git;
+  const auto own = *phone.stored(phone.first_home);
+  phone.use([&] {
+    return holder::home::my_identity(
+        phone.db,
+        git,
+        own,
+        5,
+        holder::home::IdentityChange{std::nullopt, me}
+    );
+  });
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  const auto now = phone.use([&] {
+    return holder::home::my_identity(phone.db, git, *phone.stored(home), 6, std::nullopt);
+  });
+  CHECK(now == me);
+}
+
+TEST_CASE(
+    "A file Holder was stopped while writing doesn't stop a merge",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const fs::path own = phone.stored(phone.first_home)->root_path;
+  bool used = false;
+  SECTION("in a Home that was used") {
+    used = true;
+    phone.write(phone.first_home, "Mine");
+  }
+  SECTION("in a Home nobody used") {}
+  fs::create_directories(own / "cards" / "11" / "11");
+  std::ofstream(own / "cards" / "11" / "11" / ".holder-write-empty");
+  std::ofstream(own / "cards" / "11" / "11" / ".holder-write-cut-short") << "HolderPriv1\n{\"ci";
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK(std::ranges::count(phone.titles(home), "Mine") == (used ? 1 : 0));
+  // They aren't copied, and an unused Home still goes for good.
+  CHECK_FALSE(fs::exists(fs::path(phone.stored(home)->root_path) / "cards" / "11" / "11"));
+  CHECK(fs::exists(own) == used);
+}
+
+TEST_CASE(
+    "Cards under the welcome card stay under it when Homes merge",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  const auto parent = phone.welcome().card_id;
+  const auto child = phone.use([&] {
+    contract::NewCard card;
+    card.title = "Below";
+    card.parent_card_id = parent;
+    return contract::create_card(phone.context, phone.first_home, card);
+  });
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  const auto moved = holder::card::CardRepo(phone.db).get(child.card_id);
+  REQUIRE(moved);
+  CHECK(moved->project_id == home);
+  CHECK(moved->parent_card_id == parent);
+  CHECK(holder::card::CardRepo(phone.db).get(parent));
+}
+
+TEST_CASE(
+    "Merging into a Home whose last pull was stopped loses nothing",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  phone.open(laptop.file_of(home));
+  // Both devices have changed it, and Holder is stopped once the pull has joined the two.
+  phone.write(home, "From the phone");
+  laptop.write(home, "From the laptop");
+  laptop.push(home);
+  const fs::path root = phone.stored(home)->root_path;
+  phone.use([&] {
+    phone.git.open_or_init(root);
+    phone.git.fetch_remote("origin");
+    holder::git::GitRepo here;
+    here.open_existing(root);
+    phone.git.merge_remote_taking_theirs_for_conflicts(
+        "origin",
+        here.head_oid().value(),
+        phone.git.fetched_remote_oid_hex("origin").value()
+    );
+  });
+  REQUIRE(holder::git::pull_interrupted(root));
+
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  // The next pull brings in the laptop's card, and undoing the last one doesn't take these out.
+  phone.sync(home);
+  CHECK_FALSE(holder::git::pull_interrupted(root));
+  laptop.sync(home);
+  const std::vector<std::string> all{
+      "From the laptop",
+      "From the phone",
+      "Mine",
+      "Welcome to Holder"
+  };
+  CHECK(phone.titles(home) == all);
+  CHECK(laptop.titles(home) == all);
+}
+
+TEST_CASE(
+    "A merge that fails leaves both Homes as they were",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  phone.open(world.laptop.file_of(home));
+  const auto before = phone.titles(home);
+  phone.db.exec(
+      "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+  );
+  CHECK_THROWS(phone.use_as_home(home));
+  CHECK(phone.is_home(phone.first_home));
+  CHECK_FALSE(phone.is_home(home));
+  CHECK(phone.titles(phone.first_home) == std::vector<std::string>{"Mine", "Welcome to Holder"});
+  // Its cards aren't in the other one, where the next sync would find them twice.
+  phone.sync(home);
+  CHECK(phone.titles(home) == before);
+  phone.db.exec("DROP TRIGGER stuck;");
+  phone.use_as_home(home);
+  CHECK(phone.titles(home) == std::vector<std::string>{"Mine", "Welcome to Holder"});
 }

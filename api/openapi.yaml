@@ -2041,6 +2041,46 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/runs/{run_id}/plan:
+    post:
+      summary: Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+      description: 'Validate all dependencies and revisions before writing. Stale plans require fresh
+        review.
+
+        Return one result per selected change in order. Retry or undo with the same selection.
+
+        Undo reverses confirmed changes only where saved revisions still match.'
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema: {type: string, title: Run Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiPlanDecision'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiCardDecisionResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/status:
     get:
       summary: Get live AI runtime status
@@ -5161,10 +5201,13 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
     post:
       summary: Put a milestone on a card.
-      description: 'The milestone gets a new ID. Each date must be a real day or instant. A card in the
-        trash or in another project
+      description: 'The milestone gets a new ID. Each date must be a real day or instant. Use a person
+        from the card''s project
 
-        is not found.'
+        for each role. Repeating a person and role pair is invalid. A card in the trash or a card or person
+        in
+
+        another project is not found.'
       parameters:
       - name: project_id
         in: path
@@ -5227,12 +5270,15 @@ paths:
     patch:
       summary: Change a milestone.
       description: 'Each field left out keeps its value, and an update that changes nothing writes nothing.
-        Each date must be a real
+        Each date must be a
 
-        day or instant. A card in the trash or in another project is not found, and neither is a milestone
-        that is not
+        real day or instant. Supplied people must exist in the card''s project. Supply the full list of
+        roles to
 
-        on the card.'
+        correct them. A card in the trash or in another project is not found, and neither is a milestone
+        that is
+
+        not on the card.'
       parameters:
       - name: project_id
         in: path
@@ -8612,13 +8658,130 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/my-identity:
+    get:
+      summary: Read the private choice of who I am in this project.
+      description: 'If unset, offer existing people or create one on request. Never infer a choice from
+        a name.
+
+        Wait for a saved person to sync before using their ID as asserted_by.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIdentityResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    put:
+      summary: Remember who I am in this project privately in Home, or on this device until Home is ready.
+      description: A stale choice is a conflict. This never changes the person, any claims or Git author
+        details.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MyIdentityChoice'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIdentityResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them. The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/recovery-snapshot:
     get:
       summary: Download a consistent recovery snapshot of the project's live cards, people and claims.
-      description: 'Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims,
-        even
+      description: 'Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have
+        separate
 
-        without cards. Version 1 card snapshots remain readable. The default
+        records from version 2. Milestone roles require version 3. The default
 
         response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
 
@@ -9573,13 +9736,16 @@ paths:
         list.
 
 
-        The Home this device made when it first started goes, if nobody has used it. If it holds anything
-        of the person''s
+        The Home this device made when it first started goes. Anything the person put in it moves into
+        the other first,
 
-        own, that is a Conflict and nothing changes. So is a Home that hasn''t been fetched yet. A project
-        that isn''t a
+        and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder doesn''t know,
+        that is a Conflict
 
-        Home is InvalidArgument. Doing it again changes nothing.'
+        and nothing changes. So is a Home that hasn''t been fetched yet. A project that isn''t a Home
+        is InvalidArgument.
+
+        Doing it again changes nothing.'
       parameters:
       - name: project_id
         in: path
@@ -10860,7 +11026,8 @@ components:
       type: object
       required: [ok, data]
       title: AiCardDecisionResponse
-      description: The result of applying or undoing a reviewed creation, edit or connection batch.
+      description: The result of applying or undoing a reviewed creation, edit, connection batch or mixed
+        plan.
     AiCardDraft:
       properties:
         title: {type: string, title: Title, description: A nonblank single line of up to 512 UTF-8 bytes.}
@@ -10898,12 +11065,13 @@ components:
       description: A local review of a replacement body for the exact card shown to the assistant.
     AiCardOutcome:
       properties:
-        card_id: {type: string, title: Card Id, description: 'The target or created card ID, empty if
-            creation could not be confirmed.'}
+        card_id: {type: string, title: Card Id, description: 'The affected card ID, empty if the step
+            was not attempted or creation could not be confirmed.'}
         status: {type: string, title: Status, description: 'created, updated, stale (review the latest
-            version), undone, changed, missing, uncertain, locked or not_created. Connection decisions
-            may also report added, existing, duplicate, invalid, target_changed or not_attempted (an earlier
-            save could not be confirmed).'}
+            version), undone, changed, missing, uncertain, locked or not_created. Connections and plans
+            may also report added, existing, duplicate, invalid, target_changed or not_attempted. Undo
+            may report kept when later work depends on a created card, or undo_pending for changes it
+            could not reach.'}
       additionalProperties: false
       type: object
       required: [card_id, status]
@@ -11420,6 +11588,54 @@ components:
       required: [ok, data]
       title: AiNudgeListResponse
       description: AI NudgeList response.
+    AiPlanChange:
+      properties:
+        kind:
+          type: string
+          enum: [create, edit, tag, link]
+          title: Kind
+          description: Create a draft, replace the source body, add a tag or add a directed link.
+        source: {type: string, title: Source, description: 'The word source for the original card, or
+            a letter declared by one selected creation.'}
+        title: {type: string, title: Title, description: 'The new card title for creation, empty otherwise.'}
+        value: {type: string, title: Value, description: 'The proposed body, tag name, or link destination
+            (source, a letter or existing).'}
+        target_id: {type: string, title: Target Id, description: Full ID for an existing destination outside
+            the plan. Empty otherwise.}
+        target_revision: {type: string, title: Target Revision, description: Reviewed revision of that
+            destination. Empty otherwise.}
+      additionalProperties: false
+      type: object
+      required: [kind, source, title, value, target_id, target_revision]
+      title: AiPlanChange
+      description: One reviewed change. New cards use batch-local letters A through H.
+    AiPlanDecision:
+      properties:
+        project_id: {type: string, title: Project Id, description: Project containing every card and the
+            run.}
+        thread_id: {type: string, title: Thread Id, description: Conversation containing the completed
+            plan.}
+        action:
+          type: string
+          enum: [apply, undo]
+          title: Action
+          description: Apply once or reverse the confirmed changes of the identical selection in reverse
+            order.
+        card_id: {type: string, title: Card Id, description: Full ID of the saved source used in this
+            run.}
+        source_revision: {type: string, title: Source Revision, description: Revision shown to the assistant.}
+        before: {type: string, title: Before, description: 'Original saved body for a selected edit, empty
+            otherwise.'}
+        changes:
+          items: {$ref: '#/components/schemas/AiPlanChange'}
+          type: array
+          title: Changes
+          description: One to sixteen changes. Creations first, then an optional edit, then tags and links.
+      additionalProperties: false
+      type: object
+      required: [project_id, thread_id, action, card_id, source_revision, before, changes]
+      title: AiPlanDecision
+      description: The exact ordered selection reviewed in Holder, frozen across retries.
     AiProjectAccessResponse:
       properties:
         ok: {type: boolean, title: Ok, description: Whether the request succeeded.}
@@ -11900,6 +12116,9 @@ components:
             outgoing links for the saved context.card_id at this revision. Shares its title, body and
             tags and a bounded set of relevant tag names and card titles with the chosen assistant. Read-only
             and exclusive of draft_cards and edit_revision.'}
+        plan_revision: {type: string, title: Plan Revision, description: Request a mixed proposal for
+            the saved context.card_id at this revision. Shares the same limited context as connections_revision.
+            Exclusive of other proposal modes. The run never writes cards.}
       type: object
       required: [prompt]
       title: AiRunCreateRequest
@@ -12664,12 +12883,18 @@ components:
           title: Created At, description: When the milestone was made.}
         updated_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Updated At, description: When the milestone was last changed.}
+        people:
+          items: {$ref: '#/components/schemas/MilestonePerson'}
+          type: array
+          title: People
+          description: People in recorded order. Each person and role pair can appear once. Roles do not
+            imply completion.
         card_title: {type: string, title: Card Title, description: The title of the card the milestone
             is on.}
       additionalProperties: false
       type: object
       required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at,
-        card_title]
+        people, card_title]
       title: CalendarMilestone
       description: A milestone on a calendar, with the title of its card.
     CalendarResponse:
@@ -15623,9 +15848,16 @@ components:
           title: Created At, description: When the milestone was made.}
         updated_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Updated At, description: When the milestone was last changed.}
+        people:
+          items: {$ref: '#/components/schemas/MilestonePerson'}
+          type: array
+          title: People
+          description: People in recorded order. Each person and role pair can appear once. Roles do not
+            imply completion.
       additionalProperties: false
       type: object
-      required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at]
+      required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at,
+        people]
       title: Milestone
       description: 'A milestone on a card: its dates, which may repeat a role or be none, and what it
         is.'
@@ -15652,6 +15884,21 @@ components:
       type: object
       required: [ok, data]
       title: MilestoneListResponse
+    MilestonePerson:
+      properties:
+        identity_id: {$ref: '#/components/schemas/IdentityId', description: A person in the card's project.
+            A name alone cannot identify them.}
+        role:
+          type: string
+          enum: [participant, responsible, promised_to]
+          title: Role
+          description: A participant has no implied obligation. A responsible person owes the action to
+            the person promised_to.
+      additionalProperties: false
+      type: object
+      required: [identity_id, role]
+      title: MilestonePerson
+      description: One person's role on this particular milestone.
     MilestoneResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}
@@ -15678,6 +15925,11 @@ components:
           - {$ref: '#/components/schemas/MilestoneText'}
           - {type: 'null'}
           description: A note on the milestone; null for none.
+        people:
+          items: {$ref: '#/components/schemas/MilestonePerson'}
+          type: array
+          title: People
+          description: Replace the people and roles. An empty list clears them. Omit to keep them.
       additionalProperties: false
       type: object
       title: MilestoneUpdate
@@ -15728,6 +15980,47 @@ components:
       type: object
       required: [ok, data]
       title: MissingProjectListResponse
+    MyIdentity:
+      properties:
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The project in which the person
+            was chosen.}
+        identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: The saved person, even before their record arrives on this device. Null means no
+            choice.
+        available: {type: boolean, title: Available, description: True when the chosen person is present
+            here and can be cited in a claim.}
+      additionalProperties: false
+      type: object
+      required: [project_id, identity_id, available]
+      title: MyIdentity
+      description: The owner's private choice in this project. It grants no access and proves no authorship.
+    MyIdentityChoice:
+      properties:
+        expected_identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: The previous choice, or null if none was set.
+        identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: An existing person in this project, or null to clear the choice.
+      additionalProperties: false
+      type: object
+      required: [expected_identity_id, identity_id]
+      title: MyIdentityChoice
+      description: Confirm, correct or clear the owner's choice without changing earlier claims.
+    MyIdentityResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/MyIdentity'}
+      type: object
+      required: [ok, data]
+      title: MyIdentityResponse
     NewCard:
       properties:
         title: {type: string, minLength: 1, title: Title, description: The card's title.}
@@ -15825,6 +16118,11 @@ components:
           - {$ref: '#/components/schemas/MilestoneText'}
           - {type: 'null'}
           description: A note on the milestone; null or omitted for none.
+        people:
+          items: {$ref: '#/components/schemas/MilestonePerson'}
+          type: array
+          title: People
+          description: People and their roles. Omit for none.
       additionalProperties: false
       type: object
       required: [dates]

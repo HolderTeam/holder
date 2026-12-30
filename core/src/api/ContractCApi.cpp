@@ -451,6 +451,20 @@ holder_link_target_type to_c_enum(contract::LinkTargetType value) {
   // LCOV_EXCL_STOP
 }
 
+holder_milestone_person_role to_c_enum(contract::MilestonePersonRole value) {
+  switch (value) {
+  case contract::MilestonePersonRole::Participant:
+    return HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT;
+  case contract::MilestonePersonRole::Responsible:
+    return HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE;
+  case contract::MilestonePersonRole::PromisedTo:
+    return HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MilestonePersonRole value");
+  // LCOV_EXCL_STOP
+}
+
 holder_asset_placement_encoding to_c_enum(contract::AssetPlacementEncoding value) {
   switch (value) {
   case contract::AssetPlacementEncoding::Plain:
@@ -938,6 +952,7 @@ contract::CardVersionToKeep from_c(const holder_card_version_to_keep& value);
 contract::CardMove from_c(const holder_card_move& value);
 contract::NewLink from_c(const holder_new_link& value);
 contract::MilestoneDate from_c(const holder_milestone_date& value);
+contract::MilestonePerson from_c(const holder_milestone_person& value);
 contract::NewMilestone from_c(const holder_new_milestone& value);
 contract::MilestoneUpdate from_c(const holder_milestone_update& value);
 contract::AssetImportRequest from_c(const holder_asset_import_request& value);
@@ -982,6 +997,7 @@ contract::ConflictCopyBacklinkSource from_c(const holder_conflict_copy_backlink_
 contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_request& value);
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
+contract::MyIdentityChoice from_c(const holder_my_identity_choice& value);
 contract::PreferredName from_c(const holder_preferred_name& value);
 contract::ClaimReference from_c(const holder_claim_reference& value);
 contract::ClaimText from_c(const holder_claim_text& value);
@@ -1096,6 +1112,11 @@ holder_milestone_date to_c(holder_arena* arena, const contract::MilestoneDate& v
 holder_milestone_date_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::MilestoneDate>& values
+);
+holder_milestone_person to_c(holder_arena* arena, const contract::MilestonePerson& value);
+holder_milestone_person_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MilestonePerson>& values
 );
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value);
 holder_milestone_list to_c_list(
@@ -1420,6 +1441,7 @@ holder_resource_history_restore_result to_c(
     holder_arena* arena,
     const contract::ResourceHistoryRestoreResult& value
 );
+holder_my_identity to_c(holder_arena* arena, const contract::MyIdentity& value);
 holder_identity to_c(holder_arena* arena, const contract::Identity& value);
 holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::Identity>& values);
 holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value);
@@ -1987,6 +2009,23 @@ holder_milestone_date_list to_c_list(
   return {items, values.size()};
 }
 
+holder_milestone_person to_c(holder_arena* arena, const contract::MilestonePerson& value) {
+  holder_milestone_person out{};
+  out.identity_id = copy(arena, value.identity_id);
+  out.role = to_c_enum(value.role);
+  return out;
+}
+
+holder_milestone_person_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MilestonePerson>& values
+) {
+  auto* items = make<holder_milestone_person>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   holder_milestone out{};
   out.milestone_id = copy(arena, value.milestone_id);
@@ -1997,6 +2036,7 @@ holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   out.description = copy_text(arena, value.description);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.people = to_c_list(arena, value.people);
   return out;
 }
 
@@ -2020,6 +2060,7 @@ holder_calendar_milestone to_c(holder_arena* arena, const contract::CalendarMile
   out.description = copy_text(arena, value.description);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.people = to_c_list(arena, value.people);
   out.card_title = copy(arena, value.card_title);
   return out;
 }
@@ -2590,6 +2631,7 @@ holder_recovery_snapshot_milestone to_c(
   out.dates = to_c_list(arena, value.dates);
   out.kind = copy_text(arena, value.kind);
   out.description = copy_text(arena, value.description);
+  out.people = to_c_list(arena, value.people);
   return out;
 }
 
@@ -3377,6 +3419,14 @@ holder_resource_history_restore_result to_c(
   out.resource_id = copy(arena, value.resource_id);
   out.restored_from_oid = copy(arena, value.restored_from_oid);
   out.result_oid = copy(arena, value.result_oid);
+  return out;
+}
+
+holder_my_identity to_c(holder_arena* arena, const contract::MyIdentity& value) {
+  holder_my_identity out{};
+  out.project_id = copy(arena, value.project_id);
+  out.identity_id = copy_text(arena, value.identity_id);
+  out.available = value.available;
   return out;
 }
 
@@ -4488,11 +4538,50 @@ std::vector<contract::MilestoneDate> from_c_list(
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
+contract::MilestonePerson from_c(const holder_milestone_person& value) {
+  contract::MilestonePerson out;
+  out.identity_id = text(value.identity_id, "milestone_person.identity_id", 1, SIZE_MAX);
+  switch (value.role) {
+  case HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT:
+    out.role = contract::MilestonePersonRole::Participant;
+    break;
+  case HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE:
+    out.role = contract::MilestonePersonRole::Responsible;
+    break;
+  case HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO:
+    out.role = contract::MilestonePersonRole::PromisedTo;
+    break;
+  default:
+    throw ArgumentError("milestone_person.role is not a holder_milestone_person_role value");
+  }
+  return out;
+}
+
+std::vector<contract::MilestonePerson> from_c_list(
+    const holder_milestone_person_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::MilestonePerson> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
 contract::NewMilestone from_c(const holder_new_milestone& value) {
   contract::NewMilestone out;
   out.dates = from_c_list(value.dates, "new_milestone.dates");
   out.kind = optional_text(value.kind, "new_milestone.kind", 1, SIZE_MAX);
   out.description = optional_text(value.description, "new_milestone.description", 1, SIZE_MAX);
+  out.people =
+      (value.people ? std::optional<std::vector<contract::MilestonePerson>>(
+                          from_c_list(*value.people, "new_milestone.people")
+                      )
+                    : std::nullopt);
   return out;
 }
 
@@ -4505,6 +4594,11 @@ contract::MilestoneUpdate from_c(const holder_milestone_update& value) {
                    : std::nullopt);
   out.kind = changed_text(value.kind, "milestone_update.kind", 1, SIZE_MAX);
   out.description = changed_text(value.description, "milestone_update.description", 1, SIZE_MAX);
+  out.people =
+      (value.people ? std::optional<std::vector<contract::MilestonePerson>>(
+                          from_c_list(*value.people, "milestone_update.people")
+                      )
+                    : std::nullopt);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
@@ -5175,6 +5269,18 @@ contract::RemoteTest from_c(const holder_remote_test& value) {
   out.remote_url = optional_text(value.remote_url, "remote_test.remote_url", 1, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::MyIdentityChoice from_c(const holder_my_identity_choice& value) {
+  contract::MyIdentityChoice out;
+  out.expected_identity_id = optional_text(
+      value.expected_identity_id,
+      "my_identity_choice.expected_identity_id",
+      1,
+      SIZE_MAX
+  );
+  out.identity_id = optional_text(value.identity_id, "my_identity_choice.identity_id", 1, SIZE_MAX);
+  return out;
+}
 
 contract::PreferredName from_c(const holder_preferred_name& value) {
   contract::PreferredName out;
@@ -8355,6 +8461,45 @@ int holder_restore_resource_history_snapshot(
         )
     );
     *out_resource_history_restore_result = out;
+  });
+}
+
+int holder_get_my_identity(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_my_identity** out_my_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_my_identity != nullptr, "out_my_identity must not be null");
+    *out_my_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_my_identity>(arena);
+    *out = to_c(arena, contract::get_my_identity(*context, project_id_value));
+    *out_my_identity = out;
+  });
+}
+
+int holder_set_my_identity(
+    holder_context* context,
+    const char* project_id,
+    const holder_my_identity_choice* choice,
+    holder_arena* arena,
+    const holder_my_identity** out_my_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_my_identity != nullptr, "out_my_identity must not be null");
+    *out_my_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(choice != nullptr, "choice must not be null");
+    const auto choice_value = from_c(*choice);
+    auto* out = make<holder_my_identity>(arena);
+    *out = to_c(arena, contract::set_my_identity(*context, project_id_value, choice_value));
+    *out_my_identity = out;
   });
 }
 

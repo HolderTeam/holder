@@ -13,6 +13,7 @@ TrashItemType = Literal["card", "ai_message"]
 LinkKind = str
 LinkTargetType = Literal["card", "ai_message", "ai_thread", "resource", "identity"]
 LinkTargetId = str
+IdentityId = str
 MilestoneId = str
 MilestoneRole = str
 Day = str
@@ -307,6 +308,13 @@ class MilestoneDate(TypedDict):
     datetime: NotRequired[DateTime]
 
 
+class MilestonePerson(TypedDict):
+    """One person's role on this particular milestone."""
+
+    identity_id: IdentityId
+    role: Literal["participant", "responsible", "promised_to"]
+
+
 class Milestone(TypedDict):
     """
     A milestone on a card: its dates, which may repeat a role or be none, and what it
@@ -321,6 +329,7 @@ class Milestone(TypedDict):
     description: MilestoneText | None
     created_at: int
     updated_at: int
+    people: list[MilestonePerson]
 
 
 class NewMilestone(TypedDict):
@@ -329,6 +338,7 @@ class NewMilestone(TypedDict):
     dates: list[MilestoneDate]
     kind: NotRequired[MilestoneText | None]
     description: NotRequired[MilestoneText | None]
+    people: NotRequired[list[MilestonePerson]]
 
 
 class MilestoneUpdate(TypedDict):
@@ -337,6 +347,7 @@ class MilestoneUpdate(TypedDict):
     dates: NotRequired[list[MilestoneDate]]
     kind: NotRequired[MilestoneText | None]
     description: NotRequired[MilestoneText | None]
+    people: NotRequired[list[MilestonePerson]]
 
 
 class CalendarMilestone(Milestone):
@@ -905,8 +916,10 @@ class CardOperations(Protocol):
         """
         Put a milestone on a card.
 
-        The milestone gets a new ID. Each date must be a real day or instant. A card in
-        the trash or in another project is not found.
+        The milestone gets a new ID. Each date must be a real day or instant. Use a
+        person from the card's project for each role. Repeating a person and role pair
+        is invalid. A card in the trash or a card or person in another project is not
+        found.
         """
         ...
 
@@ -921,9 +934,10 @@ class CardOperations(Protocol):
         Change a milestone.
 
         Each field left out keeps its value, and an update that changes nothing writes
-        nothing. Each date must be a real day or instant. A card in the trash or in
-        another project is not found, and neither is a milestone that is not on the
-        card.
+        nothing. Each date must be a real day or instant. Supplied people must exist in
+        the card's project. Supply the full list of roles to correct them. A card in the
+        trash or in another project is not found, and neither is a milestone that is not
+        on the card.
         """
         ...
 

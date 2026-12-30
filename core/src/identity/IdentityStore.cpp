@@ -384,6 +384,14 @@ std::optional<Identity> IdentityStore::get(const std::string& project_id, const 
   return person_row(db_, project_id, id);
 }
 
+bool IdentityStore::available(const Project& project, const std::optional<std::string>& id) {
+  if (fs::exists(fs::path(project.root_path) / project::kPendingRecoveryPath) &&
+      !project::has_project_manifest(project.root_path))
+    return false;
+  Access access(*this, project.project_id);
+  return id && person_row(db_, project.project_id, *id).has_value();
+}
+
 std::optional<Claim> IdentityStore::get_claim(
     const std::string& project_id,
     const std::string& id
