@@ -2,7 +2,37 @@ using GLib;
 
 namespace HolderLinuxTests {
 
+private const string GS_KEY = "ssh-ed25519 AAAAFAKEKEY alice@laptop";
+// GitLab's own published host key.
+private const string GS_GITLAB =
+    "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf";
+private const string GS_STRANGER =
+    "git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+// Runs nothing: it gives what ssh-keyscan would print, and writes a made key's public half.
+private class GuidedSetupCommands : HolderLinux.GitSyncService {
+    public string scan = "";
+    public bool makes_key = true;
+
+    public override async HolderLinux.GitCommandResult run_command(string[] argv) {
+        if (argv[0] == "ssh-keyscan") return new HolderLinux.GitCommandResult(0, scan);
+        return new HolderLinux.GitCommandResult(1, "");
+    }
+
+    public override async HolderLinux.GitCommandResult generate_ssh_key(string email, string key_path) {
+        try {
+            if (makes_key) FileUtils.set_contents(key_path + ".pub", GS_KEY + "\n");
+        } catch (FileError e) {
+            assert_not_reached();
+        }
+        return new HolderLinux.GitCommandResult(0, "");
+    }
+}
+
 private class GuidedSetupFixture : Object {
+    public GuidedSetupCommands commands = new GuidedSetupCommands();
+    public string home_folder = av_temp_dir();
+    public HolderLinux.ServerAccess access;
     public FakeGitHubApi api = new FakeGitHubApi();
     public SharingLauncher launcher = new SharingLauncher();
     public SharingClipboard clipboard = new SharingClipboard();
@@ -21,6 +51,7 @@ private class GuidedSetupFixture : Object {
         shelf.add(project("bob", "Allotment", "encrypted_git", "git@github.com:bob/allotment.git"));
         shelf[3].sync = new HolderLinux.ProjectSyncState(null, 900);
         api.shelf = shelf;
+        access = new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(commands), home_folder);
         account = new HolderLinux.GitHubAccountBox(launcher, 1);
         account.set_api_client(api);
         setup.set_api_client(api);
@@ -35,7 +66,7 @@ private class GuidedSetupFixture : Object {
     }
 
     public void open() {
-        dialog = new HolderLinux.KeepSafeDialog(setup, account, launcher, clipboard);
+        dialog = new HolderLinux.KeepSafeDialog(setup, account, access, launcher, clipboard);
         dialog.present(window);
     }
 
@@ -69,6 +100,57 @@ private class GuidedSetupFixture : Object {
         return null;
     }
 
+    public void choose(string row_title) {
+        foreach (var widget in av_descendants(dialog)) {
+            var row = widget as Adw.ActionRow;
+            if (row != null && ((!) row).title.has_prefix(row_title)) {
+                ((!) row).activated();
+                return;
+            }
+        }
+        assert_not_reached();
+    }
+
+    public void type_address(string project, string address) {
+        foreach (var widget in av_descendants(dialog)) {
+            var row = widget as Adw.EntryRow;
+            if (row != null && ((!) row).title == project) {
+                ((!) row).text = address;
+                return;
+            }
+        }
+        assert_not_reached();
+    }
+
+    public string? address_of(string project) {
+        foreach (var widget in av_descendants(dialog)) {
+            var row = widget as Adw.EntryRow;
+            if (row != null && ((!) row).title == project) return ((!) row).text;
+        }
+        return null;
+    }
+
+    // To the page of a server that has this device's key.
+    public PretendGitServer server(string row_title, string typed) {
+        var it = new PretendGitServer();
+        api.server = it;
+        var folder = Path.build_filename(home_folder, ".ssh");
+        DirUtils.create_with_parents(folder, 0700);
+        try { FileUtils.set_contents(Path.build_filename(folder, "id_ed25519.pub"), GS_KEY); }
+        catch (FileError e) { assert_not_reached(); }
+        choose(row_title);
+        dialog.place_entry.text = typed;
+        assert(dialog.place_btn.sensitive);
+        return it;
+    }
+
+    public string known_hosts() {
+        string text = "";
+        try { FileUtils.get_contents(Path.build_filename(home_folder, ".ssh", "known_hosts"), out text); }
+        catch (FileError e) { return ""; }
+        return text;
+    }
+
     public void to_projects() {
         dialog.github_btn.clicked();
         expect_page("projects");
@@ -87,7 +169,7 @@ private class GuidedSetupFixture : Object {
     public string work_done() {
         string[] done = {};
         foreach (var call in api.calls) {
-            if (call.has_prefix("set up ") || call.has_prefix("sync ")) done += call;
+            if (call.has_prefix("set up ") || call.has_prefix("sync ") || call.has_prefix("push ") || call.has_prefix("clear ")) done += call;
         }
         return string.joinv(", ", done);
     }
@@ -344,25 +426,282 @@ private void test_losing_the_daemon_ends_the_work() {
     var f = new GuidedSetupFixture();
     f.api.held = true;
     f.start();
-    f.expect("Making a private repository…");
+    f.expect("Getting its repository ready…");
     f.setup.set_api_client(null);
     f.expect("Holder was interrupted.");
-    assert(!f.says("Making a private repository…") && !f.dialog.again_btn.visible);
+    assert(!f.says("Getting its repository ready…") && !f.dialog.again_btn.visible);
     f.api.held = false;
 }
 
-private void test_another_server_is_offered() {
+private void test_gitlab_makes_every_repository() {
     var f = new GuidedSetupFixture();
-    var asked = 0;
-    f.dialog.other_server_requested.connect(() => { asked++; });
-    foreach (var widget in av_descendants(f.dialog)) {
-        var row = widget as Adw.ActionRow;
-        if (row != null && ((!) row).title.has_prefix("Another Git Server")) {
-            ((!) row).activated();
-            break;
-        }
+    var server = f.server("GitLab", " @alice ");
+    f.dialog.key_btn.clicked();
+    assert(f.clipboard.text == GS_KEY && f.launcher.uri == "https://gitlab.com/-/user_settings/ssh_keys");
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.expect("on your GitLab account");
+    f.expect("Not encrypted, so GitLab could read its cards.");
+    // Asking whether it lets Holder in puts nothing there.
+    assert(f.work_done() == "" && server.full.size == 0);
+    f.dialog.start_btn.clicked();
+    f.finish();
+    assert(f.work_done() == "push home, sync home, push garden, sync garden, sync home");
+    assert(server.full.contains("git@gitlab.com:alice/holder-home-home.git"));
+    assert(server.full.contains("git@gitlab.com:alice/holder-garden-garden.git") && server.full.size == 2);
+    assert(f.setup.home_is_safe && f.connected.size == 2);
+}
+
+private void test_gitlab_is_known_by_its_own_key() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("GitLab", "alice");
+    server.trouble = "unknown_server";
+    f.commands.scan = GS_STRANGER.replace("git.example.com", "gitlab.com");
+    f.dialog.place_btn.clicked();
+    f.expect("without GitLab's key");
+    assert(!f.dialog.trust_btn.visible && f.known_hosts() == "");
+
+    f.commands.scan = GS_GITLAB;
+    f.dialog.place_btn.clicked();
+    assert(wait_for_condition(() => f.known_hosts() == GS_GITLAB + "\n", 5000));
+}
+
+private void test_a_wrong_gitlab_name_can_be_put_right() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("GitLab", "not a name");
+    f.dialog.place_btn.clicked();
+    f.expect("doesn't look like a GitLab username");
+    server.makes_repositories = false;
+    f.dialog.place_entry.text = "alise";
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.expect_page("gitlab");
+    f.expect("Check that the username is yours.");
+    assert(f.dialog.place_entry.text == "alise");
+    // It has no server, so it doesn't look as if it had.
+    assert(f.work_done() == "push home, clear home" && f.api.shelf[1].is_only_here);
+}
+
+private void test_another_server_is_trusted_only_when_asked() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("Another Git Server", "https://git.example.com/alice");
+    f.dialog.place_btn.clicked();
+    f.expect("That's a web address");
+    f.dialog.place_entry.text = "git@git.example.com:alice/notes.git";
+    f.dialog.place_btn.clicked();
+    f.expect("the address of one repository");
+    f.dialog.place_entry.text = "somewhere";
+    f.dialog.place_btn.clicked();
+    f.expect("doesn't look like an account's address");
+
+    server.trouble = "unknown_server";
+    f.commands.scan = GS_STRANGER;
+    f.dialog.place_entry.text = "git@git.example.com:alice/";
+    f.dialog.place_btn.clicked();
+    f.expect("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU");
+    assert(f.dialog.trust_btn.visible && !f.dialog.place_btn.sensitive && f.known_hosts() == "");
+    // Another address isn't the server that was asked about.
+    f.dialog.place_entry.text = "git@elsewhere.example:alice";
+    assert(!f.dialog.trust_btn.visible);
+    f.dialog.place_entry.text = "git@git.example.com:alice";
+    f.dialog.place_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.trust_btn.visible, 5000));
+    server.trouble = "auth_failed";
+    f.dialog.trust_btn.clicked();
+    f.expect("The server didn't let Holder in.");
+    assert(f.known_hosts() == GS_STRANGER + "\n");
+    server.trouble = "";
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.expect("Not encrypted, so whoever runs the server could read its cards, and so could anyone");
+}
+
+private void test_a_push_that_worked_is_believed_over_its_report() {
+    var f = new GuidedSetupFixture();
+    f.server("Another Git Server", "git@git.example.com:alice").misreports = true;
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.finish();
+    assert(f.work_done() == "push home, sync home, push garden, sync garden, sync home");
+    f.expect("Everything here is synced.");
+}
+
+private void test_repositories_can_be_made_by_hand() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("Another Git Server", "git@git.example.com:alice");
+    server.makes_repositories = false;
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.expect_page("by-hand");
+    assert(f.work_done() == "push home, clear home");
+    f.type_address("Garden", "git@git.example.com:alice/garden.git");
+    assert(!f.dialog.addresses_btn.sensitive);
+    f.type_address("Home", "https://git.example.com/alice/home");
+    assert(f.dialog.addresses_btn.sensitive);
+    f.dialog.addresses_btn.clicked();
+    f.expect("That's a web address");
+    f.type_address("Home", "git@git.example.com:alice/home.git");
+    server.empty.add("git@git.example.com:alice/home.git");
+    // Somebody else's cards aren't mixed with these.
+    server.full.add("git@git.example.com:alice/garden.git");
+    f.api.calls.clear();
+    f.dialog.addresses_btn.clicked();
+    f.expect_page("run");
+    f.finish();
+    assert(f.stage("home") == HolderLinux.SafeStage.SYNCED && f.stage("garden") == HolderLinux.SafeStage.FAILED);
+    f.expect("already has something in it");
+    assert(f.work_done() == "sync home, sync home" && f.setup.home_is_safe);
+
+    // The wrong address can be put right, without asking about Home again.
+    f.dialog.addresses_again_btn.clicked();
+    f.expect_page("by-hand");
+    assert(f.address_of("Garden") == "git@git.example.com:alice/garden.git" && f.address_of("Home") == null);
+    f.type_address("Garden", "git@git.example.com:alice/garden2.git");
+    server.empty.add("git@git.example.com:alice/garden2.git");
+    f.dialog.addresses_btn.clicked();
+    f.expect_page("run");
+    f.finish();
+    f.expect("Everything here is synced.");
+    assert(!f.dialog.addresses_again_btn.visible);
+
+    // GitHub, chosen after all, doesn't use what was typed.
+    f.dialog.force_close();
+    f.api.calls.clear();
+    f.open();
+    f.start();
+    f.finish();
+    assert(f.work_done() == "sync home");
+}
+
+private void test_a_lost_connection_is_not_a_refusal() {
+    foreach (var trouble in new string[] { "network_error", "gone" }) {
+        var f = new GuidedSetupFixture();
+        var server = f.server("Another Git Server", "git@git.example.com:alice");
+        server.after_push = trouble;
+        server.misreports = true;
+        f.dialog.place_btn.clicked();
+        f.expect_page("projects");
+        f.dialog.start_btn.clicked();
+        f.finish();
+        f.expect_page("run");
+        f.expect(trouble == "gone" ? "The daemon is gone." : "Couldn't reach the server.");
+        assert(!f.setup.refused && f.stage("home") == HolderLinux.SafeStage.FAILED);
+        assert(f.api.shelf[1].git_remote_url == null);
+        // The repository was made, so trying again finds it.
+        server.trouble = server.after_push = "";
+        f.dialog.again_btn.clicked();
+        f.finish();
+        f.expect("Everything here is synced.");
     }
-    assert(asked == 1);
+}
+
+private void test_a_saved_address_without_a_repository_is_made_again() {
+    var f = new GuidedSetupFixture();
+    f.server("Another Git Server", "git@git.example.com:alice");
+    f.api.shelf[1].git_remote_url = "git@git.example.com:alice/holder-home-home.git";
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.finish();
+    assert(f.work_done().has_prefix("push home, sync home"));
+    f.expect("Everything here is synced.");
+}
+
+private void test_a_server_with_words_of_its_own_can_be_used() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("Another Git Server", "git@git.example.com:alice");
+    assert(!f.dialog.own_btn.visible);
+    server.trouble = "unknown_error";
+    f.dialog.place_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.own_btn.visible, 5000));
+    server.trouble = "";
+    f.dialog.own_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.expect_page("by-hand");
+    f.expect("Tell Holder where each project goes.");
+    f.type_address("Home", "git@git.example.com:alice/home.git");
+    server.empty.add("git@git.example.com:alice/home.git");
+    f.dialog.addresses_btn.clicked();
+    f.finish();
+    assert(f.work_done() == "sync home, sync home");
+}
+
+private void test_a_new_computer_is_let_in() {
+    var f = new GuidedSetupFixture();
+    var server = f.api.server = new PretendGitServer();
+    var home = f.api.shelf[1];
+    home.git_remote_url = "git@git.example.com:alice/home.git";
+    server.full.add((!) home.git_remote_url);
+    server.trouble = "unknown_server";
+    f.commands.scan = GS_STRANGER;
+    f.dialog.force_close();
+    string problem = "";
+    var asked = false;
+    f.access.check_repository.begin(f.api, "home", (!) home.git_remote_url, (obj, res) => {
+        try { problem = f.access.check_repository.end(res); }
+        catch (Error e) { assert_not_reached(); }
+        asked = true;
+    });
+    assert(wait_for_condition(() => asked, 5000));
+    var dialog = new HolderLinux.LetInDialog(f.api, f.access, home, problem, f.launcher, f.clipboard);
+    var let_in = false;
+    dialog.let_in.connect(() => { let_in = true; });
+    dialog.present(f.window);
+    assert(wait_for_condition(() => dialog.get_mapped(), 5000));
+    assert(dialog.trust_btn.visible && !dialog.continue_btn.sensitive && f.known_hosts() == "");
+    server.trouble = "auth_failed";
+    dialog.trust_btn.clicked();
+    assert(wait_for_condition(() => dialog.continue_btn.sensitive, 5000));
+    assert(!dialog.trust_btn.visible && f.known_hosts() == GS_STRANGER + "\n" && !let_in);
+    DirUtils.create_with_parents(Path.build_filename(f.home_folder, ".ssh"), 0700);
+    dialog.key_btn.clicked();
+    assert(wait_for_condition(() => dialog.key_btn.label == "Copy", 5000));
+    dialog.key_btn.clicked();
+    assert(f.clipboard.text == GS_KEY);
+    server.trouble = "";
+    dialog.continue_btn.clicked();
+    assert(wait_for_condition(() => let_in, 5000));
+    dialog.force_close();
+}
+
+private void test_a_key_is_made_when_there_is_none() {
+    var f = new GuidedSetupFixture();
+    f.api.server = new PretendGitServer();
+    f.choose("Another Git Server");
+    f.dialog.place_entry.text = "git@git.example.com:alice";
+    f.expect("It doesn't have one yet");
+    assert(!f.dialog.place_btn.sensitive);
+    f.commands.makes_key = false;
+    f.dialog.key_btn.clicked();
+    f.expect("Couldn't make a key");
+    f.commands.makes_key = true;
+    f.dialog.key_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.place_btn.sensitive, 5000));
+    f.dialog.key_btn.clicked();
+    assert(f.clipboard.text == GS_KEY && f.launcher.uri == "");
+}
+
+private void test_places_name_repositories() {
+    foreach (var typed in new string[] { "alice", "@alice", "https://gitlab.com/alice/", "gitlab.com/alice" }) {
+        assert(((!) HolderLinux.ServerPlace.gitlab(typed)).folder == "git@gitlab.com:alice");
+    }
+    foreach (var bad in new string[] { "", "alice@example.com", "-alice", "a b", "a//b" }) {
+        assert(HolderLinux.ServerPlace.gitlab(bad) == null);
+    }
+    string problem;
+    var place = (!) HolderLinux.ServerPlace.at("ssh://git@example.com:2222/alice/", out problem);
+    string[,] names = {
+        { "Work & Notes", "holder-work-notes-p1" }, { "  ", "holder-p1" }, { "Café", "holder-caf-p1" },
+        { "a234567890b234567890c234567890d23456789 e", "holder-a234567890b234567890c234567890d23456789-p1" }
+    };
+    for (var i = 0; i < names.length[0]; i++) {
+        assert(place.address_for(new HolderLinux.Project("p1", names[i, 0], "plain", "/tmp/p1", 1, 1))
+            == "ssh://git@example.com:2222/alice/%s.git".printf(names[i, 1]));
+    }
 }
 
 public void register_keep_safe_dialog_tests() {
@@ -380,7 +719,18 @@ public void register_keep_safe_dialog_tests() {
     av_add_test(prefix + "home-last", test_homes_last_sync_can_be_what_fails);
     av_add_test(prefix + "address-only", test_an_address_is_not_a_copy);
     av_add_test(prefix + "daemon-lost", test_losing_the_daemon_ends_the_work);
-    av_add_test(prefix + "another-server", test_another_server_is_offered);
+    av_add_test(prefix + "gitlab", test_gitlab_makes_every_repository);
+    av_add_test(prefix + "gitlab-key", test_gitlab_is_known_by_its_own_key);
+    av_add_test(prefix + "gitlab-name", test_a_wrong_gitlab_name_can_be_put_right);
+    av_add_test(prefix + "another-server", test_another_server_is_trusted_only_when_asked);
+    av_add_test(prefix + "misreported-push", test_a_push_that_worked_is_believed_over_its_report);
+    av_add_test(prefix + "lost-connection", test_a_lost_connection_is_not_a_refusal);
+    av_add_test(prefix + "saved-address", test_a_saved_address_without_a_repository_is_made_again);
+    av_add_test(prefix + "own-words", test_a_server_with_words_of_its_own_can_be_used);
+    av_add_test(prefix + "let-in", test_a_new_computer_is_let_in);
+    av_add_test(prefix + "by-hand", test_repositories_can_be_made_by_hand);
+    av_add_test(prefix + "make-key", test_a_key_is_made_when_there_is_none);
+    av_add_test(prefix + "names", test_places_name_repositories);
 }
 
 }

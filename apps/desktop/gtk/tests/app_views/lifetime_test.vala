@@ -59,8 +59,13 @@ private void test_preferences_dialog_is_freed() {
 private void test_keep_safe_dialog_is_freed() {
     var setup = new HolderLinux.GuidedSetup();
     var account = new HolderLinux.GitHubAccountBox();
+    var access = new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(), null);
     lt_check("KeepSafeDialog", new HolderLinux.KeepSafeDialog(
-        setup, account, new HolderLinux.AppInfoUriLauncher(), new HolderLinux.GtkTextClipboard()));
+        setup, account, access, new HolderLinux.AppInfoUriLauncher(), new HolderLinux.GtkTextClipboard()));
+    var on_a_server = new HolderLinux.KeepSafeDialog(
+        setup, account, access, new HolderLinux.AppInfoUriLauncher(), new HolderLinux.GtkTextClipboard());
+    on_a_server.show_place(false);
+    lt_check("KeepSafeDialog on a server's page", (owned) on_a_server);
 }
 
 // Builders like the app's: closures in one method share a block holding the dialog and its entry,

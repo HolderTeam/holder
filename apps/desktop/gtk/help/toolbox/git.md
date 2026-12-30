@@ -2,7 +2,19 @@
 
 A project marked **Only on this device** in the project list has no other copy. Git Sync keeps one on a server, so you can lose this device without losing your cards. Nobody else is given access: sharing is a separate step.
 
-## Keep a project safe
+## Keep every project safe
+
+Open **Preferences** in the ☰ menu, choose **Sync**, then **Keep Your Cards Safe**. It puts all your projects online in one go:
+
+- **GitHub.** Sign in, and Holder makes a private repository for each project.
+- **GitLab.** Copy this computer's public key, add it to your GitLab account and enter your username. Clear the key's expiration date, or syncing stops on that day.
+- **Another Git server.** Add the key to your account there and enter your account's SSH address, such as `git@example.com:alice`. If the server doesn't let Holder make repositories, make an empty, private one for each project and paste their addresses.
+
+If a key has a passphrase, load it with `ssh-add` first.
+
+On a new computer, GitLab or your own server has to let that computer in too. Open your recovery file, and Holder shows you the key to add. Make sure you can sign in there without the old computer.
+
+## Keep one project safe
 
 Choose where its copy goes:
 

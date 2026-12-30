@@ -24,7 +24,7 @@ public class SharedProjectSync : Object {
                 problem = e.message;
             }
         }
-        return problem != "" ? problem : "GitHub didn't take the changes.";
+        return problem != "" ? problem : "The server didn't take the changes.";
     }
 
     private static async void wait(uint ms) {

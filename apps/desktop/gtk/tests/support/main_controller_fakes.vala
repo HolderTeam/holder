@@ -296,6 +296,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool hold_list_threads = false;
     public SourceFunc? release_list_threads = null;
     public bool import_project_created = false;
+    public bool import_names_server = false;
     public bool list_projects_empty_first = false;
     public bool fail_list_projects = false;
     public bool fail_list_projects_once = false;
@@ -528,7 +529,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return new HolderLinux.RecoveryTokenImportResult(
             "p1",
             import_project_created,
-            false,
+            import_names_server,
             false,
             "",
             import_pull_status,
@@ -1132,7 +1133,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         project_git_remote_url = git_remote_url;
     }
 
-    public async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
+    public virtual async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
                                                                          string? remote_url = null) throws Error {
         if (fail_test_project_git_remote) {
             throw new IOError.FAILED("test project git remote failed");

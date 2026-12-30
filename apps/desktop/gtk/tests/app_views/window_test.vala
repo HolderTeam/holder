@@ -3640,10 +3640,6 @@ private void test_preferences_lead_to_keeping_cards_safe() {
         return w.get_visible_dialog() == setup;
     }));
 
-    // Another server is set up in Git Sync, with nothing left in front of it.
-    setup.force_close();
-    setup.other_server_requested();
-    assert(wait_for_condition(() => w.get_visible_dialog() == null));
     f.destroy();
 }
 
@@ -3873,6 +3869,53 @@ private void test_the_home_a_person_already_has_is_taken_on() {
     assert(wait_for_condition(() =>
         f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.not_merged("notes.txt is in the way"))));
     assert(api.removed.size == 0);
+    f.destroy();
+}
+
+private void test_a_recovery_file_helps_a_new_computer_in() {
+    var f = new WindowFixture();
+    var api = new FakeMissingProjectsApi();
+    api.project_git_remote_url = "git@git.example.com:alice/home.git";
+    api.import_pull_status = "failed";
+    api.import_names_server = true;
+    api.import_project_created = true;
+    api.test_project_git_remote_status = "auth_failed";
+    f.api = api;
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "Home.holder");
+    try {
+        FileUtils.set_contents(path, "{\"token\":\"fake\"}");
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+
+    // Closed without doing it: no second Home stays behind.
+    choose_my_home(f);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.LetInDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() is HolderLinux.LetInDialog) {
+            ((!) f.window.get_visible_dialog()).force_close();
+        }
+        return api.removed.size == 1;
+    }));
+    assert(api.home == null);
+
+    // Let in, the same file is opened again by itself. The project is still one this import made.
+    api.removed.clear();
+    choose_my_home(f);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.LetInDialog));
+    var dialog = (HolderLinux.LetInDialog) f.window.get_visible_dialog();
+    assert(wait_for_condition(() => dialog.get_mapped()));
+    api.test_project_git_remote_status = "reachable";
+    api.import_pull_status = "succeeded";
+    api.import_project_created = false;
+    api.own_home_was_used = true;
+    dialog.continue_btn.clicked();
+    assert(wait_for_condition(() =>
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.not_merged("notes.txt is in the way"))));
+    assert(api.removed.size == 1);
     f.destroy();
 }
 
@@ -4151,6 +4194,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);
+    av_add_test("/app_views/window/use_my_home_let_in", test_a_recovery_file_helps_a_new_computer_in);
     av_add_test("/app_views/window/use_my_home_offer", test_my_home_is_offered_only_while_nothing_was_made);
     av_add_test("/app_views/window/dispose", test_disposing_the_window_stops_intelligence_runs);
 }

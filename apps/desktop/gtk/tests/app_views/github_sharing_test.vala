@@ -2,6 +2,30 @@ using GLib;
 
 namespace HolderLinuxTests {
 
+internal class PretendGitServer : Object {
+    public string trouble = "";
+    public bool makes_repositories = true;
+    // Says that the push which made a repository failed, as Forgejo does.
+    public bool misreports = false;
+    // What goes wrong once something was pushed; "gone" is the daemon itself.
+    public string after_push = "";
+    public Gee.ArrayList<string> empty = new Gee.ArrayList<string>();
+    public Gee.ArrayList<string> full = new Gee.ArrayList<string>();
+
+    public string answer_for(string address) {
+        if (trouble != "") return trouble;
+        return empty.contains(address) || full.contains(address) ? "reachable" : "not_found";
+    }
+
+    public bool push(string address) {
+        if (after_push != "") trouble = after_push;
+        if (!makes_repositories && !empty.contains(address)) return false;
+        empty.remove(address);
+        full.add(address);
+        return true;
+    }
+}
+
 internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingApi {
     public Gee.ArrayList<string> calls = new Gee.ArrayList<string>();
     public string login = "alice";
@@ -73,6 +97,37 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
             listed = SharingFixture.project(project_id, "Local", "plain", "git@github.com:%s.git".printf(setup.repository));
         }
         return setup;
+    }
+    // Another Git server, when a test has one.
+    public PretendGitServer? server = null;
+    public override async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
+                                                                                 string? remote_url = null) throws Error {
+        if (server == null) return yield base.test_project_git_remote(project_id, remote_url);
+        yield answer("test " + project_id);
+        var it = (!) server;
+        if (it.trouble == "gone") throw new HolderLinux.ApiError.HTTP("The daemon is gone.");
+        return new HolderLinux.GitTestRemoteResult(project_id, remote_url ?? "", it.answer_for(remote_url ?? ""),
+                                                   it.full.contains(remote_url ?? ""), "it broke");
+    }
+    public override async void set_project_git_remote(string project_id, string? git_remote_url) throws Error {
+        yield base.set_project_git_remote(project_id, git_remote_url);
+        if (server == null) return;
+        calls.add("%s %s".printf(git_remote_url != null ? "save" : "clear", project_id));
+        foreach (var project in (!) shelf) {
+            if (project.project_id == project_id) project.git_remote_url = git_remote_url;
+        }
+    }
+    public override async HolderLinux.GitPushResult push_project_git(string project_id, string branch = "",
+                                                                    bool set_upstream = true) throws Error {
+        if (server == null) return yield base.push_project_git(project_id, branch, set_upstream);
+        yield answer("push " + project_id);
+        var made = false;
+        foreach (var project in (!) shelf) {
+            if (project.project_id == project_id) made = ((!) server).push((!) project.git_remote_url);
+        }
+        var honest = made && !((!) server).misreports;
+        return new HolderLinux.GitPushResult(project_id, "", "", honest ? "pushed" : "unknown_error", 0, 0, "", "",
+                                             honest ? "" : "bad packet length");
     }
     public int64 invitation_id = 40;
     public async HolderLinux.GitHubInvitationResult invite_github_contributor(string project_id,
