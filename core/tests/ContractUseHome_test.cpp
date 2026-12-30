@@ -791,6 +791,31 @@ TEST_CASE("What Holder's AI saved doesn't stop a merge", "[contract][projects][h
   CHECK_FALSE(fs::exists(root / "ai_thread_state"));
 }
 
+TEST_CASE("Who someone is in a Home comes along with it", "[contract][projects][home][use-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  const std::string me = "66666666-6666-4666-8666-666666666666";
+  holder::git::RealGitOps git;
+  const auto own = *phone.stored(phone.first_home);
+  phone.use([&] {
+    return holder::home::my_identity(
+        phone.db,
+        git,
+        own,
+        5,
+        holder::home::IdentityChange{std::nullopt, me}
+    );
+  });
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  const auto now = phone.use([&] {
+    return holder::home::my_identity(phone.db, git, *phone.stored(home), 6, std::nullopt);
+  });
+  CHECK(now == me);
+}
+
 TEST_CASE(
     "A file Holder was stopped while writing doesn't stop a merge",
     "[contract][projects][home][use-home]"
