@@ -207,6 +207,21 @@ TEST_CASE("merge_card_versions merges milestones one by one", "[sync][merge]") {
     CHECK(merged->milestones[0].dates[0].date == "2026-12-24");
   }
 
+  SECTION("a change of responsibility survives edits to another milestone") {
+    local.milestones[0].people = {{"alice", "responsible"}};
+    remote.milestones[1].people = {{"alice", "participant"}};
+    const auto merged = merge_card_versions(base, local, remote);
+    REQUIRE(merged);
+    CHECK(merged->milestones[0].people == local.milestones[0].people);
+    CHECK(merged->milestones[1].people == remote.milestones[1].people);
+  }
+
+  SECTION("conflicting roles on one milestone keep both versions") {
+    local.milestones[0].people = {{"alice", "responsible"}};
+    remote.milestones[0].people = {{"alice", "promised_to"}};
+    CHECK_FALSE(merge_card_versions(base, local, remote));
+  }
+
   SECTION("different edits to one milestone keep both versions") {
     local.milestones[0].description = "Local";
     remote.milestones[0].description = "Remote";

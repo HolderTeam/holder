@@ -645,8 +645,37 @@ milestone_dates(const holder_milestone_date_list *dates)
 }
 
 static PyObject *
+milestone_people(const holder_milestone_person_list *people)
+{
+    PyObject *out = PyList_New(0);
+    if (out == NULL) return NULL;
+    for (size_t i = 0; i < people->count; ++i) {
+        const holder_milestone_person *person = &people->items[i];
+        const char *role;
+        switch (person->role) {
+            case HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT: role = "participant"; break;
+            case HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE: role = "responsible"; break;
+            case HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO: role = "promised_to"; break;
+            default:
+                Py_DECREF(out);
+                PyErr_SetString(PyExc_ValueError, "unknown milestone person role");
+                return NULL;
+        }
+        PyObject *row = Py_BuildValue("{s:s,s:s}", "identity_id", person->identity_id, "role", role);
+        if (row == NULL || PyList_Append(out, row) < 0) {
+            Py_XDECREF(row);
+            Py_DECREF(out);
+            return NULL;
+        }
+        Py_DECREF(row);
+    }
+    return out;
+}
+
+static PyObject *
 milestone_record(const char *milestone_id, const char *project_id, const char *card_id,
-                 const holder_milestone_date_list *dates, const char *kind, const char *description,
+                 const holder_milestone_date_list *dates, const holder_milestone_person_list *people,
+                 const char *kind, const char *description,
                  int64_t created_at, int64_t updated_at, const char *card_title, int with_title)
 {
     PyObject *record = PyDict_New();
@@ -666,6 +695,13 @@ milestone_record(const char *milestone_id, const char *project_id, const char *c
         return NULL;
     }
     Py_DECREF(date_list);
+    PyObject *person_list = milestone_people(people);
+    if (person_list == NULL || PyDict_SetItemString(record, "people", person_list) < 0) {
+        Py_XDECREF(person_list);
+        Py_DECREF(record);
+        return NULL;
+    }
+    Py_DECREF(person_list);
     return record;
 }
 
@@ -676,7 +712,7 @@ milestone_list_record(const holder_milestone_list *list)
     if (out == NULL) return NULL;
     for (size_t i = 0; i < list->count; ++i) {
         const holder_milestone *m = &list->items[i];
-        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, m->kind,
+        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
                                             m->description, m->created_at, m->updated_at, NULL, 0);
         if (record == NULL || PyList_Append(out, record) < 0) {
             Py_XDECREF(record);
@@ -686,6 +722,54 @@ milestone_list_record(const holder_milestone_list *list)
         Py_DECREF(record);
     }
     return out;
+}
+
+/* Keep the caller's list or tuple alive while Core borrows its identity strings. */
+static int
+people_from_python(PyObject *value, holder_milestone_person_list *out)
+{
+    if (!PyList_Check(value) && !PyTuple_Check(value)) {
+        PyErr_SetString(PyExc_TypeError, "people must be a list or tuple of dicts");
+        return 0;
+    }
+    const Py_ssize_t count = PySequence_Fast_GET_SIZE(value);
+    holder_milestone_person *items = count == 0 ? NULL : PyMem_Calloc((size_t)count, sizeof *items);
+    if (count && items == NULL) {
+        PyErr_NoMemory();
+        return 0;
+    }
+    for (Py_ssize_t i = 0; i < count; ++i) {
+        PyObject *row = PySequence_Fast_GET_ITEM(value, i);
+        PyObject *identity = PyDict_Check(row) ? PyDict_GetItemString(row, "identity_id") : NULL;
+        PyObject *role = PyDict_Check(row) ? PyDict_GetItemString(row, "role") : NULL;
+        if (identity == NULL || role == NULL || !PyUnicode_Check(identity) || !PyUnicode_Check(role)) {
+            PyErr_SetString(PyExc_TypeError, "each person needs an identity_id and role as strings");
+            goto fail;
+        }
+        Py_ssize_t length;
+        items[i].identity_id = PyUnicode_AsUTF8AndSize(identity, &length);
+        if (!items[i].identity_id) goto fail;
+        if (memchr(items[i].identity_id, 0, (size_t)length)) {
+            PyErr_SetString(PyExc_ValueError, "identity_id contains a null character");
+            goto fail;
+        }
+        if (PyUnicode_CompareWithASCIIString(role, "participant") == 0)
+            items[i].role = HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT;
+        else if (PyUnicode_CompareWithASCIIString(role, "responsible") == 0)
+            items[i].role = HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE;
+        else if (PyUnicode_CompareWithASCIIString(role, "promised_to") == 0)
+            items[i].role = HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO;
+        else {
+            PyErr_SetString(PyExc_ValueError, "unknown milestone person role");
+            goto fail;
+        }
+    }
+    out->items = items;
+    out->count = (size_t)count;
+    return 1;
+fail:
+    PyMem_Free(items);
+    return 0;
 }
 
 /* The dates a caller passes: a sequence of dicts with "role" and "date" or "datetime". The strings
@@ -2952,9 +3036,10 @@ Context_add_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
     PyObject *dates_object = NULL;
     const char *kind = NULL;
     const char *description = NULL;
-    static char *keywords[] = {"project_id", "card_id", "dates", "kind", "description", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssO|zz:add_milestone", keywords,
-                                    &project_id, &card_id, &dates_object, &kind, &description) ||
+    PyObject *people_object = NULL;
+    static char *keywords[] = {"project_id", "card_id", "dates", "kind", "description", "people", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssO|zzO:add_milestone", keywords,
+                                    &project_id, &card_id, &dates_object, &kind, &description, &people_object) ||
         !ensure_context_open(self)) {
         return NULL;
     }
@@ -2966,22 +3051,32 @@ Context_add_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
     request.dates.count = count;
     request.kind = kind;
     request.description = description;
+    holder_milestone_person_list people = {0};
+    if (people_object != NULL) {
+        if (!people_from_python(people_object, &people)) {
+            PyMem_Free(dates);
+            return NULL;
+        }
+        request.people = &people;
+    }
     holder_arena *arena = holder_arena_new();
     if (arena == NULL) {
         PyMem_Free(dates);
+        PyMem_Free((void *)people.items);
         return PyErr_NoMemory();
     }
     const holder_milestone *m = NULL;
     holder_error *error = NULL;
     const int result = holder_add_card_milestone(self->context, project_id, card_id, &request, arena, &m, &error);
     PyMem_Free(dates);
+    PyMem_Free((void *)people.items);
     if (result != HOLDER_OK) {
         raise_holder_error(self, result, error);
         holder_arena_free(arena);
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, m->kind,
+    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
                                      m->description, m->created_at, m->updated_at, NULL, 0);
     holder_arena_free(arena);
     return out;
@@ -3020,9 +3115,19 @@ Context_update_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
         PyMem_Free(dates);
         return NULL;
     }
+    PyObject *people_object = PyDict_GetItemString(changes, "people");
+    holder_milestone_person_list people = {0};
+    if (people_object != NULL) {
+        if (!people_from_python(people_object, &people)) {
+            PyMem_Free(dates);
+            return NULL;
+        }
+        update.people = &people;
+    }
     holder_arena *arena = holder_arena_new();
     if (arena == NULL) {
         PyMem_Free(dates);
+        PyMem_Free((void *)people.items);
         return PyErr_NoMemory();
     }
     const holder_milestone *m = NULL;
@@ -3030,13 +3135,14 @@ Context_update_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
     const int result = holder_update_card_milestone(self->context, project_id, card_id, milestone_id, &update,
                                                     arena, &m, &error);
     PyMem_Free(dates);
+    PyMem_Free((void *)people.items);
     if (result != HOLDER_OK) {
         raise_holder_error(self, result, error);
         holder_arena_free(arena);
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, m->kind,
+    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
                                      m->description, m->created_at, m->updated_at, NULL, 0);
     holder_arena_free(arena);
     return out;
@@ -3188,7 +3294,7 @@ get_calendar(ContextObject *self, PyObject *args, PyObject *kwargs, bool complet
     PyObject *out = PyList_New(0);
     for (size_t i = 0; out != NULL && i < calendar->milestones.count; ++i) {
         const holder_calendar_milestone *m = &calendar->milestones.items[i];
-        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, m->kind,
+        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
                                             m->description, m->created_at, m->updated_at, m->card_title, 1);
         if (record == NULL || PyList_Append(out, record) < 0) {
             Py_XDECREF(record);

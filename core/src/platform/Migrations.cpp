@@ -617,6 +617,25 @@ CREATE INDEX idx_claim_name_words_prefix
   tx.commit();
 }
 
+void migrate_v24_to_v25(Db& db) {
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE TABLE IF NOT EXISTS milestone_people (
+  milestone_id TEXT NOT NULL,
+  position     INTEGER NOT NULL,
+  identity_id  TEXT NOT NULL,
+  role         TEXT NOT NULL CHECK(role IN ('participant', 'responsible', 'promised_to')),
+  PRIMARY KEY(milestone_id, position),
+  UNIQUE(milestone_id, identity_id, role),
+  FOREIGN KEY(milestone_id) REFERENCES milestones(milestone_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_milestone_people_identity
+  ON milestone_people(identity_id, role, milestone_id);
+UPDATE schema_version SET version = 25 WHERE version = 24;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -778,6 +797,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 23:
       migrate_to_v24(db);
       version = 24;
+      migrated = true;
+      break;
+    case 24:
+      migrate_v24_to_v25(db);
+      version = 25;
       migrated = true;
       break;
     default:

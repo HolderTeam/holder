@@ -401,18 +401,26 @@ TEST_CASE("parse_card_file falls back on yaml parse exception", "[card_front_mat
 }
 
 TEST_CASE(
-    "Invalid milestone date shapes do not leave partially parsed card metadata",
+    "Invalid milestone fields do not leave partially parsed card metadata",
     "[card_front_matter][malformed-dates]"
 ) {
-  std::string dates;
-  SECTION("dates is a map") { dates = "    dates: {role: due, date: 2026-11-02}\n"; }
-  SECTION("date entry is a scalar") { dates = "    dates: [not-a-date-map]\n"; }
+  std::string invalid;
+  SECTION("dates is a map") { invalid = "    dates: {role: due, date: 2026-11-02}\n"; }
+  SECTION("date entry is a scalar") { invalid = "    dates: [not-a-date-map]\n"; }
+  SECTION("people is a map") { invalid = "    people: {role: participant}\n"; }
+  SECTION("person has no identity") { invalid = "    people: [{role: participant}]\n"; }
+  SECTION("person has an unknown role") {
+    invalid = "    people: [{identity_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, role: due}]\n";
+  }
+  SECTION("a name in place of a person ID") {
+    invalid = "    people: [{identity_id: Alice, role: responsible}]\n";
+  }
   const std::string raw =
       "---\ncard_id: abcd1234\nproject_id: proj-1\ntitle: Must not be partially accepted\n"
       "links:\n  - to: other-card\n    to_type: card\n"
       "milestones:\n  - milestone_id: valid-first\n    dates: []\n"
       "  - milestone_id: invalid-second\n" +
-      dates + "---\nOriginal body\n";
+      invalid + "---\nOriginal body\n";
   const auto parsed = holder::core::parse_card_file(raw);
   REQUIRE_FALSE(parsed.has_front_matter);
   REQUIRE(parsed.card.card_id.empty());

@@ -6,7 +6,7 @@ from datetime import UTC, date, datetime, timedelta, timezone
 import pytest
 from test_library import card_payload, created, holder_for, ok, project_payload
 
-from holder import Milestone, MilestoneDate
+from holder import Milestone, MilestoneDate, MilestonePerson
 from holder.exceptions import ClosedError, NotFoundError
 
 FIRST_ID = "11111111-1111-4111-8111-111111111111"
@@ -21,6 +21,7 @@ def row(
         "project_id": "p-0",
         "card_id": "c-0000",
         "dates": list(dates),
+        "people": [],
         "kind": kind,
         "description": description,
         "created_at": created_at,
@@ -98,6 +99,7 @@ def test_create_partial_update_remove_and_refresh_cache():
                 kind=body.get("kind"),
                 description=body.get("description"),
             )
+            saved["people"] = body.get("people", [])
             records.append(saved)
             return created(saved)
         if request.url.path.startswith("/projects/p-0/cards/c-0000/milestones/"):
@@ -125,7 +127,9 @@ def test_create_partial_update_remove_and_refresh_cache():
         assert undated.dates == ()
         assert writes[0] == ("POST", {"dates": [], "kind": "task", "description": None})
         assert [item.id for item in milestones] == [undated.id]
+        alice = MilestonePerson(FIRST_ID, "promised_to")
         dated = milestones.create(
+            people=[alice],
             dates=[
                 MilestoneDate("deadline", date(2026, 1, 1)),
                 MilestoneDate("deadline", date(2026, 1, 2)),
@@ -150,7 +154,20 @@ def test_create_partial_update_remove_and_refresh_cache():
         assert len(list(milestones)) == 2
         assert dated.update(dates=[]) is dated
         assert writes[3] == ("PATCH", {"dates": []})
-        assert dated.dates == ()
+        assert dated.dates == () and dated.people == (alice,)
+        bob = MilestonePerson(SECOND_ID, "responsible")
+        assert dated.update(people=(bob, alice)).people == (bob, alice)
+        assert writes[-1] == (
+            "PATCH",
+            {
+                "people": [
+                    {"identity_id": SECOND_ID, "role": "responsible"},
+                    {"identity_id": FIRST_ID, "role": "promised_to"},
+                ]
+            },
+        )
+        assert dated.update(people=[]).people == ()
+        assert writes[-1] == ("PATCH", {"people": []})
         assert undated.remove() is None
         assert [item.id for item in milestones] == [dated.id]
         # Removing it again changes nothing.
@@ -191,4 +208,8 @@ def test_invalid_dates_and_empty_updates_do_not_write():
             MilestoneDate("due", datetime(2026, 1, 1, tzinfo=UTC, microsecond=1))
         with pytest.raises(ValueError):
             MilestoneDate("", date(2026, 1, 1))
+        with pytest.raises(ValueError):
+            MilestonePerson(FIRST_ID, "due")
+        with pytest.raises(TypeError):
+            milestone.update(people=[FIRST_ID])
         assert writes == []

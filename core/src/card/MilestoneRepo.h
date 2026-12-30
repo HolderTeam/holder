@@ -29,6 +29,9 @@ class MilestoneRepo {
       const std::string& card_id
   ) const;
 
+  // Whether the live cards need a snapshot version that preserves milestone roles.
+  bool has_people(const std::string& project_id) const;
+
   // Legacy Calendar query: the `start` role as an instant in [from, to].
   std::vector<holder::model::Milestone> list_in_range(
       const std::string& project_id,

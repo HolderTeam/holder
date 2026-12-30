@@ -356,6 +356,8 @@ from .merged_text_response import MergedTextResponse
 from .milestone import Milestone
 from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
+from .milestone_person import MilestonePerson
+from .milestone_person_role import MilestonePersonRole
 from .milestone_response import MilestoneResponse
 from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
@@ -870,6 +872,8 @@ __all__ = (
     "Milestone",
     "MilestoneDate",
     "MilestoneListResponse",
+    "MilestonePerson",
+    "MilestonePersonRole",
     "MilestoneResponse",
     "MilestoneUpdate",
     "MissingProject",

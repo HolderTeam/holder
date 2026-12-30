@@ -53,7 +53,14 @@ holder::model::Milestone read_milestone(sqlite3_stmt* stmt) {
   return milestone;
 } // LCOV_EXCL_LINE
 
-void load_dates(sqlite3* db, holder::model::Milestone& milestone) {
+auto prepare(sqlite3* db, const char* sql) {
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
+    throw_sqlite(db, "prepare milestone people failed");
+  return std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>(stmt, sqlite3_finalize);
+}
+
+void load_details(sqlite3* db, holder::model::Milestone& milestone) {
   static constexpr const char* SQL = "SELECT role, date_value, datetime_value FROM milestone_dates "
                                      "WHERE milestone_id = ? ORDER BY position;";
   sqlite3_stmt* stmt = nullptr;
@@ -76,9 +83,37 @@ void load_dates(sqlite3* db, holder::model::Milestone& milestone) {
     milestone.dates.push_back(std::move(value));
   }
   sqlite3_finalize(stmt);
+
+  auto people = prepare(
+      db,
+      "SELECT identity_id, role FROM milestone_people "
+      "WHERE milestone_id = ? ORDER BY position;"
+  );
+  bind_text(people.get(), 1, milestone.milestone_id);
+  int rc;
+  while ((rc = sqlite3_step(people.get())) == SQLITE_ROW)
+    milestone.people.push_back(
+        {reinterpret_cast<const char*>(sqlite3_column_text(people.get(), 0)),
+         reinterpret_cast<const char*>(sqlite3_column_text(people.get(), 1))}
+    );
+  if (rc != SQLITE_DONE) throw_sqlite(db, "list milestone people failed");
 }
 
 } // namespace
+
+bool MilestoneRepo::has_people(const std::string& project_id) const {
+  auto stmt = prepare(
+      db_.handle(),
+      "SELECT 1 FROM milestones m JOIN cards c ON c.card_id = m.card_id "
+      "JOIN milestone_people p ON p.milestone_id = m.milestone_id "
+      "WHERE m.project_id = ? AND c.deleted_at IS NULL LIMIT 1;"
+  );
+  bind_text(stmt.get(), 1, project_id);
+  const int rc = sqlite3_step(stmt.get());
+  if (rc != SQLITE_ROW && rc != SQLITE_DONE)
+    throw_sqlite(db_.handle(), "check milestone people failed");
+  return rc == SQLITE_ROW;
+}
 
 MilestoneRepo::MilestoneRepo(holder::platform::Db& db)
     : db_(db) {}
@@ -91,6 +126,7 @@ void MilestoneRepo::replace_for_card(
   for (const auto& milestone : milestones) {
     if (milestone.project_id != project_id || milestone.card_id != card_id)
       throw std::runtime_error("milestone project_id/card_id mismatch");
+    holder::model::validate_milestone_people(milestone.people);
     for (const auto& value : milestone.dates)
       holder::model::validate_milestone_date(value);
   }
@@ -187,6 +223,24 @@ void MilestoneRepo::replace_for_card(
 
   sqlite3_finalize(insert_stmt);
   sqlite3_finalize(insert_date_stmt);
+
+  auto insert = prepare(
+      db_.handle(),
+      "INSERT INTO milestone_people "
+      "(milestone_id, position, identity_id, role) VALUES(?, ?, ?, ?);"
+  );
+  for (const auto& milestone : milestones) {
+    long long position = 0;
+    for (const auto& person : milestone.people) {
+      sqlite3_reset(insert.get());
+      bind_text(insert.get(), 1, milestone.milestone_id);
+      bind_int64(insert.get(), 2, position++);
+      bind_text(insert.get(), 3, person.identity_id);
+      bind_text(insert.get(), 4, person.role);
+      if (sqlite3_step(insert.get()) != SQLITE_DONE)
+        throw_sqlite(db_.handle(), "insert milestone person failed");
+    }
+  }
 }
 
 void MilestoneRepo::delete_for_card(const std::string& project_id, const std::string& card_id) {
@@ -239,7 +293,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_for_card(
     const int rc = sqlite3_step(stmt);
     if (rc == SQLITE_ROW) {
       auto milestone = read_milestone(stmt);
-      load_dates(db_.handle(), milestone);
+      load_details(db_.handle(), milestone);
       out.push_back(std::move(milestone));
       continue;
     }
@@ -284,7 +338,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_in_range(
       throw_sqlite(db_.handle(), "list milestones in range failed");
     }
     auto milestone = read_milestone(stmt);
-    load_dates(db_.handle(), milestone);
+    load_details(db_.handle(), milestone);
     const bool has_end =
         std::any_of(milestone.dates.begin(), milestone.dates.end(), [](const auto& value) {
           return value.role == "end";
@@ -333,7 +387,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_instants_in_range(
     const int rc = sqlite3_step(stmt);
     if (rc == SQLITE_ROW) {
       auto milestone = read_milestone(stmt);
-      load_dates(db_.handle(), milestone);
+      load_details(db_.handle(), milestone);
       out.push_back(std::move(milestone));
       continue;
     }
@@ -385,7 +439,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_days_in_range(
       throw_sqlite(db_.handle(), "list milestone days failed");
     }
     auto milestone = read_milestone(stmt);
-    load_dates(db_.handle(), milestone);
+    load_details(db_.handle(), milestone);
     out.push_back(std::move(milestone));
   }
   return out;
