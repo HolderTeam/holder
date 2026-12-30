@@ -3740,7 +3740,7 @@ ReindexResult reindex_search(holder_context& context);
 /// Read up to limit records of a project's recovery snapshot.
 /// Store every line until next_cursor is null. People and claims have their own lines without
 /// card previews. The daemon serves the complete snapshot separately.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 RecoverySnapshotPage read_recovery_snapshot(
     holder_context& context,
     std::string project_id,

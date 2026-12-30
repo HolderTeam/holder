@@ -5219,7 +5219,8 @@ int holder_reindex_search(
  * card previews. The daemon serves the complete snapshot separately.
  * cursor: May be NULL.
  * limit: NULL for 500.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_read_recovery_snapshot(
     holder_context* context,

@@ -745,6 +745,7 @@ RecoverySnapshotPage read(
     std::optional<std::string> cursor,
     std::int32_t limit
 ) {
+  require_read(context, project_id);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
   const auto mutex = git::repo_mutex_for(project->root_path);
@@ -1058,6 +1059,8 @@ void visit_recovery_snapshot(
     const std::function<void(std::size_t)>& check_body,
     const std::function<void(std::string_view)>& write
 ) {
+  // A backup of a project that was left unread would be empty.
+  require_read(context, project_id);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
   // Authenticate the project and finish any pending indexing before the

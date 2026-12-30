@@ -110,6 +110,7 @@ std::vector<TrashItem> list_trash(
 
 TrashEmptyResult empty_trash(holder_context& context, std::string project_id, EmptyTrashType type) {
   return with_contract_errors([&] {
+    require_read(context, project_id);
     if (type != EmptyTrashType::AiMessage) {
       auto store = card_store(context);
       store.empty_trash(project_id);

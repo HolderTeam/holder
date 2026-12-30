@@ -7,6 +7,7 @@
 #endif
 
 #include "api/Contract.h"
+#include "api/RecoverySnapshots.h"
 #include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "home/Home.h"
@@ -136,6 +137,11 @@ TEST_CASE("A missing key keeps only its own project closed in a rebuild", "[unre
       contract::get_calendar(context, id, "2026-12-01", "2026-12-31", "UTC", false),
       contract::KeyMissing
   );
+  CHECK_THROWS_AS(
+      contract::read_recovery_snapshot(context, id, std::nullopt, 500),
+      contract::KeyMissing
+  );
+  CHECK_THROWS(contract::capture_recovery_snapshot(context, id, 1 << 20));
   CHECK(contract::list_trash(context, "nowhere", std::nullopt).empty());
   // A database rebuilt again, and an ordinary start, are no different.
   profile.lose_database();
@@ -245,7 +251,7 @@ TEST_CASE("Home gives an unread project its key, and never its makeshift name", 
   CHECK(listed_name() == project.name);
 }
 
-TEST_CASE("Any list of an unread project reads it once its key is back", "[unread]") {
+TEST_CASE("Any list or backup of an unread project reads it once its key is back", "[unread]") {
   Profile profile;
   profile.open();
   const auto id = profile.make("Garden").project_id;
@@ -261,7 +267,20 @@ TEST_CASE("Any list of an unread project reads it once its key is back", "[unrea
   profile.lose_database();
   profile.open();
   profile.give_key_back();
+  SECTION("a backup") {
+    const auto backup = contract::capture_recovery_snapshot(*profile.context, id, 1 << 20);
+    CHECK(backup.find("Beans") != std::string::npos);
+  }
+  SECTION("a backup read in pages") {
+    const auto page = contract::read_recovery_snapshot(*profile.context, id, std::nullopt, 500);
+    CHECK(page.cards.size() == 1);
+  }
   SECTION("its tags") { CHECK(contract::list_project_tags(*profile.context, id).size() == 1); }
+  SECTION("emptying its Trash") {
+    contract::empty_trash(*profile.context, id, contract::EmptyTrashType::Card);
+    CHECK(contract::list_trash(*profile.context, id, std::nullopt).empty());
+    CHECK(profile.cards(id).size() == 1);
+  }
   SECTION("its Trash") {
     CHECK(contract::list_trash(*profile.context, id, std::nullopt).size() == 1);
   }
