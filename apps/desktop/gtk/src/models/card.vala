@@ -567,6 +567,58 @@ public class CardHistoryComparison : Object {
     }
 }
 
+public class AssignmentChange : Object {
+    public string kind;
+    public string card_id;
+    public string target_id;
+    public string status;
+    public string commit_oid;
+    public string undo_status;
+    public string undo_oid;
+
+    public AssignmentChange(string kind, string card_id, string target_id, string status,
+                            string commit_oid, string undo_status, string undo_oid) {
+        this.kind = kind;
+        this.card_id = card_id;
+        this.target_id = target_id;
+        this.status = status;
+        this.commit_oid = commit_oid;
+        this.undo_status = undo_status;
+        this.undo_oid = undo_oid;
+    }
+
+    public bool saved() {
+        return status == "created" || status == "updated" || status == "added";
+    }
+}
+
+public class AssistantAssignment : Object {
+    public string assignment_id;
+    public string assistant;
+    public string approved_by;
+    public int64 approved_at;
+    public AssignmentChange[] changes;
+
+    public AssistantAssignment(string assignment_id, string assistant, string approved_by,
+                               int64 approved_at, AssignmentChange[] changes) {
+        this.assignment_id = assignment_id;
+        this.assistant = assistant;
+        this.approved_by = approved_by;
+        this.approved_at = approved_at;
+        this.changes = changes;
+    }
+}
+
+public class AssignmentPage : Object {
+    public AssistantAssignment[] entries;
+    public string next_cursor;
+
+    public AssignmentPage(AssistantAssignment[] entries, string next_cursor) {
+        this.entries = entries;
+        this.next_cursor = next_cursor;
+    }
+}
+
 public class ProjectHistoryAffectedPath : Object {
     public string path { get; construct; }
     public string? title { get; construct; }

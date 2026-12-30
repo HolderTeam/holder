@@ -12,6 +12,17 @@
 
 namespace holder::history {
 
+// Fixed descriptions, deliberately distinct from older messages ending in
+// a private card name. Only the local approval record identifies the assignment.
+inline constexpr char kPlanCreate[] = "Assistant plan added a card";
+inline constexpr char kPlanEdit[] = "Assistant plan edited a card";
+inline constexpr char kPlanTag[] = "Assistant plan added a tag";
+inline constexpr char kPlanLink[] = "Assistant plan added a link";
+inline constexpr char kPlanUndoCreate[] = "Undid Assistant plan card creation";
+inline constexpr char kPlanUndoEdit[] = "Undid Assistant plan edit";
+inline constexpr char kPlanUndoTag[] = "Undid Assistant plan tag";
+inline constexpr char kPlanUndoLink[] = "Undid Assistant plan link";
+
 struct CardHistorySave {
   std::string oid;
   std::vector<std::string> parent_oids;

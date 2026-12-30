@@ -1,5 +1,8 @@
 """Contains all the data models used in inputs/outputs"""
 
+from .ai_assignment import AiAssignment
+from .ai_assignment_change import AiAssignmentChange
+from .ai_assignment_page import AiAssignmentPage
 from .ai_card_decision import AiCardDecision
 from .ai_card_decision_action import AiCardDecisionAction
 from .ai_card_decision_response import AiCardDecisionResponse
@@ -543,6 +546,9 @@ from .trash_item_list_response import TrashItemListResponse
 from .trash_item_type import TrashItemType
 
 __all__ = (
+    "AiAssignment",
+    "AiAssignmentChange",
+    "AiAssignmentPage",
     "AiCardDecision",
     "AiCardDecisionAction",
     "AiCardDecisionResponse",

@@ -768,7 +768,7 @@ void GitRepo::make_signature(void** out_sig) const {
   *out_sig = sig;
 }
 
-void GitRepo::commit(const std::string& message) {
+void GitRepo::commit(const std::string& message, std::string* saved_oid) {
   ensure_open();
 
   git_index* index = nullptr;
@@ -818,6 +818,7 @@ void GitRepo::commit(const std::string& message) {
 
     if (rc != 0) throw git_err("git_commit_create_v (initial) failed", rc);
 
+    if (saved_oid) *saved_oid = oid_to_hex(commit_oid);
     spdlog::info("Created initial commit.");
     return;
   }
@@ -865,6 +866,7 @@ void GitRepo::commit(const std::string& message) {
 
   if (rc != 0) throw git_err("git_commit_create_v failed", rc);
 
+  if (saved_oid) *saved_oid = oid_to_hex(commit_oid);
   spdlog::info("Created commit: {}", message);
 }
 

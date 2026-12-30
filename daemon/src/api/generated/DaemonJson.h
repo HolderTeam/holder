@@ -750,6 +750,18 @@ template <> struct codec<holder::api::CardLinkDeleteRequest> {
   static json encode(const holder::api::CardLinkDeleteRequest& value);
   static holder::api::CardLinkDeleteRequest decode(const json& value);
 };
+template <> struct codec<holder::api::AiAssignmentChange> {
+  static json encode(const holder::api::AiAssignmentChange& value);
+  static holder::api::AiAssignmentChange decode(const json& value);
+};
+template <> struct codec<holder::api::AiAssignment> {
+  static json encode(const holder::api::AiAssignment& value);
+  static holder::api::AiAssignment decode(const json& value);
+};
+template <> struct codec<holder::api::AiAssignmentPage> {
+  static json encode(const holder::api::AiAssignmentPage& value);
+  static holder::api::AiAssignmentPage decode(const json& value);
+};
 template <> struct codec<holder::api::AiPlanChange> {
   static json encode(const holder::api::AiPlanChange& value);
   static holder::api::AiPlanChange decode(const json& value);
@@ -5095,6 +5107,186 @@ inline holder::api::CardLinkDeleteRequest codec<holder::api::CardLinkDeleteReque
     } else {
       result.kind = decode_field<std::string>(value.at("kind"), "kind");
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiAssignmentChange>::encode(
+    const holder::api::AiAssignmentChange& value
+) {
+  json result = json::object();
+  result["kind"] = codec<std::string>::encode(value.kind);
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["target_id"] = codec<std::string>::encode(value.target_id);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["commit_oid"] = codec<std::string>::encode(value.commit_oid);
+  result["undo_status"] = codec<std::string>::encode(value.undo_status);
+  result["undo_oid"] = codec<std::string>::encode(value.undo_oid);
+  return result;
+}
+inline holder::api::AiAssignmentChange codec<holder::api::AiAssignmentChange>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "kind" && it.key() != "card_id" && it.key() != "target_id" &&
+        it.key() != "status" && it.key() != "commit_oid" && it.key() != "undo_status" &&
+        it.key() != "undo_oid")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiAssignmentChange result{};
+  if (!value.contains("kind")) throw std::invalid_argument("kind must be a string");
+  if (value.contains("kind")) {
+    result.kind = check_text(
+        decode_field<std::string>(value.at("kind"), "kind"),
+        "kind",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("target_id")) throw std::invalid_argument("target_id must be a string");
+  if (value.contains("target_id")) {
+    result.target_id = check_text(
+        decode_field<std::string>(value.at("target_id"), "target_id"),
+        "target_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_text(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("commit_oid")) throw std::invalid_argument("commit_oid must be a string");
+  if (value.contains("commit_oid")) {
+    result.commit_oid = check_text(
+        decode_field<std::string>(value.at("commit_oid"), "commit_oid"),
+        "commit_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("undo_status")) throw std::invalid_argument("undo_status must be a string");
+  if (value.contains("undo_status")) {
+    result.undo_status = check_text(
+        decode_field<std::string>(value.at("undo_status"), "undo_status"),
+        "undo_status",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("undo_oid")) throw std::invalid_argument("undo_oid must be a string");
+  if (value.contains("undo_oid")) {
+    result.undo_oid = check_text(
+        decode_field<std::string>(value.at("undo_oid"), "undo_oid"),
+        "undo_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiAssignment>::encode(const holder::api::AiAssignment& value) {
+  json result = json::object();
+  result["assignment_id"] = codec<std::string>::encode(value.assignment_id);
+  result["assistant"] = codec<std::string>::encode(value.assistant);
+  result["approved_by"] = codec<std::string>::encode(value.approved_by);
+  result["approved_at"] = codec<long long>::encode(value.approved_at);
+  result["changes"] = codec<std::vector<holder::api::AiAssignmentChange>>::encode(value.changes);
+  return result;
+}
+inline holder::api::AiAssignment codec<holder::api::AiAssignment>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "assignment_id" && it.key() != "assistant" && it.key() != "approved_by" &&
+        it.key() != "approved_at" && it.key() != "changes")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiAssignment result{};
+  if (!value.contains("assignment_id"))
+    throw std::invalid_argument("assignment_id must be a string");
+  if (value.contains("assignment_id")) {
+    result.assignment_id = check_text(
+        decode_field<std::string>(value.at("assignment_id"), "assignment_id"),
+        "assignment_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("assistant")) throw std::invalid_argument("assistant must be a string");
+  if (value.contains("assistant")) {
+    result.assistant = check_text(
+        decode_field<std::string>(value.at("assistant"), "assistant"),
+        "assistant",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("approved_by")) throw std::invalid_argument("approved_by must be a string");
+  if (value.contains("approved_by")) {
+    result.approved_by = check_text(
+        decode_field<std::string>(value.at("approved_by"), "approved_by"),
+        "approved_by",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("approved_at")) throw std::invalid_argument("approved_at must be an integer");
+  if (value.contains("approved_at")) {
+    result.approved_at = decode_field<long long>(value.at("approved_at"), "approved_at");
+  }
+  if (!value.contains("changes")) throw std::invalid_argument("changes must be an array");
+  if (value.contains("changes")) {
+    result.changes =
+        decode_field<std::vector<holder::api::AiAssignmentChange>>(value.at("changes"), "changes");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiAssignmentPage>::encode(const holder::api::AiAssignmentPage& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::AiAssignment>>::encode(value.data);
+  result["next_cursor"] = codec<std::string>::encode(value.next_cursor);
+  return result;
+}
+inline holder::api::AiAssignmentPage codec<holder::api::AiAssignmentPage>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data" && it.key() != "next_cursor")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiAssignmentPage result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (value.contains("data")) {
+    result.data = decode_field<std::vector<holder::api::AiAssignment>>(value.at("data"), "data");
+  }
+  if (!value.contains("next_cursor")) throw std::invalid_argument("next_cursor must be a string");
+  if (value.contains("next_cursor")) {
+    result.next_cursor = check_text(
+        decode_field<std::string>(value.at("next_cursor"), "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

@@ -132,6 +132,39 @@ class RecordingGitOps final : public holder::git::GitOps {
 
 } // namespace
 
+TEST_CASE(
+    "Recording one save through the Git executor leaves later saves alone",
+    "[git][executor]"
+) {
+  const auto root = holder::test::make_temp_dir();
+  holder::core::SerialExecutor executor("git-record-test");
+  holder::git::RealGitOps inner;
+  holder::git::ExecutorGitOps git(inner, executor);
+  auto operation = git.lock_operation(root);
+  git.open_or_init(root);
+  git.write_file("card.md", "First");
+  git.stage_path("card.md");
+  std::string first;
+  {
+    holder::git::GitOps::CommitRecord save(git, "Assistant plan added a card");
+    git.commit("Private title");
+    first = save.oid;
+  }
+  REQUIRE(first.size() == 40);
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  REQUIRE(repo.head_oid() == first);
+  git.write_file("card.md", "Second");
+  git.stage_path("card.md");
+  git.commit("Ordinary save");
+  CHECK(repo.head_oid() != first);
+  CHECK(repo.read_blob_at(first, "card.md") == "First");
+  const auto history = repo.history_all(2, std::nullopt);
+  REQUIRE(history.commits.size() == 2);
+  CHECK(history.commits.front().message == "Ordinary save");
+  CHECK(history.commits.back().message == "Assistant plan added a card");
+}
+
 TEST_CASE("ExecutorGitOps delegates all operations through SerialExecutor", "[git][executor]") {
   holder::core::SerialExecutor executor("git-executor-test");
   RecordingGitOps inner;
