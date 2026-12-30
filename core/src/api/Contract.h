@@ -473,6 +473,16 @@ struct MilestonePerson {
                             ///< the action to the person promised_to.
 };
 
+/// Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain
+/// open.
+enum class MilestoneResolutionOutcome { Outstanding, Completed, Cancelled, Skipped };
+
+/// The current outcome recorded by the user. It neither requires nor supplies a date.
+struct MilestoneResolution {
+  MilestoneResolutionOutcome outcome; ///< Outstanding until explicitly completed, cancelled or
+                                      ///< skipped. Only outstanding milestones remain open.
+};
+
 /// A milestone to put on a card.
 struct NewMilestone {
   std::vector<MilestoneDate>
@@ -480,6 +490,7 @@ struct NewMilestone {
   std::optional<std::string> kind; ///< What kind of milestone it is; null or omitted for none.
   std::optional<std::string> description; ///< A note on the milestone; null or omitted for none.
   std::optional<std::vector<MilestonePerson>> people; ///< People and their roles. Omit for none.
+  std::optional<MilestoneResolution> resolution; ///< Omit for an outstanding milestone.
 };
 
 /// A change to a milestone. Each field left out keeps its value.
@@ -490,6 +501,8 @@ struct MilestoneUpdate {
   Change<std::string> description; ///< A note on the milestone; null for none.
   std::optional<std::vector<MilestonePerson>>
       people; ///< Replace the people and roles. An empty list clears them. Omit to keep them.
+  std::optional<MilestoneResolution>
+      resolution; ///< Record or correct the outcome. Set outstanding to reopen. Omit to keep it.
 };
 
 /// A local file to import into a project resource and attach to a card.
@@ -1397,6 +1410,8 @@ struct Milestone {
   long long updated_at{}; ///< When the milestone was last changed.
   std::vector<MilestonePerson> people; ///< People in recorded order. Each person and role pair can
                                        ///< appear once. Roles do not imply completion.
+  MilestoneResolution resolution; ///< The recorded outcome, independent of every date, including
+                                  ///< occurred and resolved.
 };
 
 /// A milestone on a calendar, with the title of its card.
@@ -1723,6 +1738,8 @@ struct RecoverySnapshotMilestone {
   std::optional<std::string> description; ///< More about the milestone; null when unset.
   std::vector<MilestonePerson> people; ///< People with roles on this milestone. Restore remaps them
                                        ///< with the project's other identity references.
+  MilestoneResolution resolution; ///< The recorded outcome. Milestones from snapshots before
+                                  ///< version 4 are outstanding.
 };
 
 /// How the copy's bytes are stored.

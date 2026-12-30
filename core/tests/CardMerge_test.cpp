@@ -216,6 +216,17 @@ TEST_CASE("merge_card_versions merges milestones one by one", "[sync][merge]") {
     CHECK(merged->milestones[1].people == remote.milestones[1].people);
   }
 
+  SECTION("a resolution merges independently but conflicting outcomes keep both versions") {
+    local.milestones[0].outcome = "completed";
+    remote.milestones[1].outcome = "cancelled";
+    const auto merged = merge_card_versions(base, local, remote);
+    REQUIRE(merged);
+    CHECK(merged->milestones[0].outcome == "completed");
+    CHECK(merged->milestones[1].outcome == "cancelled");
+    remote.milestones[0].outcome = "skipped";
+    CHECK_FALSE(merge_card_versions(base, local, remote));
+  }
+
   SECTION("an unfamiliar field is part of the milestone during sync") {
     local.milestones[0].other_fields_yaml = "future: one";
     remote.milestones[1].description = "Reviewed";

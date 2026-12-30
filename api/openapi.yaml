@@ -8946,9 +8946,11 @@ paths:
       description: 'Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have
         separate
 
-        records from version 2. Milestone roles require version 3. The default
+        records from version 2. Milestone roles require version 3 and resolved milestones require version
+        4.
 
-        response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
+        The default response is capped at 2 MiB. With stream=true, the daemon captures to a temporary
+        file
 
         before transferring it, and the total size is limited by available storage.
 
@@ -13249,12 +13251,14 @@ components:
           title: People
           description: People in recorded order. Each person and role pair can appear once. Roles do not
             imply completion.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: 'The recorded outcome,
+            independent of every date, including occurred and resolved.'}
         card_title: {type: string, title: Card Title, description: The title of the card the milestone
             is on.}
       additionalProperties: false
       type: object
       required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at,
-        people, card_title]
+        people, resolution, card_title]
       title: CalendarMilestone
       description: A milestone on a calendar, with the title of its card.
     CalendarResponse:
@@ -16233,10 +16237,12 @@ components:
           title: People
           description: People in recorded order. Each person and role pair can appear once. Roles do not
             imply completion.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: 'The recorded outcome,
+            independent of every date, including occurred and resolved.'}
       additionalProperties: false
       type: object
       required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at,
-        people]
+        people, resolution]
       title: Milestone
       description: 'A milestone on a card: its dates, which may repeat a role or be none, and what it
         is.'
@@ -16278,6 +16284,19 @@ components:
       required: [identity_id, role]
       title: MilestonePerson
       description: One person's role on this particular milestone.
+    MilestoneResolution:
+      properties:
+        outcome:
+          type: string
+          enum: [outstanding, completed, cancelled, skipped]
+          title: Outcome
+          description: Outstanding until explicitly completed, cancelled or skipped. Only outstanding
+            milestones remain open.
+      additionalProperties: false
+      type: object
+      required: [outcome]
+      title: MilestoneResolution
+      description: The current outcome recorded by the user. It neither requires nor supplies a date.
     MilestoneResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}
@@ -16309,6 +16328,8 @@ components:
           type: array
           title: People
           description: Replace the people and roles. An empty list clears them. Omit to keep them.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: Record or correct
+            the outcome. Set outstanding to reopen. Omit to keep it.}
       additionalProperties: false
       type: object
       title: MilestoneUpdate
@@ -16502,6 +16523,8 @@ components:
           type: array
           title: People
           description: People and their roles. Omit for none.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: Omit for an outstanding
+            milestone.}
       additionalProperties: false
       type: object
       required: [dates]

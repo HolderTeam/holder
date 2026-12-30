@@ -72,6 +72,8 @@ data class RecoverySnapshotMilestone(
     val description: String? = null,
     /** People with roles on this milestone. Restore remaps them with the project's other identity references. */
     val people: List<MilestonePerson>,
+    /** The recorded outcome. Milestones from snapshots before version 4 are outstanding. */
+    val resolution: MilestoneResolution,
 )
 
 /** Where a stored copy of an asset's bytes is, so a restored resource can still be read. */

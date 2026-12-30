@@ -9,6 +9,7 @@ from typing_extensions import Self
 if TYPE_CHECKING:
     from ..models.milestone_date import MilestoneDate
     from ..models.milestone_person import MilestonePerson
+    from ..models.milestone_resolution import MilestoneResolution
 
 
 T = TypeVar("T", bound="CalendarMilestone")
@@ -29,6 +30,8 @@ class CalendarMilestone:
         updated_at (int): When the milestone was last changed.
         people (list[MilestonePerson]): People in recorded order. Each person and role pair can appear once. Roles do
             not imply completion.
+        resolution (MilestoneResolution): The current outcome recorded by the user. It neither requires nor supplies a
+            date.
         card_title (str): The title of the card the milestone is on.
     """
 
@@ -41,6 +44,7 @@ class CalendarMilestone:
     created_at: int
     updated_at: int
     people: list[MilestonePerson]
+    resolution: MilestoneResolution
     card_title: str
 
     def to_dict(self) -> dict[str, Any]:
@@ -70,6 +74,8 @@ class CalendarMilestone:
             people_item = people_item_data.to_dict()
             people.append(people_item)
 
+        resolution = self.resolution.to_dict()
+
         card_title = self.card_title
 
         field_dict: dict[str, Any] = {}
@@ -85,6 +91,7 @@ class CalendarMilestone:
                 "created_at": created_at,
                 "updated_at": updated_at,
                 "people": people,
+                "resolution": resolution,
                 "card_title": card_title,
             }
         )
@@ -95,6 +102,7 @@ class CalendarMilestone:
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.milestone_date import MilestoneDate
         from ..models.milestone_person import MilestonePerson
+        from ..models.milestone_resolution import MilestoneResolution
 
         d = dict(src_dict)
         milestone_id = d.pop("milestone_id")
@@ -135,6 +143,8 @@ class CalendarMilestone:
 
             people.append(people_item)
 
+        resolution = MilestoneResolution.from_dict(d.pop("resolution"))
+
         card_title = d.pop("card_title")
 
         calendar_milestone = cls(
@@ -147,6 +157,7 @@ class CalendarMilestone:
             created_at=created_at,
             updated_at=updated_at,
             people=people,
+            resolution=resolution,
             card_title=card_title,
         )
 
