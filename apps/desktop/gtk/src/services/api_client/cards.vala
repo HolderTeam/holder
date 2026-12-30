@@ -637,7 +637,7 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for the merged text");
         }
-        return root.get_object_member("data").get_string_member_with_default("text", null);
+        return ApiParsersCommon.nullable_string_member_or_null(root.get_object_member("data"), "text");
     }
 
     public static async void update_card_position(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact

@@ -856,6 +856,14 @@ struct RemoteTest {
   std::optional<std::string> remote_url; ///< The Git remote to test; omit for the project's own.
 };
 
+/// Confirm, correct or clear the owner's choice without changing earlier claims.
+struct MyIdentityChoice {
+  std::optional<std::string>
+      expected_identity_id; ///< The previous choice, or null if none was set.
+  std::optional<std::string>
+      identity_id; ///< An existing person in this project, or null to clear the choice.
+};
+
 /// Select a display name only if the previous choice is still current.
 struct PreferredName {
   std::optional<std::string>
@@ -2308,6 +2316,14 @@ struct ResourceHistoryRestoreResult {
   std::string resource_id; ///< The resource whose metadata was restored.
   std::string restored_from_oid; ///< The full commit ID of the selected metadata snapshot.
   std::string result_oid; ///< The full commit ID created by restoring it.
+};
+
+/// The owner's private choice in this project. It grants no access and proves no authorship.
+struct MyIdentity {
+  std::string project_id; ///< The project in which the person was chosen.
+  std::optional<std::string> identity_id; ///< The saved person, even before their record arrives on
+                                          ///< this device. Null means no choice.
+  bool available{}; ///< True when the chosen person is present here and can be cited in a claim.
 };
 
 /// A person a project refers to, whether or not they use Holder.
@@ -4009,6 +4025,21 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(
     std::string project_id,
     std::string resource_id,
     std::string oid
+);
+
+/// Read the private choice of who I am in this project.
+/// If unset, offer existing people or create one on request. Never infer a choice from a name.
+/// Wait for a saved person to sync before using their ID as asserted_by.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+MyIdentity get_my_identity(holder_context& context, std::string project_id);
+
+/// Remember who I am in this project privately in Home, or on this device until Home is ready.
+/// A stale choice is a conflict. This never changes the person, any claims or Git author details.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+MyIdentity set_my_identity(
+    holder_context& context,
+    std::string project_id,
+    const MyIdentityChoice& choice
 );
 
 /// Create an unnamed person in this project.

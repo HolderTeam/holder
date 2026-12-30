@@ -59,8 +59,8 @@ ProjectListChanges settle_project_list(
 
 // For a Home that takes another's place. The list stays as it is until this is let go.
 [[nodiscard]] std::unique_lock<std::mutex> hold_project_list();
-// Gives [to] what the list of [from] says about projects that aren't on this device, and which of
-// them were taken off it. Those that are here need nothing: settling lists them. Both belong to
+// Gives [to] the owner's choices and what [from] says about projects that aren't on this device,
+// including which were taken off it. Settling lists those that are here. Both belong to
 // this device's person, and hold_project_list is held.
 void carry_over_project_list(
     holder::platform::Db& db,
@@ -68,6 +68,20 @@ void carry_over_project_list(
     const holder::model::Project& from,
     const holder::model::Project& to,
     long long now
+);
+
+// Private to the owner, including before the project has synced. Hold the list across the
+// project lookup and the operation. The caller checks that a newly chosen person exists here.
+struct IdentityChange {
+  std::optional<std::string> expected;
+  std::optional<std::string> selected;
+};
+std::optional<std::string> my_identity(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::model::Project& project,
+    long long now,
+    const std::optional<IdentityChange>& change = std::nullopt
 );
 
 enum class MissingReason {

@@ -27,6 +27,26 @@ class Identity(Record):
     """The chosen known_as claim for this person, or null if none is chosen. Other names are aliases."""
 
 
+class MyIdentity(Record):
+    """The owner's private choice in this project. It grants no access and proves no authorship."""
+
+    project_id: ProjectId
+    """The project in which the person was chosen."""
+    identity_id: IdentityId | None
+    """The saved person, even before their record arrives on this device. Null means no choice."""
+    available: bool
+    """True when the chosen person is present here and can be cited in a claim."""
+
+
+class MyIdentityChoice(Record):
+    """Confirm, correct or clear the owner's choice without changing earlier claims."""
+
+    expected_identity_id: IdentityId | None
+    """The previous choice, or null if none was set."""
+    identity_id: IdentityId | None
+    """An existing person in this project, or null to clear the choice."""
+
+
 class IdentityNameMatch(Record):
     """The best matching live name or alias, with its original spelling."""
 
