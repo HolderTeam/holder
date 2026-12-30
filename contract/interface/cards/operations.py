@@ -353,7 +353,7 @@ def register(contract: Contract) -> None:
     @contract.route("GET", "/projects/{project_id}/tags",
                     authority=ProjectAuthority("read"),
                     resource_operation=ResourceOperation("Project", "project_id", "taggable", "tag_counts"),
-                    errors=[NotFound])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def list_project_tags(project_id: Annotated[ProjectId, Path()]) -> list[TagCount]:
         """List a project's tags.
 

@@ -22,7 +22,7 @@ from .snapshot import RecoverySnapshotPage, RecoverySnapshotRestore
 
 
 def register(contract: Contract) -> None:
-    @contract.core_operation(errors=[NotFound])
+    @contract.core_operation(errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def read_recovery_snapshot(project_id: ProjectId, cursor: str | None = None,
                                limit: Annotated[Int32, Field(ge=1, le=500)] = 500) -> RecoverySnapshotPage:
         """Read up to limit records of a project's recovery snapshot.
