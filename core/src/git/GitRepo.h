@@ -182,6 +182,12 @@ class GitRepo {
       const std::string& folder,
       const std::function<void(const std::string& path, std::string_view bytes)>& visit
   );
+  // The same for every file in one commit. False when the repository doesn't have that commit.
+  static bool visit_files_at(
+      const std::filesystem::path& repo_dir,
+      const std::string& commit_oid_hex,
+      const std::function<void(const std::string& path, std::string_view bytes)>& visit
+  );
   // The address the repository at [repo_dir] has saved for a remote, as written: Git's insteadOf
   // rewrites are not applied. Changes nothing; nullopt when there is no repository or no address.
   static std::optional<std::string> saved_remote_url(
@@ -294,6 +300,12 @@ class GitRepo {
 
   // Whether HEAD is this full commit ID or descends from it.
   bool head_contains_commit(const std::string& commit_oid_hex);
+
+  // Moves the branch, the index and the files to a commit. Whatever wasn't committed is lost.
+  void go_to_commit(const std::string& commit_oid_hex);
+
+  // Whether nothing here differs from HEAD, or isn't in Git yet. Ignored files don't count.
+  bool is_clean();
 
   // Whether a tracked path is unchanged in the index and working tree under Git's filters.
   bool path_is_clean(const std::filesystem::path& relative_path);

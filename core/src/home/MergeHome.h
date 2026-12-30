@@ -4,6 +4,7 @@
 #include "model/Project.h"
 #include "platform/Db.h"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -31,6 +32,39 @@ std::vector<std::string> copy_home_into(
     const std::vector<std::string>& left_out,
     long long now
 );
+
+// The commit of [from] that [to] has taken in, if it has. None unless [from] syncs: nobody else has
+// one that doesn't.
+std::optional<std::string> commit_taken_in(
+    const holder::model::Project& from,
+    const holder::model::Project& to
+);
+
+// For a [to] that has taken [from] in already, on another device: brings only what changed in
+// [from] since the commit that was taken in.
+//
+// A file that also changed in [to] since then has two versions to settle, which is what a pull is
+// for. So [to] goes back to when it took [from] in, gets the changes there, and is left as if this
+// device had been away since: its next pull brings the rest, and settles the two. [to] must have
+// nothing its server doesn't have. Doing it again after it was stopped carries on, until
+// forget_copying.
+//
+// Throws ConflictError, having changed nothing, when it can't.
+std::vector<std::string> copy_changes_into(
+    holder::git::GitOps& git,
+    const holder::model::Project& from,
+    const holder::model::Project& to,
+    const std::string& taken_in,
+    long long now
+);
+
+void forget_copying(const holder::model::Project& to);
+// Whether it was stopped. [to] mustn't pull until it is done: the rest of the copies would replace
+// what a pull had settled.
+bool is_copying(const holder::model::Project& to);
+
+// Throws ConflictError if [home] has a file that copy_home_into can't move.
+void check_can_be_moved(const holder::model::Project& home);
 
 // The same for a [from] whose key is gone, so that its files can't be read. This device's database
 // has a readable copy of most of what they say: cards, with their text as search knows it,

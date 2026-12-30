@@ -8,6 +8,7 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "git/GitOps.h"
+#include "home/FollowHome.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
@@ -389,9 +390,17 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
   return with_contract_errors([&] {
     find(context, project_id);
     std::optional<holder::git::RealGitOps> own_git;
-    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+    if (context.git == nullptr) holder::capi::set_git_credentials(context, own_git.emplace());
+    auto& git = context.git != nullptr ? *context.git : *own_git;
     std::optional<holder::model::Project> forgotten;
     try {
+      holder::home::tell_other_devices(
+          context.db,
+          &context.fts,
+          git,
+          project_id,
+          now_epoch_seconds()
+      );
       holder::home::use_home(
           context.db,
           &context.fts,

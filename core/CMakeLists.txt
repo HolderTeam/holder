@@ -275,6 +275,7 @@ set(HOLDER_CORE_SOURCES
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
   src/home/AddDevice.cpp
+  src/home/FollowHome.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
   src/home/MergeHome.cpp

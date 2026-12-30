@@ -22,9 +22,13 @@ namespace holder::home {
 // the rest in case the key turns up. [before_removal] is called with the project just before it
 // goes, once nothing can stop it but an error. Doing it again changes nothing.
 //
+// If this device's own syncs, its person's other devices have it too. Call tell_other_devices first
+// (home/FollowHome.h). If one of them has made it part of the chosen Home already, only what
+// changed here since then is moved (home/MergeHome.h), and the chosen one should sync again after.
+//
 // Throws std::invalid_argument for a project that isn't a Home, and ConflictError, having changed
-// nothing, for a Home that hasn't had its first sync, or when this device's own syncs somewhere
-// already, or has files Holder doesn't know.
+// nothing, for a Home that hasn't had its first sync, or when this device's own has files Holder
+// doesn't know.
 void use_home(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -37,5 +41,9 @@ void use_home(
 // The Home that was taking in another when Holder was stopped, if there is one. Give it to use_home
 // at startup, before anything reads or syncs it: some cards are in both.
 std::optional<std::string> home_to_finish(holder::platform::Db& db);
+
+// Notes that [home] is to take in the one called [from], once it has been fetched.
+void take_in_later(const holder::model::Project& home, const std::string& from);
+bool is_taking_in(const holder::model::Project& home);
 
 } // namespace holder::home

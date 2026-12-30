@@ -770,6 +770,22 @@ class ProjectList {
   }
 
  public:
+  json record_of(const Project& project) {
+    read_seen();
+    json record = {{"name", project.name}, {"updated_at", now_}};
+    describe_project(project, record);
+    const auto address = address_of(project);
+    if (address) record["git_remote_url"] = *address;
+    (void)list_server(address, true, record);
+    return record;
+  }
+
+  Project open_one(const std::string& id, const json& record) {
+    read_seen();
+    if (!text(record, "git_remote_url")) throw std::runtime_error("its record has no address");
+    return open_here(id, record);
+  }
+
   // Whether [project] could be opened from its record, and if not, why.
   MissingProject missing(const std::string& id, const json& record, const KeptFolders& folders) {
     MissingProject out{id, text(record, "name"), MissingReason::CannotOpen, false, std::nullopt};
@@ -969,6 +985,29 @@ std::unique_lock<std::mutex> project_is_removed(
     spdlog::warn("Can't note that project {} was removed: {}", project_id, error.what());
   }
   return lock;
+}
+
+json record_for_other_devices(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const Project& home,
+    const Project& project,
+    long long now
+) {
+  const std::lock_guard lock(one_at_a_time());
+  return ProjectList(db, git, home, now).record_of(project);
+}
+
+Project open_from_record(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const Project& home,
+    const std::string& id,
+    const json& record,
+    long long now
+) {
+  const std::lock_guard lock(one_at_a_time());
+  return ProjectList(db, git, home, now).open_one(id, record);
 }
 
 std::unique_lock<std::mutex> hold_project_list() {

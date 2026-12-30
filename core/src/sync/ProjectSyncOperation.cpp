@@ -7,8 +7,11 @@
 #include "git/InterruptedPull.h"
 #include "git/RepoLocks.h"
 #include "git/RepoSyncMetrics.h"
+#include "home/FollowHome.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "home/ProjectList.h"
+#include "home/UseHome.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
@@ -102,7 +105,9 @@ bool ProjectSyncResult::succeeded() const {
   return pull.attempted || push.attempted;
 }
 
-ProjectSyncResult run_project_sync(
+namespace {
+
+ProjectSyncResult sync_once(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
@@ -224,6 +229,10 @@ ProjectSyncResult run_project_sync(
     };
     try {
       const auto destination = locked([&] {
+        if (holder::home::is_copying(project)) {
+          allow_push_after_pull_failure = false;
+          throw std::runtime_error("The Home this device had hasn't been moved here yet.");
+        }
         open_project();
         return bound_destination(git, *project.git_remote_url);
       });
@@ -256,10 +265,24 @@ ProjectSyncResult run_project_sync(
         // A failed rebuild or recovery completion needs attention before we can
         // report a push or replace the recorded pull error.
         allow_push_after_pull_failure = false;
-        reconcile_index_after_pull(db, fts, project);
+        // The database can't have a card twice, so this Home isn't read until this device's own
+        // has become part of it.
+        holder::home::take_in_what_is_here(db, project);
+        const bool taking_in = holder::home::is_taking_in(project);
+        if (taking_in || holder::home::shares_cards_with_own_home(db, project)) {
+          holder::git::forget_pull(project.root_path);
+          if (!taking_in)
+            throw std::runtime_error(
+                "This Home has the cards of the Home on this device. It opens once that one has "
+                "synced."
+            );
+        } else {
+          reconcile_index_after_pull(db, fts, project);
+        }
         complete_recovery_manifest(db, git, project, request.now);
-        result.pull.hidden_cards_repaired =
-            repair_hierarchy_after_pull(db, fts, project, request.now);
+        if (!taking_in)
+          result.pull.hidden_cards_repaired =
+              repair_hierarchy_after_pull(db, fts, project, request.now);
         result.pull.changes.hidden_cards_repaired = result.pull.hidden_cards_repaired;
         result.pull.status = PullPhaseStatus::Succeeded;
         sync.record_pull_result(
@@ -288,8 +311,10 @@ ProjectSyncResult run_project_sync(
   }
 
   // Home may have brought news of other projects. What this device adds goes with the push below.
-  if (result.pull.status == PullPhaseStatus::Succeeded && holder::home::is_home(project))
+  if (result.pull.status == PullPhaseStatus::Succeeded && holder::home::is_home(project)) {
     holder::home::settle_project_list(db, git, request.now);
+    holder::home::follow_home(db, git, project, request.now);
+  }
 
   if (request.push && (!request.pull || result.pull.status == PullPhaseStatus::Succeeded ||
                        allow_push_after_pull_failure)) {
@@ -348,6 +373,45 @@ ProjectSyncResult run_project_sync(
   }
 
   return result;
+}
+
+} // namespace
+
+ProjectSyncResult run_project_sync(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const ProjectSyncRequest& request
+) {
+  // One that was stopped has to be done before the next pull. Any other tries again after it.
+  if (request.finish_home && holder::home::home_to_finish(db) == project_id) {
+    try {
+      request.finish_home(project_id);
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't finish merging Home before it syncs: {}", error.what());
+    }
+  }
+  auto result = sync_once(db, fts, git, project_id, request);
+  if (!request.finish_home || result.pull.status != PullPhaseStatus::Succeeded ||
+      holder::home::home_to_finish(db) != project_id)
+    return result;
+  try {
+    request.finish_home(project_id);
+  } catch (const std::exception& error) {
+    result.pull.status = PullPhaseStatus::Failed;
+    result.pull.error_message = error.what();
+    holder::project::ProjectSyncRepo(db).record_pull_result(
+        project_id,
+        pull_phase_status_name(result.pull.status),
+        false,
+        result.pull.error_message,
+        request.now
+    );
+    return result;
+  }
+  // This device's changes may have gone in where that Home was a while ago. A pull brings the rest.
+  return sync_once(db, fts, git, project_id, request);
 }
 
 } // namespace holder::sync
