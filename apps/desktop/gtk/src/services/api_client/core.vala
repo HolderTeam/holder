@@ -208,7 +208,7 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         body.set_member_name("confirmation").add_string_value(grant.confirmation);
         body.end_object();
         var path = "/ai/tag-assignments/%s/run".printf(Uri.escape_string(grant.assignment_id));
-        var root = yield request_json("POST", path, json_string_from_builder(body), null, grant.project_id);
+        var root = yield post_slow_json(path, json_string_from_builder(body), null);
         var result = (!) ApiParsersCards.parse_tag_permission(root);
         if (result.status == "locked") repository_locked(grant.project_id);
         return result;
@@ -1062,9 +1062,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         }
     }
 
-    internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {
-        return yield ApiClientTransport.request_ocr_preview(
-            transport, base_url, auth_token, path, query, (line) => { request_failed(line); }
+    internal async Json.Object post_slow_json(string path, string? request_body,
+                                              HashTable<string, string>? query) throws Error {
+        return yield ApiClientTransport.post_slow_json(
+            transport, base_url, auth_token, path, request_body, query, (line) => { request_failed(line); }
         );
     }
 

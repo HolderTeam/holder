@@ -872,7 +872,7 @@ private void test_tag_picker_requires_confirmation() {
     var tags = (!) find_label_with_prefix(picker, "garden");
     ((Gtk.CheckButton) tags.get_parent()).active = true;
     assert(!picker.get_response_enabled("ok"));
-    var note = (!) find_label_with_prefix(picker, "Card 1 · c1");
+    var note = (!) find_label_with_prefix(picker, "Card 1");
     ((Gtk.CheckButton) note.get_parent()).active = true;
     assert(picker.get_response_enabled("ok"));
     picker.response("ok");

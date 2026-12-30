@@ -12,6 +12,7 @@ internal class TagAssignmentsView : Gtk.Box {
     private uint serial;
     private bool launching;
     private bool unavailable;
+    private Gee.Map<string, string> note_titles = new Gee.HashMap<string, string>();
     public string? project_id;
     public signal void failed(string message);
     public signal void cloud_confirmed();
@@ -25,7 +26,7 @@ internal class TagAssignmentsView : Gtk.Box {
             if (current != null) end_permission.begin(current.assignment_id, false);
         });
         resume.clicked.connect(() => {
-            if (current != null) confirm.begin((!) current, null);
+            if (current != null) confirm.begin((!) current);
         });
         append(NarrowLayout.wrapping_row({stop, resume}));
     }
@@ -153,6 +154,7 @@ internal class TagAssignmentsView : Gtk.Box {
         public Adw.AlertDialog picker;
         public Gee.ArrayList<Gtk.CheckButton> tags = new Gee.ArrayList<Gtk.CheckButton>();
         public Gee.ArrayList<Gtk.CheckButton> notes = new Gee.ArrayList<Gtk.CheckButton>();
+        public Gee.ArrayList<string> names = new Gee.ArrayList<string>();
         private Gtk.SearchEntry search = new Gtk.SearchEntry() { placeholder_text = "Filter tags and notes" };
 
         public Selection(Gee.List<TagCount> available, Gee.List<CardSummary> cards) {
@@ -161,7 +163,13 @@ internal class TagAssignmentsView : Gtk.Box {
             list.append(caption("Permitted tags"));
             foreach (var tag in available) append_choice(list, tags, tag.tag);
             list.append(caption("Saved notes"));
-            foreach (var card in cards) append_choice(list, notes, card.title + " · " + card.card_id);
+            var seen = new Gee.HashMap<string, int>();
+            foreach (var card in cards) seen[card.title] = (seen.has_key(card.title) ? seen[card.title] : 0) + 1;
+            // The ID only helps to tell notes with the same title apart.
+            foreach (var card in cards) {
+                names.add(seen[card.title] > 1 ? card.title + " · " + card.card_id : card.title);
+                append_choice(list, notes, names[names.size - 1]);
+            }
             picker = dialog("Delegate tags", "", list, "Review permission");
             search.search_changed.connect(update);
             update();
@@ -209,23 +217,27 @@ internal class TagAssignmentsView : Gtk.Box {
                 project_id != project || service != api) return;
             string[] allowed = {};
             string[] ids = {};
-            var titles = new Gee.HashMap<string, string>();
             for (int i = 0; i < tags.size; i++) if (selection.tags[i].active) allowed += tags[i].tag;
             for (int i = 0; i < cards.size; i++) {
                 if (!selection.notes[i].active) continue;
                 ids += cards[i].card_id;
-                titles[cards[i].card_id] = cards[i].title;
+                note_titles[cards[i].card_id] = selection.names[i];
             }
             var grant = yield service.preview_tags(project, ids, allowed, runner, model);
             if (project_id != project || api != service || grant.project_id != project ||
                 grant.runner_id != runner || busy()) return;
-            yield confirm(grant, titles);
+            yield confirm(grant);
         } catch (Error e) {
             failed(e.message);
         }
     }
 
-    private async void confirm(TagPermission grant, Gee.Map<string, string>? titles) {
+    // A window opened after the assignment began only knows the IDs.
+    private string note_name(string card_id) {
+        return note_titles.has_key(card_id) ? note_titles[card_id] : card_id;
+    }
+
+    private async void confirm(TagPermission grant) {
         var service = api;
         var retry = grant.status == "locked";
         if (service == null || launching) return;
@@ -234,11 +246,10 @@ internal class TagAssignmentsView : Gtk.Box {
         var cloud = AiRunTarget.is_cloud(grant.runner_id);
         if (cloud) contents.append(caption("The selected cloud provider will receive each saved title and body " +
             "with the permitted tags, one note at a time. You can block cloud AI for this project in Config."));
+        else contents.append(caption("Small on-device models make more mistakes. Check the new tags afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
             "Stop in the Assistant or revoke in Preferences → Privacy. Review or undo in History."));
-        foreach (var id in grant.card_ids) {
-            contents.append(caption(titles == null ? id : (titles[id] ?? "") + " · " + id));
-        }
+        foreach (var id in grant.card_ids) contents.append(caption(note_name(id)));
         var popup = dialog(retry ? "Resume tagging?" : "Allow this assignment once?",
             "Leave uncertain matches for review. Limits include all retries.", contents,
             retry ? "Resume" : "Allow once and start");
@@ -288,8 +299,16 @@ internal class TagAssignmentsView : Gtk.Box {
             var grant = owner.current;
             revoke.visible = grant != null && grant.active();
             id = grant == null ? "" : grant.assignment_id;
-            row.subtitle = owner.unavailable ? "Couldn’t check the current permission." : revoke.visible ? TagAssignmentsView.description((!) grant) + "\n" + string.joinv(", ", grant.card_ids)
-                : "No active permission. Start an assignment in the Assistant.";
+            // Not a nested ?:, as some versions of Vala 0.56 free its text too early.
+            if (owner.unavailable) {
+                row.subtitle = "Couldn’t check the current permission.";
+            } else if (revoke.visible) {
+                string[] names = {};
+                foreach (var card_id in ((!) grant).card_ids) names += owner.note_name(card_id);
+                row.subtitle = TagAssignmentsView.description((!) grant) + "\n" + string.joinv(", ", names);
+            } else {
+                row.subtitle = "No active permission. Start an assignment in the Assistant.";
+            }
         }
     }
 }

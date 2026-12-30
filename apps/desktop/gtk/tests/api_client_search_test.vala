@@ -172,13 +172,18 @@ private void test_review_pdf_ocr_sends_language_and_saves_explicitly(bool replac
     assert(transport.last_content_type == "application/json");
 }
 
-private void test_ocr_preview_can_outlast_normal_requests() {
+private void test_slow_work_can_outlast_normal_requests() {
     var server = new Soup.Server("server-header", "holder-ocr-preview-test");
     var extraction = """{"extraction_id":"saved",
         "source":{"resource_id":"res","asset_id":"pdf","plaintext_sha256":"current"},
         "pages":[{"page_number":1,"text":"Texte reconnu"}]}""";
-    server.add_handler("/projects/project-1/extractions", (srv, msg, path, query) => {
-        var body = path.has_suffix("/preview")
+    server.add_handler(null, (srv, msg, path, query) => {
+        var body = path.has_suffix("/run") ? """{"ok":true,"data":[{
+                "assignment_id":"task","project_id":"project-1","project_name":"Home","card_ids":["peas"],
+                "tags":["green"],"runner_id":"auto-local","model":"acorn","account":"me","expires_at":1234,
+                "max_calls":1,"max_changes":1,"calls":1,"changed":1,"processed":1,"status":"completed","confirmation":""
+            }]}"""
+            : path.has_suffix("/preview")
             ? """{"ok":true,"data":{"preview_id":"review","base_revision":null,"result":%s}}""".printf(extraction)
             : """{"ok":true,"data":[%s]}""".printf(extraction);
         msg.pause();
@@ -203,6 +208,15 @@ private void test_ocr_preview_can_outlast_normal_requests() {
     var asset = new HolderLinux.ResourceAsset("pdf", "res", "History.pdf", "application/pdf", 1, "current");
     bool normal_timed_out = false;
     HolderLinux.PdfOcrPreview? preview = null;
+    HolderLinux.TagPermission? tagged = null;
+    var grant = new HolderLinux.TagPermission() { assignment_id = "task", project_id = "project-1", confirmation = "yes" };
+    client.run_tags.begin(grant, (obj, result) => {
+        try {
+            tagged = client.run_tags.end(result);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
     client.read_pdf_text.begin("project-1", asset, null, (obj, result) => {
         try {
             client.read_pdf_text.end(result);
@@ -219,8 +233,9 @@ private void test_ocr_preview_can_outlast_normal_requests() {
             assert_not_reached();
         }
     });
-    assert(wait_for_condition(() => normal_timed_out && preview != null, 6000));
+    assert(wait_for_condition(() => normal_timed_out && preview != null && tagged != null, 6000));
     assert(preview.preview_id == "review" && preview.result.pages[0] == "Texte reconnu");
+    assert(tagged.status == "completed");
     server.disconnect();
 }
 
@@ -371,7 +386,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_search/read_pdf_text", () => test_read_pdf_text_uses_current_asset_revision(null));
     Test.add_func("/api_client_search/review_pdf_ocr_replace", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(true));
     Test.add_func("/api_client_search/review_pdf_ocr_create", () => test_review_pdf_ocr_sends_language_and_saves_explicitly(false));
-    Test.add_func("/api_client_search/ocr_preview_can_outlast_normal_requests", test_ocr_preview_can_outlast_normal_requests);
+    Test.add_func("/api_client_search/slow_work_can_outlast_normal_requests", test_slow_work_can_outlast_normal_requests);
     Test.add_func("/api_client_search/pdf_translation_transport", test_pdf_translation_transport);
     Test.add_func("/api_client_search/read_matching_extraction",
                   () => test_read_pdf_text_uses_current_asset_revision("alternative"));
