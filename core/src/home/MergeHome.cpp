@@ -40,6 +40,7 @@
 #include <filesystem>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -298,17 +299,37 @@ struct Writer {
   std::vector<std::string> written; // Since the last commit.
   std::vector<std::string> added;
   std::vector<std::filesystem::path> gone;
+  std::unique_ptr<holder::git::GitRepo> repo_ = nullptr; // Opened when it's needed.
 
   void put(const std::string& path, const std::string& text) {
     holder::core::require_no_link_below(to.root_path, path);
     const fs::path file = fs::path(to.root_path) / path;
     const bool there = fs::exists(file);
-    if (there && !replaces) return;
+    if (there && !replaces && repo().path_is_clean(path)) return;
     // Encrypting it again would change every file, though nothing in them had.
-    if (there && opened(to, path, holder::core::RealFs().read_file(file)) == text) return;
-    git.write_file(path, locked(to, text));
+    const bool same = there && opened(to, path, holder::core::RealFs().read_file(file)) == text;
+    // Stopped after writing it, Holder may not have saved it in Git.
+    if (same && repo().path_is_clean(path)) return;
+    if (!same) git.write_file(path, locked(to, text));
     written.push_back(path);
     if (!there) added.push_back(path);
+  }
+
+  void remove(const std::string& path) {
+    const bool there = fs::exists(fs::path(to.root_path) / path);
+    const auto head = repo().head_oid();
+    if (!there && (!head || !repo().blob_oid_at(*head, path))) return;
+    holder::core::require_no_link_below(to.root_path, path);
+    fs::remove(fs::path(to.root_path) / path);
+    gone.emplace_back(path);
+  }
+
+  holder::git::GitRepo& repo() {
+    if (!repo_) {
+      repo_ = std::make_unique<holder::git::GitRepo>();
+      repo_->open_existing(to.root_path);
+    }
+    return *repo_;
   }
 
   void commit() {
@@ -632,21 +653,21 @@ std::vector<std::string> copy_files_into(
       if (!has_key && fs::exists(fs::path(to.root_path) / other_side(path))) continue;
       writer.put(path, text);
       // Put in the Trash, or taken out of it, since this was last tried.
-      if (const auto other = other_side(path);
-          !copies.contains(other) && fs::exists(fs::path(to.root_path) / other)) {
-        fs::remove(fs::path(to.root_path) / other);
-        writer.gone.emplace_back(other);
-      }
+      if (const auto other = other_side(path); !copies.contains(other)) writer.remove(other);
     }
     if (only)
       for (const auto& path : only->gone) {
         const auto there = path_in_other(path, ids);
-        if (copies.contains(there) || !fs::exists(fs::path(to.root_path) / there)) continue;
-        holder::core::require_no_link_below(to.root_path, there);
-        fs::remove(fs::path(to.root_path) / there);
-        writer.gone.emplace_back(there);
+        if (!copies.contains(there)) writer.remove(there);
       }
-    if (needs_key && !(only && get_home_record(to, kKeyRecords, from.project_id))) {
+    // What is there already stays as it is.
+    const auto put_record = [&](const char* kind, const std::string& id, nlohmann::json record) {
+      if (only) {
+        if (auto there = get_home_record(to, kind, id)) record = std::move(*there);
+      }
+      writer.put(std::string(kHomeDir) + "/" + kind + "/" + id + ".json", record.dump());
+    };
+    if (needs_key) {
       nlohmann::json record{
           {"version", 1},
           {"project_id", from.project_id},
@@ -656,18 +677,11 @@ std::vector<std::string> copy_files_into(
       // Without it, this still says which key opens those files, should it turn up.
       if (has_key)
         record["key"] = holder::privacy::export_project_key(from.project_id, *from.project_key_id);
-      writer.put(
-          std::string(kHomeDir) + "/" + kKeyRecords + "/" + from.project_id + ".json",
-          record.dump()
-      );
+      put_record(kKeyRecords, from.project_id, std::move(record));
     }
     // This Home may have taken in others before.
     for (auto& record : list_home_records(from, kKeyRecords).records)
-      if (!only || !get_home_record(to, kKeyRecords, record.id))
-        writer.put(
-            std::string(kHomeDir) + "/" + kKeyRecords + "/" + record.id + ".json",
-            record.body.dump()
-        );
+      put_record(kKeyRecords, record.id, std::move(record.body));
     writer.commit();
     // A translation names the version of the text it was made from. That is now the one just saved.
     if (!translations.empty()) {
@@ -684,16 +698,14 @@ std::vector<std::string> copy_files_into(
       writer.commit();
     }
     // Last, so that it's only there once everything else is. Other devices start from it.
-    if (has_key && !only && from.git_remote_url && !from.git_remote_url->empty() && old_head &&
-        !get_home_record(to, kTakenInRecords, from.project_id)) {
-      writer.put(
-          std::string(kHomeDir) + "/" + kTakenInRecords + "/" + from.project_id + ".json",
-          nlohmann::json{
-              {"version", 1},
-              {"project_id", from.project_id},
-              {"commit", *old_head},
-              {"updated_at", now}
-          }.dump()
+    if (has_key && !only && from.git_remote_url && !from.git_remote_url->empty() && old_head) {
+      put_record(
+          kTakenInRecords,
+          from.project_id,
+          {{"version", 1},
+           {"project_id", from.project_id},
+           {"commit", *old_head},
+           {"updated_at", now}}
       );
       writer.commit();
     }
@@ -732,6 +744,13 @@ void forget_copying(const Project& to) { fs::remove(fs::path(to.root_path) / kCo
 std::optional<std::string> commit_taken_in(const Project& from, const Project& to) {
   const auto record = get_home_record(to, kTakenInRecords, from.project_id);
   if (!record) return std::nullopt;
+  // One that isn't in Git yet is from a merge here that was stopped, which has to be done again.
+  holder::git::GitRepo repo;
+  repo.open_existing(to.root_path);
+  if (!repo.path_is_clean(
+          std::string(kHomeDir) + "/" + kTakenInRecords + "/" + from.project_id + ".json"
+      ))
+    return std::nullopt;
   return record->at("commit").get<std::string>();
 }
 

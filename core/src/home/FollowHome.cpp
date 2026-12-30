@@ -108,15 +108,10 @@ void tell_other_devices(
   if (home_to_finish(db)) return; // Another device had moved it there, and this one follows.
   if (const auto there = moved_to(*own); there && there->id != chosen_id)
     throw ConflictError("this device's Home has just become part of another one");
-  if (!get_home_record(*own, kMovedRecords, chosen_id)) {
-    put_home_record(
-        git,
-        *own,
-        kMovedRecords,
-        chosen_id,
-        record_for_other_devices(db, git, *own, *projects.get(chosen_id), now)
-    );
-  }
+  // The same again if it is there, which saves it if Holder was stopped before it had.
+  auto record = get_home_record(*own, kMovedRecords, chosen_id);
+  if (!record) record = record_for_other_devices(db, git, *own, *projects.get(chosen_id), now);
+  put_home_record(git, *own, kMovedRecords, chosen_id, std::move(*record));
   sync(own->project_id, false);
 }
 

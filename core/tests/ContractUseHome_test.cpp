@@ -1592,6 +1592,23 @@ TEST_CASE(
     tablet.write(world.other, "Tablet's card");
     tablet.db.exec("DROP TRIGGER stuck;");
     SECTION("until its next sync") {}
+    SECTION("as it was stopped before the copies were saved in Git") {
+      const auto root = tablet.stored(world.kept)->root_path;
+      holder::git::GitRepo repo;
+      repo.open_existing(root);
+      const auto before = *repo.current_blob_revision(
+          ".holder/home/taken-in/" + world.other + ".json"
+      );
+      REQUIRE(repo.head_oid() != before);
+      git_repository* opened = nullptr;
+      REQUIRE(git_repository_open(&opened, root.c_str()) == 0);
+      git_object* commit = nullptr;
+      REQUIRE(git_revparse_single(&commit, opened, before.c_str()) == 0);
+      REQUIRE(git_reset(opened, commit, GIT_RESET_MIXED, nullptr) == 0);
+      git_object_free(commit);
+      git_repository_free(opened);
+      REQUIRE_FALSE(repo.is_clean());
+    }
     SECTION("until the next start") {
       tablet.use([&] {
         contract::ensure_home_project(tablet.context);
