@@ -49,7 +49,8 @@ print(graph.number_of_nodes(), graph.number_of_edges())
 The pandas adapter returns tables named `projects`, `cards`, `links`,
 `tag_memberships`, and `milestones`. Timestamps are UTC. Request
 `include_content=True` on the export if you need bodies in the cards table
-and graph nodes. Exports made with `include_resources=True` also produce a
+and graph nodes. The milestones table keeps `dates` and `people` as separate
+lists of records. Exports made with `include_resources=True` also produce a
 `resources` table, with nested metadata and asset records in their own columns.
 
 The directed multigraph contains live cards and their explicit card links.

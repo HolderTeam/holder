@@ -36,8 +36,8 @@ def register(contract: Contract) -> None:
         """Make a new project from a recovery snapshot's lines and commit the restored cards to it.
 
         Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
-        relationships, holder://resource/ references and the card tree follow them. Supply version 1
-        or version 2 lines in any order. Historical claims and links to people can outlive their
+        milestone roles, relationships, holder://resource/ references and the card tree follow them.
+        Supply lines of one version (1, 2 or 3) in any order. Claims and roles can outlive their
         targets. Each absent target gets one fresh ID without creating a record. Invalid records
         or missing required storage locations leave no project.
         The daemon does not serve this.
@@ -76,8 +76,8 @@ def register(contract: Contract) -> None:
     ) -> Bytes:
         """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
-        Returns UTF-8 JSON lines. Version 2 includes separate records for people and claims, even
-        without cards. Version 1 card snapshots remain readable. The default
+        Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have separate
+        records from version 2. Milestone roles require version 3. The default
         response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
         before transferring it, and the total size is limited by available storage.
         An empty project returns zero bytes. The download includes plaintext names, claims and

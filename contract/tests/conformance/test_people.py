@@ -787,3 +787,65 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
         key.with_suffix(".away").rename(key)
     assert transport.call("get_claim", project_id=pid, claim_id=saved["claim_id"]) == saved
     assert transport.call("get_my_identity", project_id=pid)["identity_id"] == alice["identity_id"]
+
+
+def test_milestone_people(transport, call):
+    alice = named(call, "Alice")["identity_id"]
+    bob = named(call, "Bob")["identity_id"]
+    card = call("create_card", card={"title": "Meeting notes"})
+    source = {"card_id": card["card_id"]}
+
+    def add(description, people, dates=()):
+        return call("add_card_milestone", **source, milestone={
+            "description": description, "dates": list(dates), "people": people})
+
+    def listed():
+        return {row["milestone_id"]: row for row in call("list_card_milestones", **source)}
+
+    attendees = [{"identity_id": person, "role": "participant"} for person in (alice, bob)]
+    outbound = [{"identity_id": bob, "role": "responsible"}, {"identity_id": alice, "role": "promised_to"}]
+    inbound = [{"identity_id": alice, "role": "responsible"}, {"identity_id": bob, "role": "promised_to"}]
+    meeting = add("Discuss the paper", attendees, [{"role": "start", "date": "2026-06-01"}])
+    draft = add("Send the draft", outbound, [{"role": "due", "date": "2026-06-02"}])
+    review = add("Return comments", inbound)
+    assert meeting["people"] == attendees and draft["people"] == outbound and review["people"] == inbound
+    assert review["dates"] == []
+    assert listed() == {row["milestone_id"]: row for row in (draft, review, meeting)}
+
+    # The private choice of "me" changes the answer without rewriting a shared promise.
+    def my_promises():
+        me = call("get_my_identity")["identity_id"]
+        return [row for row in listed().values() if {"identity_id": me, "role": "responsible"} in row["people"]]
+
+    assert my_promises() == []
+    call("set_my_identity", choice={"expected_identity_id": None, "identity_id": bob})
+    assert my_promises() == [draft]
+    call("set_my_identity", choice={"expected_identity_id": bob, "identity_id": alice})
+    assert my_promises() == [review]
+
+    target = {**source, "milestone_id": draft["milestone_id"]}
+    day = {"first_day": "2026-06-03", "last_day": "2026-06-03"}
+    moved = call("update_card_milestone", **target, update={"dates": [{"role": "due", "date": day["first_day"]}]})
+    assert moved["people"] == outbound
+    assert call("list_milestones_by_day", role="due", **day) == [moved]
+    assert call("get_calendar", **day, time_zone="UTC")["milestones"] == [{**moved, "card_title": card["title"]}]
+
+    other = transport.create_project("Other")
+    foreign = transport.call("create_identity", project_id=other)
+    for people, kind in ((outbound * 2, "InvalidArgument"),
+                         ([{"identity_id": "alice", "role": "responsible"}], "InvalidArgument"),
+                         ([{"identity_id": foreign["identity_id"], "role": "participant"}], "NotFound")):
+        refused(kind, call, "add_card_milestone", **source, milestone={"dates": [], "people": people})
+        refused(kind, call, "update_card_milestone", **target, update={"people": people})
+
+    call("trash_card", **source)
+    assert call("list_milestones_by_day", **day) == []
+    refused("NotFound", call, "list_card_milestones", **source)
+    call("restore_card", **source)
+    assert listed() == {row["milestone_id"]: row for row in (moved, review, meeting)}
+    corrected = call("update_card_milestone", **target, update={"people": [*attendees, *outbound]})
+    assert corrected["people"] == [*attendees, *outbound] and corrected["dates"] == moved["dates"]
+    cleared = call("update_card_milestone", **target, update={"people": []})
+    assert cleared["people"] == [] and cleared["dates"] == moved["dates"]
+    call("remove_card_milestone", **source, milestone_id=meeting["milestone_id"])
+    assert listed() == {row["milestone_id"]: row for row in (cleared, review)}

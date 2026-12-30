@@ -46,7 +46,6 @@ public class RecoveryTokenImportResult : Object {
 public class RecoveryController : Object {
     public string export_payload = "payload";
     public string default_filename = "recovery.txt";
-    public string temp_attachment_path = "/tmp/recovery.txt";
     public string loaded_payload = "loaded";
     public HolderLinux.RecoveryTokenImportResult import_result =
         new HolderLinux.RecoveryTokenImportResult("proj-1", true, true, false, "", "", "");
@@ -60,13 +59,11 @@ public class RecoveryController : Object {
     public int save_calls = 0;
     public int load_calls = 0;
     public int import_calls = 0;
-    public int open_email_calls = 0;
     public string last_project_id = "";
     public string last_pin = "";
     public string last_project_name = "";
     public string last_path = "";
     public string last_payload = "";
-    public string last_attachment_path = "";
 
     public async string export_recovery_token(string project_id, string pin) throws Error {
         export_calls++;
@@ -81,17 +78,6 @@ public class RecoveryController : Object {
     public string build_default_filename(string project_name) {
         last_project_name = project_name;
         return default_filename;
-    }
-
-    public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
-        last_project_name = project_name;
-        last_payload = payload;
-        return temp_attachment_path;
-    }
-
-    public void open_email_with_attachment(string attachment_path) throws Error {
-        open_email_calls++;
-        last_attachment_path = attachment_path;
     }
 
     public void save_payload_to_path(string path, string payload) throws Error {
@@ -162,35 +148,7 @@ private void test_validate_pin_and_export_prepare_behaviour() {
     assert(last_toast == "Password is required.");
     assert(controller.validate_pin("1234"));
 
-    var export_no_project_done = new BoolFlag();
-    controller.export_for_email.begin(null, "1234", (obj, res) => {
-        controller.export_for_email.end(res);
-        export_no_project_done.value = true;
-    });
-    wait_for_bool(export_no_project_done);
-    assert(last_toast == "Select a project first.");
-
     var project = new HolderLinux.Project("proj-1", "Demo");
-    var export_done = new BoolFlag();
-    controller.export_for_email.begin(project, "1234", (obj, res) => {
-        controller.export_for_email.end(res);
-        export_done.value = true;
-    });
-    wait_for_bool(export_done);
-    assert(recovery.export_calls == 1);
-    assert(recovery.open_email_calls == 1);
-    assert(last_toast == "Opened default email app with recovery key attachment.");
-
-    recovery.export_error = new HolderLinux.TestRecoveryError.FAILED("email export failed");
-    var export_error_done = new BoolFlag();
-    controller.export_for_email.begin(project, "1234", (obj, res) => {
-        controller.export_for_email.end(res);
-        export_error_done.value = true;
-    });
-    wait_for_bool(export_error_done);
-    assert(error_title == "Recovery key email failed");
-    assert(error_details == "email export failed");
-
     var prepare_no_project_done = new BoolFlag();
     HolderLinux.RecoverySavePreparation? prep = null;
     controller.prepare_export_save.begin(null, "1234", (obj, res) => {
@@ -209,7 +167,7 @@ private void test_validate_pin_and_export_prepare_behaviour() {
     });
     wait_for_bool(prepare_done);
     assert(prep == null);
-    assert(error_title == "Recovery key export failed");
+    assert(error_title == "Couldn't save the recovery file");
     assert(error_details == "export failed");
 
     recovery.export_error = null;
@@ -237,7 +195,7 @@ private void test_save_load_import_and_summary_behaviour() {
     });
 
     controller.save_payload_to_path("   ", "payload");
-    assert(error_title == "Recovery key export failed");
+    assert(error_title == "Couldn't save the recovery file");
     assert(error_details == "Please choose a local filesystem path.");
 
     recovery.save_error = new HolderLinux.TestRecoveryError.FAILED("save failed");
@@ -246,7 +204,7 @@ private void test_save_load_import_and_summary_behaviour() {
 
     recovery.save_error = null;
     controller.save_payload_to_path("/tmp/out.txt", "payload");
-    assert(last_toast == "Saved recovery key.");
+    assert(last_toast == "Saved the recovery file.");
 
     var loaded = controller.load_import_payload_from_path("   ");
     assert(loaded == null);

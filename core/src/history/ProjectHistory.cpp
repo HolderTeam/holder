@@ -5,6 +5,7 @@
 #include "ai/AiThreadManifest.h"
 #include "card/CardFrontMatter.h"
 #include "git/GitRepo.h"
+#include "history/HistoryNames.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "resource/ResourceManifest.h"
@@ -385,6 +386,8 @@ ProjectHistoryPage ProjectHistoryService::list(
       auto titled_activity = activity;
       resolve_display_metadata(repo, project, titled_activity);
       if (!project_history_activity_matches(titled_activity, kind_filter)) continue;
+      titled_activity.message =
+          message_with_names(repo, project, commit.oid, commit.parent_oids, commit.message);
       page.activities.push_back(std::move(titled_activity));
       if (page.activities.size() == limit) {
         if (index + 1 < batch.commits.size() || batch.has_more || batch.scan_limited) {

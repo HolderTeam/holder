@@ -296,6 +296,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool hold_list_threads = false;
     public SourceFunc? release_list_threads = null;
     public bool import_project_created = false;
+    public bool import_names_server = false;
     public bool list_projects_empty_first = false;
     public bool fail_list_projects = false;
     public bool fail_list_projects_once = false;
@@ -452,6 +453,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         if (list_projects_empty) {
             return projects;
         }
+        if (home_project != null) projects.add((!) home_project);
         if (include_home_project) {
             projects.add(new HolderLinux.Project("p-home", "Home", "encrypted_git", "/tmp/home", 11, 11));
         }
@@ -495,7 +497,9 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return "p-created";
     }
 
+    public HolderLinux.Project? home_project = null;
     public string? last_export_pin = null;
+    public string? last_exported_project_id = null;
     public string? last_import_pin = null;
     public string import_pull_status = "not_attempted";
     public string? export_failure = null;
@@ -506,6 +510,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         string purpose
     ) throws Error {
         last_export_pin = pin;
+        last_exported_project_id = project_id;
         if (export_failure != null) throw new IOError.FAILED((!) export_failure);
         return new HolderLinux.ProjectRecoveryTokenExport(project_id, "key-1", "{\"token\":\"fake\"}");
     }
@@ -524,7 +529,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return new HolderLinux.RecoveryTokenImportResult(
             "p1",
             import_project_created,
-            false,
+            import_names_server,
             false,
             "",
             import_pull_status,
@@ -1128,7 +1133,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         project_git_remote_url = git_remote_url;
     }
 
-    public async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
+    public virtual async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
                                                                          string? remote_url = null) throws Error {
         if (fail_test_project_git_remote) {
             throw new IOError.FAILED("test project git remote failed");

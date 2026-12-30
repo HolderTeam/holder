@@ -18,7 +18,8 @@ class CardHistorySave:
         parent_oids (list[str]): The commit's parents.
         authored_at (int): When the commit was authored.
         committed_at (int): When the commit was committed.
-        message (str): The commit message.
+        message (str): The commit message. Where Git's history has only the ID of a card, file or storage location, this
+            has its name.
     """
 
     oid: str

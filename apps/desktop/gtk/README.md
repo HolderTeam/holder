@@ -49,4 +49,4 @@ cd apps/desktop/gtk
 ./make.sh build
 ```
 
-[Development and tests](docs/development.md) · [Running with the backend](docs/backend.md) · [Accessibility](docs/accessibility.md)
+[Development and tests](docs/development.md) · [Running with the backend](docs/backend.md) · [Where a new setting goes](docs/settings.md) · [Accessibility](docs/accessibility.md)

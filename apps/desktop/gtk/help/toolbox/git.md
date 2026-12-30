@@ -2,7 +2,21 @@
 
 A project marked **Only on this device** in the project list has no other copy. Git Sync keeps one on a server, so you can lose this device without losing your cards. Nobody else is given access: sharing is a separate step.
 
-## Keep a project safe
+## Keep every project safe
+
+Open **Preferences** in the ☰ menu, choose **Sync**, then **Keep Your Cards Safe**. It puts all your projects online in one go:
+
+- **GitHub.** Sign in, and Holder makes a private repository for each project.
+- **GitLab.** Copy this computer's public key, add it to your GitLab account and enter your username. Clear the key's expiration date, or syncing stops on that day.
+- **Another Git server.** Add the key to your account there and enter your account's SSH address, such as `git@example.com:alice`. If the server doesn't let Holder make repositories, make an empty, private one for each project and paste their addresses.
+
+If a key has a passphrase, load it with `ssh-add` first.
+
+After that, new encrypted projects go to the same place by themselves. To stop that, turn on **Keep new projects only on this device** in **Preferences**, under **Sync**. A project that isn't encrypted only goes there when you choose it, as the server can read it. A project you make while you're offline goes there later. None of this happens when you made Home's repository yourself. On GitHub, Holder also has to be signed in to the account that Home is in.
+
+On a new computer, GitLab or your own server has to let that computer in too. Open your recovery file, and Holder shows you the key to add. Make sure you can sign in there without the old computer.
+
+## Keep one project safe
 
 Choose where its copy goes:
 
@@ -22,15 +36,19 @@ An encrypted project's cards are locked before they leave this device, so the se
 
 A project that isn't encrypted can be read by anyone who can open its repository.
 
+Even when a project is encrypted, its server can see the project's name, who changed it and when, and how many cards and files it has. It sees each card, file and storage location only as an ID, never by name.
+
+If you'd rather read a project's history with ordinary Git tools, turn on **Include card titles in Git history**. The server can then read those names, for changes from then on. Turning it off again doesn't remove what is already in the history. In Holder, **History** always shows the names.
+
 ## Using Holder on another device
 
 If you already use Holder somewhere else, your new device can take on the same Home, and your projects follow:
 
 1. On the device you already use, make sure Home syncs.
-2. There, open Home's **Recovery key** tool, choose a password and save the file.
+2. There, choose **Save Recovery File…** in the ☰ menu, choose a password and save the file.
 3. On the new device, choose **I Already Use Holder…** in the ☰ menu, and choose that file.
 
-Only do this with a file you made yourself. If you've already written something in the new device's own Home, nothing is changed: Holder can't merge two Homes yet.
+Only do this with a file you made yourself. Anything you've already written in the new device's own Home moves into it. Holder can't do that yet if the new device's Home already syncs, and then nothing is changed.
 
 ## Projects that aren't on this device
 

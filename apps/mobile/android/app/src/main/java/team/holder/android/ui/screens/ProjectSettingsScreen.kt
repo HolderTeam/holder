@@ -12,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -38,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -88,6 +91,7 @@ fun ProjectSettingsScreen(
         SettingsRow("Name", name, enabled = !busy, onClick = if (project.isHome) null else ({ renaming = true }))
         SettingsRow("Remote repository", remoteSummary(project.gitRemoteUrl), enabled = !busy, opensPage = true, onClick = onRemoteSettings)
         if (encrypted) {
+            CardTitlesInGitHistoryRow(projectId, enabled = !busy, output)
             SettingsRow("Export recovery key", "This project’s cards are encrypted. The key unlocks them on another device.", enabled = !busy, opensPage = true, onClick = onRecoveryKey)
         } else {
             SettingsRow("Encryption", "None. This project’s cards are stored as plain text.")
@@ -158,6 +162,53 @@ fun ProjectSettingsScreen(
             )
         }
     }
+}
+
+internal const val CARD_TITLES_IN_GIT_HISTORY = "Include card titles in Git history"
+
+internal const val CARD_TITLES_IN_GIT_HISTORY_HELP =
+    "Makes Git history more readable outside Holder. The Git server can read the titles, and the names of files, " +
+        "even though this project is encrypted. For changes from now on, on all its devices."
+
+/** Off unless the project's people turned it on. Not shown until the project has had its first sync, which brings the
+ * choice with it. */
+@Composable
+private fun CardTitlesInGitHistoryRow(projectId: String, enabled: Boolean, output: OutputLog) {
+    val scope = rememberCoroutineScope()
+    var included by remember(projectId) { mutableStateOf<Boolean?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(projectId) {
+        val loading = scope.launch {
+            try {
+                included = withContext(Dispatchers.IO) { HolderNative.cardTitlesInGitHistory(projectId) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                included = null
+            }
+        }
+        onPauseOrDispose { loading.cancel() }
+    }
+    val current = included ?: return
+    ListItem(
+        headlineContent = { Text(CARD_TITLES_IN_GIT_HISTORY) },
+        supportingContent = { Text(CARD_TITLES_IN_GIT_HISTORY_HELP) },
+        trailingContent = { Switch(checked = current, onCheckedChange = null) },
+        modifier = Modifier.toggleable(value = current, enabled = enabled && !saving, role = Role.Switch) { wanted ->
+            saving = true
+            scope.launch {
+                try {
+                    included = withContext(Dispatchers.IO) { HolderNative.setCardTitlesInGitHistory(projectId, wanted) }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    output.add("Card titles", Output.needsYou("Couldn't change this setting.", failure.message))
+                } finally {
+                    saving = false
+                }
+            }
+        },
+    )
 }
 
 /** One settings row: [title] above its [value]. A row that [opensPage] shows an arrow. */

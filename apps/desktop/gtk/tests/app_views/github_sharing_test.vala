@@ -2,7 +2,31 @@ using GLib;
 
 namespace HolderLinuxTests {
 
-private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingApi {
+internal class PretendGitServer : Object {
+    public string trouble = "";
+    public bool makes_repositories = true;
+    // Says that the push which made a repository failed, as Forgejo does.
+    public bool misreports = false;
+    // What goes wrong once something was pushed; "gone" is the daemon itself.
+    public string after_push = "";
+    public Gee.ArrayList<string> empty = new Gee.ArrayList<string>();
+    public Gee.ArrayList<string> full = new Gee.ArrayList<string>();
+
+    public string answer_for(string address) {
+        if (trouble != "") return trouble;
+        return empty.contains(address) || full.contains(address) ? "reachable" : "not_found";
+    }
+
+    public bool push(string address) {
+        if (after_push != "") trouble = after_push;
+        if (!makes_repositories && !empty.contains(address)) return false;
+        empty.remove(address);
+        full.add(address);
+        return true;
+    }
+}
+
+internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingApi {
     public Gee.ArrayList<string> calls = new Gee.ArrayList<string>();
     public string login = "alice";
     public string repository = "alice/notes";
@@ -62,10 +86,48 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     public HolderLinux.GitHubSetupResult setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
     public async HolderLinux.GitHubSetupResult set_up_github_repository(string project_id) throws Error {
         yield answer("set up " + project_id);
+        if (project_id in broken) throw new HolderLinux.ApiError.HTTP("GitHub is down.");
+        if (setup.outcome == "ready" && shelf != null) {
+            foreach (var project in (!) shelf) {
+                if (project.project_id == project_id) project.git_remote_url = "git@github.com:alice/%s.git".printf(project_id);
+            }
+            return setup;
+        }
         if (setup.outcome == "ready") {
             listed = SharingFixture.project(project_id, "Local", "plain", "git@github.com:%s.git".printf(setup.repository));
         }
         return setup;
+    }
+    // Another Git server, when a test has one.
+    public PretendGitServer? server = null;
+    public override async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,
+                                                                                 string? remote_url = null) throws Error {
+        if (server == null) return yield base.test_project_git_remote(project_id, remote_url);
+        yield answer("test " + project_id);
+        var it = (!) server;
+        if (it.trouble == "gone") throw new HolderLinux.ApiError.HTTP("The daemon is gone.");
+        return new HolderLinux.GitTestRemoteResult(project_id, remote_url ?? "", it.answer_for(remote_url ?? ""),
+                                                   it.full.contains(remote_url ?? ""), "it broke");
+    }
+    public override async void set_project_git_remote(string project_id, string? git_remote_url) throws Error {
+        yield base.set_project_git_remote(project_id, git_remote_url);
+        if (server == null) return;
+        calls.add("%s %s".printf(git_remote_url != null ? "save" : "clear", project_id));
+        foreach (var project in (!) shelf) {
+            if (project.project_id == project_id) project.git_remote_url = git_remote_url;
+        }
+    }
+    public override async HolderLinux.GitPushResult push_project_git(string project_id, string branch = "",
+                                                                    bool set_upstream = true) throws Error {
+        if (server == null) return yield base.push_project_git(project_id, branch, set_upstream);
+        yield answer("push " + project_id);
+        var made = false;
+        foreach (var project in (!) shelf) {
+            if (project.project_id == project_id) made = ((!) server).push((!) project.git_remote_url);
+        }
+        var honest = made && !((!) server).misreports;
+        return new HolderLinux.GitPushResult(project_id, "", "", honest ? "pushed" : "unknown_error", 0, 0, "", "",
+                                             honest ? "" : "bad packet length");
     }
     public int64 invitation_id = 40;
     public async HolderLinux.GitHubInvitationResult invite_github_contributor(string project_id,
@@ -88,11 +150,17 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     // How many times GitHub still refuses a sync.
     public int refused_syncs = 0;
     public override async HolderLinux.GitSyncResult sync_project_git(string project_id, string branch = "") throws Error {
-        if (refused_syncs-- > 0) {
+        if (shelf != null) calls.add("sync " + project_id);
+        if (refused_syncs-- > 0 || project_id in wont_sync) {
             calls.add("refused");
             return new HolderLinux.GitSyncResult(
                 new HolderLinux.GitPullPhase(true, "failed", 0, 0, "access denied"), false,
                 new HolderLinux.GitPushResult(project_id, "", "", "not_attempted", 0, 0, "", "", ""));
+        }
+        if (shelf != null) {
+            foreach (var project in (!) shelf) {
+                if (project.project_id == project_id) project.sync = new HolderLinux.ProjectSyncState(null, 900, 900);
+            }
         }
         return yield base.sync_project_git(project_id, branch);
     }
@@ -105,7 +173,12 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         return removal;
     }
     public HolderLinux.Project? listed = null;
+    // Several projects, for a setup that does them all.
+    public Gee.ArrayList<HolderLinux.Project>? shelf = null;
+    public Gee.HashSet<string> broken = new Gee.HashSet<string>();
+    public Gee.HashSet<string> wont_sync = new Gee.HashSet<string>();
     public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        if (shelf != null) return (!) shelf;
         if (listed == null) return yield base.list_projects();
         var projects = new Gee.ArrayList<HolderLinux.Project>();
         projects.add((!) listed);
@@ -129,7 +202,7 @@ private class SharingFilePicker : Object, HolderLinux.IFilePicker {
     }
 }
 
-private class SharingClipboard : Object, HolderLinux.ITextClipboard {
+internal class SharingClipboard : Object, HolderLinux.ITextClipboard {
     public string text = "";
     public bool set_text(string text) {
         this.text = text;
@@ -137,7 +210,7 @@ private class SharingClipboard : Object, HolderLinux.ITextClipboard {
     }
 }
 
-private class SharingLauncher : Object, HolderLinux.IUriLauncher {
+internal class SharingLauncher : Object, HolderLinux.IUriLauncher {
     public string uri = "";
     public void launch(string uri) throws Error { this.uri = uri; }
 }

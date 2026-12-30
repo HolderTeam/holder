@@ -11,13 +11,18 @@ internal class WindowActionsAdapter : Object {
                                               GtkSource.View editor_view,
                                               EditorSpellcheckController? editor_spellcheck,
                                               Settings? settings,
-                                              EditorFontStyle editor_font_style) {
+                                              EditorFontStyle editor_font_style,
+                                              Adw.PreferencesPage? languages = null,
+                                              Adw.PreferencesGroup[] sync_groups = {}) {
         var dialog = new PreferencesDialog(
             editor_buffer,
             editor_view,
             editor_spellcheck,
             settings,
-            editor_font_style
+            editor_font_style,
+            null,
+            languages,
+            sync_groups
         );
         dialog.present(parent);
         return dialog;

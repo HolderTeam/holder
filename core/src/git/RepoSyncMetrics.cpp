@@ -1,5 +1,7 @@
 #include "git/RepoSyncMetrics.h"
 
+#include "git/Leftovers.h"
+
 #include <git2.h>
 
 #include <climits>
@@ -55,6 +57,7 @@ int filtered_uncommitted_count(git_status_list* status_list) {
     if (entry == nullptr) {
       continue; // LCOV_EXCL_LINE
     }
+    if (is_untracked_leftover(*entry)) continue;
     const char* path = nullptr;
     if (entry->index_to_workdir != nullptr && entry->index_to_workdir->new_file.path != nullptr) {
       path = entry->index_to_workdir->new_file.path;

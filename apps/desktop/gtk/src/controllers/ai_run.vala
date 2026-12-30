@@ -45,6 +45,8 @@ public class AiRunController : Object {
     public signal void append_output_chunk_requested(string text);
     public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
+    public signal void restore_prompt_requested(string prompt);
+    public signal void run_locked(string project_id);
     public signal void set_send_enabled_requested(bool enabled);
 
     public Gee.ArrayList<AiRunnerInfo> get_last_rendered_runners() {
@@ -179,8 +181,10 @@ public class AiRunController : Object {
 
     internal async void decide_cards(AiCardProposal proposal, bool undo) {
         var api = main_controller.get_api_client() as IAiCardDecisionApi;
-        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone
-            || proposal.applied != undo) return;
+        if (api == null || current_proposal() != proposal || proposal.busy || proposal.undone) return;
+        if (undo) {
+            if (!proposal.applied && !proposal.can_undo_partial_plan()) return;
+        } else if (proposal.applied) return;
         var edit = proposal.edit;
         if (edit != null && !edit_target_open(edit)) {
             proposal.problem = "Reopen the original card in this project before applying or undoing.";
@@ -196,13 +200,25 @@ public class AiRunController : Object {
         proposal.busy = true;
         try {
             var body = proposal.decision_body(undo);
+            // From here even a lost reply must retry undo, never resume saving.
+            if (undo && proposal.can_undo_partial_plan()) proposal.applied = true;
             proposal_changed(proposal);
             Json.Array results;
-            if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
+            if (proposal.plan != null) results = yield api.decide_ai_plan(proposal.run_id, body);
+            else if (proposal.connections != null) results = yield api.decide_ai_connections(proposal.run_id, body);
             else if (edit != null) results = yield api.decide_ai_edit(proposal.run_id, body);
             else results = yield api.decide_ai_cards(proposal.run_id, body);
             proposal.receive(results, undo);
-            if (edit != null) {
+            if (proposal.plan != null) {
+                if (proposal.plan.stale) return;
+                var count = undo ? proposal.plan.reversed : proposal.plan.saved;
+                if (!proposal.plan.locked) {
+                    var summary = undo ? "%d reviewed changes undone".printf(count)
+                        : "%d reviewed changes saved".printf(count);
+                    activity_requested(undo ? "result.ai.plan.undo" : "result.ai.plan", summary,
+                        proposal.project_id, edit.card_id, proposal.plan.run_details);
+                }
+            } else if (edit != null) {
                 var batch = proposal.connections;
                 var status = batch == null ? proposal.cards[0].status : "";
                 if (status == "stale" || (batch != null && batch.stale)) {
@@ -233,7 +249,9 @@ public class AiRunController : Object {
                 && main_controller.selected_project_id() == proposal.project_id)
                 yield main_controller.refresh_ai_cards(proposal.project_id, edit != null ? edit.card_id : null);
         } catch (Error e) {
-            proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
+            if (undo && proposal.plan != null && e is ApiError.HTTP)
+                proposal.problem = e.message;
+            else proposal.problem = "Could not confirm the result. Retry the same selection. " + e.message;
         } finally {
             proposal.busy = false;
             proposal_changed(current_proposal());
@@ -439,8 +457,14 @@ public class AiRunController : Object {
                 main_controller.get_current_card() != null ? main_controller.get_current_card().card_id : null,
                 null
             );
-            error_reported("Failed to create AI thread", e.message);
+            if (e is ApiError.REPOSITORY_LOCKED) status_changed(e.message);
+            else error_reported("Failed to create AI thread", e.message);
         }
+    }
+
+    private bool active_run_project(IHolderApi api, string project_id) {
+        return api == main_controller.get_api_client()
+            && main_controller.get_current_project()?.project_id == project_id;
     }
 
     private async void send_prompt_to_ai(string prompt,
@@ -501,6 +525,10 @@ public class AiRunController : Object {
 
         set_send_enabled_requested(false);
         status_changed("Running AI...");
+        // A pre-stream 409 refused the question. Once streaming starts, only
+        // the daemon can confirm that the question wasn't saved.
+        bool restore_on_lock = true;
+        bool lock_offered = false;
         bool received_done = false;
         bool cut_short = false;
         var draft_text = new StringBuilder();
@@ -517,6 +545,15 @@ public class AiRunController : Object {
                 context_card_title,
                 context_card_body,
                 (event_name, data) => {
+                    restore_on_lock = event_name == "failed" && data.has_member("question_saved")
+                        && data.get_member("question_saved").get_value_type() == typeof(bool)
+                        && !data.get_boolean_member("question_saved");
+                    if (event_name == "progress" && !lock_offered
+                        && json_string_member_or_empty(data, "error_code") == "repository_locked"
+                        && active_run_project(api, current_project.project_id)) {
+                        lock_offered = true;
+                        run_locked(current_project.project_id);
+                    }
                     if (event_name == "failed") {
                         var message = json_string_member_or_empty(data, "error");
                         failure_message = message.length > 0 ? message : "Run failed.";
@@ -547,8 +584,11 @@ public class AiRunController : Object {
                 var drafts = new AiCardProposal(current_run_id, current_project, thread_id,
                     reply_heading(current_run_provider, current_run_model), edit);
                 if (drafts.read_reply(draft_text.str)) {
-                    if (drafts.plan != null)
+                    if (drafts.plan != null) {
+                        // A later question in this thread must not change the plan's attribution.
+                        drafts.plan.run_details = build_current_run_details(true);
                         yield resolve_connections(api, (!) edit, drafts.plan.destinations);
+                    }
                     if (drafts.connections != null)
                         yield resolve_connections(api, (!) edit, drafts.connections);
                     if (api != main_controller.get_api_client()) return;
@@ -595,9 +635,19 @@ public class AiRunController : Object {
                 current_card != null ? current_card.card_id : null,
                 build_current_run_details(false)
             );
+            var project = main_controller.get_current_project();
+            if (e is ApiError.REPOSITORY_LOCKED) {
+                // Never replay a provider request or put its text into a different conversation.
+                status_changed(e.message);
+                if (active_run_project(api, current_project.project_id)) {
+                    if (restore_on_lock && main_controller.get_current_ai_thread()?.thread_id == thread_id)
+                        restore_prompt_requested(prompt);
+                    if (!lock_offered) run_locked(current_project.project_id);
+                }
+                return;
+            }
             error_reported("AI run failed", e.message);
             // The daemon has named the thread after its prompt.
-            var project = main_controller.get_current_project();
             if (failure_message != null && project != null && project.project_id == current_project.project_id) {
                 yield main_controller.reload_ai_threads_for_project(
                     project.project_id, shown_thread_id == thread_id ? thread_id : null

@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -90,6 +90,14 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
 
     public async void remove_project_from_device(string project_id) throws Error {
         yield ApiClientMissingProjectsEndpoints.remove(this, project_id);
+    }
+
+    public async bool get_card_titles_in_git_history(string project_id) throws Error {
+        return yield ApiClientProjectSettingsEndpoints.get_card_titles(this, project_id);
+    }
+
+    public async bool set_card_titles_in_git_history(string project_id, bool included) throws Error {
+        return yield ApiClientProjectSettingsEndpoints.set_card_titles(this, project_id, included);
     }
 
     // Sharing over GitHub
@@ -704,6 +712,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield send_card_decision(run_id, "cards", body);
     }
 
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        return yield send_card_decision(run_id, "plan", body);
+    }
+
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         return yield send_card_decision(run_id, "connections", body);
     }
@@ -952,7 +964,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
     internal async Json.Object request_json(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                             string path,
                                             string? request_body,
-                                            HashTable<string, string>? query) throws Error {
+                                            HashTable<string, string>? query,
+                                            string? lock_project_id = null) throws Error {
         try {
             return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                 transport,
@@ -965,10 +978,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                 (line) => { request_failed(line); }
             );
         } catch (ApiError.REPOSITORY_LOCKED e) {
-            // The project is in the path, /projects/{project_id}/…, or in the query, as for emptying
-            // the Trash. Failing to clear the locks must not offer to clear them again.
+            // Assistant requests may identify the project only in the body or via a message ID.
+            // Use the project captured by the caller, even if the selection has changed since.
             var parts = path.split("/");
-            string? project_id = query == null ? null : query.lookup("project_id");
+            string? project_id = lock_project_id ?? (query == null ? null : query.lookup("project_id"));
             if (parts.length > 2 && parts[1] == "projects") {
                 project_id = Uri.unescape_string(parts[2]) ?? parts[2];
             }

@@ -10,7 +10,6 @@
     <file alias="toolbox/contributors.md">help/toolbox/contributors.md</file>
     <file alias="toolbox/terminals.md">help/toolbox/terminals.md</file>
     <file alias="toolbox/git.md">help/toolbox/git.md</file>
-    <file alias="toolbox/recovery.md">help/toolbox/recovery.md</file>
     <file alias="toolbox/trash.md">help/toolbox/trash.md</file>
     <file alias="toolbox/debug.md">help/toolbox/debug.md</file>
   </gresource>

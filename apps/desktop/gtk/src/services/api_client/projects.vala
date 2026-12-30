@@ -178,4 +178,26 @@ public class ApiClientMissingProjectsEndpoints : Object {
     }
 }
 
+public class ApiClientProjectSettingsEndpoints : Object {
+    public static async bool get_card_titles(ApiClient client, string project_id) throws Error {
+        return card_titles(yield client.request_json("GET", path(project_id), null, null));
+    }
+
+    public static async bool set_card_titles(ApiClient client, string project_id, bool included) throws Error {
+        var body = "{\"card_titles_in_git_history\":%s}".printf(included ? "true" : "false");
+        return card_titles(yield client.request_json("PATCH", path(project_id), body, null));
+    }
+
+    private static string path(string project_id) {
+        return "/projects/%s/settings".printf(Uri.escape_string(project_id));
+    }
+
+    private static bool card_titles(Json.Object root) throws Error {
+        if (!root.has_member("data") || root.get_member("data").get_node_type() != Json.NodeType.OBJECT) {
+            throw new ApiError.PROTOCOL("Missing data for the project's settings");
+        }
+        return root.get_object_member("data").get_boolean_member_with_default("card_titles_in_git_history", false);
+    }
+}
+
 }

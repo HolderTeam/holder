@@ -270,7 +270,7 @@ Milestone add_card_milestone(holder_context& context, std::string project_id, st
                              const NewMilestone& request) {
   live_card(context, project_id, card_id);
   Milestone milestone{"m" + std::to_string(context.next_id++), project_id, card_id, request.dates, request.kind,
-                      request.description, 1793000400, 1793000400};
+                      request.description, 1793000400, 1793000400, request.people.value_or(std::vector<MilestonePerson>{})};
   context.milestones.push_back(milestone);
   return milestone;
 }
@@ -281,6 +281,7 @@ Milestone update_card_milestone(holder_context& context, std::string project_id,
   for (auto& milestone : context.milestones) {
     if (milestone.milestone_id != milestone_id || milestone.card_id != card_id) continue;
     if (update.dates) milestone.dates = *update.dates;
+    if (update.people) milestone.people = *update.people;
     if (update.kind) milestone.kind = *update.kind;
     if (update.description) milestone.description = *update.description;
     return milestone;
@@ -453,6 +454,20 @@ std::vector<MissingProject> list_missing_projects(holder_context&) { return {}; 
 
 Project open_missing_project(holder_context& context, std::string project_id) {
   return get_project(context, std::move(project_id));
+}
+
+ProjectSettings get_project_settings(holder_context& context, std::string project_id) {
+  get_project(context, std::move(project_id));
+  return {};
+}
+
+ProjectSettings update_project_settings(
+    holder_context& context,
+    std::string project_id,
+    const ProjectSettingsUpdate& update
+) {
+  get_project(context, std::move(project_id));
+  return {update.card_titles_in_git_history.value_or(false)};
 }
 
 Project use_project_as_home(holder_context& context, std::string project_id) {

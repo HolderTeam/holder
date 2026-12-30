@@ -6,6 +6,7 @@
 #include "api/CardAccess.h"
 #include "api/CardCursor.h"
 #include "api/CoreErrors.h"
+#include "api/MilestonePeople.h"
 #include "api/RecoveryPeople.h"
 #include "api/RecoverySnapshots.h"
 
@@ -55,11 +56,17 @@ std::filesystem::path utf8_path(const std::string& path) {
   return std::filesystem::path(std::u8string(path.begin(), path.end()));
 }
 
-// Projects without people or claims still use the original card-only format.
-// Every line in a version 2 snapshot is labelled so a version 1 reader fails closed.
+// Use the oldest format that can carry all the data. Mark every line so a
+// reader that cannot preserve milestone associations rejects the snapshot.
 constexpr const char* FORMAT = "holder-recovery-snapshot";
 constexpr int CARDS_ONLY = 1;
 constexpr int WITH_PEOPLE = 2;
+constexpr int WITH_MILESTONE_PEOPLE = 3;
+
+int snapshot_version(holder_context& context, const std::string& project_id, bool has_people) {
+  if (card::MilestoneRepo(context.db).has_people(project_id)) return WITH_MILESTONE_PEOPLE;
+  return has_people ? WITH_PEOPLE : CARDS_ONLY;
+}
 
 struct Declarations {
   std::vector<RecoverySnapshotResource> resources;
@@ -233,7 +240,8 @@ RecoverySnapshotCard to_snapshot(
     holder_context& context,
     const holder::model::Project& project,
     const holder::model::Card& card,
-    holder::card::CardText text
+    holder::card::CardText text,
+    int version
 ) {
   RecoverySnapshotCard out;
   out.card_id = card.card_id;
@@ -276,6 +284,7 @@ RecoverySnapshotCard to_snapshot(
       item.dates.push_back({date.role, date.date, date.datetime});
     item.kind = milestone.kind;
     item.description = milestone.description;
+    if (version == WITH_MILESTONE_PEOPLE) item.people = milestone_people(milestone);
     out.milestones.push_back(std::move(item));
   }
   return out;
@@ -340,7 +349,7 @@ json declarations_json(const auto& card) {
   return {{"resources", std::move(resources)}, {"locations", std::move(locations)}};
 }
 
-json to_json(const RecoverySnapshotCard& card) {
+json to_json(const RecoverySnapshotCard& card, int version) {
   json links = json::array();
   for (const auto& link : card.links) {
     json item = {
@@ -367,6 +376,13 @@ json to_json(const RecoverySnapshotCard& card) {
          {"kind", optional(milestone.kind)},
          {"description", optional(milestone.description)}}
     );
+    if (version == WITH_MILESTONE_PEOPLE) {
+      auto& people = milestones.back()["people"] = json::array();
+      for (const auto& person : milestone.people)
+        people.push_back(
+            {{"identity_id", person.identity_id}, {"role", milestone_role_name(person.role)}}
+        );
+    }
   } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.
   auto result = declarations_json(card);
   result.update(
@@ -390,7 +406,7 @@ json to_json(const RecoverySnapshotCard& card) {
 }
 
 std::string encode_line(const RecoverySnapshotCard& card, int version) {
-  return json{{"format", FORMAT}, {"version", version}, {"card", to_json(card)}}.dump();
+  return json{{"format", FORMAT}, {"version", version}, {"card", to_json(card, version)}}.dump();
 }
 
 using RecoveryRecord = holder::identity::IdentityStore::RecoveryRecord;
@@ -403,9 +419,10 @@ std::string record_key(const RecoveryRecord& record) {
 std::string encode_record(
     holder_context& context,
     const std::string& project,
-    const RecoveryRecord& record
+    const RecoveryRecord& record,
+    int version
 ) {
-  json line = {{"format", FORMAT}, {"version", WITH_PEOPLE}};
+  json line = {{"format", FORMAT}, {"version", version}};
   if (const auto* person = std::get_if<model::Identity>(&record)) {
     if (person->project_id != project) throw DataCorrupted("foreign identity in project index");
     line["identity"] = json::parse(identity::render_identity(*person));
@@ -544,7 +561,7 @@ void read_declarations(const json& body, auto& card) {
   }
 }
 
-RecoverySnapshotCard card_from_json(const json& body) {
+RecoverySnapshotCard card_from_json(const json& body, int version) {
   RecoverySnapshotCard card;
   card.card_id = text(body, "card_id", true);
   card.project_id = text(body, "project_id", true);
@@ -591,6 +608,15 @@ RecoverySnapshotCard card_from_json(const json& body) {
       }
       milestone.dates.push_back(std::move(date));
     }
+    if (version == WITH_MILESTONE_PEOPLE) {
+      for (const auto& person : array(item, "people"))
+        milestone.people.push_back(
+            {text(person, "identity_id", true), milestone_person_role(text(person, "role", true))}
+        );
+      (void)to_people(milestone.people);
+    } else if (item.contains("people")) {
+      throw InvalidArgument("milestone people require recovery snapshot version 3");
+    }
     milestone.kind = nullable_text(item, "kind");
     milestone.description = nullable_text(item, "description");
     card.milestones.push_back(std::move(milestone));
@@ -609,7 +635,7 @@ json decode_line(const std::string& line) {
   if (!body.is_object() || body.value("format", json()) != FORMAT)
     throw InvalidArgument("a line is not from a recovery snapshot");
   const auto version = integer(body, "version");
-  if (version != CARDS_ONLY && version != WITH_PEOPLE)
+  if (version != CARDS_ONLY && version != WITH_PEOPLE && version != WITH_MILESTONE_PEOPLE)
     throw InvalidArgument("a recovery snapshot line has a version this device cannot read");
   const int kinds = body.contains("card") + body.contains("claim") + body.contains("identity");
   if (kinds != 1 || (version == CARDS_ONLY && !body.contains("card")))
@@ -700,6 +726,7 @@ holder::card::BatchCardInput to_model(RecoverySnapshotCard card) {
     holder::model::Milestone out;
     for (const auto& date : milestone.dates)
       out.dates.push_back({date.role, date.date, date.datetime});
+    out.people = to_people(milestone.people);
     out.kind = milestone.kind;
     out.description = milestone.description;
     item.milestones.push_back(std::move(out));
@@ -715,7 +742,7 @@ void replace_all(std::string& text, const std::string& from, const std::string& 
 RecoverySnapshotPage read(
     holder_context& context,
     const std::string& project_id,
-    const std::optional<std::string>& cursor,
+    std::optional<std::string> cursor,
     std::int32_t limit
 ) {
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
@@ -726,9 +753,16 @@ RecoverySnapshotPage read(
   card::CardPageQuery query;
   query.order = card::CardPageOrder::UpdatedDesc;
   RecoverySnapshotPage out;
-  int version = CARDS_ONLY;
-  // The first pages contain the independent project records. Continue with
-  // cards in the usual order, using the original card cursor for v1 projects.
+  // Only the first page chooses the format. A role added or removed between
+  // pages must never produce a mixed-version backup. Keep the original bare
+  // card cursors for v1 and the people: and cards: prefixes for v2.
+  const bool v3 = cursor && cursor->starts_with("v3:");
+  if (v3) cursor->erase(0, 3);
+  int version = v3 ? WITH_MILESTONE_PEOPLE : WITH_PEOPLE;
+  auto next_cursor = [&](const std::string& phase, const json& fields) {
+    out.next_cursor = (version == WITH_MILESTONE_PEOPLE ? "v3:" : "") + phase +
+                      encode_cursor(fields);
+  };
   std::string after;
   if (!cursor || cursor->starts_with("people:")) {
     if (cursor) {
@@ -742,36 +776,38 @@ RecoverySnapshotPage read(
     identity::IdentityStore store(context.db, context.git);
     const auto records =
         identity::IdentityStore::RecoveryReader(store, project_id).read(after, limit + 1);
-    if (cursor || !records.empty()) version = WITH_PEOPLE;
+    if (!cursor) version = snapshot_version(context, project_id, !records.empty());
     for (const auto& record : records) {
       if (out.lines.size() == static_cast<std::size_t>(limit)) {
-        out.next_cursor = "people:" + encode_cursor({{"query", scope}, {"after", after}});
+        next_cursor("people:", {{"query", scope}, {"after", after}});
         return out;
       }
-      out.lines.push_back(encode_record(context, project_id, record));
+      out.lines.push_back(encode_record(context, project_id, record, version));
       after = record_key(record);
     }
   } else if (cursor->starts_with("cards:")) {
-    version = WITH_PEOPLE;
     query.cursor = decode_cursor(cursor->substr(6), scope, query.order);
   } else {
+    if (v3) throw InvalidArgument("invalid recovery cursor");
+    version = CARDS_ONLY;
     query.cursor = decode_cursor(*cursor, scope, query.order);
   }
   const int remaining = limit - static_cast<int>(out.lines.size());
   auto page = card_store(context)
                   .list_collection_page(project_id, query, std::max(1, remaining), remaining > 0);
   if (!remaining) {
-    if (!page.cards.empty())
-      out.next_cursor = "people:" + encode_cursor({{"query", scope}, {"after", after}});
+    if (!page.cards.empty()) next_cursor("people:", {{"query", scope}, {"after", after}});
     return out;
   }
   for (auto& [card, body] : page.cards) {
-    out.cards.push_back(to_snapshot(context, *project, card, std::move(body)));
+    out.cards.push_back(to_snapshot(context, *project, card, std::move(body), version));
     out.lines.push_back(encode_line(out.cards.back(), version));
   }
   if (page.next_cursor) {
-    out.next_cursor = (version == WITH_PEOPLE ? "cards:" : "") +
-                      encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
+    next_cursor(
+        version == CARDS_ONLY ? "" : "cards:",
+        cursor_fields(scope, query.order, *page.next_cursor)
+    );
   }
   return out;
 }
@@ -823,12 +859,15 @@ Project restore(
     offsets.push_back(offset);
     Declarations declarations;
     if (row.contains("card")) {
-      auto card = card_from_json(body);
+      auto card = card_from_json(body, version);
       if (!card_ids.insert(card.card_id).second)
         throw InvalidArgument("a recovery snapshot holds a card twice: " + card.card_id);
       for (const auto& link : card.links)
         if (link.target_type == RecoverySnapshotLinkTargetType::Identity)
           people.note_person_link(link.target_id);
+      for (const auto& milestone : card.milestones)
+        for (const auto& person : milestone.people)
+          people.note_person_link(person.identity_id);
       card_records.push_back(index);
       cards.push_back({std::move(card.card_id), std::move(card.parent_card_id), card.sort_key});
       declarations = {std::move(card.resources), std::move(card.locations)};
@@ -891,7 +930,7 @@ Project restore(
     return result;
   };
   const auto read_card = [&](std::size_t index) {
-    auto card = card_from_json(field(read_row(card_records.at(index)), "card"));
+    auto card = card_from_json(field(read_row(card_records.at(index)), "card"), version);
     if (card.card_id != cards[index].card_id)
       throw Error("recovery snapshot changed during restore");
     return card;
@@ -1028,10 +1067,10 @@ void visit_recovery_snapshot(
   holder::platform::Tx transaction(context.db, holder::platform::Tx::Mode::Read);
   constexpr int batch = 64;
   auto records = reader.read({}, batch);
-  const auto version = records.empty() ? CARDS_ONLY : WITH_PEOPLE;
+  const auto version = snapshot_version(context, project_id, !records.empty());
   while (!records.empty()) {
     for (const auto& record : records)
-      write(encode_record(context, project_id, record));
+      write(encode_record(context, project_id, record, version));
     if (records.size() < batch) break;
     records = reader.read(record_key(records.back()), batch);
   }
@@ -1049,7 +1088,8 @@ void visit_recovery_snapshot(
           // JSON escapes can only add bytes to the body; reject an obvious overflow
           // before gathering related records or encoding the line.
           check_body(text.content.size());
-          write(encode_line(to_snapshot(context, *project, card, std::move(text)), version));
+          write(encode_line(to_snapshot(context, *project, card, std::move(text), version), version)
+          );
         }
     );
   } while (query.cursor);
@@ -1097,7 +1137,7 @@ RecoverySnapshotPage read_recovery_snapshot(
     std::int32_t limit
 ) {
   return with_contract_errors([&] {
-    return read(context, project_id, cursor, limit);
+    return read(context, project_id, std::move(cursor), limit);
   });
 }
 

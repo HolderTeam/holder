@@ -16,6 +16,7 @@ SECOND_ID = "22222222-2222-4222-8222-222222222222"
 def row(identity=FIRST_ID, *, dates=None, description="Release"):
     return {
         "milestone_id": identity,
+        "people": [],
         "project_id": "p-0",
         "card_id": "c-0000",
         "dates": dates

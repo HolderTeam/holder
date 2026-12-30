@@ -58,6 +58,11 @@ internal class AiCardReview : Gtk.Box {
         decide.clicked.connect(() => decision_requested(this.proposal, this.proposal.applied));
         if (!proposal.applied) decide.add_css_class("suggested-action");
         actions.append(decide);
+        if (proposal.can_undo_partial_plan()) {
+            var undo = new Gtk.Button.with_label("Undo plan") { sensitive = !proposal.busy };
+            undo.clicked.connect(() => decision_requested(this.proposal, true));
+            actions.append(undo);
+        }
         actions.append(discard);
         append(actions);
         update_action();
@@ -83,8 +88,13 @@ internal class AiCardReview : Gtk.Box {
 
     private void build_plan(Gtk.Box rows, AiChangePlan plan) {
         rows.append(inspect(plan.source, "Source · " + plan.source.title + " · " + plan.source.card_id));
-        if (plan.incomplete || plan.destinations.incomplete)
-            rows.append(wrapped("Some suggestions could not be read. Check the conversation for missing changes."));
+        if (plan.incomplete || plan.destinations.incomplete) {
+            var warning = "Some suggestions could not be read. ";
+            if (plan.incomplete && plan.replacement != null && !proposal.frozen)
+                warning += "Check for missing text before including the edit to the original card.";
+            else warning += "Check the conversation for missing changes.";
+            rows.append(wrapped(warning));
+        }
         var binding = BindingFlags.BIDIRECTIONAL | BindingFlags.SYNC_CREATE;
         foreach (var item in plan.rows) {
             var line = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
@@ -132,6 +142,7 @@ internal class AiCardReview : Gtk.Box {
                 if (!item.included) section.expanded = true;
             }
             if (item.reason != "") details.append(wrapped(item.reason));
+            if (item.kind == "create" && item.status == "created") details.append(result_row(item));
         }
     }
 
@@ -150,14 +161,27 @@ internal class AiCardReview : Gtk.Box {
                     : target.choices.is_empty ? " · unavailable" : " · choose destination";
                 title = "Link " + name + " → " + to;
             }
+            if (proposal.frozen && item.chosen() && item.status != "")
+                title += " · " + item.outcome();
             var section = plan_sections[i];
+            section.get_parent().visible = !proposal.frozen || item.chosen();
             ((Gtk.Label) section.label_widget).label = title;
             section.update_property(Gtk.AccessibleProperty.LABEL, title, -1);
             section.get_prev_sibling().update_property(Gtk.AccessibleProperty.LABEL, "Include " + title, -1);
         }
-        decide.visible = false;
-        feedback.label = plan.problem() != "" ? plan.problem()
-            : "%d changes selected · preview only".printf(count);
+        var issue = plan.problem();
+        decide.visible = !proposal.undone && (!proposal.applied || plan.saved > 0 || plan.locked);
+        if (proposal.applied) decide.label = plan.locked ? "Retry undo" : "Undo plan";
+        else decide.label = proposal.frozen ? "Retry plan" : "Apply selected (%d)".printf(count);
+        decide.sensitive = !proposal.busy && count > 0 && issue == "";
+        if (proposal.problem != "") feedback.label = proposal.problem;
+        else if (proposal.can_undo_partial_plan())
+            feedback.label = "%d saved before the project became busy. Retry or undo the saved changes.".printf(plan.saved);
+        else if (plan.locked) feedback.label = "The project is busy. Retry when it is free.";
+        else if (proposal.undone) feedback.label = "%d changes undone. Check each result above.".printf(plan.reversed);
+        else if (proposal.applied) feedback.label = plan.saved == 0 ? "Check each result above."
+            : "%d changes saved. Undo moves unchanged new cards to Trash.".printf(plan.saved);
+        else feedback.label = issue != "" ? issue : "Only checked changes will be saved.";
     }
 
     private void build_connections(Gtk.Box rows, AiCardEdit source, AiConnectionBatch batch) {
@@ -165,7 +189,7 @@ internal class AiCardReview : Gtk.Box {
         heading.add_css_class("heading");
         rows.append(heading);
         rows.append(inspect(source, "Inspect source"));
-        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be shown. Review up to eight at a time."));
+        if (batch.incomplete) rows.append(wrapped("Some suggestions could not be read. Check the conversation for missing changes."));
         foreach (var item in batch.items) {
             if (proposal.frozen && !item.selected()) continue;
             var section = new Gtk.Box(Gtk.Orientation.VERTICAL, 5);

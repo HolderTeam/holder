@@ -35,21 +35,6 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
         return false;
     }
 
-    public async void export_for_email(Project? project, string pin) {
-        if (project == null) {
-            toast_requested("Select a project first.");
-            return;
-        }
-        try {
-            var payload = yield recovery_controller.export_recovery_token(project.project_id, pin);
-            var attachment_path = recovery_controller.write_payload_to_temp_attachment(project.name, payload);
-            recovery_controller.open_email_with_attachment(attachment_path);
-            toast_requested("Opened default email app with recovery key attachment.");
-        } catch (Error e) {
-            error_reported("Recovery key email failed", e.message);
-        }
-    }
-
     public async RecoverySavePreparation? prepare_export_save(Project? project, string pin) {
         if (project == null) {
             toast_requested("Select a project first.");
@@ -62,24 +47,26 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
                 recovery_controller.build_default_filename(project.name)
             );
         } catch (Error e) {
-            error_reported("Recovery key export failed", e.message);
+            error_reported("Couldn't save the recovery file", e.message);
             return null;
         }
     }
 
-    public void save_payload_to_path(string? path, string payload) {
+    public bool save_payload_to_path(string? path, string payload) {
         if (accepted_path(path) == null) {
             error_reported(
-                "Recovery key export failed",
+                "Couldn't save the recovery file",
                 "Please choose a local filesystem path."
             );
-            return;
+            return false;
         }
         try {
             recovery_controller.save_payload_to_path(path, payload);
-            toast_requested("Saved recovery key.");
+            toast_requested("Saved the recovery file.");
+            return true;
         } catch (Error e) {
-            error_reported("Recovery key export failed", e.message);
+            error_reported("Couldn't save the recovery file", e.message);
+            return false;
         }
     }
 

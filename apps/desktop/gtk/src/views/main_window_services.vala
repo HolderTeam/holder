@@ -19,7 +19,7 @@ public class MainWindowServices : Object {
     public IUriLauncher uri_launcher;
     // Asks where to save or what to open: recovery keys and exported assets.
     public IFilePicker file_picker;
-    // Writes, reads and emails recovery key files.
+    // Writes and reads recovery files.
     public IRecoveryService recovery_service;
     // Window tests shorten these intervals to exercise the slow polling path.
     internal uint pdf_poll_fast_window_ms = 120000;

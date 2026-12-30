@@ -237,6 +237,7 @@ set(HOLDER_CORE_SOURCES
   src/git/RevisionReferenceResolver.cpp
   src/git/SshAgentAndFileCredentialProvider.cpp
   src/history/CardHistory.cpp
+  src/history/HistoryNames.cpp
   src/history/ProjectHistory.cpp
   src/identity/IdentityManifest.cpp
   src/identity/IdentityStore.cpp
@@ -272,13 +273,16 @@ set(HOLDER_CORE_SOURCES
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
+  src/home/AddDevice.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
+  src/home/MergeHome.cpp
   src/home/UseHome.cpp
   src/git/KnownServers.cpp
   src/git/RemoteAddress.cpp
   src/project/ProjectPaths.cpp
   src/project/ProjectManifest.cpp
+  src/project/ProjectSettings.cpp
   src/project/ProjectImport.cpp
   src/project/ProjectRepo.cpp
   src/project/ProjectRegistry.cpp

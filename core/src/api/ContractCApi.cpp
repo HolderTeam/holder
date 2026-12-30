@@ -451,6 +451,20 @@ holder_link_target_type to_c_enum(contract::LinkTargetType value) {
   // LCOV_EXCL_STOP
 }
 
+holder_milestone_person_role to_c_enum(contract::MilestonePersonRole value) {
+  switch (value) {
+  case contract::MilestonePersonRole::Participant:
+    return HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT;
+  case contract::MilestonePersonRole::Responsible:
+    return HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE;
+  case contract::MilestonePersonRole::PromisedTo:
+    return HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MilestonePersonRole value");
+  // LCOV_EXCL_STOP
+}
+
 holder_asset_placement_encoding to_c_enum(contract::AssetPlacementEncoding value) {
   switch (value) {
   case contract::AssetPlacementEncoding::Plain:
@@ -938,6 +952,7 @@ contract::CardVersionToKeep from_c(const holder_card_version_to_keep& value);
 contract::CardMove from_c(const holder_card_move& value);
 contract::NewLink from_c(const holder_new_link& value);
 contract::MilestoneDate from_c(const holder_milestone_date& value);
+contract::MilestonePerson from_c(const holder_milestone_person& value);
 contract::NewMilestone from_c(const holder_new_milestone& value);
 contract::MilestoneUpdate from_c(const holder_milestone_update& value);
 contract::AssetImportRequest from_c(const holder_asset_import_request& value);
@@ -955,6 +970,7 @@ contract::OcrProvenance from_c(const holder_ocr_provenance& value);
 contract::AutomaticExtraction from_c(const holder_automatic_extraction& value);
 contract::NewProject from_c(const holder_new_project& value);
 contract::ProjectUpdate from_c(const holder_project_update& value);
+contract::ProjectSettingsUpdate from_c(const holder_project_settings_update& value);
 contract::ProjectDevice from_c(const holder_project_device& value);
 contract::HierarchyRepairRequest from_c(const holder_hierarchy_repair_request& value);
 contract::RebuildRequest from_c(const holder_rebuild_request& value);
@@ -1098,6 +1114,11 @@ holder_milestone_date_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::MilestoneDate>& values
 );
+holder_milestone_person to_c(holder_arena* arena, const contract::MilestonePerson& value);
+holder_milestone_person_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MilestonePerson>& values
+);
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value);
 holder_milestone_list to_c_list(
     holder_arena* arena,
@@ -1199,6 +1220,7 @@ holder_missing_project_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::MissingProject>& values
 );
+holder_project_settings to_c(holder_arena* arena, const contract::ProjectSettings& value);
 holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value);
 holder_project_device_list to_c_list(
     holder_arena* arena,
@@ -1989,6 +2011,23 @@ holder_milestone_date_list to_c_list(
   return {items, values.size()};
 }
 
+holder_milestone_person to_c(holder_arena* arena, const contract::MilestonePerson& value) {
+  holder_milestone_person out{};
+  out.identity_id = copy(arena, value.identity_id);
+  out.role = to_c_enum(value.role);
+  return out;
+}
+
+holder_milestone_person_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MilestonePerson>& values
+) {
+  auto* items = make<holder_milestone_person>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   holder_milestone out{};
   out.milestone_id = copy(arena, value.milestone_id);
@@ -1999,6 +2038,7 @@ holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   out.description = copy_text(arena, value.description);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.people = to_c_list(arena, value.people);
   return out;
 }
 
@@ -2022,6 +2062,7 @@ holder_calendar_milestone to_c(holder_arena* arena, const contract::CalendarMile
   out.description = copy_text(arena, value.description);
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
+  out.people = to_c_list(arena, value.people);
   out.card_title = copy(arena, value.card_title);
   return out;
 }
@@ -2471,6 +2512,12 @@ holder_missing_project_list to_c_list(
   return {items, values.size()};
 }
 
+holder_project_settings to_c(holder_arena*, const contract::ProjectSettings& value) {
+  holder_project_settings out{};
+  out.card_titles_in_git_history = value.card_titles_in_git_history;
+  return out;
+}
+
 holder_project_device to_c(holder_arena* arena, const contract::ProjectDevice& value) {
   holder_project_device out{};
   out.deploy_key_id = value.deploy_key_id;
@@ -2592,6 +2639,7 @@ holder_recovery_snapshot_milestone to_c(
   out.dates = to_c_list(arena, value.dates);
   out.kind = copy_text(arena, value.kind);
   out.description = copy_text(arena, value.description);
+  out.people = to_c_list(arena, value.people);
   return out;
 }
 
@@ -4498,11 +4546,50 @@ std::vector<contract::MilestoneDate> from_c_list(
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
+contract::MilestonePerson from_c(const holder_milestone_person& value) {
+  contract::MilestonePerson out;
+  out.identity_id = text(value.identity_id, "milestone_person.identity_id", 1, SIZE_MAX);
+  switch (value.role) {
+  case HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT:
+    out.role = contract::MilestonePersonRole::Participant;
+    break;
+  case HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE:
+    out.role = contract::MilestonePersonRole::Responsible;
+    break;
+  case HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO:
+    out.role = contract::MilestonePersonRole::PromisedTo;
+    break;
+  default:
+    throw ArgumentError("milestone_person.role is not a holder_milestone_person_role value");
+  }
+  return out;
+}
+
+std::vector<contract::MilestonePerson> from_c_list(
+    const holder_milestone_person_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::MilestonePerson> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
 contract::NewMilestone from_c(const holder_new_milestone& value) {
   contract::NewMilestone out;
   out.dates = from_c_list(value.dates, "new_milestone.dates");
   out.kind = optional_text(value.kind, "new_milestone.kind", 1, SIZE_MAX);
   out.description = optional_text(value.description, "new_milestone.description", 1, SIZE_MAX);
+  out.people =
+      (value.people ? std::optional<std::vector<contract::MilestonePerson>>(
+                          from_c_list(*value.people, "new_milestone.people")
+                      )
+                    : std::nullopt);
   return out;
 }
 
@@ -4515,6 +4602,11 @@ contract::MilestoneUpdate from_c(const holder_milestone_update& value) {
                    : std::nullopt);
   out.kind = changed_text(value.kind, "milestone_update.kind", 1, SIZE_MAX);
   out.description = changed_text(value.description, "milestone_update.description", 1, SIZE_MAX);
+  out.people =
+      (value.people ? std::optional<std::vector<contract::MilestonePerson>>(
+                          from_c_list(*value.people, "milestone_update.people")
+                      )
+                    : std::nullopt);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
@@ -4763,6 +4855,14 @@ contract::ProjectUpdate from_c(const holder_project_update& value) {
   out.git_provider = changed_text(value.git_provider, "project_update.git_provider", 0, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::ProjectSettingsUpdate from_c(const holder_project_settings_update& value) {
+  contract::ProjectSettingsUpdate out;
+  out.card_titles_in_git_history =
+      (value.card_titles_in_git_history ? std::optional<bool>(*value.card_titles_in_git_history)
+                                        : std::nullopt);
+  return out;
+}
 
 contract::ProjectDevice from_c(const holder_project_device& value) {
   contract::ProjectDevice out;
@@ -7331,6 +7431,45 @@ int holder_update_project(
     auto* out = make<holder_project>(arena);
     *out = to_c(arena, contract::update_project(*context, project_id_value, update_value));
     *out_project = out;
+  });
+}
+
+int holder_get_project_settings(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project_settings != nullptr, "out_project_settings must not be null");
+    *out_project_settings = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_project_settings>(arena);
+    *out = to_c(arena, contract::get_project_settings(*context, project_id_value));
+    *out_project_settings = out;
+  });
+}
+
+int holder_update_project_settings(
+    holder_context* context,
+    const char* project_id,
+    const holder_project_settings_update* update,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_project_settings != nullptr, "out_project_settings must not be null");
+    *out_project_settings = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(update != nullptr, "update must not be null");
+    const auto update_value = from_c(*update);
+    auto* out = make<holder_project_settings>(arena);
+    *out = to_c(arena, contract::update_project_settings(*context, project_id_value, update_value));
+    *out_project_settings = out;
   });
 }
 

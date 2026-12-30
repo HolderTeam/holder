@@ -9,6 +9,7 @@
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
+#include "project/ProjectSettings.h"
 #include "resource/ExtractionStore.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourceStore.h"
@@ -411,6 +412,7 @@ class FileMerge {
     }
     std::vector<RecordClash> clashes;
     auto merged = merge_records(base ? &*base : nullptr, local, remote, clashes);
+    if (path == holder::project::kProjectManifestPath) keep_titles_out(local, merged, clashes);
     if (!readable(path, merged)) return false;
     const auto label = label_of(remote);
     for (auto& clash : clashes)
@@ -419,6 +421,16 @@ class FileMerge {
     if (remote_url) merged[kRemoteUrlField] = *remote_url;
     write_text(path, merged.dump(2) + '\n');
     return true;
+  }
+
+  // When two devices disagree about card titles in Git's history, off wins: a title that has
+  // reached the server can't be taken back.
+  static void keep_titles_out(const json& local, json& merged, std::vector<RecordClash>& clashes) {
+    const auto* const field = holder::project::kCardTitlesField;
+    const auto clash = std::ranges::find(clashes, field, &RecordClash::field);
+    if (clash == clashes.end() || local.value(field, json()) != json(false)) return;
+    merged[field] = false;
+    clash->kept_local = true;
   }
 
   // Combining two good records field by field shouldn't make a bad one, but a bad one would stop

@@ -203,6 +203,14 @@ NATIVE = {
         "C", "core/tests/ContractMissingProjects_test.cpp",
         "A project taken off this device can be brought back with its cards",
     ),
+    "get_project_settings": (
+        "C", "core/tests/ContractProjectSettings_test.cpp",
+        "Git's history of an encrypted project names nothing unless its people chose that",
+    ),
+    "update_project_settings": (
+        "C", "core/tests/ContractProjectSettings_test.cpp",
+        "Git's history of an encrypted project names nothing unless its people chose that",
+    ),
     "use_project_as_home": (
         "C", "core/tests/ContractUseHome_test.cpp",
         "The Home a person already has takes the place of an unused one",
@@ -413,7 +421,7 @@ get_ai_runners get_ai_runner post_ai_runners patch_ai_runners_runner_id delete_a
 post_ai_runners_runner_id_retry get_ai_capabilities get_ai_status
 """,
     "Exercise seeded runs and verify project/thread scope and persisted results.": """
-get_ai_runs get_ai_run decide_ai_cards decide_ai_edit decide_ai_connections
+get_ai_runs get_ai_run decide_ai_cards decide_ai_edit decide_ai_connections decide_ai_plan
 """,
     "Exercise a running pull job through SSE, including terminal delivery and resume.": """
 get_ai_runner_pull_job_id_events
@@ -426,6 +434,8 @@ OTHER_TRANSPORT_GAPS = {
     "write_device_request_message": "Write a device request message through live HTTP conformance.",
     "list_project_activity": "Exercise card counts and last changes, trashing included, through live HTTP conformance.",
     "list_missing_projects": "List a removed project through live HTTP conformance.",
+    "get_project_settings": "Read the default settings through live HTTP conformance.",
+    "update_project_settings": "Turn card titles in Git's history on and off through live HTTP conformance.",
     "open_missing_project": "Bring a removed project back through live HTTP conformance.",
     "use_project_as_home": "Refuse a project that isn't a Home through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
@@ -487,6 +497,10 @@ SCENARIOS = (
      ("C", "HTTP"), ("search_identities",)),
     ("test_people", "test_identity_search_literal_phrases[{transport}]",
      "Treat quotes, wildcards and operators literally", ("C", "HTTP"), ("search_identities",)),
+    ("test_people", "test_milestone_people[{transport}]",
+     "A meeting and opposite commitments on one card, including rescheduling and trash", ("C", "HTTP"),
+     ("add_card_milestone", "update_card_milestone", "list_card_milestones", "remove_card_milestone",
+      "list_milestones_by_day", "get_calendar")),
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),

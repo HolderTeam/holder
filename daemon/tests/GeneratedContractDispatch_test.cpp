@@ -326,6 +326,15 @@ Project update_project(holder_context& context, std::string, const ProjectUpdate
   context.invoke("update_project");
   return {};
 }
+ProjectSettings get_project_settings(holder_context& context, std::string) {
+  context.invoke("get_project_settings");
+  return {};
+}
+ProjectSettings
+update_project_settings(holder_context& context, std::string, const ProjectSettingsUpdate&) {
+  context.invoke("update_project_settings");
+  return {};
+}
 Project delete_project(holder_context& context, std::string) {
   context.invoke("delete_project");
   return {};
@@ -1776,6 +1785,73 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+           {"keyring_unavailable",
+            503,
+            [] {
+              throw holder::contract::KeyringUnavailable("operation rejected");
+            }},
+           {"key_missing",
+            409,
+            [] {
+              throw holder::contract::KeyMissing("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
+       }},
+      {"get_project_settings",
+       "GET",
+       "/projects/a/settings",
+       "",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"conflict",
+            409,
+            [] {
+              throw holder::contract::Conflict("operation rejected");
+            }},
+           {"keyring_unavailable",
+            503,
+            [] {
+              throw holder::contract::KeyringUnavailable("operation rejected");
+            }},
+           {"key_missing",
+            409,
+            [] {
+              throw holder::contract::KeyMissing("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
+            }},
+       }},
+      {"update_project_settings",
+       "PATCH",
+       "/projects/a/settings",
+       "{}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"conflict",
+            409,
+            [] {
+              throw holder::contract::Conflict("operation rejected");
             }},
            {"keyring_unavailable",
             503,

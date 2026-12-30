@@ -18,8 +18,13 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
+#include "project/ProjectSettings.h"
 #include "project/ProjectStore.h"
 #include "project/ProjectSyncRepo.h"
+#include "resource/LocationBindingStore.h"
+#include "resource/LocationRepo.h"
+
+#include <spdlog/spdlog.h>
 
 #include <spdlog/spdlog.h>
 
@@ -228,6 +233,44 @@ Project update(
   return to_project(updated);
 }
 
+// The settings come with the project's first pull. Until then there is nothing to read, and a
+// commit would start a history unrelated to the remote's.
+void require_synced_once(const holder::model::Project& project) {
+  if (std::filesystem::exists(
+          std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+      ))
+    throw Conflict("this project hasn't had its first sync yet: " + project.name);
+}
+
+ProjectSettings to_settings(const holder::project::ProjectSettings& settings) {
+  return {settings.card_titles_in_git_history};
+}
+
+ProjectSettings settings(holder_context& context, const std::string& project_id) {
+  const auto project = find(context, project_id);
+  require_synced_once(project);
+  return to_settings(holder::project::read_project_settings(project));
+}
+
+ProjectSettings change_settings(
+    holder_context& context,
+    const std::string& project_id,
+    const ProjectSettingsUpdate& request
+) {
+  auto project = find(context, project_id);
+  std::optional<holder::git::RealGitOps> own_git;
+  auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+  auto operation = git.lock_operation(project.root_path);
+  // Read again under the repository's lock.
+  project = find(context, project_id);
+  require_synced_once(project);
+  auto changed = holder::project::read_project_settings(project);
+  if (request.card_titles_in_git_history)
+    changed.card_titles_in_git_history = *request.card_titles_in_git_history;
+  holder::project::write_project_settings(git, project, changed);
+  return to_settings(changed);
+}
+
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
   const auto list_lock = holder::home::project_is_removed(context.db, project_id);
@@ -316,6 +359,29 @@ Project open_missing_project(holder_context& context, std::string project_id) {
   });
 }
 
+namespace {
+
+// This device's sign-ins for the places Home keeps its files.
+void keep_storage_logins(holder_context& context, const std::string& from, const std::string& to) {
+  if (!context.secret_store) return;
+  holder::resource::LocationBindingStore logins(*context.secret_store);
+  for (const auto& location : holder::resource::LocationRepo(context.db).list(from)) {
+    const auto login = logins.get(from, location.location_id);
+    if (!login || logins.get(to, location.location_id)) continue;
+    logins.bind(
+        to,
+        location.location_id,
+        *login,
+        logins.preview(from, location.location_id).value_or(""),
+        now_epoch_seconds()
+    );
+  }
+  const auto preferred = logins.preferred(from);
+  if (preferred && !logins.preferred(to)) logins.set_preferred(to, *preferred, now_epoch_seconds());
+}
+
+} // namespace
+
 Project use_project_as_home(holder_context& context, std::string project_id) {
   return with_contract_errors([&] {
     find(context, project_id);
@@ -325,9 +391,11 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
     try {
       holder::home::use_home(
           context.db,
+          &context.fts,
           git,
           project_id,
           [&](const holder::model::Project& replaced) {
+            keep_storage_logins(context, replaced.project_id, project_id);
             // First, so that a rebuild never looks for the folder that is about to go.
             if (context.registry_path.empty()) return;
             holder::core::ProjectRegistry(context.registry_path).forget(replaced);
@@ -387,6 +455,13 @@ std::vector<ProjectListItem> list_projects(
 
 HomeProject ensure_home_project(holder_context& context) {
   return with_contract_errors([&] {
+    if (const auto home = holder::home::home_to_finish(context.db)) {
+      try {
+        use_project_as_home(context, *home);
+      } catch (const std::exception& error) {
+        spdlog::warn("Can't finish merging Home yet: {}", error.what());
+      }
+    }
     const auto created = holder::project::ensure_default_project(
         context.db,
         holder::identity::uuid_v4,
@@ -439,6 +514,22 @@ Project update_project(
     const auto updated = update(context, project_id, request);
     holder::capi::settle_project_list(context);
     return updated;
+  });
+}
+
+ProjectSettings get_project_settings(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    return settings(context, project_id);
+  });
+}
+
+ProjectSettings update_project_settings(
+    holder_context& context,
+    std::string project_id,
+    const ProjectSettingsUpdate& request
+) {
+  return with_contract_errors([&] {
+    return change_settings(context, project_id, request);
   });
 }
 

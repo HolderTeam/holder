@@ -5,6 +5,7 @@
 #include "card/TagExtractor.h"
 #include "git/GitRepo.h"
 #include "git/RevisionReferenceResolver.h"
+#include "history/HistoryNames.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -707,6 +708,8 @@ CardHistoryPage CardHistoryService::list(
     visible_entry_oids.insert(entry.last_oid);
 
   for (auto& entry : page.entries) {
+    for (auto& save : entry.saves)
+      save.message = message_with_names(repo, project, save.oid, save.parent_oids, save.message);
     for (const auto& parent_oid : entry.parent_oids) {
       if (visible_entry_oids.contains(parent_oid)) {
         entry.visible_parent_oids.push_back(parent_oid);

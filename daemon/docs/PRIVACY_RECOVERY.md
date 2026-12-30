@@ -15,7 +15,7 @@ project name or ID, so the token's own rules on cleartext metadata still hold.
 
 Target flow:
 
-1. User opens Recovery Key tool and chooses the `.holder` file.
+1. User chooses **I Already Use Holder…** in the ☰ menu and chooses the `.holder` file.
 2. User enters PIN.
 3. Holder decrypts wrapped metadata from the token.
 4. Holder reads `project_id` from decrypted metadata.
@@ -28,6 +28,17 @@ Notes:
 - User does not need to preselect a project.
 - `project_name` is non-authoritative; name collisions are acceptable.
 - Two projects named `Home` are valid if they have different `project_id`s.
+
+## Scenario 2: A Copy of the Holder Folder, Without a Server
+
+The project keys are in the system's keyring, so a copy of the Holder folder
+doesn't have them. Home has the keys of the other projects in its own encrypted
+records. Opening Home's recovery file gives Holder Home's key, and Holder then
+takes each missing key from Home. A key that is already on the device is never
+replaced.
+
+The copy must include Home and Holder's database, and go back to the same path:
+the database has the full path of each project's folder.
 
 ## Derived Requirements
 

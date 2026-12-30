@@ -120,7 +120,7 @@ Tree tree_of(git_repository* repo, const git_oid& oid) {
 }
 
 // The messages of the commits that settle a merge: see sync/PullConflictResolution.cpp and
-// sync/ProjectFileMerge.cpp.
+// sync/ProjectFileMerge.cpp. In an encrypted project a copy goes by its ID, with the same ending.
 bool settles_a_pull(std::string message) {
   while (!message.empty() && message.back() == '\n')
     message.pop_back();

@@ -456,12 +456,24 @@ struct MilestoneDate {
   std::optional<std::string> datetime; ///< The instant; present when the date is an instant.
 };
 
+/// A participant has no implied obligation. A responsible person owes the action to the person
+/// promised_to.
+enum class MilestonePersonRole { Participant, Responsible, PromisedTo };
+
+/// One person's role on this particular milestone.
+struct MilestonePerson {
+  std::string identity_id; ///< A person in the card's project. A name alone cannot identify them.
+  MilestonePersonRole role; ///< A participant has no implied obligation. A responsible person owes
+                            ///< the action to the person promised_to.
+};
+
 /// A milestone to put on a card.
 struct NewMilestone {
   std::vector<MilestoneDate>
       dates; ///< The milestone's dates, in order; empty for a milestone without a date.
   std::optional<std::string> kind; ///< What kind of milestone it is; null or omitted for none.
   std::optional<std::string> description; ///< A note on the milestone; null or omitted for none.
+  std::optional<std::vector<MilestonePerson>> people; ///< People and their roles. Omit for none.
 };
 
 /// A change to a milestone. Each field left out keeps its value.
@@ -470,6 +482,8 @@ struct MilestoneUpdate {
       dates; ///< The milestone's new dates, replacing all of them; empty for none.
   Change<std::string> kind; ///< What kind of milestone it is; null for none.
   Change<std::string> description; ///< A note on the milestone; null for none.
+  std::optional<std::vector<MilestonePerson>>
+      people; ///< Replace the people and roles. An empty list clears them. Omit to keep them.
 };
 
 /// A local file to import into a project resource and attach to a card.
@@ -629,6 +643,14 @@ struct ProjectUpdate {
   std::optional<std::string> name; ///< The project's name.
   Change<std::string> git_remote_url; ///< The Git remote to sync with; null for none.
   Change<std::string> git_provider; ///< Who hosts the Git remote; null when unknown.
+};
+
+/// A change to a project's shared settings. Each field left out keeps its value.
+struct ProjectSettingsUpdate {
+  std::optional<bool>
+      card_titles_in_git_history; ///< Whether Git's own history names cards, files and storage
+                                  ///< locations as people do. This only affects changes made from
+                                  ///< now on: what is in the history already stays as it is.
 };
 
 /// A device given access to a project's Git repository, such as a collaborator's phone added as a
@@ -1365,6 +1387,8 @@ struct Milestone {
   std::optional<std::string> description; ///< A note on the milestone; null when it has none.
   long long created_at{}; ///< When the milestone was made.
   long long updated_at{}; ///< When the milestone was last changed.
+  std::vector<MilestonePerson> people; ///< People in recorded order. Each person and role pair can
+                                       ///< appear once. Roles do not imply completion.
 };
 
 /// A milestone on a calendar, with the title of its card.
@@ -1612,6 +1636,15 @@ struct MissingProject {
                                     ///< synced; null when nothing did.
 };
 
+/// What a project's people chose for it. The choices are part of the project, so everyone who has
+/// it shares them. Each is off until somebody turns it on.
+struct ProjectSettings {
+  bool card_titles_in_git_history{
+  }; ///< Whether Git's own history names cards, files and storage locations as people do, rather
+     ///< than by ID. A Git server can read those names, even in an encrypted project. A project
+     ///< that isn't encrypted always has them.
+};
+
 /// Whether an encrypted project's card files are safe to push.
 struct EncryptionSafetyCheck {
   bool ok{}; ///< Whether every checked file passed.
@@ -1680,6 +1713,8 @@ struct RecoverySnapshotMilestone {
   std::vector<MilestoneDate> dates; ///< The milestone's dates.
   std::optional<std::string> kind; ///< What the milestone is; null when unset.
   std::optional<std::string> description; ///< More about the milestone; null when unset.
+  std::vector<MilestonePerson> people; ///< People with roles on this milestone. Restore remaps them
+                                       ///< with the project's other identity references.
 };
 
 /// How the copy's bytes are stored.
@@ -2173,7 +2208,8 @@ struct ProjectActivity {
   HistoryAuthor author; ///< The commit's author.
   long long authored_at{}; ///< When the commit was authored.
   long long committed_at{}; ///< When the commit was committed.
-  std::string message; ///< The commit message.
+  std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
+                       ///< or storage location, this has its name.
   std::vector<HistoryAffectedObject>
       affected_objects; ///< Changed paths grouped by Holder object kind.
   bool is_merge{}; ///< Whether the commit has multiple parents.
@@ -2194,7 +2230,8 @@ struct CardHistorySave {
   std::vector<std::string> parent_oids; ///< The commit's parents.
   long long authored_at{}; ///< When the commit was authored.
   long long committed_at{}; ///< When the commit was committed.
-  std::string message; ///< The commit message.
+  std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
+                       ///< or storage location, this has its name.
 };
 
 /// One displayed card change, possibly grouping adjacent autosaves.
@@ -2282,7 +2319,8 @@ struct ResourceHistoryRevision {
   std::string oid; ///< The full commit ID.
   HistoryAuthor author; ///< The recorded author.
   long long committed_at{}; ///< When the revision was committed.
-  std::string message; ///< The commit message.
+  std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
+                       ///< or storage location, this has its name.
 };
 
 /// A page of resource metadata revisions, newest first.
@@ -3192,8 +3230,9 @@ std::vector<Milestone> list_card_milestones(
 );
 
 /// Put a milestone on a card.
-/// The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
-/// another project is not found.
+/// The milestone gets a new ID. Each date must be a real day or instant. Use a person from the
+/// card's project for each role. Repeating a person and role pair is invalid. A card in the trash
+/// or a card or person in another project is not found.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Milestone add_card_milestone(
     holder_context& context,
@@ -3204,7 +3243,8 @@ Milestone add_card_milestone(
 
 /// Change a milestone.
 /// Each field left out keeps its value, and an update that changes nothing writes nothing. Each
-/// date must be a real day or instant. A card in the trash or in another project is not found, and
+/// date must be a real day or instant. Supplied people must exist in the card's project. Supply the
+/// full list of roles to correct them. A card in the trash or in another project is not found, and
 /// neither is a milestone that is not on the card.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Milestone update_card_milestone(
@@ -3585,10 +3625,19 @@ Project open_missing_project(holder_context& context, std::string project_id);
 /// this Home is then given every project on this device, with its key. The person's other projects
 /// follow from its list.
 ///
-/// The Home this device made when it first started goes, if nobody has used it. If it holds
-/// anything of the person's own, that is a Conflict and nothing changes. So is a Home that hasn't
-/// been fetched yet. A project that isn't a Home is InvalidArgument. Doing it again changes
-/// nothing.
+/// The Home this device made when it first started goes. Anything the person put in it moves into
+/// the other first, and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder
+/// doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
+/// A project that isn't a Home is InvalidArgument.
+///
+/// If the key of the Home this device made is gone, what this device's database can still tell
+/// moves: cards, conversations, people, and what is known about attachments. The attachments
+/// themselves stay locked, and cards in the Trash stay behind. All but the people get new IDs if
+/// that Home synced, as other devices may still have it. Its folder stays, in case the key turns
+/// up. A keyring that is locked or can't be reached may still have the key, so that is
+/// KeyringUnavailable and nothing changes.
+///
+/// Doing it again changes nothing.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project use_project_as_home(holder_context& context, std::string project_id);
 
@@ -3615,6 +3664,22 @@ Project update_project(
     holder_context& context,
     std::string project_id,
     const ProjectUpdate& update
+);
+
+/// What a project's people chose for it.
+/// A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
+ProjectSettings get_project_settings(holder_context& context, std::string project_id);
+
+/// Change what a project's people chose for it.
+/// The choice is committed to the project's repository, so it reaches everyone who syncs it. An
+/// update that changes nothing writes nothing. A project that waits for its first sync can't be
+/// changed yet, which is a Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+ProjectSettings update_project_settings(
+    holder_context& context,
+    std::string project_id,
+    const ProjectSettingsUpdate& update
 );
 
 /// Remove a project from this device.
@@ -3690,8 +3755,8 @@ RecoverySnapshotPage read_recovery_snapshot(
 
 /// Make a new project from a recovery snapshot's lines and commit the restored cards to it.
 /// Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
-/// relationships, holder://resource/ references and the card tree follow them. Supply version 1
-/// or version 2 lines in any order. Historical claims and links to people can outlive their
+/// milestone roles, relationships, holder://resource/ references and the card tree follow them.
+/// Supply lines of one version (1, 2 or 3) in any order. Claims and roles can outlive their
 /// targets. Each absent target gets one fresh ID without creating a record. Invalid records
 /// or missing required storage locations leave no project.
 /// The daemon does not serve this.

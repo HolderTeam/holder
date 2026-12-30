@@ -7,7 +7,7 @@ from fastapi import Body, Header, Path, Query
 from authoring import Contract, Stream
 from authoring.routes import ErrorResponse, ResourceOperation
 
-from ..errors import NotFound
+from ..errors import NotFound, RepositoryLocked
 from .models import (
     AiCardDecision,
     AiCardDecisionResponse,
@@ -27,6 +27,7 @@ from .models import (
     AiNudgeDismissResponse,
     AiNudgeEvaluateResponse,
     AiNudgeListResponse,
+    AiPlanDecision,
     AiProjectAccessResponse,
     AiProjectAccessUpdate,
     AiProviderAccountsResponse,
@@ -203,14 +204,14 @@ def register(contract: Contract) -> None:
         """List backlinks to an AI message"""
 
 
-    @contract.route('POST', '/ai/messages', core=False, raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A message with this ID already exists'}})
+    @contract.route('POST', '/ai/messages', core=False, errors=[RepositoryLocked], raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A message with this ID already exists or Git has locked the project (repository_locked)'}})
     def post_ai_messages(
         request: Annotated[AiMessageCreateRequest, Body()],
     ) -> AiMessageCreateResponse:
         """Create an AI message"""
 
 
-    @contract.route('PATCH', '/ai/messages/{message_id}', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('PATCH', '/ai/messages/{message_id}', core=False, errors=[RepositoryLocked], raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def patch_ai_messages_message_id(
         message_id: Annotated[str, Path()],
         request: Annotated[AiMessageUpdateRequest, Body()],
@@ -220,7 +221,7 @@ def register(contract: Contract) -> None:
 
     @contract.route('DELETE', '/ai/messages/{message_id}', core=False, raw_media_type="application/json",
                     resource_operation=ResourceOperation("AiMessage", "message_id", "trashable", "trash"),
-                    errors=[NotFound], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+                    errors=[NotFound, RepositoryLocked], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def delete_ai_messages_message_id(
         message_id: Annotated[str, Path()],
     ) -> AiMessageUpdateResponse:
@@ -229,14 +230,14 @@ def register(contract: Contract) -> None:
 
     @contract.route('POST', '/ai/messages/{message_id}/restore', core=False, raw_media_type="application/json",
                     resource_operation=ResourceOperation("AiMessage", "message_id", "trashable", "restore"),
-                    errors=[NotFound], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+                    errors=[NotFound, RepositoryLocked], responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def post_ai_messages_message_id_restore(
         message_id: Annotated[str, Path()],
     ) -> AiMessageUpdateResponse:
         """Restore an AI message from trash"""
 
 
-    @contract.route('POST', '/ai/messages/{message_id}/links', core=False, raw_media_type="application/json", status=201, responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('POST', '/ai/messages/{message_id}/links', core=False, errors=[RepositoryLocked], raw_media_type="application/json", status=201, responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def post_ai_messages_message_id_links(
         message_id: Annotated[str, Path()],
         request: Annotated[CardLinkCreateRequest, Body()],
@@ -244,7 +245,7 @@ def register(contract: Contract) -> None:
         """Create or update a link from an AI message"""
 
 
-    @contract.route('DELETE', '/ai/messages/{message_id}/links', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('DELETE', '/ai/messages/{message_id}/links', core=False, errors=[RepositoryLocked], raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def delete_ai_messages_message_id_links(
         message_id: Annotated[str, Path()],
         request: Annotated[CardLinkDeleteRequest, Body()] = None,
@@ -254,7 +255,7 @@ def register(contract: Contract) -> None:
         Provide to_card_id (and optional to_type/kind) to delete matching links. A fully specified selector without target_project_id is rejected if more than one target project matches. Provide target_project_id together with to_card_id, to_type and kind to select one qualified target. If to_card_id is omitted, deletes all outgoing links."""
 
 
-    @contract.route('POST', '/ai/messages/capture', core=False, raw_media_type="application/json", status=201, responses={404: {"model": ErrorResponse, "description": 'Project or thread not found'}, 409: {"model": ErrorResponse, "description": 'A generated ID already exists'}})
+    @contract.route('POST', '/ai/messages/capture', core=False, errors=[RepositoryLocked], raw_media_type="application/json", status=201, responses={404: {"model": ErrorResponse, "description": 'Project or thread not found'}, 409: {"model": ErrorResponse, "description": 'A generated ID already exists or Git has locked the project (repository_locked)'}})
     def post_ai_messages_capture(
         request: Annotated[AiMessageCaptureRequest, Body()],
     ) -> AiMessageCaptureResponse:
@@ -350,6 +351,18 @@ def register(contract: Contract) -> None:
         available as an assistant lookup or external MCP tool."""
 
 
+    @contract.route("POST", "/ai/runs/{run_id}/plan", core=False, raw_media_type="application/json")
+    def decide_ai_plan(
+        run_id: Annotated[str, Path()],
+        request: Annotated[AiPlanDecision, Body()],
+    ) -> AiCardDecisionResponse:
+        """Apply or undo a reviewed mixed plan locally. Never available as an assistant or MCP tool.
+
+        Validate all dependencies and revisions before writing. Stale plans require fresh review.
+        Return one result per selected change in order. Retry or undo with the same selection.
+        Undo reverses confirmed changes only where saved revisions still match."""
+
+
     @contract.route("POST", "/ai/runs/{run_id}/connections", core=False, raw_media_type="application/json")
     def decide_ai_connections(
         run_id: Annotated[str, Path()],
@@ -416,14 +429,14 @@ def register(contract: Contract) -> None:
         """Fetch an AI thread"""
 
 
-    @contract.route('POST', '/ai/threads', core=False, raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A thread with this ID already exists'}})
+    @contract.route('POST', '/ai/threads', core=False, errors=[RepositoryLocked], raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A thread with this ID already exists or Git has locked the project (repository_locked)'}})
     def post_ai_threads(
         request: Annotated[AiThreadCreateRequest, Body()],
     ) -> AiThreadCreateResponse:
         """Create an AI thread"""
 
 
-    @contract.route('PATCH', '/ai/threads/{thread_id}', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('PATCH', '/ai/threads/{thread_id}', core=False, errors=[RepositoryLocked], raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def patch_ai_threads_thread_id(
         thread_id: Annotated[str, Path()],
         request: Annotated[AiThreadUpdateRequest, Body()],
@@ -431,7 +444,7 @@ def register(contract: Contract) -> None:
         """Update AI thread metadata"""
 
 
-    @contract.route('DELETE', '/ai/threads/{thread_id}', core=False, raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
+    @contract.route('DELETE', '/ai/threads/{thread_id}', core=False, errors=[RepositoryLocked], raw_media_type="application/json", responses={404: {"model": ErrorResponse, "description": 'Not found'}})
     def delete_ai_threads_thread_id(
         thread_id: Annotated[str, Path()],
     ) -> AiThreadPatchResponse:
@@ -462,13 +475,18 @@ def register(contract: Contract) -> None:
         """Remove a cloud provider enabled override"""
 
 
-    @contract.route('POST', '/ai/runs', core=False, sse_events={'run_started': AiRunEventData, 'progress': AiRunEventData, 'router': AiRunEventData, 'router_result': AiRunEventData, 'chunk': AiRunEventData, 'fallback': AiRunEventData, 'done': AiRunEventData, 'failed': AiRunEventData}, responses={503: {"model": ErrorResponse, "description": 'The chosen local runner or cloud provider is not available, or stream limit reached'}})
+    @contract.route('POST', '/ai/runs', core=False, errors=[RepositoryLocked], sse_events={'run_started': AiRunEventData, 'progress': AiRunEventData, 'router': AiRunEventData, 'router_result': AiRunEventData, 'chunk': AiRunEventData, 'fallback': AiRunEventData, 'done': AiRunEventData, 'failed': AiRunEventData}, responses={503: {"model": ErrorResponse, "description": 'The chosen local runner or cloud provider is not available, or stream limit reached'}})
     def post_ai_runs(
         request: Annotated[AiRunCreateRequest, Body()],
     ) -> Stream[AiRunEventData]:
         """Create and execute an AI run with routing and streaming
 
-        Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID. Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not cancel execution; terminal events follow persisted status."""
+        Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk events, then done or failed. Every frame has an opaque replay ID. Reconnect via GET /ai/runs/{run_id}/events rather than repeating this POST. Disconnecting does not cancel execution; terminal events follow persisted status.
+
+        A Git lock before streaming returns HTTP 409 with code repository_locked. While retrying an
+        answer save, a progress event can report error_code repository_locked. Keep reading for done
+        or failed. On failed with that code, restore the prompt only if question_saved is explicitly
+        false. The provider may already have received it. Never resubmit a failed run automatically."""
 
 
     @contract.route('GET', '/ai/runs/{run_id}/events', core=False, sse_events={'run_started': AiRunEventData, 'progress': AiRunEventData, 'router': AiRunEventData, 'router_result': AiRunEventData, 'chunk': AiRunEventData, 'fallback': AiRunEventData, 'done': AiRunEventData, 'failed': AiRunEventData, 'resync_required': AiStreamResyncData}, responses={204: {"description": 'The run has finished and Last-Event-ID is past its last event: stop reconnecting'}, 404: {"model": ErrorResponse, "description": 'Not found'}, 503: {"model": ErrorResponse, "description": 'Observer unavailable or stream limit reached'}})

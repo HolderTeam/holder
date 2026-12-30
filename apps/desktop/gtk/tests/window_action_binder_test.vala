@@ -23,6 +23,8 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public void on_open_shared_project_requested() { open_shared_calls++; }
     public int missing_projects_calls = 0;
     public void on_show_missing_projects_requested() { missing_projects_calls++; }
+    public int save_recovery_file_calls = 0;
+    public void on_save_recovery_file_requested() { save_recovery_file_calls++; }
     public int use_my_home_calls = 0;
     public void on_use_my_home_requested() { use_my_home_calls++; }
     public void on_new_card_requested() { new_card_calls++; }
@@ -56,6 +58,8 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     assert(sink.open_shared_calls == 1);
     activate(action_group, "show-missing-projects");
     assert(sink.missing_projects_calls == 1);
+    activate(action_group, "save-recovery-file");
+    assert(sink.save_recovery_file_calls == 1);
     activate(action_group, "use-my-home");
     assert(sink.use_my_home_calls == 1);
     activate(action_group, "new-card");

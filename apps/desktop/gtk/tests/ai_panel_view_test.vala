@@ -117,7 +117,7 @@ private Gtk.Label? find_label_with_prefix(Gtk.Widget root, string prefix) {
 }
 
 private void collect_dropdowns(Gtk.Widget root, Gee.ArrayList<Gtk.DropDown> dropdowns) {
-    if (root is Gtk.DropDown && root.get_tooltip_text() != "Language") {
+    if (root is Gtk.DropDown) {
         dropdowns.add((Gtk.DropDown) root);
     }
 
@@ -818,6 +818,10 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
                                   HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        assert_not_reached();
+    }
+
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         assert_not_reached();
     }
@@ -1196,8 +1200,8 @@ private void test_every_page_fits_the_narrowest_panel() {
     assert(collect_widget_text(panel.widget).contains("person@example.test"));
 
     // A list measures its rows only once its page has been shown.
-    var pages = find_languages_stack(panel.widget);
-    foreach (var page in new string[] { "languages", "config", "assistant" }) {
+    var pages = find_pages_stack(panel.widget);
+    foreach (var page in new string[] { "config", "assistant" }) {
         ((!) pages).set_visible_child_name(page);
         settle();
         check_pages_fit(panel.widget);
@@ -1388,273 +1392,18 @@ private void test_dismiss_is_disabled_while_its_request_is_running() {
     assert(api.dismiss_ai_nudge_calls == 1);
 }
 
-private class GermanLanguageApi : MainControllerFakeApi, HolderLinux.ILanguagePackApi {
-    public int scan_installs;
-    public int translation_installs;
-    public bool scans_ready = false;
-    public bool translation_supported = true;
-    public bool fail_first_translation_install = true;
-    public bool timeout_first_translation_poll = false;
-    public int translation_polls;
-    public bool delay_poll;
-    public SourceFunc? finish_poll;
-
-    public bool offer_italian;
-    public int italian_installs;
-
-    public async Gee.ArrayList<HolderLinux.LanguagePackState> list_language_packs(
-            HolderLinux.LanguagePackKind kind) throws Error {
-        var packs = new Gee.ArrayList<HolderLinux.LanguagePackState>();
-        if (kind == HolderLinux.LanguagePackKind.OCR) {
-            var status = scans_ready || scan_installs > 0 ? "installed" : "available";
-            packs.add(new HolderLinux.LanguagePackState("deu", status, 100));
-            return packs;
-        }
-        if (!translation_supported) return packs;
-        if (offer_italian) {
-            packs.add(new HolderLinux.LanguagePackState("it-en", italian_installs > 0 ? "installed" : "available",
-                                                        500, 0, null, "it", "Italian", "en"));
-        }
-        var accepted_install = translation_installs > (fail_first_translation_install ? 1 : 0);
-        if (accepted_install) {
-            translation_polls++;
-            if (timeout_first_translation_poll && translation_polls == 1) {
-                throw new IOError.TIMED_OUT("Timed out checking the translation download");
-            }
-        }
-        packs.add(new HolderLinux.LanguagePackState("de-en", accepted_install ? "installed" : "available",
-                                                    200, 0, null, "de", "German", "en"));
-        if (delay_poll) {
-            finish_poll = list_language_packs.callback;
-            yield;
-        }
-        return packs;
-    }
-
-    public async HolderLinux.LanguagePackState install_language_pack(HolderLinux.LanguagePackKind kind,
-                                                                       string id) throws Error {
-        if (kind == HolderLinux.LanguagePackKind.OCR) {
-            assert(id == "deu");
-            scan_installs++;
-            return new HolderLinux.LanguagePackState("deu", "installed", 100);
-        }
-        if (id == "it-en" && offer_italian) {
-            italian_installs++;
-            return new HolderLinux.LanguagePackState(id, "installing", 500, 100, null, "it", "Italian", "en");
-        }
-        assert(id == "de-en");
-        translation_installs++;
-        if (fail_first_translation_install && translation_installs == 1) {
-            return new HolderLinux.LanguagePackState(id, "failed", 200, 0, "Download failed", "de", "German", "en");
-        }
-        return new HolderLinux.LanguagePackState(id, "installing", 200, 100, null, "de", "German", "en");
-    }
-}
-
-private class PrimaryLanguageApi : GermanLanguageApi, HolderLinux.IPrimaryTranslationApi {
-    public string primary = "en";
-    public int writes;
-
-    public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
-        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
-    }
-
-    public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
-        primary = language;
-        writes++;
-        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
-    }
-
-    public async HolderLinux.AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
-        string project_id, string extraction_id
-    ) throws Error {
-        return new HolderLinux.AutomaticPdfTranslationNeeds({}, {});
-    }
-
-    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
-        string project_id, string extraction_id, string language
-    ) throws Error {
-        return new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
-    }
-}
-
-private void test_primary_translation_language_loads_and_saves() {
-    var api = new PrimaryLanguageApi();
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-    assert(wait_for_condition(() => view.widget.get_first_child().get_next_sibling() is Gtk.Box));
-    var row = (Gtk.Box) view.widget.get_first_child().get_next_sibling();
-    var chooser = (Gtk.DropDown) row.get_last_child();
-    assert(wait_for_condition(() => row.get_visible() && chooser.get_selected() == 0));
-    assert(api.writes == 0);
-    chooser.set_selected(1);
-    assert(wait_for_condition(() => api.primary == "fr" && chooser.get_sensitive()));
-    assert(api.writes == 1);
-    view.refresh();
-    settle();
-    assert(chooser.get_selected() == 1);
-    assert(api.writes == 1);
-    view.set_active(false);
-}
-
-private Gtk.Stack? find_languages_stack(Gtk.Widget root) {
+private Gtk.Stack? find_pages_stack(Gtk.Widget root) {
     var stack = root as Gtk.Stack;
-    if (stack != null && stack.get_child_by_name("languages") != null) {
+    if (stack != null && stack.get_child_by_name("config") != null) {
         return stack;
     }
     for (var child = root.get_first_child(); child != null; child = child.get_next_sibling()) {
-        var match = find_languages_stack(child);
+        var match = find_pages_stack(child);
         if (match != null) {
             return match;
         }
     }
     return null;
-}
-
-private void test_add_german_downloads_missing_support_and_retries_only_failed_support() {
-    var api = new GermanLanguageApi();
-    var panel = new HolderLinux.AiPanel();
-    assert(find_languages_stack(panel.widget) != null);
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    // Exercise the activation used by map/unmap without presenting a native window.
-    view.set_active(true);
-
-    var languages = view.widget;
-    var chooser = (Gtk.MenuButton) languages.get_first_child();
-    assert(chooser.get_label() == "Add languages");
-    var choices = chooser.get_popover();
-    assert(wait_for_condition(() => find_button_with_label(choices, "Add German") != null));
-    var add = (!) find_button_with_label(choices, "Add German");
-    assert(wait_for_condition(() => add.get_sensitive()));
-    assert("300 bytes download" in collect_widget_text(choices));
-    assert(api.scan_installs == 0 && api.translation_installs == 0);
-    add.clicked();
-    assert(wait_for_condition(() => "Download failed" in collect_widget_text(languages)));
-    assert(api.scan_installs == 1 && api.translation_installs == 1);
-    assert("Read text in scans — Ready" in collect_widget_text(languages));
-
-    assert("200 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(!add.get_sensitive());
-    assert(wait_for_condition(() => "Downloading… 50%" in collect_widget_text(languages)));
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(languages)));
-    assert(api.scan_installs == 1 && api.translation_installs == 2);
-
-    var scans_only = new GermanLanguageApi();
-    scans_only.translation_supported = false;
-    view.set_api_client(scans_only);
-    assert(wait_for_condition(() => add.get_sensitive()));
-    assert("100 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(wait_for_condition(() => "Read text in scans — Ready" in collect_widget_text(languages)));
-    assert("Translate to English — Unavailable" in collect_widget_text(languages));
-    assert(scans_only.scan_installs == 1 && scans_only.translation_installs == 0);
-    view.set_active(false);
-}
-
-private void test_translation_only_language() {
-    var api = new GermanLanguageApi();
-    api.offer_italian = true;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.select_language("it");
-    view.set_active(true);
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    var choices = chooser.get_popover();
-    var picker = (Gtk.DropDown) choices.get_child().get_first_child();
-    assert(wait_for_condition(() => picker.get_enable_search() && picker.get_selected() == 1));
-    assert(picker.get_expression() != null);
-    var add = (!) find_button_with_label(choices, "Add Italian");
-    assert(add.sensitive && "500 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(wait_for_condition(() => "Downloading… 20%" in collect_widget_text(view.widget)));
-    assert(api.italian_installs == 1 && api.translation_installs == 0 && api.scan_installs == 0);
-    picker.set_selected(0);
-    assert("300 bytes download" in collect_widget_text(choices));
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
-    assert(picker.get_selected() == 0);
-    picker.set_selected(1);
-    assert(!add.sensitive && "Add Italian" == add.label);
-    view.set_active(false);
-}
-
-private void test_add_language_during_progress_poll() {
-    var api = new GermanLanguageApi();
-    api.offer_italian = true;
-    api.fail_first_translation_install = false;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    var choices = chooser.get_popover();
-    assert(wait_for_condition(() => find_button_with_label(choices, "Add German") != null));
-    var add = (!) find_button_with_label(choices, "Add German");
-    assert(wait_for_condition(() => add.sensitive));
-    add.clicked();
-    assert(wait_for_condition(() => "Downloading… 50%" in collect_widget_text(view.widget)));
-    view.select_language("it");
-    api.delay_poll = true;
-    view.refresh();
-    assert(wait_for_condition(() => api.finish_poll != null));
-    assert(add.sensitive && add.label == "Add Italian");
-    add.clicked();
-    assert(wait_for_condition(() => "Downloading… 20%" in collect_widget_text(view.widget)));
-    assert(api.italian_installs == 1);
-    api.delay_poll = false;
-    api.finish_poll();
-    assert(!add.sensitive && "Downloading… 20%" in collect_widget_text(view.widget));
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
-    assert(!add.sensitive && add.label == "Add Italian");
-    view.set_active(false);
-}
-
-private void test_german_download_recovers_after_a_status_timeout() {
-    var api = new GermanLanguageApi();
-    api.fail_first_translation_install = false;
-    api.timeout_first_translation_poll = true;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    assert(wait_for_condition(() => find_button_with_label(chooser.get_popover(), "Add German") != null));
-    var add = (!) find_button_with_label(chooser.get_popover(), "Add German");
-    assert(wait_for_condition(() => add.get_sensitive()));
-    add.clicked();
-
-    assert(wait_for_condition(() => find_label_with_prefix(view.widget, "Couldn’t check download progress.") != null, 8000));
-    var connection_status = (!) find_label_with_prefix(view.widget, "Couldn’t check download progress.");
-    assert(connection_status.get_visible());
-    assert("Translate to English — Downloading… 50%" in collect_widget_text(view.widget));
-    assert(!add.get_sensitive());
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget), 8000));
-    assert(!connection_status.get_visible());
-    assert(api.translation_polls == 2);
-    assert(api.scan_installs == 1 && api.translation_installs == 1);
-    view.set_active(false);
-}
-
-private void test_add_german_only_downloads_translation_when_ocr_is_ready() {
-    var api = new GermanLanguageApi();
-    api.scans_ready = true;
-    api.fail_first_translation_install = false;
-    var view = new HolderLinux.IntelligenceLanguagesView();
-    view.set_api_client(api);
-    view.set_active(true);
-
-    var chooser = (Gtk.MenuButton) view.widget.get_first_child();
-    var choices = chooser.get_popover();
-    assert(wait_for_condition(() => find_button_with_label(choices, "Add German") != null));
-    var add = (!) find_button_with_label(choices, "Add German");
-    assert(wait_for_condition(() => add.get_sensitive()));
-    assert("Read text in scans — Ready" in collect_widget_text(view.widget));
-    assert("200 bytes download" in collect_widget_text(choices));
-    add.clicked();
-    assert(wait_for_condition(() => "Translate to English — Ready" in collect_widget_text(view.widget)));
-    assert(api.scan_installs == 0 && api.translation_installs == 1);
-    view.set_active(false);
 }
 
 private void collect_review_fields(Gtk.Widget root, Gee.ArrayList<Gtk.Entry> titles,
@@ -1677,6 +1426,109 @@ private Json.Array connection_results(string card_id, string[] statuses) {
     return results;
 }
 
+private void test_plan_model_replies() {
+    var card = new HolderLinux.CardDetail("c", "home", "Growing tomatoes", "Original", 1);
+    var source = new HolderLinux.AiCardEdit(card, false, true);
+    // Variants from local models, including an exact title on either end.
+    var list = new HolderLinux.AiChangePlan(source);
+    assert(list.read_reply("""[
+["create","A","Tomato varieties","Keep \"red\"],[\"green\"","Reason: separate detail"],
+["link","Growing tomatoes","A","Link to varieties"],["tag","A","sowing"],
+["edit",
+ "Growing tomatoes","Summary","Shorter"],["tag","Growing tomatoes","vegetables",""],
+["link","A","Growing tomatoes"]
+]"""));
+    assert(!list.incomplete && list.selected_count() == 6 && list.problem() == "");
+    assert(list.rows[0].content == "Keep \"red\"],[\"green\"");
+    assert(list.rows[1].source == "source" && list.rows[1].content == "Summary");
+    assert(list.rows[2].source == "source" && list.rows[2].destination == "A");
+    assert(list.rows[2].reason == "Link to varieties" && list.rows[3].reason == "");
+    assert(list.rows[4].source == "source" && list.rows[4].reason == "");
+    assert(list.rows[5].destination == "source");
+
+    var inline = new HolderLinux.AiChangePlan(source);
+    assert(inline.read_reply("""["create","A","Peas","Body"],["edit","source","Short"],["link","A","title:Dates"]"""));
+    assert(!inline.incomplete && inline.rows.size == 3 && inline.destinations.items[0].name == "Dates");
+    var bad = new HolderLinux.AiChangePlan(source);
+    assert(bad.read_reply("""["tag","growing tomatoes","case"]
+["link","source","Growing tomatoes"]
+["create","B","Other","Body",7]
+["tag","source","extra","reason","field"]
+["edit","source","Truncated
+["tag","source","valid"]"""));
+    assert(bad.incomplete && bad.rows.size == 1 && bad.rows[0].title == "valid");
+    var grouped = new HolderLinux.AiChangePlan(source);
+    assert(grouped.read_reply("""[["create","A","First","One"],
+[["create","B","Second","Two"],[["link","A","B"]]],["edit","source","Summary"]]"""));
+    assert(!grouped.incomplete && grouped.selected_count() == 4 && grouped.replacement.included);
+    var cut_short = new HolderLinux.AiChangePlan(source);
+    assert(cut_short.read_reply("""[["edit","source","Summary"],[["create","A","Only","One"]]"""));
+    assert(cut_short.incomplete && cut_short.selected_count() == 1 && !cut_short.replacement.included);
+    var duplicate = new HolderLinux.AiChangePlan(source);
+    assert(!duplicate.read_reply("""[["edit","Growing tomatoes","One"],["edit","source","Two"]]"""));
+    var many = new HolderLinux.AiChangePlan(source);
+    string repeated = "";
+    for (int i = 0; i < 17; i++) repeated += "[\"tag\",\"source\",\"one\"],";
+    assert(many.read_reply(repeated));
+    assert(many.incomplete && many.rows.size == 16);
+
+    var letter = new HolderLinux.AiCardEdit(new HolderLinux.CardDetail("c", "home", "A", "Body", 1));
+    var reserved = new HolderLinux.AiChangePlan(letter);
+    assert(reserved.read_reply("""[["create","A","New","Text"],["link","source","A"]]"""));
+    assert(!reserved.incomplete && reserved.rows[1].destination == "A");
+}
+
+private void test_plan_copied_examples() {
+    var card = new HolderLinux.CardDetail("c", "home", "Garden", "Original", 1);
+    var source = new HolderLinux.AiCardEdit(card, false, true);
+    var example = new HolderLinux.AiChangePlan(source);
+    assert(!example.read_reply("""["create","A","{new title}","{details moved to the new card}"]
+["edit","source","{complete revised text of the original card}"]
+["link","source","A","{why these cards belong together}"]"""));
+    assert(example.incomplete && example.replacement == null);
+
+    var mixed = new HolderLinux.AiChangePlan(source);
+    assert(mixed.read_reply("""["create","A","Watering","Daily \u007bdetails moved to the new card\u007d"]
+["create","B","Sowing"," Markdown body "]
+["create","C","{new title}","Spring"]
+["create","D","Reason","Keep {soil} in this Markdown body"]
+["link","source","D","Because {why these cards belong together}"]
+["link","source","A","Watering"]
+["tag","D","tag-name","Reason"]
+["edit","source","Summary"]"""));
+    assert(mixed.incomplete && mixed.rows.size == 2 && mixed.selected_count() == 1);
+    assert(mixed.rows[0].source == "D" && !mixed.replacement.included);
+
+    var edit = new HolderLinux.AiChangePlan(source);
+    assert(!edit.read_reply("""["edit","source","Complete replacement Markdown body"]"""));
+    assert(edit.incomplete && edit.replacement == null);
+}
+
+private void test_plan_missing_draft_preserves_source() {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c", "home", "Notes", "Water daily. Sow in spring.", 1);
+    card.revision = "first";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, false, true));
+    assert(proposal.read_reply("""["create","A","Sowing","Sow in spring."]
+["create","B","Watering","Water
+daily."]
+["edit","source","Summary"]
+["link","source","B"]"""));
+    var plan = (!) proposal.plan;
+    assert(plan.incomplete && plan.rows.size == 2 && plan.selected_count() == 1);
+    assert(!plan.replacement.included && plan.replacement.content == "Summary");
+    try {
+        var parser = new Json.Parser();
+        parser.load_from_data(proposal.decision_body(false));
+        var request = parser.get_root().get_object();
+        assert(request.get_string_member("before") == "");
+        var changes = request.get_array_member("changes");
+        assert(changes.get_length() == 1 && changes.get_object_element(0).get_string_member("kind") == "create");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+}
+
 private void test_plan_reviews_one_selection() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
@@ -1691,21 +1543,55 @@ private void test_plan_reviews_one_selection() {
 not a change""";
     assert(proposal.read_reply(reply));
     var plan = (!) proposal.plan;
-    assert(plan.incomplete && plan.selected_count() == 5 && plan.problem() == "");
+    assert(plan.incomplete && plan.selected_count() == 4 && plan.problem() == "");
+    assert(!plan.replacement.included);
     assert(plan.rows[1].content == "March\nApril");
     var review = new HolderLinux.AiCardReview(proposal);
-    assert(find_label_with_prefix(review, "Some suggestions could not be read") != null);
+    assert(find_label_with_prefix(review, "Some suggestions could not be read. Check for missing text") != null);
+    assert(((!) find_button_with_label(review, "Apply selected (4)")).sensitive);
+    plan.replacement.included = true;
+    assert(((!) find_button_with_label(review, "Apply selected (5)")).sensitive);
     assert(find_label_with_prefix(review, "Link A · Peas → B · Dates") != null);
     plan.rows[1].title = "Schedule";
     assert(find_label_with_prefix(review, "Link A · Peas → B · Schedule") != null);
     plan.rows[1].included = false;
     assert(plan.problem().contains("B · Schedule") && plan.selected_count() == 4);
+    assert(!((!) find_button_with_label(review, "Apply selected (4)")).sensitive);
     plan.rows[3].included = false;
     assert(plan.problem() == "" && plan.selected_count() == 3);
+    assert(((!) find_button_with_label(review, "Apply selected (3)")).sensitive);
     plan.replacement.content = "Carrots";
     assert(plan.problem() != "");
     plan.replacement.included = false;
     assert(plan.problem() == "");
+    try {
+        proposal.decision_body(false);
+        proposal.receive(connection_results("", {"locked", "not_attempted"}), false);
+        var busy = new HolderLinux.AiCardReview(proposal);
+        assert(find_button_with_label(busy, "Undo plan") == null);
+        proposal.receive(connection_results("new-A", {"created", "locked"}), false);
+        var partial = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(partial, "1 saved before") != null);
+        assert(((!) find_button_with_label(partial, "Retry plan")).sensitive);
+        bool undo_requested = false;
+        partial.decision_requested.connect((reviewed, undo) => { undo_requested = reviewed == proposal && undo; });
+        ((!) find_button_with_label(partial, "Undo plan")).clicked();
+        assert(undo_requested);
+        proposal.receive(connection_results("new-A", {"created", "added"}), false);
+        var saved = new HolderLinux.AiCardReview(proposal);
+        assert(((!) find_button_with_label(saved, "Undo plan")).visible);
+        proposal.decision_body(true);
+        proposal.receive(connection_results("new-A", {"kept", "undone"}), true);
+        var reversed = new HolderLinux.AiCardReview(proposal);
+        assert(find_label_with_prefix(reversed, "Create A · Peas · Kept") != null);
+        assert(find_label_with_prefix(reversed, "Tag A · Peas · #spring · Undone") != null);
+        assert(!((!) find_button_with_label(reversed, "Undo plan")).visible);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var comma = new HolderLinux.AiChangePlan((!) proposal.edit);
+    assert(comma.read_reply("[\"create\",\"A\",\"Peas\",\"Keep this comma,\"],\r\n[\"tag\",\"A\",\"green\",\"Colour\"]"));
+    assert(!comma.incomplete && comma.selected_count() == 2 && comma.rows[0].content == "Keep this comma,");
     var ambiguous = new HolderLinux.AiChangePlan((!) proposal.edit);
     assert(!ambiguous.read_reply(reply + "\n[\"create\",\"A\",\"Other\",\"Text\"]"));
 }
@@ -1737,7 +1623,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
     card.revision = "first";
     var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, true));
-    assert(proposal.read_reply("TAG | autumn | Plant this season\nLINK | Bed | Where to sow"));
+    assert(proposal.read_reply("Here are some suggestions:\nTAG | autumn | Plant this season\nLINK | Bed | Where to sow"));
     var link = proposal.connections.items[1];
     link.included = false;
     foreach (var id in new string[] {"north", "south"}) {
@@ -1746,6 +1632,7 @@ private void test_connections_show_reasons_and_require_a_destination() {
         link.choices.add(new HolderLinux.AiCardEdit(target));
     }
     var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "Some suggestions could not be read") != null);
     assert(find_label_with_prefix(review, "Seeds → Bed") != null);
     assert(find_label_with_prefix(review, "Where to sow") != null);
     assert(find_label_with_prefix(review, "Plant this season") != null);
@@ -1949,6 +1836,9 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/ai-panel/plan-model-replies", test_plan_model_replies);
+    Test.add_func("/holder/ai-panel/plan-copied-examples", test_plan_copied_examples);
+    Test.add_func("/holder/ai-panel/plan-missing-draft", test_plan_missing_draft_preserves_source);
     Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
     Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);
@@ -1982,22 +1872,10 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/api-replaced-nudge-load", test_a_nudge_load_for_a_replaced_api_is_not_rendered);
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
-    Test.add_func("/holder/ai-panel/translation-only", test_translation_only_language);
-    Test.add_func("/holder/ai-panel/primary-translation-language", test_primary_translation_language_loads_and_saves);
-    Test.add_func("/holder/ai-panel/locale-primary-language", () => {
-        string[] supported = { "en", "fr" };
-        assert(HolderLinux.primary_language_from_locales({ "de_DE.UTF-8", "fr_CA.UTF-8", "en" }, supported) == "fr");
-        assert(HolderLinux.primary_language_from_locales({ "en_GB", "fr_CA" }, supported) == "en");
-        assert(HolderLinux.primary_language_from_locales({ "de_DE", "C" }, supported) == null);
-    });
-    Test.add_func("/holder/ai-panel/add-during-poll", test_add_language_during_progress_poll);
-    Test.add_func("/holder/ai-panel/add-german", test_add_german_downloads_missing_support_and_retries_only_failed_support);
-    Test.add_func("/holder/ai-panel/add-german-system-ocr", test_add_german_only_downloads_translation_when_ocr_is_ready);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);
-    Test.add_func("/holder/ai-panel/add-german-poll-timeout", test_german_download_recovers_after_a_status_timeout);
     return Test.run();
 }
 

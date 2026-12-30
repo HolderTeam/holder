@@ -128,7 +128,7 @@ public class ApiClientAiEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration b
         body.set_member_name("title");
         body.add_string_value(title);
         body.end_object();
-        var root = yield client.request_json("POST", "/ai/threads", client.json_string_from_builder(body), null); // LCOV_EXCL_BR_LINE: yield resume edge artifact
+        var root = yield client.request_json("POST", "/ai/threads", client.json_string_from_builder(body), null, project_id); // LCOV_EXCL_BR_LINE: yield resume edge artifact
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for ai thread create response"); // LCOV_EXCL_BR_LINE: throw edge artifact
         }

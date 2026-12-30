@@ -370,23 +370,12 @@ private class ScriptedFilePicker : Object, HolderLinux.IFilePicker {
     }
 }
 
-// Recovery key files as the app writes them, except that "emailing" one is only recorded.
+// Recovery files as the app writes them.
 private class RecordingRecoveryService : Object, HolderLinux.IRecoveryService {
     private HolderLinux.RecoveryService files = new HolderLinux.RecoveryService();
-    public Gee.ArrayList<string> emailed = new Gee.ArrayList<string>();
 
     public string build_safe_filename(string project_name) {
         return files.build_safe_filename(project_name);
-    }
-
-    public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
-        var path = Path.build_filename(av_temp_dir(), build_safe_filename(project_name));
-        files.save_payload_to_path(path, payload);
-        return path;
-    }
-
-    public void open_email_with_attachment(string attachment_path) throws Error {
-        emailed.add(attachment_path);
     }
 
     public void save_payload_to_path(string path, string payload) throws Error {
@@ -1430,13 +1419,24 @@ private void test_translate_saved_pdf_text() {
     assert(api.translation_starts == 1 && api.translation_source == "de");
     assert(f.shows_label("Install the German translation model."));
     preview_button(pane, "Add languages").clicked();
-    assert(workspace.is_ai_panel_visible());
-    var chooser = (Gtk.MenuButton) workspace.ai_panel.languages.widget.get_first_child();
-    var add = (Gtk.Button) chooser.get_popover().get_child().get_last_child();
-    assert(wait_for_condition(() => add.label == "Add German" && add.sensitive));
-    add.clicked();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var preferences = (HolderLinux.PreferencesDialog) (!) w.get_visible_dialog();
+    assert(preferences.shown_category() == "languages");
+    // Asking again keeps the dialog that is already open.
+    w.show_language_preferences("de");
+    assert(w.get_visible_dialog() == preferences);
+    Adw.ActionRow? german = null;
+    assert(wait_for_condition(() => {
+        foreach (var widget in av_descendants(workspace.languages.page)) {
+            if (widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "German") german = (Adw.ActionRow) widget;
+        }
+        return german != null && ((!) german).get_mapped();
+    }));
+    foreach (var widget in av_descendants((!) german)) {
+        if (widget is Gtk.Button) ((Gtk.Button) widget).clicked();
+    }
     assert(wait_for_condition(() => f.shows_label("Downloading German…")));
-    workspace.set_ai_panel_visible(false);
+    preferences.force_close();
     assert(wait_for_condition(() => f.shows_label("German is ready to translate."), 4000));
     assert(!preview_button(pane, "Add languages").get_visible());
     assert(language.get_selected() == 2 && reader.buffer.text == "Texte français 2");
@@ -1791,15 +1791,17 @@ private void test_threads_the_app_selects_show_their_conversation() {
     f.destroy();
 }
 
-private bool assistant_is_open(WindowFixture f) {
+private Gtk.Stack intelligence_pages(WindowFixture f) {
     foreach (var widget in av_descendants(f.window.workspace_for_tests.ai_panel.widget)) {
         var stack = widget as Gtk.Stack;
-        if (stack != null && ((!) stack).get_child_by_name("assistant") != null) {
-            return f.window.workspace_for_tests.is_ai_panel_visible() &&
-                ((!) stack).get_visible_child_name() == "assistant";
-        }
+        if (stack != null && ((!) stack).get_child_by_name("assistant") != null) return (!) stack;
     }
     assert_not_reached();
+}
+
+private bool assistant_is_open(WindowFixture f) {
+    return f.window.workspace_for_tests.is_ai_panel_visible() &&
+        intelligence_pages(f).get_visible_child_name() == "assistant";
 }
 
 private void test_clicking_a_thread_opens_the_assistant() {
@@ -1822,7 +1824,7 @@ private void test_clicking_a_thread_opens_the_assistant() {
     }
     assert(assistant_is_open(f));
 
-    f.window.workspace_for_tests.show_ai_languages(null);
+    intelligence_pages(f).set_visible_child_name("config");
     assert(!assistant_is_open(f));
     f.window.select_ai_thread_from_history("t1");
     assert(assistant_is_open(f));
@@ -2778,7 +2780,7 @@ private void test_a_newer_release_is_offered_once() {
 private void test_saved_preferences_are_applied_at_startup() {
     var f = new WindowFixture();
     f.settings.set_string(HolderLinux.AppSettings.KEY_STYLE_SCHEME_ID, "classic");
-    f.settings.set_boolean(HolderLinux.AppSettings.KEY_SHOW_LINE_NUMBERS, false);
+    f.settings.set_boolean(HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS, true);
     f.open_loaded();
 
     var workspace = f.window.workspace_for_tests;
@@ -3382,19 +3384,19 @@ private void test_an_asset_can_be_exported_where_the_user_chooses() {
     f.destroy();
 }
 
-private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
+private void test_a_recovery_file_can_be_saved_and_opened() {
     var f = new WindowFixture();
     f.open_loaded();
     var w = f.window;
 
-    w.request_send_recovery_key_as_email();
-    f.enter_pin("2468");
-    assert(wait_for_condition(() => f.recovery.emailed.size == 1));
-    assert(f.has_toast("Opened default email app with recovery key attachment."));
-
-    var saved = Path.build_filename(av_temp_dir(), "Project-1-recovery.holder");
+    var saved = Path.build_filename(av_temp_dir(), "Home-recovery.holder");
     f.picker.chosen = File.new_for_path(saved);
-    w.request_save_recovery_key_to_usb();
+    f.api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) {
+        is_home = true, git_remote_url = "git@github.com:alice/home.git"
+    };
+    f.controller().reload_everything.begin();
+    av_settle();
+    w.save_home_recovery_file();
     f.enter_pin("2468");
     assert(wait_for_condition(() => FileUtils.test(saved, FileTest.EXISTS)));
     string contents;
@@ -3618,17 +3620,139 @@ private void test_the_preferences_turn_inline_previews_on() {
     f.destroy();
 }
 
+private void wt_open_with_home(WindowFixture f) {
+    f.open_loaded();
+    f.api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.controller().reload_everything.begin();
+    av_settle();
+}
+
+private void wt_click(Gtk.Widget within, string label) {
+    foreach (var widget in av_descendants(within)) {
+        if (widget is Gtk.Button && ((Gtk.Button) widget).label == label) {
+            ((Gtk.Button) widget).clicked();
+            return;
+        }
+    }
+    Test.message("no button: %s", label);
+    assert_not_reached();
+}
+
+private void test_the_window_mentions_cards_that_are_only_here() {
+    var f = new WindowFixture();
+    wt_open_with_home(f);
+    assert(wait_for_condition(() => f.shows_label("Some of your cards are only on this device.")));
+    wt_click(f.window, "Keep Them Safe…");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    f.destroy();
+}
+
+private void test_preferences_lead_to_keeping_cards_safe() {
+    var f = new WindowFixture();
+    wt_open_with_home(f);
+    var w = f.window;
+    w.handle_show_preferences_action();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    wt_click((!) w.get_visible_dialog(), "Set Up…");
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    var setup = (HolderLinux.KeepSafeDialog) (!) w.get_visible_dialog();
+
+    // Home's file asks for a password, whatever project is open.
+    var home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1);
+    setup.recovery_file_requested(home);
+    assert(wait_for_condition(() => w.get_visible_dialog() is Adw.AlertDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (w.get_visible_dialog() is Adw.AlertDialog) ((!) w.get_visible_dialog()).force_close();
+        return w.get_visible_dialog() == setup;
+    }));
+
+    f.destroy();
+}
+
+private void test_the_recovery_file_is_always_homes() {
+    var f = new WindowFixture();
+    var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.open_loaded();
+    f.api.home_project = home;
+    f.controller().reload_everything.begin();
+    av_settle();
+    assert(f.controller().get_current_project().project_id != "h1");
+    // With nothing online, it says what the file needs, and leads to the setup.
+    f.window.activate_action("save-recovery-file", null);
+    var asking = f.wait_for_dialog();
+    // The other project is on a server, but Home has its key.
+    assert(asking.heading == "Home Isn't Online Yet");
+    av_answer(asking, "online");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    ((!) f.window.get_visible_dialog()).force_close();
+    assert(f.api.last_exported_project_id != "h1");
+
+    // Someone who makes their own copies can have the file anyway.
+    f.controller().get_current_project().git_remote_url = null;
+    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
+    f.window.activate_action("save-recovery-file", null);
+    asking = f.wait_for_dialog();
+    assert(asking.heading == "Your Cards Aren't Online Yet");
+    av_answer(asking, "save");
+    f.enter_pin("four unrelated words", asking);
+    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    assert(f.api.last_exported_project_id == "h1");
+    f.api.last_exported_project_id = "";
+    // The file opens only a copy of the folder, which is hidden on most systems.
+    var copy = f.wait_for_dialog();
+    assert(copy.heading == "Now Copy Your Holder Folder" && "Quit Holder first" in copy.body);
+    var folder = HolderLinux.Discovery.data_folder();
+    assert(folder + "\n" in copy.body && Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
+    // Kept outside it, as with HOLDER_PROJECTS_ROOT.
+    assert("copy them too" in copy.body && "Home: " + home.root_path in copy.body);
+    av_answer(copy, "show");
+    assert(wait_for_condition(() => f.launcher.launched.size == 1));
+    assert(f.launcher.launched[0].has_prefix("file:///"));
+
+    home.git_remote_url = "git@github.com:alice/home.git";
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    wt_click((!) f.window.get_visible_dialog(), "Save…");
+    f.enter_pin("four unrelated words");
+    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    assert(f.api.last_exported_project_id == "h1");
+    assert(f.settings.get_string(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) == "h1 git@github.com:alice/home.git");
+    f.destroy();
+}
+
+private void test_searching_the_preferences_finds_a_language() {
+    var f = new WindowFixture();
+    f.api = new WindowTranslationApi();
+    f.open_loaded();
+    var w = f.window;
+    w.handle_show_preferences_action();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var dialog = (HolderLinux.PreferencesDialog) (!) w.get_visible_dialog();
+    // Languages hasn't been opened, and its languages may still be on their way.
+    dialog.search.text = "Italian";
+    dialog.search.search_changed();
+    assert(wait_for_condition(() => {
+        foreach (var widget in av_descendants(dialog.search.get_next_sibling())) {
+            if (widget is Adw.ActionRow && ((Adw.ActionRow) widget).title == "Italian") return true;
+        }
+        return false;
+    }));
+    assert(dialog.shown_category() == "appearance");
+    dialog.force_close();
+    f.destroy();
+}
+
 private void test_recovery_keys_need_a_project_and_a_daemon() {
-    // With no project, there is nothing to export.
+    // With no Home, there is nothing to save.
     var f = new WindowFixture();
     // Empty the project list after startup so first-run setup does not queue a creation toast.
     f.open_loaded();
     f.api.list_projects_empty = true;
     f.controller().reload_everything.begin();
     assert(wait_for_condition(() => f.controller().get_current_project() == null));
-    f.window.request_save_recovery_key_to_usb();
-    f.enter_pin("2468");
-    assert(wait_for_condition(() => f.has_toast("Select a project first.")));
+    f.window.save_home_recovery_file();
+    assert(wait_for_condition(() => f.has_toast("Home isn't ready yet.")));
     assert(f.picker.asks == 0);
     f.destroy();
 
@@ -3754,7 +3878,7 @@ private void test_the_home_a_person_already_has_is_taken_on() {
     api.own_home_was_used = true;
     choose_my_home(f);
     assert(wait_for_condition(() =>
-        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.not_merged("notes.txt is in the way"))));
     assert(api.home == null && api.removed.size == 1 && api.removed[0] == "p1");
 
     // A file from a Home that doesn't sync yet can't be used, and doesn't stay to confuse.
@@ -3771,8 +3895,55 @@ private void test_the_home_a_person_already_has_is_taken_on() {
     api.removed.clear();
     choose_my_home(f);
     assert(wait_for_condition(() =>
-        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.ALREADY_USED)));
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.not_merged("notes.txt is in the way"))));
     assert(api.removed.size == 0);
+    f.destroy();
+}
+
+private void test_a_recovery_file_helps_a_new_computer_in() {
+    var f = new WindowFixture();
+    var api = new FakeMissingProjectsApi();
+    api.project_git_remote_url = "git@git.example.com:alice/home.git";
+    api.import_pull_status = "failed";
+    api.import_names_server = true;
+    api.import_project_created = true;
+    api.test_project_git_remote_status = "auth_failed";
+    f.api = api;
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "Home.holder");
+    try {
+        FileUtils.set_contents(path, "{\"token\":\"fake\"}");
+    } catch (FileError e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+
+    // Closed without doing it: no second Home stays behind.
+    choose_my_home(f);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.LetInDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() is HolderLinux.LetInDialog) {
+            ((!) f.window.get_visible_dialog()).force_close();
+        }
+        return api.removed.size == 1;
+    }));
+    assert(api.home == null);
+
+    // Let in, the same file is opened again by itself. The project is still one this import made.
+    api.removed.clear();
+    choose_my_home(f);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.LetInDialog));
+    var dialog = (HolderLinux.LetInDialog) f.window.get_visible_dialog();
+    assert(wait_for_condition(() => dialog.get_mapped()));
+    api.test_project_git_remote_status = "reachable";
+    api.import_pull_status = "succeeded";
+    api.import_project_created = false;
+    api.own_home_was_used = true;
+    dialog.continue_btn.clicked();
+    assert(wait_for_condition(() =>
+        f.reports_error("Your Home wasn't imported", HolderLinux.UseMyHomeText.not_merged("notes.txt is in the way"))));
+    assert(api.removed.size == 1);
     f.destroy();
 }
 
@@ -4033,7 +4204,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_attachments", test_a_cards_attachments_fill_the_preview);
     av_add_test("/app_views/window/attachments_fail", test_attachments_that_fail_to_load_say_so_in_the_open_preview);
     av_add_test("/app_views/window/export_asset", test_an_asset_can_be_exported_where_the_user_chooses);
-    av_add_test("/app_views/window/recovery_key", test_a_recovery_key_can_be_emailed_saved_and_imported);
+    av_add_test("/app_views/window/recovery_key", test_a_recovery_file_can_be_saved_and_opened);
     av_add_test("/app_views/window/open-shared-project", test_opening_a_project_somebody_shared);
     av_add_test("/app_views/window/close_after_save", test_closing_waits_for_the_save_and_then_closes);
     av_add_test("/app_views/window/inline_previews", test_inline_image_previews_appear_when_turned_on);
@@ -4042,12 +4213,17 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/edge_cases", test_window_edge_cases_change_nothing);
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
+    av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
+    av_add_test("/app_views/window/safety_line", test_the_window_mentions_cards_that_are_only_here);
+    av_add_test("/app_views/window/home_recovery_file", test_the_recovery_file_is_always_homes);
+    av_add_test("/app_views/window/preferences_language_search", test_searching_the_preferences_finds_a_language);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
     av_add_test("/app_views/window/missing_projects",
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);
+    av_add_test("/app_views/window/use_my_home_let_in", test_a_recovery_file_helps_a_new_computer_in);
     av_add_test("/app_views/window/use_my_home_offer", test_my_home_is_offered_only_while_nothing_was_made);
     av_add_test("/app_views/window/dispose", test_disposing_the_window_stops_intelligence_runs);
 }

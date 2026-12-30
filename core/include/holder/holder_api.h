@@ -760,12 +760,36 @@ typedef struct holder_milestone_date_list {
   size_t count;
 } holder_milestone_date_list;
 
+/* A participant has no implied obligation. A responsible person owes the action to the person
+ * promised_to. */
+typedef enum holder_milestone_person_role {
+  HOLDER_MILESTONE_PERSON_ROLE_PARTICIPANT = 1,
+  HOLDER_MILESTONE_PERSON_ROLE_RESPONSIBLE = 2,
+  HOLDER_MILESTONE_PERSON_ROLE_PROMISED_TO = 3,
+  HOLDER_MILESTONE_PERSON_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_milestone_person_role;
+
+/* One person's role on this particular milestone. */
+typedef struct holder_milestone_person {
+  const char* identity_id; /* A person in the card's project. A name alone cannot identify them. */
+  holder_milestone_person_role role; /* A participant has no implied obligation. A responsible
+                                        person owes the action to the person promised_to. */
+} holder_milestone_person;
+
+typedef struct holder_milestone_person_list {
+  const holder_milestone_person* items;
+  size_t count;
+} holder_milestone_person_list;
+
 /* A milestone to put on a card. */
 typedef struct holder_new_milestone {
   holder_milestone_date_list
       dates; /* The milestone's dates, in order; empty for a milestone without a date. */
   const char* kind; /* What kind of milestone it is; null or omitted for none. May be NULL. */
   const char* description; /* A note on the milestone; null or omitted for none. May be NULL. */
+  const holder_milestone_person_list*
+      people; /* People and their roles. Omit for none. NULL when absent. */
 } holder_new_milestone;
 
 /* A change to a milestone. Each field left out keeps its value. */
@@ -774,6 +798,8 @@ typedef struct holder_milestone_update {
                                               empty for none. NULL when absent. */
   holder_string_change kind; /* What kind of milestone it is; null for none. Zero keeps it. */
   holder_string_change description; /* A note on the milestone; null for none. Zero keeps it. */
+  const holder_milestone_person_list* people; /* Replace the people and roles. An empty list clears
+                                                 them. Omit to keep them. NULL when absent. */
 } holder_milestone_update;
 
 /* A local file to import into a project resource and attach to a card. */
@@ -964,6 +990,14 @@ typedef struct holder_project_update {
   holder_string_change
       git_provider; /* Who hosts the Git remote; null when unknown. Zero keeps it. */
 } holder_project_update;
+
+/* A change to a project's shared settings. Each field left out keeps its value. */
+typedef struct holder_project_settings_update {
+  const bool* card_titles_in_git_history; /* Whether Git's own history names cards, files and
+                                             storage locations as people do. This only affects
+                                             changes made from now on: what is in the history
+                                             already stays as it is. NULL when absent. */
+} holder_project_settings_update;
 
 /* A device given access to a project's Git repository, such as a collaborator's phone added as a
  * deploy key.
@@ -1942,6 +1976,8 @@ typedef struct holder_milestone {
   const char* description; /* A note on the milestone; null when it has none. May be NULL. */
   int64_t created_at; /* When the milestone was made. */
   int64_t updated_at; /* When the milestone was last changed. */
+  holder_milestone_person_list people; /* People in recorded order. Each person and role pair can
+                                          appear once. Roles do not imply completion. */
 } holder_milestone;
 
 typedef struct holder_milestone_list {
@@ -1959,6 +1995,8 @@ typedef struct holder_calendar_milestone {
   const char* description; /* A note on the milestone; null when it has none. May be NULL. */
   int64_t created_at; /* When the milestone was made. */
   int64_t updated_at; /* When the milestone was last changed. */
+  holder_milestone_person_list people; /* People in recorded order. Each person and role pair can
+                                          appear once. Roles do not imply completion. */
   const char* card_title; /* The title of the card the milestone is on. */
 } holder_calendar_milestone;
 
@@ -2300,6 +2338,16 @@ typedef struct holder_missing_project_list {
   size_t count;
 } holder_missing_project_list;
 
+/* What a project's people chose for it. The choices are part of the project, so everyone who has it
+ * shares them. Each is off until somebody turns it on.
+ */
+typedef struct holder_project_settings {
+  bool card_titles_in_git_history; /* Whether Git's own history names cards, files and storage
+                                      locations as people do, rather than by ID. A Git server can
+                                      read those names, even in an encrypted project. A project that
+                                      isn't encrypted always has them. */
+} holder_project_settings;
+
 /* Whether an encrypted project's card files are safe to push. */
 typedef struct holder_encryption_safety_check {
   bool ok; /* Whether every checked file passed. */
@@ -2392,6 +2440,8 @@ typedef struct holder_recovery_snapshot_milestone {
   holder_milestone_date_list dates; /* The milestone's dates. */
   const char* kind; /* What the milestone is; null when unset. May be NULL. */
   const char* description; /* More about the milestone; null when unset. May be NULL. */
+  holder_milestone_person_list people; /* People with roles on this milestone. Restore remaps them
+                                          with the project's other identity references. */
 } holder_recovery_snapshot_milestone;
 
 typedef struct holder_recovery_snapshot_milestone_list {
@@ -3060,7 +3110,8 @@ typedef struct holder_project_activity {
   holder_history_author author; /* The commit's author. */
   int64_t authored_at; /* When the commit was authored. */
   int64_t committed_at; /* When the commit was committed. */
-  const char* message; /* The commit message. */
+  const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
+                          storage location, this has its name. */
   holder_history_affected_object_list
       affected_objects; /* Changed paths grouped by Holder object kind. */
   bool is_merge; /* Whether the commit has multiple parents. */
@@ -3086,7 +3137,8 @@ typedef struct holder_card_history_save {
   holder_string_list parent_oids; /* The commit's parents. */
   int64_t authored_at; /* When the commit was authored. */
   int64_t committed_at; /* When the commit was committed. */
-  const char* message; /* The commit message. */
+  const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
+                          storage location, this has its name. */
 } holder_card_history_save;
 
 typedef struct holder_card_history_save_list {
@@ -3189,7 +3241,8 @@ typedef struct holder_resource_history_revision {
   const char* oid; /* The full commit ID. */
   holder_history_author author; /* The recorded author. */
   int64_t committed_at; /* When the revision was committed. */
-  const char* message; /* The commit message. */
+  const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
+                          storage location, this has its name. */
 } holder_resource_history_revision;
 
 typedef struct holder_resource_history_revision_list {
@@ -4387,9 +4440,11 @@ int holder_list_card_milestones(
 );
 
 /* Put a milestone on a card.
- * The milestone gets a new ID. Each date must be a real day or instant. A card in the trash or in
- * another project is not found. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * The milestone gets a new ID. Each date must be a real day or instant. Use a person from the
+ * card's project for each role. Repeating a person and role pair is invalid. A card in the trash or
+ * a card or person in another project is not found. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_add_card_milestone(
     holder_context* context,
@@ -4403,7 +4458,8 @@ int holder_add_card_milestone(
 
 /* Change a milestone.
  * Each field left out keeps its value, and an update that changes nothing writes nothing. Each date
- * must be a real day or instant. A card in the trash or in another project is not found, and
+ * must be a real day or instant. Supplied people must exist in the card's project. Supply the full
+ * list of roles to correct them. A card in the trash or in another project is not found, and
  * neither is a milestone that is not on the card. Errors: HOLDER_ERROR_NOT_FOUND,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
  * HOLDER_ERROR_REPOSITORY_LOCKED.
@@ -4956,9 +5012,19 @@ int holder_open_missing_project(
  * this Home is then given every project on this device, with its key. The person's other projects
  * follow from its list.
  *
- * The Home this device made when it first started goes, if nobody has used it. If it holds anything
- * of the person's own, that is a Conflict and nothing changes. So is a Home that hasn't been
- * fetched yet. A project that isn't a Home is InvalidArgument. Doing it again changes nothing.
+ * The Home this device made when it first started goes. Anything the person put in it moves into
+ * the other first, and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder
+ * doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
+ * A project that isn't a Home is InvalidArgument.
+ *
+ * If the key of the Home this device made is gone, what this device's database can still tell
+ * moves: cards, conversations, people, and what is known about attachments. The attachments
+ * themselves stay locked, and cards in the Trash stay behind. All but the people get new IDs if
+ * that Home synced, as other devices may still have it. Its folder stays, in case the key turns up.
+ * A keyring that is locked or can't be reached may still have the key, so that is
+ * KeyringUnavailable and nothing changes.
+ *
+ * Doing it again changes nothing.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
  * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
@@ -5011,6 +5077,35 @@ int holder_update_project(
     const holder_project_update* update,
     holder_arena* arena,
     const holder_project** out_project,
+    holder_error** out_error
+);
+
+/* What a project's people chose for it.
+ * A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_get_project_settings(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
+    holder_error** out_error
+);
+
+/* Change what a project's people chose for it.
+ * The choice is committed to the project's repository, so it reaches everyone who syncs it. An
+ * update that changes nothing writes nothing. A project that waits for its first sync can't be
+ * changed yet, which is a Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_update_project_settings(
+    holder_context* context,
+    const char* project_id,
+    const holder_project_settings_update* update,
+    holder_arena* arena,
+    const holder_project_settings** out_project_settings,
     holder_error** out_error
 );
 
@@ -5136,8 +5231,8 @@ int holder_read_recovery_snapshot(
 
 /* Make a new project from a recovery snapshot's lines and commit the restored cards to it.
  * Cards, resources, assets, placements, locations, people and claims get new IDs. Links, evidence,
- * relationships, holder://resource/ references and the card tree follow them. Supply version 1
- * or version 2 lines in any order. Historical claims and links to people can outlive their
+ * milestone roles, relationships, holder://resource/ references and the card tree follow them.
+ * Supply lines of one version (1, 2 or 3) in any order. Claims and roles can outlive their
  * targets. Each absent target gets one fresh ID without creating a record. Invalid records
  * or missing required storage locations leave no project.
  * The daemon does not serve this.

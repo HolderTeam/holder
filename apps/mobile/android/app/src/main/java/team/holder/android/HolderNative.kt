@@ -86,6 +86,7 @@ import team.holder.android.contract.NewStorageLocation
 import team.holder.android.contract.NewStorageLocationProvider
 import team.holder.android.contract.NewProjectPrivacyMode
 import team.holder.android.contract.Project
+import team.holder.android.contract.ProjectSettingsUpdate
 import team.holder.android.contract.ProjectUpdate
 import team.holder.android.contract.Projects
 import team.holder.android.contract.PullPhase
@@ -1087,6 +1088,15 @@ object HolderNative {
 
     fun renameProject(projectId: String, name: String): HolderProject =
         fromContractProject(saveLane.call { Projects.updateProject(it, projectId, ProjectUpdate(name = name)) })
+
+    /** Whether Git's history of a project includes card titles, which its Git server can then read. */
+    fun cardTitlesInGitHistory(projectId: String): Boolean =
+        readLane.call { Projects.getProjectSettings(it, projectId) }.cardTitlesInGitHistory
+
+    fun setCardTitlesInGitHistory(projectId: String, included: Boolean): Boolean =
+        saveLane.call {
+            Projects.updateProjectSettings(it, projectId, ProjectSettingsUpdate(cardTitlesInGitHistory = included))
+        }.cardTitlesInGitHistory
 
     fun deleteProject(projectId: String) {
         saveLane.call { Projects.deleteProject(it, projectId) }

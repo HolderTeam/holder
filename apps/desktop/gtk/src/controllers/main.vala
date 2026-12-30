@@ -70,6 +70,7 @@ public class MainController : Object, IAiRunContext {
                                                    int64 updated_at);
     public signal void window_title_changed(string title_text);
     public signal void toast_requested(string message);
+    public signal void project_created(string project_id);
     public signal void error_reported(string title_text, string details);
     public signal void show_editor_requested();
     public signal void show_search_requested();

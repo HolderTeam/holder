@@ -103,6 +103,9 @@ internal class AiPanelEventOrchestrator : Object {
         ai_run_controller.clear_prompt_requested.connect(() => {
             ai_panel.clear_prompt();
         });
+        ai_run_controller.restore_prompt_requested.connect((prompt) => {
+            if (ai_panel.get_prompt_text() == "") ai_panel.set_prompt_text(prompt);
+        });
         ai_run_controller.set_send_enabled_requested.connect((enabled) => {
             ai_panel.set_send_enabled(enabled);
         });

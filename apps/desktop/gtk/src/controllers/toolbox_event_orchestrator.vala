@@ -27,9 +27,7 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void history_card_open_requested(string card_id);
     public abstract signal void history_ai_thread_open_requested(string thread_id);
     public abstract signal void send_card_as_email_requested();
-    public abstract signal void send_recovery_key_as_email_requested();
-    public abstract signal void save_recovery_key_to_usb_requested();
-    public abstract signal void import_recovery_key_requested();
+    public abstract signal void save_recovery_file_requested();
     public abstract signal void terminal_copy_to_card_requested(string text);
     public abstract signal void activity_requested(string kind,
                                                   string message,
@@ -46,9 +44,7 @@ internal interface IToolboxEventSink : Object {
     public abstract void reload_card_after_history_restore(string card_id);
     public abstract void select_ai_thread_from_history(string thread_id);
     public abstract void send_current_card_as_email();
-    public abstract void request_send_recovery_key_as_email();
-    public abstract void request_save_recovery_key_to_usb();
-    public abstract void request_import_recovery_key();
+    public abstract void save_home_recovery_file();
     public abstract void append_text_to_current_card(string text);
     public abstract void log_activity(string kind,
                                       string message,
@@ -168,14 +164,8 @@ internal class ToolboxEventOrchestrator : Object {
         toolbox.send_card_as_email_requested.connect(() => {
             sink.send_current_card_as_email();
         });
-        toolbox.send_recovery_key_as_email_requested.connect(() => {
-            sink.request_send_recovery_key_as_email();
-        });
-        toolbox.save_recovery_key_to_usb_requested.connect(() => {
-            sink.request_save_recovery_key_to_usb();
-        });
-        toolbox.import_recovery_key_requested.connect(() => {
-            sink.request_import_recovery_key();
+        toolbox.save_recovery_file_requested.connect(() => {
+            sink.save_home_recovery_file();
         });
         toolbox.terminal_copy_to_card_requested.connect((text) => {
             sink.append_text_to_current_card(text);

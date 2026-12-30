@@ -46,7 +46,10 @@ public static int main(string[] args) {
     register_internal_link_navigator_tests();
     register_toolbox_tests();
     register_github_sharing_tests();
+    register_keep_safe_dialog_tests();
+    register_sync_overview_tests();
     register_missing_projects_tests();
+    register_card_titles_tests();
     register_workspace_pane_tests();
     register_window_tests();
     register_lifetime_tests();

@@ -10,7 +10,16 @@ from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, No
 from .devices import ProjectDevice
 from .home import HomeProject
 from .ids import ProjectId
-from .models import MissingProject, NewProject, Project, ProjectCardActivity, ProjectListItem, ProjectUpdate
+from .models import (
+    MissingProject,
+    NewProject,
+    Project,
+    ProjectCardActivity,
+    ProjectListItem,
+    ProjectSettings,
+    ProjectSettingsUpdate,
+    ProjectUpdate,
+)
 
 
 def register(contract: Contract) -> None:
@@ -97,9 +106,17 @@ def register(contract: Contract) -> None:
         Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then
         given every project on this device, with its key. The person's other projects follow from its list.
 
-        The Home this device made when it first started goes, if nobody has used it. If it holds anything of the person's
-        own, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a
-        Home is InvalidArgument. Doing it again changes nothing.
+        The Home this device made when it first started goes. Anything the person put in it moves into the other first,
+        and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder doesn't know, that is a Conflict
+        and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.
+
+        If the key of the Home this device made is gone, what this device's database can still tell moves: cards,
+        conversations, people, and what is known about attachments. The attachments themselves stay locked, and cards in
+        the Trash stay behind. All but the people get new IDs if that Home synced, as other devices may still have it.
+        Its folder stays, in case the key turns up. A keyring that is locked or can't be reached may still have the key,
+        so that is KeyringUnavailable and nothing changes.
+
+        Doing it again changes nothing.
         """
 
 
@@ -127,6 +144,23 @@ def register(contract: Contract) -> None:
 
         A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for it, in the
         person's language.
+        """
+
+
+    @contract.route("GET", "/projects/{project_id}/settings", errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
+    def get_project_settings(project_id: Annotated[ProjectId, Path()]) -> ProjectSettings:
+        """What a project's people chose for it.
+
+        A project that waits for its first sync doesn't have its settings yet, which is a Conflict.
+        """
+
+
+    @contract.route("PATCH", "/projects/{project_id}/settings", errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def update_project_settings(project_id: Annotated[ProjectId, Path()], update: Annotated[ProjectSettingsUpdate, Body()]) -> ProjectSettings:
+        """Change what a project's people chose for it.
+
+        The choice is committed to the project's repository, so it reaches everyone who syncs it. An update that changes
+        nothing writes nothing. A project that waits for its first sync can't be changed yet, which is a Conflict.
         """
 
 

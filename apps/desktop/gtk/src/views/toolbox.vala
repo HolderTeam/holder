@@ -5,7 +5,6 @@ public class ToolboxPane : Object {
     internal ConnectionsToolView connections_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TagsToolView tags_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal GitSyncToolView git_sync_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    internal RecoveryKeyToolView recovery_key_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal ResourcesToolView resources_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal MilestonesToolView milestones_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal HistoryToolView history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -55,9 +54,7 @@ public class ToolboxPane : Object {
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
     public signal void send_card_as_email_requested();
-    public signal void send_recovery_key_as_email_requested();
-    public signal void save_recovery_key_to_usb_requested();
-    public signal void import_recovery_key_requested();
+    public signal void save_recovery_file_requested();
     public signal void terminal_copy_to_card_requested(string text);
     public signal void activity_requested(string kind,
                                           string message,
@@ -488,7 +485,7 @@ public class ToolboxPane : Object {
             git_compare_conflict_requested(project_id, original_id, copy_id);
         });
         git_sync_tool.save_recovery_file_requested.connect(() => {
-            save_recovery_key_to_usb_requested();
+            save_recovery_file_requested();
         });
         git_sync_tool.project_pulled.connect((project_id) => {
             git_project_pulled(project_id);
@@ -507,20 +504,6 @@ public class ToolboxPane : Object {
 
         var git_page = stack.add_titled(git_sync_tool.widget, "git", "Git Sync");
         git_page.set_icon_name("folder-remote-symbolic");
-
-        recovery_key_tool = new RecoveryKeyToolView();
-        tool_adapters.set("recovery", recovery_key_tool);
-        recovery_key_tool.send_recovery_key_as_email_requested.connect(() => {
-            send_recovery_key_as_email_requested();
-        });
-        recovery_key_tool.save_recovery_key_to_usb_requested.connect(() => {
-            save_recovery_key_to_usb_requested();
-        });
-        recovery_key_tool.import_recovery_key_requested.connect(() => {
-            import_recovery_key_requested();
-        });
-        var recovery_page = stack.add_titled(recovery_key_tool.widget, "recovery", "Recovery Key");
-        recovery_page.set_icon_name("dialog-password-symbolic");
 
         trash_tool = new TrashToolView();
         tool_adapters.set("trash", trash_tool);

@@ -18,7 +18,7 @@ holder::core::ParsedCardFile make_conflict_copy(
   holder::core::ParsedCardFile copy;
   copy.card.card_id = copy_id;
   copy.card.project_id = project_id;
-  copy.card.title = version.card.title + " (conflicted copy)";
+  copy.card.title = version.card.title + kConflictCopySuffix;
   copy.card.parent_card_id = version.card.parent_card_id;
   copy.card.created_at = now;
   copy.card.updated_at = now;

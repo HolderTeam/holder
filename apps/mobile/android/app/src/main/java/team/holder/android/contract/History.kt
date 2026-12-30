@@ -67,7 +67,7 @@ data class ProjectActivity(
     val authoredAt: Long,
     /** When the commit was committed. */
     val committedAt: Long,
-    /** The commit message. */
+    /** The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name. */
     val message: String,
     /** Changed paths grouped by Holder object kind. */
     val affectedObjects: List<HistoryAffectedObject>,
@@ -97,7 +97,7 @@ data class CardHistorySave(
     val authoredAt: Long,
     /** When the commit was committed. */
     val committedAt: Long,
-    /** The commit message. */
+    /** The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name. */
     val message: String,
 )
 
@@ -223,7 +223,7 @@ data class ResourceHistoryRevision(
     val author: HistoryAuthor,
     /** When the revision was committed. */
     val committedAt: Long,
-    /** The commit message. */
+    /** The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name. */
     val message: String,
 )
 
