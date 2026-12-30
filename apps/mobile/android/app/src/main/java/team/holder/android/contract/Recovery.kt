@@ -190,6 +190,12 @@ data class RecoverySnapshotPage(
     val nextCursor: String? = null,
 )
 
+/** A password Core made up. */
+data class GeneratedPassword(
+    /** Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user. */
+    val password: String,
+)
+
 /** A portable encrypted project key. */
 data class ProjectRecoveryTokenExportResult(
     /** The project whose key was exported. */
@@ -315,6 +321,13 @@ object Recovery {
         projectName: String,
         assetDirectory: String? = null,
     ): Project
+
+    /**
+     * Make up a password for a recovery file or an invitation.
+     * Six words chosen at random, which is too many to guess and few enough to write down. Each call
+     * gives another. It is not logged or stored.
+     */
+    external fun generatePassword(): GeneratedPassword
 
     /**
      * Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote travels

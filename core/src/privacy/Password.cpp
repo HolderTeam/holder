@@ -1,8 +1,12 @@
 #include "privacy/Password.h"
 
+#include "privacy/PrivacyError.h"
+
+#include <sodium.h>
 #include <utf8proc.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <stdexcept>
@@ -72,6 +76,19 @@ std::string normalize_password(std::string_view typed) {
   text = nfkc(text);
   if (text.empty()) throw std::invalid_argument("the password is empty");
   return text;
+}
+
+std::string generate_password() {
+  if (sodium_init() < 0)
+    throw PrivacyError(PrivacyErrorCode::PrivacyCryptoFailed, "failed to initialize libsodium");
+  constexpr int kWordCount = 6;
+  const auto words = password_words();
+  std::string password;
+  for (int i = 0; i < kWordCount; ++i) {
+    if (i > 0) password += ' ';
+    password += words[randombytes_uniform(static_cast<std::uint32_t>(words.size()))];
+  }
+  return password;
 }
 
 std::size_t password_characters(std::string_view normalized) {

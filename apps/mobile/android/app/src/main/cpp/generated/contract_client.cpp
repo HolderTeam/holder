@@ -940,6 +940,7 @@ jobject to_java_holder_recovery_snapshot_resource(JNIEnv* env, const holder_reco
 jobject to_java_holder_recovery_snapshot_location(JNIEnv* env, const holder_recovery_snapshot_location& value);
 jobject to_java_holder_recovery_snapshot_card(JNIEnv* env, const holder_recovery_snapshot_card& value);
 jobject to_java_holder_recovery_snapshot_page(JNIEnv* env, const holder_recovery_snapshot_page& value);
+jobject to_java_holder_generated_password(JNIEnv* env, const holder_generated_password& value);
 jobject to_java_holder_project_recovery_token_export_result(JNIEnv* env, const holder_project_recovery_token_export_result& value);
 jobject to_java_holder_project_recovery_token_import_result(JNIEnv* env, const holder_project_recovery_token_import_result& value);
 jobject to_java_holder_recovery_token_global_import_result(JNIEnv* env, const holder_recovery_token_global_import_result& value);
@@ -2709,6 +2710,18 @@ jobject to_java_holder_recovery_snapshot_page(JNIEnv* env, const holder_recovery
   args[1].l = locals.add(to_java_list(env, (value.lines).items, (value.lines).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_generated_password(JNIEnv* env, const holder_generated_password& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GeneratedPassword");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[1] = {};
+  args[0].l = locals.add(string(env, value.password));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -8877,6 +8890,19 @@ Java_team_holder_android_contract_Recovery_restoreRecoverySnapshotFile(JNIEnv* e
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_project(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Recovery_generatePassword(JNIEnv* env, jobject) {
+  Keep keep;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_generated_password* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_generate_password(
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_generated_password(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

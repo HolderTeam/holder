@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -19,5 +20,12 @@ std::string normalize_password(std::string_view typed);
 
 /// How many characters (code points) a normalised password has.
 std::size_t password_characters(std::string_view normalized);
+
+/// The words [generate_password] chooses from.
+std::span<const std::string_view> password_words();
+
+/// A new password: six words with single spaces between, each chosen evenly and independently
+/// with libsodium. That is about 77 bits.
+std::string generate_password();
 
 } // namespace holder::privacy

@@ -4,6 +4,7 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "api/Contract.h"
 #include "core_test_helpers.h"
 #include "message/HolderMessage.h"
 #include "privacy/CryptoService.h"
@@ -12,9 +13,14 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
 #include <iterator>
+#include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -147,4 +153,56 @@ TEST_CASE("A file made earlier still opens", "[privacy][password]") {
   CHECK(opened.metadata.project_id == "project");
   CHECK(opened.metadata.project_name == "Garden");
   CHECK(opened.project_key_material_b64 == "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=");
+}
+
+TEST_CASE("The password words are easy to type and can't be confused", "[privacy][password]") {
+  const auto words = holder::privacy::password_words();
+  REQUIRE(words.size() == 7776);
+  // Sorted, so a word that another starts with comes right before one of those.
+  for (std::size_t i = 0; i < words.size(); ++i) {
+    const auto word = words[i];
+    const bool plain = std::ranges::all_of(word, [](char c) {
+      return c >= 'a' && c <= 'z';
+    });
+    if (!plain || word.size() < 3 || word.size() > 9) FAIL("unsuitable: " << word);
+    if (i > 0 && (words[i - 1] >= word || word.starts_with(words[i - 1])))
+      FAIL("out of order, repeated or a longer form: " << word);
+  }
+}
+
+TEST_CASE("Generated passwords are six words from the whole list", "[privacy][password]") {
+  const auto words = holder::privacy::password_words();
+  std::set<std::string> seen;
+  std::array<int, 4> quarters{};
+  constexpr int kPasswords = 2000;
+  for (int i = 0; i < kPasswords; ++i) {
+    const auto password = holder::privacy::generate_password();
+    CHECK(seen.insert(password).second);
+    std::istringstream in(password);
+    std::string word;
+    int count = 0;
+    for (; std::getline(in, word, ' '); ++count) {
+      const auto found = std::ranges::lower_bound(words, word);
+      REQUIRE(found != words.end());
+      REQUIRE(*found == word);
+      ++quarters[static_cast<std::size_t>(found - words.begin()) * 4 / words.size()];
+    }
+    CHECK(count == 6);
+    CHECK(
+        holder::privacy::password_characters(normalize_password(password)) >=
+        holder::privacy::kMinPasswordCharacters
+    );
+  }
+  // 3,000 expected in each, give or take 47. This only fails by chance once in many billions.
+  for (const int quarter : quarters)
+    CHECK(std::abs(quarter - 3000) < 400);
+}
+
+TEST_CASE("A generated password opens its file", "[privacy][password]") {
+  const File file;
+  const auto password = holder::contract::generate_password().password;
+  const auto token = holder::privacy::export_recovery_token("project", "key", password);
+  auto typed = password;
+  std::erase(typed, ' ');
+  CHECK(holder::privacy::inspect_recovery_token(typed, token).project_id == "project");
 }

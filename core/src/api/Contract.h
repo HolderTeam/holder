@@ -1819,6 +1819,12 @@ struct RecoverySnapshotPage {
       next_cursor; ///< Pass back to read the next page; null on the last page.
 };
 
+/// A password Core made up.
+struct GeneratedPassword {
+  std::string password; ///< Six ordinary words in lower case, with a space between each. Nothing
+                        ///< keeps a copy, so show it to the user.
+};
+
 /// A portable encrypted project key.
 struct ProjectRecoveryTokenExportResult {
   std::string project_id; ///< The project whose key was exported.
@@ -3796,6 +3802,11 @@ Project restore_recovery_snapshot_file(
     std::string project_name,
     std::optional<std::string> asset_directory
 );
+
+/// Make up a password for a recovery file or an invitation.
+/// Six words chosen at random, which is too many to guess and few enough to write down. Each call
+/// gives another. It is not logged or stored.
+GeneratedPassword generate_password();
 
 /// Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
 /// travels without any user or password in it. A plain project's token holds no key and needs no

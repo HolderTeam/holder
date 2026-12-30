@@ -2588,6 +2588,12 @@ typedef struct holder_recovery_snapshot_page {
       next_cursor; /* Pass back to read the next page; null on the last page. May be NULL. */
 } holder_recovery_snapshot_page;
 
+/* A password Core made up. */
+typedef struct holder_generated_password {
+  const char* password; /* Six ordinary words in lower case, with a space between each. Nothing
+                           keeps a copy, so show it to the user. */
+} holder_generated_password;
+
 /* A portable encrypted project key. */
 typedef struct holder_project_recovery_token_export_result {
   const char* project_id; /* The project whose key was exported. */
@@ -5283,6 +5289,16 @@ int holder_restore_recovery_snapshot_file(
     const char* asset_directory,
     holder_arena* arena,
     const holder_project** out_project,
+    holder_error** out_error
+);
+
+/* Make up a password for a recovery file or an invitation.
+ * Six words chosen at random, which is too many to guess and few enough to write down. Each call
+ * gives another. It is not logged or stored.
+ */
+int holder_generate_password(
+    holder_arena* arena,
+    const holder_generated_password** out_generated_password,
     holder_error** out_error
 );
 
