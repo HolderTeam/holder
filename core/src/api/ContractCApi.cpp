@@ -982,6 +982,7 @@ contract::ConflictCopyBacklinkSource from_c(const holder_conflict_copy_backlink_
 contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_request& value);
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
+contract::MyIdentityChoice from_c(const holder_my_identity_choice& value);
 contract::PreferredName from_c(const holder_preferred_name& value);
 contract::ClaimReference from_c(const holder_claim_reference& value);
 contract::ClaimText from_c(const holder_claim_text& value);
@@ -1420,6 +1421,7 @@ holder_resource_history_restore_result to_c(
     holder_arena* arena,
     const contract::ResourceHistoryRestoreResult& value
 );
+holder_my_identity to_c(holder_arena* arena, const contract::MyIdentity& value);
 holder_identity to_c(holder_arena* arena, const contract::Identity& value);
 holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::Identity>& values);
 holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value);
@@ -3381,6 +3383,14 @@ holder_resource_history_restore_result to_c(
   return out;
 }
 
+holder_my_identity to_c(holder_arena* arena, const contract::MyIdentity& value) {
+  holder_my_identity out{};
+  out.project_id = copy(arena, value.project_id);
+  out.identity_id = copy_text(arena, value.identity_id);
+  out.available = value.available;
+  return out;
+}
+
 holder_identity to_c(holder_arena* arena, const contract::Identity& value) {
   holder_identity out{};
   out.project_id = copy(arena, value.project_id);
@@ -5176,6 +5186,18 @@ contract::RemoteTest from_c(const holder_remote_test& value) {
   out.remote_url = optional_text(value.remote_url, "remote_test.remote_url", 1, SIZE_MAX);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
+
+contract::MyIdentityChoice from_c(const holder_my_identity_choice& value) {
+  contract::MyIdentityChoice out;
+  out.expected_identity_id = optional_text(
+      value.expected_identity_id,
+      "my_identity_choice.expected_identity_id",
+      1,
+      SIZE_MAX
+  );
+  out.identity_id = optional_text(value.identity_id, "my_identity_choice.identity_id", 1, SIZE_MAX);
+  return out;
+}
 
 contract::PreferredName from_c(const holder_preferred_name& value) {
   contract::PreferredName out;
@@ -8356,6 +8378,45 @@ int holder_restore_resource_history_snapshot(
         )
     );
     *out_resource_history_restore_result = out;
+  });
+}
+
+int holder_get_my_identity(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_my_identity** out_my_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_my_identity != nullptr, "out_my_identity must not be null");
+    *out_my_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_my_identity>(arena);
+    *out = to_c(arena, contract::get_my_identity(*context, project_id_value));
+    *out_my_identity = out;
+  });
+}
+
+int holder_set_my_identity(
+    holder_context* context,
+    const char* project_id,
+    const holder_my_identity_choice* choice,
+    holder_arena* arena,
+    const holder_my_identity** out_my_identity,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_my_identity != nullptr, "out_my_identity must not be null");
+    *out_my_identity = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(choice != nullptr, "choice must not be null");
+    const auto choice_value = from_c(*choice);
+    auto* out = make<holder_my_identity>(arena);
+    *out = to_c(arena, contract::set_my_identity(*context, project_id_value, choice_value));
+    *out_my_identity = out;
   });
 }
 

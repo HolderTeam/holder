@@ -3,11 +3,13 @@
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
+#include "privacy/SecretStore.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
 #include "project/ProjectRepo.h"
@@ -114,6 +116,88 @@ std::optional<std::vector<std::string>> keys_here(const json& server) {
   }
 }
 
+void describe_project(const Project& project, json& record) {
+  record["project_id"] = project.project_id;
+  record["privacy_mode"] = project.privacy_mode;
+  record["id_scheme"] = holder::model::to_string(project.id_scheme);
+  if (project.git_provider && !record.contains("git_provider"))
+    record["git_provider"] = *project.git_provider;
+  if (encrypted(project)) {
+    if (!project.project_key_id || project.project_key_id->empty())
+      throw std::runtime_error("it has no key yet");
+    const auto field = kKeyField + *project.project_key_id;
+    if (!record.contains(field))
+      record[field] =
+          holder::privacy::export_project_key(project.project_id, *project.project_key_id);
+    if (!record.contains("project_key_id")) record["project_key_id"] = *project.project_key_id;
+  }
+}
+
+constexpr auto kMyIdentity = "my_identity_id";
+constexpr auto kPendingIdentity = "org.holder.PendingIdentity";
+
+// Without Home's key every record would look damaged.
+void require_key(const Project& home) {
+  (void)holder::privacy::load_project_key_bytes(home.project_id, home.project_key_id.value_or(""));
+}
+
+std::optional<std::string> chosen_person(const json& record) {
+  if (record.at(kMyIdentity).is_null()) return std::nullopt;
+  auto id = text(record, kMyIdentity);
+  if (!id || !holder::identity::is_valid_uuid(*id))
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
+        "invalid identity in Home"
+    );
+  return id;
+}
+
+// A Home opened from a file must not receive any private information until the
+// owner actually adopts it. Keep the preference on this device in the meantime.
+bool awaiting_adoption(const Project& home, const Project& project) {
+  return home.project_id != project.project_id && is_any_home(project);
+}
+
+json project_record(const Project& home, const Project& project) {
+  require_key(home);
+  if (home.project_id == project.project_id) return home_mark(home);
+  auto record = get_home_record(home, kProjectRecords, project.project_id);
+  if (!record) return json::object();
+  if (text(*record, "project_id") != project.project_id)
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::EnvelopeMetadataMismatch,
+        "Home record names another project"
+    );
+  return std::move(*record);
+}
+
+void remember(
+    holder::git::GitOps& git,
+    const Project& home,
+    const Project& project,
+    json record,
+    const std::optional<std::string>& person,
+    long long now
+) {
+  if (record.empty()) {
+    describe_project(project, record);
+    record["name"] = project.name;
+    if (auto address = address_of(project)) record["git_remote_url"] = *address;
+  }
+  if (person && !holder::identity::is_valid_uuid(*person))
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
+        "invalid choice of person"
+    );
+  // An explicit clear survives a move from a device still holding an older choice.
+  record[kMyIdentity] = person ? json(*person) : json(nullptr);
+  record["updated_at"] = now;
+  if (home.project_id == project.project_id)
+    update_home_mark(git, home, std::move(record));
+  else
+    put_home_record(git, home, kProjectRecords, project.project_id, std::move(record));
+}
+
 class ProjectList {
  public:
   ProjectList(
@@ -159,6 +243,7 @@ class ProjectList {
         open_here(id, body);
       });
     }
+    move_pending_choices();
     return changes_;
   }
 
@@ -173,11 +258,32 @@ class ProjectList {
           "this device's Home has records that can't be read"
       );
     for (const auto& record : theirs.records) {
-      if (record.id == home_.project_id || repo_.get(record.id)) continue;
-      const bool known = std::ranges::find(listed.records, record.id, &HomeRecord::id) !=
-                             listed.records.end() ||
-                         std::ranges::binary_search(listed.unreadable, record.id);
-      if (!known) put_home_record(git_, home_, kProjectRecords, record.id, record.body);
+      if (record.id == home_.project_id) continue;
+      const auto project = repo_.get(record.id);
+      const auto dest = std::ranges::find(listed.records, record.id, &HomeRecord::id);
+      const bool unreadable = std::ranges::binary_search(listed.unreadable, record.id);
+      // Settling can reconstruct the name, key and address from a local project. Only the
+      // old Home knows the person's choice. A decision in the new Home takes precedence.
+      if (record.body.contains(kMyIdentity) && (project || dest != listed.records.end())) {
+        if (unreadable || text(record.body, "project_id") != record.id)
+          throw holder::privacy::PrivacyError(
+              holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
+              "can't move the choice of person"
+          );
+        if (dest != listed.records.end()) {
+          auto body = dest->body;
+          if (!body.contains(kMyIdentity)) {
+            body[kMyIdentity] = record.body.at(kMyIdentity);
+            body["updated_at"] = now_;
+            put_home_record(git_, home_, kProjectRecords, record.id, std::move(body));
+          }
+        } else if (!is_any_home(*project)) {
+          remember(git_, home_, *project, json::object(), chosen_person(record.body), now_);
+        }
+      }
+      if (project) continue;
+      if (dest == listed.records.end() && !unreadable)
+        put_home_record(git_, home_, kProjectRecords, record.id, record.body);
       if (const auto seen = other.seen_.find(record.id);
           seen != other.seen_.end() && !seen_.contains(record.id))
         seen_[record.id] = *seen;
@@ -188,6 +294,14 @@ class ProjectList {
       seen_[kSeenServers] = std::move(known);
     }
     write_seen();
+    // When the old Home's people move here they keep their IDs. Only carry the
+    // choice, never its mark or its project ID. An explicit clear here counts too.
+    const auto from = home_mark(other.home_);
+    if (from.contains(kMyIdentity)) {
+      auto to = home_mark(home_);
+      if (!to.contains(kMyIdentity))
+        remember(git_, home_, home_, std::move(to), chosen_person(from), now_);
+    }
   }
 
   bool trusted_before(const json& server, const std::string& key) {
@@ -206,6 +320,29 @@ class ProjectList {
   }
 
  private:
+  void move_pending_choices() {
+    // Until Home was ready the device kept its choices in its own secret store. Look only
+    // at the index first, so an ordinary settlement never asks the keyring about people.
+    auto pending = holder::privacy::make_default_secret_store(db_.path().parent_path());
+    for (const auto& item : pending->list(kPendingIdentity)) {
+      attempt(item.account, [&] {
+        const auto project = repo_.get(item.account);
+        if (!project || awaiting_adoption(home_, *project)) return;
+        auto operation = git_.lock_operation(home_.root_path);
+        auto record = project_record(home_, *project);
+        if (!record.contains(kMyIdentity)) {
+          const auto local = pending->get(kPendingIdentity, item.account);
+          if (!local) return;
+          remember(git_, home_, *project, std::move(record), local->secret, now_);
+          ++changes_.recorded;
+        } else {
+          (void)chosen_person(record);
+        }
+        pending->remove(kPendingIdentity, item.account);
+      });
+    }
+  }
+
   bool taken_off(const std::string& id) const {
     const auto entry = seen_.find(id);
     return entry != seen_.end() && !(entry->is_object() && entry->contains(kWaiting));
@@ -352,20 +489,7 @@ class ProjectList {
     trust_listed_server(here, record);
     const bool listed_keys = list_server(here, seen.contains(kKeysNotSaved), record);
 
-    record["project_id"] = project.project_id;
-    record["privacy_mode"] = project.privacy_mode;
-    record["id_scheme"] = holder::model::to_string(project.id_scheme);
-    if (project.git_provider && !record.contains("git_provider"))
-      record["git_provider"] = *project.git_provider;
-    if (encrypted(project)) {
-      if (!project.project_key_id || project.project_key_id->empty())
-        throw std::runtime_error("it has no key yet");
-      const auto field = kKeyField + *project.project_key_id;
-      if (!record.contains(field))
-        record[field] =
-            holder::privacy::export_project_key(project.project_id, *project.project_key_id);
-      if (!record.contains("project_key_id")) record["project_key_id"] = *project.project_key_id;
-    }
+    describe_project(project, record);
     if (record != before) {
       record["updated_at"] = now_;
       put_home_record(git_, home_, kProjectRecords, project.project_id, record);
@@ -688,12 +812,43 @@ std::optional<Project> listed_home(const std::vector<Project>& projects) {
   return *home;
 }
 
-// Without Home's key every record would look damaged.
-void require_key(const Project& home) {
-  (void)holder::privacy::load_project_key_bytes(home.project_id, home.project_key_id.value_or(""));
-}
-
 } // namespace
+
+std::optional<std::string> my_identity(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const Project& project,
+    long long now,
+    const std::optional<IdentityChange>& change
+) {
+  const auto home = listed_home(holder::project::ProjectRepo(db).list());
+  const auto check = [&](const std::optional<std::string>& current) {
+    if (change && change->expected != current)
+      throw holder::model::ConflictError("your choice of person changed");
+    return change && change->selected != current;
+  };
+  auto pending = holder::privacy::make_default_secret_store(db.path().parent_path());
+  const auto local_choice = [&]() -> std::optional<std::string> {
+    const auto local = pending->get(kPendingIdentity, project.project_id);
+    if (local) return local->secret;
+    return std::nullopt;
+  };
+  if (!home || awaiting_adoption(*home, project)) {
+    const auto current = local_choice();
+    if (!check(current)) return current;
+    if (change->selected)
+      pending->set(kPendingIdentity, project.project_id, *change->selected, "", now, now);
+    else
+      pending->remove(kPendingIdentity, project.project_id);
+    return change->selected;
+  }
+  auto operation = git.lock_operation(home->root_path);
+  auto record = project_record(*home, project);
+  const auto current = record.contains(kMyIdentity) ? chosen_person(record) : local_choice();
+  if (!check(current)) return current;
+  remember(git, *home, project, std::move(record), change->selected, now);
+  return change->selected;
+}
 
 ProjectListChanges settle_project_list(
     holder::platform::Db& db,
