@@ -203,9 +203,35 @@ searches return the people on matching milestones. Their `role` filter
 selects a date label such as `due`. A past date says nothing about completion.
 Use the project, card and milestone IDs to return to the source.
 
-**Update all devices before recording people on milestones.** An older
-client that cannot read the roles can remove them when it rewrites the card,
-even if you only edit the body.
+### What is still outstanding?
+
+A promise is outstanding until someone records an outcome. Once Bob sends
+the draft, update that milestone with `{"resolution":{"outcome":"completed"}}`.
+Alice's review stays outstanding. To find what Bob still owes Alice, look
+for an `outstanding` milestone where Bob is `responsible` and Alice is
+`promised_to`. Both roles must be on the same milestone.
+
+| Outcome | Meaning |
+| --- | --- |
+| `outstanding` | Open. The default for new and older milestones. Set this to reopen. |
+| `completed` | The work was done. |
+| `cancelled` | The commitment was called off. |
+| `skipped` | This instance was intentionally passed over. |
+
+An edit can correct any outcome. Omitting `resolution` keeps the current
+value. Changing it leaves the dates and people alone. A `due` or `end` date
+can pass while the promise stays open. Even an explicit `occurred` or
+`resolved` date only records when something happened. Holder never adds
+or clears either date when closing or reopening a milestone. Calendar
+and date searches include all outcomes.
+
+The card file stores an `outcome` string only for closed milestones. Schema
+26 projects the value into `milestones.outcome`. The outcome belongs to
+the whole milestone, so give independently resolvable promises separate IDs.
+
+**Update all devices before recording people or outcomes on milestones.**
+Older clients may lose these fields when rewriting a card, even on a body edit.
+Rebuild native clients with the matching Core headers.
 
 Core keeps unfamiliar fields on individual milestones when rewriting a
 card, including nested values. It preserves their values and types. YAML

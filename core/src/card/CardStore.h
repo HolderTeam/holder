@@ -80,6 +80,7 @@ struct MilestoneUpdate {
   bool has_description = false;
   std::optional<std::string> description;
   std::optional<std::vector<holder::model::MilestonePerson>> people;
+  std::optional<std::string> outcome;
 };
 
 // One card's worth of input to CardStore::create_batch: the card, its place in the card tree,

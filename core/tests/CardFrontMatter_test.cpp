@@ -267,6 +267,39 @@ Notes
   CHECK(text.find("all_day:") == std::string::npos);
 }
 
+TEST_CASE("Milestone outcomes are independent of date roles", "[card_front_matter]") {
+  const std::string card = R"(---
+card_id: card
+project_id: project
+milestones:
+  - milestone_id: first
+    dates: [{role: resolved, date: "2026-02-01"}]
+)";
+  const std::string end = "---\nNotes\n";
+  auto parsed = holder::core::parse_card_file(card + end);
+  REQUIRE(parsed.milestones.size() == 1);
+  auto& milestone = parsed.milestones.front();
+  CHECK(milestone.outcome == "outstanding");
+  CHECK(holder::core::render_card_file(parsed).find("outcome:") == std::string::npos);
+  for (const auto* outcome : {"completed", "cancelled", "skipped"}) {
+    milestone.outcome = outcome;
+    const auto again = holder::core::parse_card_file(holder::core::render_card_file(parsed));
+    REQUIRE(again.milestones.size() == 1);
+    CHECK(again.milestones[0].outcome == outcome);
+    CHECK(again.milestones[0].dates == milestone.dates);
+    CHECK(again.milestones[0].other_fields_yaml.empty());
+  }
+  for (const auto* value : {"finished", "null", "[]"}) {
+    const auto raw = card + "    outcome: " + value + "\n" + end;
+    const auto invalid = holder::core::parse_card_file(raw);
+    CHECK(invalid.unreadable_front_matter);
+    CHECK(invalid.milestones.empty());
+    CHECK(invalid.body == raw);
+  }
+  milestone.outcome = "finished";
+  CHECK_THROWS(holder::core::render_card_file(parsed));
+}
+
 TEST_CASE("render_card_front_matter includes milestones", "[card_front_matter]") {
   holder::model::Card card;
   card.card_id = "abcd1234";

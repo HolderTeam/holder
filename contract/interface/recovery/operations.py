@@ -77,8 +77,8 @@ def register(contract: Contract) -> None:
         """Download a consistent recovery snapshot of the project's live cards, people and claims.
 
         Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have separate
-        records from version 2. Milestone roles require version 3. The default
-        response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
+        records from version 2. Milestone roles require version 3 and resolved milestones require version 4.
+        The default response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
         before transferring it, and the total size is limited by available storage.
         An empty project returns zero bytes. The download includes plaintext names, claims and
         Markdown even for encrypted projects. It includes linked and cited resource declarations

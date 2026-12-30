@@ -814,6 +814,7 @@ class Cards(RuleBasedStateMachine):
             return
         self.conforms("add_card_milestone", made)
         expected = {"project_id": project, "card_id": card_id, "dates": milestone["dates"],
+                    "resolution": milestone.get("resolution", {"outcome": "outstanding"}),
                     "people": milestone.get("people", []), "kind": milestone.get("kind"), "description": milestone.get("description")}
         assert {k: made[k] for k in expected} == expected
         assert before <= made["created_at"] == made["updated_at"] <= after
@@ -850,8 +851,8 @@ class Cards(RuleBasedStateMachine):
         if updated is None:
             return
         self.conforms("update_card_milestone", updated)
-        expected = {**old, **{k: update[k] for k in ("dates", "kind", "description", "people") if k in update}}
-        if all(expected[k] == old[k] for k in ("dates", "kind", "description", "people")):
+        expected = {**old, **{k: update[k] for k in ("dates", "kind", "description", "people", "resolution") if k in update}}
+        if all(expected[k] == old[k] for k in ("dates", "kind", "description", "people", "resolution")):
             # An update that changes nothing writes nothing.
             assert updated == old
         else:

@@ -823,6 +823,17 @@ def test_milestone_people(transport, call):
     call("set_my_identity", choice={"expected_identity_id": bob, "identity_id": alice})
     assert my_promises() == [review]
 
+    # Closing my undated promise does not record an occurrence or settle Bob's promise.
+    mine = {**source, "milestone_id": review["milestone_id"]}
+    assert review["resolution"] == draft["resolution"] == {"outcome": "outstanding"}
+    done = call("update_card_milestone", **mine, update={"resolution": {"outcome": "completed"}})
+    assert done["people"] == inbound and done["dates"] == []
+    assert done["resolution"] == {"outcome": "completed"}
+    assert listed()[draft["milestone_id"]] == draft
+    assert call("update_card_milestone", **mine, update={"resolution": done["resolution"]}) == done
+    review = call("update_card_milestone", **mine, update={"resolution": {"outcome": "outstanding"}})
+    assert review["resolution"] == {"outcome": "outstanding"} and review["dates"] == []
+
     target = {**source, "milestone_id": draft["milestone_id"]}
     day = {"first_day": "2026-06-03", "last_day": "2026-06-03"}
     moved = call("update_card_milestone", **target, update={"dates": [{"role": "due", "date": day["first_day"]}]})
@@ -849,3 +860,21 @@ def test_milestone_people(transport, call):
     assert cleared["people"] == [] and cleared["dates"] == moved["dates"]
     call("remove_card_milestone", **source, milestone_id=meeting["milestone_id"])
     assert listed() == {row["milestone_id"]: row for row in (cleared, review)}
+
+
+def test_milestone_outcome_is_independent_of_dates(call):
+    card = call("create_card", card={"title": "Service"})
+    source = {"card_id": card["card_id"]}
+    dates = [{"role": role, "date": "2020-06-01"} for role in ("due", "end", "occurred", "resolved")]
+    item = call("add_card_milestone", **source, milestone={"dates": dates})
+    assert item["resolution"] == {"outcome": "outstanding"}
+    target = {**source, "milestone_id": item["milestone_id"]}
+    day = {"first_day": "2020-06-01", "last_day": "2020-06-01"}
+    for outcome in ("completed", "cancelled", "skipped", "outstanding"):
+        result = call("update_card_milestone", **target, update={"resolution": {"outcome": outcome}})
+        assert result["resolution"] == {"outcome": outcome} and result["dates"] == dates
+        assert call("list_milestones_by_day", role="due", **day) == [result]
+        assert call("get_calendar", **day, time_zone="UTC")["milestones"] == [{**result, "card_title": "Service"}]
+    skipped = call("add_card_milestone", **source, milestone={"dates": [], "resolution": {"outcome": "skipped"}})
+    moved = call("update_card_milestone", **source, milestone_id=skipped["milestone_id"], update={"dates": dates})
+    assert moved["resolution"] == {"outcome": "skipped"} and moved["dates"] == dates

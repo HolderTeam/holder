@@ -315,6 +315,12 @@ class MilestonePerson(TypedDict):
     role: Literal["participant", "responsible", "promised_to"]
 
 
+class MilestoneResolution(TypedDict):
+    """The current outcome recorded by the user. It neither requires nor supplies a date."""
+
+    outcome: Literal["outstanding", "completed", "cancelled", "skipped"]
+
+
 class Milestone(TypedDict):
     """
     A milestone on a card: its dates, which may repeat a role or be none, and what it
@@ -330,6 +336,7 @@ class Milestone(TypedDict):
     created_at: int
     updated_at: int
     people: list[MilestonePerson]
+    resolution: MilestoneResolution
 
 
 class NewMilestone(TypedDict):
@@ -339,6 +346,7 @@ class NewMilestone(TypedDict):
     kind: NotRequired[MilestoneText | None]
     description: NotRequired[MilestoneText | None]
     people: NotRequired[list[MilestonePerson]]
+    resolution: NotRequired[MilestoneResolution]
 
 
 class MilestoneUpdate(TypedDict):
@@ -348,6 +356,7 @@ class MilestoneUpdate(TypedDict):
     kind: NotRequired[MilestoneText | None]
     description: NotRequired[MilestoneText | None]
     people: NotRequired[list[MilestonePerson]]
+    resolution: NotRequired[MilestoneResolution]
 
 
 class CalendarMilestone(Milestone):

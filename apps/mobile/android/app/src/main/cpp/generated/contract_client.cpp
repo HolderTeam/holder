@@ -506,6 +506,17 @@ jobject to_java_holder_milestone_person_role(JNIEnv* env, int value) {
   return entry;
 }
 
+// MilestoneResolutionOutcome, from its C value, which counts from 1.
+jobject to_java_holder_milestone_resolution_outcome(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MilestoneResolutionOutcome");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/MilestoneResolutionOutcome;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // AssetPlacementEncoding, from its C value, which counts from 1.
 jobject to_java_holder_asset_placement_encoding(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/AssetPlacementEncoding");
@@ -882,6 +893,8 @@ jobject to_java_holder_milestone_date(JNIEnv* env, const holder_milestone_date& 
 bool from_java_holder_milestone_date(JNIEnv* env, jobject object, holder_milestone_date& out, Keep& keep);
 jobject to_java_holder_milestone_person(JNIEnv* env, const holder_milestone_person& value);
 bool from_java_holder_milestone_person(JNIEnv* env, jobject object, holder_milestone_person& out, Keep& keep);
+jobject to_java_holder_milestone_resolution(JNIEnv* env, const holder_milestone_resolution& value);
+bool from_java_holder_milestone_resolution(JNIEnv* env, jobject object, holder_milestone_resolution& out, Keep& keep);
 jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value);
 jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value);
 jobject to_java_holder_calendar(JNIEnv* env, const holder_calendar& value);
@@ -1811,36 +1824,22 @@ jobject to_java_holder_milestone_person(JNIEnv* env, const holder_milestone_pers
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/Milestone");
+jobject to_java_holder_milestone_resolution(JNIEnv* env, const holder_milestone_resolution& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MilestoneResolution");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/MilestoneResolutionOutcome;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[9] = {};
-  args[0].l = locals.add(string(env, value.milestone_id));
-  if (env->ExceptionCheck()) return nullptr;
-  args[1].l = locals.add(string(env, value.project_id));
-  if (env->ExceptionCheck()) return nullptr;
-  args[2].l = locals.add(string(env, value.card_id));
-  if (env->ExceptionCheck()) return nullptr;
-  args[3].l = locals.add(to_java_list(env, (value.dates).items, (value.dates).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_date(env, item); }));
-  if (env->ExceptionCheck()) return nullptr;
-  args[4].l = locals.add(string(env, value.kind));
-  if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add(string(env, value.description));
-  if (env->ExceptionCheck()) return nullptr;
-  args[6].j = static_cast<jlong>(value.created_at);
-  args[7].j = static_cast<jlong>(value.updated_at);
-  args[8].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
+  jvalue args[1] = {};
+  args[0].l = locals.add(to_java_holder_milestone_resolution_outcome(env, static_cast<int>(value.outcome)));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/CalendarMilestone");
+jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Milestone");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/util/List;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/util/List;Lteam/holder/android/contract/MilestoneResolution;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
   jvalue args[10] = {};
@@ -1860,7 +1859,37 @@ jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_mil
   args[7].j = static_cast<jlong>(value.updated_at);
   args[8].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[9].l = locals.add(string(env, value.card_title));
+  args[9].l = locals.add(to_java_holder_milestone_resolution(env, value.resolution));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/CalendarMilestone");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/util/List;Lteam/holder/android/contract/MilestoneResolution;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[11] = {};
+  args[0].l = locals.add(string(env, value.milestone_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.card_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_list(env, (value.dates).items, (value.dates).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_date(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.kind));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(string(env, value.description));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].j = static_cast<jlong>(value.created_at);
+  args[7].j = static_cast<jlong>(value.updated_at);
+  args[8].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[9].l = locals.add(to_java_holder_milestone_resolution(env, value.resolution));
+  if (env->ExceptionCheck()) return nullptr;
+  args[10].l = locals.add(string(env, value.card_title));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -2557,10 +2586,10 @@ jobject to_java_holder_recovery_snapshot_link(JNIEnv* env, const holder_recovery
 jobject to_java_holder_recovery_snapshot_milestone(JNIEnv* env, const holder_recovery_snapshot_milestone& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RecoverySnapshotMilestone");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Lteam/holder/android/contract/MilestoneResolution;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[4] = {};
+  jvalue args[5] = {};
   args[0].l = locals.add(to_java_list(env, (value.dates).items, (value.dates).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_date(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.kind));
@@ -2568,6 +2597,8 @@ jobject to_java_holder_recovery_snapshot_milestone(JNIEnv* env, const holder_rec
   args[2].l = locals.add(string(env, value.description));
   if (env->ExceptionCheck()) return nullptr;
   args[3].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(to_java_holder_milestone_resolution(env, value.resolution));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -4251,6 +4282,20 @@ bool from_java_holder_milestone_person(JNIEnv* env, jobject object, holder_miles
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_milestone_resolution(JNIEnv* env, jobject object, holder_milestone_resolution& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MilestoneResolution");
+  if (!type) return false;
+  static const jfieldID field_outcome = env->GetFieldID(type, "outcome", "Lteam/holder/android/contract/MilestoneResolutionOutcome;");
+  out = holder_milestone_resolution{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_outcome));
+    if (env->ExceptionCheck()) return false;
+    out.outcome = item ? static_cast<holder_milestone_resolution_outcome>(ordinal(env, item) + 1) : static_cast<holder_milestone_resolution_outcome>(0);
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_document_revision(JNIEnv* env, jobject object, holder_document_revision& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/DocumentRevision");
   if (!type) return false;
@@ -5597,6 +5642,7 @@ bool from_java_holder_new_milestone(JNIEnv* env, jobject object, holder_new_mile
   static const jfieldID field_kind = env->GetFieldID(type, "kind", "Ljava/lang/String;");
   static const jfieldID field_description = env->GetFieldID(type, "description", "Ljava/lang/String;");
   static const jfieldID field_people = env->GetFieldID(type, "people", "Ljava/util/List;");
+  static const jfieldID field_resolution = env->GetFieldID(type, "resolution", "Lteam/holder/android/contract/MilestoneResolution;");
   out = holder_new_milestone{};
   {
     Locals locals(env);
@@ -5633,6 +5679,18 @@ bool from_java_holder_new_milestone(JNIEnv* env, jobject object, holder_new_mile
       out.people = nullptr;
     }
   }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_resolution));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_milestone_resolution>();
+      if (!from_java_holder_milestone_resolution(env, item, *held, keep)) return false;
+      out.resolution = held;
+    } else {
+      out.resolution = nullptr;
+    }
+  }
   return !env->ExceptionCheck();
 }
 
@@ -5643,6 +5701,7 @@ bool from_java_holder_milestone_update(JNIEnv* env, jobject object, holder_miles
   static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/Change;");
   static const jfieldID field_description = env->GetFieldID(type, "description", "Lteam/holder/android/contract/Change;");
   static const jfieldID field_people = env->GetFieldID(type, "people", "Ljava/util/List;");
+  static const jfieldID field_resolution = env->GetFieldID(type, "resolution", "Lteam/holder/android/contract/MilestoneResolution;");
   out = holder_milestone_update{};
   {
     Locals locals(env);
@@ -5682,6 +5741,18 @@ bool from_java_holder_milestone_update(JNIEnv* env, jobject object, holder_miles
       out.people = held;
     } else {
       out.people = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_resolution));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_milestone_resolution>();
+      if (!from_java_holder_milestone_resolution(env, item, *held, keep)) return false;
+      out.resolution = held;
+    } else {
+      out.resolution = nullptr;
     }
   }
   return !env->ExceptionCheck();

@@ -32,6 +32,12 @@ inline void validate_milestone_people(const std::vector<MilestonePerson>& people
   }
 }
 
+inline void validate_milestone_outcome(const std::string& outcome) {
+  if (outcome != "outstanding" && outcome != "completed" && outcome != "cancelled" &&
+      outcome != "skipped")
+    throw std::invalid_argument("unknown milestone outcome");
+}
+
 struct Milestone {
   std::string milestone_id;
   std::string project_id;
@@ -44,6 +50,8 @@ struct Milestone {
   std::vector<MilestonePerson> people{};
   // Unrecognised fields belong to the Git record. SQLite only projects the fields it knows.
   std::string other_fields_yaml{};
+  // Only an explicit outcome closes a milestone, regardless of date roles.
+  std::string outcome = "outstanding";
 };
 
 // Timestamp-only adapters can represent a role only when it has one value.

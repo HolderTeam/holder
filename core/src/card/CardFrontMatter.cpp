@@ -180,6 +180,7 @@ std::string other_milestone_fields(const YAML::Node& item) {
       "kind",
       "description",
       "people",
+      "outcome",
       "created_at",
       "updated_at",
       "start_at",
@@ -312,6 +313,10 @@ std::string render_card_front_matter(
   for (const auto& milestone : milestones) {
     out << YAML::BeginMap;
     out << YAML::Key << "milestone_id" << YAML::Value << milestone.milestone_id;
+    if (milestone.outcome != "outstanding") {
+      holder::model::validate_milestone_outcome(milestone.outcome);
+      out << YAML::Key << "outcome" << YAML::Value << milestone.outcome;
+    }
     if (!milestone.people.empty()) {
       holder::model::validate_milestone_people(milestone.people);
       out << YAML::Key << "people" << YAML::Value << YAML::BeginSeq;
@@ -497,6 +502,12 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
         milestone.project_id = card.project_id;
         milestone.card_id = card.card_id;
         if (item["milestone_id"]) milestone.milestone_id = item["milestone_id"].as<std::string>();
+        if (const auto outcome = item["outcome"]) {
+          if (!outcome.IsScalar())
+            throw std::invalid_argument("milestone outcome must be a string");
+          milestone.outcome = outcome.Scalar();
+          holder::model::validate_milestone_outcome(milestone.outcome);
+        }
         if (const auto people = item["people"]) {
           if (!people.IsSequence())
             throw std::invalid_argument("milestone people must be a sequence");

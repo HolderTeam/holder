@@ -50,13 +50,14 @@ holder::model::Milestone read_milestone(sqlite3_stmt* stmt) {
   }
   milestone.created_at = sqlite3_column_int64(stmt, 5);
   milestone.updated_at = sqlite3_column_int64(stmt, 6);
+  milestone.outcome = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 7));
   return milestone;
 } // LCOV_EXCL_LINE
 
 auto prepare(sqlite3* db, const char* sql) {
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db, sql, -1, &stmt, nullptr) != SQLITE_OK)
-    throw_sqlite(db, "prepare milestone people failed");
+    throw_sqlite(db, "prepare milestone query failed");
   return std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)>(stmt, sqlite3_finalize);
 }
 
@@ -101,6 +102,19 @@ void load_details(sqlite3* db, holder::model::Milestone& milestone) {
 
 } // namespace
 
+bool MilestoneRepo::has_resolutions(const std::string& project_id) const {
+  auto stmt = prepare(
+      db_.handle(),
+      "SELECT 1 FROM milestones m JOIN cards c ON c.card_id = m.card_id "
+      "WHERE m.project_id = ? AND m.outcome <> 'outstanding' AND c.deleted_at IS NULL LIMIT 1;"
+  );
+  bind_text(stmt.get(), 1, project_id);
+  const int rc = sqlite3_step(stmt.get());
+  if (rc != SQLITE_ROW && rc != SQLITE_DONE)
+    throw_sqlite(db_.handle(), "check milestone outcomes failed");
+  return rc == SQLITE_ROW;
+}
+
 bool MilestoneRepo::has_people(const std::string& project_id) const {
   auto stmt = prepare(
       db_.handle(),
@@ -127,6 +141,7 @@ void MilestoneRepo::replace_for_card(
     if (milestone.project_id != project_id || milestone.card_id != card_id)
       throw std::runtime_error("milestone project_id/card_id mismatch");
     holder::model::validate_milestone_people(milestone.people);
+    holder::model::validate_milestone_outcome(milestone.outcome);
     for (const auto& value : milestone.dates)
       holder::model::validate_milestone_date(value);
   }
@@ -163,7 +178,7 @@ void MilestoneRepo::replace_for_card(
 
   static constexpr const char* INSERT_SQL =
       "INSERT INTO milestones(milestone_id, project_id, card_id, kind, description, "
-      "created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?);";
+      "created_at, updated_at, outcome) VALUES(?, ?, ?, ?, ?, ?, ?, ?);";
   static constexpr const char* INSERT_DATE_SQL =
       "INSERT INTO milestone_dates(milestone_id, position, role, date_value, datetime_value, "
       "at_epoch) VALUES(?, ?, ?, ?, ?, ?);";
@@ -191,6 +206,7 @@ void MilestoneRepo::replace_for_card(
     bind_text_optional(insert_stmt, 5, milestone.description);
     bind_int64(insert_stmt, 6, milestone.created_at);
     bind_int64(insert_stmt, 7, milestone.updated_at);
+    bind_text(insert_stmt, 8, milestone.outcome);
 
     const int rc = sqlite3_step(insert_stmt);
     if (rc != SQLITE_DONE) {
@@ -275,7 +291,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_for_card(
 ) const {
   static constexpr const char* SQL =
       "SELECT milestone_id, project_id, card_id, kind, description, "
-      "created_at, updated_at FROM milestones WHERE project_id = ? AND card_id = ? "
+      "created_at, updated_at, outcome FROM milestones WHERE project_id = ? AND card_id = ? "
       "ORDER BY created_at ASC, milestone_id ASC;";
   sqlite3_stmt* stmt = nullptr;
   if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
@@ -311,7 +327,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_in_range(
   // The old epoch API projects calendar dates to UTC midnight solely for its timestamp view.
   static constexpr const char* SQL =
       "SELECT m.milestone_id, m.project_id, m.card_id, m.kind, m.description, "
-      "m.created_at, m.updated_at "
+      "m.created_at, m.updated_at, m.outcome "
       "FROM milestones m "
       "JOIN milestone_dates d ON d.milestone_id = m.milestone_id "
       "JOIN cards c ON c.card_id = m.card_id "
@@ -359,7 +375,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_instants_in_range(
   if (role && role->empty()) throw std::invalid_argument("milestone date role must not be empty");
   static constexpr const char* SQL =
       "SELECT m.milestone_id, m.project_id, m.card_id, m.kind, m.description, "
-      "m.created_at, m.updated_at "
+      "m.created_at, m.updated_at, m.outcome "
       "FROM milestones m "
       "JOIN milestone_dates d ON d.milestone_id = m.milestone_id "
       "JOIN cards c ON c.card_id = m.card_id "
@@ -410,7 +426,7 @@ std::vector<holder::model::Milestone> MilestoneRepo::list_days_in_range(
   holder::model::milestone_calendar_day(to);
   static constexpr const char* SQL =
       "SELECT m.milestone_id, m.project_id, m.card_id, m.kind, m.description, "
-      "m.created_at, m.updated_at "
+      "m.created_at, m.updated_at, m.outcome "
       "FROM milestones m "
       "JOIN milestone_dates d ON d.milestone_id = m.milestone_id "
       "JOIN cards c ON c.card_id = m.card_id "

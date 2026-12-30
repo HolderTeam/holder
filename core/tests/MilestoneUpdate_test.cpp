@@ -346,6 +346,7 @@ TEST_CASE(
   holder::card::MilestoneUpdate update;
   update.has_kind = true;
   update.kind = "Renewal";
+  update.outcome = "completed";
   const auto result =
       store.update_milestone(project.project_id, card.card_id, original.milestone_id, update, 30);
   REQUIRE(result.has_value());
@@ -369,6 +370,8 @@ TEST_CASE(
   CHECK(projected[0].kind == std::optional<std::string>("Renewal"));
   CHECK(projected[1].milestone_id == second.milestone_id);
   CHECK(projected[1].kind == second.kind);
+  CHECK(projected[0].outcome == "completed");
+  CHECK(projected[1].outcome == "outstanding");
 
   const auto parsed = holder::core::parse_card_file(read_file(
       std::filesystem::path(project.root_path) / holder::core::card_rel_path(card.card_id)
@@ -393,6 +396,17 @@ TEST_CASE(
   CHECK(rebuilt[0].updated_at == 30);
   CHECK(rebuilt[0].kind == std::optional<std::string>("Renewal"));
   CHECK(rebuilt[0].description == original.description);
+  CHECK(rebuilt[0].outcome == "completed");
+
+  holder::card::MilestoneUpdate reopen;
+  reopen.outcome = "outstanding";
+  const auto reopened =
+      store.update_milestone(project.project_id, card.card_id, original.milestone_id, reopen, 50);
+  REQUIRE(reopened);
+  CHECK(reopened->outcome == "outstanding");
+  CHECK(reopened->updated_at == 50);
+  CHECK(reopened->dates == original.dates);
+  CHECK_FALSE(milestones.has_resolutions(project.project_id));
 }
 
 TEST_CASE(

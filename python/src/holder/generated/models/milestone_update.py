@@ -11,6 +11,7 @@ from ..types import UNSET, Unset
 if TYPE_CHECKING:
     from ..models.milestone_date import MilestoneDate
     from ..models.milestone_person import MilestonePerson
+    from ..models.milestone_resolution import MilestoneResolution
 
 
 T = TypeVar("T", bound="MilestoneUpdate")
@@ -26,12 +27,15 @@ class MilestoneUpdate:
         description (None | str | Unset): A note on the milestone; null for none.
         people (list[MilestonePerson] | Unset): Replace the people and roles. An empty list clears them. Omit to keep
             them.
+        resolution (MilestoneResolution | Unset): The current outcome recorded by the user. It neither requires nor
+            supplies a date.
     """
 
     dates: list[MilestoneDate] | Unset = UNSET
     kind: None | str | Unset = UNSET
     description: None | str | Unset = UNSET
     people: list[MilestonePerson] | Unset = UNSET
+    resolution: MilestoneResolution | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         dates: list[dict[str, Any]] | Unset = UNSET
@@ -60,6 +64,10 @@ class MilestoneUpdate:
                 people_item = people_item_data.to_dict()
                 people.append(people_item)
 
+        resolution: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.resolution, Unset):
+            resolution = self.resolution.to_dict()
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update({})
@@ -71,6 +79,8 @@ class MilestoneUpdate:
             field_dict["description"] = description
         if people is not UNSET:
             field_dict["people"] = people
+        if resolution is not UNSET:
+            field_dict["resolution"] = resolution
 
         return field_dict
 
@@ -78,6 +88,7 @@ class MilestoneUpdate:
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.milestone_date import MilestoneDate
         from ..models.milestone_person import MilestonePerson
+        from ..models.milestone_resolution import MilestoneResolution
 
         d = dict(src_dict)
         _dates = d.pop("dates", UNSET)
@@ -116,11 +127,19 @@ class MilestoneUpdate:
 
                 people.append(people_item)
 
+        _resolution = d.pop("resolution", UNSET)
+        resolution: MilestoneResolution | Unset
+        if isinstance(_resolution, Unset):
+            resolution = UNSET
+        else:
+            resolution = MilestoneResolution.from_dict(_resolution)
+
         milestone_update = cls(
             dates=dates,
             kind=kind,
             description=description,
             people=people,
+            resolution=resolution,
         )
 
         return milestone_update
