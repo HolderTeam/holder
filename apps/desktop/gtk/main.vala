@@ -1,3 +1,8 @@
+#if HOLDER_WINDOWS
+[CCode (cname = "AllowSetForegroundWindow")]
+private extern int allow_set_foreground_window(uint32 process_id);
+#endif
+
 private bool parse_dimension(string value, string name, out int result) {
     result = 0;
     if (!int.try_parse(value, out result) || result <= 0) {
@@ -51,6 +56,13 @@ public int main(string[] args) {
     if (HolderLinux.PLATFORM == "darwin") {
         HolderLinux.BundleEnvironment.configure(HolderLinux.BackendEnsure.program_directory());
     }
+
+#if HOLDER_WINDOWS
+    // If Holder is already open, app.run() asks it to show its window. Windows only lets the program that
+    // the person just started come to the front, so pass that on to any program (ASFW_ANY). The Holder
+    // that's open uses it in App.activate().
+    allow_set_foreground_window(uint32.MAX);
+#endif
 
     var app = new HolderLinux.App(width, height);
     int status = app.run(forwarded.to_array());
