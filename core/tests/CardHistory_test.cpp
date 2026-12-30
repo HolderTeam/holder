@@ -234,6 +234,32 @@ TEST_CASE("Card history lists card-only commits and groups adjacent edits", "[hi
   CHECK(page.entries[2].summary == "Card created");
 }
 
+TEST_CASE(
+    "Card history keeps reviewed changes separate from adjacent manual saves",
+    "[history][git]"
+) {
+  using namespace holder::history;
+  const auto root = history_temp_dir();
+  const std::string id = "abcd-reviewed-card";
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  write_commit(repo, id, "Notes", "First", kPlanCreate);
+  write_commit(repo, id, "Notes", "Second", "Update card Notes");
+  write_commit(repo, id, "Notes", "Third", kPlanEdit);
+  write_commit(repo, id, "Notes", "Fourth", "Update card Notes");
+  write_commit(repo, id, "Notes", "Fifth", kPlanLink);
+
+  holder::model::Project project;
+  project.project_id = "project-history";
+  project.root_path = root.string();
+  project.privacy_mode = "plain";
+  const auto page = CardHistoryService().list(project, id);
+  REQUIRE(page.entries.size() == 5);
+  CHECK(page.entries.front().kind == "links");
+  CHECK(page.entries.back().kind == "created");
+  CHECK(page.entries.at(2).saves.front().message == kPlanEdit);
+}
+
 TEST_CASE("Card history compares the change introduced by a revision", "[history][git]") {
   const auto root = history_temp_dir();
   const std::string card_id = "abcd-revision-change";

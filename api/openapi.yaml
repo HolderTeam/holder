@@ -8,6 +8,50 @@ servers:
 security:
 - bearerAuth: []
 paths:
+  /ai/assignments:
+    get:
+      summary: List reviewed plans recorded on this device for one project.
+      description: 'Read each available save with compare_card_history in change mode. A missing or
+
+        inaccessible save must not be replaced by the latest version. No provider request
+
+        is made. This operation is not offered to assistants or external MCP clients.'
+      parameters:
+      - name: project_id
+        in: query
+        required: true
+        schema: {type: string, minLength: 1, title: Project Id}
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          description: A next_cursor from this project's previous page.
+          title: Cursor
+        description: A next_cursor from this project's previous page.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiAssignmentPage'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/capabilities:
     get:
       summary: Get local model runner capabilities
@@ -2188,8 +2232,23 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: An encrypted project's key is not on this device; the project's recovery token
+            restores it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -2218,12 +2277,22 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: A thread with this ID already exists or Git has locked the project (repository_locked)
+          description: A thread with this ID already exists, Git has locked the project (repository_locked),
+            or its key is missing (key_missing)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -3202,8 +3271,23 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: An encrypted project's key is not on this device; the project's recovery token
+            restores it.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -4352,8 +4436,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8685,8 +8787,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8746,8 +8866,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8874,9 +9012,11 @@ paths:
       description: 'Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have
         separate
 
-        records from version 2. Milestone roles require version 3. The default
+        records from version 2. Milestone roles require version 3 and resolved milestones require version
+        4.
 
-        response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file
+        The default response is capped at 2 MiB. With stream=true, the daemon captures to a temporary
+        file
 
         before transferring it, and the total size is limited by available storage.
 
@@ -9164,8 +9304,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -9591,8 +9749,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -11100,8 +11276,26 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
-          description: Unexpected failure.
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -11220,6 +11414,57 @@ components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: token}
   schemas:
+    AiAssignment:
+      properties:
+        assignment_id: {type: string, title: Assignment Id, description: Stable local assignment ID.}
+        assistant: {type: string, title: Assistant, description: Assistant recorded by the daemon.}
+        approved_by: {type: string, title: Approved By, description: Local profile that approved the work.}
+        approved_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Approved At, description: Approval time in epoch seconds.}
+        changes:
+          items: {$ref: '#/components/schemas/AiAssignmentChange'}
+          type: array
+          title: Changes
+          description: The selected operations. An empty list means the local receipt is unavailable.
+      additionalProperties: false
+      type: object
+      required: [assignment_id, assistant, approved_by, approved_at, changes]
+      title: AiAssignment
+      description: A locally approved plan, retained independently of the conversation and its retries.
+    AiAssignmentChange:
+      properties:
+        kind: {type: string, title: Kind, description: 'create, edit, tag or link.'}
+        card_id: {type: string, title: Card Id, description: 'The affected card ID, empty if unknown.'}
+        target_id: {type: string, title: Target Id, description: 'The other card ID for a resolved link,
+            empty otherwise.'}
+        status: {type: string, title: Status, description: 'The apply outcome, including locked, not_attempted
+            or uncertain for unfinished work.'}
+        commit_oid: {type: string, title: Commit Oid, description: Full Git commit ID. Empty means no
+            confirmed save is available.}
+        undo_status: {type: string, title: Undo Status, description: 'The undo outcome, empty if undo
+            has not started.'}
+        undo_oid: {type: string, title: Undo Oid, description: 'Full Git commit ID of a confirmed reversal,
+            empty otherwise.'}
+      additionalProperties: false
+      type: object
+      required: [kind, card_id, target_id, status, commit_oid, undo_status, undo_oid]
+      title: AiAssignmentChange
+      description: One selected change in order, with exact Git saves when confirmed on this device.
+    AiAssignmentPage:
+      properties:
+        ok: {type: boolean, title: Ok, description: True on success.}
+        data:
+          items: {$ref: '#/components/schemas/AiAssignment'}
+          type: array
+          title: Data
+          description: Up to twenty approvals for the requested project.
+        next_cursor: {type: string, title: Next Cursor, description: Pass this value for older entries.
+            Empty at the end.}
+      additionalProperties: false
+      type: object
+      required: [ok, data, next_cursor]
+      title: AiAssignmentPage
+      description: A page of this device's Assistant assignments, newest first.
     AiCardDecision:
       properties:
         project_id: {type: string, title: Project Id, description: 'Current project, which must still
@@ -13126,12 +13371,14 @@ components:
           title: People
           description: People in recorded order. Each person and role pair can appear once. Roles do not
             imply completion.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: 'The recorded outcome,
+            independent of every date, including occurred and resolved.'}
         card_title: {type: string, title: Card Title, description: The title of the card the milestone
             is on.}
       additionalProperties: false
       type: object
       required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at,
-        people, card_title]
+        people, resolution, card_title]
       title: CalendarMilestone
       description: A milestone on a calendar, with the title of its card.
     CalendarResponse:
@@ -16094,10 +16341,12 @@ components:
           title: People
           description: People in recorded order. Each person and role pair can appear once. Roles do not
             imply completion.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: 'The recorded outcome,
+            independent of every date, including occurred and resolved.'}
       additionalProperties: false
       type: object
       required: [milestone_id, project_id, card_id, dates, kind, description, created_at, updated_at,
-        people]
+        people, resolution]
       title: Milestone
       description: 'A milestone on a card: its dates, which may repeat a role or be none, and what it
         is.'
@@ -16139,6 +16388,19 @@ components:
       required: [identity_id, role]
       title: MilestonePerson
       description: One person's role on this particular milestone.
+    MilestoneResolution:
+      properties:
+        outcome:
+          type: string
+          enum: [outstanding, completed, cancelled, skipped]
+          title: Outcome
+          description: Outstanding until explicitly completed, cancelled or skipped. Only outstanding
+            milestones remain open.
+      additionalProperties: false
+      type: object
+      required: [outcome]
+      title: MilestoneResolution
+      description: The current outcome recorded by the user. It neither requires nor supplies a date.
     MilestoneResponse:
       properties:
         ok: {type: boolean, const: true, title: Ok}
@@ -16170,6 +16432,8 @@ components:
           type: array
           title: People
           description: Replace the people and roles. An empty list clears them. Omit to keep them.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: Record or correct
+            the outcome. Set outstanding to reopen. Omit to keep it.}
       additionalProperties: false
       type: object
       title: MilestoneUpdate
@@ -16363,6 +16627,8 @@ components:
           type: array
           title: People
           description: People and their roles. Omit for none.
+        resolution: {$ref: '#/components/schemas/MilestoneResolution', description: Omit for an outstanding
+            milestone.}
       additionalProperties: false
       type: object
       required: [dates]

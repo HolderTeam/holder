@@ -38,6 +38,12 @@ namespace ProjectFile {
 }
 
 namespace RecoveryDialogPin {
+    // Advice, not a rule: the person chooses how strong a password their project needs. Say it with
+    // these words wherever a password is chosen, on Android too.
+    public const string ADVICE =
+        "Longer passwords are harder to guess. A few unrelated words are better than a short number. " +
+        "Keep the password separate from the file.";
+
     internal string normalize(string pin) {
         return pin.strip();
     }

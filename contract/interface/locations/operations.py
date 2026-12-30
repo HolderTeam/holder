@@ -7,7 +7,7 @@ from fastapi import Body, Path, Query
 from authoring import Contract, Parameter
 from authoring.routes import ErrorResponse
 
-from ..errors import Conflict, NotFound, RepositoryLocked
+from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from .models import (
     GoogleDriveAuthorizeResponse,
@@ -32,6 +32,7 @@ def register(contract: Contract) -> None:
         Locations are most recently updated first. A project with none, or one this device does not have, lists none.
         The daemon serves this as GET /locations.
         """,
+        errors=[KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         core_only=True,
         parameters=(Parameter("project_id", ProjectId),),
         returns=StorageLocationList,
@@ -79,6 +80,7 @@ def register(contract: Contract) -> None:
         doc="List project storage locations and this device's preferred location.",
         core=False,
         raw_media_type="application/json",
+        errors=[KeyringUnavailable, KeyMissing, DataCorrupted],
         parameters=(Parameter("project_id", Annotated[str, Query(min_length=1)]),),
         returns=StorageLocationListResponse,
     )

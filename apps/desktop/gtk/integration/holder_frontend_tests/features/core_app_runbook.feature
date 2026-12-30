@@ -147,8 +147,6 @@ Feature: Core app run book
     Then I should see toolbox content "Add graph connection"
     When I switch to toolbox tool "Resources"
     Then I should see toolbox content "No resources in this project."
-    When I switch to toolbox tool "Sharing"
-    Then I should see toolbox content "Send card as email"
     When I switch to toolbox tool "Terminals"
     Then I should see toolbox content "New Terminal"
     When I switch to toolbox tool "Git Sync"

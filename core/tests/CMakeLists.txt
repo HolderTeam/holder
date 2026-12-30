@@ -212,6 +212,7 @@ add_executable(holder_core_tests
   RecordMerge_test.cpp
   InterruptedPull_test.cpp
   PullConflictResolution_test.cpp
+  UnreadProject_test.cpp
   PushResult_test.cpp
   RealFs_test.cpp
   Reindexer_test.cpp

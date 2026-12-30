@@ -111,6 +111,7 @@ std::vector<Resource> to_resources(
 
 std::vector<Resource> list(holder_context& context, const std::string& project_id) {
   require_project(context, project_id);
+  require_read(context, project_id);
   auto resources = holder::resource::ResourceRepo(context.db).list(project_id);
   std::erase_if(resources, [](const auto& resource) {
     return resource.type == holder::resource::extraction_suppression_type ||

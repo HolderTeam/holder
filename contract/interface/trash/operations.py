@@ -14,6 +14,7 @@ from .models import TrashDeleteResult, TrashEmptyResult, TrashFilter, TrashItem,
 
 def register(contract: Contract) -> None:
     @contract.route("GET", "/trash", authority=ProjectAuthority("read"),
+                    errors=[KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
                     mcp=McpTool(
                         fixed={"type": "card"},
                         description="List trashed cards in the authorized project.",

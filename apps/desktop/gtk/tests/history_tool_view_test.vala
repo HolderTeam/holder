@@ -17,6 +17,7 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
     public string expected_to_oid = "head-oid";
     public string expected_mode = "since";
     public bool return_empty_comparison = false;
+    public bool wrong_save = false;
 
     public async HolderLinux.CardHistoryPage list_card_history(string project_id,
                                                                string card_id,
@@ -123,7 +124,7 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
             new HolderLinux.CardHistoryVersion(
                 from_oid != null, from_oid ?? "", "Card", "Old wording"
             ),
-            new HolderLinux.CardHistoryVersion(true, to_oid, "Card", "New wording"),
+            new HolderLinux.CardHistoryVersion(true, wrong_save ? "unexpected" : to_oid, "Card", "New wording"),
             "Changed one line",
             lines,
             false
@@ -211,7 +212,39 @@ private class DelayedHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi
     }
 }
 
-private class FakeProjectHistoryApi : MainControllerFakeApi, HolderLinux.IProjectHistoryApi {
+private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistoryApi,
+                                      HolderLinux.IAssignmentHistoryApi {
+    public int assignment_calls = 0;
+    public bool hold_assignments = false;
+    private SourceFunc? resume = null;
+
+    public void finish_assignments() {
+        assert(resume != null);
+        resume();
+    }
+
+    public async HolderLinux.AssignmentPage list_assignments(string project_id,
+                                                             string cursor = "") throws Error {
+        assert(project_id == "p1");
+        assignment_calls++;
+        if (hold_assignments) {
+            resume = list_assignments.callback;
+            yield;
+        }
+        if (cursor == "older") {
+            return new HolderLinux.AssignmentPage({
+                new HolderLinux.AssistantAssignment("missing", "", "", 0, {})
+            }, "");
+        }
+        HolderLinux.AssignmentChange[] steps = {
+            new HolderLinux.AssignmentChange("edit", "a", "", "updated", "1234567890", "", ""),
+            new HolderLinux.AssignmentChange("tag", "a", "", "added", "tag-save", "undone", "undo-save"),
+            new HolderLinux.AssignmentChange("link", "b", "", "uncertain", "", "", "")
+        };
+        return new HolderLinux.AssignmentPage({
+            new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, steps)
+        }, "older");
+    }
     public int project_history_calls = 0;
     public string? last_kind;
     public async HolderLinux.ProjectHistoryPage list_project_history(string project_id,
@@ -642,6 +675,56 @@ private void test_project_history_renders_without_a_card() {
     ((!) older).clicked();
     assert(wait_for_condition(() => api.project_history_calls == 3));
     assert(history_find_label(view.widget, "Older project activity") != null);
+}
+
+private void test_project_assignments_inspect_only_recorded_saves() {
+    var api = new FakeProjectHistoryApi();
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView();
+    view.set_api_client(api);
+    view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
+    view.set_tool_visible(true);
+    var filter = (!) history_find_dropdown(view.widget);
+    assert(api.assignment_calls == 0);
+    filter.set_selected(7);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    assert(history_has_label_containing(view.widget, "1 card · 2 of 3 saved · 1 undone · Needs attention"));
+    assert(history_has_label_containing(view.widget, "Local model · Approved by alex"));
+    var assignment = (!) history_find_expander(view.widget, "Inspect assignment");
+    assignment.set_expanded(true);
+    assert(history_has_label_containing(view.widget, "Save unconfirmed"));
+    assert(api.compare_history_calls == 0);
+    api.expected_mode = "change";
+    api.expected_from_oid = null;
+    api.expected_to_oid = "1234567890";
+    var save = (!) history_find_expander(view.widget, "Edit card · Saved · 12345678");
+    save.set_expanded(true);
+    assert(wait_for_condition(() => api.compare_history_calls == 1));
+    assert(history_has_label_containing(view.widget, "Git 1234567890"));
+    assert(history_has_label_containing(view.widget, "+ New wording"));
+    save.set_expanded(false);
+    save.set_expanded(true);
+    assert(api.compare_history_calls == 1);
+    api.wrong_save = true;
+    api.expected_to_oid = "tag-save";
+    var tag = (!) history_find_expander(view.widget, "Add tag · Saved · tag-save");
+    tag.set_expanded(true);
+    assert(wait_for_condition(() => api.compare_history_calls == 2));
+    assert(history_has_label_containing(view.widget, "This Git save is unavailable."));
+    var older = (!) history_find_button(view.widget, "Load older activity");
+    older.clicked();
+    assert(wait_for_condition(() => api.assignment_calls == 2));
+    assert(history_has_label_containing(view.widget, "Assignment record unavailable"));
+    assert(!older.get_visible());
+    api.hold_assignments = true;
+    view.refresh();
+    assert(wait_for_condition(() => api.assignment_calls == 3));
+    filter.set_selected(0);
+    api.finish_assignments();
+    assert(history_has_label_containing(view.widget, "Attach project resource"));
+    assert(!history_has_label_containing(view.widget, "Approved by alex"));
 }
 
 private void test_history_loads_older_page() {
@@ -1610,6 +1693,7 @@ public static int main(string[] args) {
     );
     Test.add_func("/holder/history-tool/no-card", test_history_without_card_does_not_call_api);
     Test.add_func("/holder/history-tool/project-history", test_project_history_renders_without_a_card);
+    Test.add_func("/holder/history-tool/assignments", test_project_assignments_inspect_only_recorded_saves);
     Test.add_func("/holder/history-tool/restore-refresh", test_history_restores_selected_version_and_refreshes);
     Test.add_func("/holder/history-tool/load-older-page", test_history_loads_older_page);
     Test.add_func(

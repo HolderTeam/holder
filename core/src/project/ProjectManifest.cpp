@@ -6,6 +6,7 @@
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ManifestBody.h"
+#include "project/ProjectPaths.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -102,6 +103,35 @@ void keep_other_fields(const holder::model::Project& project, nlohmann::json& bo
   }
 }
 
+holder::model::Project read_bootstrap(const std::filesystem::path& root_path) {
+  const auto bootstrap_path = root_path / kProjectBootstrapPath;
+
+  const auto bootstrap = nlohmann::json::parse(read_file(bootstrap_path));
+  require_version_one(bootstrap, bootstrap_path);
+
+  holder::model::Project project;
+  project.root_path = root_path.string();
+  project.project_id = required_nonempty_string(bootstrap, "project_id", bootstrap_path);
+  project.privacy_mode = required_nonempty_string(bootstrap, "mode", bootstrap_path);
+  if (project.privacy_mode != "plain" && project.privacy_mode != "encrypted_git") {
+    throw std::runtime_error(
+        "unsupported project privacy mode '" + project.privacy_mode +
+        "': " + bootstrap_path.string()
+    );
+  }
+  if (bootstrap.contains("key_id") && bootstrap.at("key_id").is_string() &&
+      !bootstrap.at("key_id").get<std::string>().empty()) {
+    project.project_key_id = bootstrap.at("key_id").get<std::string>();
+  }
+  if (project.privacy_mode == "encrypted_git" && !project.project_key_id.has_value()) {
+    throw holder::privacy::PrivacyError(
+        holder::privacy::PrivacyErrorCode::KeyMaterialMissing,
+        "encrypted project bootstrap has no key_id: " + bootstrap_path.string()
+    );
+  }
+  return project;
+}
+
 } // namespace
 
 std::string render_project_bootstrap(const holder::model::Project& project) {
@@ -183,6 +213,8 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
   auto operation = git.lock_operation(project.root_path);
   if (project.privacy_mode != "encrypted_git" && holder::home::is_any_home(project))
     throw std::invalid_argument("Home has to stay encrypted");
+  if (is_unread(project.root_path))
+    throw std::runtime_error("the project hasn't been read since its key was missing");
   git.open_for_writing(project.root_path);
   if (project.git_remote_url && !project.git_remote_url->empty())
     git.set_remote("origin", *project.git_remote_url);
@@ -285,6 +317,20 @@ void clear_deleted_here(const std::filesystem::path& root_path) {
   std::filesystem::remove(root_path / kDeletedHerePath, ec);
 }
 
+void mark_unread(const std::filesystem::path& root_path) {
+  holder::core::RealFs().write_file(root_path / kUnreadPath, "");
+}
+
+bool is_unread(const std::filesystem::path& root_path) {
+  std::error_code ec;
+  return std::filesystem::exists(root_path / kUnreadPath, ec);
+}
+
+void clear_unread(const std::filesystem::path& root_path) {
+  std::error_code ec;
+  std::filesystem::remove(root_path / kUnreadPath, ec);
+}
+
 bool may_be_project(const std::filesystem::path& root_path, const std::string& project_id) {
   for (const auto* path : {kProjectBootstrapPath, kProjectManifestPath}) {
     std::ifstream in(root_path / path, std::ios::binary);
@@ -297,32 +343,8 @@ bool may_be_project(const std::filesystem::path& root_path, const std::string& p
 }
 
 holder::model::Project read_project_manifest(const std::filesystem::path& root_path) {
-  const auto bootstrap_path = root_path / kProjectBootstrapPath;
   const auto manifest_path = root_path / kProjectManifestPath;
-
-  const auto bootstrap = nlohmann::json::parse(read_file(bootstrap_path));
-  require_version_one(bootstrap, bootstrap_path);
-
-  holder::model::Project project;
-  project.root_path = root_path.string();
-  project.project_id = required_nonempty_string(bootstrap, "project_id", bootstrap_path);
-  project.privacy_mode = required_nonempty_string(bootstrap, "mode", bootstrap_path);
-  if (project.privacy_mode != "plain" && project.privacy_mode != "encrypted_git") {
-    throw std::runtime_error(
-        "unsupported project privacy mode '" + project.privacy_mode +
-        "': " + bootstrap_path.string()
-    );
-  }
-  if (bootstrap.contains("key_id") && bootstrap.at("key_id").is_string() &&
-      !bootstrap.at("key_id").get<std::string>().empty()) {
-    project.project_key_id = bootstrap.at("key_id").get<std::string>();
-  }
-  if (project.privacy_mode == "encrypted_git" && !project.project_key_id.has_value()) {
-    throw holder::privacy::PrivacyError(
-        holder::privacy::PrivacyErrorCode::KeyMaterialMissing,
-        "encrypted project bootstrap has no key_id: " + bootstrap_path.string()
-    );
-  }
+  auto project = read_bootstrap(root_path);
 
   auto manifest_text = read_file(manifest_path);
   if (project.privacy_mode == "encrypted_git") {
@@ -370,6 +392,13 @@ holder::model::Project read_project_manifest(const std::filesystem::path& root_p
       manifest.at("git_remote_url").is_string()) {
     project.git_remote_url = manifest.at("git_remote_url").get<std::string>();
   }
+  return project;
+}
+
+holder::model::Project describe_without_key(const std::filesystem::path& root_path) {
+  auto project = read_bootstrap(root_path);
+  project.name = holder::core::name_from_folder(root_path);
+  project.git_remote_url = holder::git::GitRepo::saved_remote_url(root_path, "origin");
   return project;
 }
 

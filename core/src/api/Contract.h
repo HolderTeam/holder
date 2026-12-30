@@ -473,6 +473,16 @@ struct MilestonePerson {
                             ///< the action to the person promised_to.
 };
 
+/// Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain
+/// open.
+enum class MilestoneResolutionOutcome { Outstanding, Completed, Cancelled, Skipped };
+
+/// The current outcome recorded by the user. It neither requires nor supplies a date.
+struct MilestoneResolution {
+  MilestoneResolutionOutcome outcome; ///< Outstanding until explicitly completed, cancelled or
+                                      ///< skipped. Only outstanding milestones remain open.
+};
+
 /// A milestone to put on a card.
 struct NewMilestone {
   std::vector<MilestoneDate>
@@ -480,6 +490,7 @@ struct NewMilestone {
   std::optional<std::string> kind; ///< What kind of milestone it is; null or omitted for none.
   std::optional<std::string> description; ///< A note on the milestone; null or omitted for none.
   std::optional<std::vector<MilestonePerson>> people; ///< People and their roles. Omit for none.
+  std::optional<MilestoneResolution> resolution; ///< Omit for an outstanding milestone.
 };
 
 /// A change to a milestone. Each field left out keeps its value.
@@ -490,6 +501,8 @@ struct MilestoneUpdate {
   Change<std::string> description; ///< A note on the milestone; null for none.
   std::optional<std::vector<MilestonePerson>>
       people; ///< Replace the people and roles. An empty list clears them. Omit to keep them.
+  std::optional<MilestoneResolution>
+      resolution; ///< Record or correct the outcome. Set outstanding to reopen. Omit to keep it.
 };
 
 /// A local file to import into a project resource and attach to a card.
@@ -1397,6 +1410,8 @@ struct Milestone {
   long long updated_at{}; ///< When the milestone was last changed.
   std::vector<MilestonePerson> people; ///< People in recorded order. Each person and role pair can
                                        ///< appear once. Roles do not imply completion.
+  MilestoneResolution resolution; ///< The recorded outcome, independent of every date, including
+                                  ///< occurred and resolved.
 };
 
 /// A milestone on a calendar, with the title of its card.
@@ -1723,6 +1738,8 @@ struct RecoverySnapshotMilestone {
   std::optional<std::string> description; ///< More about the milestone; null when unset.
   std::vector<MilestonePerson> people; ///< People with roles on this milestone. Restore remaps them
                                        ///< with the project's other identity references.
+  MilestoneResolution resolution; ///< The recorded outcome. Milestones from snapshots before
+                                  ///< version 4 are outstanding.
 };
 
 /// How the copy's bytes are stored.
@@ -2935,6 +2952,7 @@ void register_text_segmenter(std::shared_ptr<TextSegmenter> provider);
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not
 /// have, lists none. The daemon serves this as GET /locations.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 StorageLocationList list_storage_locations(holder_context& context, std::string project_id);
 
 /// Get a storage declaration and this device's binding status.
@@ -3159,7 +3177,7 @@ Card remove_card_tag(
 /// List a project's tags.
 /// Each tag carried by a live card in the project, with how many carry it, by descending count and
 /// then by tag.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<TagCount> list_project_tags(holder_context& context, std::string project_id);
 
 /// List the link kinds Holder knows, with their labels.
@@ -3281,7 +3299,7 @@ std::vector<Milestone> remove_card_milestone(
 /// last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones
 /// on cards in the trash are left out.
 /// @param role Only dates with this role; omit for any.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> list_milestones_by_day(
     holder_context& context,
     std::string project_id,
@@ -3295,7 +3313,7 @@ std::vector<Milestone> list_milestones_by_day(
 /// first_instant is after last_instant. A milestone is listed once, by its first instant in the
 /// range and then by ID. Milestones on cards in the trash are left out.
 /// @param role Only dates with this role; omit for any.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> list_milestones_by_instant(
     holder_context& context,
     std::string project_id,
@@ -3315,7 +3333,7 @@ std::vector<Milestone> list_milestones_by_instant(
 /// @param time_zone The zone the days are in, such as Europe/London; omit for this device's zone.
 /// @param include_cards Whether to list the cards made and changed in the window; false for
 /// milestones only.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Calendar get_calendar(
     holder_context& context,
     std::string project_id,
@@ -3350,7 +3368,7 @@ AssetFile retrieve_asset_file(
 
 /// List a project's resources.
 /// By when they last changed, latest first, then by ID.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Resource> list_resources(holder_context& context, std::string project_id);
 
 /// Fetch a resource.
@@ -3755,7 +3773,7 @@ ReindexResult reindex_search(holder_context& context);
 /// Read up to limit records of a project's recovery snapshot.
 /// Store every line until next_cursor is null. People and claims have their own lines without
 /// card previews. The daemon serves the complete snapshot separately.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 RecoverySnapshotPage read_recovery_snapshot(
     holder_context& context,
     std::string project_id,
@@ -4229,6 +4247,7 @@ Claim withdraw_claim(holder_context& context, std::string project_id, std::strin
 /// A project that is not registered has an empty Trash.
 /// @param project_id The project whose Trash is listed.
 /// @param type card, ai_message, or all; an unknown type lists nothing.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<TrashItem> list_trash(
     holder_context& context,
     std::string project_id,

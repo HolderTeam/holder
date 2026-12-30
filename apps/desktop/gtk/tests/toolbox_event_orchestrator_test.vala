@@ -173,9 +173,6 @@ private class FakeToolboxEventSource : Object, IToolboxEventSource {
         history_ai_thread_open_requested(thread_id);
     }
 
-    public void emit_send_card_as_email_requested() {
-        send_card_as_email_requested();
-    }
 
     public void emit_save_recovery_file_requested() {
         save_recovery_file_requested();
@@ -202,7 +199,6 @@ private class RecordingToolboxEventSink : Object, IToolboxEventSink {
     public string move_to_trash_card_id = "";
     public string history_restored_card_id = "";
     public string history_ai_thread_id = "";
-    public int send_card_as_email_calls = 0;
     public int save_recovery_file_calls = 0;
     public string appended_text = "";
     public string activity_kind = "";
@@ -236,9 +232,6 @@ private class RecordingToolboxEventSink : Object, IToolboxEventSink {
         history_ai_thread_id = thread_id;
     }
 
-    public void send_current_card_as_email() {
-        send_card_as_email_calls++;
-    }
 
     public void save_home_recovery_file() {
         save_recovery_file_calls++;
@@ -300,7 +293,6 @@ private void test_bind_routes_toolbox_events_to_sink_and_controllers() {
     source.emit_history_copy_as_card_requested("Copied history", "Saved text");
     source.emit_history_restore_succeeded("card-restored");
     source.emit_history_ai_thread_open_requested("thread-history");
-    source.emit_send_card_as_email_requested();
     source.emit_save_recovery_file_requested();
     source.emit_terminal_copy_to_card_requested("copy me");
     source.emit_activity_requested("result.card.create", "Created", "proj-1", "card-1", details);
@@ -322,7 +314,6 @@ private void test_bind_routes_toolbox_events_to_sink_and_controllers() {
     assert(controller.last_move_intent == "left");
     assert(controller.last_move_target_card_id == "target-1");
     assert(controller.last_move_parent_card_id == "parent-1");
-    assert(sink.send_card_as_email_calls == 1);
     assert(sink.save_recovery_file_calls == 1);
     assert(sink.appended_text == "copy me");
     assert(sink.activity_kind == "result.card.create");

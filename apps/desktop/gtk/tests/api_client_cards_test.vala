@@ -568,6 +568,30 @@ private void test_milestone_body_keeps_other_dates() {
     assert(unspanned.get_object_element(3).get_string_member("datetime") == "2026-02-02T10:00:00Z");
 }
 
+private void test_assignment_history_endpoint() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, """{"ok":true,"next_cursor":"next","data":[{
+        "assignment_id":"id","assistant":"acorn","approved_by":"alex","approved_at":17000,
+        "changes":[{"kind":"link","card_id":"start","target_id":"end","status":"added",
+                    "commit_oid":"first","undo_status":"undone","undo_oid":"second"}]}]}""");
+    var client = make_client(transport);
+    HolderLinux.AssignmentPage? page = null;
+    bool done = false;
+    client.list_assignments.begin("project one", "older", (obj, res) => {
+        try { page = client.list_assignments.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "GET" && transport.last_uri.contains("/ai/assignments?"));
+    assert(transport.last_uri.contains("project_id=project%20one") && transport.last_uri.contains("cursor=older"));
+    assert(page != null && page.next_cursor == "next" && page.entries.length == 1);
+    var entry = page.entries[0];
+    assert(entry.assignment_id == "id" && entry.approved_at == 17000 && entry.changes.length == 1);
+    var change = entry.changes[0];
+    assert(change.card_id == "start" && change.target_id == "end");
+    assert(change.commit_oid == "first" && change.undo_oid == "second" && change.undo_status == "undone");
+}
+
 private void test_card_history_endpoints() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200,
@@ -853,6 +877,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_cards/cards_with_tag_follows_cursor", test_cards_with_tag_follows_cursor);
     Test.add_func("/api_client_cards/calendar_and_milestone_endpoints",
                   test_calendar_and_milestone_endpoints);
+    Test.add_func("/api_client_cards/assignment-history", test_assignment_history_endpoint);
     Test.add_func("/api_client_cards/card_history_endpoints",
                   test_card_history_endpoints);
     Test.add_func("/api_client_cards/milestone_endpoints_report_missing_data_and_trim_update_text",

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "model/Project.h"
 #include "platform/Db.h"
 
 #include <filesystem>
@@ -20,6 +21,8 @@ struct DatabaseHealthResult {
 struct DatabaseRebuildHooks {
   std::function<void(Db&)> audit_existing;
   std::function<void(Db&)> restore_before_projects;
+  // For each project that was read: one whose key is missing has nothing to restore yet.
+  std::function<void(Db&, const holder::model::Project&)> restore_project;
   std::function<void(Db&)> restore_after_projects;
   std::function<void(Db&)> validate_rebuilt;
 };
@@ -53,6 +56,9 @@ struct DatabaseRebuildReport {
   // Full detail (card_id, project_id, title, was it trashed, when) is durably logged separately;
   // see quarantine_log_path in the request.
   std::size_t quarantined_cards = 0;
+  // The IDs of projects whose key was missing, or couldn't be had from the keyring. They are listed
+  // with nothing in them, and read once the key is back (sync/UnreadProject.h).
+  std::vector<std::string> unread_projects;
   std::filesystem::path backup_path;
 
   std::string to_json() const;

@@ -14,6 +14,7 @@ import team.holder.android.HolderProject
 import team.holder.android.contract.CardListItem
 import team.holder.android.contract.ContractException
 import team.holder.android.contract.KeyMissingException
+import team.holder.android.contract.KeyringUnavailableException
 import team.holder.android.contract.ListCardsOrder
 
 /** How many cards Recent adds at a time as it scrolls, and asks each project for per fetch. */
@@ -151,6 +152,29 @@ internal fun fetchRecentPage(source: RecentSource): RecentPage {
     return RecentPage(cards, nextCursor)
 }
 
+/** The projects that [read] doesn't find locked: their key is missing, or in a keyring that can't be
+ * used now. Fails, saying which it is, when that is all of them. */
+internal fun readableProjects(projects: List<HolderProject>, read: (HolderProject) -> Unit): List<HolderProject> {
+    var locked: ContractException? = null
+    val readable = projects.filter { project ->
+        try {
+            read(project)
+            true
+        } catch (e: KeyMissingException) {
+            locked = e
+            false
+        } catch (e: KeyringUnavailableException) {
+            locked = e
+            false
+        } catch (_: ContractException) {
+            // One damaged card doesn't make the project locked.
+            true
+        }
+    }
+    if (readable.isEmpty()) locked?.let { throw it }
+    return readable
+}
+
 /** Loads everything the start screen shows, with the first [recentCount] recent cards. Blocking:
  * call from Dispatchers.IO. */
 internal fun loadStartScreenData(
@@ -160,11 +184,16 @@ internal fun loadStartScreenData(
 ): StartScreenData {
     val projects = HolderNative.listProjects()
 
-    val (recentCards, recentSources) = takeRecent(projects.map { RecentSource(it) }, recentCount, ::fetchRecentPage)
+    // A locked project mustn't keep the others' cards off this screen. Opening it says what's wrong.
+    val readable = readableProjects(projects) {
+        HolderNative.listCardsPage(it.projectId, limit = 1, includeContent = true)
+    }
+
+    val (recentCards, recentSources) = takeRecent(readable.map { RecentSource(it) }, recentCount, ::fetchRecentPage)
 
     val from = today.minusDays(START_OVERDUE_DAYS).atStartOfDay(zone).toEpochSecond()
     val to = today.plusDays(START_UPCOMING_DAYS).atStartOfDay(zone).toEpochSecond()
-    val milestones = projects.flatMap { project ->
+    val milestones = readable.flatMap { project ->
         HolderNative.listMilestonesInRange(project.projectId, from, to).map { project to it }
     }
     return StartScreenData(projects, recentCards, attentionMilestones(milestones, today, zone), recentSources)
