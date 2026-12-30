@@ -203,6 +203,18 @@ searches return the people on matching milestones. Their `role` filter
 selects a date label such as `due`. A past date says nothing about completion.
 Use the project, card and milestone IDs to return to the source.
 
+**Update all devices before recording people on milestones.** An older
+client that cannot read the roles can remove them when it rewrites the card,
+even if you only edit the body.
+
+Core keeps unfamiliar fields on individual milestones when rewriting a
+card, including nested values. It preserves their values and types. YAML
+formatting and comments inside milestones can change. These fields stay in
+the Git file and do not appear in the SQLite index or a recovery snapshot.
+When moving details from a conflict copy, Core checks the people on every
+chosen link and milestone before saving any of them. If a person is missing,
+sync their record or leave that detail on the copy.
+
 Core stores the roles beside the dates in the card's front matter. Schema
 25 indexes them in `milestone_people`. Rebuild and Git sync preserve the IDs
 even if a person's file arrives later. Removing a milestone removes its

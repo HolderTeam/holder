@@ -45,8 +45,8 @@ bool same_milestone(const Milestone* a, const Milestone* b) {
   const auto same_dates = std::ranges::equal(a->dates, b->dates, [](const auto& x, const auto& y) {
     return std::tie(x.role, x.date, x.datetime) == std::tie(y.role, y.date, y.datetime);
   });
-  return same_dates && a->people == b->people && a->kind == b->kind &&
-         a->description == b->description && a->created_at == b->created_at;
+  return same_dates && a->people == b->people && a->other_fields_yaml == b->other_fields_yaml &&
+         a->kind == b->kind && a->description == b->description && a->created_at == b->created_at;
 }
 
 // Indexes one version's items by key. A version listing the same key twice is not something

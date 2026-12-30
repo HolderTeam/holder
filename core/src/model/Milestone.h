@@ -42,6 +42,8 @@ struct Milestone {
   long long created_at = 0;
   long long updated_at = 0;
   std::vector<MilestonePerson> people{};
+  // Unrecognised fields belong to the Git record. SQLite only projects the fields it knows.
+  std::string other_fields_yaml{};
 };
 
 // Timestamp-only adapters can represent a role only when it has one value.

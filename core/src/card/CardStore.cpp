@@ -986,7 +986,15 @@ void CardStore::update_milestones(const std::string& card_id, long long updated_
   const auto raw = fs_->read_file(full_path);
   const auto plain = decode_card_blob(project, raw);
   auto parsed = holder::core::parse_card_for_change(plain, card);
+  // Preserve file-only fields by ID even if the projection removed or reordered a milestone.
+  std::map<std::string, std::string> extra;
+  for (auto& saved : parsed.milestones)
+    if (!saved.other_fields_yaml.empty())
+      extra.emplace(saved.milestone_id, std::move(saved.other_fields_yaml));
   parsed.milestones = milestone_repo_.list_for_card(card.project_id, card.card_id);
+  for (auto& indexed : parsed.milestones)
+    if (auto it = extra.find(indexed.milestone_id); it != extra.end())
+      indexed.other_fields_yaml = std::move(it->second);
 
   card.updated_at = updated_at;
   parsed.card = card;
