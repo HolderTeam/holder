@@ -5,6 +5,7 @@
 #include "ai/AiThreadRepo.h"
 #include "api/AiRuns.h"
 #include "api/GeneratedRoutes.h"
+#include "api/McpCreation.h"
 #include "api/ProjectLookups.h"
 #include "api/generated/DaemonJson.h"
 #include "api/routes/ai/runs/AiRunPostRoute.h"
@@ -31,6 +32,7 @@
 #include <array>
 #include <chrono>
 #include <fstream>
+#include <set>
 #include <thread>
 
 namespace http = boost::beast::http;
@@ -2097,6 +2099,15 @@ TEST_CASE(
             external}
        )}
   };
+  const auto history = [&](const std::string& query = "project_id=home", int expected = 200) {
+    GeneratedRequest req{http::verb::get, "/ai/assignments?" + query, 11};
+    CHECK_FALSE(is_public_generated_route(req));
+    GeneratedResponse res;
+    REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+    INFO(res.body());
+    REQUIRE(res.result_int() == expected);
+    return Json::parse(res.body());
+  };
   const auto unchanged = [&] {
     CHECK(card("source").revision == version);
     CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
@@ -2127,6 +2138,84 @@ TEST_CASE(
     request["changes"].erase(7);
     CHECK(post(request).at(0).at("status") == "created");
   }
+  SECTION("Assignment pages keep their place across new arrivals and ignore foreign cursors") {
+    const auto add = [&](const std::string& project, const std::string& id) {
+      mcp::Creation
+          record(root / "assistant-approvals.db", "holder", project, "plan", id, Json::object());
+      record.start_assignment(
+          project,
+          id,
+          {{"project_id", project},
+           {"assignment_id", id},
+           {"approved_at", 1},
+           {"assistant", "local"},
+           {"approved_by", "tester"},
+           {"steps", Json::array({"create"})},
+           {"items", Json::array()}}
+      );
+    };
+    for (int i = 0; i < 21; ++i)
+      add("home", std::to_string(i));
+    add("work", "foreign");
+    const auto page = history();
+    REQUIRE(page.at("data").size() == 20);
+    CHECK(page.at("data").front().at("assignment_id") == "20");
+    CHECK(page.at("next_cursor") == "1");
+    add("home", "new");
+    const auto older = history("project_id=home&cursor=1");
+    REQUIRE(older.at("data").size() == 1);
+    CHECK(older.at("data").front().at("assignment_id") == "0");
+    CHECK(older.at("next_cursor") == "");
+    CHECK(history("project_id=home&cursor=foreign").at("data").empty());
+  }
+  SECTION("History is scoped, keeps each Git save and survives a closed conversation") {
+    CHECK(history().at("data").empty());
+    CHECK_FALSE(std::filesystem::exists(root / "assistant-approvals.db"));
+    history("", 400);
+    history("project_id=missing", 400);
+    const auto applied = post(request);
+    const auto first = history();
+    REQUIRE(first.at("data").size() == 1);
+    const auto& entry = first.at("data").at(0);
+    CHECK(entry.at("assignment_id") != "r");
+    CHECK(entry.at("assistant") == "local::sample");
+    CHECK_FALSE(entry.at("approved_by").get<std::string>().empty());
+    CHECK(entry.at("approved_at").get<long long>() > 0);
+    CHECK(first.at("next_cursor") == "");
+    CHECK(history("project_id=work").at("data").empty());
+    CHECK(post(request) == applied);
+    const auto& changes = entry.at("changes");
+    REQUIRE(changes.size() == 8);
+    std::set<std::string> commits;
+    holder::git::GitRepo git;
+    git.open_or_init(root / "home");
+    for (std::size_t i = 0; i < changes.size(); ++i) {
+      const auto& step = changes.at(i);
+      CHECK(step.at("status") == applied.at(i).at("status"));
+      CHECK(step.at("card_id") == applied.at(i).at("card_id"));
+      CHECK(step.at("kind") == request.at("changes").at(i).at("kind"));
+      const auto oid = step.at("commit_oid").get<std::string>();
+      REQUIRE(oid.size() == 40);
+      CHECK(git.head_contains_commit(oid));
+      CHECK(commits.insert(oid).second);
+    }
+    CHECK(changes.at(4).at("target_id") == applied.at(0).at("card_id"));
+    CHECK(changes.at(7).at("target_id") == "calendar");
+    CHECK(first.dump().find("Private seed notes") == std::string::npos);
+    CHECK(first.dump().find("garden") == std::string::npos);
+    CHECK(first.dump().find("Peas") == std::string::npos);
+    REQUIRE(cards.save_text("home", "source", {.content = "Someone else's note", .updated_at = 10})
+    );
+    CHECK_FALSE(commits.contains(git.head_oid().value()));
+    db.exec("UPDATE ai_runs SET message_id=NULL WHERE run_id='r'");
+    CHECK(history() == first);
+    holder::platform::Db ledger;
+    ledger.open(root / "assistant-approvals.db");
+    ledger.exec("UPDATE creations SET receipt=NULL");
+    const auto missing = history().at("data").at(0);
+    CHECK(missing.at("assignment_id") == entry.at("assignment_id"));
+    CHECK(missing.at("changes").empty());
+  }
   SECTION("Losing the original conversation leaves an actionable undo error") {
     REQUIRE(post(request).at(0).at("status") == "created");
     db.exec("UPDATE ai_runs SET message_id=NULL WHERE run_id='r'");
@@ -2153,6 +2242,11 @@ TEST_CASE(
     CHECK(recovered.at(3).at("status") == "added");
     CHECK(recovered.at(4).at("status") == "uncertain");
     CHECK(recovered.at(5).at("status") == "not_attempted");
+    const auto steps = history().at("data").at(0).at("changes");
+    CHECK(steps.at(3).at("status") == "added");
+    CHECK(steps.at(4).at("status") == "uncertain");
+    CHECK(steps.at(4).at("commit_oid") == "");
+    CHECK(steps.at(5).at("status") == "not_attempted");
     CHECK(post(request) == recovered);
     CHECK(links("source").empty());
     CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
@@ -2212,6 +2306,8 @@ TEST_CASE(
     const auto lock = root / "home" / ".git" / "index.lock";
     std::ofstream(lock) << "busy";
     CHECK(post(request).at(0).at("status") == "locked");
+    const auto waiting = history().at("data").at(0);
+    CHECK(waiting.at("changes").at(0).at("status") == "locked");
     unchanged();
     std::filesystem::remove(lock);
     const auto applied = post(request);
@@ -2247,6 +2343,14 @@ TEST_CASE(
     const auto undone = post(request);
     for (const auto& result : undone)
       CHECK(result.at("status") == "undone");
+    const auto recorded = history().at("data");
+    REQUIRE(recorded.size() == 1);
+    CHECK(recorded.at(0).at("assignment_id") == waiting.at("assignment_id"));
+    for (const auto& step : recorded.at(0).at("changes")) {
+      CHECK(step.at("undo_status") == "undone");
+      CHECK(step.at("undo_oid").get<std::string>().size() == 40);
+      CHECK(step.at("commit_oid") != step.at("undo_oid"));
+    }
     CHECK(card("source").content == "Before");
     CHECK(links("source").empty());
     REQUIRE(cards.get(a)->deleted_at);

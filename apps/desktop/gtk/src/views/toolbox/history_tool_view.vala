@@ -202,6 +202,9 @@ public class HistoryToolView : Object, IToolShellAdapter {
     // The card the shown comparison belongs to, so a refresh only keeps the user's chosen row for
     // the same card and not for another card that happens to share a commit.
     private string? detail_card_id = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private const uint ASSIGNMENT_FILTER = 7;
+    private uint project_serial = 0;
+    private string assignment_cursor = "";
     private bool tool_visible = false;
     private bool selecting_initial_row = false;
     private bool setting_comparison_mode = false;
@@ -448,7 +451,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         filter_row.append(new Gtk.Label("Show:") { xalign = 0.0f });
         project_kind_options = new Gtk.StringList(null);
         string[] filter_labels = { "All activity", "Cards", "Resources", "Locations", "AI data",
-                                   "Project settings", "Other Git changes" };
+                                   "Project settings", "Other Git changes", "Assistant assignments" };
         foreach (var label in filter_labels) {
             project_kind_options.append(label);
         }
@@ -543,6 +546,12 @@ public class HistoryToolView : Object, IToolShellAdapter {
                                                IProjectHistoryApi history_api,
                                                uint serial) {
         content_stack.set_visible_child_name("loading");
+        project_serial = serial;
+        assignment_cursor = "";
+        if (project_kind_filter.get_selected() == ASSIGNMENT_FILTER) {
+            yield load_assignments(project.project_id, serial);
+            return;
+        }
         var load = yield controller.load_project_page(
             history_api, project.project_id, selected_project_kind(), serial
         );
@@ -867,7 +876,133 @@ public class HistoryToolView : Object, IToolShellAdapter {
         debug_log_requested(HistoryPresenter.copied_debug(text.length));
     }
 
+    private async void load_assignments(string project_id, uint serial, string cursor = "") {
+        var client = api as IAssignmentHistoryApi;
+        load_older_project_button.set_sensitive(false);
+        try {
+            if (client == null) throw new IOError.NOT_SUPPORTED("Assignment history is unavailable.");
+            var page = yield client.list_assignments(project_id, cursor);
+            if (!controller.is_current(serial)) return;
+            if (cursor == "") clear_project_rows();
+            foreach (var entry in page.entries) append_assignment(project_id, entry, serial);
+            if (project_timeline.get_first_child() == null)
+                project_timeline.append(new Gtk.Label("No Assistant assignments recorded on this device.") {
+                    margin_top = 12, margin_bottom = 12, wrap = true
+                });
+            assignment_cursor = page.next_cursor;
+            content_stack.set_visible_child_name("project");
+        } catch (Error e) {
+            if (!controller.is_current(serial)) return;
+            if (cursor == "") {
+                clear_project_rows();
+                project_timeline.append(new Gtk.Label("Assignment history unavailable on this device.") {
+                    margin_top = 12, margin_bottom = 12, wrap = true
+                });
+                content_stack.set_visible_child_name("project");
+            }
+            error_reported("Failed to load Assistant assignments", e.message);
+        }
+        load_older_project_button.set_visible(assignment_cursor != "");
+        load_older_project_button.set_sensitive(assignment_cursor != "");
+    }
+
+    private void append_assignment(string project_id, AssistantAssignment entry, uint serial) {
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) {
+            margin_top = 10, margin_bottom = 10, margin_start = 12, margin_end = 12
+        };
+        var heading = new Gtk.Label(ProjectHistoryPresenter.assignment_summary(entry)) {
+            xalign = 0, wrap = true
+        };
+        heading.add_css_class("heading");
+        box.append(heading);
+        if (entry.changes.length > 0) {
+            var meta = new Gtk.Label("%s · Approved by %s · %s".printf(
+                entry.assistant, entry.approved_by, HistoryPresenter.format_when(entry.approved_at)
+            )) { xalign = 0, wrap = true };
+            meta.add_css_class("dim-label");
+            meta.add_css_class("caption");
+            box.append(meta);
+        }
+        var details = new Gtk.Expander("Inspect assignment");
+        var body = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) { margin_start = 10, margin_top = 6 };
+        var id = git_detail_label();
+        id.set_text("Assignment " + entry.assignment_id);
+        id.add_css_class("caption");
+        body.append(id);
+        foreach (var change in entry.changes) {
+            append_assignment_step(body, project_id, change, false, serial);
+            if (change.undo_status != "") append_assignment_step(body, project_id, change, true, serial);
+        }
+        details.set_child(body);
+        box.append(details);
+        project_timeline.append(box);
+    }
+
+    private void append_assignment_step(Gtk.Box body, string project_id, AssignmentChange change,
+                                        bool undo, uint serial) {
+        var status = undo ? change.undo_status : change.status;
+        var oid = undo ? change.undo_oid : change.commit_oid;
+        var title = ProjectHistoryPresenter.assignment_operation(change.kind);
+        var outcome = ProjectHistoryPresenter.assignment_outcome(status);
+        var label = (undo ? "Undo · " : "") + title + " · " + outcome;
+        if (oid == "") {
+            if (undo ? status == "undone" : change.saved()) label += " · Git save unavailable";
+            if (change.card_id != "") label += " · " + change.card_id;
+            body.append(new Gtk.Label(label) { xalign = 0, wrap = true, selectable = true });
+            return;
+        }
+        var save = new Gtk.Expander(label + " · " + HistoryPresenter.short_oid(oid));
+        // Read only the requested save, even when the card has since been edited.
+        save.notify["expanded"].connect((obj, pspec) => {
+            var row = (Gtk.Expander) obj;
+            if (!row.get_expanded() || row.get_child() != null || !controller.is_current(serial)) return;
+            var content = new Gtk.Box(Gtk.Orientation.VERTICAL, 3) { margin_start = 10 };
+            var meta = git_detail_label();
+            meta.set_text("Git " + oid + "\nCard " + change.card_id);
+            meta.add_css_class("caption");
+            content.append(meta);
+            var diff = git_detail_label();
+            diff.set_text("Loading save…");
+            content.append(diff);
+            row.set_child(content);
+            show_assignment_save.begin(project_id, change, oid, serial, diff);
+        });
+        body.append(save);
+    }
+
+    private async void show_assignment_save(string project_id, AssignmentChange change,
+                                           string oid, uint serial, Gtk.Label diff) {
+        var client = api as IHistoryApi;
+        string text = "This Git save is unavailable.";
+        if (client != null) {
+            try {
+                var comparison = yield client.compare_card_history(project_id, change.card_id, null, oid, "change");
+                if (!controller.is_current(serial)) return;
+                if (comparison.to_version.oid == oid &&
+                    (comparison.to_version.exists || comparison.from_version.exists)) {
+                    text = ProjectHistoryPresenter.assignment_diff(comparison);
+                    if (change.target_id != "") {
+                        var target = yield client.compare_card_history(project_id, change.target_id, oid, oid, "since");
+                        if (target.to_version.oid == oid && target.to_version.exists)
+                            text += "\n→ " + target.to_version.title;
+                    }
+                }
+            } catch (Error e) {
+                // Never substitute current text for an inaccessible version.
+            }
+        }
+        if (change.target_id != "") text += "\nLink target " + change.target_id;
+        if (controller.is_current(serial)) diff.set_text(text);
+    }
+
     private async void load_older_project() {
+        var serial = project_serial;
+        if (project_kind_filter.get_selected() == ASSIGNMENT_FILTER) {
+            var current = selected_project();
+            if (current != null && assignment_cursor != "")
+                yield load_assignments(current.project_id, serial, assignment_cursor);
+            return;
+        }
         var history_api = api as IProjectHistoryApi;
         var project = selected_project();
         var cursor = controller.plan_load_older_project(history_api != null, project);
@@ -876,6 +1011,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         var result = yield controller.load_older_project(
             (!) history_api, ((!) project).project_id, (!) cursor, selected_project_kind()
         );
+        if (!controller.is_current(serial)) return;
         if (result.error_message != null) {
             error_reported("Failed to load older project activity", (!) result.error_message);
         } else {

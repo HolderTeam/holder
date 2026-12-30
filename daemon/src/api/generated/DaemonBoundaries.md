@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-109 complete daemon-only HTTP boundaries.
+110 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -72,6 +72,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_messages_capture` | `POST /ai/messages/capture` | `holder::api::post_ai_messages_capture` | db, fts, uuid_v4 |
 | `post_ai_messages_message_id_links` | `POST /ai/messages/{message_id}/links` | `holder::api::post_ai_messages_message_id_links` | db, fts |
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `holder::api::delete_ai_messages_message_id_links` | db, fts |
+| `get_ai_assignments` | `GET /ai/assignments` | `holder::api::get_ai_assignments` | db |
 | `decide_ai_plan` | `POST /ai/runs/{run_id}/plan` | `holder::api::decide_ai_plan` | db, fts, git_ops |
 | `decide_ai_connections` | `POST /ai/runs/{run_id}/connections` | `holder::api::decide_ai_connections` | db, fts, git_ops |
 | `decide_ai_edit` | `POST /ai/runs/{run_id}/edit` | `holder::api::decide_ai_edit` | db, fts, git_ops |

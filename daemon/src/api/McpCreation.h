@@ -9,6 +9,8 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace holder::api::mcp {
 
@@ -30,6 +32,20 @@ class Creation {
   const std::optional<nlohmann::json>& previous() const { return previous_; }
   // A multi-card approval keeps its progress on disk only. Never cache its drafts.
   void checkpoint(const nlohmann::json& receipt);
+
+  // Only the local Assistant ledger opts in to a project history index.
+  // Index the first checkpoint atomically. Retries keep the same entry.
+  void start_assignment(
+      const std::string& project,
+      const std::string& id,
+      const nlohmann::json& receipt
+  );
+  using Assignment = std::pair<std::string, nlohmann::json>;
+  static std::vector<Assignment> assignments(
+      const std::filesystem::path& ledger,
+      const std::string& project,
+      const std::string& cursor
+  );
   // Only when Core has confirmed that no mutation took place.
   void release_unused();
   void complete(

@@ -1,8 +1,8 @@
 The words Holder makes passwords from are based on the "EFF Large Wordlist for Passphrases",
-(c) 2016 Electronic Frontier Foundation, licensed under the Creative Commons Attribution 3.0
-United States License.
+(c) 2016 Electronic Frontier Foundation, licensed under the Creative Commons Attribution 4.0
+International License, as https://www.eff.org/copyright says.
 
 List: https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
-License: https://creativecommons.org/licenses/by/3.0/us/
+License: https://creativecommons.org/licenses/by/4.0/
 
-Holder changed the list: it replaced 203 of the 7,776 words, and removed the dice numbers.
+Holder changed the list: it replaced some of the 7,776 words, and removed the dice numbers.

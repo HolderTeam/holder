@@ -64,6 +64,32 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new CardReferenceCandidate(card_id, card.get_string_member_with_default("title", ""));
     }
 
+    public static AssignmentPage parse_assignment_page(Json.Object root) throws Error {
+        if (!root.has_member("data") || !root.has_member("next_cursor"))
+            throw new ApiError.PROTOCOL("Missing assignment history");
+        AssistantAssignment[] entries = {};
+        var data = root.get_array_member("data");
+        for (uint i = 0; i < data.get_length(); i++) {
+            var entry = data.get_object_element(i);
+            AssignmentChange[] changes = {};
+            var items = entry.get_array_member("changes");
+            for (uint j = 0; j < items.get_length(); j++) {
+                var item = items.get_object_element(j);
+                changes += new AssignmentChange(
+                    item.get_string_member("kind"), item.get_string_member("card_id"),
+                    item.get_string_member("target_id"), item.get_string_member("status"),
+                    item.get_string_member("commit_oid"), item.get_string_member("undo_status"),
+                    item.get_string_member("undo_oid")
+                );
+            }
+            entries += new AssistantAssignment(
+                entry.get_string_member("assignment_id"), entry.get_string_member("assistant"),
+                entry.get_string_member("approved_by"), entry.get_int_member("approved_at"), changes
+            );
+        }
+        return new AssignmentPage(entries, root.get_string_member("next_cursor"));
+    }
+
     public static ProjectHistoryPage parse_project_history_page(Json.Object root) throws Error {
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for project history response");

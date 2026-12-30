@@ -8,13 +8,13 @@ License: GPL-3
 
 Files: src/privacy/PasswordWords.cpp licenses/eff-wordlist.txt
 Copyright: 2016, Electronic Frontier Foundation
-Comment: The EFF Large Wordlist for Passphrases, with 39 words replaced, built
+Comment: The EFF Large Wordlist for Passphrases, with some words replaced, built
  into libholder. The notice is also installed as
  /usr/share/holder/licenses/eff-wordlist.txt.
-License: CC-BY-3.0-US
- This work is licensed under the Creative Commons Attribution 3.0 United States
+License: CC-BY-4.0
+ This work is licensed under the Creative Commons Attribution 4.0 International
  License. To view a copy of this license, visit
- https://creativecommons.org/licenses/by/3.0/us/
+ https://creativecommons.org/licenses/by/4.0/
 
 Files: src/text/StopwordData.cpp licenses/snowball.txt
 Copyright: 2001, Dr Martin Porter

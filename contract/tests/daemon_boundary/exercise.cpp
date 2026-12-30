@@ -415,6 +415,12 @@ AiRunListResponse get_ai_runs(
   return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
 }
 
+AiAssignmentPage get_ai_assignments(
+    holder::platform::Db&, std::string project_id, std::optional<std::string> cursor
+) {
+  return {true, {}, project_id + cursor.value_or("")};
+}
+
 AiCardDecisionResponse decide_ai_plan(
     holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
     std::string, AiPlanDecision
@@ -1066,6 +1072,8 @@ int main() {
       "POST", "/ai/messages/capture", R"({"project_id":"demo","prompt":"hello","response":"hi","context":[]})"
   ).status == 400);
 
+  assert(message_route("GET", "/ai/assignments").status == 400);
+  assert(message_route("GET", "/ai/assignments?project_id=test&cursor=older").body["next_cursor"] == "testolder");
   assert(message_route("GET", "/ai/runs").status == 400);
   const auto runs = message_route("GET", "/ai/runs?project_id=demo&thread_id=thread");
   assert(runs.status == 200 && runs.body["data"][0]["run_id"] == "thread");

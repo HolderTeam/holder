@@ -1,5 +1,7 @@
 #include "api/McpCreation.h"
 
+#include "platform/Tx.h"
+
 #include <openssl/sha.h>
 
 #include <algorithm>
@@ -134,6 +136,56 @@ void Creation::checkpoint(const json& receipt) {
   update.bind(1, receipt.dump());
   update.bind(2, key_);
   update.step(SQLITE_DONE);
+}
+
+void Creation::start_assignment(
+    const std::string& project,
+    const std::string& id,
+    const json& receipt
+) {
+  holder::platform::Tx tx(db_);
+  db_.exec("CREATE TABLE IF NOT EXISTS assignments (sequence INTEGER PRIMARY KEY, "
+           "project TEXT NOT NULL, id TEXT UNIQUE NOT NULL, creation TEXT UNIQUE NOT NULL)");
+  db_.exec("CREATE INDEX IF NOT EXISTS assignment_order ON assignments(project, sequence)");
+  Statement insert(db_.handle(), "INSERT INTO assignments(project, id, creation) VALUES (?,?,?)");
+  insert.bind(1, project);
+  insert.bind(2, id);
+  insert.bind(3, key_);
+  insert.step(SQLITE_DONE);
+  checkpoint(receipt);
+  tx.commit();
+}
+
+std::vector<Creation::Assignment> Creation::assignments(
+    const std::filesystem::path& ledger,
+    const std::string& project,
+    const std::string& cursor
+) {
+  if (!std::filesystem::exists(ledger)) return {};
+  holder::platform::Db db;
+  db.open(ledger, holder::platform::DbOpen::ExistingOnly);
+  Statement available(
+      db.handle(),
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='assignments'"
+  );
+  if (!available.found()) return {}; // Older approval ledgers have no Git save IDs.
+  Statement rows(
+      db.handle(),
+      "SELECT a.id, c.receipt FROM assignments a LEFT JOIN creations c ON c.key=a.creation "
+      "WHERE a.project=?1 AND (?2='' OR a.sequence < "
+      "(SELECT sequence FROM assignments WHERE project=?1 AND id=?2)) "
+      "ORDER BY a.sequence DESC LIMIT 21"
+  );
+  rows.bind(1, project);
+  rows.bind(2, cursor);
+  std::vector<Assignment> result;
+  while (rows.found()) {
+    result.emplace_back(
+        rows.text(0).value(),
+        json::parse(rows.text(1).value_or(""), nullptr, false)
+    );
+  }
+  return result;
 }
 
 void Creation::complete(

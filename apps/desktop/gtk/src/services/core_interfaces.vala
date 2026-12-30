@@ -592,6 +592,10 @@ public interface IHistoryApi : Object {
                                                     string oid) throws Error;
 }
 
+public interface IAssignmentHistoryApi : Object {
+    public abstract async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error;
+}
+
 public interface IProjectHistoryApi : Object {
     public abstract async ProjectHistoryPage list_project_history(string project_id,
                                                                    int limit = 50,

@@ -66,6 +66,31 @@ class GitOps {
       remove_path(path);
     }
   }
+  // A caller already holding the project lock can supply a content-free
+  // message for one save and receive the actual commit ID. Reading HEAD
+  // afterwards could pick up a different program's commit.
+  class CommitRecord {
+   public:
+    CommitRecord(GitOps& git, const std::string& label)
+        : git_(git),
+          lock_(git.lock_adapter()),
+          message(label) {
+      if (git_.record_) throw std::logic_error("Already recording a Git save.");
+      git_.record_ = this;
+    }
+    ~CommitRecord() { git_.record_ = nullptr; }
+    CommitRecord(const CommitRecord&) = delete;
+    CommitRecord& operator=(const CommitRecord&) = delete;
+
+   private:
+    GitOps& git_;
+    std::unique_lock<std::recursive_mutex> lock_;
+
+   public:
+    const std::string message;
+    std::string oid;
+  };
+
   virtual void commit(const std::string& message) = 0;
   virtual void set_remote(const std::string& name, const std::string& url) = 0;
   virtual void remove_remote(const std::string& name) = 0;
@@ -144,7 +169,11 @@ class GitOps {
   virtual void keep_blob(const std::string&) {}
   virtual std::filesystem::path repo_dir() const = 0;
 
+ protected:
+  CommitRecord* recording() const { return record_; }
+
  private:
+  CommitRecord* record_ = nullptr;
   std::recursive_mutex operation_mutex_;
 };
 

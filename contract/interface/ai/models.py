@@ -299,6 +299,51 @@ class AiCardDecision(Record):
     """One to eight selected drafts in review order. Repeat this exact selection for retries and undo."""
 
 
+class AiAssignmentChange(Record):
+    """One selected change in order, with exact Git saves when confirmed on this device."""
+
+    kind: str
+    """create, edit, tag or link."""
+    card_id: str
+    """The affected card ID, empty if unknown."""
+    target_id: str
+    """The other card ID for a resolved link, empty otherwise."""
+    status: str
+    """The apply outcome, including locked, not_attempted or uncertain for unfinished work."""
+    commit_oid: str
+    """Full Git commit ID. Empty means no confirmed save is available."""
+    undo_status: str
+    """The undo outcome, empty if undo has not started."""
+    undo_oid: str
+    """Full Git commit ID of a confirmed reversal, empty otherwise."""
+
+
+class AiAssignment(Record):
+    """A locally approved plan, retained independently of the conversation and its retries."""
+
+    assignment_id: str
+    """Stable local assignment ID."""
+    assistant: str
+    """Assistant recorded by the daemon."""
+    approved_by: str
+    """Local profile that approved the work."""
+    approved_at: Int64
+    """Approval time in epoch seconds."""
+    changes: list[AiAssignmentChange]
+    """The selected operations. An empty list means the local receipt is unavailable."""
+
+
+class AiAssignmentPage(Record):
+    """A page of this device's Assistant assignments, newest first."""
+
+    ok: bool
+    """True on success."""
+    data: list[AiAssignment]
+    """Up to twenty approvals for the requested project."""
+    next_cursor: str
+    """Pass this value for older entries. Empty at the end."""
+
+
 class AiCardOutcome(Record):
     """One result in the order of the approved selection."""
 
