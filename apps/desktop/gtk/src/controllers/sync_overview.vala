@@ -99,6 +99,16 @@ public class SyncOverview : Object {
         changed();
     }
 
+    // New projects can go where Home is, which is what happens unless somebody says no.
+    public bool offers_new_projects {
+        get { return home() != null && NewProjectSync.can_follow((!) home()); }
+    }
+
+    public bool new_projects_stay_here {
+        get { return settings != null && ((!) settings).get_boolean(AppSettings.KEY_NEW_PROJECTS_STAY_HERE); }
+        set { if (settings != null) ((!) settings).set_boolean(AppSettings.KEY_NEW_PROJECTS_STAY_HERE, value); }
+    }
+
     public SafetyGap gap() {
         var current = home();
         if (current == null) return SafetyGap.NONE;

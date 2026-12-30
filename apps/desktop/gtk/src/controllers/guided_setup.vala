@@ -56,6 +56,13 @@ public class GuidedSetup : Object {
     public string home_problem { get; private set; default = ""; }
     private uint loads = 0;
 
+    // The only project to do, when it isn't all that were chosen.
+    public string only { get; set; default = ""; }
+    // Nobody is there to put things right on GitHub.
+    public bool unattended { get; set; default = false; }
+    // So trying again by itself won't help.
+    public bool needs_somebody { get; private set; default = false; }
+
     public bool available { get { return github != null; } }
 
     public signal void changed();
@@ -120,6 +127,7 @@ public class GuidedSetup : Object {
         running = true;
         home_is_safe = false;
         refused = false;
+        needs_somebody = false;
         home_problem = "";
         foreach (var item in projects) {
             if (chosen(item) && (item.stage == SafeStage.FAILED || item.stage == SafeStage.SYNC_LATER))
@@ -143,7 +151,16 @@ public class GuidedSetup : Object {
         changed();
     }
 
+    public Gee.ArrayList<string> left_out() {
+        var ids = new Gee.ArrayList<string>();
+        foreach (var item in projects) {
+            if (!chosen(item)) ids.add(item.project.project_id);
+        }
+        return ids;
+    }
+
     public bool chosen(SafeProject item) {
+        if (only != "" && item.project.project_id != only) return false;
         if (item.connected) return true;
         if (by_hand && item.address == "") return false;
         return item.included || item.always_included;
@@ -171,7 +188,8 @@ public class GuidedSetup : Object {
             var made = yield ((!) github).set_up_github_repository(item.project.project_id);
             if (current != generation) return false;
             if (made.outcome == "ready") return true;
-            var allowed = yield wait_for_github(item, made, current);
+            needs_somebody = unattended;
+            var allowed = !unattended && yield wait_for_github(item, made, current);
             if (current != generation) return false;
             if (!allowed) move(item, SafeStage.FAILED, "GitHub isn't ready for it yet.");
             return allowed;

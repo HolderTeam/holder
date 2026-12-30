@@ -279,6 +279,7 @@ sources = [
   'src/services/server_identity.vala',
   'src/controllers/keep_safe_text.vala',
   'src/controllers/sync_overview.vala',
+  'src/controllers/new_project_sync.vala',
   'src/views/sync_groups.vala',
   'src/views/components/safety_line.vala',
   'src/controllers/server_access.vala',
