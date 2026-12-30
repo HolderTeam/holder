@@ -7,6 +7,8 @@
 
 #include "capi/Context.h"
 #include "card/CardStore.h"
+#include "project/ProjectRepo.h"
+#include "sync/UnreadProject.h"
 
 #include <chrono>
 #include <optional>
@@ -25,6 +27,13 @@ inline long long now_epoch_seconds() {
 
 inline holder::card::CardStore card_store(holder_context& context) {
   return holder::card::CardStore(context.db, &context.fts, nullptr, context.git);
+}
+
+// Reads the project first if it was left unread for want of its key, so that its cards never look
+// as if they had gone. Throws while the key is still missing.
+inline void require_read(holder_context& context, const std::string& project_id) {
+  if (const auto project = holder::project::ProjectRepo(context.db).get(project_id))
+    holder::sync::read_unread_project(context.db, &context.fts, *project);
 }
 
 // The card, live or in the trash, when it is in the project: a card in another project is not

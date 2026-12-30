@@ -154,9 +154,12 @@ DatabaseRebuildReport rebuild_database(
       holder::api::support::restore_cloud_usage_ledger(db, paths.cloud_usage_ledger_path());
     }
   };
+  request.hooks.restore_project = [](holder::platform::Db& db,
+                                     const holder::model::Project& project) {
+    holder::ai::restore_thread_compaction_states(db, project);
+    holder::ai::restore_nudge_dismissals(db, project);
+  };
   request.hooks.restore_after_projects = [&](holder::platform::Db& db) {
-    holder::ai::restore_thread_compaction_states(db);
-    holder::ai::restore_nudge_dismissals(db);
     holder::ai::recover_ai_provider_credentials_from_secret_store(db, secret_store);
   };
 
