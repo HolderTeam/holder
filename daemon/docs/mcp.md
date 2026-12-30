@@ -227,6 +227,45 @@ Each page holds up to 20 assignments. The endpoint is unavailable to MCP
 clients and assistant lookup tools. History does not extend the time during
 which an open review can apply or undo a plan.
 
+### Undo an Assistant assignment from History
+
+On the device and local profile that approved the plan, open **Inspect
+assignment**. Tick individual saves and choose **Undo selected…**, or choose
+**Undo assignment…** to review all remaining confirmed saves. The original
+conversation can be closed or deleted. You can do this offline.
+
+Read the preview before choosing **Confirm undo**. Expand a save to see the
+original change. **Compare later changes** shows why Holder left a changed
+card alone. If the project changed since the preview, refresh and preview
+again. **Cancel** leaves the project alone.
+
+- Holder can remove an added tag or link while keeping a later text edit. If
+  someone removed the addition and put it back, Holder leaves it in place.
+  Restoring an earlier body requires the Assistant's replacement text to
+  have remained intact.
+- New cards stay in the project unless you explicitly tick **Move … to
+  Trash** for each one in the preview. If a creation depends on reversing
+  other steps, cancel and select those steps too. Holder never adds them
+  automatically. Later work, children, attachments and incoming links can
+  prevent moving a card to Trash.
+- Each reversal makes a new Git save, so it syncs like an ordinary edit.
+  **Refresh History** to see those saves with the original assignment.
+  Continue a partial undo here. The original review can no longer resume it.
+- If Git is busy, wait for it to finish and preview the remaining saves
+  again. A save interrupted with an unknown outcome needs investigation.
+  Holder won't repeat it. Missing versions and changes that cannot be
+  verified within the history scan (128 saves per card, up to 2,048 project
+  commits) are left for review.
+
+The authenticated daemon accepts `POST /ai/assignments/{assignment_id}/undo`.
+Use `action: preview` with the project ID, selected original Git IDs in
+`saves`, an empty `preview` string and empty `trash` list. For `action: undo`,
+return the same selection, the preview value and only the creation save IDs
+explicitly chosen for Trash. The daemon checks the assignment and current
+versions again under the project lock. It never accepts replacement text or
+new link targets here. Neither action contacts a provider or exposes a tool
+to MCP or an assistant.
+
 ### Suggest tags and links
 
 Open a saved card, choose an assistant and select **Suggest tags and links**.

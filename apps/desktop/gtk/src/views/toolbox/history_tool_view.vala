@@ -930,143 +930,170 @@ public class HistoryToolView : Object, IToolShellAdapter {
         id.set_text("Assignment " + entry.assignment_id);
         id.add_css_class("caption");
         body.append(id);
-        append_assignment_controls(body, project_id, entry, serial);
+        body.append(new UndoPanel(this, project_id, entry, serial));
         details.set_child(body);
         box.append(details);
         project_timeline.append(box);
     }
 
-    private void append_assignment_controls(Gtk.Box body, string project_id, AssistantAssignment entry, uint serial) {
-        var choices = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var actions = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var review = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var selected = new Gtk.Button.with_label("Undo selected…") { sensitive = false };
-        var all = new Gtk.Button.with_label("Undo assignment…");
-        int count = 0;
-        foreach (var change in entry.changes) {
-            var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-            if (change.saved() && change.commit_oid != "" && change.undo_status != "undone" &&
-                change.undo_status != "uncertain") {
-                var check = new Gtk.CheckButton() { valign = Gtk.Align.START };
-                check.set_data<string>("save", change.commit_oid);
-                check.set_tooltip_text("Select " + ProjectHistoryPresenter.assignment_operation(change.kind) +
-                                       " · " + HistoryPresenter.short_oid(change.commit_oid));
-                check.toggled.connect((button) => {
-                    count += button.active ? 1 : -1;
-                    selected.sensitive = count > 0;
-                });
-                row.append(check);
-            }
-            var operation = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) { hexpand = true };
-            append_assignment_step(operation, project_id, change, false, serial);
-            if (change.undo_status != "") append_assignment_step(operation, project_id, change, true, serial);
-            row.append(operation);
-            choices.append(row);
-        }
-        body.append(choices);
-        if (chosen_saves(choices, true).length == 0) return;
-        actions.append(selected);
-        actions.append(all);
-        body.append(actions);
-        body.append(review);
-        selected.clicked.connect(() => {
-            review_undo.begin(project_id, entry, serial, choices, actions, review, chosen_saves(choices, false), "", {});
-        });
-        all.clicked.connect(() => {
-            review_undo.begin(project_id, entry, serial, choices, actions, review, chosen_saves(choices, true), "", {});
-        });
-    }
+    // Each entry owns its selection until confirmation or cancellation. Keep
+    // the save IDs across the asynchronous preview, independent of the widgets.
+    private class UndoPanel : Gtk.Box {
+        private weak HistoryToolView view;
+        private string project_id;
+        private AssistantAssignment entry;
+        private uint serial;
+        private Gtk.Box actions = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        private Gtk.Box review = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        private Gtk.Button selected = new Gtk.Button.with_label("Undo selected…") { sensitive = false };
+        private Gtk.Button confirm = new Gtk.Button.with_label("Confirm undo");
+        private Gee.ArrayList<Gtk.CheckButton> choices = new Gee.ArrayList<Gtk.CheckButton>();
+        private Gee.ArrayList<Gtk.CheckButton> creations = new Gee.ArrayList<Gtk.CheckButton>();
+        private string[] saves = {};
+        private string preview = "";
+        private bool ready = false;
+        private bool busy = false;
 
-    private static string[] chosen_saves(Gtk.Box choices, bool all) {
-        string[] saves = {};
-        for (var row = choices.get_first_child(); row != null; row = row.get_next_sibling()) {
-            var check = (row as Gtk.CheckButton) ?? (row.get_first_child() as Gtk.CheckButton);
-            if (check != null && (all || check.active)) saves += check.get_data<string>("save");
-        }
-        return saves;
-    }
-
-    private static void clear_undo_review(Gtk.Box review) {
-        while (review.get_first_child() != null) review.remove(review.get_first_child());
-    }
-
-    private async void review_undo(string project_id, AssistantAssignment entry, uint serial,
-                                   Gtk.Box choices, Gtk.Box actions, Gtk.Box review,
-                                   owned string[] saves, string preview, owned string[] trash) {
-        var client = api as IAssignmentHistoryApi;
-        if (client == null || !tool_visible || !controller.is_current(serial) || saves.length == 0) return;
-        bool confirming = preview != "";
-        actions.visible = false;
-        // Freeze the checkboxes but leave the Git comparisons accessible.
-        for (var row = choices.get_first_child(); row != null; row = row.get_next_sibling()) {
-            var check = row.get_first_child() as Gtk.CheckButton;
-            if (check != null) check.sensitive = false;
-        }
-        clear_undo_review(review);
-        review.append(new Gtk.Label(confirming ? "Undoing changes…" : "Checking saved versions…"));
-        AssignmentUndo report;
-        try {
-            report = yield client.undo_assignment(project_id, entry.assignment_id, saves, preview, trash);
-        } catch (Error e) {
-            if (!controller.is_current(serial)) return;
-            error_reported(confirming ? "Could not confirm undo. Check History before retrying."
-                                      : "Could not preview undo", e.message);
-            queue_refresh();
-            return;
-        }
-        if (confirming && client == (api as IAssignmentHistoryApi)) assignment_undone(project_id);
-        if (!controller.is_current(serial)) return;
-        clear_undo_review(review);
-        var heading = new Gtk.Label(confirming ? "Undo results" : "Preview undo") { xalign = 0 };
-        heading.add_css_class("heading");
-        review.append(heading);
-        var confirm = new Gtk.Button.with_label("Confirm undo") { sensitive = false };
-        int ready = 0;
-        foreach (var item in report.changes) {
+        public UndoPanel(HistoryToolView view, string project_id, AssistantAssignment entry, uint serial) {
+            Object(orientation: Gtk.Orientation.VERTICAL, spacing: 4);
+            this.view = view;
+            this.project_id = project_id;
+            this.entry = entry;
+            this.serial = serial;
             foreach (var change in entry.changes) {
-                if (change.commit_oid != item.commit_oid) continue;
-                var description = ProjectHistoryPresenter.undo_description(change, item);
-                if (item.status == "trash" && !confirming) {
-                    var check = new Gtk.CheckButton() { child = new Gtk.Label(description) { wrap = true, xalign = 0 } };
+                var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+                if (change.saved() && change.commit_oid != "" && change.undo_status != "undone" &&
+                    change.undo_status != "uncertain") {
+                    var check = new Gtk.CheckButton() { valign = Gtk.Align.START };
                     check.set_data<string>("save", change.commit_oid);
-                    check.toggled.connect((button) => {
-                        ready += button.active ? 1 : -1;
-                        confirm.sensitive = ready > 0;
-                    });
-                    review.append(check);
-                } else {
-                    if (item.status == "ready") ready++;
-                    review.append(new Gtk.Label(description) { xalign = 0, wrap = true, selectable = true });
-                    if (item.status == "changed" && report.head_oid != "")
-                        append_later_changes(review, project_id, change, report.head_oid, serial);
+                    check.set_tooltip_text("Select " + ProjectHistoryPresenter.assignment_operation(change.kind) +
+                                           " · " + HistoryPresenter.short_oid(change.commit_oid));
+                    check.toggled.connect(update_buttons);
+                    choices.add(check);
+                    row.append(check);
                 }
-                break;
+                var operation = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) { hexpand = true };
+                view.append_assignment_step(operation, project_id, change, false, serial);
+                if (change.undo_status != "") view.append_assignment_step(operation, project_id, change, true, serial);
+                row.append(operation);
+                append(row);
             }
+            if (choices.is_empty) return;
+            var all = new Gtk.Button.with_label("Undo assignment…");
+            selected.clicked.connect(() => { start_preview(false); });
+            all.clicked.connect(() => { start_preview(true); });
+            confirm.add_css_class("destructive-action");
+            confirm.clicked.connect(() => { request.begin(true); });
+            actions.append(selected);
+            actions.append(all);
+            append(actions);
+            append(review);
         }
-        if (confirming) {
-            var done = new Gtk.Button.with_label("Refresh History");
-            done.clicked.connect(queue_refresh);
-            review.append(done);
-            return;
+
+        private static string[] checked(Gee.ArrayList<Gtk.CheckButton> buttons, bool all = false) {
+            string[] ids = {};
+            foreach (var button in buttons) {
+                if (all || button.active) ids += button.get_data<string>("save");
+            }
+            return ids;
         }
-        var cancel = new Gtk.Button.with_label("Cancel");
-        cancel.clicked.connect(() => {
-            clear_undo_review(review);
+
+        private void update_buttons() {
+            selected.sensitive = checked(choices).length > 0;
+            confirm.sensitive = ready || checked(creations).length > 0;
+        }
+
+        private void start_preview(bool all) {
+            if (busy || !actions.visible) return;
+            saves = checked(choices, all);
+            request.begin(false);
+        }
+
+        private void clear_review() {
+            while (review.get_first_child() != null) review.remove(review.get_first_child());
+            creations.clear();
+            ready = false;
+            preview = "";
+        }
+
+        private void cancel_preview() {
+            clear_review();
             actions.visible = true;
-            for (var row = choices.get_first_child(); row != null; row = row.get_next_sibling()) {
-                var check = row.get_first_child() as Gtk.CheckButton;
-                if (check != null) check.sensitive = true;
+            foreach (var check in choices) check.sensitive = true;
+        }
+
+        private async void request(bool confirming) {
+            if (busy || saves.length == 0 || view == null || !view.tool_visible ||
+                !view.controller.is_current(serial)) return;
+            var client = view.api as IAssignmentHistoryApi;
+            if (client == null || (confirming && (preview == "" || !confirm.sensitive))) return;
+            busy = true;
+            actions.visible = false;
+            foreach (var check in choices) check.sensitive = false;
+            var token = preview;
+            var trash = checked(creations);
+            clear_review();
+            review.append(new Gtk.Label(confirming ? "Undoing changes…" : "Checking saved versions…"));
+            try {
+                var report = yield client.undo_assignment(project_id, entry.assignment_id, saves, token, trash);
+                if (view == null || client != (view.api as IAssignmentHistoryApi)) return;
+                if (confirming) {
+                    foreach (var item in report.changes) {
+                        if (item.status == "undone") {
+                            view.assignment_undone(project_id);
+                            break;
+                        }
+                    }
+                }
+                if (view.controller.is_current(serial)) show_report(report, confirming);
+            } catch (Error e) {
+                if (view == null || !view.controller.is_current(serial)) return;
+                view.error_reported(confirming ? "Could not confirm undo. Check History before retrying."
+                                               : "Could not preview undo", e.message);
+                view.queue_refresh();
+            } finally {
+                busy = false;
             }
-        });
-        review.append(cancel);
-        if (report.preview == "" || (ready == 0 && chosen_saves(review, true).length == 0)) return;
-        confirm.sensitive = ready > 0;
-        confirm.add_css_class("destructive-action");
-        confirm.clicked.connect(() => {
-            review_undo.begin(project_id, entry, serial, choices, actions, review,
-                              saves, report.preview, chosen_saves(review, false));
-        });
-        review.append(confirm);
+        }
+
+        private void show_report(AssignmentUndo report, bool confirming) {
+            clear_review();
+            var heading = new Gtk.Label(confirming ? "Undo results" : "Preview undo") { xalign = 0 };
+            heading.add_css_class("heading");
+            review.append(heading);
+            foreach (var item in report.changes) {
+                foreach (var change in entry.changes) {
+                    if (change.commit_oid != item.commit_oid) continue;
+                    var description = ProjectHistoryPresenter.undo_description(entry, change, item);
+                    if (item.status == "trash" && !confirming) {
+                        var check = new Gtk.CheckButton();
+                        check.child = new Gtk.Label(description) { wrap = true, xalign = 0 };
+                        check.set_data<string>("save", change.commit_oid);
+                        check.toggled.connect(update_buttons);
+                        creations.add(check);
+                        review.append(check);
+                    } else {
+                        if (item.status == "ready") ready = true;
+                        review.append(new Gtk.Label(description) { xalign = 0, wrap = true, selectable = true });
+                        if (item.status == "changed" && report.head_oid != "")
+                            view.append_later_changes(review, project_id, change, report.head_oid, serial);
+                    }
+                    break;
+                }
+            }
+            if (confirming) {
+                var done = new Gtk.Button.with_label("Refresh History");
+                done.clicked.connect(view.queue_refresh);
+                review.append(done);
+                return;
+            }
+            var cancel = new Gtk.Button.with_label("Cancel");
+            cancel.clicked.connect(cancel_preview);
+            review.append(cancel);
+            preview = report.preview;
+            update_buttons();
+            if (preview != "" && (ready || !creations.is_empty)) review.append(confirm);
+        }
     }
 
     private void append_later_changes(Gtk.Box review, string project_id, AssignmentChange change,

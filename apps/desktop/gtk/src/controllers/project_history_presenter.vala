@@ -92,7 +92,7 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             case "uncertain": return "Save unconfirmed — check history";
             case "not_attempted": return "Not attempted";
             case "undo_pending": return "Undo pending";
-            case "dependent": return "Select the related tags and links first";
+            case "dependent": return "Undo the related tags and links first";
             case "unavailable": return "Original save unavailable";
             case "not_selected": return "Kept by choice";
             case "stale": return "History changed. Preview again.";
@@ -104,7 +104,8 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         }
     }
 
-    public static string undo_description(AssignmentChange change, AssignmentUndoChange result) {
+    public static string undo_description(AssistantAssignment entry, AssignmentChange change,
+                                          AssignmentUndoChange result) {
         var title = result.title == "" ? change.card_id : result.title;
         var label = title + " · ";
         if (result.status == "ready") {
@@ -115,6 +116,15 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             }
         }
         if (result.status == "trash") return "Move “%s” to Trash".printf(title);
+        if (result.status == "dependent") {
+            var text = label + assignment_outcome(result.status);
+            foreach (var other in entry.changes) {
+                if (!other.saved() || other.undo_status == "undone" || other.kind == "create") continue;
+                if (other.card_id == change.card_id || other.target_id == change.card_id)
+                    text += "\n" + assignment_operation(other.kind) + " · " + HistoryPresenter.short_oid(other.commit_oid);
+            }
+            return text;
+        }
         return label + assignment_operation(change.kind) + " · " + assignment_outcome(result.status);
     }
 

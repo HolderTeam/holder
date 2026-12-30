@@ -114,8 +114,8 @@ def exercise_history(daemon, privacy, monkeypatch):
     saves = [row["commit_oid"] for row in saved["changes"]]
 
     def undo(selected, preview=""):
-        request = dict(project_id=project, saves=selected, trash=[], preview=preview,
-                       action="undo" if preview else "preview")
+        request = {"project_id": project, "saves": selected, "trash": [], "preview": preview,
+                   "action": "undo" if preview else "preview"}
         return api.call("undo_ai_assignment", assignment_id=saved["assignment_id"], request=request)
 
     def outcomes(summary):
@@ -137,9 +137,10 @@ def exercise_history(daemon, privacy, monkeypatch):
     assert current["tags"] == ["botany"]
     assert api.call("list_card_links", **key) == []
     assert api.call("get_card", project_id=project, card_id=result[0]["card_id"])["title"] == "Renamed later"
+    daemon.restart()
     newest, recorded = history()
     assert newest == latest
-    assert [row["undo_status"] for row in recorded["changes"]] == ["", "", "undone", "undone"]
+    assert [row["undo_status"] for row in recorded["changes"]] == ["changed", "changed", "undone", "undone"]
     undo_ids = {row["undo_oid"] for row in recorded["changes"][2:]}
     assert len(undo_ids) == 2 and not undo_ids.intersection(saves)
     messages = api.call("list_project_history", project_id=project)["activities"]

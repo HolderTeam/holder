@@ -59,7 +59,7 @@ std::vector<Step> selection(json& receipt, const AiAssignmentUndoRequest& reques
     if (item.at("kind") != kinds.at(i)) throw std::invalid_argument("Invalid assignment.");
     const auto oid = item.value("commit_oid", "");
     if (!saves.contains(oid)) continue;
-    if (oid.size() != 40 || !eligible(item))
+    if (oid.size() != 40 || !eligible(item) || !saves.erase(oid))
       throw std::invalid_argument("Only confirmed saves can be undone.");
     if (item.at("kind") == "create") trash.erase(oid);
     steps.push_back(
@@ -70,7 +70,7 @@ std::vector<Step> selection(json& receipt, const AiAssignmentUndoRequest& reques
          {}}
     );
   }
-  if (steps.size() != saves.size() || !trash.empty())
+  if (!saves.empty() || !trash.empty())
     throw std::invalid_argument("Choose only this assignment's saves and creations.");
   return steps;
 }
@@ -165,7 +165,8 @@ struct Review {
     step.result.title = current->title;
     revisions[id] = current->revision;
     const auto path = holder::core::card_rel_path(id);
-    if (repo.blob_oid_at(result.head_oid, path) != current->revision) return "changed";
+    if (repo.blob_oid_at(result.head_oid, path) != current->revision || !repo.path_is_clean(path))
+      return "changed";
     const auto parents = repo.commit_parent_oids(oid);
     if (parents.size() != 1 || repo.blob_oid_at(oid, path) != item.value("revision", ""))
       return "unavailable";
@@ -281,29 +282,43 @@ void confirm(
 ) {
   const bool stale = request.preview != review.result.preview;
   review.result.preview.clear();
+  bool requested = false;
+  for (auto& step : review.steps) {
+    auto& status = step.result.status;
+    if (status != "ready" && status != "trash") continue;
+    if (stale)
+      status = "stale";
+    else if (status == "trash" &&
+             std::ranges::find(request.trash, step.result.commit_oid) == request.trash.end())
+      status = "not_selected";
+    else
+      requested = true;
+  }
+  if (!requested) return;
+
+  // Remember exactly which steps the person chose, including skipped work.
+  // An unchecked creation is never a pending instruction to move it to Trash.
+  receipt["history_undo"] = true;
+  receipt["undo_by"] = review::local_approver();
+  receipt["undo_at"] = support::now_epoch_seconds();
+  for (auto& step : review.steps) {
+    const auto& status = step.result.status;
+    if (status == "undone" || status == "uncertain" || status == "not_selected") continue;
+    step.item["undo"] = (status == "ready" || status == "trash") ? "undo_pending" : status;
+  }
+  ledger.checkpoint(receipt);
+
   bool stopped = false;
   for (auto it = review.steps.rbegin(); it != review.steps.rend(); ++it) {
     auto& step = *it;
     auto& status = step.result.status;
     if (status != "ready" && status != "trash") continue;
-    if (stale) {
-      status = "stale";
-      continue;
-    }
-    if (status == "trash" &&
-        std::ranges::find(request.trash, step.result.commit_oid) == request.trash.end()) {
-      status = "not_selected";
-      continue;
-    }
     if (stopped) {
       status = "not_attempted";
       continue;
     }
     // Don't release the project lock between the fresh preview and these
     // saves. Persist intent first so even a crash after commit cannot replay it.
-    receipt["history_undo"] = true;
-    receipt["undo_by"] = review::local_approver();
-    receipt["undo_at"] = support::now_epoch_seconds();
     auto& item = step.item;
     item["undo"] = "uncertain";
     ledger.checkpoint(receipt);

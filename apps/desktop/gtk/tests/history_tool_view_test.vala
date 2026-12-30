@@ -215,6 +215,7 @@ private class DelayedHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi
 private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistoryApi,
                                       HolderLinux.IAssignmentHistoryApi {
     public bool with_creation = false;
+    public bool protected_edit = false;
     public int preview_calls = 0;
     public int undo_calls = 0;
     public string[] undo_trash = {};
@@ -232,7 +233,8 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
             assert(trash.length == 0);
         }
         HolderLinux.AssignmentUndoChange[] changes = {
-            new HolderLinux.AssignmentUndoChange(saves[0], apply ? "undone" : "ready", "Notes", "")
+            new HolderLinux.AssignmentUndoChange(saves[0], protected_edit ? "changed" : (apply ? "undone" : "ready"),
+                                                 "Notes", "")
         };
         if (saves.length > 1) {
             assert(saves.length == 2 && saves[1] == "created-save");
@@ -748,9 +750,20 @@ private void test_history_undo_preview_and_confirm() {
     assert(history_has_label_containing(view.widget, "Undo results"));
     ((!) history_find_button(view.widget, "Refresh History")).clicked();
     assert(wait_for_condition(() => api.assignment_calls == 2));
+    api.protected_edit = true;
+    ((!) history_find_expander(view.widget, "Inspect assignment")).set_expanded(true);
     ((!) history_find_button(view.widget, "Undo assignment…")).clicked();
     assert(wait_for_condition(() => api.preview_calls == 3));
+    assert(history_has_label_containing(view.widget, "Skipped because the card changed"));
+    api.expected_from_oid = "1234567890";
+    api.expected_to_oid = "head";
+    ((!) history_find_expander(view.widget, "Compare later changes")).set_expanded(true);
+    assert(wait_for_condition(() => api.compare_history_calls == 1));
+    assert(history_has_label_containing(view.widget, "+ New wording"));
     var old_button = (!) history_find_button(view.widget, "Confirm undo");
+    assert(!old_button.sensitive);
+    ((!) history_find_choice(view.widget, "created-save", true)).active = true;
+    assert(old_button.sensitive);
     filter.set_selected(0);
     old_button.clicked();
     assert(api.undo_calls == 1);
