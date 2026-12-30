@@ -386,6 +386,14 @@ inline std::optional<response> dispatch(
     try {
       auto result = holder::contract::list_trash(context, std::move(project_id), std::move(type));
       return success(200, contract_json::encode(result), "list_trash");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_trash");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_trash");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_trash");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_trash");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "list_trash");
     } catch (const std::exception& error) {
@@ -1413,6 +1421,14 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "list_project_tags");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "list_project_tags");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_project_tags");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_project_tags");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_project_tags");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_project_tags");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "list_project_tags");
     } catch (const std::exception& error) {
@@ -1481,6 +1497,14 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "get_calendar");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "get_calendar");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "get_calendar");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "get_calendar");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "get_calendar");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "get_calendar");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "get_calendar");
     } catch (const std::exception& error) {
@@ -1506,6 +1530,14 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "list_resources");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "list_resources");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_resources");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_resources");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_resources");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_resources");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "list_resources");
     } catch (const std::exception& error) {
@@ -2329,6 +2361,14 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "list_milestones_by_day");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "list_milestones_by_day");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_milestones_by_day");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_milestones_by_day");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_milestones_by_day");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_milestones_by_day");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "list_milestones_by_day");
     } catch (const std::exception& error) {
@@ -2383,6 +2423,14 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "list_milestones_by_instant");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "list_milestones_by_instant");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_milestones_by_instant");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_milestones_by_instant");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_milestones_by_instant");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_milestones_by_instant");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "list_milestones_by_instant");
     } catch (const std::exception& error) {

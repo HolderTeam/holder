@@ -8,6 +8,8 @@
 #include "ai/AiNudgeRepo.h"
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadRepo.h"
+#include "api/AiThreadRead.h"
+#include "api/Contract.h"
 #include "api/support/CloudQuota.h"
 #include "api/support/ThreadCompaction.h"
 #include "app/Bootstrap.h"
@@ -295,6 +297,10 @@ TEST_CASE("DatabaseRecovery restores a project's AI state once its key is back",
   };
   start();
   CHECK_FALSE(has_state());
+  CHECK_THROWS_AS(
+      holder::api::get_ai_threads(rebuilt, project.project_id),
+      holder::contract::KeyMissing
+  );
   CHECK(holder::project::is_unread(project.root_path));
 
   std::filesystem::rename(dir / "taken.key", key);

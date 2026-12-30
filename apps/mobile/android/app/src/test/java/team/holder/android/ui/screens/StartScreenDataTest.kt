@@ -13,6 +13,7 @@ import team.holder.android.HolderProject
 import team.holder.android.contract.CardListItem
 import team.holder.android.contract.ContractException
 import team.holder.android.contract.KeyMissingException
+import team.holder.android.contract.KeyringUnavailableException
 
 class StartScreenDataTest {
     private val zone = ZoneId.of("Europe/London")
@@ -267,6 +268,24 @@ class StartScreenDataTest {
                 withoutContent = { listOf(listed("a")) },
                 content = { "Body" },
             )
+        }
+    }
+
+    @Test
+    fun readableProjects_leaveOutTheLockedOnes() {
+        val readable = readableProjects(listOf(home, work)) {
+            if (it == work) throw KeyringUnavailableException("locked")
+        }
+        assertEquals(listOf(home), readable)
+        // A damaged card isn't a locked project.
+        assertEquals(listOf(home, work), readableProjects(listOf(home, work)) { throw ContractException(5000, "damaged") })
+        assertEquals(emptyList<HolderProject>(), readableProjects(emptyList()) {})
+    }
+
+    @Test
+    fun readableProjects_failWhenAllAreLocked() {
+        assertThrows(KeyMissingException::class.java) {
+            readableProjects(listOf(home, work)) { throw KeyMissingException("no key") }
         }
     }
 }

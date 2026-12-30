@@ -479,6 +479,7 @@ Card remove_tag(
 std::vector<TagCount> project_tags(holder_context& context, const std::string& project_id) {
   if (!holder::project::ProjectRepo(context.db).get(project_id))
     throw NotFound("project not found: " + project_id);
+  require_read(context, project_id);
   std::vector<TagCount> out;
   for (auto& [tag, card_count] : holder::card::TagRepo(context.db).list_project_tags(project_id))
     out.push_back({std::move(tag), card_count});

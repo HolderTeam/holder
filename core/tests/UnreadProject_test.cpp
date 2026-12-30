@@ -127,6 +127,16 @@ TEST_CASE("A missing key keeps only its own project closed in a rebuild", "[unre
   // It says why, instead of looking empty.
   CHECK_THROWS_AS(profile.cards(id), contract::KeyMissing);
   CHECK_THROWS_AS(contract::get_card(*profile.context, id, recipe), contract::KeyMissing);
+  auto& context = *profile.context;
+  CHECK_THROWS_AS(contract::list_project_tags(context, id), contract::KeyMissing);
+  CHECK_THROWS_AS(contract::list_resources(context, id), contract::KeyMissing);
+  CHECK_THROWS_AS(contract::list_storage_locations(context, id), contract::KeyMissing);
+  CHECK_THROWS_AS(contract::list_trash(context, id, std::nullopt), contract::KeyMissing);
+  CHECK_THROWS_AS(
+      contract::get_calendar(context, id, "2026-12-01", "2026-12-31", "UTC", false),
+      contract::KeyMissing
+  );
+  CHECK(contract::list_trash(context, "nowhere", std::nullopt).empty());
   // A database rebuilt again, and an ordinary start, are no different.
   profile.lose_database();
   profile.open();
@@ -233,6 +243,28 @@ TEST_CASE("Home gives an unread project its key, and never its makeshift name", 
     CHECK(profile.row(project.project_id).name != project.name);
   }
   CHECK(listed_name() == project.name);
+}
+
+TEST_CASE("Any list of an unread project reads it once its key is back", "[unread]") {
+  Profile profile;
+  profile.open();
+  const auto id = profile.make("Garden").project_id;
+  const auto card = profile.write_card(id, "Beans");
+  contract::add_card_tag(*profile.context, id, card, "leaf");
+  contract::trash_card(
+      *profile.context,
+      id,
+      profile.write_card(id, "Weeds"),
+      contract::TrashCardChildren::Promote
+  );
+  profile.take_key(id);
+  profile.lose_database();
+  profile.open();
+  profile.give_key_back();
+  SECTION("its tags") { CHECK(contract::list_project_tags(*profile.context, id).size() == 1); }
+  SECTION("its Trash") {
+    CHECK(contract::list_trash(*profile.context, id, std::nullopt).size() == 1);
+  }
 }
 
 TEST_CASE("An unread project can't be renamed or written over", "[unread]") {

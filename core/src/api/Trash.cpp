@@ -62,6 +62,10 @@ std::vector<TrashItem> list_trash(
     std::string project_id,
     std::optional<std::string> type
 ) {
+  // Nothing in it can be told from an empty Trash until the project has been read.
+  with_contract_errors([&] {
+    require_read(context, project_id);
+  });
   const auto wants = [&](const char* kind) {
     return !type || type->empty() || *type == kind || *type == "all";
   };
