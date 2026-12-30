@@ -90,7 +90,6 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     private ulong project_selection_handler_id = 0;
 
     internal GitHubAccessSection github_access;
-    internal CardTitlesSection card_titles;
     internal KeepSafeSection keep_safe;
     private Gtk.ToggleButton more_ways_btn;
     private Gtk.Label what_is_safe_label;
@@ -134,8 +133,6 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         controller.activity_requested.connect((kind, message, project_id, card_id, details) => {
             activity_requested(kind, message, project_id, card_id, details);
         });
-        card_titles = new CardTitlesSection();
-        card_titles.error_reported.connect((title, details) => { error_reported(title, details); });
         github_access = new GitHubAccessSection(this.uri_launcher);
         github_access.toast_requested.connect((message) => { toast_requested(message); });
         github_access.sync_requested.connect(() => { sync_configured_project.begin(); });
@@ -189,7 +186,6 @@ public class GitSyncToolView : Object, IToolShellAdapter {
     public void set_api_client(IHolderApi? api) {
         this.api = api;
         github_access.set_api_client(api);
-        card_titles.set_api_client(api);
         keep_safe.set_api_client(api);
         refresh_git_configured_state.begin();
     }
@@ -588,7 +584,6 @@ public class GitSyncToolView : Object, IToolShellAdapter {
 
         page.append(card);
         page.append(github_access.widget);
-        page.append(card_titles.widget);
         var note = new Gtk.Label(
             "Holder will keep this project synced in the background. Disconnecting Holder does not delete the remote repository."
         ) { xalign = 0.0f };
@@ -685,7 +680,6 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         }
         displayed_git_project = project;
         github_access.set_project(project);
-        card_titles.set_project(project);
         var page = project_state.select_page(project);
         git_create_repository_box.set_visible(!project_state.editing_remote);
         // Changing a remote is for someone who has one, so it goes straight to the address.

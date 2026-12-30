@@ -533,6 +533,21 @@ private void test_trailing_space_being_typed_does_not_clash() {
     assert(f.harness.editor_text.value == "theirs");
 }
 
+private void test_a_project_can_keep_its_trailing_spaces() {
+    var settings = new Settings.with_backend("team.holder.Holder", SettingsBackend.memory_settings_backend_new());
+    var f = new SaveFixture(settings);
+    f.load_card();
+    var project_id = ((!) f.controller.get_current_card()).project_id;
+    HolderLinux.ProjectOverrides.set_boolean(settings, project_id, "preserve-trailing-whitespace", true);
+    HolderLinux.ProjectOverrides.set_boolean(settings, "another", "no-plaintext-recovery-files", true);
+    f.type("mine ");
+    f.autosave();
+    assert(f.api.last_updated_content == "mine ");
+    assert(f.controller.plaintext_recovery_enabled());
+    HolderLinux.ProjectOverrides.set_boolean(settings, project_id, "no-plaintext-recovery-files", true);
+    assert(!f.controller.plaintext_recovery_enabled());
+}
+
 private void test_a_restored_draft_is_saved_from_its_own_revision() {
     var f = new SaveFixture();
     f.load_card();
@@ -635,6 +650,7 @@ public static int main(string[] args) {
                   test_a_failed_merge_leaves_the_editor_and_its_base_alone);
     Test.add_func("/editor_save/trailing_space_being_typed_does_not_clash",
                   test_trailing_space_being_typed_does_not_clash);
+    Test.add_func("/editor_save/a_project_can_keep_its_trailing_spaces", test_a_project_can_keep_its_trailing_spaces);
     Test.add_func("/editor_save/a_restored_draft_is_saved_from_its_own_revision",
                   test_a_restored_draft_is_saved_from_its_own_revision);
     Test.add_func("/editor_save/resource_reference_snippets_for_missing_and_blank_kinds",

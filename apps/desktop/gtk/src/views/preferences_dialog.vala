@@ -15,7 +15,11 @@ public class PreferencesDialog : SettingsDialog {
     internal Adw.SwitchRow no_plaintext_recovery_row { get; private set; }
     internal Adw.SwitchRow conflict_markers_row { get; private set; }
 
+    private Project[] projects;
+
     public signal void inline_image_previews_changed(bool enabled);
+    // To see what a project has differently.
+    public signal void overrides_requested(string project_id);
 
     public PreferencesDialog(GtkSource.Buffer editor_buffer,
                              GtkSource.View editor_view,
@@ -24,8 +28,10 @@ public class PreferencesDialog : SettingsDialog {
                              EditorFontStyle editor_font_style,
                              IFontPicker? font_picker = null,
                              Adw.PreferencesPage? languages = null,
-                             Adw.PreferencesGroup[] sync_groups = {}) {
+                             Adw.PreferencesGroup[] sync_groups = {},
+                             Project[] projects = {}) {
         base("Preferences");
+        this.projects = projects;
         this.font_picker = font_picker ?? new GtkFontPicker();
         this.editor_buffer = editor_buffer;
         this.editor_view = editor_view;
@@ -42,6 +48,26 @@ public class PreferencesDialog : SettingsDialog {
 
     private static Adw.PreferencesPage new_page(string name, string title, string icon_name) {
         return new Adw.PreferencesPage() { name = name, title = title, icon_name = icon_name };
+    }
+
+    // Under a setting: the projects that have it differently, as changing it does nothing there.
+    private void add_overrides(Adw.PreferencesGroup group, string key) {
+        if (settings == null) return;
+        foreach (var project in projects) {
+            if (!ProjectOverrides.has((!) settings, project.project_id, key)) continue;
+            var on = ProjectOverrides.get_boolean((!) settings, project.project_id, key);
+            var row = new Adw.ActionRow() {
+                use_markup = false, activatable = true, title = "%s: %s".printf(project.label, on ? "On" : "Off"),
+                subtitle = "Changed for this project", name = project.project_id
+            };
+            row.add_suffix(new Gtk.Image.from_icon_name("go-next-symbolic"));
+            row.activated.connect(show_overrides_of);
+            group.add(row);
+        }
+    }
+
+    private void show_overrides_of(Adw.ActionRow row) {
+        overrides_requested(row.name);
     }
 
     // Handlers take their row from the signal rather than capturing it: a closure capturing a local
@@ -121,6 +147,7 @@ public class PreferencesDialog : SettingsDialog {
             }
         });
         editor_group.add(line_numbers_row);
+        add_overrides(editor_group, AppSettings.KEY_HIDE_LINE_NUMBERS);
 
         inline_image_previews_row = new Adw.SwitchRow();
         inline_image_previews_row.set_title("Show inline image previews");
@@ -140,6 +167,7 @@ public class PreferencesDialog : SettingsDialog {
             inline_image_previews_changed(enabled);
         });
         editor_group.add(inline_image_previews_row);
+        add_overrides(editor_group, AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS);
 
         var spell_row = new Adw.SwitchRow();
         spell_row.set_title("Turn off spell checking");
@@ -164,6 +192,7 @@ public class PreferencesDialog : SettingsDialog {
             }
         });
         editor_group.add(spell_row);
+        add_overrides(editor_group, AppSettings.KEY_TURN_OFF_SPELL_CHECKING);
         page.add(editor_group);
 
         var whitespace_group = new Adw.PreferencesGroup();
@@ -178,6 +207,7 @@ public class PreferencesDialog : SettingsDialog {
             );
         }
         whitespace_group.add(preserve_whitespace_row);
+        add_overrides(whitespace_group, AppSettings.KEY_PRESERVE_TRAILING_WHITESPACE);
 
         var trim_hard_breaks_row = new Adw.SwitchRow();
         trim_hard_breaks_row.set_title("Trim two-space hard breaks");
@@ -188,6 +218,7 @@ public class PreferencesDialog : SettingsDialog {
             );
         }
         whitespace_group.add(trim_hard_breaks_row);
+        add_overrides(whitespace_group, AppSettings.KEY_TRIM_TWO_SPACE_HARD_BREAKS);
 
         var trim_code_whitespace_row = new Adw.SwitchRow();
         trim_code_whitespace_row.set_title("Trim trailing whitespace in code");
@@ -198,6 +229,7 @@ public class PreferencesDialog : SettingsDialog {
             );
         }
         whitespace_group.add(trim_code_whitespace_row);
+        add_overrides(whitespace_group, AppSettings.KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS);
 
         // Preserve is the escape hatch: the other two have no effect while it's on, so hide
         // them rather than leave two moot switches visible.
@@ -257,6 +289,7 @@ public class PreferencesDialog : SettingsDialog {
             }
         });
         recovery_group.add(no_plaintext_recovery_row);
+        add_overrides(recovery_group, AppSettings.KEY_NO_PLAINTEXT_RECOVERY_FILES);
         page.add(recovery_group);
         return page;
     }
