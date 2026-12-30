@@ -3405,7 +3405,7 @@ Context_cards_with_tag(ContextObject *self, PyObject *args, PyObject *kwargs)
         const int result = holder_list_cards(self->context, project_id, parent, tag,
             HOLDER_LIST_CARDS_ORDER_UPDATED_DESC, NULL,
             cursor == NULL ? NULL : PyBytes_AsString(cursor), false, false,
-            arena, &page, &error);
+            HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
         if (result == HOLDER_ERROR_NOT_FOUND) {
             holder_error_destroy(error);
             holder_arena_free(arena);
@@ -3633,7 +3633,7 @@ Context_list_cards(ContextObject *self, PyObject *args, PyObject *kwargs)
         const int result = holder_list_cards(self->context, project_id, parent, NULL,
             HOLDER_LIST_CARDS_ORDER_DEFAULT, NULL,
             cursor == NULL ? NULL : PyBytes_AsString(cursor), false, false,
-            arena, &page, &error);
+            HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
         if (result == HOLDER_ERROR_NOT_FOUND) {
             holder_error_destroy(error);
             holder_arena_free(arena);
