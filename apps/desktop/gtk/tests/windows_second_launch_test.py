@@ -53,6 +53,11 @@ def wait_for(condition, seconds: int) -> bool:
     return bool(met)
 
 
+def bus_running() -> bool:
+    command = [SYSTEM / "tasklist.exe", "/FI", "IMAGENAME eq gdbus.exe", "/NH"]
+    return "gdbus.exe" in subprocess.run(command, capture_output=True, text=True, errors="replace").stdout
+
+
 def start() -> subprocess.Popen:
     return subprocess.Popen([BIN / "holder-desktop.exe"], env=ENV)
 
@@ -60,6 +65,9 @@ def start() -> subprocess.Popen:
 # Another program's D-Bus, started with a different home folder. GLib used to wait forever for it.
 bus = None
 if gdbus := shutil.which("gdbus"):
+    # A bus stays for a few seconds after its last program, such as an earlier run of this test.
+    if not wait_for(lambda: not bus_running(), 30):
+        sys.exit("A gdbus.exe is already running, so this can't start one with a different home folder")
     other = Path(HOME.name) / "other"
     other.mkdir()
     bus = subprocess.Popen([gdbus, "monitor", "--session", "--dest", "org.freedesktop.DBus"],
