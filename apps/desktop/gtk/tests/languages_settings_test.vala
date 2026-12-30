@@ -4,6 +4,7 @@ private class GermanLanguageApi : Object, HolderLinux.ILanguagePackApi {
     public int scan_installs;
     public int translation_installs;
     public bool scans_ready = false;
+    public bool scans_unknown = false;
     public bool translation_supported = true;
     public bool fail_first_translation_install = true;
     public bool timeout_first_translation_poll = false;
@@ -18,6 +19,7 @@ private class GermanLanguageApi : Object, HolderLinux.ILanguagePackApi {
             HolderLinux.LanguagePackKind kind) throws Error {
         var packs = new Gee.ArrayList<HolderLinux.LanguagePackState>();
         if (kind == HolderLinux.LanguagePackKind.OCR) {
+            if (scans_unknown) throw new IOError.FAILED("The list of scans didn't load.");
             var status = scans_ready || scan_installs > 0 ? "installed" : "available";
             packs.add(new HolderLinux.LanguagePackState("deu", status, 100));
             return packs;
@@ -251,6 +253,20 @@ private void test_a_language_can_be_partly_there() {
     assert(wait_for_condition(() => row.subtitle == "Ready"));
     assert(other.scan_installs == 1 && other.translation_installs == 0);
     scans_only.set_active(false);
+
+    // Holder couldn't find out about scans, which only matters for German.
+    var unsure = new GermanLanguageApi() {
+        scans_unknown = true, offer_italian = true, italian_installs = 1, fail_first_translation_install = false
+    };
+    var half_known = open_view(unsure);
+    var german_row = wait_for_row(half_known, LANGUAGES, "German");
+    button(german_row).clicked();
+    assert(wait_for_condition(() => german_row.subtitle.has_prefix("Couldn't check")));
+    assert(wait_for_row(half_known, LANGUAGES, "Italian").subtitle == "Ready");
+    unsure.scans_unknown = false;
+    half_known.refresh();
+    assert(wait_for_condition(() => german_row.subtitle.has_prefix("Partly added.")));
+    half_known.set_active(false);
 }
 
 private void test_a_document_finds_the_language_it_needs() {

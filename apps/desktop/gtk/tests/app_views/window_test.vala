@@ -3672,6 +3672,10 @@ private void test_the_recovery_file_is_always_homes() {
     // The file opens only a copy of the folder, which is hidden on most systems.
     var copy = f.wait_for_dialog();
     assert(copy.heading == "Now Copy Your Holder Folder" && "Quit Holder first" in copy.body);
+    var folder = HolderLinux.Discovery.data_folder();
+    assert(folder + "\n" in copy.body && Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
+    // Kept outside it, as with HOLDER_PROJECTS_ROOT.
+    assert("copy them too" in copy.body && "Home: " + home.root_path in copy.body);
     av_answer(copy, "show");
     assert(wait_for_condition(() => f.launcher.launched.size == 1));
     assert(f.launcher.launched[0].has_prefix("file:///"));

@@ -51,18 +51,20 @@ public class Discovery : Object {
         return paths;
     }
 
-    public static ServerInfo discover_server() throws Error {
-        var info_path = "";
+    private static string found_info_path() {
         foreach (var candidate in holder_info_candidate_paths()) {
-            if (FileUtils.test(candidate, FileTest.EXISTS)) {
-                info_path = candidate;
-                break;
-            }
+            if (FileUtils.test(candidate, FileTest.EXISTS)) return candidate;
         }
+        return holder_info_path();
+    }
 
-        if (info_path == "") {
-            info_path = holder_info_path();
-        }
+    // Has the database, and the projects unless they're kept elsewhere.
+    public static string data_folder() {
+        return Path.get_dirname(Path.get_dirname(found_info_path()));
+    }
+
+    public static ServerInfo discover_server() throws Error {
+        var info_path = found_info_path();
 
         if (!FileUtils.test(info_path, FileTest.EXISTS)) {
             throw new DiscoveryError.NOT_FOUND(
