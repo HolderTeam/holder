@@ -184,6 +184,9 @@ Project update(
   const auto provider = request.git_provider.value_or(project.git_provider);
   if (name == project.name && remote == project.git_remote_url && provider == project.git_provider)
     return to_project(project);
+  // One that has another name already can be called Home again.
+  if (name != project.name && name != HOME_PROJECT_NAME && holder::home::is_any_home(project))
+    throw Conflict("Home can't be renamed.");
 
   holder::project::ProjectRepo repo(context.db);
   const auto now = now_epoch_seconds();
@@ -228,6 +231,9 @@ Project update(
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
   const auto list_lock = holder::home::project_is_removed(context.db, project_id);
+  // A Home that another device made can be: one that was opened here and isn't wanted after all.
+  if (holder::home::is_home(project))
+    throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
   holder::platform::Tx transaction(context.db);
   holder::project::ProjectRepo(context.db).remove(project_id);
   holder::project::ProjectSyncRepo(context.db).remove(project_id);

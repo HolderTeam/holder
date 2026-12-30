@@ -4998,7 +4998,10 @@ int holder_create_project(
 /* Change a project's settings.
  * Each field left out keeps its value, and an update that changes nothing writes nothing. The
  * settings are committed to the project's repository; a Git remote is set there before it is
- * stored, and one Git does not accept is an invalid argument. Errors: HOLDER_ERROR_NOT_FOUND,
+ * stored, and one Git does not accept is an invalid argument.
+ *
+ * A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word
+ * for it, in the person's language. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
  * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
@@ -5013,8 +5016,10 @@ int holder_update_project(
 
 /* Remove a project from this device.
  * The project's files and keys are kept, and its removal is remembered, so that looking for
- * projects does not bring it back; making it again does. Returns the project as it was. Errors:
- * HOLDER_ERROR_NOT_FOUND.
+ * projects does not bring it back; making it again does. Returns the project as it was.
+ *
+ * This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT.
  */
 int holder_delete_project(
     holder_context* context,

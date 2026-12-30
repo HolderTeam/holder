@@ -32,8 +32,8 @@ struct InvalidArgument : Error {
   using Error::Error;
 };
 
-/// The name of the project Holder makes on a device that has none. It can be renamed: is_home says
-/// which one it is.
+/// The name of the project Holder makes on a device that has none. It can't be renamed, but another
+/// project can be called the same: is_home says which one it is.
 inline constexpr std::string_view HOME_PROJECT_NAME = "Home";
 
 /// What to tell someone who tries to share a Home.
@@ -3607,7 +3607,10 @@ Project create_project(holder_context& context, const NewProject& project);
 /// Each field left out keeps its value, and an update that changes nothing writes nothing. The
 /// settings are committed to the project's repository; a Git remote is set there before it is
 /// stored, and one Git does not accept is an invalid argument.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+///
+/// A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word
+/// for it, in the person's language.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project update_project(
     holder_context& context,
     std::string project_id,
@@ -3617,7 +3620,10 @@ Project update_project(
 /// Remove a project from this device.
 /// The project's files and keys are kept, and its removal is remembered, so that looking for
 /// projects does not bring it back; making it again does. Returns the project as it was.
-/// @throws NotFound
+///
+/// This device's Home can't be removed: a Conflict. It holds what opens the person's other
+/// projects.
+/// @throws NotFound, Conflict
 Project delete_project(holder_context& context, std::string project_id);
 
 /// Record a device given access to the project's Git repository.

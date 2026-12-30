@@ -48,6 +48,11 @@ def _parse_response(
 
         return response_404
 
+    if response.status_code == 409:
+        response_409 = ErrorResponse.from_dict(response.json())
+
+        return response_409
+
     if response.status_code == 500:
         response_500 = ErrorResponse.from_dict(response.json())
 
@@ -80,6 +85,8 @@ def sync_detailed(
      The project's files and keys are kept, and its removal is remembered, so that looking for projects
     does not
     bring it back; making it again does. Returns the project as it was.
+
+    This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
 
     Args:
         project_id (str):
@@ -114,6 +121,8 @@ def sync(
     does not
     bring it back; making it again does. Returns the project as it was.
 
+    This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+
     Args:
         project_id (str):
 
@@ -141,6 +150,8 @@ async def asyncio_detailed(
      The project's files and keys are kept, and its removal is remembered, so that looking for projects
     does not
     bring it back; making it again does. Returns the project as it was.
+
+    This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
 
     Args:
         project_id (str):
@@ -172,6 +183,8 @@ async def asyncio(
      The project's files and keys are kept, and its removal is remembered, so that looking for projects
     does not
     bring it back; making it again does. Returns the project as it was.
+
+    This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
 
     Args:
         project_id (str):

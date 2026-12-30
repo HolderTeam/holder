@@ -84,15 +84,18 @@ fun ProjectSettingsScreen(
         val encrypted = project.privacyMode == "encrypted_git"
 
         // Rows, as Android's own settings are: what each is, what it's set to now.
-        SettingsRow("Name", name, enabled = !busy) { renaming = true }
+        // Home holds what opens the other projects: Core refuses to rename or delete it.
+        SettingsRow("Name", name, enabled = !busy, onClick = if (project.isHome) null else ({ renaming = true }))
         SettingsRow("Remote repository", remoteSummary(project.gitRemoteUrl), enabled = !busy, opensPage = true, onClick = onRemoteSettings)
         if (encrypted) {
             SettingsRow("Export recovery key", "This project’s cards are encrypted. The key unlocks them on another device.", enabled = !busy, opensPage = true, onClick = onRecoveryKey)
         } else {
             SettingsRow("Encryption", "None. This project’s cards are stored as plain text.")
         }
-        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-        SettingsRow("Delete project", "Removes it and its cards from this device.", enabled = !busy, danger = true) { confirmingDeletion = true }
+        if (!project.isHome) {
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+            SettingsRow("Delete project", "Removes it and its cards from this device.", enabled = !busy, danger = true) { confirmingDeletion = true }
+        }
 
         if (renaming) {
             TextInputDialog(
