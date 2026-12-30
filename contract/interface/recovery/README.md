@@ -16,24 +16,31 @@ empty even when there are more pages. An empty project has no lines.
 
 The cursor keeps the format selected on the first page. If the first
 milestone role is added during a version 1 or 2 backup, the next backup can
-include it. For a consistent view of all records during edits, use the daemon
-download.
+include it. If an older page format cannot carry the outcome of a milestone
+on a later page, Core refuses that page. Restart the snapshot from the
+beginning. For a consistent view during edits, use the daemon download.
 
 Each line has `format` set to `holder-recovery-snapshot`, an integer `version`
 and exactly one of these records.
 
 | Field | Snapshot version | Contents |
 | --- | --- | --- |
-| `card` | 1, 2 or 3 | A live card, links, milestones and portable resource and location declarations. |
-| `identity` | 2 or 3 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
-| `claim` | 2 or 3 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
+| `card` | 1–4 | A live card, links, milestones and portable resource and location declarations. |
+| `identity` | 2–4 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
+| `claim` | 2–4 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
 
 Core selects the oldest version that preserves the project. Card-only
 snapshots use version 1. People and claims require version 2. A live
 milestone with any [people](../../../core/docs/identities.md#who-promised-what-at-a-meeting)
-requires version 3. In version 3 every milestone has a `people` array,
+requires at least version 3. From version 3 every milestone has a `people` array,
 possibly empty. Restore treats earlier versions as having no milestone
 roles. A person's roles follow the same new ID as their links and claims.
+
+A live milestone marked `completed`, `cancelled` or `skipped` requires
+version 4. Every milestone in a version 4 card line has an `outcome` string,
+including `outstanding` for open milestones. Earlier versions restore as
+outstanding regardless of their dates. Restore rejects unknown outcomes,
+missing version 4 outcomes and outcomes in earlier versions.
 
 Every line has the same version so older readers can reject a snapshot
 even if they encounter an unrelated card first. The versions inside person and

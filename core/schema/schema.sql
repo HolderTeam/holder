@@ -1,4 +1,4 @@
--- schema.sql (schema version 25)
+-- schema.sql (schema version 26)
 -- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -194,6 +194,8 @@ CREATE TABLE IF NOT EXISTS milestones (
   description   TEXT NULL,
   created_at    INTEGER NOT NULL,
   updated_at    INTEGER NOT NULL,
+  outcome TEXT NOT NULL DEFAULT 'outstanding'
+    CHECK(outcome IN ('outstanding', 'completed', 'cancelled', 'skipped')),
 
   FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE CASCADE,
   FOREIGN KEY(card_id)    REFERENCES cards(card_id)       ON DELETE CASCADE
@@ -201,6 +203,8 @@ CREATE TABLE IF NOT EXISTS milestones (
 
 CREATE INDEX IF NOT EXISTS idx_milestones_project_card
   ON milestones(project_id, card_id);
+CREATE INDEX IF NOT EXISTS idx_milestones_resolved
+  ON milestones(project_id, card_id) WHERE outcome <> 'outstanding';
 
 -- Roles may repeat. Position preserves the card front matter's sequence order.
 -- A date has no timezone; a datetime is RFC 3339 with an offset and has an indexed UTC epoch.
@@ -642,7 +646,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 25 if empty
+-- Initialize schema version to 26 if empty
 INSERT INTO schema_version(version)
-SELECT 25
+SELECT 26
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

@@ -5,6 +5,7 @@
 #include "api/CardAccess.h"
 #include "api/CoreErrors.h"
 #include "api/MilestonePeople.h"
+#include "api/MilestoneResolution.h"
 
 #include "card/CardRepo.h"
 #include "card/MilestoneRepo.h"
@@ -35,7 +36,8 @@ Milestone to_milestone(const holder::model::Milestone& milestone) {
       milestone.description,
       milestone.created_at,
       milestone.updated_at,
-      milestone_people(milestone)
+      milestone_people(milestone),
+      milestone_resolution(milestone.outcome)
   };
   for (const auto& date : milestone.dates)
     out.dates.push_back({date.role, date.date, date.datetime});
@@ -123,6 +125,7 @@ Milestone add(
   milestone.description = request.description;
   auto store = card_store(context);
   live_card(store, project_id, card_id);
+  if (request.resolution) milestone.outcome = milestone_outcome(*request.resolution);
   if (request.people) milestone.people = checked_people(context, project_id, *request.people);
   return to_milestone(store.add_milestone(std::move(milestone), now_epoch_seconds()));
 }
@@ -142,6 +145,7 @@ Milestone update(
   change.description = request.description.value_or(std::nullopt);
   auto store = card_store(context);
   live_card(store, project_id, card_id);
+  if (request.resolution) change.outcome = milestone_outcome(*request.resolution);
   if (request.people) change.people = checked_people(context, project_id, *request.people);
   const auto updated =
       store.update_milestone(project_id, card_id, milestone_id, change, now_epoch_seconds());

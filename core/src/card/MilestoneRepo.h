@@ -29,7 +29,8 @@ class MilestoneRepo {
       const std::string& card_id
   ) const;
 
-  // Whether the live cards need a snapshot version that preserves milestone roles.
+  // Which milestone data the recovery snapshot must preserve on live cards.
+  bool has_resolutions(const std::string& project_id) const;
   bool has_people(const std::string& project_id) const;
 
   // Legacy Calendar query: the `start` role as an instant in [from, to].

@@ -782,6 +782,24 @@ typedef struct holder_milestone_person_list {
   size_t count;
 } holder_milestone_person_list;
 
+/* Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain
+ * open. */
+typedef enum holder_milestone_resolution_outcome {
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING = 1,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED = 2,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED = 3,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED = 4,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_milestone_resolution_outcome;
+
+/* The current outcome recorded by the user. It neither requires nor supplies a date. */
+typedef struct holder_milestone_resolution {
+  holder_milestone_resolution_outcome
+      outcome; /* Outstanding until explicitly completed, cancelled or skipped. Only outstanding
+                  milestones remain open. */
+} holder_milestone_resolution;
+
 /* A milestone to put on a card. */
 typedef struct holder_new_milestone {
   holder_milestone_date_list
@@ -790,6 +808,8 @@ typedef struct holder_new_milestone {
   const char* description; /* A note on the milestone; null or omitted for none. May be NULL. */
   const holder_milestone_person_list*
       people; /* People and their roles. Omit for none. NULL when absent. */
+  const holder_milestone_resolution*
+      resolution; /* Omit for an outstanding milestone. NULL when absent. */
 } holder_new_milestone;
 
 /* A change to a milestone. Each field left out keeps its value. */
@@ -800,6 +820,8 @@ typedef struct holder_milestone_update {
   holder_string_change description; /* A note on the milestone; null for none. Zero keeps it. */
   const holder_milestone_person_list* people; /* Replace the people and roles. An empty list clears
                                                  them. Omit to keep them. NULL when absent. */
+  const holder_milestone_resolution* resolution; /* Record or correct the outcome. Set outstanding
+                                                    to reopen. Omit to keep it. NULL when absent. */
 } holder_milestone_update;
 
 /* A local file to import into a project resource and attach to a card. */
@@ -1978,6 +2000,8 @@ typedef struct holder_milestone {
   int64_t updated_at; /* When the milestone was last changed. */
   holder_milestone_person_list people; /* People in recorded order. Each person and role pair can
                                           appear once. Roles do not imply completion. */
+  holder_milestone_resolution resolution; /* The recorded outcome, independent of every date,
+                                             including occurred and resolved. */
 } holder_milestone;
 
 typedef struct holder_milestone_list {
@@ -1997,6 +2021,8 @@ typedef struct holder_calendar_milestone {
   int64_t updated_at; /* When the milestone was last changed. */
   holder_milestone_person_list people; /* People in recorded order. Each person and role pair can
                                           appear once. Roles do not imply completion. */
+  holder_milestone_resolution resolution; /* The recorded outcome, independent of every date,
+                                             including occurred and resolved. */
   const char* card_title; /* The title of the card the milestone is on. */
 } holder_calendar_milestone;
 
@@ -2442,6 +2468,8 @@ typedef struct holder_recovery_snapshot_milestone {
   const char* description; /* More about the milestone; null when unset. May be NULL. */
   holder_milestone_person_list people; /* People with roles on this milestone. Restore remaps them
                                           with the project's other identity references. */
+  holder_milestone_resolution resolution; /* The recorded outcome. Milestones from snapshots before
+                                             version 4 are outstanding. */
 } holder_recovery_snapshot_milestone;
 
 typedef struct holder_recovery_snapshot_milestone_list {

@@ -791,6 +791,8 @@ TEST_CASE("v24 milestones keep their dates and start with no people", "[migratio
   db.open(dir / "holder.db");
   holder::platform::Migrations::ensure_schema(db, find_schema_sql());
   db.exec("DROP TABLE milestone_people;"
+          "DROP INDEX idx_milestones_resolved;"
+          "ALTER TABLE milestones DROP COLUMN outcome;"
           "INSERT INTO projects(project_id, name, privacy_mode, root_path, created_at, updated_at) "
           "VALUES('p', 'P', 'plain', '/p', 1, 1);"
           "INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at) "
@@ -807,9 +809,14 @@ TEST_CASE("v24 milestones keep their dates and start with no people", "[migratio
   REQUIRE(saved.front().dates.size() == 1);
   CHECK(saved.front().dates.front().date == "2026-11-12");
   CHECK(saved.front().people.empty());
+  CHECK(saved.front().outcome == "outstanding");
+  CHECK_FALSE(repo.has_resolutions("p"));
+  saved.front().outcome = "skipped";
   saved.front().people.push_back({"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "participant"});
   repo.replace_for_card("p", "c", saved);
   CHECK(repo.has_people("p"));
+  CHECK(repo.has_resolutions("p"));
+  CHECK(repo.list_for_card("p", "c").front().outcome == "skipped");
   repo.delete_for_card("p", "c");
   CHECK_FALSE(repo.has_people("p"));
   repo.replace_for_card("p", "c", saved);

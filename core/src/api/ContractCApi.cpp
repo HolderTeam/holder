@@ -465,6 +465,22 @@ holder_milestone_person_role to_c_enum(contract::MilestonePersonRole value) {
   // LCOV_EXCL_STOP
 }
 
+holder_milestone_resolution_outcome to_c_enum(contract::MilestoneResolutionOutcome value) {
+  switch (value) {
+  case contract::MilestoneResolutionOutcome::Outstanding:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING;
+  case contract::MilestoneResolutionOutcome::Completed:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED;
+  case contract::MilestoneResolutionOutcome::Cancelled:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED;
+  case contract::MilestoneResolutionOutcome::Skipped:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MilestoneResolutionOutcome value");
+  // LCOV_EXCL_STOP
+}
+
 holder_asset_placement_encoding to_c_enum(contract::AssetPlacementEncoding value) {
   switch (value) {
   case contract::AssetPlacementEncoding::Plain:
@@ -953,6 +969,7 @@ contract::CardMove from_c(const holder_card_move& value);
 contract::NewLink from_c(const holder_new_link& value);
 contract::MilestoneDate from_c(const holder_milestone_date& value);
 contract::MilestonePerson from_c(const holder_milestone_person& value);
+contract::MilestoneResolution from_c(const holder_milestone_resolution& value);
 contract::NewMilestone from_c(const holder_new_milestone& value);
 contract::MilestoneUpdate from_c(const holder_milestone_update& value);
 contract::AssetImportRequest from_c(const holder_asset_import_request& value);
@@ -1119,6 +1136,7 @@ holder_milestone_person_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::MilestonePerson>& values
 );
+holder_milestone_resolution to_c(holder_arena* arena, const contract::MilestoneResolution& value);
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value);
 holder_milestone_list to_c_list(
     holder_arena* arena,
@@ -2028,6 +2046,12 @@ holder_milestone_person_list to_c_list(
   return {items, values.size()};
 }
 
+holder_milestone_resolution to_c(holder_arena*, const contract::MilestoneResolution& value) {
+  holder_milestone_resolution out{};
+  out.outcome = to_c_enum(value.outcome);
+  return out;
+}
+
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   holder_milestone out{};
   out.milestone_id = copy(arena, value.milestone_id);
@@ -2039,6 +2063,7 @@ holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.people = to_c_list(arena, value.people);
+  out.resolution = to_c(arena, value.resolution);
   return out;
 }
 
@@ -2063,6 +2088,7 @@ holder_calendar_milestone to_c(holder_arena* arena, const contract::CalendarMile
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.people = to_c_list(arena, value.people);
+  out.resolution = to_c(arena, value.resolution);
   out.card_title = copy(arena, value.card_title);
   return out;
 }
@@ -2640,6 +2666,7 @@ holder_recovery_snapshot_milestone to_c(
   out.kind = copy_text(arena, value.kind);
   out.description = copy_text(arena, value.description);
   out.people = to_c_list(arena, value.people);
+  out.resolution = to_c(arena, value.resolution);
   return out;
 }
 
@@ -4581,6 +4608,29 @@ std::vector<contract::MilestonePerson> from_c_list(
   return out;
 }
 
+contract::MilestoneResolution from_c(const holder_milestone_resolution& value) {
+  contract::MilestoneResolution out;
+  switch (value.outcome) {
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING:
+    out.outcome = contract::MilestoneResolutionOutcome::Outstanding;
+    break;
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED:
+    out.outcome = contract::MilestoneResolutionOutcome::Completed;
+    break;
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED:
+    out.outcome = contract::MilestoneResolutionOutcome::Cancelled;
+    break;
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED:
+    out.outcome = contract::MilestoneResolutionOutcome::Skipped;
+    break;
+  default:
+    throw ArgumentError(
+        "milestone_resolution.outcome is not a holder_milestone_resolution_outcome value"
+    );
+  }
+  return out;
+}
+
 contract::NewMilestone from_c(const holder_new_milestone& value) {
   contract::NewMilestone out;
   out.dates = from_c_list(value.dates, "new_milestone.dates");
@@ -4591,6 +4641,9 @@ contract::NewMilestone from_c(const holder_new_milestone& value) {
                           from_c_list(*value.people, "new_milestone.people")
                       )
                     : std::nullopt);
+  out.resolution =
+      (value.resolution ? std::optional<contract::MilestoneResolution>(from_c(*value.resolution))
+                        : std::nullopt);
   return out;
 }
 
@@ -4608,6 +4661,9 @@ contract::MilestoneUpdate from_c(const holder_milestone_update& value) {
                           from_c_list(*value.people, "milestone_update.people")
                       )
                     : std::nullopt);
+  out.resolution =
+      (value.resolution ? std::optional<contract::MilestoneResolution>(from_c(*value.resolution))
+                        : std::nullopt);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 

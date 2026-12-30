@@ -451,6 +451,7 @@ bool same_link(const Link& original, const Link& copy) {
 
 bool same_milestone(const Milestone& original, const Milestone& copy) {
   return original.kind == copy.kind && original.description == copy.description &&
+         original.resolution.outcome == copy.resolution.outcome &&
          std::ranges::is_permutation(
              original.people,
              copy.people,
@@ -613,7 +614,11 @@ void carry_over(
     for (const auto& person : milestone.people)
       people.insert(person.identity_id);
     new_milestones.push_back(
-        {milestone.dates, milestone.kind, milestone.description, milestone.people}
+        {milestone.dates,
+         milestone.kind,
+         milestone.description,
+         milestone.people,
+         milestone.resolution}
     );
   }
   for (const auto& choice : tags)

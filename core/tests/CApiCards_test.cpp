@@ -1928,8 +1928,24 @@ TEST_CASE(
   );
   REQUIRE(list->count == 2);
 
-  // Only the description changes; then nothing does, and nothing is written.
+  REQUIRE(milestone->resolution.outcome == HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING);
   holder_milestone_update update{};
+  holder_milestone_resolution resolution{};
+  update.resolution = &resolution;
+  REQUIRE(
+      f.failed(holder_update_card_milestone(
+          f.context,
+          project,
+          card_id.c_str(),
+          milestone_id.c_str(),
+          &update,
+          f.arena,
+          &milestone,
+          &f.error
+      )) == HOLDER_ERROR_INVALID_ARGUMENT
+  );
+  // Resolve and describe it together. Repeating the same edit writes nothing.
+  resolution.outcome = HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED;
   update.description = {HOLDER_SET, "Ship it"};
   REQUIRE(
       holder_update_card_milestone(
@@ -1981,6 +1997,7 @@ TEST_CASE(
       ) == HOLDER_OK
   );
   REQUIRE(milestone->dates.count == 1);
+  REQUIRE(milestone->resolution.outcome == HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED);
   REQUIRE(std::string(milestone->dates.items[0].role) == "due");
   REQUIRE(milestone->kind == nullptr);
   REQUIRE(std::string(milestone->description) == "Ship it");

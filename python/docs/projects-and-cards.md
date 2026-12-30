@@ -219,18 +219,28 @@ def record_meeting(card, alice_id, bob_id):
 ```
 
 The draft now has a due date. The review remains undated. Both retain
-their original roles. To find what Bob promised Alice on this card, check
-both roles on the same milestone.
+their original roles. To find what Bob still owes Alice on this card, check
+the outcome and both roles on the same milestone.
 
 ```python
 for milestone in card.milestones:
-    if (MilestonePerson(bob_id, "responsible") in milestone.people
+    if (milestone.outcome == "outstanding"
+            and MilestonePerson(bob_id, "responsible") in milestone.people
             and MilestonePerson(alice_id, "promised_to") in milestone.people):
         print(milestone.description, milestone.card_id, milestone.id)
 ```
 
-This returns the draft and its source IDs. It says nothing about whether
-Bob has sent the draft.
+This returns the draft and its source IDs. After Bob sends the draft, use
+`draft.update(outcome="completed")`. Alice's review stays open. You can also
+record `"cancelled"` or `"skipped"`, or reopen the draft with
+`draft.update(outcome="outstanding")`. These edits keep the dates and people.
+Rescheduling leaves the outcome alone. A `resolved` date by itself leaves a
+milestone open.
+
+The dictionary API takes `{"resolution": {"outcome": "completed"}}`.
+Omit `resolution` on creation for an outstanding milestone or on update to
+keep the current outcome.
+
 Use `milestone.update(people=[...])` to replace the roles or
 `milestone.update(people=[])` to clear them. The dictionary API accepts
 the same pairs as `{"identity_id": alice_id, "role": "responsible"}`.
