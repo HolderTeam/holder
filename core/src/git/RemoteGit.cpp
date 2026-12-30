@@ -90,8 +90,12 @@ PushStatus classify_push_error(const std::string& message) {
   if (names_no_repository(message)) {
     return PushStatus::NotFound;
   }
+  // The last two are how git's own server says that another device was first, during this push.
+  // Older ones, like 2.43, say only that the update failed, which hardly ever has another cause.
   if (contains_icase(message, "non-fast-forward") || contains_icase(message, "non fast forward") ||
-      contains_icase(message, "fetch first")) {
+      contains_icase(message, "fetch first") ||
+      contains_icase(message, "incorrect old value provided") ||
+      contains_icase(message, "failed to update ref")) {
     return PushStatus::NonFastForward;
   }
   if (contains_icase(message, "could not resolve host") ||
