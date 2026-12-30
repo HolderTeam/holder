@@ -2500,11 +2500,50 @@ private class WindowLockedApi : MainControllerFakeApi, HolderLinux.IGitLocksApi 
     public string cleared = "";
     public bool stuck = false;
 
-    public async void clear_git_locks(string project_id) throws Error {
+    public virtual async void clear_git_locks(string project_id) throws Error {
         if (stuck) {
             throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
         }
         cleared += project_id;
+    }
+}
+
+// Has an answer ready, which it saves as soon as the lock is gone.
+private class WindowLockedAnswerApi : WindowLockedApi {
+    public int runs = 0;
+    private SourceFunc? save_answer = null;
+
+    public override async void run_ai_stream(string prompt,
+                                             string? project_id,
+                                             string? thread_id,
+                                             string? context_card_id,
+                                             string? context_card_title,
+                                             string? context_card_body,
+                                             HolderLinux.AiRunEventHandler on_event,
+                                             string? runner_id = null,
+                                             string? model = null,
+                                             bool draft_cards = false,
+                                             string? edit_revision = null,
+                                             string? connections_revision = null,
+                                             string? plan_revision = null) throws Error {
+        runs++;
+        var waiting = new Json.Object();
+        waiting.set_string_member("error_code", "repository_locked");
+        waiting.set_boolean_member("question_saved", true);
+        on_event("progress", waiting);
+        save_answer = run_ai_stream.callback;
+        yield;
+        on_event("done", new Json.Object());
+    }
+
+    public override async void clear_git_locks(string project_id) throws Error {
+        yield base.clear_git_locks(project_id);
+        if (save_answer != null) {
+            // The answer is in before the reply to this is.
+            var save = (owned) save_answer;
+            save_answer = null;
+            save();
+        }
     }
 }
 
@@ -2549,6 +2588,29 @@ private void test_removing_a_lock_with_nothing_waiting_asks_to_try_again() {
     f.wait_for_dialog().response("remove");
     assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
     assert(api.cleared == "p1");
+    f.destroy();
+}
+
+private void test_removing_a_lock_lets_a_waiting_answer_be_saved() {
+    var f = new WindowFixture();
+    var api = new WindowLockedAnswerApi();
+    f.api = api;
+    f.open_loaded();
+    assert(wait_for_condition(() => f.shows_label("Thread: Thread 1")));
+    var client = connect_lockable_client(f);
+    var panel = f.window.workspace_for_tests.ai_panel;
+    panel.set_prompt_text("How often?");
+    panel.send_requested();
+    var dialog = f.wait_for_dialog();
+    dialog.response("remove");
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Holder is saving the answer.")));
+    assert(!f.has_toast("Lock removed. Try that again."));
+    assert(api.cleared == "p1" && api.runs == 1);
+
+    // With the answer saved, a later lock is about something else.
+    client.repository_locked("p1");
+    f.wait_for_dialog(dialog).response("remove");
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
     f.destroy();
 }
 
@@ -4174,6 +4236,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/keep_other", test_keeping_the_other_version_moves_the_copy_to_trash);
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
     av_add_test("/app_views/window/locked_project", test_removing_a_lock_saves_the_waiting_text);
+    av_add_test("/app_views/window/locked_answer", test_removing_a_lock_lets_a_waiting_answer_be_saved);
     av_add_test("/app_views/window/locked_project_nothing_waiting",
                 test_removing_a_lock_with_nothing_waiting_asks_to_try_again);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);

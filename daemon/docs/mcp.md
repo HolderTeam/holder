@@ -79,7 +79,7 @@ a card or open a browser.
 ### If Git locks the project
 
 If another Git client is working, let it finish. If it stopped and left a
-lock behind, choose **Remove Lock and Try Again** in Desktop. If an answer
+lock behind, choose **Remove Lock** in Desktop. If an answer
 is ready, Holder keeps trying to save it for up to 30 seconds. Clearing
 a lock never sends a prompt. Check the conversation before sending again.
 Desktop puts a blocked prompt back only when it knows the question was

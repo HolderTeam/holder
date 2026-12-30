@@ -26,7 +26,7 @@ internal class RepositoryLockDialogAdapter : Object {
             DialogTextPresenter.REPOSITORY_LOCKED_BODY
         );
         dialog.add_response("wait", "Not Now");
-        dialog.add_response("remove", "Remove Lock and Try Again");
+        dialog.add_response("remove", "Remove Lock");
         dialog.set_default_response("wait");
         dialog.set_close_response("wait");
         dialog.response.connect((response) => {

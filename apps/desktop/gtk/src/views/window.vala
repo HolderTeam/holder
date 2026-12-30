@@ -2113,6 +2113,8 @@ public class MainWindow : Adw.ApplicationWindow {
         if (api == null) {
             return; // LCOV_EXCL_LINE: the client that reported the lock can always remove it
         }
+        // Asked first, as the answer can be saved before the reply is here.
+        var saving_answer = ai_run_controller.answer_waits_for_lock(project_id);
         try {
             yield api.clear_git_locks(project_id);
         } catch (Error e) {
@@ -2123,7 +2125,7 @@ public class MainWindow : Adw.ApplicationWindow {
         if (controller.has_unsaved_editor_changes()) {
             yield controller.save_now();
         } else {
-            add_toast("Lock removed. Try that again.");
+            add_toast(saving_answer ? "Lock removed. Holder is saving the answer." : "Lock removed. Try that again.");
         }
     }
 

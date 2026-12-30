@@ -1183,19 +1183,19 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                              "");
     }
 
-    public async void run_ai_stream(string prompt,
-                                    string? project_id,
-                                    string? thread_id,
-                                    string? context_card_id,
-                                    string? context_card_title,
-                                    string? context_card_body,
-                                    HolderLinux.AiRunEventHandler on_event,
-                                    string? runner_id = null,
-                                    string? model = null,
-                                    bool draft_cards = false,
-                                    string? edit_revision = null,
-                                    string? connections_revision = null,
-                                    string? plan_revision = null) throws Error {}
+    public virtual async void run_ai_stream(string prompt,
+                                            string? project_id,
+                                            string? thread_id,
+                                            string? context_card_id,
+                                            string? context_card_title,
+                                            string? context_card_body,
+                                            HolderLinux.AiRunEventHandler on_event,
+                                            string? runner_id = null,
+                                            string? model = null,
+                                            bool draft_cards = false,
+                                            string? edit_revision = null,
+                                            string? connections_revision = null,
+                                            string? plan_revision = null) throws Error {}
 
     public async string create_card(string project_id,
                                     string title,
