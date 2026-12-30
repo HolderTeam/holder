@@ -3,6 +3,7 @@
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "home/HomeDevices.h"
 #include "home/MergeHome.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
@@ -910,7 +911,9 @@ ProjectListChanges settle_project_list(
     const auto home = listed_home(projects);
     if (!home) return {};
     settle_home_keys(*home);
-    return ProjectList(db, git, *home, now).settle();
+    const auto changes = ProjectList(db, git, *home, now).settle();
+    note_this_device_joined(git, *home, now);
+    return changes;
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());
     return {};
