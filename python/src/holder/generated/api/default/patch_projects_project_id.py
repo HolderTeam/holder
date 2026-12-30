@@ -104,6 +104,10 @@ def sync_detailed(
     does not
     accept is an invalid argument.
 
+    A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for
+    it, in the
+    person's language.
+
     Args:
         project_id (str):
         body (ProjectUpdate | Unset): A change to a project's settings. Each field left out keeps
@@ -143,6 +147,10 @@ def sync(
     does not
     accept is an invalid argument.
 
+    A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for
+    it, in the
+    person's language.
+
     Args:
         project_id (str):
         body (ProjectUpdate | Unset): A change to a project's settings. Each field left out keeps
@@ -176,6 +184,10 @@ async def asyncio_detailed(
     committed to the project's repository; a Git remote is set there before it is stored, and one Git
     does not
     accept is an invalid argument.
+
+    A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for
+    it, in the
+    person's language.
 
     Args:
         project_id (str):
@@ -213,6 +225,10 @@ async def asyncio(
     committed to the project's repository; a Git remote is set there before it is stored, and one Git
     does not
     accept is an invalid argument.
+
+    A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for
+    it, in the
+    person's language.
 
     Args:
         project_id (str):

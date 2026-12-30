@@ -6,7 +6,10 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "card/TagExtractor.h"
+#include "git/GitOps.h"
 #include "git/RepoLocks.h"
+#include "history/CardHistory.h"
+#include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
 
 #include <mutex>
@@ -104,6 +107,13 @@ AiConnectionAddition connection(const AiPlanChange& row, const json& cards) {
   return {"link", card_id(cards, row.value), target.at("revision").get<std::string>()};
 }
 
+const char* plan_commit_message(const std::string& kind, bool undo) {
+  if (kind == "create") return undo ? history::kPlanUndoCreate : history::kPlanCreate;
+  if (kind == "link") return undo ? history::kPlanUndoLink : history::kPlanLink;
+  if (kind == "tag") return undo ? history::kPlanUndoTag : history::kPlanTag;
+  return undo ? history::kPlanUndoEdit : history::kPlanEdit;
+}
+
 std::string apply_row(
     holder_context& core,
     const std::string& project,
@@ -162,6 +172,7 @@ bool apply_plan(
   while (items.size() < request.changes.size()) {
     const auto& row = request.changes.at(items.size());
     const auto id = row.kind == "create" ? std::string() : card_id(cards, row.source);
+    receipt.erase("locked");
     items.push_back({{"kind", row.kind}, {"card_id", id}, {"status", "uncertain"}});
     auto& item = items.back();
     if (!ready) {
@@ -169,12 +180,16 @@ bool apply_plan(
       approval.checkpoint(receipt);
       break;
     }
+    if (row.kind != "create") item["before_revision"] = cards.at(row.source).at("revision");
     approval.checkpoint(receipt);
     try {
+      holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(row.kind, false));
       item["status"] = apply_row(core, request.project_id, row, cards, item);
+      if (!save.oid.empty()) item["commit_oid"] = save.oid;
     } catch (const contract::RepositoryLocked&) {
       // Core confirmed it wrote nothing. Only this slot can be retried.
       items.erase(items.end() - 1);
+      receipt["locked"] = true;
       approval.checkpoint(receipt);
       return true;
     } catch (const contract::Error&) {
@@ -216,7 +231,8 @@ std::string undo_row(
         )
              .empty())
       return "kept";
-    contract::trash_card(core, project, id, contract::TrashCardChildren::Promote);
+    item["undo_revision"] =
+        contract::trash_card(core, project, id, contract::TrashCardChildren::Promote).revision;
     return "undone";
   }
   if (row.kind == "edit") {
@@ -264,7 +280,10 @@ void undo_plan(
     item["undo"] = "uncertain";
     approval.checkpoint(receipt);
     try {
-      item["undo"] = undo_row(core, request, request.changes.at(i - 1), receipt.at("cards"), item);
+      const auto& row = request.changes.at(i - 1);
+      holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(row.kind, true));
+      item["undo"] = undo_row(core, request, row, receipt.at("cards"), item);
+      if (!save.oid.empty()) item["undo_oid"] = save.oid;
     } catch (const contract::RepositoryLocked&) {
       item["undo"] = "locked";
     } catch (const contract::Error&) {
@@ -275,7 +294,71 @@ void undo_plan(
   }
 }
 
+// Keep the index entry visible even when its receipt cannot be read. Never
+// substitute a different run, current card or recent Git commit.
+AiAssignment history_entry(const std::string& project, const std::string& id, const json& receipt) {
+  const AiAssignment missing{.assignment_id = id};
+  if (!receipt.is_object()) return missing;
+  try {
+    if (receipt.at("project_id") != project || receipt.at("assignment_id") != id) return missing;
+    const auto& steps = receipt.at("steps");
+    const auto& items = receipt.at("items");
+    if (!steps.is_array() || steps.size() > 16 || !items.is_array() || items.size() > steps.size())
+      return missing;
+    AiAssignment result{
+        id,
+        receipt.at("assistant").get<std::string>(),
+        receipt.at("approved_by").get<std::string>(),
+        receipt.at("approved_at").get<long long>(),
+        {}
+    };
+    for (std::size_t i = 0; i < steps.size(); ++i) {
+      const auto kind = steps.at(i).get<std::string>();
+      if (i >= items.size()) {
+        const bool locked = i == items.size() && receipt.value("locked", false);
+        result.changes.push_back({.kind = kind, .status = locked ? "locked" : "not_attempted"});
+        continue;
+      }
+      const auto& item = items.at(i);
+      if (item.at("kind") != kind) return missing;
+      const bool pending = receipt.contains("undo_at") && confirmed(item);
+      result.changes.push_back(
+          {kind,
+           item.at("card_id").get<std::string>(),
+           item.value("target_id", ""),
+           item.at("status").get<std::string>(),
+           item.value("commit_oid", ""),
+           item.value("undo", pending ? "undo_pending" : ""),
+           item.value("undo_oid", "")}
+      );
+    }
+    return result;
+  } catch (const json::exception&) {
+    return missing;
+  }
+}
+
 } // namespace
+
+AiAssignmentPage get_ai_assignments(
+    holder::platform::Db& db,
+    std::string project_id,
+    std::optional<std::string> cursor
+) {
+  if (!holder::project::ProjectRepo(db).get(project_id))
+    throw std::invalid_argument("Unknown project.");
+  AiAssignmentPage page{true, {}, ""};
+  const auto path = db.path().parent_path() / "assistant-approvals.db";
+  for (const auto& [id, receipt] :
+       mcp::Creation::assignments(path, project_id, cursor.value_or(""))) {
+    if (page.data.size() == 20) {
+      page.next_cursor = page.data.back().assignment_id;
+      break;
+    }
+    page.data.push_back(history_entry(project_id, id, receipt));
+  }
+  return page;
+}
 
 AiCardDecisionResponse decide_ai_plan(
     holder::platform::Db& db,
@@ -301,7 +384,8 @@ AiCardDecisionResponse decide_ai_plan(
       undo ? "This plan can no longer be undone here. Check the cards it changed." : nullptr
   );
   std::optional<holder::index::FtsIndexer> own_fts;
-  holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops);
+  holder::git::RealGitOps local_git;
+  holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops ? git_ops : &local_git);
   const auto source = live_connection_card(core, project, request.card_id);
   const bool fresh = source && source->revision == request.source_revision &&
                      targets_match(core, request);
@@ -328,7 +412,13 @@ AiCardDecisionResponse decide_ai_plan(
         throw std::invalid_argument("The reviewed text must match the saved source.");
       }
     }
+    const auto assignment_id = holder::identity::uuid_v4();
+    auto steps = json::array();
+    for (const auto& change : request.changes)
+      steps.push_back(change.kind);
     receipt = {
+        {"assignment_id", assignment_id},
+        {"steps", std::move(steps)},
         {"run_id", run_id},
         {"project_id", project},
         {"thread_id", request.thread_id},
@@ -339,7 +429,7 @@ AiCardDecisionResponse decide_ai_plan(
         {"cards", {{"source", snapshot(*source)}}},
         {"items", json::array()}
     };
-    approval.checkpoint(receipt);
+    approval.start_assignment(project, assignment_id, receipt);
   }
   bool locked = false;
   if (undo)

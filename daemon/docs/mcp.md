@@ -79,7 +79,7 @@ a card or open a browser.
 ### If Git locks the project
 
 If another Git client is working, let it finish. If it stopped and left a
-lock behind, choose **Remove Lock and Try Again** in Desktop. If an answer
+lock behind, choose **Remove Lock** in Desktop. If an answer
 is ready, Holder keeps trying to save it for up to 30 seconds. Clearing
 a lock never sends a prompt. Check the conversation before sending again.
 Desktop puts a blocked prompt back only when it knows the question was
@@ -196,6 +196,37 @@ The selection is checked by its digest. Card bodies, titles, tag text and
 reasons are not copied into the approval log. Reviewing, applying, retrying
 and undoing make no additional provider requests.
 
+### Inspect an Assistant assignment
+
+Select the project without selecting an individual card. Open **History** and
+choose **Assistant assignments** from the filter. Each newly approved
+**Plan changes** selection appears once, even after a retry or restart.
+The entry shows the assistant, the local profile that approved the work,
+when it was approved and how many changes and distinct cards were saved.
+
+Choose **Inspect assignment** to see each result in review order. Expand a
+save to inspect its Git ID and the exact change to the card, including tags
+and link destinations. If you used **Undo plan**, its saves appear alongside
+the original changes. A blocked, skipped or unconfirmed change is labelled
+separately. Check ordinary project history before acting on an unconfirmed
+save. Inspecting an assignment does not contact the model or change a card.
+
+Assignment history is local to the device that approved the plan. The index
+and receipts live in `assistant-approvals.db`, separate from the project
+database. Rebuilding the project database leaves them available as long as
+that file and the original project ID remain. Another device gets individual
+Git saves through sync. It cannot reconstruct the approvals from commit
+messages. Older plans and a missing approval database leave only Git history.
+When a receipt or a saved version is unavailable, Holder says so. For example,
+rewriting Git history can remove an original save. Holder won’t substitute a
+different commit. An encrypted project needs its key to read the saved contents.
+
+The authenticated daemon exposes `GET /ai/assignments?project_id=…`.
+Pass the previous page’s `next_cursor` as `cursor` for older assignments.
+Each page holds up to 20 assignments. The endpoint is unavailable to MCP
+clients and assistant lookup tools. History does not extend the time during
+which an open review can apply or undo a plan.
+
 ### Suggest tags and links
 
 Open a saved card, choose an assistant and select **Suggest tags and links**.
@@ -280,6 +311,9 @@ Switch to `role=promised_to` for what Bob is waiting for from Alice.
 Omit date filters to keep undated promises. To find recorded meetings,
 use `role=participant`, `kind=meeting` and `date_role=occurred` with
 `last_day` or `last_instant` for the latest matching dates first.
+A search by day leaves out meetings dated with a time, and a search by
+instant leaves out those with only a day. Before saying when two people last
+met, do both and compare.
 Use the returned `card_id` with `get_card` and cite the `milestone_id`.
 Pages contain up to 100 results. Continue with the same filters and
 `next_cursor` as `cursor`.

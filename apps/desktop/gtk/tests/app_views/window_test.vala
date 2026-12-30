@@ -542,6 +542,14 @@ private class WindowFixture : Object {
         av_answer(dialog, "continue");
     }
 
+    public bool shows_text(string part, Gtk.Widget? root = null) {
+        foreach (var widget in av_descendants(root ?? window)) {
+            var label = widget as Gtk.Label;
+            if (label != null && ((!) label).get_mapped() && ((!) label).get_text().contains(part)) return true;
+        }
+        return false;
+    }
+
     public bool has_toast(string title) {
         return shows_label(title);
     }
@@ -2500,11 +2508,50 @@ private class WindowLockedApi : MainControllerFakeApi, HolderLinux.IGitLocksApi 
     public string cleared = "";
     public bool stuck = false;
 
-    public async void clear_git_locks(string project_id) throws Error {
+    public virtual async void clear_git_locks(string project_id) throws Error {
         if (stuck) {
             throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
         }
         cleared += project_id;
+    }
+}
+
+// Has an answer ready, which it saves as soon as the lock is gone.
+private class WindowLockedAnswerApi : WindowLockedApi {
+    public int runs = 0;
+    private SourceFunc? save_answer = null;
+
+    public override async void run_ai_stream(string prompt,
+                                             string? project_id,
+                                             string? thread_id,
+                                             string? context_card_id,
+                                             string? context_card_title,
+                                             string? context_card_body,
+                                             HolderLinux.AiRunEventHandler on_event,
+                                             string? runner_id = null,
+                                             string? model = null,
+                                             bool draft_cards = false,
+                                             string? edit_revision = null,
+                                             string? connections_revision = null,
+                                             string? plan_revision = null) throws Error {
+        runs++;
+        var waiting = new Json.Object();
+        waiting.set_string_member("error_code", "repository_locked");
+        waiting.set_boolean_member("question_saved", true);
+        on_event("progress", waiting);
+        save_answer = run_ai_stream.callback;
+        yield;
+        on_event("done", new Json.Object());
+    }
+
+    public override async void clear_git_locks(string project_id) throws Error {
+        yield base.clear_git_locks(project_id);
+        if (save_answer != null) {
+            // The answer is in before the reply to this is.
+            var save = (owned) save_answer;
+            save_answer = null;
+            save();
+        }
     }
 }
 
@@ -2549,6 +2596,29 @@ private void test_removing_a_lock_with_nothing_waiting_asks_to_try_again() {
     f.wait_for_dialog().response("remove");
     assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
     assert(api.cleared == "p1");
+    f.destroy();
+}
+
+private void test_removing_a_lock_lets_a_waiting_answer_be_saved() {
+    var f = new WindowFixture();
+    var api = new WindowLockedAnswerApi();
+    f.api = api;
+    f.open_loaded();
+    assert(wait_for_condition(() => f.shows_label("Thread: Thread 1")));
+    var client = connect_lockable_client(f);
+    var panel = f.window.workspace_for_tests.ai_panel;
+    panel.set_prompt_text("How often?");
+    panel.send_requested();
+    var dialog = f.wait_for_dialog();
+    dialog.response("remove");
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Holder is saving the answer.")));
+    assert(!f.has_toast("Lock removed. Try that again."));
+    assert(api.cleared == "p1" && api.runs == 1);
+
+    // With the answer saved, a later lock is about something else.
+    client.repository_locked("p1");
+    f.wait_for_dialog(dialog).response("remove");
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
     f.destroy();
 }
 
@@ -2761,6 +2831,120 @@ private void test_sharing_a_card_opens_an_email() {
 
     assert(f.launcher.launched.size == 1);
     assert(f.launcher.launched[0].has_prefix("mailto:"));
+
+    // From the menu of another card, it's that one's text.
+    f.api.content_elsewhere = "# Card 2\n\nAnother";
+    f.window.sidebar_for_tests.card_email_requested("c2");
+    assert(wait_for_condition(() => f.launcher.launched.size == 2));
+    assert(f.launcher.launched[1].contains("Another") && !f.launcher.launched[0].contains("Another"));
+    f.destroy();
+}
+
+private void test_a_project_opens_its_own_settings() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    // From the project's menu.
+    var opened = false;
+    foreach (var widget in av_descendants(f.window.sidebar_for_tests.widget)) {
+        var more = widget as Gtk.MenuButton;
+        if (opened || more == null || ((!) more).menu_model == null) continue;
+        var menu = (!) ((!) more).menu_model;
+        opened = widget.activate_action_variant("project.settings",
+            menu.get_item_attribute_value(0, Menu.ATTRIBUTE_TARGET, VariantType.STRING));
+    }
+    assert(opened);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
+    var dialog = (HolderLinux.ProjectSettingsDialog) f.window.get_visible_dialog();
+    assert(dialog.shown_category() == "sharing");
+    foreach (var widget in av_descendants(dialog)) {
+        var split = widget as Adw.NavigationSplitView;
+        if (split != null) assert(((!) split).show_content);
+    }
+    f.window.show_project_settings("not here");
+    assert(f.window.get_visible_dialog() == dialog);
+    dialog.sharing.new_project_requested();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() != dialog));
+    f.destroy();
+}
+
+private HolderLinux.SharingSettings? shown_sharing(WindowFixture f) {
+    for (uint i = 0; i < f.window.dialogs.get_n_items(); i++) {
+        var open = f.window.dialogs.get_item(i) as HolderLinux.ProjectSettingsDialog;
+        if (open != null && ((!) open).get_mapped()) return ((!) open).sharing;
+    }
+    return null;
+}
+
+private void open_sharing(WindowFixture f) {
+    f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => shown_sharing(f) != null));
+}
+
+// libadwaita 1.5 ignores a close while a dialog is still opening.
+private void close_all_dialogs(WindowFixture f) {
+    assert(wait_for_condition(() => {
+        var open = f.window.get_visible_dialog();
+        if (open != null) ((!) open).force_close();
+        return f.window.dialogs.get_n_items() == 0;
+    }));
+}
+
+// Nothing here keeps the settings, as in the app: only the window does.
+private void check_invitation_after_closing(string? failure, string said) {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    open_sharing(f);
+    shown_sharing(f).invite_someone();
+    assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
+    api.held = true;
+    shown_sharing(f).inviting.who_entry.text = "carol";
+    shown_sharing(f).inviting.password_entry.text = "two words";
+    shown_sharing(f).inviting.go_btn.clicked();
+    assert(wait_for_condition(() => shown_sharing(f).busy));
+    close_all_dialogs(f);
+    // Opened again, the same one is shown.
+    open_sharing(f);
+    assert(shown_sharing(f).busy);
+    shown_sharing(f).invite_someone();
+    assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
+    assert(shown_sharing(f).inviting.shown_page() == "working");
+    close_all_dialogs(f);
+    api.failure = failure;
+    api.held = false;
+    assert(wait_for_condition(() => f.shows_text(said)));
+    api.failure = null;
+    // It is over, so the next one starts afresh.
+    open_sharing(f);
+    assert(!shown_sharing(f).busy);
+    f.destroy();
+}
+
+private void test_an_invitation_ends_after_its_settings_close() {
+    check_invitation_after_closing(null, "Invited carol. Send them the file");
+}
+
+private void test_a_failed_invitation_is_said_after_its_settings_close() {
+    check_invitation_after_closing("no network", "no network");
+}
+
+private void test_a_removal_is_said_after_its_settings_close() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    open_sharing(f);
+    api.held = true;
+    shown_sharing(f).remove_person.begin(new HolderLinux.GitHubContributor(2, "bob", false));
+    close_all_dialogs(f);
+    // Said in front of other settings, not behind them.
+    f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => shown_sharing(f) != null));
+    api.held = false;
+    assert(wait_for_condition(() => f.shows_text("Removed bob", f.window.get_visible_dialog())));
     f.destroy();
 }
 
@@ -3441,14 +3625,7 @@ private void test_opening_a_project_somebody_shared() {
     f.picker.chosen = File.new_for_path(path);
 
     // An unlocked file asks for no password; the invitation is accepted and the cards fetched.
-    f.window.workspace_for_tests.toolbox.show_tool("sharing");
-    Gtk.Button? open_shared = null;
-    foreach (var widget in av_descendants(f.window.workspace_for_tests.toolbox.sharing_tool.widget)) {
-        var button = widget as Gtk.Button;
-        if (button != null && ((!) button).get_label() == "Open Shared Project…") open_shared = button;
-    }
-    assert(open_shared != null && ((!) open_shared).get_sensitive());
-    ((!) open_shared).clicked();
+    f.window.activate_action("open-shared-project", null);
     assert(wait_for_condition(() => f.has_toast("“Project 1” is ready.")));
     assert(api.last_import_pin == "" && api.joined_with == shared && api.sync_project_git_calls == 1);
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
@@ -4174,6 +4351,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/keep_other", test_keeping_the_other_version_moves_the_copy_to_trash);
     av_add_test("/app_views/conflict_comparison/keep_both", test_keeping_both_versions_as_separate_cards);
     av_add_test("/app_views/window/locked_project", test_removing_a_lock_saves_the_waiting_text);
+    av_add_test("/app_views/window/locked_answer", test_removing_a_lock_lets_a_waiting_answer_be_saved);
     av_add_test("/app_views/window/locked_project_nothing_waiting",
                 test_removing_a_lock_with_nothing_waiting_asks_to_try_again);
     av_add_test("/app_views/window/sync_deletion_with_draft", test_pull_deletion_preserves_unsaved_editor_text);
@@ -4183,6 +4361,11 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
+    av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
+    av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
+    av_add_test("/app_views/window/failed_invite_after_closing",
+                test_a_failed_invitation_is_said_after_its_settings_close);
+    av_add_test("/app_views/window/removal_after_closing", test_a_removal_is_said_after_its_settings_close);
     av_add_test("/app_views/window/update_offer", test_a_newer_release_is_offered_once);
     av_add_test("/app_views/window/preferences_at_startup", test_saved_preferences_are_applied_at_startup);
     av_add_test("/app_views/window/editor_follows_light_and_dark", test_the_editor_follows_the_app_between_light_and_dark);

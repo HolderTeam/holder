@@ -2,9 +2,7 @@
 
 ### Licensing
 
-- [ ] I confirm that I have the right to submit this contribution under the project's GPL licence.
-- [ ] I agree that this contribution may be distributed under the project's GPL licence.
-- [ ] I have read and agree to the terms in [CLA.md](../blob/main/CLA.md).
+- [ ] I confirm that I have the right to submit this contribution, agree to its distribution under the project's GPL licence, and have read and agree to the terms in [CLA.md](../blob/main/CLA.md).
 
 ### Code Quality
 

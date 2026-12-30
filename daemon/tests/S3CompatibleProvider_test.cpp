@@ -302,14 +302,10 @@ TEST_CASE("S3 provider gives up on a store that stops answering, not on a slow o
   boost::asio::io_context context;
   tcp::acceptor acceptor(context, {boost::asio::ip::make_address("127.0.0.1"), 0});
   const auto port = std::to_string(acceptor.local_endpoint().port());
+  std::chrono::milliseconds limit(300);
   const auto provider = [&](const std::string& scheme) {
     return holder::storage::S3CompatibleProvider(
-        {scheme + "://127.0.0.1:" + port,
-         "us-east-1",
-         "bucket",
-         "path",
-         true,
-         std::chrono::milliseconds(300)},
+        {scheme + "://127.0.0.1:" + port, "us-east-1", "bucket", "path", true, limit},
         {"access", "secret", std::nullopt}
     );
   };
@@ -322,7 +318,8 @@ TEST_CASE("S3 provider gives up on a store that stops answering, not on a slow o
   SECTION("the TLS handshake is never answered") { scheme = "https"; }
   SECTION("a slow answer keeps coming") {
     size = 0;
-    // Longer altogether than the limit, though never still for as long.
+    // Longer altogether than the limit, though never still for as long, even on a busy computer.
+    limit = std::chrono::seconds(2);
     auto server = std::async(std::launch::async, [&] {
       tcp::socket socket(context);
       acceptor.accept(socket);
@@ -331,7 +328,7 @@ TEST_CASE("S3 provider gives up on a store that stops answering, not on a slow o
           boost::asio::buffer(std::string("HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\n"))
       );
       for (int i = 0; i < 12; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
         boost::asio::write(socket, boost::asio::buffer("x", 1));
       }
     });

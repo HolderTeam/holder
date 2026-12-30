@@ -18,6 +18,84 @@
     }
   ],
   "paths": {
+    "/ai/assignments": {
+      "get": {
+        "summary": "List reviewed plans recorded on this device for one project.",
+        "description": "Read each available save with compare_card_history in change mode. A missing or\ninaccessible save must not be replaced by the latest version. No provider request\nis made. This operation is not offered to assistants or external MCP clients.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "title": "Project Id"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A next_cursor from this project's previous page.",
+              "title": "Cursor"
+            },
+            "description": "A next_cursor from this project's previous page."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssignmentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/capabilities": {
       "get": {
         "summary": "Get local model runner capabilities",
@@ -8013,7 +8091,7 @@
       },
       "patch": {
         "summary": "Change a project's settings.",
-        "description": "Each field left out keeps its value, and an update that changes nothing writes nothing. The settings are\ncommitted to the project's repository; a Git remote is set there before it is stored, and one Git does not\naccept is an invalid argument.",
+        "description": "Each field left out keeps its value, and an update that changes nothing writes nothing. The settings are\ncommitted to the project's repository; a Git remote is set there before it is stored, and one Git does not\naccept is an invalid argument.\n\nA Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for it, in the\nperson's language.",
         "parameters": [
           {
             "name": "project_id",
@@ -8076,7 +8154,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8109,7 +8187,7 @@
       },
       "delete": {
         "summary": "Remove a project from this device.",
-        "description": "The project's files and keys are kept, and its removal is remembered, so that looking for projects does not\nbring it back; making it again does. Returns the project as it was.",
+        "description": "The project's files and keys are kept, and its removal is remembered, so that looking for projects does not\nbring it back; making it again does. Returns the project as it was.\n\nThis device's Home can't be removed: a Conflict. It holds what opens the person's other projects.",
         "parameters": [
           {
             "name": "project_id",
@@ -8153,6 +8231,16 @@
           },
           "404": {
             "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15374,7 +15462,7 @@
     "/projects/{project_id}/identities/{identity_id}/milestones": {
       "get": {
         "summary": "List a person's milestones on live cards in this project, including undated commitments.",
-        "description": "Use responsible for what this person owes and promised_to for what they are waiting for.\nA counterpart must have the opposite role, or also be a participant for a participant search.\nParticipation alone implies no promise. Both people must exist in the project.\n\nA date filter requires a matching date. Use day or instant bounds, never both. Either end may be\nopen. With bounds, order by the latest matching value first, otherwise by newest creation first.\nBreak ties by milestone ID ascending. Each milestone appears once with all dates, roles and source IDs.\nUse occurred for recorded events. Neither a planned date nor a resolution proves an event happened.",
+        "description": "Use responsible for what this person owes and promised_to for what they are waiting for.\nA counterpart must have the opposite role, or also be a participant for a participant search.\nParticipation alone implies no promise. Both people must exist in the project.\n\nA date filter requires a matching date. Use day or instant bounds, never both. Either end may be\nopen. A search by day leaves out dates with a time, and a search by instant leaves out dates without one.\nTo find the latest of all, such as when two people last met, do both searches and compare. With bounds, order by the latest matching value first, otherwise by newest creation first.\nBreak ties by milestone ID ascending. Each milestone appears once with all dates, roles and source IDs.\nUse occurred for recorded events. Neither a planned date nor a resolution proves an event happened.",
         "parameters": [
           {
             "name": "project_id",
@@ -20079,6 +20167,135 @@
       }
     },
     "schemas": {
+      "AiAssignment": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "Stable local assignment ID."
+          },
+          "assistant": {
+            "type": "string",
+            "title": "Assistant",
+            "description": "Assistant recorded by the daemon."
+          },
+          "approved_by": {
+            "type": "string",
+            "title": "Approved By",
+            "description": "Local profile that approved the work."
+          },
+          "approved_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Approved At",
+            "description": "Approval time in epoch seconds."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssignmentChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "The selected operations. An empty list means the local receipt is unavailable."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "assistant",
+          "approved_by",
+          "approved_at",
+          "changes"
+        ],
+        "title": "AiAssignment",
+        "description": "A locally approved plan, retained independently of the conversation and its retries."
+      },
+      "AiAssignmentChange": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "create, edit, tag or link."
+          },
+          "card_id": {
+            "type": "string",
+            "title": "Card Id",
+            "description": "The affected card ID, empty if unknown."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "The other card ID for a resolved link, empty otherwise."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "The apply outcome, including locked, not_attempted or uncertain for unfinished work."
+          },
+          "commit_oid": {
+            "type": "string",
+            "title": "Commit Oid",
+            "description": "Full Git commit ID. Empty means no confirmed save is available."
+          },
+          "undo_status": {
+            "type": "string",
+            "title": "Undo Status",
+            "description": "The undo outcome, empty if undo has not started."
+          },
+          "undo_oid": {
+            "type": "string",
+            "title": "Undo Oid",
+            "description": "Full Git commit ID of a confirmed reversal, empty otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "card_id",
+          "target_id",
+          "status",
+          "commit_oid",
+          "undo_status",
+          "undo_oid"
+        ],
+        "title": "AiAssignmentChange",
+        "description": "One selected change in order, with exact Git saves when confirmed on this device."
+      },
+      "AiAssignmentPage": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "True on success."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssignment"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "Up to twenty approvals for the requested project."
+          },
+          "next_cursor": {
+            "type": "string",
+            "title": "Next Cursor",
+            "description": "Pass this value for older entries. Empty at the end."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data",
+          "next_cursor"
+        ],
+        "title": "AiAssignmentPage",
+        "description": "A page of this device's Assistant assignments, newest first."
+      },
       "AiCardDecision": {
         "properties": {
           "project_id": {
@@ -29150,6 +29367,11 @@
             "type": "string",
             "title": "Fingerprint",
             "description": "The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it."
+          },
+          "trusted_elsewhere": {
+            "type": "boolean",
+            "title": "Trusted Elsewhere",
+            "description": "Whether another of the person's devices already trusts this key for the server, as Home has it."
           }
         },
         "additionalProperties": false,
@@ -29158,7 +29380,8 @@
           "host",
           "port",
           "key",
-          "fingerprint"
+          "fingerprint",
+          "trusted_elsewhere"
         ],
         "title": "GitServerKey",
         "description": "The SSH key a Git server says it is by."

@@ -206,7 +206,8 @@ object Milestones {
      * Participation alone implies no promise. Both people must exist in the project.
      *
      * A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
-     * open. With bounds, order by the latest matching value first, otherwise by newest creation first.
+     * open. A search by day leaves out dates with a time, and a search by instant leaves out dates without one.
+     * To find the latest of all, such as when two people last met, do both searches and compare. With bounds, order by the latest matching value first, otherwise by newest creation first.
      * Break ties by milestone ID ascending. Each milestone appears once with all dates, roles and source IDs.
      * Use occurred for recorded events. Neither a planned date nor a resolution proves an event happened.
      */

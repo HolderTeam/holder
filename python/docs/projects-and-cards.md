@@ -225,17 +225,28 @@ in the project, query both roles on the same milestone. Switch Bob's role to
 `promised_to` to find the undated review he is waiting for.
 
 ```python
+from datetime import UTC, date, datetime
+
 for milestone in project.milestones.for_person(
     bob_id, role="responsible", counterpart_id=alice_id, outcome="outstanding"
 ):
     print(milestone.description, milestone.card_id, milestone.id)
 
-meetings = project.milestones.for_person(
-    bob_id, role="participant", counterpart_id=alice_id,
-    kind="meeting", date_role="occurred", end=date.today(),
-)
-latest = next(iter(meetings), None)
+
+def last_meeting(end):
+    meetings = project.milestones.for_person(
+        bob_id, role="participant", counterpart_id=alice_id,
+        kind="meeting", date_role="occurred", end=end,
+    )
+    return next(iter(meetings), None)
+
+last_by_day = last_meeting(date.today())
+last_by_time = last_meeting(datetime.now(UTC).replace(microsecond=0))
 ```
+
+A search by day leaves out meetings recorded with a time, and a search by time
+leaves out those with only a day. Compare the two results to find the last
+meeting of all.
 
 Both daemon and embedded workspaces fetch pages as you iterate. The results
 include undated promises unless you supply `date_role`, `start` or `end`.

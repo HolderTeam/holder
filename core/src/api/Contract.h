@@ -32,8 +32,8 @@ struct InvalidArgument : Error {
   using Error::Error;
 };
 
-/// The name of the project Holder makes on a device that has none. It can be renamed: is_home says
-/// which one it is.
+/// The name of the project Holder makes on a device that has none. It can't be renamed, but another
+/// project can be called the same: is_home says which one it is.
 inline constexpr std::string_view HOME_PROJECT_NAME = "Home";
 
 /// What to tell someone who tries to share a Home.
@@ -2160,6 +2160,8 @@ struct GitServerKey {
   std::string key; ///< The key, as OpenSSH writes one: its type and base64.
   std::string fingerprint; ///< The key's fingerprint, SHA256:..., as ssh and Git servers' own pages
                            ///< show it.
+  bool trusted_elsewhere{}; ///< Whether another of the person's devices already trusts this key for
+                            ///< the server, as Home has it.
 };
 
 /// What testing the remote found; remote_unset when there was none to test. unknown_server when
@@ -3292,10 +3294,12 @@ enum class ListIdentityMilestonesOutcome { Any, Outstanding, Completed, Cancelle
 /// Participation alone implies no promise. Both people must exist in the project.
 ///
 /// A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
-/// open. With bounds, order by the latest matching value first, otherwise by newest creation first.
-/// Break ties by milestone ID ascending. Each milestone appears once with all dates, roles and
-/// source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves an
-/// event happened.
+/// open. A search by day leaves out dates with a time, and a search by instant leaves out dates
+/// without one. To find the latest of all, such as when two people last met, do both searches and
+/// compare. With bounds, order by the latest matching value first, otherwise by newest creation
+/// first. Break ties by milestone ID ascending. Each milestone appears once with all dates, roles
+/// and source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves
+/// an event happened.
 /// @param role This person's role on the milestone.
 /// @param counterpart_id Another person on the same milestone. Requires a specific role.
 /// @param outcome The recorded outcome, independent of dates.
@@ -3714,7 +3718,10 @@ Project create_project(holder_context& context, const NewProject& project);
 /// Each field left out keeps its value, and an update that changes nothing writes nothing. The
 /// settings are committed to the project's repository; a Git remote is set there before it is
 /// stored, and one Git does not accept is an invalid argument.
-/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+///
+/// A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word
+/// for it, in the person's language.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project update_project(
     holder_context& context,
     std::string project_id,
@@ -3740,7 +3747,10 @@ ProjectSettings update_project_settings(
 /// Remove a project from this device.
 /// The project's files and keys are kept, and its removal is remembered, so that looking for
 /// projects does not bring it back; making it again does. Returns the project as it was.
-/// @throws NotFound
+///
+/// This device's Home can't be removed: a Conflict. It holds what opens the person's other
+/// projects.
+/// @throws NotFound, Conflict
 Project delete_project(holder_context& context, std::string project_id);
 
 /// Record a device given access to the project's Git repository.

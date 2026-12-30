@@ -25,11 +25,13 @@ class TrustServerDialogTest {
         2222,
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
         "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU",
+        trustedElsewhere = false,
     )
     private val said = mutableListOf<String>()
 
-    private fun show(changed: Boolean) = composeRule.setContent {
-        TrustServerDialog(UntrustedServer(key, changed), onTrust = { said += "trust" }, onDismiss = { said += "dismiss" })
+    private fun show(changed: Boolean, elsewhere: Boolean = false) = composeRule.setContent {
+        val shown = key.copy(trustedElsewhere = elsewhere)
+        TrustServerDialog(UntrustedServer(shown, changed), onTrust = { said += "trust" }, onDismiss = { said += "dismiss" })
     }
 
     @Test
@@ -49,6 +51,15 @@ class TrustServerDialogTest {
         composeRule.onNodeWithText("Someone may be pretending to be it.", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Trust the new key").performClick()
         assertEquals(listOf("trust"), said)
+    }
+
+    @Test
+    fun aKeyTrustedOnAnotherDevice_saysSo_andStillAsks() {
+        show(changed = true, elsewhere = true)
+        composeRule.onNodeWithText("already trusted this same key on another of your devices", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Trust the new key").assertIsDisplayed()
+        assertEquals(emptyList<String>(), said)
     }
 
     @Test

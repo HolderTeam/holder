@@ -75,7 +75,7 @@ class SyncErrorTextTest {
 
     @Test
     fun aServersName_hasItsPortOnlyWhenUnusual() {
-        fun name(host: String, port: Int) = serverName(GitServerKey(host, port, "ssh-ed25519 AAAA", "SHA256:x"))
+        fun name(host: String, port: Int) = serverName(GitServerKey(host, port, "ssh-ed25519 AAAA", "SHA256:x", trustedElsewhere = false))
         assertEquals("git.example.com", name("git.example.com", 22))
         assertEquals("git.example.com:2222", name("git.example.com", 2222))
         assertEquals("[fd00::1]:2222", name("fd00::1", 2222))

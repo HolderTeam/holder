@@ -660,3 +660,18 @@ TEST_CASE("A pull that a local file blocks isn't an interrupted one", "[sync][in
   CHECK_FALSE(holder::git::pull_interrupted(here.root));
   CHECK(read(card) == "by hand\n");
 }
+
+// Written by hand, so that nothing has used libgit2 yet when the pull is looked for.
+TEST_CASE("An interrupted pull is found first thing when .git is a file", "[sync][interrupted]") {
+  const auto dir = holder::test::make_temp_dir();
+  fs::create_directories(dir / "project");
+  fs::create_directories(dir / "repository" / "objects");
+  fs::create_directories(dir / "repository" / "refs");
+  write(dir / "repository" / "HEAD", "ref: refs/heads/main\n");
+  write(dir / "repository" / "config", "[core]\n\trepositoryformatversion = 0\n\tbare = false\n");
+  write(dir / "project" / ".git", "gitdir: ../repository\n");
+
+  CHECK_FALSE(holder::git::pull_interrupted(dir / "project"));
+  write(dir / "repository" / "holder-pull", "{}");
+  CHECK(holder::git::pull_interrupted(dir / "project"));
+}

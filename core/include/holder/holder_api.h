@@ -3057,6 +3057,8 @@ typedef struct holder_git_server_key {
   const char* key; /* The key, as OpenSSH writes one: its type and base64. */
   const char* fingerprint; /* The key's fingerprint, SHA256:..., as ssh and Git servers' own pages
                               show it. */
+  bool trusted_elsewhere; /* Whether another of the person's devices already trusts this key for the
+                             server, as Home has it. */
 } holder_git_server_key;
 
 /* What testing the remote found; remote_unset when there was none to test. unknown_server when this
@@ -4552,18 +4554,22 @@ typedef enum holder_list_identity_milestones_outcome {
  * Participation alone implies no promise. Both people must exist in the project.
  *
  * A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
- * open. With bounds, order by the latest matching value first, otherwise by newest creation first.
- * Break ties by milestone ID ascending. Each milestone appears once with all dates, roles and
- * source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves an
- * event happened. role: This person's role on the milestone. counterpart_id: Another person on the
- * same milestone. Requires a specific role. May be NULL. outcome: The recorded outcome, independent
- * of dates. kind: Exact milestone kind. May be NULL. date_role: Require this date role, such as due
- * or occurred. May be NULL. first_day: Earliest calendar day, inclusive. May be NULL. last_day:
- * Latest calendar day, inclusive. May be NULL. first_instant: Earliest Unix second, inclusive. May
- * be NULL. last_instant: Latest Unix second, inclusive. May be NULL. limit: NULL for 100. cursor:
- * Continue with the same people and filters. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
- * HOLDER_ERROR_REPOSITORY_LOCKED.
+ * open. A search by day leaves out dates with a time, and a search by instant leaves out dates
+ * without one. To find the latest of all, such as when two people last met, do both searches and
+ * compare. With bounds, order by the latest matching value first, otherwise by newest creation
+ * first. Break ties by milestone ID ascending. Each milestone appears once with all dates, roles
+ * and source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves
+ * an event happened. role: This person's role on the milestone. counterpart_id: Another person on
+ * the same milestone. Requires a specific role. May be NULL. outcome: The recorded outcome,
+ * independent of dates. kind: Exact milestone kind. May be NULL. date_role: Require this date role,
+ * such as due or occurred. May be NULL. first_day: Earliest calendar day, inclusive. May be NULL.
+ * last_day: Latest calendar day, inclusive. May be NULL.
+ * first_instant: Earliest Unix second, inclusive. May be NULL.
+ * last_instant: Latest Unix second, inclusive. May be NULL.
+ * limit: NULL for 100.
+ * cursor: Continue with the same people and filters. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_identity_milestones(
     holder_context* context,
@@ -5158,7 +5164,10 @@ int holder_create_project(
 /* Change a project's settings.
  * Each field left out keeps its value, and an update that changes nothing writes nothing. The
  * settings are committed to the project's repository; a Git remote is set there before it is
- * stored, and one Git does not accept is an invalid argument. Errors: HOLDER_ERROR_NOT_FOUND,
+ * stored, and one Git does not accept is an invalid argument.
+ *
+ * A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word
+ * for it, in the person's language. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
  * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
@@ -5202,8 +5211,10 @@ int holder_update_project_settings(
 
 /* Remove a project from this device.
  * The project's files and keys are kept, and its removal is remembered, so that looking for
- * projects does not bring it back; making it again does. Returns the project as it was. Errors:
- * HOLDER_ERROR_NOT_FOUND.
+ * projects does not bring it back; making it again does. Returns the project as it was.
+ *
+ * This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT.
  */
 int holder_delete_project(
     holder_context* context,

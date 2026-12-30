@@ -585,6 +585,70 @@ TEST_CASE("A device without a Home takes one on", "[contract][projects][home][us
   CHECK(phone.stored(phone.first_home));
 }
 
+TEST_CASE("This device's Home can't be deleted", "[contract][home]") {
+  World world;
+  auto& laptop = world.laptop;
+  const auto home = laptop.first_home;
+  const auto refused = [&] {
+    laptop.use([&] {
+      REQUIRE_THROWS_AS(contract::delete_project(laptop.context, home), contract::Conflict);
+    });
+    REQUIRE(laptop.stored(home));
+    REQUIRE(laptop.is_home(home));
+  };
+  SECTION("as the only project") { refused(); }
+  SECTION("beside others, which can be") {
+    const auto garden = laptop.make("Garden");
+    refused();
+    REQUIRE(laptop.listed().size() == 1);
+    laptop.use([&] {
+      contract::delete_project(laptop.context, garden.project_id);
+    });
+    REQUIRE_FALSE(laptop.stored(garden.project_id));
+  }
+}
+
+TEST_CASE("A Home can't be renamed", "[contract][home]") {
+  World world;
+  const auto home = world.synced_home();
+  const auto rename = [](Device& device, const std::string& id, const std::string& name) {
+    return device.use([&] {
+      contract::ProjectUpdate update;
+      update.name = name;
+      return contract::update_project(device.context, id, update).name;
+    });
+  };
+  auto& laptop = world.laptop;
+  REQUIRE_THROWS_AS(rename(laptop, home, "Zeth"), contract::Conflict);
+  REQUIRE(laptop.stored(home)->name == contract::HOME_PROJECT_NAME);
+  // Its other settings still change: this Home got its remote that way.
+  REQUIRE(laptop.stored(home)->git_remote_url);
+  REQUIRE(rename(laptop, laptop.make("Garden").project_id, "Plants") == "Plants");
+
+  // One from another device, before it is chosen here.
+  auto& phone = world.phone;
+  phone.open(laptop.file_of(home));
+  REQUIRE_THROWS_AS(rename(phone, home, "Zeth"), contract::Conflict);
+
+  // One that got another name before this rule can go back.
+  holder::project::ProjectRepo(laptop.db).update_name(home, "My things", 5);
+  REQUIRE_THROWS_AS(rename(laptop, home, "Zeth"), contract::Conflict);
+  REQUIRE(rename(laptop, home, "Home") == "Home");
+}
+
+TEST_CASE("Another device's Home can be taken off again", "[contract][home]") {
+  World world;
+  const auto home = world.synced_home();
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(home));
+  REQUIRE_FALSE(phone.is_home(home));
+  phone.use([&] {
+    contract::delete_project(phone.context, home);
+  });
+  REQUIRE_FALSE(phone.stored(home));
+  REQUIRE(phone.is_home(phone.first_home));
+}
+
 TEST_CASE("Two Homes that were both used become one", "[contract][projects][home][use-home]") {
   World world;
   auto& [dir, laptop, phone] = world;

@@ -2,12 +2,14 @@ namespace HolderLinux {
 
 public class ApiParsersGit { // LCOV_EXCL_LINE: declaration-only coverage artifact
     public static GitTestRemoteResult parse_git_test_remote_result(Json.Object data) { // LCOV_EXCL_BR_LINE: declaration branch artifact
+        var server = ApiParsersCommon.object_member_or_null(data, "server");
         return new GitTestRemoteResult( // LCOV_EXCL_BR_LINE: ctor edge branch artifact
             ApiParsersCommon.string_member_or_empty(data, "project_id"),
             ApiParsersCommon.string_member_or_empty(data, "remote_url"),
             ApiParsersCommon.string_member_or_empty(data, "status"),
             data.has_member("remote_has_head") ? data.get_boolean_member("remote_has_head") : false,
-            ApiParsersCommon.string_member_or_empty(data, "error_message")
+            ApiParsersCommon.string_member_or_empty(data, "error_message"),
+            server != null && ((!) server).get_boolean_member_with_default("trusted_elsewhere", false)
         );
     }
 

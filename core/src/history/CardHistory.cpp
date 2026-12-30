@@ -71,13 +71,14 @@ Snapshot snapshot_at(
 std::string kind_for(const holder::git::GitHistoryCommit& commit) {
   const auto& message = commit.message;
   if (commit.parent_oids.size() > 1 || message.rfind("Merge ", 0) == 0) return "merged";
-  if (message.rfind("Add card ", 0) == 0) return "created";
+  if (message == kPlanCreate || message.rfind("Add card ", 0) == 0) return "created";
+  if (message == kPlanLink || message == kPlanUndoLink) return "links";
   if (message.rfind("Move card ", 0) == 0) return "moved";
   if (message.rfind("Update links for ", 0) == 0 || message.rfind("Attach ", 0) == 0) {
     return "links";
   }
   if (message.rfind("Update milestones for ", 0) == 0) return "milestones";
-  if (message.rfind("Delete card ", 0) == 0) return "deleted";
+  if (message == kPlanUndoCreate || message.rfind("Delete card ", 0) == 0) return "deleted";
   if (message.rfind("Restore card ", 0) == 0) return "restored";
   if (message.rfind("Permanently delete card ", 0) == 0) return "permanently_deleted";
   return "updated";
@@ -85,6 +86,14 @@ std::string kind_for(const holder::git::GitHistoryCommit& commit) {
 
 bool may_group(const CardHistoryEntry& newer, const holder::git::GitHistoryCommit& older) {
   if (newer.kind != "updated" || kind_for(older) != "updated") return false;
+  // An approved change is a distinct decision even if the same person
+  // saves another edit a second later.
+  const auto separate = [](const std::string& message) {
+    return message == kPlanEdit || message == kPlanUndoEdit || message == kPlanTag ||
+           message == kPlanUndoTag;
+  };
+  if (separate(older.message) || (!newer.saves.empty() && separate(newer.saves.front().message)))
+    return false;
   if (newer.is_merge || older.parent_oids.size() > 1) return false;
   if (newer.author_name != older.author_name || newer.author_email != older.author_email)
     return false;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "git/GitOps.h"
+#include "git/KnownServers.h"
 #include "index/FtsIndexer.h"
 #include "model/Project.h"
 #include "platform/Db.h"
@@ -38,6 +39,9 @@ struct ProjectListChanges {
 // - A record this device has never seen becomes a project here, waiting for its first sync.
 // - A project taken off this device stays in the list, so the other devices keep it, and doesn't
 //   come back here. One lost with the database before its first sync does, in the same folder.
+// - A record also has the keys this device knows for the project's SSH server, so that the person's
+//   other devices trust it without asking. They are used only on a device that never had a key for
+//   that server: one that did keeps its own, or goes on without. GitHub's are pinned instead.
 // - A project here whose key is missing gets it from its record, as in a copy of the Holder folder,
 //   which doesn't have the keyring. A key that is here is never replaced.
 // - An SSH and a web address for the same repository are left alone: each device connects in its
@@ -50,6 +54,10 @@ ProjectListChanges settle_project_list(
     holder::git::GitOps& git,
     long long now
 );
+
+// Whether another of the person's devices trusts this key for the server, going by Home's list.
+// Never throws.
+bool trusted_on_another_device(holder::platform::Db& db, const holder::git::ServerKey& server);
 
 // Call before a project is taken off this device, so that one still waiting for its first sync
 // isn't taken for one that was lost with the database. The list stays as it is until the result is

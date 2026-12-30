@@ -222,8 +222,12 @@ For Bob's ID, use Alice's ID as `counterpart_id` in these queries.
 Leave out `counterpart_id` to find promises involving anyone. In the last
 example, use the desired cutoff day. A scheduled start alone cannot answer
 that question. The meeting needs an explicit `occurred` date and both
-participants. To query exact instants use `last_instant` in Unix seconds.
-Keep day and instant results separate when the time of day is unknown.
+participants.
+
+A search by day leaves out dates with a time, and a search by instant leaves
+out dates without one. To find when two people last met, search once with
+`last_day` and once with `last_instant` in Unix seconds, then compare the two
+results. If both fall on the same day, the order is unknown.
 
 A date filter requires one date to satisfy its label and all supplied bounds.
 Either bound can be omitted. With bounds the latest matching value comes

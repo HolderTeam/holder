@@ -265,7 +265,12 @@ private fun ShareProjectActions(project: HolderProject, remote: String, output: 
             state = password,
             enabled = !working,
             label = { Text("Password for the file") },
-            supportingText = { Text("A few unrelated words are harder to guess than a short number.") },
+            supportingText = {
+                Text(
+                    "Longer passwords are harder to guess. A few unrelated words are better than a short number. " +
+                        "Keep the password separate from the file.",
+                )
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { fieldFocused = it.isFocused },
         )

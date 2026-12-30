@@ -272,6 +272,9 @@ class ProjectMilestones:
         The counterpart must hold the opposite promise role or also be a participant.
         Bounds are inclusive, may be open at either end, and order by newest matching
         date first. Without bounds, newest creations come first.
+
+        Bounds given as dates leave out milestones dated with a time, and bounds given
+        as datetimes leave out those with only a day. To find the latest of all, do both.
         """
         if not isinstance(identity_id, str) or not identity_id:
             raise ValueError("identity_id must be a nonempty string")

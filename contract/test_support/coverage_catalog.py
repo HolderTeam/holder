@@ -328,6 +328,10 @@ NATIVE = {
     },
     "get_event_cursor": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Checkpoint and restart recovery"),
     "stream_changes": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Replay, authorization and restart/resync"),
+    "get_ai_assignments": (
+        "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
+        "Retain exact saves and partial outcomes across retries and page only the selected project's approvals",
+    ),
     "post_ai_runs": ("HTTP", "daemon/tests/HttpAiRunEvents_test.cpp", "Failures before and after streaming begins"),
     "get_ai_runs_run_id_events": (
         "HTTP",
@@ -466,6 +470,10 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    *(("test_assistant_history", f"test_assignment_saves_are_independent_of_the_conversation[{mode}]",
+       "Inspect a reviewed plan after a later edit, conversation deletion and an offline restart",
+       ("HTTP",), ("get_ai_assignments", "decide_ai_plan", "compare_card_history", "list_project_history"))
+      for mode in ("plain", "encrypted_git")),
     ("test_people", "test_my_identity[{transport}]",
      "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),
      ("get_my_identity", "set_my_identity")),

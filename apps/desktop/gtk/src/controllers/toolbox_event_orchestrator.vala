@@ -26,7 +26,6 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void history_restore_succeeded(string card_id);
     public abstract signal void history_card_open_requested(string card_id);
     public abstract signal void history_ai_thread_open_requested(string thread_id);
-    public abstract signal void send_card_as_email_requested();
     public abstract signal void save_recovery_file_requested();
     public abstract signal void terminal_copy_to_card_requested(string text);
     public abstract signal void activity_requested(string kind,
@@ -43,7 +42,6 @@ internal interface IToolboxEventSink : Object {
     public abstract void confirm_move_card_to_trash(string card_id);
     public abstract void reload_card_after_history_restore(string card_id);
     public abstract void select_ai_thread_from_history(string thread_id);
-    public abstract void send_current_card_as_email();
     public abstract void save_home_recovery_file();
     public abstract void append_text_to_current_card(string text);
     public abstract void log_activity(string kind,
@@ -160,9 +158,6 @@ internal class ToolboxEventOrchestrator : Object {
         });
         toolbox.history_ai_thread_open_requested.connect((thread_id) => {
             sink.select_ai_thread_from_history(thread_id);
-        });
-        toolbox.send_card_as_email_requested.connect(() => {
-            sink.send_current_card_as_email();
         });
         toolbox.save_recovery_file_requested.connect(() => {
             sink.save_home_recovery_file();

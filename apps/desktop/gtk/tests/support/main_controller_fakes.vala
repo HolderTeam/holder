@@ -343,6 +343,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string test_project_git_remote_status = "reachable";
     public string test_project_git_remote_error = "";
     public bool test_project_git_remote_has_head = false;
+    public bool test_project_git_remote_trusted_elsewhere = false;
     public Gee.ArrayList<string> ai_capability_models = new Gee.ArrayList<string>();
     private int list_projects_index = 0;
     private int list_cards_index = 0;
@@ -1145,7 +1146,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                                    remote_url ?? "",
                                                    test_project_git_remote_status,
                                                    test_project_git_remote_has_head,
-                                                   test_project_git_remote_error);
+                                                   test_project_git_remote_error,
+                                                   test_project_git_remote_trusted_elsewhere);
     }
 
     public virtual async HolderLinux.GitSyncResult sync_project_git(string project_id,
@@ -1183,19 +1185,19 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                              "");
     }
 
-    public async void run_ai_stream(string prompt,
-                                    string? project_id,
-                                    string? thread_id,
-                                    string? context_card_id,
-                                    string? context_card_title,
-                                    string? context_card_body,
-                                    HolderLinux.AiRunEventHandler on_event,
-                                    string? runner_id = null,
-                                    string? model = null,
-                                    bool draft_cards = false,
-                                    string? edit_revision = null,
-                                    string? connections_revision = null,
-                                    string? plan_revision = null) throws Error {}
+    public virtual async void run_ai_stream(string prompt,
+                                            string? project_id,
+                                            string? thread_id,
+                                            string? context_card_id,
+                                            string? context_card_title,
+                                            string? context_card_body,
+                                            HolderLinux.AiRunEventHandler on_event,
+                                            string? runner_id = null,
+                                            string? model = null,
+                                            bool draft_cards = false,
+                                            string? edit_revision = null,
+                                            string? connections_revision = null,
+                                            string? plan_revision = null) throws Error {}
 
     public async string create_card(string project_id,
                                     string title,
