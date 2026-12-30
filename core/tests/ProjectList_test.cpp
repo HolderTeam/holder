@@ -4,9 +4,12 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "api/Contract.h"
+#include "capi/Context.h"
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
@@ -37,6 +40,7 @@
 namespace {
 
 namespace fs = std::filesystem;
+namespace contract = holder::contract;
 namespace home = holder::home;
 using holder::model::Project;
 
@@ -152,6 +156,13 @@ struct Device {
 
   holder::project::ProjectRepo repo() { return holder::project::ProjectRepo(db); }
 
+  template <class Body> auto as_owner(const Body& body) {
+    return use([&] {
+      holder_context context(db, fts, &git);
+      return body(context);
+    });
+  }
+
   fs::path root;
   holder::platform::Db db;
   holder::index::FtsIndexer fts;
@@ -250,6 +261,176 @@ TEST_CASE("A second device that opens Home gets every project", "[home][project-
   laptop.sync(home_id);
   REQUIRE(laptop.repo().get(garden.project_id));
   laptop.sync(garden.project_id);
+}
+
+TEST_CASE("Home carries my choice before the person arrives", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto project = laptop.make("Research", world.server("research"));
+  const auto& id = project.project_id;
+  const auto alice = laptop.as_owner([&](auto& context) {
+    return contract::create_identity(context, id).identity_id;
+  });
+  holder::git::GitRepo shared;
+  shared.open_or_init(project.root_path);
+  const auto head = shared.head_oid();
+  laptop.as_owner([&](auto& context) {
+    CHECK(contract::set_my_identity(context, id, {std::nullopt, alice}).available);
+  });
+  CHECK(shared.head_oid() == head);
+  CHECK(laptop.listed(id)["my_identity_id"] == alice);
+  const auto claim = [&](auto& context) {
+    const auto me = contract::get_my_identity(context, id);
+    REQUIRE(me.available);
+    contract::NewClaim name;
+    name.subject = {contract::ClaimReferenceObjectType::Identity, alice};
+    name.property = "known_as";
+    name.value = contract::ClaimText{contract::ClaimTextKind::Text, "Alice"};
+    name.asserted_by = me.identity_id;
+    return contract::add_claim(context, id, name);
+  };
+  const auto first = laptop.as_owner(claim);
+  CHECK(first.asserted_by == alice);
+  laptop.sync(id);
+  laptop.sync(home_id);
+  world.open_home_on_phone();
+  phone.as_owner([&](auto& context) {
+    const auto waiting = contract::get_my_identity(context, id);
+    CHECK(waiting.identity_id == alice);
+    CHECK_FALSE(waiting.available);
+  });
+  phone.sync(id);
+  CHECK(phone.as_owner(claim).asserted_by == alice);
+  phone.as_owner([&](auto& context) {
+    CHECK(contract::list_identities(context, id, std::nullopt, 10, std::nullopt).items.size() == 1);
+    contract::set_my_identity(context, id, {alice, std::nullopt});
+  });
+  phone.sync(home_id);
+  laptop.sync(home_id);
+  laptop.as_owner([&](auto& context) {
+    CHECK_FALSE(contract::get_my_identity(context, id).identity_id);
+    CHECK(contract::get_claim(context, id, first.claim_id).asserted_by == alice);
+  });
+}
+
+TEST_CASE("A choice made before Home stays private until Home is ready", "[home][project-list]") {
+  World world;
+  auto& phone = world.phone;
+  const auto project = phone.make("Plain", "", false);
+  const auto& id = project.project_id;
+  const auto person = phone.as_owner([&](auto& context) {
+    const auto alice = contract::create_identity(context, id).identity_id;
+    contract::set_my_identity(context, id, {std::nullopt, alice});
+    return alice;
+  });
+  phone.as_owner([&](auto& context) {
+    CHECK(contract::get_my_identity(context, id).identity_id == person);
+  });
+  SECTION("A new list entry takes the device's choice") {
+    world.open_home_on_phone();
+    CHECK(phone.listed(id)["my_identity_id"] == person);
+    CHECK(phone.settle().recorded == 0);
+    phone.sync(world.home_id);
+    world.laptop.sync(world.home_id);
+    CHECK(world.laptop.listed(id)["my_identity_id"] == person);
+  }
+  SECTION("A deliberate clear in Home wins over a pending choice") {
+    world.laptop.put(id, {{"project_id", id}, {"my_identity_id", nullptr}});
+    world.laptop.sync(world.home_id);
+    world.open_home_on_phone();
+    phone.as_owner([&](auto& context) {
+      CHECK_FALSE(contract::get_my_identity(context, id).identity_id);
+    });
+  }
+  // Without the field, a stale device copy would now reappear.
+  auto entry = phone.listed(id);
+  entry.erase("my_identity_id");
+  phone.put(id, entry);
+  phone.settle();
+  phone.as_owner([&](auto& context) {
+    CHECK_FALSE(contract::get_my_identity(context, id).identity_id);
+  });
+}
+
+TEST_CASE("Home can have a choice without listing its own key", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, id] = world;
+  const auto me = laptop.as_owner([&](auto& context) {
+    const auto person = contract::create_identity(context, id);
+    return contract::set_my_identity(context, id, {std::nullopt, person.identity_id});
+  });
+  laptop.sync(id);
+  world.open_home_on_phone();
+  CHECK_FALSE(phone.listed(id).is_object());
+  phone.as_owner([&](auto& context) {
+    const auto saved = contract::get_my_identity(context, id);
+    CHECK(saved.identity_id == me.identity_id);
+    CHECK(saved.available);
+  });
+}
+
+TEST_CASE("Taking over a Home keeps its choice with its people", "[home][project-list]") {
+  World world;
+  auto& laptop = world.laptop;
+  const auto from = laptop.home();
+  const auto to = laptop.make("Other Home");
+  const auto person = laptop.as_owner([&](auto& context) {
+    const auto id = contract::create_identity(context, from.project_id).identity_id;
+    contract::set_my_identity(context, from.project_id, {std::nullopt, id});
+    return id;
+  });
+  laptop.use([&] {
+    home::make_home(laptop.git, to);
+    auto mark = home::home_mark(to);
+    mark["future"] = 42;
+    nlohmann::json expected = person;
+    SECTION("The destination has never chosen") {}
+    SECTION("The destination has its own choice") {
+      expected = holder::identity::uuid_v4();
+      mark["my_identity_id"] = expected;
+    }
+    SECTION("The destination has cleared its choice") {
+      expected = nullptr;
+      mark["my_identity_id"] = nullptr;
+    }
+    home::update_home_mark(laptop.git, to, mark);
+    const auto lock = home::hold_project_list();
+    home::carry_over_project_list(laptop.db, laptop.git, from, to, ++laptop.now);
+    const auto result = home::home_mark(to);
+    CHECK(result.at("my_identity_id") == expected);
+    CHECK(result.at("project_id") == to.project_id);
+    CHECK(result.at("future") == 42);
+    CHECK(home::home_mark(from).at("my_identity_id") == person);
+  });
+}
+
+TEST_CASE(
+    "My choice preserves the rest of the list and refuses damaged records",
+    "[home][project-list]"
+) {
+  World world;
+  auto& laptop = world.laptop;
+  auto project = laptop.make("Research");
+  const auto& id = project.project_id;
+  laptop.settle();
+  auto record = laptop.listed(id);
+  record["future"] = 42;
+  laptop.put(id, record);
+  laptop.as_owner([&](auto& context) {
+    const auto alice = contract::create_identity(context, id).identity_id;
+    contract::set_my_identity(context, id, {std::nullopt, alice});
+    auto changed = laptop.listed(id);
+    CHECK(changed["future"] == 42);
+    CHECK(changed["my_identity_id"] == alice);
+    changed["my_identity_id"] = 123;
+    laptop.put(id, changed);
+    CHECK_THROWS_AS(contract::get_my_identity(context, id), contract::DataCorrupted);
+    CHECK_THROWS_AS(
+        contract::set_my_identity(context, id, {std::nullopt, alice}),
+        contract::DataCorrupted
+    );
+    CHECK(laptop.listed(id) == changed);
+  });
 }
 
 TEST_CASE("The list is private to Home", "[home][project-list]") {

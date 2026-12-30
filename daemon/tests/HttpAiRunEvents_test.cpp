@@ -914,7 +914,8 @@ TEST_CASE(
   io.restart();
   io.run_for(std::chrono::seconds(3));
   CHECK(streams->open_count() == 0);
-  peer.non_blocking(true);
+  // The stream has closed, but its last bytes may still be on their way.
+  peer.non_blocking(false);
   std::string received;
   std::array<char, 4096> buffer{};
   boost::system::error_code error;

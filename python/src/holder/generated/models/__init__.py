@@ -364,6 +364,9 @@ from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
 from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
+from .my_identity import MyIdentity
+from .my_identity_choice import MyIdentityChoice
+from .my_identity_response import MyIdentityResponse
 from .new_card import NewCard
 from .new_claim import NewClaim
 from .new_link import NewLink
@@ -878,6 +881,9 @@ __all__ = (
     "MissingProject",
     "MissingProjectListResponse",
     "MissingProjectReason",
+    "MyIdentity",
+    "MyIdentityChoice",
+    "MyIdentityResponse",
     "NewCard",
     "NewClaim",
     "NewLink",

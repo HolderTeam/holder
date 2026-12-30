@@ -11,6 +11,7 @@ from urllib.parse import quote, urlencode
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project_id", help="ID of the project to write to")
+    parser.add_argument("--as-me", action="store_true", help="Attribute the meeting notes to me, asking once if needed")
     data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
     parser.add_argument("--server-file", type=Path, default=data_home / "holder/server/holder.json")
     args = parser.parse_args()
@@ -41,6 +42,41 @@ def main():
             "expected_claim_id": previous, "claim_id": name["claim_id"],
         })
         return name["claim_id"]
+
+    def my_id():
+        me = request("GET", "/my-identity")
+        if me["identity_id"] is not None:
+            if me["available"]:
+                return me["identity_id"]
+            print("Your person hasn't synced yet. Saving without attribution.")
+            return None
+
+        people = []
+        path = "/identities"
+        while True:
+            page = request("GET", path)
+            for person in page["items"]:
+                people.append(person["identity_id"])
+                label = "Unnamed"
+                if claim_id := person["preferred_name_claim_id"]:
+                    claim = request("GET", "/claims/" + claim_id)
+                    if not claim["withdrawn"]:
+                        label = claim["value"]["text"]
+                print(len(people), label, person["identity_id"])
+            if page["next_cursor"] is None:
+                break
+            path = "/identities?" + urlencode({"cursor": page["next_cursor"]})
+        while True:
+            answer = input("Who are you? Enter a number, 'new' to create a person, or Return to skip.\n").strip()
+            if not answer:
+                return None
+            if answer == "new":
+                selected = request("POST", "/identities")["identity_id"]
+                break
+            if answer.isdecimal() and 1 <= int(answer) <= len(people):
+                selected = people[int(answer) - 1]
+                break
+        return request("PUT", "/my-identity", {"expected_identity_id": None, "identity_id": selected})["identity_id"]
 
     def search(phrase):
         query = {"project_id": args.project_id, "q": phrase}
@@ -86,8 +122,9 @@ def main():
 
     # Keep the source, the old name and the history of a mistaken claim.
     source = {"object_type": "card", "object_id": conference}
-    mistake = record(found, "met_in", "Bristol")
-    record(found, "met_in", "Birmingham", source=source, corrects=mistake["claim_id"])
+    author = my_id() if args.as_me else None
+    mistake = record(found, "met_in", "Bristol", asserted_by=author)
+    record(found, "met_in", "Birmingham", source=source, corrects=mistake["claim_id"], asserted_by=author)
     request("POST", f"/claims/{mistake['claim_id']}/withdraw")
     choose_name(found, "Alice Smith", original)
     find_conversation()
