@@ -2816,6 +2816,10 @@ public class MainWindow : Adw.ApplicationWindow {
             project_sharing.set(project_id, (!) sharing);
         }
         var dialog = new ProjectSettingsDialog((!) api, (!) project, (!) sharing, settings);
+        // Here rather than in the dialog, which can be closed before the answer comes.
+        dialog.card_titles.error_reported.connect((title, details) => {
+            say_in_front("%s: %s".printf(title, details));
+        });
         dialog.show_category(category);
         dialog.present(this);
         return dialog;

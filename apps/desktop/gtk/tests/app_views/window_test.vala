@@ -2898,6 +2898,9 @@ private void test_the_editor_follows_the_projects_own_settings() {
     HolderLinux.ProjectOverrides.set_boolean((!) f.settings, "p1", lines, false);
     f.window.show_language_preferences(null);
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    // libadwaita 1.5 ignores close() while a dialog is still opening.
+    var opened = get_monotonic_time() + 500 * TimeSpan.MILLISECOND;
+    assert(wait_for_condition(() => get_monotonic_time() > opened));
     ((HolderLinux.PreferencesDialog) f.window.get_visible_dialog()).overrides_requested("p1");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
     var dialog = (HolderLinux.ProjectSettingsDialog) f.window.get_visible_dialog();
@@ -2908,8 +2911,10 @@ private void test_the_editor_follows_the_projects_own_settings() {
     assert(wait_for_condition(() => !f.shows_text("1 setting changed", dialog) && f.shows_text("None", dialog)));
 
     // And back to where they were, which no longer lists the project.
-    dialog.close();
-    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() == dialog) dialog.close();
+        return f.window.get_visible_dialog() is HolderLinux.PreferencesDialog;
+    }));
     var preferences = (HolderLinux.PreferencesDialog) f.window.get_visible_dialog();
     assert(preferences.shown_category() == "languages");
     preferences.show_category("editor");
@@ -2917,12 +2922,14 @@ private void test_the_editor_follows_the_projects_own_settings() {
     assert(!f.shows_text("Changed for this project", preferences));
 
     // Not after opening the project's settings from the project list.
-    preferences.close();
-    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
-    f.window.show_project_settings("p1");
-    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
-    ((!) f.window.get_visible_dialog()).close();
-    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    close_all_dialogs(f);
+    var again = (!) f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => again.get_mapped()));
+
+    // A setting that couldn't be changed is heard of, also when the dialog has gone.
+    close_all_dialogs(f);
+    again.card_titles.error_reported("Couldn't change this setting", "no connection");
+    assert(wait_for_condition(() => f.shows_text("Couldn't change this setting: no connection")));
     av_settle();
     assert(f.window.get_visible_dialog() == null);
     f.destroy();

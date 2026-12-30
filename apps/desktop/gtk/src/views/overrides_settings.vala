@@ -28,9 +28,13 @@ public class OverridesSettings : Object {
         };
     }
 
+    internal const string DOES_NOTHING = "Does nothing while trailing whitespace is preserved";
+
     private Settings settings;
     private Project project;
     private Adw.PreferencesGroup? shown;
+    // What trims whitespace, which does nothing while it is preserved in this project.
+    private Gee.HashMap<string, Adw.ActionRow> trims = new Gee.HashMap<string, Adw.ActionRow>();
 
     internal Adw.Dialog? choosing { get; private set; }
     public Adw.PreferencesPage page { get; private set; }
@@ -64,6 +68,7 @@ public class OverridesSettings : Object {
 
     private void render(string? focus_key) {
         if (shown != null) page.remove((!) shown);
+        trims.clear();
         var group = new Adw.PreferencesGroup();
         Gtk.Widget? focus = null;
         var any = false;
@@ -89,6 +94,7 @@ public class OverridesSettings : Object {
             same.add_css_class("compact");
             group.add(same);
         }
+        show_which_trim();
         page.add(group);
         shown = group;
         if (focus_key != null) (focus ?? add).grab_focus();
@@ -110,12 +116,33 @@ public class OverridesSettings : Object {
         };
         row.add_suffix(toggle);
         row.add_suffix(reset);
+        if (trims_whitespace(choice.key)) trims[choice.key] = row;
         return row;
+    }
+
+    private static bool trims_whitespace(string key) {
+        return key == AppSettings.KEY_TRIM_TWO_SPACE_HARD_BREAKS ||
+            key == AppSettings.KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS;
+    }
+
+    private bool does_nothing(string key) {
+        return trims_whitespace(key) &&
+            ProjectOverrides.get_boolean(settings, project.project_id, AppSettings.KEY_PRESERVE_TRAILING_WHITESPACE);
+    }
+
+    private void show_which_trim() {
+        foreach (var trim in trims.entries) {
+            var nothing = does_nothing(trim.key);
+            ((!) trim.value.activatable_widget).sensitive = !nothing;
+            if (nothing) trim.value.subtitle = DOES_NOTHING;
+            else trim.value.subtitle = "Everywhere else: " + value_text(settings.get_boolean(trim.key));
+        }
     }
 
     private void on_toggled(Object toggle, ParamSpec pspec) {
         var changed_switch = (Gtk.Switch) toggle;
         ProjectOverrides.set_boolean(settings, project.project_id, changed_switch.name, changed_switch.active);
+        show_which_trim();
     }
 
     private void on_reset(Gtk.Button button) {
@@ -145,10 +172,13 @@ public class OverridesSettings : Object {
 
     private Adw.ActionRow build_choice(Choice choice) {
         var taken = ProjectOverrides.has(settings, project.project_id, choice.key);
+        var nothing = does_nothing(choice.key);
         var row = new Adw.ActionRow() {
-            name = choice.key, title = choice.title, activatable = !taken, sensitive = !taken,
-            subtitle = taken ? "Already changed here" : "Now: " + value_text(settings.get_boolean(choice.key))
+            name = choice.key, title = choice.title, activatable = !taken && !nothing, sensitive = !taken && !nothing
         };
+        if (taken) row.subtitle = "Already changed here";
+        else if (nothing) row.subtitle = DOES_NOTHING;
+        else row.subtitle = "Now: " + value_text(settings.get_boolean(choice.key));
         row.activated.connect(on_chosen);
         return row;
     }

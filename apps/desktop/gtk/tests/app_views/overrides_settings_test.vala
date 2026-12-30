@@ -94,6 +94,32 @@ private void test_only_what_differs_is_listed() {
     av_settle();
 }
 
+private void test_trimming_does_nothing_while_whitespace_is_preserved() {
+    var settings = overrides_test_settings();
+    var preserve = HolderLinux.AppSettings.KEY_PRESERVE_TRAILING_WHITESPACE;
+    settings.set_boolean(preserve, true);
+    HolderLinux.ProjectOverrides.set_boolean(settings, "a", HolderLinux.AppSettings.KEY_TRIM_TWO_SPACE_HARD_BREAKS, true);
+    var overrides = new HolderLinux.OverridesSettings(settings, overrides_test_project("a", "Notes"));
+    var window = new Adw.Window() { content = overrides.page };
+    window.present();
+    var trim = (!) overrides_row(overrides.page, "Trim two-space hard breaks");
+    assert(trim.subtitle == HolderLinux.OverridesSettings.DOES_NOTHING);
+    assert(!((!) trim.activatable_widget).sensitive && ((!) overrides_button(trim, "Reset")).sensitive);
+    ((!) overrides_button(overrides.page, "Change Another Setting…")).clicked();
+    assert(!((!) overrides_row((!) overrides.choosing, "Trim trailing whitespace in code")).sensitive);
+
+    // It counts again once this project doesn't preserve it, whatever the others do.
+    ((!) overrides_row((!) overrides.choosing, "Preserve trailing whitespace")).activated();
+    trim = (!) overrides_row(overrides.page, "Trim two-space hard breaks");
+    assert(((!) trim.activatable_widget).sensitive && trim.subtitle == "Everywhere else: Off");
+    var preserved = (Gtk.Switch) ((!) overrides_row(overrides.page, "Preserve trailing whitespace")).activatable_widget;
+    assert(!preserved.active);
+    preserved.active = true;
+    assert(!((!) trim.activatable_widget).sensitive);
+    window.destroy();
+    av_settle();
+}
+
 private void test_preferences_says_which_projects_differ() {
     var settings = overrides_test_settings();
     foreach (var choice in HolderLinux.OverridesSettings.choices())
@@ -116,6 +142,19 @@ private void test_preferences_says_which_projects_differ() {
     dialog.overrides_requested.connect((project_id) => { asked = project_id; });
     ((!) overrides_row(dialog, "Fish & Chips: On")).activated();
     assert(asked == "a");
+    // A hidden setting takes its projects along, or they would seem to belong to the one above.
+    int listed = 0;
+    foreach (var preserving in new bool[] { false, true }) {
+        ((Adw.SwitchRow) overrides_row(dialog, "Preserve trailing whitespace")).active = preserving;
+        int count = 0;
+        dialog.show_category("editor");
+        foreach (var widget in av_descendants(dialog)) {
+            var row = widget as Adw.ActionRow;
+            if (row != null && ((!) row).title == "Fish & Chips: On" && ((!) row).visible) count++;
+        }
+        assert(preserving ? count == listed - 2 : count > 2);
+        listed = count;
+    }
     window.destroy();
     av_settle();
 }
@@ -124,6 +163,7 @@ public void register_overrides_settings_tests() {
     var prefix = "/app-views/overrides/";
     av_add_test(prefix + "store", test_a_project_keeps_its_own_choices);
     av_add_test(prefix + "page", test_only_what_differs_is_listed);
+    av_add_test(prefix + "trimming", test_trimming_does_nothing_while_whitespace_is_preserved);
     av_add_test(prefix + "preferences", test_preferences_says_which_projects_differ);
 }
 

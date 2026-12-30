@@ -51,7 +51,8 @@ public class PreferencesDialog : SettingsDialog {
     }
 
     // Under a setting: the projects that have it differently, as changing it does nothing there.
-    private void add_overrides(Adw.PreferencesGroup group, string key) {
+    // They come and go with it, or they would seem to belong to the setting above.
+    private void add_overrides(Adw.PreferencesGroup group, Gtk.Widget setting, string key) {
         if (settings == null) return;
         foreach (var project in projects) {
             if (!ProjectOverrides.has((!) settings, project.project_id, key)) continue;
@@ -62,6 +63,7 @@ public class PreferencesDialog : SettingsDialog {
             };
             row.add_suffix(new Gtk.Image.from_icon_name("go-next-symbolic"));
             row.activated.connect(show_overrides_of);
+            setting.bind_property("visible", row, "visible", BindingFlags.SYNC_CREATE);
             group.add(row);
         }
     }
@@ -147,7 +149,7 @@ public class PreferencesDialog : SettingsDialog {
             }
         });
         editor_group.add(line_numbers_row);
-        add_overrides(editor_group, AppSettings.KEY_HIDE_LINE_NUMBERS);
+        add_overrides(editor_group, line_numbers_row, AppSettings.KEY_HIDE_LINE_NUMBERS);
 
         inline_image_previews_row = new Adw.SwitchRow();
         inline_image_previews_row.set_title("Show inline image previews");
@@ -167,7 +169,7 @@ public class PreferencesDialog : SettingsDialog {
             inline_image_previews_changed(enabled);
         });
         editor_group.add(inline_image_previews_row);
-        add_overrides(editor_group, AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS);
+        add_overrides(editor_group, inline_image_previews_row, AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS);
 
         var spell_row = new Adw.SwitchRow();
         spell_row.set_title("Turn off spell checking");
@@ -192,7 +194,7 @@ public class PreferencesDialog : SettingsDialog {
             }
         });
         editor_group.add(spell_row);
-        add_overrides(editor_group, AppSettings.KEY_TURN_OFF_SPELL_CHECKING);
+        add_overrides(editor_group, spell_row, AppSettings.KEY_TURN_OFF_SPELL_CHECKING);
         page.add(editor_group);
 
         var whitespace_group = new Adw.PreferencesGroup();
@@ -207,7 +209,7 @@ public class PreferencesDialog : SettingsDialog {
             );
         }
         whitespace_group.add(preserve_whitespace_row);
-        add_overrides(whitespace_group, AppSettings.KEY_PRESERVE_TRAILING_WHITESPACE);
+        add_overrides(whitespace_group, preserve_whitespace_row, AppSettings.KEY_PRESERVE_TRAILING_WHITESPACE);
 
         var trim_hard_breaks_row = new Adw.SwitchRow();
         trim_hard_breaks_row.set_title("Trim two-space hard breaks");
@@ -218,7 +220,7 @@ public class PreferencesDialog : SettingsDialog {
             );
         }
         whitespace_group.add(trim_hard_breaks_row);
-        add_overrides(whitespace_group, AppSettings.KEY_TRIM_TWO_SPACE_HARD_BREAKS);
+        add_overrides(whitespace_group, trim_hard_breaks_row, AppSettings.KEY_TRIM_TWO_SPACE_HARD_BREAKS);
 
         var trim_code_whitespace_row = new Adw.SwitchRow();
         trim_code_whitespace_row.set_title("Trim trailing whitespace in code");
@@ -229,7 +231,7 @@ public class PreferencesDialog : SettingsDialog {
             );
         }
         whitespace_group.add(trim_code_whitespace_row);
-        add_overrides(whitespace_group, AppSettings.KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS);
+        add_overrides(whitespace_group, trim_code_whitespace_row, AppSettings.KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS);
 
         // Preserve is the escape hatch: the other two have no effect while it's on, so hide
         // them rather than leave two moot switches visible.
@@ -289,7 +291,7 @@ public class PreferencesDialog : SettingsDialog {
             }
         });
         recovery_group.add(no_plaintext_recovery_row);
-        add_overrides(recovery_group, AppSettings.KEY_NO_PLAINTEXT_RECOVERY_FILES);
+        add_overrides(recovery_group, no_plaintext_recovery_row, AppSettings.KEY_NO_PLAINTEXT_RECOVERY_FILES);
         page.add(recovery_group);
         return page;
     }

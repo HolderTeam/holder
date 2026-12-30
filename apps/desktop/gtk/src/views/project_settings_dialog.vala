@@ -12,7 +12,6 @@ public class ProjectSettingsDialog : SettingsDialog {
         add_category(sharing.page, SharingSettings.summary(project));
         sharing.refresh.begin();
         card_titles = new CardTitlesSection();
-        card_titles.error_reported.connect((title, details) => { show_message("%s: %s".printf(title, details)); });
         add_category(card_titles.page, "The same for everybody");
         card_titles.set_api_client(api);
         card_titles.set_project(project);
@@ -21,7 +20,9 @@ public class ProjectSettingsDialog : SettingsDialog {
         overrides = own;
         add_category(own.page, own.summary());
         own.changed.connect(() => {
-            if (overrides != null) set_summary("overrides", ((!) overrides).summary());
+            if (overrides == null) return;
+            set_summary("overrides", ((!) overrides).summary());
+            search_again();
         });
     }
 }
