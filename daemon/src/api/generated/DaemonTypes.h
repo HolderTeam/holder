@@ -741,6 +741,30 @@ struct CardLinkDeleteRequest {
   std::optional<std::optional<std::string>> kind{};
 };
 
+struct AiAssignmentChange {
+  std::string kind{};
+  std::string card_id{};
+  std::string target_id{};
+  std::string status{};
+  std::string commit_oid{};
+  std::string undo_status{};
+  std::string undo_oid{};
+};
+
+struct AiAssignment {
+  std::string assignment_id{};
+  std::string assistant{};
+  std::string approved_by{};
+  long long approved_at{};
+  std::vector<holder::api::AiAssignmentChange> changes{};
+};
+
+struct AiAssignmentPage {
+  bool ok{};
+  std::vector<holder::api::AiAssignment> data{};
+  std::string next_cursor{};
+};
+
 struct AiPlanChange {
   std::string kind{};
   std::string source{};
@@ -1445,6 +1469,12 @@ holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
     holder::index::FtsIndexer* fts,
     std::string message_id,
     holder::api::CardLinkDeleteRequest request
+);
+
+holder::api::AiAssignmentPage get_ai_assignments(
+    holder::platform::Db& db,
+    std::string project_id,
+    std::optional<std::string> cursor
 );
 
 holder::api::AiCardDecisionResponse decide_ai_plan(

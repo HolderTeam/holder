@@ -9,6 +9,7 @@ from authoring.routes import ErrorResponse, ResourceOperation
 
 from ..errors import NotFound, RepositoryLocked
 from .models import (
+    AiAssignmentPage,
     AiCardDecision,
     AiCardDecisionResponse,
     AiCardEditDecision,
@@ -349,6 +350,18 @@ def register(contract: Contract) -> None:
         drafts returns the original IDs. Changing the selection after approval is rejected.
         Undo targets only those IDs and skips cards that have changed. This operation is never
         available as an assistant lookup or external MCP tool."""
+
+
+    @contract.route("GET", "/ai/assignments", core=False, raw_media_type="application/json")
+    def get_ai_assignments(
+        project_id: Annotated[str, Query(min_length=1)],
+        cursor: Annotated[str | None, Query(description="A next_cursor from this project's previous page.")] = None,
+    ) -> AiAssignmentPage:
+        """List reviewed plans recorded on this device for one project.
+
+        Read each available save with compare_card_history in change mode. A missing or
+        inaccessible save must not be replaced by the latest version. No provider request
+        is made. This operation is not offered to assistants or external MCP clients."""
 
 
     @contract.route("POST", "/ai/runs/{run_id}/plan", core=False, raw_media_type="application/json")

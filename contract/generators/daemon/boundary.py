@@ -527,6 +527,13 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
+        "get_ai_assignments": BoundaryBinding(
+            handler="holder::api::get_ai_assignments",
+            header="api/AiRuns.h",
+            services=("db",),
+            arguments=("project_id", "cursor"),
+            exceptions={},
+        ),
         "decide_ai_plan": BoundaryBinding(
             handler="holder::api::decide_ai_plan",
             header="api/AiRuns.h",

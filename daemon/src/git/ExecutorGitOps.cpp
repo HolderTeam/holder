@@ -53,7 +53,13 @@ void ExecutorGitOps::remove_paths(const std::vector<std::filesystem::path>& rela
 
 void ExecutorGitOps::commit(const std::string& message) {
   executor_.call([&]() {
-    inner_.commit(message);
+    if (auto* record = recording()) {
+      CommitRecord save(inner_, record->message);
+      inner_.commit(record->message);
+      record->oid = std::move(save.oid);
+    } else {
+      inner_.commit(message);
+    }
   });
 }
 
