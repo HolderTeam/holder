@@ -17383,7 +17383,7 @@
     "/projects/{project_id}/use-as-home": {
       "post": {
         "summary": "Make the Home a person already has, from another device, this device's Home too.",
-        "description": "Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then\ngiven every project on this device, with its key. The person's other projects follow from its list.\n\nThe Home this device made when it first started goes, if nobody has used it. If it holds anything of the person's\nown, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a\nHome is InvalidArgument. Doing it again changes nothing.",
+        "description": "Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then\ngiven every project on this device, with its key. The person's other projects follow from its list.\n\nThe Home this device made when it first started goes. Anything the person put in it moves into the other first,\nand keeps its IDs. If that Home syncs somewhere of its own, or has files Holder doesn't know, that is a Conflict\nand nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.\nDoing it again changes nothing.",
         "parameters": [
           {
             "name": "project_id",

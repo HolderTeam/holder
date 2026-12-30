@@ -703,6 +703,45 @@ bool save_translation_title(
   return true;
 }
 
+std::vector<std::pair<std::string, std::string>> translation_ids_after_move(
+    const std::string& from_project,
+    const std::string& from_extraction,
+    const std::string& to_project,
+    const std::string& to_extraction,
+    const std::string& language
+) {
+  using holder::contract::automatic_id;
+  return {
+      {automatic_id(from_project, from_extraction, language),
+       automatic_id(to_project, to_extraction, language)},
+      {automatic_id(from_project, from_extraction, language, true),
+       automatic_id(to_project, to_extraction, language, true)},
+  };
+}
+
+std::optional<std::string> translation_language(const holder::model::Resource& translation) {
+  if (translation.type != translation_resource_type) return std::nullopt;
+  const auto found = translation.metadata.find(holder::contract::language);
+  if (found == translation.metadata.end() || found->second.size() != 1) return std::nullopt;
+  return found->second.front();
+}
+
+std::optional<holder::contract::DocumentRevision> translation_source(
+    const holder::model::Resource& translation
+) {
+  if (translation.type != translation_resource_type) return std::nullopt;
+  const auto id = translation.metadata.find(holder::contract::source_id);
+  const auto revision = translation.metadata.find(holder::contract::source_commit);
+  if (id == translation.metadata.end() || id->second.size() != 1 ||
+      revision == translation.metadata.end() || revision->second.size() != 1)
+    return std::nullopt;
+  return holder::contract::DocumentRevision{id->second.front(), revision->second.front()};
+}
+
+void set_translation_revision(holder::model::Resource& translation, const std::string& revision) {
+  translation.metadata[holder::contract::source_commit] = {revision};
+}
+
 std::optional<std::string> automatic_translation_suppression_id(
     const holder::model::Resource& translation
 ) {

@@ -2,6 +2,7 @@
 
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "model/ConflictError.h"
@@ -553,6 +554,36 @@ class ProjectList {
     }
   }
 
+  // Taken off this device with nothing in it, and no server to fetch it from: there is nothing to
+  // bring back. The apps leave one behind when they refuse the file of a Home that doesn't sync.
+  bool left_nothing(const std::string& id, const json& record, const KeptFolders& folders) const {
+    if (!taken_off(id) || text(record, "git_remote_url")) return false;
+    try {
+      const auto kept = kept_project(described(id, record), folders).project;
+      return kept && !holds_anything(kept->root_path);
+    } catch (const std::exception&) {
+      return false; // It is listed, with what is wrong.
+    }
+  }
+
+  // Whether a project's folder has more than what Holder puts in every one.
+  static bool holds_anything(const fs::path& root) {
+    for (auto entry = fs::recursive_directory_iterator(root);
+         entry != fs::recursive_directory_iterator();
+         ++entry) {
+      const auto path = entry->path().lexically_relative(root).generic_string();
+      if (path == ".git") {
+        entry.disable_recursion_pending();
+      } else if (!entry->is_directory() && path != ".holder/README.md" &&
+                 path != holder::project::kProjectBootstrapPath &&
+                 path != holder::project::kProjectManifestPath &&
+                 !holder::privacy::never_committed(entry->path().filename().string())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Project reopen(holder::index::FtsIndexer* fts, const Project& listed, Project project) {
     // The list knows where the project lives now; the folder knows where it did.
     if (listed.git_remote_url && !same_address(project.git_remote_url, listed.git_remote_url))
@@ -598,7 +629,8 @@ class ProjectList {
     std::vector<MissingProject> out;
     const auto listed = list_home_records(home_, kProjectRecords);
     for (const auto& record : listed.records)
-      if (record.id != home_.project_id && !repo_.get(record.id))
+      if (record.id != home_.project_id && !repo_.get(record.id) &&
+          !left_nothing(record.id, record.body, folders))
         out.push_back(missing(record.id, record.body, folders));
     for (const auto& id : listed.unreadable) {
       if (repo_.get(id)) continue;
@@ -724,6 +756,7 @@ ProjectListChanges settle_project_list(
     const auto projects = holder::project::ProjectRepo(db).list();
     const auto home = listed_home(projects);
     if (!home) return {};
+    settle_home_keys(*home);
     return ProjectList(db, git, *home, now).settle();
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());

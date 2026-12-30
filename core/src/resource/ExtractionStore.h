@@ -3,7 +3,10 @@
 #include "api/Contract.h"
 #include "resource/ResourceRepo.h"
 
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace holder::git {
 class GitOps;
@@ -24,6 +27,16 @@ inline bool is_ocr_image(std::string_view media_type) {
 inline bool is_extractable(std::string_view media_type) {
   return media_type == "application/pdf" || is_ocr_image(media_type);
 }
+
+// For an attachment whose record moves to another project: the IDs of the text read from it, and of
+// the note that nobody wants that text, before and after.
+std::vector<std::pair<std::string, std::string>> extraction_ids_after_move(
+    const std::string& asset_id,
+    const std::string& from_project,
+    const std::string& to_project
+);
+// The ID of the note that an extraction was deleted.
+std::string extraction_deletion_id(const std::string& project_id, const std::string& extraction_id);
 
 std::string extraction_id(const ResourceRepo::AssetSource& source, std::string_view operation);
 

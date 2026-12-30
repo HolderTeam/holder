@@ -275,6 +275,7 @@ set(HOLDER_CORE_SOURCES
   src/home/AddDevice.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
+  src/home/MergeHome.cpp
   src/home/UseHome.cpp
   src/git/KnownServers.cpp
   src/git/RemoteAddress.cpp
