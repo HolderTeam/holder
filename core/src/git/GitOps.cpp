@@ -37,7 +37,12 @@ void RealGitOps::remove_paths(const std::vector<std::filesystem::path>& relative
   repo_.remove_paths(relative_paths);
 }
 
-void RealGitOps::commit(const std::string& message) { repo_.commit(message); }
+void RealGitOps::commit(const std::string& message) {
+  if (auto* record = recording())
+    repo_.commit(record->message, &record->oid);
+  else
+    repo_.commit(message);
+}
 
 void RealGitOps::set_remote(const std::string& name, const std::string& url) {
   repo_.set_remote(name, url);

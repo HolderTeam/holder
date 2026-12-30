@@ -212,6 +212,10 @@ public class HistoryController : Object {
         return refresh_serial;
     }
 
+    public bool is_current(uint serial) {
+        return serial == refresh_serial;
+    }
+
     public void reset_card_timeline() {
         captured_head_oid = null;
         next_cursor = null;
@@ -428,8 +432,9 @@ public class HistoryController : Object {
                                                               string cursor,
                                                               string? kind) {
         try {
+            var serial = refresh_serial;
             var page = yield api.list_project_history(project_id, PAGE_SIZE, cursor, kind);
-            project_next_cursor = page.next_cursor;
+            if (is_current(serial)) project_next_cursor = page.next_cursor;
             return new ProjectHistoryOlderResult(page, null);
         } catch (Error e) {
             return new ProjectHistoryOlderResult(null, e.message);

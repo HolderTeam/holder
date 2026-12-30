@@ -138,7 +138,7 @@ class GitRepo {
 
   // Create a commit from current index (tree).
   // If it's the first commit, parent list is empty.
-  void commit(const std::string& message);
+  void commit(const std::string& message, std::string* saved_oid = nullptr);
 
   // Ensure a remote exists with the given URL (create or update).
   void set_remote(const std::string& name, const std::string& url);
