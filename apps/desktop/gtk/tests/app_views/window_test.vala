@@ -3661,8 +3661,11 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     var home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1);
     setup.recovery_file_requested(home);
     assert(wait_for_condition(() => w.get_visible_dialog() is Adw.AlertDialog));
-    ((!) w.get_visible_dialog()).force_close();
-    assert(wait_for_condition(() => w.get_visible_dialog() == setup));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (w.get_visible_dialog() is Adw.AlertDialog) ((!) w.get_visible_dialog()).force_close();
+        return w.get_visible_dialog() == setup;
+    }));
 
     f.destroy();
 }
