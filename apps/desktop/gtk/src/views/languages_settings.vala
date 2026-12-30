@@ -17,6 +17,11 @@ internal class LanguagesSettings : Object {
             this.kind = kind;
         }
 
+        // Scans in other languages need no download.
+        public bool may_have(string code) {
+            return kind != LanguagePackKind.OCR || code == "de";
+        }
+
         public bool installing() {
             foreach (var pack in packs.values) {
                 if (pack.status == "installing") return true;
@@ -81,9 +86,14 @@ internal class LanguagesSettings : Object {
             var downloading = false;
             var can_add = true;
             string? failure = null;
+            // Something that isn't listed may only be missing because the list didn't load.
+            var unsure = false;
             foreach (var catalog in catalogs) {
                 var pack = catalog.packs[code];
-                if (pack == null) continue;
+                if (pack == null) {
+                    unsure = unsure || (catalog.error != null && catalog.may_have(code));
+                    continue;
+                }
                 var requested = catalog.installing_id == pack.id;
                 if (requested || pack.status == "installing") {
                     downloading = true;
@@ -108,6 +118,8 @@ internal class LanguagesSettings : Object {
             } else if (missing > 0) {
                 var size = GLib.format_size((uint64) missing);
                 subtitle = ready ? "Partly added. %s more to download.".printf(size) : size;
+            } else if (unsure) {
+                subtitle = "Couldn't check whether it needs a download";
             } else {
                 subtitle = "Ready";
             }
