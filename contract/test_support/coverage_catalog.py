@@ -324,6 +324,10 @@ NATIVE = {
     },
     "get_event_cursor": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Checkpoint and restart recovery"),
     "stream_changes": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Replay, authorization and restart/resync"),
+    **{f"{action}_ai_tags": (
+        "HTTP", "daemon/tests/AiTagAssignments_test.cpp",
+        "Exercise one temporary grant, progress, cancellation and bounded saves",
+    ) for action in ("preview", "get", "run", "stop")},
     "undo_ai_assignment": (
         "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
         "Recheck selected saves, dependencies and retries when undoing a reviewed assignment from history",
@@ -470,6 +474,10 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    *(("test_tag_assignment", f"test_one_permission[{mode}]",
+       "Apply one scoped tag, skip hostile and edited notes and reverse the save after restarting",
+       ("HTTP",), ("preview_ai_tags", "get_ai_tags", "run_ai_tags", "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
     *(("test_assistant_history", f"test_assignment_saves_are_independent_of_the_conversation[{mode}]",
        "Inspect a reviewed plan after a later edit, conversation deletion and an offline restart",
        ("HTTP",), ("get_ai_assignments", "undo_ai_assignment", "decide_ai_plan", "compare_card_history", "list_project_history"))

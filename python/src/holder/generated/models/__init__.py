@@ -104,6 +104,11 @@ from .ai_runner_update_request import AiRunnerUpdateRequest
 from .ai_status_data import AiStatusData
 from .ai_status_response import AiStatusResponse
 from .ai_stream_resync_data import AiStreamResyncData
+from .ai_tag_confirmation import AiTagConfirmation
+from .ai_tag_permission import AiTagPermission
+from .ai_tag_permissions import AiTagPermissions
+from .ai_tag_selection import AiTagSelection
+from .ai_tag_stop import AiTagStop
 from .ai_thread import AiThread
 from .ai_thread_create_request import AiThreadCreateRequest
 from .ai_thread_create_response import AiThreadCreateResponse
@@ -651,6 +656,11 @@ __all__ = (
     "AiStatusData",
     "AiStatusResponse",
     "AiStreamResyncData",
+    "AiTagConfirmation",
+    "AiTagPermission",
+    "AiTagPermissions",
+    "AiTagSelection",
+    "AiTagStop",
     "AiThread",
     "AiThreadCreateRequest",
     "AiThreadCreateResponse",

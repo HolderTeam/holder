@@ -568,6 +568,51 @@ private void test_milestone_body_keeps_other_dates() {
     assert(unspanned.get_object_element(3).get_string_member("datetime") == "2026-02-02T10:00:00Z");
 }
 
+private void test_tag_assignment_endpoints() {
+    var transport = new FakeApiHttpTransport();
+    var client = make_client(transport);
+    var response = """{"ok":true,"data":[{
+        "assignment_id":"one task","project_id":"garden","project_name":"Home","card_ids":["peas","rose"],
+        "tags":["green"],"runner_id":"auto-local","model":"acorn","account":"me","expires_at":1234,
+        "max_calls":2,"max_changes":2,"calls":0,"changed":0,"processed":0,"status":"preview","confirmation":"yes"
+    }]}""";
+    transport.enqueue_read(200, response);
+    HolderLinux.TagPermission? grant = null;
+    bool done = false;
+    client.preview_tags.begin("garden", {"peas","rose"}, {"green"}, "auto-local", "acorn", (obj, res) => {
+        try { grant = client.preview_tags.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "POST" && transport.last_uri.has_suffix("/ai/tag-assignments/preview"));
+    assert(grant != null && grant.card_ids.length == 2 && grant.tags[0] == "green");
+    assert(grant.confirmation == "yes" && grant.status == "preview" && grant.max_calls == 2);
+    transport.enqueue_read(200, response.replace("preview", "locked"));
+    done = false;
+    client.run_tags.begin((!) grant, (obj, res) => {
+        try { grant = client.run_tags.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/tag-assignments/one%20task/run") && grant.active());
+    transport.enqueue_read(200, response.replace("preview", "revoked"));
+    done = false;
+    client.stop_tags.begin(grant.assignment_id, true, (obj, res) => {
+        try { grant = client.stop_tags.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/tag-assignments/one%20task/stop") && !grant.active());
+    transport.enqueue_read(200, """{"ok":true,"data":[]}""");
+    done = false;
+    client.tag_permission.begin((obj, res) => {
+        try { grant = client.tag_permission.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "GET" && grant == null);
+}
+
 private void test_assignment_history_endpoint() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, """{"ok":true,"next_cursor":"next","data":[{
@@ -889,6 +934,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_cards/cards_with_tag_follows_cursor", test_cards_with_tag_follows_cursor);
     Test.add_func("/api_client_cards/calendar_and_milestone_endpoints",
                   test_calendar_and_milestone_endpoints);
+    Test.add_func("/api_client_cards/tag-assignment", test_tag_assignment_endpoints);
     Test.add_func("/api_client_cards/assignment-history", test_assignment_history_endpoint);
     Test.add_func("/api_client_cards/card_history_endpoints",
                   test_card_history_endpoints);

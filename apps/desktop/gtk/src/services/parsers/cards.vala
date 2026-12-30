@@ -80,6 +80,37 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new AssignmentUndo(data.get_string_member("preview"), data.get_string_member("head_oid"), changes);
     }
 
+    public static TagPermission? parse_tag_permission(Json.Object root, bool optional = false) throws Error {
+        var rows = root.get_array_member("data");
+        if (optional && rows != null && rows.get_length() == 0) return null;
+        if (rows == null || rows.get_length() != 1) throw new ApiError.PROTOCOL("Missing assignment");
+        var row = rows.get_object_element(0);
+        var grant = new TagPermission();
+        grant.assignment_id = row.get_string_member("assignment_id");
+        grant.project_id = row.get_string_member("project_id");
+        grant.project_name = row.get_string_member("project_name");
+        grant.runner_id = row.get_string_member("runner_id");
+        grant.model = row.get_string_member("model");
+        grant.account = row.get_string_member("account");
+        grant.status = row.get_string_member("status");
+        grant.confirmation = row.get_string_member("confirmation");
+        grant.expires_at = row.get_int_member("expires_at");
+        grant.max_calls = (int) row.get_int_member("max_calls");
+        grant.max_changes = (int) row.get_int_member("max_changes");
+        grant.calls = (int) row.get_int_member("calls");
+        grant.changed = (int) row.get_int_member("changed");
+        grant.processed = (int) row.get_int_member("processed");
+        var cards = row.get_array_member("card_ids");
+        string[] ids = {};
+        for (uint i = 0; i < cards.get_length(); i++) ids += cards.get_string_element(i);
+        grant.card_ids = ids;
+        var tags = row.get_array_member("tags");
+        string[] names = {};
+        for (uint i = 0; i < tags.get_length(); i++) names += tags.get_string_element(i);
+        grant.tags = names;
+        return grant;
+    }
+
     public static AssignmentPage parse_assignment_page(Json.Object root) throws Error {
         if (!root.has_member("data") || !root.has_member("next_cursor"))
             throw new ApiError.PROTOCOL("Missing assignment history");
@@ -102,6 +133,7 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 entry.get_string_member("assignment_id"), entry.get_string_member("assistant"),
                 entry.get_string_member("approved_by"), entry.get_int_member("approved_at"), changes
             );
+            entries[entries.length - 1].delegation_status = entry.get_string_member_with_default("delegation_status", "");
         }
         return new AssignmentPage(entries, root.get_string_member("next_cursor"));
     }

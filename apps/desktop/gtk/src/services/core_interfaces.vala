@@ -585,6 +585,14 @@ public interface IHistoryApi : Object {
                                                     string oid) throws Error;
 }
 
+public interface ITagAssignmentApi : Object {
+    public abstract async TagPermission preview_tags(string project_id, string[] cards, string[] tags,
+                                                     string runner_id, string model) throws Error;
+    public abstract async TagPermission? tag_permission() throws Error;
+    public abstract async TagPermission run_tags(TagPermission grant) throws Error;
+    public abstract async TagPermission stop_tags(string assignment_id, bool revoke) throws Error;
+}
+
 public interface IAssignmentHistoryApi : Object {
     public abstract async AssignmentUndo undo_assignment(string project_id, string assignment_id,
                                                           string[] saves, string preview, string[] trash) throws Error;

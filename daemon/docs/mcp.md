@@ -196,15 +196,54 @@ The selection is checked by its digest. Card bodies, titles, tag text and
 reasons are not copied into the approval log. Reviewing, applying, retrying
 and undoing make no additional provider requests.
 
+### Delegate existing tags once
+
+**Plan changes** still asks you to review proposals. To let the Assistant
+save tags while you work elsewhere, select an assistant and choose
+**Delegate tags…**. Pick 1–16 saved plain notes from this project and
+1–8 tags already in use here. Check the project, notes, tags, runner,
+model, account and deadline. Only **Allow once and start** authorizes work.
+No saved preference starts an assignment.
+
+Holder can add one permitted tag per note, up to 12 saves and one model
+call per selected note. The ten minutes start at preview and include any
+pause. The assignment stays in its original project when you switch views
+or edit another project. Saves can sync to other devices.
+
+- Choose the built-in local runner for on-device inference. A cloud API
+  key or a named subscription model sends the selected note’s saved title
+  and body with the allowed tags to that provider, one note at a time.
+  This job has no conversation context, lookup tools or provider fallback.
+- Holder skips changed notes. A title and body over 4,096 bytes together,
+  a doubtful result or an answer outside the list is left for review.
+  Check the saved tags too. An assistant can still pick the wrong allowed tag.
+- **Stop** in the Assistant or **Revoke** under **Preferences → Privacy**
+  ends permission. A request already sent can finish, but its answer is
+  discarded. Blocking cloud AI for the project ends cloud delegation.
+  Local MCP access is independent and exposes no delegation operations.
+- A Git lock can pause the assignment. After resolving it, **Resume…**
+  uses the same answer, selection, budget and deadline. An unconfirmed
+  save ends the run. Check History before deciding what to do next.
+  A daemon restart also ends permission. Start a new selection for any
+  remaining notes.
+
+The authenticated daemon holds one active permission in memory.
+`POST /ai/tag-assignments/preview` resolves the scope without calling
+the model. Confirm with `POST /ai/tag-assignments/{assignment_id}/run`.
+While that request is in progress, use `GET /ai/tag-assignments` to read
+progress and `POST /ai/tag-assignments/{assignment_id}/stop` to stop or
+revoke. A duplicate confirmation cannot repeat a call or save.
+
 ### Inspect an Assistant assignment
 
 Select the project without selecting an individual card. Open **History** and
 choose **Assistant assignments** from the filter. Each newly approved
-**Plan changes** selection appears once, even after a retry or restart.
+**Plan changes** selection or delegated assignment appears once, even
+after a retry or restart.
 The entry shows the assistant, the local profile that approved the work,
 when it was approved and how many changes and distinct cards were saved.
 
-Choose **Inspect assignment** to see each result in review order. Expand a
+Choose **Inspect assignment** or **Inspect changes** to see each result. Expand a
 save to inspect its Git ID and the exact change to the card, including tags
 and link destinations. If you used **Undo plan**, its saves appear alongside
 the original changes. A blocked, skipped or unconfirmed change is labelled
@@ -229,8 +268,8 @@ which an open review can apply or undo a plan.
 
 ### Undo an Assistant assignment from History
 
-On the device and local profile that approved the plan, open **Inspect
-assignment**. Tick individual saves and choose **Undo selected…**, or choose
+On the device and local profile that approved the work, open **Inspect
+assignment** or **Inspect changes**. Stop active work before undoing it. Tick individual saves and choose **Undo selected…**, or choose
 **Undo assignment…** to review all remaining confirmed saves. The original
 conversation can be closed or deleted. You can do this offline.
 

@@ -1398,7 +1398,7 @@ TEST_CASE(
   holder::index::FtsIndexer fts(db);
   holder::card::CardStore cards(db, &fts);
   holder::core::initialize_device_config(db, root / "device.json");
-  set_ai_project_access(db, {"home", false});
+  set_ai_project_access(db, nullptr, {"home", false});
   db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
           "('drafts','home','Ideas',1,1),('other','home','Other',1,1);");
   db.exec(
@@ -1502,7 +1502,7 @@ TEST_CASE(
   decision["action"] = "create";
   CHECK(post(decision, 200).at("data") == undo);
   CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
-  set_ai_project_access(db, {"home", true});
+  set_ai_project_access(db, nullptr, {"home", true});
 }
 
 TEST_CASE(
@@ -1822,7 +1822,10 @@ TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[proje
           "VALUES('sensitive', 'private', 'Thread', 1, 1);");
   holder::core::initialize_device_config(db, root / "device.json");
   CHECK(get_ai_project_access(db).data.empty());
-  CHECK(set_ai_project_access(db, {"private", false}).data == std::vector<std::string>{"private"});
+  CHECK(
+      set_ai_project_access(db, nullptr, {"private", false}).data ==
+      std::vector<std::string>{"private"}
+  );
   holder::core::initialize_device_config(db, root / "other.json");
   CHECK(get_ai_project_access(db).data.empty());
   holder::core::initialize_device_config(db, root / "device.json");
@@ -1854,7 +1857,7 @@ TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[proje
   REQUIRE_THROWS_WITH(run(), "The card does not belong to the current project.");
   request.project_id.reset();
   REQUIRE_THROWS_WITH(run(), "The card does not belong to the current project.");
-  CHECK(set_ai_project_access(db, {"private", true}).data.empty());
+  CHECK(set_ai_project_access(db, nullptr, {"private", true}).data.empty());
   CHECK(holder::ai::AiRunRepo(db).list_by_project("private").empty());
 }
 
@@ -1906,7 +1909,7 @@ TEST_CASE(
   const auto body = Json::parse(read.output);
   CHECK(body.at("truncated") == true);
   CHECK(body.at("content") == std::string(8191, 'a'));
-  set_ai_project_access(db, {"here", false});
+  set_ai_project_access(db, nullptr, {"here", false});
   REQUIRE_THROWS_AS(cloud.check_access(), holder::ai::LookupError);
   REQUIRE_THROWS_AS(cloud.call("get_card", first), holder::ai::LookupError);
   const auto local = make_tools(LookupDestination::Local);
@@ -1920,7 +1923,7 @@ TEST_CASE(
   CHECK(Json::parse(local.call("list_cards", Json::object()).output).size() == 5);
   CHECK(Json::parse(local.call("get_card", first).output) == limit);
   CHECK(Json::parse(local.call("list_cards", Json::object()).output).contains("error"));
-  set_ai_project_access(db, {"here", true});
+  set_ai_project_access(db, nullptr, {"here", true});
 }
 
 TEST_CASE(

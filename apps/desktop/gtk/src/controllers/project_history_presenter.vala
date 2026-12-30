@@ -67,6 +67,7 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         string result = "%d of %d saved".printf(saved, entry.changes.length);
         if (reversed > 0) result += " · %d undone".printf(reversed);
         if (attention) result += " · Needs attention";
+        if (entry.delegation_status != "") return TagPermission.outcome(entry.delegation_status) + " · " + result;
         return count + " · " + result;
     }
 
@@ -90,6 +91,9 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             case "duplicate": return "Already present";
             case "locked": return "Blocked by Git";
             case "uncertain": return "Save unconfirmed — check history";
+            case "awaiting_model": return "Waiting for the assistant";
+            case "discarded": return "Stopped before saving";
+            case "review": return "Left for review";
             case "not_attempted": return "Not attempted";
             case "undo_pending": return "Undo pending";
             case "dependent": return "Undo the related tags and links first";

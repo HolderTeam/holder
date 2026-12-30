@@ -512,6 +512,9 @@ public class MainWindow : Adw.ApplicationWindow {
         guided_setup.project_connected.connect((project_id) => {
             toolbox.git_sync_tool.refresh_servers.begin();
         });
+        ai_panel.assignments.saved.connect((project_id) => {
+            controller.refresh_ai_cards.begin(project_id);
+        });
         toolbox.history_tool.assignment_undone.connect((project_id) => {
             controller.refresh_ai_cards.begin(project_id);
         });
@@ -2681,6 +2684,7 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.languages.page,
             { safe_group, new ProjectSyncGroup(sync_overview) }
         );
+        dialog.privacy_page.add(ai_panel.assignments.permissions());
         dialog.inline_image_previews_changed.connect((enabled) => {
             set_inline_image_previews_enabled(enabled);
         });

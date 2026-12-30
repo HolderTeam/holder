@@ -592,12 +592,52 @@ public class AssignmentChange : Object {
     }
 }
 
+public class TagPermission : Object {
+    public string assignment_id;
+    public string project_id;
+    public string project_name;
+    public string runner_id;
+    public string model;
+    public string account;
+    public string[] card_ids = {};
+    public string[] tags = {};
+    public int64 expires_at;
+    public int max_calls;
+    public int max_changes;
+    public int calls;
+    public int changed;
+    public int processed;
+    public string status;
+    public string confirmation;
+
+    public bool active() {
+        return status == "running" || status == "locked";
+    }
+
+    public static string outcome(string state) {
+        switch (state) {
+            case "running": return "Tagging notes";
+            case "completed": return "Completed";
+            case "stopped": return "Stopped";
+            case "revoked": return "Permission revoked";
+            case "limit_reached": return "Limit reached";
+            case "access_lost": return "Access changed";
+            case "locked": return "Paused by a Git lock";
+            case "expired": return "Permission expired";
+            case "model_failed": return "Assistant unavailable";
+            case "uncertain": return "Save unconfirmed";
+            default: return "Interrupted";
+        }
+    }
+}
+
 public class AssistantAssignment : Object {
     public string assignment_id;
     public string assistant;
     public string approved_by;
     public int64 approved_at;
     public AssignmentChange[] changes;
+    public string delegation_status = "";
 
     public AssistantAssignment(string assignment_id, string assistant, string approved_by,
                                int64 approved_at, AssignmentChange[] changes) {
