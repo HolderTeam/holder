@@ -23,11 +23,6 @@ fi
 SYSTEM="$(uname -s)"
 ACCESSIBLE_RUNTIME=""
 
-if [[ "${SYSTEM}" == Linux ]]; then
-  # Keep GTK startup independent of broken desktop themes, including in tests.
-  export GTK_THEME="${GTK_THEME:-Adwaita}"
-fi
-
 setup_build() {
   local dir="$1"
   shift
@@ -121,6 +116,11 @@ build() {
 run_gui_tests() {
   local dir="$1"
   shift
+  if [[ "${SYSTEM}" == Linux ]]; then
+    # Tests abort on any warning, including those from a broken desktop theme. Only the tests set
+    # this: GTK_THEME also turns off libadwaita's styling, so the app would look flat and cramped.
+    local -x GTK_THEME="${GTK_THEME:-Adwaita}"
+  fi
   if [[ "${SYSTEM}" == Darwin ]]; then
     ACCESSIBLE_RUNTIME="$(python3 scripts/accessible_runtime.py prepare)" || {
       local status=$?

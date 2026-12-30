@@ -25,8 +25,8 @@ public class MissingProject : Object {
 public interface IMissingProjectsApi : Object {
     public abstract async Gee.ArrayList<MissingProject> list_missing_projects() throws Error;
     public abstract async void open_missing_project(string project_id) throws Error;
-    // Makes the Home its person already has this device's Home too. ApiError.CONFLICT when this
-    // device's own holds something of theirs.
+    // Makes the Home its person already has this device's Home too, with what this device's own
+    // holds. ApiError.CONFLICT when that can't be moved.
     public abstract async void use_project_as_home(string project_id) throws Error;
     public abstract async void remove_project_from_device(string project_id) throws Error;
 }
@@ -37,11 +37,14 @@ public class UseMyHomeText : Object {
     public const string HELP =
         "On your other device, make sure Home syncs. Then choose Save Recovery File… in the ☰ menu, choose a " +
         "password and save the file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
-        "device's Home.";
+        "device's Home, and anything you've written in the Home here moves into it.";
     public const string DONE = "Your Home is here. Your other projects are on their way.";
-    public const string ALREADY_USED =
-        "You've already written something in this device's own Home. Holder can't merge two Homes yet, so nothing was " +
-        "changed.";
+    // Core says why, and names the file when one is in the way.
+    public static string not_merged(string reason) {
+        var why = reason.has_prefix("conflict: ") ? reason.substring("conflict: ".length) : reason;
+        return "Holder couldn't merge this device's own Home into that one, so nothing was changed.\n\nThe reason: %s."
+            .printf(why);
+    }
 
     public const string DOESNT_SYNC =
         "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +

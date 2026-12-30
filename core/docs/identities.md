@@ -52,6 +52,24 @@ Git history remain visible. SQLite holds decrypted records locally, like the
 card index. Core checks that the project can be unlocked before serving a
 cached record.
 
+## The owner's choice
+
+Each project has its own answer to “which person am I?”. The ordinary person
+record lives alongside everyone else's. Choosing an existing person leaves
+the shared project untouched. The private `my_identity_id` lives in Home's
+encrypted `.holder/home/projects/<project_id>.json` beside that project's
+other details. An explicit null records a clear. Home has no entry in its
+own list, so its choice goes in its encrypted mark, `.holder/home/home.json`.
+When Home's people move to another Home, the destination keeps its own choice
+or clear. If it has neither, it takes the choice alongside the people.
+
+Before Home is ready, the device secret store keeps the choice under
+`org.holder.PendingIdentity` for that project. When the project list settles,
+an existing Home choice, including a clear, takes precedence. Otherwise the
+device moves its choice into Home. A damaged record prevents replacement.
+Another device can receive the ID before it has the person. Check
+[`available` before citing them](../../contract/interface/identities/README.md#who-am-i-in-this-project).
+
 ## Saves and recovery
 
 `IdentityStore::save` accepts one project's changed records. Allocate their IDs
@@ -156,6 +174,42 @@ name. The words of the letter stay as written.
   unresolved ID in the copy. The same rule keeps historical citations to
   unavailable cards, resources and claims together.
 
+## Who promised what at a meeting
+
+One meeting note can record three separate milestones. Each has its own
+`milestone_id` and an ordered `people` list. Each entry pairs an `identity_id`
+in the card's project with a role.
+
+| Milestone | Alice | Bob | Dates |
+| --- | --- | --- | --- |
+| Discuss the paper | `participant` | `participant` | Start on 1 June |
+| Send the draft | `promised_to` | `responsible` | Due on 3 June |
+| Return comments | `responsible` | `promised_to` | Undated |
+
+Bob owes Alice the draft. Alice owes Bob comments. Participation alone
+creates no obligation. Each role can have several people and one person can
+have several roles. A person and role pair may appear only once per
+milestone. These roles are independent of card links and name claims.
+
+Use `add_card_milestone` and `update_card_milestone` to record or correct
+the roles. Supply the full list to replace it, or `[]` to clear it. Omitting it
+keeps the existing roles when rescheduling. Holder checks that each supplied
+person exists in this project. A missing person or a person in another
+project gives `NotFound`. A malformed ID or duplicate pair gives
+`InvalidArgument`.
+
+`list_card_milestones` includes undated commitments. Calendar and date
+searches return the people on matching milestones. Their `role` filter
+selects a date label such as `due`. A past date says nothing about completion.
+Use the project, card and milestone IDs to return to the source.
+
+Core stores the roles beside the dates in the card's front matter. Schema
+25 indexes them in `milestone_people`. Rebuild and Git sync preserve the IDs
+even if a person's file arrives later. Removing a milestone removes its
+roles. Trashing the card hides all its milestones until restore. Purging the
+card removes them. A [project copy](../../contract/interface/recovery/README.md#project-snapshots)
+remaps each person consistently across milestones, links and claims.
+
 ## Finding someone from a conversation
 
 If all you remember is a conversation about manuscripts, try
@@ -236,12 +290,20 @@ named Alice, finds the one from Birmingham by searching for `digitised manuscrip
 follows a backlink to a promise. Watch the same ID appear after Alice takes
 the name Alice Smith, her role is corrected and the index is rebuilt.
 
+Add `--as-me` to attribute the two meeting claims to yourself. The first time,
+choose a person by number, type `new` to create an unnamed person, or press
+Return to leave the claims unattributed. On the next run the script reuses
+your choice. The preference stays private. The author ID on each attributed
+claim is visible in the project.
+
 The [contract](../../contract/interface/identities/operations.py) defines the
 same operations for the C API and HTTP. The C functions take the prefix
 `holder_`. HTTP paths below are relative to `/projects/{project_id}`.
 
 | Operation | HTTP | Use |
 | --- | --- | --- |
+| `get_my_identity` | GET /my-identity | Check the owner's private choice and whether the person is available here. |
+| `set_my_identity` | PUT /my-identity | Choose, correct or clear the person using the last seen ID. |
 | `create_identity` | POST /identities | Start with an unnamed person. |
 | `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |

@@ -14,18 +14,29 @@ come first, then claims, then live cards in descending update order. The
 `cards` field previews only the card lines at the end of a page and can be
 empty even when there are more pages. An empty project has no lines.
 
+The cursor keeps the format selected on the first page. If the first
+milestone role is added during a version 1 or 2 backup, the next backup can
+include it. For a consistent view of all records during edits, use the daemon
+download.
+
 Each line has `format` set to `holder-recovery-snapshot`, an integer `version`
 and exactly one of these records.
 
 | Field | Snapshot version | Contents |
 | --- | --- | --- |
-| `card` | 1 or 2 | A live card, links, milestones and portable resource and location declarations. |
-| `identity` | 2 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
-| `claim` | 2 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
+| `card` | 1, 2 or 3 | A live card, links, milestones and portable resource and location declarations. |
+| `identity` | 2 or 3 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
+| `claim` | 2 or 3 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
 
-Projects without people or claims still produce version 1. Otherwise **every**
-line uses version 2, including cards. A version 1 reader rejects the newer
-snapshot even if it encounters a card first. The versions inside person and
+Core selects the oldest version that preserves the project. Card-only
+snapshots use version 1. People and claims require version 2. A live
+milestone with any [people](../../../core/docs/identities.md#who-promised-what-at-a-meeting)
+requires version 3. In version 3 every milestone has a `people` array,
+possibly empty. Restore treats earlier versions as having no milestone
+roles. A person's roles follow the same new ID as their links and claims.
+
+Every line has the same version so older readers can reject a snapshot
+even if they encounter an unrelated card first. The versions inside person and
 claim records and the Python ZIP manifest are independent of this version.
 The ZIP adds one verified payload per distinct asset digest. Snapshot lines
 alone carry declarations and omit asset bytes. Neither format exports local

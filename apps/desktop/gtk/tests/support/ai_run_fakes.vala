@@ -12,11 +12,40 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
 
     public string? edit_revision;
     public string? connections_revision;
+    public string? plan_revision;
+    public bool partial_plan = false;
+    public bool plan_unavailable = false;
     public Gee.ArrayList<HolderLinux.CardSummary> candidates = new Gee.ArrayList<HolderLinux.CardSummary>();
     public Gee.HashMap<string, HolderLinux.CardDetail> targets = new Gee.HashMap<string, HolderLinux.CardDetail>();
     public string? edit_id;
     public string edit_status = "updated";
     public HolderLinux.CardDetail? latest_card;
+
+    public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
+        assert(run_id == emitted_run_id);
+        decisions.add(body);
+        if (lose_reply) throw new IOError.FAILED("Lost reply");
+        var parser = new Json.Parser();
+        parser.load_from_data(body);
+        var results = new Json.Array();
+        var request = parser.get_root().get_object();
+        if (plan_unavailable) throw new HolderLinux.ApiError.HTTP("Check the cards it changed.");
+        foreach (var change in request.get_array_member("changes").get_elements()) {
+            var row = new Json.Object();
+            var op = change.get_object();
+            var create = op.get_string_member("kind") == "create";
+            var edit = op.get_string_member("kind") == "edit";
+            var id = op.get_string_member("source");
+            row.set_string_member("card_id", id == "source" ? id : "new-" + id);
+            var undo = request.get_string_member("action") == "undo";
+            var status = locked ? "locked" : undo ? "undone" : create ? "created" : edit ? "updated" : "added";
+            if (partial_plan && results.get_length() > 0)
+                status = undo ? "not_attempted" : "locked";
+            row.set_string_member("status", status);
+            results.add_object_element((owned) row);
+        }
+        return results;
+    }
 
     public async Json.Array decide_ai_connections(string run_id, string body) throws Error {
         assert(run_id == emitted_run_id);
@@ -382,7 +411,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
                                     string? model = null,
                                     bool draft_cards = false,
                                     string? edit_revision = null,
-                                    string? connections_revision = null) throws Error {
+                                    string? connections_revision = null,
+                                    string? plan_revision = null) throws Error {
         if (fail_stream) {
             throw new IOError.FAILED("stream failed");
         }
@@ -390,6 +420,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         draft_requested = draft_cards;
         this.edit_revision = edit_revision;
         this.connections_revision = connections_revision;
+        this.plan_revision = plan_revision;
         edit_id = context_card_id;
         last_thread_id = thread_id;
         last_run_runner_id = runner_id;

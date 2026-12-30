@@ -385,6 +385,7 @@ int run_daemon(int argc, char* argv[]) {
   holder::project::ProjectRepo project_repo(db);
   holder::app::recover_existing_projects(db, &fts, paths, !database_existed);
   holder::ai::recover_ai_provider_credentials_from_secret_store(db, *secret_store);
+  holder::app::finish_merging_home(db, fts, paths, *secret_store);
   holder::app::bootstrap_default_home_project(db, &fts);
   holder::app::backfill_project_manifests(db);
   const auto thread_manifests_added = holder::ai::backfill_ai_thread_manifests(db);

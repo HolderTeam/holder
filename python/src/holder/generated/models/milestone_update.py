@@ -10,6 +10,7 @@ from ..types import UNSET, Unset
 
 if TYPE_CHECKING:
     from ..models.milestone_date import MilestoneDate
+    from ..models.milestone_person import MilestonePerson
 
 
 T = TypeVar("T", bound="MilestoneUpdate")
@@ -23,11 +24,14 @@ class MilestoneUpdate:
         dates (list[MilestoneDate] | Unset): The milestone's new dates, replacing all of them; empty for none.
         kind (None | str | Unset): What kind of milestone it is; null for none.
         description (None | str | Unset): A note on the milestone; null for none.
+        people (list[MilestonePerson] | Unset): Replace the people and roles. An empty list clears them. Omit to keep
+            them.
     """
 
     dates: list[MilestoneDate] | Unset = UNSET
     kind: None | str | Unset = UNSET
     description: None | str | Unset = UNSET
+    people: list[MilestonePerson] | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         dates: list[dict[str, Any]] | Unset = UNSET
@@ -49,6 +53,13 @@ class MilestoneUpdate:
         else:
             description = self.description
 
+        people: list[dict[str, Any]] | Unset = UNSET
+        if not isinstance(self.people, Unset):
+            people = []
+            for people_item_data in self.people:
+                people_item = people_item_data.to_dict()
+                people.append(people_item)
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update({})
@@ -58,12 +69,15 @@ class MilestoneUpdate:
             field_dict["kind"] = kind
         if description is not UNSET:
             field_dict["description"] = description
+        if people is not UNSET:
+            field_dict["people"] = people
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
         from ..models.milestone_date import MilestoneDate
+        from ..models.milestone_person import MilestonePerson
 
         d = dict(src_dict)
         _dates = d.pop("dates", UNSET)
@@ -93,10 +107,20 @@ class MilestoneUpdate:
 
         description = _parse_description(d.pop("description", UNSET))
 
+        _people = d.pop("people", UNSET)
+        people: list[MilestonePerson] | Unset = UNSET
+        if _people is not UNSET:
+            people = []
+            for people_item_data in _people:
+                people_item = MilestonePerson.from_dict(people_item_data)
+
+                people.append(people_item)
+
         milestone_update = cls(
             dates=dates,
             kind=kind,
             description=description,
+            people=people,
         )
 
         return milestone_update

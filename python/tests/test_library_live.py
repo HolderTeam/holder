@@ -26,6 +26,7 @@ from holder import (
     Holder,
     LinkKindLabels,
     MilestoneDate,
+    MilestonePerson,
     Project,
     ProjectRecord,
     iter_card_batches,
@@ -702,6 +703,45 @@ def test_recovery_copies_people_and_evidence_to_the_private_project(
                     "kind": "about",
                 },
             )
+
+
+def test_milestone_people_in_a_private_copy(daemon, tmp_path):
+    if not find_spec("holder._embedded._native"):
+        pytest.skip("Requires a native Holder wheel")
+
+    url, token, raw, _ = daemon
+    project_id = create_project(raw, "Promises")
+    card_id = create_card(raw, project_id, 1)
+    alice = raw.post(f"/projects/{project_id}/identities").json()["data"]["identity_id"]
+    archive = tmp_path / "promises.zip"
+    with (
+        Holder(url=url, token=token) as session,
+        open_workspace(tmp_path / "private") as workspace,
+    ):
+        milestones = session.projects.get(project_id).cards.get(card_id).milestones
+        recipient = MilestonePerson(alice, "promised_to")
+        assert milestones.create(people=[recipient]).people == (recipient,)
+        session.download_recovery_bundle(project_id, archive)
+        copy = workspace.restore_recovery_bundle(archive, name="Offline")
+        cards = workspace.card_operations
+        (card,) = cards.list_cards(copy.id)["items"]
+        local = card["card_id"]
+        (promise,) = cards.list_card_milestones(copy.id, local)
+        (person,) = promise["people"]
+        assert person["identity_id"] != alice and person["role"] == "promised_to"
+        revised = {**person, "role": "responsible"}
+        updated = cards.update_card_milestone(
+            copy.id, local, promise["milestone_id"], {"people": [revised]}
+        )
+        assert updated["people"] == [revised] and updated["dates"] == []
+        meeting = cards.add_card_milestone(
+            copy.id, local, {"dates": [], "people": [{**person, "role": "participant"}]}
+        )
+        assert meeting["people"] == [{**person, "role": "participant"}]
+        cleared = cards.update_card_milestone(
+            copy.id, local, meeting["milestone_id"], {"people": []}
+        )
+        assert cleared["people"] == []
 
 
 def test_recovery_snapshot_round_trip(daemon, tmp_path):

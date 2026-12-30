@@ -27,6 +27,29 @@ Otherwise show a localised unnamed-person label with the ID for disambiguation.
 Keep that label out of the name claims. The original words on a card or in a
 document survive a change of display name.
 
+## Who am I in this project?
+
+Call `get_my_identity` when the owner wants to make a claim in their own name.
+Only the owner's client needs this preference. It is private to Home or to
+this device until Home is ready. Project access through MCP does not include
+either operation.
+
+| Saved `identity_id` | `available` | What the client can do |
+| --- | --- | --- |
+| Null | False | Offer `list_identities`, `create_identity` or saving without attribution. Never preselect a namesake. |
+| An ID | False | The person may still be syncing. Keep the choice and offer to wait or save without attribution. |
+| An ID | True | For the owner's own statement, pass that ID as `NewClaim.asserted_by`. |
+
+Use `set_my_identity` to confirm a choice, passing the last ID read as
+`expected_identity_id` and the chosen ID as `identity_id`. Either may be
+null. To clear, send the current ID and a null replacement. On conflict,
+read the choice again before asking the owner to confirm a change.
+
+Changing this preference leaves existing claims and Git author details alone.
+Attribution on a claim is visible to everyone who can read it. A client can
+still record someone else's statement or omit the author. Saving a claim
+never looks up the owner's preference.
+
 ## Finding someone
 
 Use `list_identities` for an exact name or to browse. Use `search_identities`

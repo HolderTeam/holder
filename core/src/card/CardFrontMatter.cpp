@@ -268,6 +268,16 @@ std::string render_card_front_matter(
   for (const auto& milestone : milestones) {
     out << YAML::BeginMap;
     out << YAML::Key << "milestone_id" << YAML::Value << milestone.milestone_id;
+    if (!milestone.people.empty()) {
+      holder::model::validate_milestone_people(milestone.people);
+      out << YAML::Key << "people" << YAML::Value << YAML::BeginSeq;
+      for (const auto& person : milestone.people) {
+        out << YAML::BeginMap << YAML::Key << "identity_id" << YAML::Value;
+        holder::text::write_yaml_text(out, person.identity_id);
+        out << YAML::Key << "role" << YAML::Value << person.role << YAML::EndMap;
+      }
+      out << YAML::EndSeq;
+    }
     out << YAML::Key << "dates" << YAML::Value << YAML::BeginSeq;
     for (const auto& value : milestone.dates) {
       out << YAML::BeginMap;
@@ -438,6 +448,16 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
         milestone.project_id = card.project_id;
         milestone.card_id = card.card_id;
         if (item["milestone_id"]) milestone.milestone_id = item["milestone_id"].as<std::string>();
+        if (const auto people = item["people"]) {
+          if (!people.IsSequence())
+            throw std::invalid_argument("milestone people must be a sequence");
+          for (const auto& entry : people) {
+            if (!entry.IsMap() || !entry["identity_id"].IsScalar() || !entry["role"].IsScalar())
+              throw std::invalid_argument("milestone person needs an identity and role");
+            milestone.people.push_back({entry["identity_id"].Scalar(), entry["role"].Scalar()});
+          }
+          holder::model::validate_milestone_people(milestone.people);
+        }
         if (item["dates"]) {
           if (!item["dates"].IsSequence())
             throw std::invalid_argument("milestone dates must be a sequence");

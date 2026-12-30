@@ -495,6 +495,17 @@ jobject to_java_holder_link_target_type(JNIEnv* env, int value) {
   return entry;
 }
 
+// MilestonePersonRole, from its C value, which counts from 1.
+jobject to_java_holder_milestone_person_role(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MilestonePersonRole");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/MilestonePersonRole;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // AssetPlacementEncoding, from its C value, which counts from 1.
 jobject to_java_holder_asset_placement_encoding(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/AssetPlacementEncoding");
@@ -869,6 +880,8 @@ jobject to_java_holder_link_kind_labels(JNIEnv* env, const holder_link_kind_labe
 jobject to_java_holder_link(JNIEnv* env, const holder_link& value);
 jobject to_java_holder_milestone_date(JNIEnv* env, const holder_milestone_date& value);
 bool from_java_holder_milestone_date(JNIEnv* env, jobject object, holder_milestone_date& out, Keep& keep);
+jobject to_java_holder_milestone_person(JNIEnv* env, const holder_milestone_person& value);
+bool from_java_holder_milestone_person(JNIEnv* env, jobject object, holder_milestone_person& out, Keep& keep);
 jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value);
 jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value);
 jobject to_java_holder_calendar(JNIEnv* env, const holder_calendar& value);
@@ -972,6 +985,7 @@ jobject to_java_holder_resource_history_page(JNIEnv* env, const holder_resource_
 jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resource_history_metadata& value);
 jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value);
 jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder_resource_history_restore_result& value);
+jobject to_java_holder_my_identity(JNIEnv* env, const holder_my_identity& value);
 jobject to_java_holder_identity(JNIEnv* env, const holder_identity& value);
 jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& value);
 jobject to_java_holder_identity_name_match(JNIEnv* env, const holder_identity_name_match& value);
@@ -1071,6 +1085,7 @@ bool from_java_holder_conflict_copy_backlink_source(JNIEnv* env, jobject object,
 bool from_java_holder_trash_conflict_copy_request(JNIEnv* env, jobject object, holder_trash_conflict_copy_request& out, Keep& keep);
 bool from_java_holder_push_options(JNIEnv* env, jobject object, holder_push_options& out, Keep& keep);
 bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_test& out, Keep& keep);
+bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_identity_choice& out, Keep& keep);
 bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep);
 bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& out, Keep& keep);
 bool from_java_holder_term_statistics_request(JNIEnv* env, jobject object, holder_term_statistics_request& out, Keep& keep);
@@ -1780,34 +1795,24 @@ jobject to_java_holder_milestone_date(JNIEnv* env, const holder_milestone_date& 
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/Milestone");
+jobject to_java_holder_milestone_person(JNIEnv* env, const holder_milestone_person& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MilestonePerson");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJ)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/MilestonePersonRole;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[8] = {};
-  args[0].l = locals.add(string(env, value.milestone_id));
+  jvalue args[2] = {};
+  args[0].l = locals.add(string(env, value.identity_id));
   if (env->ExceptionCheck()) return nullptr;
-  args[1].l = locals.add(string(env, value.project_id));
+  args[1].l = locals.add(to_java_holder_milestone_person_role(env, static_cast<int>(value.role)));
   if (env->ExceptionCheck()) return nullptr;
-  args[2].l = locals.add(string(env, value.card_id));
-  if (env->ExceptionCheck()) return nullptr;
-  args[3].l = locals.add(to_java_list(env, (value.dates).items, (value.dates).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_date(env, item); }));
-  if (env->ExceptionCheck()) return nullptr;
-  args[4].l = locals.add(string(env, value.kind));
-  if (env->ExceptionCheck()) return nullptr;
-  args[5].l = locals.add(string(env, value.description));
-  if (env->ExceptionCheck()) return nullptr;
-  args[6].j = static_cast<jlong>(value.created_at);
-  args[7].j = static_cast<jlong>(value.updated_at);
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/CalendarMilestone");
+jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Milestone");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
   jvalue args[9] = {};
@@ -1825,7 +1830,35 @@ jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_mil
   if (env->ExceptionCheck()) return nullptr;
   args[6].j = static_cast<jlong>(value.created_at);
   args[7].j = static_cast<jlong>(value.updated_at);
-  args[8].l = locals.add(string(env, value.card_title));
+  args[8].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/CalendarMilestone");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;JJLjava/util/List;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[10] = {};
+  args[0].l = locals.add(string(env, value.milestone_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.card_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_list(env, (value.dates).items, (value.dates).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_date(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.kind));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(string(env, value.description));
+  if (env->ExceptionCheck()) return nullptr;
+  args[6].j = static_cast<jlong>(value.created_at);
+  args[7].j = static_cast<jlong>(value.updated_at);
+  args[8].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[9].l = locals.add(string(env, value.card_title));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -2511,15 +2544,17 @@ jobject to_java_holder_recovery_snapshot_link(JNIEnv* env, const holder_recovery
 jobject to_java_holder_recovery_snapshot_milestone(JNIEnv* env, const holder_recovery_snapshot_milestone& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RecoverySnapshotMilestone");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[3] = {};
+  jvalue args[4] = {};
   args[0].l = locals.add(to_java_list(env, (value.dates).items, (value.dates).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_date(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.kind));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(string(env, value.description));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3513,6 +3548,21 @@ jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder
   return env->NewObjectA(type, constructor, args);
 }
 
+jobject to_java_holder_my_identity(JNIEnv* env, const holder_my_identity& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyIdentity");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[3] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.identity_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].z = static_cast<jboolean>(value.available ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
 jobject to_java_holder_identity(JNIEnv* env, const holder_identity& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Identity");
   if (!type) return nullptr;
@@ -4163,6 +4213,27 @@ bool from_java_holder_milestone_date(JNIEnv* env, jobject object, holder_milesto
     jobject item = locals.add(env->GetObjectField(object, field_datetime));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.datetime)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_milestone_person(JNIEnv* env, jobject object, holder_milestone_person& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MilestonePerson");
+  if (!type) return false;
+  static const jfieldID field_identity_id = env->GetFieldID(type, "identityId", "Ljava/lang/String;");
+  static const jfieldID field_role = env->GetFieldID(type, "role", "Lteam/holder/android/contract/MilestonePersonRole;");
+  out = holder_milestone_person{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_identity_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.identity_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_role));
+    if (env->ExceptionCheck()) return false;
+    out.role = item ? static_cast<holder_milestone_person_role>(ordinal(env, item) + 1) : static_cast<holder_milestone_person_role>(0);
   }
   return !env->ExceptionCheck();
 }
@@ -5512,6 +5583,7 @@ bool from_java_holder_new_milestone(JNIEnv* env, jobject object, holder_new_mile
   static const jfieldID field_dates = env->GetFieldID(type, "dates", "Ljava/util/List;");
   static const jfieldID field_kind = env->GetFieldID(type, "kind", "Ljava/lang/String;");
   static const jfieldID field_description = env->GetFieldID(type, "description", "Ljava/lang/String;");
+  static const jfieldID field_people = env->GetFieldID(type, "people", "Ljava/util/List;");
   out = holder_new_milestone{};
   {
     Locals locals(env);
@@ -5534,6 +5606,20 @@ bool from_java_holder_new_milestone(JNIEnv* env, jobject object, holder_new_mile
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.description)) return false;
   }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_people));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_milestone_person_list>();
+      if (!from_java_list(env, item, keep, (*held).items, (*held).count,
+                          [&](jobject item, auto& element) { return from_java_holder_milestone_person(env, item, element, keep); }))
+        return false;
+      out.people = held;
+    } else {
+      out.people = nullptr;
+    }
+  }
   return !env->ExceptionCheck();
 }
 
@@ -5543,6 +5629,7 @@ bool from_java_holder_milestone_update(JNIEnv* env, jobject object, holder_miles
   static const jfieldID field_dates = env->GetFieldID(type, "dates", "Ljava/util/List;");
   static const jfieldID field_kind = env->GetFieldID(type, "kind", "Lteam/holder/android/contract/Change;");
   static const jfieldID field_description = env->GetFieldID(type, "description", "Lteam/holder/android/contract/Change;");
+  static const jfieldID field_people = env->GetFieldID(type, "people", "Ljava/util/List;");
   out = holder_milestone_update{};
   {
     Locals locals(env);
@@ -5569,6 +5656,20 @@ bool from_java_holder_milestone_update(JNIEnv* env, jobject object, holder_miles
     jobject item = locals.add(env->GetObjectField(object, field_description));
     if (env->ExceptionCheck()) return false;
     if (!from_java_change(env, item, keep, out.description)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_people));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_milestone_person_list>();
+      if (!from_java_list(env, item, keep, (*held).items, (*held).count,
+                          [&](jobject item, auto& element) { return from_java_holder_milestone_person(env, item, element, keep); }))
+        return false;
+      out.people = held;
+    } else {
+      out.people = nullptr;
+    }
   }
   return !env->ExceptionCheck();
 }
@@ -6586,6 +6687,27 @@ bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_tes
     jobject item = locals.add(env->GetObjectField(object, field_remote_url));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.remote_url)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_identity_choice& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyIdentityChoice");
+  if (!type) return false;
+  static const jfieldID field_expected_identity_id = env->GetFieldID(type, "expectedIdentityId", "Ljava/lang/String;");
+  static const jfieldID field_identity_id = env->GetFieldID(type, "identityId", "Ljava/lang/String;");
+  out = holder_my_identity_choice{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_expected_identity_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.expected_identity_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_identity_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.identity_id)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -9320,6 +9442,44 @@ Java_team_holder_android_contract_History_restoreResourceHistorySnapshot(JNIEnv*
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_resource_history_restore_result(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_getMyIdentity(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_my_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_my_identity(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_my_identity(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_setMyIdentity(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_choice) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_choice) { fail(env, "choice is required"); return nullptr; }
+  auto* p_choice = keep.make<holder_my_identity_choice>();
+  if (!from_java_holder_my_identity_choice(env, a_choice, *p_choice, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_my_identity* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_set_my_identity(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_choice,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_my_identity(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

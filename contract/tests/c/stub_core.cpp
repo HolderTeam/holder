@@ -270,7 +270,7 @@ Milestone add_card_milestone(holder_context& context, std::string project_id, st
                              const NewMilestone& request) {
   live_card(context, project_id, card_id);
   Milestone milestone{"m" + std::to_string(context.next_id++), project_id, card_id, request.dates, request.kind,
-                      request.description, 1793000400, 1793000400};
+                      request.description, 1793000400, 1793000400, request.people.value_or(std::vector<MilestonePerson>{})};
   context.milestones.push_back(milestone);
   return milestone;
 }
@@ -281,6 +281,7 @@ Milestone update_card_milestone(holder_context& context, std::string project_id,
   for (auto& milestone : context.milestones) {
     if (milestone.milestone_id != milestone_id || milestone.card_id != card_id) continue;
     if (update.dates) milestone.dates = *update.dates;
+    if (update.people) milestone.people = *update.people;
     if (update.kind) milestone.kind = *update.kind;
     if (update.description) milestone.description = *update.description;
     return milestone;
@@ -808,6 +809,8 @@ Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::str
 std::vector<Link> list_identity_backlinks(holder_context&, std::string, std::string, bool) { return {}; }
 Page<Identity> list_identities(holder_context&, std::string, std::optional<std::string>, std::int32_t,
                                std::optional<std::string>) { return {}; }
+MyIdentity get_my_identity(holder_context&, std::string) { return {}; }
+MyIdentity set_my_identity(holder_context&, std::string, const MyIdentityChoice&) { return {}; }
 Identity set_preferred_name(holder_context&, std::string, std::string, const PreferredName&) { return {}; }
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
