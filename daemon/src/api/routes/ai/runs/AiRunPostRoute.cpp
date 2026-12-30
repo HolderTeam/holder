@@ -74,10 +74,25 @@ struct RunStreamCompletion {
   std::shared_ptr<support::SseStream> channel;
   std::function<void(const std::string&)> save_reason;
   int exceptions = std::uncaught_exceptions();
+  bool locked = false;
+
+  // Once headers have gone out, report a Git lock in the terminal event
+  // instead of attempting an HTTP error or repeating the model request.
+  template <typename Write> void save(Write write) {
+    try {
+      write();
+    } catch (const holder::model::GitLockedError&) {
+      locked = true;
+      throw;
+    }
+  }
+
   ~RunStreamCompletion() {
     if (std::uncaught_exceptions() > exceptions) {
       try {
-        const std::string error = "Run execution failed; consult daemon logs.";
+        const std::string error =
+            locked ? "Git has locked this project. Check the conversation before sending again."
+                   : "Run execution failed; consult daemon logs.";
         repo.update_status(
             run_id,
             "failed",
@@ -88,9 +103,13 @@ struct RunStreamCompletion {
             std::nullopt,
             support::now_epoch_seconds()
         );
-        save_reason(error);
+        AiRunEventData failure{.error = error};
+        if (locked)
+          failure.error_code = "repository_locked";
+        else
+          save_reason(error);
         channel->send(
-            support::append_run_event(run_id, daemon_events::make_failed, {.error = error}, true)
+            support::append_run_event(run_id, daemon_events::make_failed, std::move(failure), true)
         );
       } catch (const std::exception& ex) {
         spdlog::warn("Cannot persist failed streaming run: {}", ex.what());
@@ -343,7 +362,6 @@ void ensure_ai_run_thread(
     return;
   }
 
-  holder::ai::AiThreadRepo thread_repo(db);
   holder::model::AiThread thread;
   thread.thread_id = uuid_v4();
   thread.project_id = input.project_id.value();
@@ -353,8 +371,7 @@ void ensure_ai_run_thread(
   thread.title = std::string(holder::ai::title_text::utf8_prefix(input.prompt, 80));
   thread.created_at = support::now_epoch_seconds();
   thread.updated_at = thread.created_at;
-  thread_repo.create(thread);
-  holder::ai::persist_ai_thread(db, thread, "Add AI thread metadata");
+  holder::ai::create_ai_thread(db, thread);
   input.thread_id = thread.thread_id;
 }
 
@@ -579,7 +596,7 @@ RouteDispatchResult execute_cloud_post_path(
       const auto save_reason = [&](const std::string& reason) {
         if (question) keep_failed_question(db, fts, *question, reason);
       };
-      const RunStreamCompletion completion{run_repo, run.run_id, channel, save_reason};
+      RunStreamCompletion completion{run_repo, run.run_id, channel, save_reason};
       auto send_event = [&](support::RunEventConstructor make, AiRunEventData data) -> bool {
         const auto event =
             support::append_run_event(run.run_id, make, std::move(data), is_terminal(make));
@@ -618,7 +635,9 @@ RouteDispatchResult execute_cloud_post_path(
         }
         user_msg.content = prompt;
         user_msg.created_at = support::now_epoch_seconds();
-        msg_repo.append(user_msg);
+        completion.save([&] {
+          msg_repo.append(user_msg);
+        });
         question = std::move(user_msg);
       }
 
@@ -814,7 +833,9 @@ RouteDispatchResult execute_cloud_post_path(
                     next_state.thread_id = thread_id.value();
                     next_state.rolling_summary = normalized.summary;
                     next_state.updated_at = now;
-                    support::upsert_thread_compaction_state(db, next_state);
+                    completion.save([&] {
+                      support::upsert_thread_compaction_state(db, next_state);
+                    });
                     compaction_state = next_state;
                     summary_refreshed = true;
                     compaction_trace["summary_refresh"] = {
@@ -1188,7 +1209,9 @@ RouteDispatchResult execute_cloud_post_path(
       const long long updated_at = support::now_epoch_seconds();
       if (!output.has_value() || !chosen_model_id.has_value()) {
         if (compact_context && !summary_refreshed) {
-          support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
+          completion.save([&] {
+            support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
+          });
         }
         policy_trace["result"] = {
             {"status", "failed"},
@@ -1213,7 +1236,9 @@ RouteDispatchResult execute_cloud_post_path(
       } else {
         const long long response_tokens = support::estimate_tokens_from_text(output.value());
         if (compact_context && !summary_refreshed) {
-          support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
+          completion.save([&] {
+            support::roll_thread_compaction_state(db, thread_id.value(), context_json, updated_at);
+          });
         }
         if (!plan)
           support::record_cloud_usage_event(
@@ -1260,7 +1285,9 @@ RouteDispatchResult execute_cloud_post_path(
           } else if (!input.draft_prompt.empty()) {
             assistant_msg.meta_json = kCardDraftMetadata;
           }
-          append_answer(msg_repo, assistant_msg);
+          completion.save([&] {
+            append_answer(msg_repo, assistant_msg);
+          });
           message_id = assistant_msg.message_id;
         }
 
@@ -1601,7 +1628,7 @@ RouteDispatchResult execute_local_post_path(
   const auto save_reason = [&](const std::string& reason) {
     if (question) keep_failed_question(db, fts, *question, reason);
   };
-  const RunStreamCompletion completion{run_repo, run.run_id, channel, save_reason};
+  RunStreamCompletion completion{run_repo, run.run_id, channel, save_reason};
   auto send_event = [&](support::RunEventConstructor make, AiRunEventData data) -> bool {
     const auto event =
         support::append_run_event(run.run_id, make, std::move(data), is_terminal(make));
@@ -1621,7 +1648,9 @@ RouteDispatchResult execute_local_post_path(
     user_msg.source = "local";
     user_msg.content = prompt;
     user_msg.created_at = support::now_epoch_seconds();
-    msg_repo.append(user_msg);
+    completion.save([&] {
+      msg_repo.append(user_msg);
+    });
     question = std::move(user_msg);
   }
 
@@ -1795,7 +1824,9 @@ RouteDispatchResult execute_local_post_path(
       else if (!draft.empty())
         assistant_msg.meta_json = kCardDraftMetadata;
       assistant_msg.created_at = updated_at;
-      append_answer(msg_repo, assistant_msg);
+      completion.save([&] {
+        append_answer(msg_repo, assistant_msg);
+      });
       message_id = assistant_msg.message_id;
     }
     std::optional<std::string> stopgap_title;

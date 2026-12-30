@@ -23,7 +23,7 @@ class AiRunEventData:
         delta (None | str | Unset): The delta.
         message (None | str | Unset): The message.
         error (None | str | Unset): The error.
-        error_code (None | str | Unset): A machine-readable provider failure code, when available.
+        error_code (None | str | Unset): A machine-readable failure code, such as repository_locked, when available.
         runner_id (None | str | Unset): The runner id.
         model_ref (None | str | Unset): The model ref.
         model (None | str | Unset): The model.

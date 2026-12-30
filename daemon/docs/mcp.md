@@ -76,6 +76,19 @@ Holder looks for the card in the current project. If several cards match,
 choose one from the list. An incorrect or outdated reference cannot create
 a card or open a browser.
 
+### If Git locks the project
+
+If another Git client is working, let it finish. If it stopped and left a
+lock behind, choose **Remove Lock and Try Again** in Desktop. Check the
+conversation, then repeat the action if needed. Holder leaves a blocked
+prompt available in the same conversation if the prompt box is still empty.
+Clearing a lock never sends a prompt.
+
+A thread or message write refused by a Git lock returns HTTP 409 with
+`error.code` set to `repository_locked`. A run can report the same code
+before streaming starts or in a terminal `failed` event as `error_code`.
+An assistant may already have seen the prompt when a reply fails to save.
+
 ### Draft cards in the desktop Assistant
 
 Choose a conversation and an assistant. Select **Draft cards** with an empty

@@ -76,6 +76,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public bool fail_status = false;
     public bool fail_pull = false;
     public bool fail_stream = false;
+    public bool stream_locked = false;
     public bool slow_stream = false;
     public SourceFunc? between_chunks = null;
     public bool emit_progress = false;
@@ -404,6 +405,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
             loop.run();
         }
 
+        if (stream_locked) throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
         var chunk_obj = new Json.Object();
         chunk_obj.set_string_member("run_id", emitted_run_id);
         if (emitted_provider.length > 0) {
@@ -546,6 +548,7 @@ public class AiRunFakeContext : Object, HolderLinux.IAiRunContext {
     public int reload_threads_calls = 0;
     public string? selected_thread_id = null;
     public bool fail_create_thread = false;
+    public bool thread_locked = false;
     public string create_thread_id = "t-created";
     public Gee.ArrayList<HolderLinux.AiMessage> transcript_messages = new Gee.ArrayList<HolderLinux.AiMessage>();
     public bool fail_list_ai_messages = false;
@@ -600,6 +603,7 @@ public class AiRunFakeContext : Object, HolderLinux.IAiRunContext {
     }
 
     public async string create_ai_thread(string title) throws Error {
+        if (thread_locked) throw new HolderLinux.ApiError.REPOSITORY_LOCKED("Git has locked this project.");
         if (fail_create_thread) {
             throw new IOError.FAILED("create thread failed");
         }

@@ -162,7 +162,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: A message with this ID already exists
+          description: A message with this ID already exists or Git has locked the project (repository_locked)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -203,7 +203,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: A generated ID already exists
+          description: A generated ID already exists or Git has locked the project (repository_locked)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -281,6 +281,14 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: Unexpected failure.
           content:
@@ -312,6 +320,14 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: Not found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -444,6 +460,14 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: Unexpected failure.
           content:
@@ -486,6 +510,14 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: Unexpected failure.
           content:
@@ -518,6 +550,14 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: Not found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -1629,10 +1669,17 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
     post:
       summary: Create and execute an AI run with routing and streaming
-      description: Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk
+      description: 'Creates one run and streams run_started (with run_id), provider-dependent progress/router/fallback/chunk
         events, then done or failed. Every frame has an opaque replay ID. Reconnect via GET /ai/runs/{run_id}/events
         rather than repeating this POST. Disconnecting does not cancel execution; terminal events follow
         persisted status.
+
+
+        A Git lock before streaming returns HTTP 409 with code repository_locked. A lock during a run
+
+        ends the stream with a failed event and error_code repository_locked. The provider may already
+
+        have received the prompt. Never resubmit a failed run automatically.'
       requestBody:
         required: true
         content:
@@ -1732,6 +1779,14 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '401':
           description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -2121,7 +2176,7 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: A thread with this ID already exists
+          description: A thread with this ID already exists or Git has locked the project (repository_locked)
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -2199,6 +2254,14 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: Unexpected failure.
           content:
@@ -2230,6 +2293,14 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: Not found
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'Git''s lock files stop Holder changing the project: another program is using its
+            repository, or one stopped before it finished and left them behind. The change is not saved.
+            Trying again works once the other program is done; if none is running, clear_git_locks removes
+            them.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -11942,7 +12013,7 @@ components:
           - {type: string}
           - {type: 'null'}
           title: Error Code
-          description: A machine-readable provider failure code, when available.
+          description: A machine-readable failure code, such as repository_locked, when available.
         runner_id:
           anyOf:
           - {type: string}

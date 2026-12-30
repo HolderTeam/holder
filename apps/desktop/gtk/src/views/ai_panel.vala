@@ -216,8 +216,12 @@ public class AiPanel : Object {
         return ai_model_options.get_string(selected);
     }
 
+    public void set_prompt_text(string text) {
+        ai_prompt_view.get_buffer().set_text(text, -1);
+    }
+
     public void clear_prompt() {
-        ai_prompt_view.get_buffer().set_text("", -1);
+        set_prompt_text("");
     }
 
     internal void show_proposal(AiCardProposal? next) {

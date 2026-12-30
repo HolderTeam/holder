@@ -134,7 +134,7 @@ class AiRunEventData(OpenRecord):
     error: str | None | MISSING = MISSING
     """The error."""
     error_code: str | None | MISSING = MISSING
-    """A machine-readable provider failure code, when available."""
+    """A machine-readable failure code, such as repository_locked, when available."""
     runner_id: str | None | MISSING = MISSING
     """The runner id."""
     model_ref: str | None | MISSING = MISSING

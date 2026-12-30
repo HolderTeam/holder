@@ -45,6 +45,7 @@ public class AiRunController : Object {
     public signal void append_output_chunk_requested(string text);
     public signal void replace_output_requested(AiTranscript transcript);
     public signal void clear_prompt_requested();
+    public signal void restore_prompt_requested(string prompt);
     public signal void set_send_enabled_requested(bool enabled);
 
     public Gee.ArrayList<AiRunnerInfo> get_last_rendered_runners() {
@@ -437,7 +438,8 @@ public class AiRunController : Object {
                 main_controller.get_current_card() != null ? main_controller.get_current_card().card_id : null,
                 null
             );
-            error_reported("Failed to create AI thread", e.message);
+            if (e is ApiError.REPOSITORY_LOCKED) status_changed(e.message);
+            else error_reported("Failed to create AI thread", e.message);
         }
     }
 
@@ -589,9 +591,19 @@ public class AiRunController : Object {
                 current_card != null ? current_card.card_id : null,
                 build_current_run_details(false)
             );
+            var project = main_controller.get_current_project();
+            if (e is ApiError.REPOSITORY_LOCKED) {
+                // The client already offered lock removal. Never replay a provider
+                // request or put its text into a different conversation.
+                status_changed(e.message);
+                if (api == main_controller.get_api_client() && project != null
+                    && project.project_id == current_project.project_id
+                    && main_controller.get_current_ai_thread()?.thread_id == thread_id)
+                    restore_prompt_requested(prompt);
+                return;
+            }
             error_reported("AI run failed", e.message);
             // The daemon has named the thread after its prompt.
-            var project = main_controller.get_current_project();
             if (failure_message != null && project != null && project.project_id == current_project.project_id) {
                 yield main_controller.reload_ai_threads_for_project(
                     project.project_id, shown_thread_id == thread_id ? thread_id : null

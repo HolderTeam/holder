@@ -679,23 +679,28 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                     bool draft_cards = false,
                                     string? edit_revision = null,
                                     string? connections_revision = null) throws Error {
-        yield ApiClientAiStream.run(
-            transport,
-            base_url,
-            auth_token,
-            prompt,
-            project_id,
-            thread_id,
-            context_card_id,
-            context_card_title,
-            context_card_body,
-            on_event,
-            runner_id,
-            model,
-            draft_cards,
-            edit_revision,
-            connections_revision
-        );
+        try {
+            yield ApiClientAiStream.run(
+                transport,
+                base_url,
+                auth_token,
+                prompt,
+                project_id,
+                thread_id,
+                context_card_id,
+                context_card_title,
+                context_card_body,
+                on_event,
+                runner_id,
+                model,
+                draft_cards,
+                edit_revision,
+                connections_revision
+            );
+        } catch (ApiError.REPOSITORY_LOCKED e) {
+            if (project_id != null) repository_locked(project_id);
+            throw e;
+        }
     }
 
     public async Json.Array decide_ai_cards(string run_id, string body) throws Error {
@@ -950,7 +955,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
     internal async Json.Object request_json(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                             string path,
                                             string? request_body,
-                                            HashTable<string, string>? query) throws Error {
+                                            HashTable<string, string>? query,
+                                            string? lock_project_id = null) throws Error {
         try {
             return yield ApiClientTransport.request_json( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                 transport,
@@ -963,10 +969,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                 (line) => { request_failed(line); }
             );
         } catch (ApiError.REPOSITORY_LOCKED e) {
-            // The project is in the path, /projects/{project_id}/…, or in the query, as for emptying
-            // the Trash. Failing to clear the locks must not offer to clear them again.
+            // Assistant requests may identify the project only in the body or via a message ID.
+            // Use the project captured by the caller, even if the selection has changed since.
             var parts = path.split("/");
-            string? project_id = query == null ? null : query.lookup("project_id");
+            string? project_id = lock_project_id ?? (query == null ? null : query.lookup("project_id"));
             if (parts.length > 2 && parts[1] == "projects") {
                 project_id = Uri.unescape_string(parts[2]) ?? parts[2];
             }

@@ -202,9 +202,9 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
         "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "ProviderSignIn.h", "GitHubSharing.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h", "AiThreadRead.h", "AiThreadWrite.h", "AiMessageWrite.h", "AiRuns.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
-    conflict_error = tmp_path / "model/ConflictError.h"
-    conflict_error.parent.mkdir()
-    shutil.copyfile(ROOT / "core/src/model/ConflictError.h", conflict_error)
+    (tmp_path / "model").mkdir()
+    for name in ("ConflictError.h", "GitLockedError.h"):
+        shutil.copyfile(ROOT / "core/src/model" / name, tmp_path / "model" / name)
     privacy_error = tmp_path / "privacy/PrivacyError.h"
     privacy_error.parent.mkdir()
     shutil.copyfile(ROOT / "core/src/privacy/PrivacyError.h", privacy_error)

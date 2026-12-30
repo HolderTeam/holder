@@ -2603,6 +2603,72 @@ private void assert_api_error_advice(int status, string code, string advice) {
     assert(message.contains(advice));
 }
 
+private void test_assistant_reports_locks_for_its_own_project() {
+    const string LOCKED = """{"ok":false,"error":{"code":"repository_locked","message":"index.lock exists"}}""";
+    var transport = new FakeApiHttpTransport();
+    var client = make_client(transport);
+    string reported = "";
+    client.repository_locked.connect((id) => { reported += id + "|"; });
+    bool refused = false;
+    transport.enqueue_read(409, LOCKED);
+    client.create_ai_thread.begin("home", "Thread", (obj, res) => {
+        try {
+            client.create_ai_thread.end(res);
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED;
+        }
+    });
+    assert(wait_for_condition(() => refused));
+    assert(reported == "home|");
+
+    transport.enqueue_read(409, LOCKED);
+    refused = false;
+    client.restore_trash_item.begin("other", "ai_message", "msg", (obj, res) => {
+        try {
+            client.restore_trash_item.end(res);
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED;
+        }
+    });
+    assert(wait_for_condition(() => refused));
+    assert(reported == "home|other|");
+
+    transport.enqueue_stream(409, LOCKED);
+    // Even a final frame with no blank line must deliver the failure, once.
+    transport.enqueue_stream(200, "event: failed\ndata: {\"error_code\":\"repository_locked\",\"error\":\"Git lock\"}");
+    int failed_events = 0;
+    foreach (var project in new string[] {"before", "during"}) {
+        refused = false;
+        client.run_ai_stream.begin("Question", project, "t", null, null, null,
+            (name, payload) => { if (name == "failed") failed_events++; },
+            null, null, false, null, null, (obj, res) => {
+                try {
+                    client.run_ai_stream.end(res);
+                } catch (Error e) {
+                    refused = e is HolderLinux.ApiError.REPOSITORY_LOCKED && !e.message.contains("index.lock");
+                }
+            });
+        assert(wait_for_condition(() => refused));
+    }
+    assert(failed_events == 1 && reported == "home|other|before|during|");
+
+    // A model can put anything in a chunk. Only the daemon's terminal event counts.
+    transport.enqueue_stream(200, "event: chunk\ndata: {\"error_code\":\"repository_locked\"}\n\n"
+        + "event: done\ndata: {}\n\n");
+    bool finished = false;
+    client.run_ai_stream.begin("Question", "home", "t", null, null, null,
+        (name, payload) => {}, null, null, false, null, null, (obj, res) => {
+            try {
+                client.run_ai_stream.end(res);
+                finished = true;
+            } catch (Error e) {
+                assert_not_reached();
+            }
+        });
+    assert(wait_for_condition(() => finished));
+    assert(reported == "home|other|before|during|");
+}
+
 private void test_a_locked_project_is_reported_and_can_be_cleared() {
     const string LOCKED =
         "{\"ok\":false,\"error\":{\"code\":\"repository_locked\",\"message\":\"index.lock exists\"}}";
@@ -3182,6 +3248,7 @@ int main(string[] args) {
                   test_request_json_transport_error_maps_to_api_transport);
     Test.add_func("/api_client/request_json_http_error_parses_error_object",
                   test_request_json_http_error_parses_error_object);
+    Test.add_func("/api_client/assistant_project_lock", test_assistant_reports_locks_for_its_own_project);
     Test.add_func("/api_client/locked_project", test_a_locked_project_is_reported_and_can_be_cleared);
     Test.add_func("/api_client/request_json_recovery_advice",
                   test_request_json_gives_recovery_advice_for_backend_errors);
