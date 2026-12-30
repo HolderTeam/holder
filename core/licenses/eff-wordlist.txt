@@ -5,4 +5,4 @@ United States License.
 List: https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt
 License: https://creativecommons.org/licenses/by/3.0/us/
 
-Holder changed the list: it replaced 39 of the 7,776 words, and removed the dice numbers.
+Holder changed the list: it replaced 203 of the 7,776 words, and removed the dice numbers.
