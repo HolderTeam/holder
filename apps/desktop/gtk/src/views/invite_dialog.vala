@@ -12,7 +12,7 @@ public class InviteDialog : Adw.Dialog {
     private ITextClipboard clipboard;
     private IUriLauncher launcher;
     private RecoveryService files = new RecoveryService();
-    private Gtk.Stack pages = new Gtk.Stack() { vhomogeneous = false };
+    private Gtk.Stack pages = new Gtk.Stack() { vhomogeneous = false, hhomogeneous = false };
     private bool signed_in_here = false;
 
     private Gtk.Label code_label = DialogParts.text_label("");

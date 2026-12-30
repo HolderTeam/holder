@@ -53,13 +53,26 @@ namespace RecoveryDialogPin {
         return is_long_enough(password) ? ADVICE : "Use at least %d characters. %s".printf(LEAST_CHARACTERS, ADVICE);
     }
 
+    // Counts as Core does (Password.cpp), which refuses a shorter one.
     internal bool is_long_enough(string password) {
-        var count = 0;
+        return visible_characters(visible_characters(password).normalize(-1, NormalizeMode.ALL_COMPOSE))
+            .char_count() >= LEAST_CHARACTERS;
+    }
+
+    private string visible_characters(string text) {
+        var visible = new StringBuilder();
         unichar c;
-        for (var i = 0; password.get_next_char(ref i, out c);) {
-            if (!c.isspace() && !c.iszerowidth()) count++;
+        for (var i = 0; text.get_next_char(ref i, out c);) {
+            if (!c.isspace() && !is_invisible(c)) visible.append_unichar(c);
         }
-        return count >= LEAST_CHARACTERS;
+        return visible.str;
+    }
+
+    // Marks that are seen, such as vowel signs in Hindi, count.
+    private bool is_invisible(unichar c) {
+        return c.type() == UnicodeType.FORMAT || c == 0x34f || c == 0x115f || c == 0x1160 || c == 0x17b4 ||
+            c == 0x17b5 || (c >= 0x180b && c <= 0x180f) || c == 0x3164 || (c >= 0xfe00 && c <= 0xfe0f) ||
+            c == 0xffa0 || (c >= 0xe0000 && c <= 0xe0fff);
     }
 
     // To open a file, any password will do.

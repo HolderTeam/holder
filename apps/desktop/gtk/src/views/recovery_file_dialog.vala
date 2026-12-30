@@ -7,7 +7,7 @@ public class RecoveryFileDialog : Adw.Dialog {
     private Project project;
     private IFilePicker file_picker;
     private ITextClipboard clipboard;
-    private Gtk.Stack pages = new Gtk.Stack() { vhomogeneous = false };
+    private Gtk.Stack pages = new Gtk.Stack() { vhomogeneous = false, hhomogeneous = false };
     private bool saving = false;
     // The one that opens the saved file.
     private string password = "";

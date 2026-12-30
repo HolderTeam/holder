@@ -31,7 +31,8 @@ private class RecoveryFileFixture : Object {
                                                     picker, clipboard, folder_to_copy);
         dialog.saved.connect(() => { saved++; });
         dialog.present(window);
-        assert(wait_for_condition(() => dialog.get_mapped()));
+        // On a Mac, what is inside is shown later than the dialog.
+        assert(wait_for_condition(() => dialog.save_btn.get_mapped()));
     }
 
     // Opens it and saves with the password made up for it.

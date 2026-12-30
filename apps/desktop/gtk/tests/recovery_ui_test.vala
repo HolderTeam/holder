@@ -211,8 +211,8 @@ private void test_pin_and_path_blank_rules_have_one_definition() {
         assert(HolderLinux.ProjectFile.needs_password(locked) && !HolderLinux.ProjectFile.names_invitation(locked));
     }
     // Spaces and invisible characters don't make a password longer; accented letters are one each.
-    foreach (var enough in new string[] { "twelve chars!", "velvet badger", "éééééééééééé" }) assert(HolderLinux.RecoveryDialogPin.is_long_enough(enough));
-    foreach (var few in new string[] { "", "elevenchars", "a b c d e f g h i j k", "elevenchars\u200b" }) assert(!HolderLinux.RecoveryDialogPin.is_long_enough(few));
+    foreach (var enough in new string[] { "twelve chars!", "velvet badger", "éééééééééééé", "नमस्ते दुनिया" }) assert(HolderLinux.RecoveryDialogPin.is_long_enough(enough));
+    foreach (var few in new string[] { "", "elevenchars", "a b c d e f g h i j k", "elevenchars\u200b", "elevenchars\ufe0f", "ééééééééééé".normalize(-1, NormalizeMode.ALL) }) assert(!HolderLinux.RecoveryDialogPin.is_long_enough(few));
     assert(HolderLinux.RecoveryDialogPin.is_submittable("1234"));
     assert(HolderLinux.RecoveryDialogPin.is_submittable(" 1 "));
     assert(!HolderLinux.RecoveryDialogPin.is_submittable(""));
