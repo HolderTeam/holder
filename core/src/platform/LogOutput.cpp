@@ -66,6 +66,8 @@ class StdoutSink final : public spdlog::sinks::base_sink<std::mutex> {
 
 void follow_stdout_when_logging() {
   static std::mutex mutex;
+  // Another thread may still be logging through it.
+  static std::shared_ptr<spdlog::logger> replaced;
   const std::lock_guard lock(mutex);
   const auto current = spdlog::default_logger();
   if (!current || !current->name().empty() || current->sinks().size() != 1 ||
@@ -74,6 +76,7 @@ void follow_stdout_when_logging() {
   auto logger = std::make_shared<spdlog::logger>("", std::make_shared<StdoutSink>());
   logger->set_level(current->level());
   logger->flush_on(current->flush_level());
+  replaced = current;
   spdlog::set_default_logger(std::move(logger));
 }
 

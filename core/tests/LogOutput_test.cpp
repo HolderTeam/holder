@@ -24,6 +24,11 @@
 #include <string>
 #include <vector>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
 namespace {
 
 namespace fs = std::filesystem;
@@ -33,18 +38,25 @@ std::string contents(const fs::path& path) {
   return {std::istreambuf_iterator<char>(in), {}};
 }
 
-int open_new(const fs::path& path) {
+int open_text(const fs::path& path) {
   int file = -1;
   REQUIRE(
       _wsopen_s(
           &file,
           path.c_str(),
-          _O_CREAT | _O_EXCL | _O_RDWR | _O_BINARY,
+          _O_CREAT | _O_EXCL | _O_WRONLY | _O_TEXT,
           _SH_DENYNO,
           _S_IREAD | _S_IWRITE
       ) == 0
   );
   return file;
+}
+
+std::shared_ptr<spdlog::logger> spdlogs_own_logger() {
+  return std::make_shared<spdlog::logger>(
+      "",
+      std::make_shared<spdlog::sinks::wincolor_stdout_sink_mt>()
+  );
 }
 
 struct Written {
@@ -53,46 +65,51 @@ struct Written {
   std::string other; // A file that was given the first one's handle.
 };
 
-// Replaces stdout as an output capture does, opens files until one gets the handle that stdout had,
-// and then logs again.
+// Replaces stdout, as a program that captures output does. In between, opens files until one gets
+// the handle that stdout had.
 Written log_while_stdout_changes(const std::function<void()>& set_up) {
   const auto dir = holder::test::make_temp_dir();
-  const auto previous = spdlog::default_logger();
+  const int first = open_text(dir / "first");
+  const int later = open_text(dir / "later");
   std::fflush(stdout);
   const int saved = _dup(1);
   REQUIRE(saved >= 0);
 
-  const int first = open_new(dir / "first");
   _dup2(first, 1);
-  _close(first);
-  const auto handle = _get_osfhandle(1);
-  spdlog::set_default_logger(std::make_shared<spdlog::logger>(
-      "",
-      std::make_shared<spdlog::sinks::wincolor_stdout_sink_mt>()
-  ));
+  const auto handle = reinterpret_cast<HANDLE>(_get_osfhandle(1));
+  spdlog::set_default_logger(spdlogs_own_logger());
   set_up();
   spdlog::info("one");
   std::fflush(stdout);
 
-  const int later = open_new(dir / "later");
-  _dup2(later, 1);
-  std::vector<int> files;
+  _close(1);
+  std::vector<HANDLE> files;
   fs::path other;
   while (other.empty() && files.size() < 500) {
     const auto path = dir / ("other-" + std::to_string(files.size()));
-    files.push_back(open_new(path));
-    if (_get_osfhandle(files.back()) == handle) other = path;
+    files.push_back(CreateFileW(
+        path.c_str(),
+        GENERIC_WRITE,
+        FILE_SHARE_READ,
+        nullptr,
+        CREATE_NEW,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    ));
+    if (files.back() == handle) other = path;
   }
+  _dup2(later, 1);
   spdlog::info("two");
   std::fflush(stdout);
 
-  // Back to normal before anything is checked, so that a failure can be read.
+  // Back to normal before anything is checked, so that a failure can be read. The logger from
+  // before the test is no use now: its handle went with the first change.
   _dup2(saved, 1);
-  _close(saved);
-  _close(later);
-  for (const int file : files)
+  spdlog::set_default_logger(spdlogs_own_logger());
+  for (const int file : {saved, first, later})
     _close(file);
-  spdlog::set_default_logger(previous);
+  for (const auto file : files)
+    CloseHandle(file);
 
   REQUIRE_FALSE(other.empty());
   return {contents(dir / "first"), contents(dir / "later"), contents(other)};
