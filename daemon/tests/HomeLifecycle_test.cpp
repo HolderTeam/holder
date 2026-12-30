@@ -352,7 +352,7 @@ TEST_CASE("Explicit recovery re-registers a removed encrypted Home", "[home-life
   envelope.payload = nlohmann::json::parse(holder::privacy::export_recovery_token(
       original.project_id,
       *original.project_key_id,
-      "1234",
+      "velvet badger lantern",
       original.name
   ));
   const auto token = holder::message::write(envelope);
