@@ -785,6 +785,24 @@ typedef struct holder_milestone_person_list {
   size_t count;
 } holder_milestone_person_list;
 
+/* Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain
+ * open. */
+typedef enum holder_milestone_resolution_outcome {
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING = 1,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED = 2,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED = 3,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED = 4,
+  HOLDER_MILESTONE_RESOLUTION_OUTCOME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_milestone_resolution_outcome;
+
+/* The current outcome recorded by the user. It neither requires nor supplies a date. */
+typedef struct holder_milestone_resolution {
+  holder_milestone_resolution_outcome
+      outcome; /* Outstanding until explicitly completed, cancelled or skipped. Only outstanding
+                  milestones remain open. */
+} holder_milestone_resolution;
+
 /* A milestone to put on a card. */
 typedef struct holder_new_milestone {
   holder_milestone_date_list
@@ -793,6 +811,8 @@ typedef struct holder_new_milestone {
   const char* description; /* A note on the milestone; null or omitted for none. May be NULL. */
   const holder_milestone_person_list*
       people; /* People and their roles. Omit for none. NULL when absent. */
+  const holder_milestone_resolution*
+      resolution; /* Omit for an outstanding milestone. NULL when absent. */
 } holder_new_milestone;
 
 /* A change to a milestone. Each field left out keeps its value. */
@@ -803,6 +823,8 @@ typedef struct holder_milestone_update {
   holder_string_change description; /* A note on the milestone; null for none. Zero keeps it. */
   const holder_milestone_person_list* people; /* Replace the people and roles. An empty list clears
                                                  them. Omit to keep them. NULL when absent. */
+  const holder_milestone_resolution* resolution; /* Record or correct the outcome. Set outstanding
+                                                    to reopen. Omit to keep it. NULL when absent. */
 } holder_milestone_update;
 
 /* A local file to import into a project resource and attach to a card. */
@@ -1983,6 +2005,8 @@ typedef struct holder_milestone {
   int64_t updated_at; /* When the milestone was last changed. */
   holder_milestone_person_list people; /* People in recorded order. Each person and role pair can
                                           appear once. Roles do not imply completion. */
+  holder_milestone_resolution resolution; /* The recorded outcome, independent of every date,
+                                             including occurred and resolved. */
 } holder_milestone;
 
 typedef struct holder_milestone_list {
@@ -2002,6 +2026,8 @@ typedef struct holder_calendar_milestone {
   int64_t updated_at; /* When the milestone was last changed. */
   holder_milestone_person_list people; /* People in recorded order. Each person and role pair can
                                           appear once. Roles do not imply completion. */
+  holder_milestone_resolution resolution; /* The recorded outcome, independent of every date,
+                                             including occurred and resolved. */
   const char* card_title; /* The title of the card the milestone is on. */
 } holder_calendar_milestone;
 
@@ -2447,6 +2473,8 @@ typedef struct holder_recovery_snapshot_milestone {
   const char* description; /* More about the milestone; null when unset. May be NULL. */
   holder_milestone_person_list people; /* People with roles on this milestone. Restore remaps them
                                           with the project's other identity references. */
+  holder_milestone_resolution resolution; /* The recorded outcome. Milestones from snapshots before
+                                             version 4 are outstanding. */
 } holder_recovery_snapshot_milestone;
 
 typedef struct holder_recovery_snapshot_milestone_list {
@@ -3966,7 +3994,8 @@ int holder_register_text_segmenter(
 
 /* List a project's storage declarations, with this device's binding status and preferred location.
  * Locations are most recently updated first. A project with none, or one this device does not have,
- * lists none. The daemon serves this as GET /locations.
+ * lists none. The daemon serves this as GET /locations. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_storage_locations(
     holder_context* context,
@@ -4325,7 +4354,8 @@ int holder_remove_card_tag(
 
 /* List a project's tags.
  * Each tag carried by a live card in the project, with how many carry it, by descending count and
- * then by tag. Errors: HOLDER_ERROR_NOT_FOUND.
+ * then by tag. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_project_tags(
     holder_context* context,
@@ -4508,7 +4538,8 @@ int holder_remove_card_milestone(
  * The range holds first_day, last_day and the days between; it is empty when first_day is after
  * last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones on
  * cards in the trash are left out. role: Only dates with this role; omit for any. May be NULL.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_milestones_by_day(
     holder_context* context,
@@ -4525,7 +4556,9 @@ int holder_list_milestones_by_day(
  * The range holds first_instant, last_instant and the instants between; it is empty when
  * first_instant is after last_instant. A milestone is listed once, by its first instant in the
  * range and then by ID. Milestones on cards in the trash are left out. role: Only dates with this
- * role; omit for any. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND.
+ * role; omit for any. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_milestones_by_instant(
     holder_context* context,
@@ -4548,7 +4581,8 @@ int holder_list_milestones_by_instant(
  * are empty, for a client that wants only the milestones over a long window. time_zone: The zone
  * the days are in, such as Europe/London; omit for this device's zone. May be NULL. include_cards:
  * Whether to list the cards made and changed in the window; false for milestones only. NULL for
- * true. Errors: HOLDER_ERROR_NOT_FOUND.
+ * true. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_get_calendar(
     holder_context* context,
@@ -4601,7 +4635,8 @@ int holder_retrieve_asset_file(
 
 /* List a project's resources.
  * By when they last changed, latest first, then by ID.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_resources(
     holder_context* context,
@@ -5230,7 +5265,8 @@ int holder_reindex_search(
  * card previews. The daemon serves the complete snapshot separately.
  * cursor: May be NULL.
  * limit: NULL for 500.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_read_recovery_snapshot(
     holder_context* context,
@@ -6005,6 +6041,8 @@ int holder_withdraw_claim(
  * A project that is not registered has an empty Trash.
  * project_id: The project whose Trash is listed.
  * type: card, ai_message, or all; an unknown type lists nothing. May be NULL.
+ * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_trash(
     holder_context* context,

@@ -9,6 +9,8 @@
 #include "index/FtsIndexer.h"
 #include "platform/Migrations.h"
 #include "platform/Tx.h"
+#include "privacy/PrivacyError.h"
+#include "privacy/ProjectKeyScope.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
@@ -271,6 +273,9 @@ void populate_report(
 } // namespace
 
 std::string DatabaseRebuildReport::to_json() const {
+  auto warnings = nlohmann::json::array();
+  for (const auto& id : unread_projects)
+    warnings.push_back("project " + id + " can't be read until its key is back");
   return nlohmann::json{
       {"ok", true},
       {"dry_run", dry_run},
@@ -286,7 +291,7 @@ std::string DatabaseRebuildReport::to_json() const {
       {"quarantined_cards", quarantined_cards},
       {"regenerated", {"card_tags", "full_text_search", "git_sync_status"}},
       {"reset", {"ai_run_history", "model_cooldowns", "transient_retry_state"}},
-      {"warnings", nlohmann::json::array()},
+      {"warnings", std::move(warnings)},
       {"backup_path",
        backup_path.empty() ? nlohmann::json(nullptr) : nlohmann::json(backup_path.string())},
   }
@@ -687,17 +692,23 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     std::shared_ptr<std::recursive_mutex> mutex;
     std::unique_lock<std::recursive_mutex> lock;
     holder::model::Project project;
+    bool unread;
     bool pending;
 
     LockedProject(
         const std::filesystem::path& root,
-        const std::optional<holder::model::Project>& waiting
+        const std::optional<holder::model::Project>& known,
+        bool has_no_key
     )
         : mutex(holder::git::repo_mutex_for(root)),
           lock(*mutex),
-          project(waiting ? *waiting : holder::project::read_project_manifest(root)),
-          pending(holder::card::CardMutation::pending(root)) {}
+          project(known ? *known : holder::project::read_project_manifest(root)),
+          unread(has_no_key),
+          // An interrupted change is settled when the project is read.
+          pending(!unread && holder::card::CardMutation::pending(root)) {}
   };
+  // Each key is asked for once, so a keyring that locks halfway doesn't matter.
+  const holder::privacy::ProjectKeyScope keys;
   // A project that hasn't had its first pull, and what is known of it: the old database's record,
   // which the person may have changed since importing it, or what the import kept.
   const auto known_import = [&](const std::filesystem::path& root) {
@@ -713,6 +724,36 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
         break;
       }
     return known;
+  };
+  // A project whose key is missing, or in a keyring that can't be used now, mustn't keep the others
+  // closed. What a current database still has of it is more than its files can say without the key,
+  // so that is kept instead.
+  const auto unreadable = [&](const std::filesystem::path& root
+                          ) -> std::optional<holder::model::Project> {
+    try {
+      (void)holder::project::read_project_manifest(root);
+      return std::nullopt;
+    } catch (const holder::privacy::PrivacyError& error) {
+      if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing &&
+          error.code() != holder::privacy::PrivacyErrorCode::KeyringUnavailable)
+        throw;
+      auto project = holder::project::describe_without_key(root);
+      if (health.health == DatabaseHealth::Healthy) {
+        Db old_db;
+        old_db.open(request.database_path);
+        if (Migrations::read_schema_version(old_db) >= request.expected_schema_version) throw;
+        if (auto listed = holder::project::ProjectRepo(old_db).get(project.project_id)) {
+          listed->root_path = project.root_path;
+          project = std::move(*listed);
+        }
+      }
+      spdlog::error(
+          "Project {} can't be read without its key: {}",
+          project.project_id,
+          error.what()
+      );
+      return project;
+    }
   };
   std::vector<LockedProject> projects;
   std::set<std::string> project_ids;
@@ -739,7 +780,9 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
         continue;
       }
     }
-    const auto& item = projects.emplace_back(root, waiting);
+    const auto without_key = waiting ? std::nullopt : unreadable(root);
+    const auto& item =
+        projects.emplace_back(root, without_key ? without_key : waiting, without_key.has_value());
     if (request.dry_run && item.pending) {
       throw std::runtime_error(
           "project has an interrupted card change to recover: " + root.string()
@@ -769,12 +812,18 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     Tx preview(old_db);
     for (const auto& id : waiting_ids)
       holder::project::ProjectRepo(old_db).remove(id);
+    for (const auto& item : projects) {
+      if (!item.unread) continue;
+      holder::project::ProjectRepo(old_db).remove(item.project.project_id);
+      holder::project::ProjectRepo(old_db).create(item.project);
+    }
     compare_identities = Migrations::read_schema_version(old_db) >= 21;
     quarantine_entries = audit_core_ownership(old_db, compare_identities);
     // A committed save may have added records since SQLite last committed. First audit every
     // old row above, then count the settled files in this rollback-only preview.
     if (compare_identities) {
       for (const auto& item : projects) {
+        if (item.unread) continue;
         if (item.pending || holder::identity::needs_identity_index(old_db, item.project))
           holder::identity::rebuild_identities(old_db, files, item.project);
       }
@@ -787,6 +836,8 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   report.dry_run = request.dry_run;
   report.previous_health = health_name(health.health);
   report.quarantined_cards = quarantine_entries.size();
+  for (const auto& item : projects)
+    if (item.unread) report.unread_projects.push_back(item.project.project_id);
   auto temporary = request.database_path;
   temporary += ".rebuild.tmp";
   // The caller has the profile to itself, so anything here was left by a rebuild that was killed.
@@ -826,8 +877,12 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     for (const auto& item : projects) {
       Tx tx(rebuilt);
       registry.create(item.project);
-      rebuilder.rebuild_project_in_transaction(item.project);
+      if (!item.unread) rebuilder.rebuild_project_in_transaction(item.project);
       tx.commit();
+    }
+    if (request.hooks.restore_project) {
+      for (const auto& item : projects)
+        if (!item.unread) request.hooks.restore_project(rebuilt, item.project);
     }
     if (request.hooks.restore_after_projects) request.hooks.restore_after_projects(rebuilt);
     validate_database(rebuilt, request.expected_schema_version);
@@ -854,6 +909,10 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     std::filesystem::remove(temporary.string() + "-shm", ignored);
     return report;
   }
+
+  // Before the database that needs it.
+  for (const auto& item : projects)
+    if (item.unread) holder::project::mark_unread(item.project.root_path);
 
   std::filesystem::path backup_dir;
   const std::array backup_names{"holder.db", "holder.db-wal", "holder.db-shm"};
@@ -899,6 +958,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   }
   for (const auto& item : projects) {
     if (item.pending) holder::card::CardMutation::finish_recovery(files, item.project.root_path);
+    if (!item.unread) holder::project::clear_unread(item.project.root_path);
   }
   report.backup_path = backup_dir;
   return report;

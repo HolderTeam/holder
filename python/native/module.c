@@ -672,10 +672,50 @@ milestone_people(const holder_milestone_person_list *people)
     return out;
 }
 
+static const struct {
+    const char *name;
+    holder_milestone_resolution_outcome outcome;
+} milestone_outcomes[] = {
+    {"outstanding", HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING},
+    {"completed", HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED},
+    {"cancelled", HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED},
+    {"skipped", HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED},
+    {NULL, 0},
+};
+
+static int
+resolution_from_python(PyObject *value, holder_milestone_resolution *out)
+{
+    PyObject *outcome = PyDict_Check(value) ? PyDict_GetItemString(value, "outcome") : NULL;
+    if (outcome == NULL || !PyUnicode_Check(outcome)) {
+        PyErr_SetString(PyExc_TypeError, "resolution needs an outcome string");
+        return 0;
+    }
+    for (size_t i = 0; milestone_outcomes[i].name != NULL; ++i) {
+        if (PyUnicode_CompareWithASCIIString(outcome, milestone_outcomes[i].name) == 0) {
+            out->outcome = milestone_outcomes[i].outcome;
+            return 1;
+        }
+    }
+    PyErr_SetString(PyExc_ValueError, "unknown milestone outcome");
+    return 0;
+}
+
+static PyObject *
+milestone_resolution(holder_milestone_resolution resolution)
+{
+    for (size_t i = 0; milestone_outcomes[i].name != NULL; ++i) {
+        if (resolution.outcome == milestone_outcomes[i].outcome)
+            return Py_BuildValue("{s:s}", "outcome", milestone_outcomes[i].name);
+    }
+    PyErr_SetString(PyExc_ValueError, "unknown milestone outcome");
+    return NULL;
+}
+
 static PyObject *
 milestone_record(const char *milestone_id, const char *project_id, const char *card_id,
                  const holder_milestone_date_list *dates, const holder_milestone_person_list *people,
-                 const char *kind, const char *description,
+                 holder_milestone_resolution resolution, const char *kind, const char *description,
                  int64_t created_at, int64_t updated_at, const char *card_title, int with_title)
 {
     PyObject *record = PyDict_New();
@@ -702,6 +742,13 @@ milestone_record(const char *milestone_id, const char *project_id, const char *c
         return NULL;
     }
     Py_DECREF(person_list);
+    PyObject *resolved = milestone_resolution(resolution);
+    if (resolved == NULL || PyDict_SetItemString(record, "resolution", resolved) < 0) {
+        Py_XDECREF(resolved);
+        Py_DECREF(record);
+        return NULL;
+    }
+    Py_DECREF(resolved);
     return record;
 }
 
@@ -712,8 +759,8 @@ milestone_list_record(const holder_milestone_list *list)
     if (out == NULL) return NULL;
     for (size_t i = 0; i < list->count; ++i) {
         const holder_milestone *m = &list->items[i];
-        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
-                                            m->description, m->created_at, m->updated_at, NULL, 0);
+        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people,
+                                            m->resolution, m->kind, m->description, m->created_at, m->updated_at, NULL, 0);
         if (record == NULL || PyList_Append(out, record) < 0) {
             Py_XDECREF(record);
             Py_DECREF(out);
@@ -3037,13 +3084,19 @@ Context_add_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
     const char *kind = NULL;
     const char *description = NULL;
     PyObject *people_object = NULL;
-    static char *keywords[] = {"project_id", "card_id", "dates", "kind", "description", "people", NULL};
-    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssO|zzO:add_milestone", keywords,
-                                    &project_id, &card_id, &dates_object, &kind, &description, &people_object) ||
+    PyObject *resolution_object = NULL;
+    static char *keywords[] = {"project_id", "card_id", "dates", "kind", "description", "people", "resolution", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "ssO|zzOO:add_milestone", keywords,
+                                    &project_id, &card_id, &dates_object, &kind, &description, &people_object, &resolution_object) ||
         !ensure_context_open(self)) {
         return NULL;
     }
     holder_new_milestone request = {0};
+    holder_milestone_resolution resolution;
+    if (resolution_object != NULL) {
+        if (!resolution_from_python(resolution_object, &resolution)) return NULL;
+        request.resolution = &resolution;
+    }
     holder_milestone_date *dates = NULL;
     size_t count = 0;
     if (!dates_from_python(dates_object, &dates, &count)) return NULL;
@@ -3076,8 +3129,8 @@ Context_add_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
-                                     m->description, m->created_at, m->updated_at, NULL, 0);
+    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people,
+                                     m->resolution, m->kind, m->description, m->created_at, m->updated_at, NULL, 0);
     holder_arena_free(arena);
     return out;
 }
@@ -3100,6 +3153,12 @@ Context_update_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
     holder_milestone_update update = {0};
+    holder_milestone_resolution resolution;
+    PyObject *resolution_object = PyDict_GetItemString(changes, "resolution");
+    if (resolution_object != NULL) {
+        if (!resolution_from_python(resolution_object, &resolution)) return NULL;
+        update.resolution = &resolution;
+    }
     holder_milestone_date_list date_list = {0};
     holder_milestone_date *dates = NULL;
     PyObject *dates_object = PyDict_GetItemString(changes, "dates");  /* Borrowed. */
@@ -3142,8 +3201,8 @@ Context_update_milestone(ContextObject *self, PyObject *args, PyObject *kwargs)
         return NULL;
     }
     holder_error_destroy(error);
-    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
-                                     m->description, m->created_at, m->updated_at, NULL, 0);
+    PyObject *out = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people,
+                                     m->resolution, m->kind, m->description, m->created_at, m->updated_at, NULL, 0);
     holder_arena_free(arena);
     return out;
 }
@@ -3294,8 +3353,8 @@ get_calendar(ContextObject *self, PyObject *args, PyObject *kwargs, bool complet
     PyObject *out = PyList_New(0);
     for (size_t i = 0; out != NULL && i < calendar->milestones.count; ++i) {
         const holder_calendar_milestone *m = &calendar->milestones.items[i];
-        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people, m->kind,
-                                            m->description, m->created_at, m->updated_at, m->card_title, 1);
+        PyObject *record = milestone_record(m->milestone_id, m->project_id, m->card_id, &m->dates, &m->people,
+                                            m->resolution, m->kind, m->description, m->created_at, m->updated_at, m->card_title, 1);
         if (record == NULL || PyList_Append(out, record) < 0) {
             Py_XDECREF(record);
             Py_CLEAR(out);

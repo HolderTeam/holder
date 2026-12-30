@@ -7,6 +7,7 @@
 #include "api/CardCursor.h"
 #include "api/CoreErrors.h"
 #include "api/MilestonePeople.h"
+#include "api/MilestoneResolution.h"
 #include "api/RecoveryPeople.h"
 #include "api/RecoverySnapshots.h"
 
@@ -57,14 +58,17 @@ std::filesystem::path utf8_path(const std::string& path) {
 }
 
 // Use the oldest format that can carry all the data. Mark every line so a
-// reader that cannot preserve milestone associations rejects the snapshot.
+// reader that cannot preserve milestone roles or outcomes rejects the snapshot.
 constexpr const char* FORMAT = "holder-recovery-snapshot";
 constexpr int CARDS_ONLY = 1;
 constexpr int WITH_PEOPLE = 2;
 constexpr int WITH_MILESTONE_PEOPLE = 3;
+constexpr int WITH_MILESTONE_OUTCOMES = 4;
 
 int snapshot_version(holder_context& context, const std::string& project_id, bool has_people) {
-  if (card::MilestoneRepo(context.db).has_people(project_id)) return WITH_MILESTONE_PEOPLE;
+  card::MilestoneRepo milestones(context.db);
+  if (milestones.has_resolutions(project_id)) return WITH_MILESTONE_OUTCOMES;
+  if (milestones.has_people(project_id)) return WITH_MILESTONE_PEOPLE;
   return has_people ? WITH_PEOPLE : CARDS_ONLY;
 }
 
@@ -284,7 +288,10 @@ RecoverySnapshotCard to_snapshot(
       item.dates.push_back({date.role, date.date, date.datetime});
     item.kind = milestone.kind;
     item.description = milestone.description;
-    if (version == WITH_MILESTONE_PEOPLE) item.people = milestone_people(milestone);
+    item.resolution = milestone_resolution(milestone.outcome);
+    if (version < WITH_MILESTONE_OUTCOMES && milestone.outcome != "outstanding")
+      throw InvalidArgument("milestone outcome changed during backup, restart the snapshot");
+    if (version >= WITH_MILESTONE_PEOPLE) item.people = milestone_people(milestone);
     out.milestones.push_back(std::move(item));
   }
   return out;
@@ -376,7 +383,9 @@ json to_json(const RecoverySnapshotCard& card, int version) {
          {"kind", optional(milestone.kind)},
          {"description", optional(milestone.description)}}
     );
-    if (version == WITH_MILESTONE_PEOPLE) {
+    if (version >= WITH_MILESTONE_OUTCOMES)
+      milestones.back()["outcome"] = milestone_outcome(milestone.resolution);
+    if (version >= WITH_MILESTONE_PEOPLE) {
       auto& people = milestones.back()["people"] = json::array();
       for (const auto& person : milestone.people)
         people.push_back(
@@ -608,7 +617,14 @@ RecoverySnapshotCard card_from_json(const json& body, int version) {
       }
       milestone.dates.push_back(std::move(date));
     }
-    if (version == WITH_MILESTONE_PEOPLE) {
+    if (version >= WITH_MILESTONE_OUTCOMES) {
+      milestone.resolution = milestone_resolution(text(item, "outcome", true));
+    } else {
+      if (item.contains("outcome"))
+        throw InvalidArgument("milestone outcomes require recovery snapshot version 4");
+      milestone.resolution = {MilestoneResolutionOutcome::Outstanding};
+    }
+    if (version >= WITH_MILESTONE_PEOPLE) {
       for (const auto& person : array(item, "people"))
         milestone.people.push_back(
             {text(person, "identity_id", true), milestone_person_role(text(person, "role", true))}
@@ -635,7 +651,7 @@ json decode_line(const std::string& line) {
   if (!body.is_object() || body.value("format", json()) != FORMAT)
     throw InvalidArgument("a line is not from a recovery snapshot");
   const auto version = integer(body, "version");
-  if (version != CARDS_ONLY && version != WITH_PEOPLE && version != WITH_MILESTONE_PEOPLE)
+  if (version < CARDS_ONLY || version > WITH_MILESTONE_OUTCOMES)
     throw InvalidArgument("a recovery snapshot line has a version this device cannot read");
   const int kinds = body.contains("card") + body.contains("claim") + body.contains("identity");
   if (kinds != 1 || (version == CARDS_ONLY && !body.contains("card")))
@@ -727,6 +743,7 @@ holder::card::BatchCardInput to_model(RecoverySnapshotCard card) {
     for (const auto& date : milestone.dates)
       out.dates.push_back({date.role, date.date, date.datetime});
     out.people = to_people(milestone.people);
+    out.outcome = milestone_outcome(milestone.resolution);
     out.kind = milestone.kind;
     out.description = milestone.description;
     item.milestones.push_back(std::move(out));
@@ -745,6 +762,7 @@ RecoverySnapshotPage read(
     std::optional<std::string> cursor,
     std::int32_t limit
 ) {
+  require_read(context, project_id);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
   const auto mutex = git::repo_mutex_for(project->root_path);
@@ -753,15 +771,16 @@ RecoverySnapshotPage read(
   card::CardPageQuery query;
   query.order = card::CardPageOrder::UpdatedDesc;
   RecoverySnapshotPage out;
-  // Only the first page chooses the format. A role added or removed between
+  // Only the first page chooses the format. Edits made between
   // pages must never produce a mixed-version backup. Keep the original bare
   // card cursors for v1 and the people: and cards: prefixes for v2.
-  const bool v3 = cursor && cursor->starts_with("v3:");
-  if (v3) cursor->erase(0, 3);
-  int version = v3 ? WITH_MILESTONE_PEOPLE : WITH_PEOPLE;
+  int version = WITH_PEOPLE;
+  if (cursor && cursor->starts_with("v4:")) version = WITH_MILESTONE_OUTCOMES;
+  if (cursor && cursor->starts_with("v3:")) version = WITH_MILESTONE_PEOPLE;
+  if (version >= WITH_MILESTONE_PEOPLE) cursor->erase(0, 3);
   auto next_cursor = [&](const std::string& phase, const json& fields) {
-    out.next_cursor = (version == WITH_MILESTONE_PEOPLE ? "v3:" : "") + phase +
-                      encode_cursor(fields);
+    const auto prefix = version >= WITH_MILESTONE_PEOPLE ? "v" + std::to_string(version) + ":" : "";
+    out.next_cursor = prefix + phase + encode_cursor(fields);
   };
   std::string after;
   if (!cursor || cursor->starts_with("people:")) {
@@ -788,7 +807,7 @@ RecoverySnapshotPage read(
   } else if (cursor->starts_with("cards:")) {
     query.cursor = decode_cursor(cursor->substr(6), scope, query.order);
   } else {
-    if (v3) throw InvalidArgument("invalid recovery cursor");
+    if (version >= WITH_MILESTONE_PEOPLE) throw InvalidArgument("invalid recovery cursor");
     version = CARDS_ONLY;
     query.cursor = decode_cursor(*cursor, scope, query.order);
   }
@@ -1058,6 +1077,8 @@ void visit_recovery_snapshot(
     const std::function<void(std::size_t)>& check_body,
     const std::function<void(std::string_view)>& write
 ) {
+  // A backup of a project that was left unread would be empty.
+  require_read(context, project_id);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
   // Authenticate the project and finish any pending indexing before the

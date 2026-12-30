@@ -542,6 +542,7 @@ TEST_CASE("A rebuilt and recovered promise follows the original people", "[recov
     REQUIRE(note.milestones.size() == 1);
     const auto& saved = note.milestones.front();
     CHECK(saved.dates.empty());
+    CHECK(saved.resolution.outcome == contract::MilestoneResolutionOutcome::Outstanding);
     REQUIRE(saved.people.size() == 2);
     CHECK(saved.people[0].role == Role::Responsible);
     CHECK(saved.people[0].identity_id == note.links.front().target_id);
@@ -616,6 +617,66 @@ TEST_CASE(
       CHECK(host.by_title(restored.project_id).size() == 3);
       CHECK(json::parse(host.lines(id).front()).at("version") == (initially_assigned ? 2 : 3));
     }
+  }
+}
+
+TEST_CASE("Recovery preserves explicit milestone outcomes", "[recovery][milestones]") {
+  Host host;
+  const auto& id = host.project_id;
+  const auto card = host.card("Discussion");
+  using Outcome = contract::MilestoneResolutionOutcome;
+  contract::NewMilestone promise;
+  promise.resolution = contract::MilestoneResolution{Outcome::Cancelled};
+  const auto saved = contract::add_card_milestone(host.context, id, card, promise);
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+  const auto lines = host.lines(id);
+  REQUIRE(lines.size() == 1);
+  auto record = json::parse(lines.front());
+  REQUIRE(record.at("version") == 4);
+  auto& milestone = record.at("card").at("milestones").at(0);
+  REQUIRE(milestone.at("outcome") == "cancelled");
+  const auto copy = host.restore(lines).project_id;
+  const auto restored = host.by_title(copy).at("Discussion");
+  REQUIRE(restored.milestones.size() == 1);
+  CHECK(restored.milestones.front().resolution.outcome == Outcome::Cancelled);
+
+  SECTION("unsupported, missing and mislabelled outcomes fail before creating a project") {
+    const auto before = host.project_count();
+    record["version"] = 3;
+    CHECK_THROWS_AS(host.restore({record.dump()}), contract::InvalidArgument);
+    record["version"] = 4;
+    milestone["outcome"] = "unknown";
+    CHECK_THROWS_AS(host.restore({record.dump()}), contract::InvalidArgument);
+    milestone.erase("outcome");
+    CHECK_THROWS_AS(host.restore({record.dump()}), contract::InvalidArgument);
+    CHECK(host.project_count() == before);
+  }
+
+  SECTION("a paged backup keeps version 4 even after reopening") {
+    contract::create_identity(host.context, id);
+    host.card("Other");
+    auto page = host.read(id, {}, 1);
+    REQUIRE(page.next_cursor);
+    contract::MilestoneUpdate change;
+    change.resolution = contract::MilestoneResolution{Outcome::Outstanding};
+    contract::update_card_milestone(host.context, id, card, saved.milestone_id, change);
+    auto pages = page.lines;
+    while (page.next_cursor) {
+      page = host.read(id, page.next_cursor, 1);
+      pages.insert(pages.end(), page.lines.begin(), page.lines.end());
+    }
+    REQUIRE(pages.size() == 3);
+    for (const auto& line : pages)
+      CHECK(json::parse(line).at("version") == 4);
+    CHECK(host.by_title(host.restore(pages).project_id).size() == 2);
+    CHECK(json::parse(host.lines(id).front()).at("version") == 2);
+
+    page = host.read(id, {}, 1);
+    REQUIRE(page.next_cursor);
+    change.resolution = contract::MilestoneResolution{Outcome::Completed};
+    contract::update_card_milestone(host.context, id, card, saved.milestone_id, change);
+    CHECK_THROWS_AS(host.read(id, page.next_cursor, 2), contract::InvalidArgument);
   }
 }
 
@@ -1169,7 +1230,7 @@ TEST_CASE("Restore refuses a snapshot it cannot read and leaves no project behin
   const auto good = line_of(bare_card("card-1", "Card"));
 
   auto future = json::parse(good);
-  future["version"] = 4;
+  future["version"] = 5;
   auto other_format = json::parse(good);
   other_format["format"] = "something-else";
   auto missing_field = bare_card("card-1", "Card");

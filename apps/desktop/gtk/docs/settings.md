@@ -14,8 +14,11 @@ intended would want different things.
 | Who or what is it about? | Where it goes |
 | --- | --- |
 | You, in every project | **Preferences** (called **Settings** on macOS, Windows and Android) |
-| One project | **Project Settings** (planned; see #1084) |
+| One project | **Project Settings**, in the ⋮ menu beside the project |
 | One card or document, now | Not a setting. Put it next to the card or document, such as **Translate** on an attachment |
+
+Project Settings has one page so far, **Sharing** (`src/views/sharing_settings.vala`):
+who can work on the project, and inviting them.
 
 A project will be able to override some app settings, on one **Overrides** page.
 Overrides are personal: they never change anything for the other people in the

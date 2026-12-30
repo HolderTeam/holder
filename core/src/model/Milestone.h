@@ -18,11 +18,19 @@ struct MilestonePerson {
   bool operator==(const MilestonePerson&) const = default;
 };
 
+inline bool is_milestone_role(const std::string& role) {
+  return role == "participant" || role == "responsible" || role == "promised_to";
+}
+
+inline bool is_milestone_outcome(const std::string& outcome) {
+  return outcome == "outstanding" || outcome == "completed" || outcome == "cancelled" ||
+         outcome == "skipped";
+}
+
 inline void validate_milestone_people(const std::vector<MilestonePerson>& people) {
   std::set<std::pair<std::string, std::string>> seen;
   for (const auto& person : people) {
-    if (person.role != "participant" && person.role != "responsible" &&
-        person.role != "promised_to")
+    if (!is_milestone_role(person.role))
       throw std::invalid_argument("unknown milestone person role");
     if (!holder::identity::is_valid_uuid(person.identity_id) ||
         person.identity_id.find_first_of("ABCDEF") != std::string::npos)
@@ -30,6 +38,10 @@ inline void validate_milestone_people(const std::vector<MilestonePerson>& people
     if (!seen.emplace(person.identity_id, person.role).second)
       throw std::invalid_argument("duplicate person and role on a milestone");
   }
+}
+
+inline void validate_milestone_outcome(const std::string& outcome) {
+  if (!is_milestone_outcome(outcome)) throw std::invalid_argument("unknown milestone outcome");
 }
 
 struct Milestone {
@@ -42,8 +54,11 @@ struct Milestone {
   long long created_at = 0;
   long long updated_at = 0;
   std::vector<MilestonePerson> people{};
-  // Unrecognised fields belong to the Git record. SQLite only projects the fields it knows.
+  // Unrecognised fields belong to the Git record. SQLite only projects the fields it knows. An
+  // outcome, or people with a role, that only a newer version knows are among them.
   std::string other_fields_yaml{};
+  // Only an explicit outcome closes a milestone, regardless of date roles.
+  std::string outcome = "outstanding";
 };
 
 // Timestamp-only adapters can represent a role only when it has one value.
