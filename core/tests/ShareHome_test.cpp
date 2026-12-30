@@ -15,6 +15,7 @@
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
+#include "home/UseHome.h"
 #include "model/ConflictError.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
@@ -503,4 +504,97 @@ TEST_CASE("Asking again can use another way to sign in", "[home][share-home]") {
   // The same request, so it isn't another device.
   world.ask(joining);
   CHECK(world.check(*invitation) == Step::WaitingForNumber);
+}
+
+TEST_CASE("An app joins Home, and is stopped before its cards are here", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  world.sync_laptop();
+  const auto home = world.laptop.home();
+  const auto own = phone.home().project_id;
+  const auto invitation = world.invite();
+  const auto code = invitation->code();
+  const auto check = [&] {
+    return phone.use([&] {
+      return contract::check_joining_home(phone.context);
+    });
+  };
+  const auto ask = [&] {
+    phone.use([&] {
+      contract::ask_to_join_home(phone.context, code, "Alice's Pixel");
+    });
+  };
+  const auto start = [&] {
+    phone.use([&] {
+      return contract::ensure_home_project(phone.context);
+    });
+  };
+
+  phone.use([&] {
+    const auto leads_to = contract::read_home_code(phone.context, code);
+    CHECK(leads_to.address == "https://git.example.com/home.git");
+    CHECK(leads_to.server == "git.example.com");
+  });
+  CHECK_THROWS_AS(check(), contract::Conflict);
+
+  // What an app that was killed left behind.
+  fs::create_directories(phone.context.data_dir / "joining-home" / "old");
+  world.network->off = true;
+  CHECK_THROWS(ask());
+  world.network->off = false;
+  ask();
+  ask(); // The same request, or the laptop would take it for a second device.
+  CHECK_FALSE(fs::exists(phone.context.data_dir / "joining-home" / "old"));
+  CHECK_FALSE(check().number);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  const auto shown = check();
+  REQUIRE(shown.number);
+  CHECK_FALSE(shown.project);
+
+  CHECK(world.confirm(*invitation, *shown.number) == DeviceInvitation::Typed::Right);
+  const auto joined = check();
+  REQUIRE(joined.project);
+  CHECK(joined.project->project_id == home.project_id);
+  CHECK_FALSE(phone.context.home_joining);
+  CHECK_THROWS_AS(check(), contract::Conflict);
+
+  // Without its cards, it can't be Home yet.
+  start();
+  CHECK(phone.home().project_id == own);
+  phone.sync(home.project_id);
+  CHECK(phone.home().project_id == own);
+  start();
+  CHECK(phone.home().project_id == home.project_id);
+  CHECK_FALSE(fs::exists(fs::path(phone.home().root_path) / holder::home::kJoinedHomePath));
+  CHECK_FALSE(holder::project::ProjectRepo(phone.db).get(own));
+}
+
+TEST_CASE("An app hears early that it can't join Home", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  world.sync_laptop();
+  const auto code = world.invite()->code();
+  phone.use([&] {
+    CHECK_THROWS_AS(
+        contract::read_home_code(phone.context, "https://example.com"),
+        contract::InvalidArgument
+    );
+    CHECK_THROWS_AS(
+        contract::ask_to_join_home(phone.context, "https://example.com", ""),
+        contract::InvalidArgument
+    );
+  });
+
+  phone.use([&] {
+    contract::ask_to_join_home(phone.context, code, "");
+    contract::stop_joining_home(phone.context);
+    CHECK_THROWS_AS(contract::check_joining_home(phone.context), contract::Conflict);
+  });
+
+  holder::project::ProjectRepo(phone.db)
+      .update_git_remote(phone.home().project_id, "https://git.example.com/mine.git", kNow);
+  phone.use([&] {
+    CHECK_THROWS_AS(contract::read_home_code(phone.context, code), contract::Conflict);
+    CHECK_THROWS_AS(contract::ask_to_join_home(phone.context, code, ""), contract::Conflict);
+  });
 }

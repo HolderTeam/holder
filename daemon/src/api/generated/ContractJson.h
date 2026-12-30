@@ -2284,6 +2284,14 @@ template <> struct codec<holder::contract::CardConnections> {
   static json encode(const holder::contract::CardConnections& value);
   static holder::contract::CardConnections decode(const json& value);
 };
+template <> struct codec<holder::contract::HomeToJoin> {
+  static json encode(const holder::contract::HomeToJoin& value);
+  static holder::contract::HomeToJoin decode(const json& value);
+};
+template <> struct codec<holder::contract::HomeJoinProgress> {
+  static json encode(const holder::contract::HomeJoinProgress& value);
+  static holder::contract::HomeJoinProgress decode(const json& value);
+};
 template <> struct codec<holder::contract::LanguageSample> {
   static json encode(const holder::contract::LanguageSample& value);
   static holder::contract::LanguageSample decode(const json& value);
@@ -13043,6 +13051,80 @@ inline holder::contract::CardConnections codec<holder::contract::CardConnections
     out.links = decode_field<std::vector<holder::contract::SuggestedLink>>(item, "links");
   } else {
     throw std::invalid_argument("links is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::HomeToJoin>::encode(const holder::contract::HomeToJoin& value) {
+  json result = json::object();
+  result["address"] = codec<std::string>::encode(value.address);
+  result["server"] = codec<std::string>::encode(value.server);
+  return result;
+}
+inline holder::contract::HomeToJoin codec<holder::contract::HomeToJoin>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a HomeToJoin object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "address" && it.key() != "server")
+      throw std::invalid_argument("HomeToJoin has no field " + it.key());
+  holder::contract::HomeToJoin out;
+  if (value.contains("address") && !value.at("address").is_null()) {
+    const auto& item = value.at("address");
+    out.address = check_text(
+        decode_field<std::string>(item, "address"),
+        "address",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("address is required and must not be null");
+  }
+  if (value.contains("server") && !value.at("server").is_null()) {
+    const auto& item = value.at("server");
+    out.server = check_text(
+        decode_field<std::string>(item, "server"),
+        "server",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("server is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::HomeJoinProgress>::encode(
+    const holder::contract::HomeJoinProgress& value
+) {
+  json result = json::object();
+  result["number"] = value.number ? codec<std::string>::encode(*value.number) : json(nullptr);
+  result["project"] = value.project ? codec<holder::contract::Project>::encode(*value.project)
+                                    : json(nullptr);
+  return result;
+}
+inline holder::contract::HomeJoinProgress codec<holder::contract::HomeJoinProgress>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a HomeJoinProgress object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "number" && it.key() != "project")
+      throw std::invalid_argument("HomeJoinProgress has no field " + it.key());
+  holder::contract::HomeJoinProgress out;
+  if (value.contains("number") && !value.at("number").is_null()) {
+    const auto& item = value.at("number");
+    out.number = check_text(
+        decode_field<std::string>(item, "number"),
+        "number",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("number")) {
+    throw std::invalid_argument("number is required");
+  }
+  if (value.contains("project") && !value.at("project").is_null()) {
+    const auto& item = value.at("project");
+    out.project = codec<holder::contract::Project>::decode(item);
+  } else if (!value.contains("project")) {
+    throw std::invalid_argument("project is required");
   }
   return out;
 }

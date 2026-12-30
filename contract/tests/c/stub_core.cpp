@@ -483,6 +483,14 @@ HomeProject ensure_home_project(holder_context& context) {
   return {create_project(context, home)};
 }
 
+HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin{code, code}; }
+
+void ask_to_join_home(holder_context&, std::string, std::string) {}
+
+HomeJoinProgress check_joining_home(holder_context&) { return HomeJoinProgress{}; }
+
+void stop_joining_home(holder_context&) {}
+
 Project import_project(holder_context& context, std::string project_root) {
   NewProject project;
   project.name = "Imported";

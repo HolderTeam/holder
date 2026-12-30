@@ -134,6 +134,9 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                 }
             }
 
+            // Its cards may have just come. Nothing is lost if this fails: the next run tries again.
+            runCatching { HolderNative.finishJoiningHome() }
+
             // Devices whose person lost access. Its own failures never count as sync failures:
             // they don't stop syncing, and the next run tries again.
             runCatching { LostDeviceCheck.run(applicationContext, HolderNative.listProjects()) }

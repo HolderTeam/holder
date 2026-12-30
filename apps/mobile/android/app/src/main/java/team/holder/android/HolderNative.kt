@@ -1,6 +1,9 @@
 package team.holder.android
 
 import android.content.Context
+import team.holder.android.contract.Home
+import team.holder.android.contract.HomeJoinProgress
+import team.holder.android.contract.HomeToJoin
 import team.holder.android.contract.Card
 import team.holder.android.contract.CardConnections
 import team.holder.android.contract.CardConnectionsRequest
@@ -867,6 +870,25 @@ object HolderNative {
     /** Makes the Home its person already has this phone's Home too. See UseMyHome.kt. */
     fun useProjectAsHome(projectId: String): HolderProject =
         fromContractProject(saveLane.call { Projects.useProjectAsHome(it, projectId) })
+
+    /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
+    fun finishJoiningHome() {
+        saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
+    }
+
+    // Joining the Home of the person's other device. All on the background lane: the attempt is its
+    // context's, and waits for the network. No screen may use it until the exchange is checked (#1014).
+
+    fun readHomeCode(code: String): HomeToJoin = backgroundLane.callWithoutChange { Home.readHomeCode(it, code) }
+
+    fun askToJoinHome(code: String, deviceName: String) = backgroundLane.callWithoutChange {
+        dataDir?.let { dir -> runCatching { team.holder.android.git.GitIdentity.registerWithNative(it, dir) } }
+        Home.askToJoinHome(it, code, deviceName)
+    }
+
+    fun checkJoiningHome(): HomeJoinProgress = backgroundLane.call { Home.checkJoiningHome(it) }
+
+    fun stopJoiningHome() = backgroundLane.callWithoutChange { Home.stopJoiningHome(it) }
 
     internal fun listCardsPage(
         projectId: String,

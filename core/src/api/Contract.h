@@ -2687,6 +2687,21 @@ struct CardConnections {
   std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
 };
 
+/// Where a scanned code would have this device join a Home.
+struct HomeToJoin {
+  std::string address; ///< Home's Git address.
+  std::string server; ///< The server in that address, with any port. Show it by itself: the rest
+                      ///< can be made to look like another's.
+};
+
+/// How joining a Home stands. With neither, the other device hasn't answered yet.
+struct HomeJoinProgress {
+  std::optional<std::string> number; ///< Six digits to show, for the person to type on the other
+                                     ///< device; null until it has answered.
+  std::optional<Project>
+      project; ///< Home, once the number was typed. Its cards come with its first sync.
+};
+
 /// The device's time-zone rules, used where core has no native zone database.
 class TimeZoneProvider {
  public:
@@ -4385,6 +4400,31 @@ CardConnections suggest_card_connections(
     holder_context& context,
     const CardConnectionsRequest& request
 );
+
+/// Read where a code scanned from another device leads, without the network.
+/// Ask the person whether that is their own Home before joining it: what is on this device would
+/// move into it. A Conflict if this device's own Home syncs somewhere, as it can't become part of
+/// another. What isn't one of these codes is InvalidArgument.
+/// @throws Conflict, KeyringUnavailable
+HomeToJoin read_home_code(holder_context& context, std::string code);
+
+/// Ask the device that showed the code to let this one join, and wait for the network.
+/// Not ready to use: the exchange hasn't been checked yet. After an error, asking again with the
+/// same code is safe. A new code ends the earlier attempt. The attempt is this context's, and goes
+/// with it. A Git server that shows another key than the code has is a Conflict.
+/// @throws Conflict, KeyringUnavailable
+void ask_to_join_home(holder_context& context, std::string code, std::string device_name);
+
+/// Look for the other device's answer, and wait for the network. Call it every few seconds.
+/// Once it returns the project, the attempt is over: sync that project, then call
+/// use_project_as_home. If the app is stopped in between, ensure_home_project does the last step
+/// when the cards are here. A Conflict when this context isn't joining a Home.
+/// @throws Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+HomeJoinProgress check_joining_home(holder_context& context);
+
+/// Forget the attempt to join a Home, if there is one. The other device's code stays until it's
+/// closed.
+void stop_joining_home(holder_context& context);
 
 namespace detail {
 

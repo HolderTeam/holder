@@ -215,6 +215,20 @@ NATIVE = {
         "C", "core/tests/ContractUseHome_test.cpp",
         "The Home a person already has takes the place of an unused one",
     ),
+    "read_home_code": (
+        "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
+    ),
+    "ask_to_join_home": (
+        "C", "core/tests/ShareHome_test.cpp",
+        "An app joins Home, and is stopped before its cards are here",
+    ),
+    "check_joining_home": (
+        "C", "core/tests/ShareHome_test.cpp",
+        "An app joins Home, and is stopped before its cards are here",
+    ),
+    "stop_joining_home": (
+        "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
+    ),
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),

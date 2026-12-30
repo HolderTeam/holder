@@ -1,0 +1,122 @@
+package team.holder.android.sync
+
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import team.holder.android.contract.ConflictException
+import team.holder.android.contract.HomeJoinProgress
+import team.holder.android.contract.Project
+import team.holder.android.contract.ProjectPrivacyMode
+
+class JoinMyHomeTest {
+    /** Each list says what a call does in turn; the last one stays. */
+    private class Steps(
+        val asks: List<Exception?> = listOf(null),
+        val checks: List<Any> = listOf(answered, joined),
+        val fetches: List<Exception?> = listOf(null),
+        val use: Exception? = null,
+        val here: Set<String> = setOf("own"),
+    ) : JoinSteps {
+        val calls = mutableListOf<String>()
+        private fun <T> next(name: String, from: List<T>): T {
+            val done = calls.count { it == name }
+            calls += name
+            return from[minOf(done, from.lastIndex)]
+        }
+
+        override fun ask(code: String, deviceName: String) { next("ask", asks)?.let { throw it } }
+        override fun check(): HomeJoinProgress =
+            when (val answer = next("check", checks)) {
+                is Exception -> throw answer
+                else -> answer as HomeJoinProgress
+            }
+        override fun stop() { calls += "stop" }
+        override fun projectIds() = here
+        override fun fetch(projectId: String) { next("fetch", fetches)?.let { throw it } }
+        override fun useAsHome(projectId: String) { calls += "use $projectId"; use?.let { throw it } }
+        override fun remove(projectId: String) { calls += "remove $projectId" }
+    }
+
+    private var clock = 0L
+
+    private suspend fun join(steps: Steps, pause: (Long) -> Unit = { clock += it }): List<JoinState> {
+        val seen = mutableListOf<JoinState>()
+        joinMyHome("code", "Pixel", steps, { clock }, { pause(it) }) { if (seen.lastOrNull() != it) seen += it }
+        return seen
+    }
+
+    @Test
+    fun `Home becomes this phone's once the number was typed`() = runBlocking<Unit> {
+        val steps = Steps(checks = listOf(HomeJoinProgress(), answered, answered, joined))
+        assertEquals(
+            listOf(JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Fetching(), JoinState.Joined),
+            join(steps),
+        )
+        assertEquals("use home", steps.calls.last())
+        assertEquals(1, steps.calls.count { it == "stop" })
+    }
+
+    @Test
+    fun `a lost connection is told and passes`() = runBlocking<Unit> {
+        val off = IOException("no network")
+        val steps = Steps(asks = listOf(off, null), checks = listOf(answered, off, joined), fetches = listOf(off, null))
+        assertEquals(
+            listOf(
+                JoinState.Asking(), JoinState.Asking("no network"), JoinState.Waiting(), JoinState.ShowNumber("123456"),
+                JoinState.ShowNumber("123456", "no network"), JoinState.Fetching(), JoinState.Fetching("no network"),
+                JoinState.Joined,
+            ),
+            join(steps),
+        )
+    }
+
+    @Test
+    fun `nobody types the number`() = runBlocking<Unit> {
+        val steps = Steps(checks = listOf(answered))
+        assertEquals(JoinState.TooLate, join(steps).last())
+        assertTrue(clock >= JOIN_LASTS_MS)
+        assertEquals("stop", steps.calls.last())
+    }
+
+    @Test
+    fun `what can't pass ends it at once`() = runBlocking<Unit> {
+        val steps = Steps(asks = listOf(ConflictException("conflict: another server")))
+        assertEquals(JoinState.Failed("another server"), join(steps).last())
+        assertEquals(listOf("ask", "stop"), steps.calls)
+    }
+
+    @Test
+    fun `a Home that can't replace this phone's own goes again`() = runBlocking<Unit> {
+        val refused = ConflictException("files Holder doesn't know")
+        val steps = Steps(use = refused)
+        assertEquals(JoinState.Failed("files Holder doesn't know"), join(steps).last())
+        assertEquals("remove home", steps.calls.last())
+        // One that was here before stays.
+        val kept = Steps(use = refused, here = setOf("own", "home"))
+        join(kept)
+        assertFalse("remove home" in kept.calls)
+    }
+
+    @Test
+    fun `leaving forgets the attempt`() = runBlocking<Unit> {
+        val steps = Steps(checks = listOf(answered))
+        assertThrows(CancellationException::class.java) {
+            runBlocking { join(steps) { throw CancellationException("left") } }
+        }
+        assertEquals(1, steps.calls.count { it == "check" })
+        assertEquals("stop", steps.calls.last())
+    }
+
+    private companion object {
+        val answered = HomeJoinProgress(number = "123456")
+        val joined = HomeJoinProgress(number = "123456", project = Project(
+            projectId = "home", name = "Home", rootPath = "/home", privacyMode = ProjectPrivacyMode.ENCRYPTED_GIT,
+            createdAt = 1, updatedAt = 1, isHome = false, canBeShared = false,
+        ))
+    }
+}

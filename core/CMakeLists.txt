@@ -161,6 +161,7 @@ set(HOLDER_CORE_SOURCES
   src/api/Links.cpp
   src/api/Identities.cpp
   src/api/Milestones.cpp
+  src/api/HomeJoining.cpp
   src/api/Projects.cpp
   src/api/ProjectDevices.cpp
   src/api/ProjectMaintenance.cpp
