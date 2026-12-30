@@ -1,6 +1,7 @@
 #pragma once
 
 #include "git/GitOps.h"
+#include "model/ConflictError.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 
@@ -65,6 +66,17 @@ bool is_copying(const holder::model::Project& to);
 
 // Throws ConflictError if [home] has a file that copy_home_into can't move.
 void check_can_be_moved(const holder::model::Project& home);
+
+// This device's Home has something its server doesn't. Its other devices could never get that once
+// the Home has gone from here, and they need it to tell what they changed themselves.
+class NotSentYet : public holder::model::ConflictError {
+ public:
+  NotSentYet()
+      : ConflictError("this device's Home has something new, so it has to sync once more first") {}
+};
+
+// Throws NotSentYet unless the server has all of [home]. Hold its lock.
+void check_is_sent(const holder::model::Project& home);
 
 // The same for a [from] whose key is gone, so that its files can't be read. This device's database
 // has a readable copy of most of what they say: cards, with their text as search knows it,

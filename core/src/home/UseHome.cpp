@@ -230,10 +230,12 @@ void use_home(
     const auto arriving = git.lock_operation(chosen->root_path);
     try {
       if (!nothing_in_it) {
+        const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
+        if (!gone && !taken_in && own->git_remote_url && !own->git_remote_url->empty())
+          check_is_sent(*own);
         // Its cards are in both until the end. This says to go on, if Holder is stopped before
         // that.
         holder::core::RealFs().write_file(note, own->project_id);
-        const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
         if (taken_in) {
           can_undo = false; // It changes cards that are there.
           (void)copy_changes_into(git, *own, *chosen, *taken_in, now);

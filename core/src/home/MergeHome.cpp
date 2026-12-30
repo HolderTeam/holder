@@ -756,6 +756,17 @@ std::optional<std::string> commit_taken_in(const Project& from, const Project& t
 
 void check_can_be_moved(const Project& home) { (void)files_of(home); }
 
+void check_is_sent(const Project& home) {
+  holder::git::GitRepo repo;
+  repo.open_existing(home.root_path);
+  if (const auto file = repo.uncommitted_file())
+    throw holder::model::ConflictError(
+        "this device's Home has a file that Holder didn't save, so move it somewhere else: " + *file
+    );
+  const auto head = repo.head_oid();
+  if (!head || !is_on_server(repo, *head)) throw NotSentYet();
+}
+
 std::vector<std::string> copy_changes_into(
     holder::git::GitOps& git,
     const Project& from,
@@ -810,9 +821,14 @@ std::vector<std::string> copy_changes_into(
   if (!fs::exists(note)) {
     const bool go_back = *then != *head && (std::ranges::any_of(changes.changed, changed_there) ||
                                             std::ranges::any_of(changes.gone, changed_there));
-    if (go_back && (!is_on_server(there, *head) || !there.is_clean()))
+    if (go_back && !is_on_server(there, *head))
       throw holder::model::ConflictError(
           "the Home that is kept has to sync before this device's can become part of it"
+      );
+    if (const auto file = go_back ? there.uncommitted_file() : std::nullopt)
+      throw holder::model::ConflictError(
+          "the Home that is kept has a file that Holder didn't save, so move it somewhere else: " +
+          *file
       );
     disk.write_file(note, nlohmann::json{{"then", *then}, {"head", go_back ? *head : ""}}.dump());
   }

@@ -25,6 +25,8 @@ namespace holder::home {
 // If this device's own syncs, its person's other devices have it too. Call tell_other_devices first
 // (home/FollowHome.h). If one of them has made it part of the chosen Home already, only what
 // changed here since then is moved (home/MergeHome.h), and the chosen one should sync again after.
+// If none has, and something was saved here after the last sync, that throws NotSentYet
+// (home/MergeHome.h): sync this device's own Home and call it again.
 //
 // Throws std::invalid_argument for a project that isn't a Home, and ConflictError, having changed
 // nothing, for a Home that hasn't had its first sync, or when this device's own has files Holder

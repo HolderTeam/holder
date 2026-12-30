@@ -1044,18 +1044,26 @@ void GitRepo::go_to_commit(const std::string& commit_oid_hex) {
   if (rc != 0) throw git_err("git_reset failed", rc);
 }
 
-bool GitRepo::is_clean() {
+std::optional<std::string> GitRepo::uncommitted_file() {
   ensure_open();
   git_status_options options{};
   git_status_options_init(&options, GIT_STATUS_OPTIONS_VERSION);
   options.show = GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
-  options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED;
-  git_status_list* found = nullptr;
-  const int rc = git_status_list_new(&found, reinterpret_cast<git_repository*>(repo_), &options);
+  options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+  git_status_list* raw = nullptr;
+  const int rc = git_status_list_new(&raw, reinterpret_cast<git_repository*>(repo_), &options);
   if (rc != 0) throw git_err("git_status_list_new failed", rc);
-  const bool clean = git_status_list_entrycount(found) == 0;
-  git_status_list_free(found);
-  return clean;
+  const std::unique_ptr<git_status_list, decltype(&git_status_list_free)> found(
+      raw,
+      git_status_list_free
+  );
+  for (std::size_t at = 0; at < git_status_list_entrycount(found.get()); ++at) {
+    const auto* entry = git_status_byindex(found.get(), at);
+    if (is_untracked_leftover(*entry)) continue;
+    const auto* delta = entry->index_to_workdir ? entry->index_to_workdir : entry->head_to_index;
+    return delta->old_file.path;
+  }
+  return std::nullopt;
 }
 
 std::optional<std::string> GitRepo::saved_remote_url(

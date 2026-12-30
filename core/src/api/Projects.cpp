@@ -10,6 +10,7 @@
 #include "git/GitOps.h"
 #include "home/FollowHome.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
 #include "identity/Uuid.h"
@@ -24,6 +25,7 @@
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
+#include "sync/ProjectSyncOperation.h"
 #include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
@@ -394,27 +396,54 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
     auto& git = context.git != nullptr ? *context.git : *own_git;
     std::optional<holder::model::Project> forgotten;
     try {
-      holder::home::tell_other_devices(
+      const bool told = holder::home::tell_other_devices(
           context.db,
           &context.fts,
           git,
           project_id,
           now_epoch_seconds()
       );
-      holder::home::use_home(
-          context.db,
-          &context.fts,
-          git,
-          project_id,
-          [&](const holder::model::Project& replaced) {
-            keep_storage_logins(context, replaced.project_id, project_id);
-            // First, so that a rebuild never looks for the folder that is about to go.
-            if (context.registry_path.empty()) return;
-            holder::core::ProjectRegistry(context.registry_path).forget(replaced);
-            forgotten = replaced;
-          },
-          now_epoch_seconds()
-      );
+      const auto use = [&] {
+        holder::home::use_home(
+            context.db,
+            &context.fts,
+            git,
+            project_id,
+            [&](const holder::model::Project& replaced) {
+              keep_storage_logins(context, replaced.project_id, project_id);
+              // First, so that a rebuild never looks for the folder that is about to go.
+              if (context.registry_path.empty()) return;
+              holder::core::ProjectRegistry(context.registry_path).forget(replaced);
+              forgotten = replaced;
+            },
+            now_epoch_seconds()
+        );
+      };
+      // Someone may be writing in it: whatever was saved since it synced has to go too.
+      constexpr int kTries = 5;
+      for (int left = kTries;; --left) {
+        try {
+          use();
+          break;
+        } catch (const holder::home::NotSentYet&) {
+          if (left == 1) throw;
+          holder::home::send_own_home(context.db, &context.fts, git, now_epoch_seconds());
+        }
+      }
+      if (told) {
+        // The other devices may look for it at any moment. If this fails, the next sync sends it.
+        try {
+          (void)holder::sync::run_project_sync(
+              context.db,
+              &context.fts,
+              git,
+              project_id,
+              {.pull = false, .push = true, .branch = "", .now = now_epoch_seconds()}
+          );
+        } catch (const std::exception& error) {
+          spdlog::warn("Can't send the Home that is left yet: {}", error.what());
+        }
+      }
     } catch (const std::invalid_argument& error) {
       throw InvalidArgument(error.what());
     } catch (...) {

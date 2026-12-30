@@ -1540,6 +1540,30 @@ TEST_CASE(
       CHECK(holder::card::CardRepo(device->db).get(world.milk)->deleted_at);
     }
   }
+  SECTION("With files in the kept Home's folder that Holder didn't put there") {
+    tablet.sync(world.other);
+    const auto root = fs::path(tablet.stored(world.kept)->root_path);
+    std::ofstream(root / ".DS_Store") << "Finder";
+    laptop.sync(world.kept);
+    laptop.rename(world.kept, world.shopping, "Groceries");
+    laptop.sync(world.kept);
+    tablet.write_text(world.other, world.shopping, "from the tablet");
+    // One of her own is named, and left alone.
+    const auto notes = root / "notes.txt";
+    std::ofstream(notes) << "mine";
+    const auto stopped = tablet.try_sync(world.other);
+    INFO(stopped.pull.error_message.value_or("") + stopped.push.error_message.value_or(""));
+    CHECK(tablet.is_home(world.other));
+    CHECK(holder::core::RealFs().read_file(notes) == "mine");
+    const auto again = tablet.try_sync(world.kept);
+    CHECK_FALSE(again.succeeded());
+    CHECK(again.pull.error_message.value_or("").find("notes.txt") != std::string::npos);
+    fs::remove(notes);
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Groceries", "Laptop's card", "Milk", "Welcome to Holder"});
+    CHECK(laptop.card(world.kept, world.shopping).content == "from the tablet");
+    CHECK(fs::exists(root / ".DS_Store"));
+  }
   SECTION("With a change that can't be combined, which keeps both") {
     laptop.sync(world.kept);
     laptop.write_text(world.kept, world.shopping, "from the laptop");
@@ -1607,7 +1631,7 @@ TEST_CASE(
       REQUIRE(git_reset(opened, commit, GIT_RESET_MIXED, nullptr) == 0);
       git_object_free(commit);
       git_repository_free(opened);
-      REQUIRE_FALSE(repo.is_clean());
+      REQUIRE(repo.uncommitted_file());
     }
     SECTION("until the next start") {
       tablet.use([&] {
@@ -1625,6 +1649,120 @@ TEST_CASE(
   // The other projects came along, also those only the tablet had listed.
   for (auto* device : {&laptop, &phone, &tablet})
     CHECK(device->stored(photos.project_id));
+}
+
+TEST_CASE(
+    "A card saved while Homes become one doesn't leave the other devices behind",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  phone.use([&] {
+    CHECK(holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7));
+  });
+  tablet.write_text(world.other, world.shopping, "eggs\n\nflour\n\nrye bread\n");
+
+  SECTION("Just after the other devices were told") {
+    phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    // It would name a commit that nobody else can get.
+    phone.use([&] {
+      CHECK_THROWS_AS(
+          holder::home::use_home(phone.db, &phone.fts, phone.git, world.kept, {}, 8),
+          holder::home::NotSentYet
+      );
+    });
+    CHECK(phone.is_home(world.other));
+    phone.use_as_home(world.kept);
+  }
+  SECTION("After it was stopped, and its old Home synced") {
+    phone.sync(world.other);
+    phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    // Its old Home is sent on the way.
+    phone.sync(world.kept);
+    CHECK(phone.is_home(world.kept));
+  }
+  SECTION("On a device that does the merging itself") {
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    phone.sync(world.other);
+    tablet.sync(world.other);
+    tablet.write(world.other, "Tablet's late card");
+    tablet.sync(world.kept);
+    CHECK(tablet.is_home(world.kept));
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Groceries",
+         "Laptop's card",
+         "Late card",
+         "Milk",
+         "Tablet's late card",
+         "Welcome to Holder"}
+    );
+    return;
+  }
+  world.everybody_syncs();
+  world.check_one_home(
+      world.kept,
+      {"Groceries", "Laptop's card", "Late card", "Milk", "Welcome to Holder"}
+  );
+  for (auto* device : {&world.laptop, &phone, &tablet})
+    CHECK(
+        device->card(world.kept, world.shopping).content ==
+        "eggs from the farm\n\nflour\n\nrye bread\n"
+    );
+}
+
+TEST_CASE(
+    "Two devices that each merge the same Homes don't double the cards",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.use([&] {
+    contract::trash_card(
+        phone.context,
+        world.other,
+        world.milk,
+        contract::TrashCardChildren::Promote
+    );
+  });
+  phone.sync(world.other);
+  tablet.sync(world.other);
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  // The phone goes offline before the Home that is kept is sent.
+  phone.use([&] {
+    holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7);
+    holder::home::use_home(phone.db, &phone.fts, phone.git, world.kept, {}, 8);
+  });
+  tablet.sync(world.other);
+  tablet.sync(world.kept);
+  CHECK(tablet.is_home(world.kept));
+  SECTION("With nothing else changed") {
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Laptop's card", "Shopping", "Welcome to Holder"});
+  }
+  SECTION("With one changed on the phone since, which is the only one there twice") {
+    phone.rename(world.kept, world.shopping, "Groceries");
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Groceries (conflicted copy)", "Laptop's card", "Shopping", "Welcome to Holder"}
+    );
+  }
+  for (auto* device : {&world.laptop, &phone, &tablet})
+    device->use([&] {
+      CHECK(holder::card::CardRepo(device->db).list_all(world.kept).size() <= 5);
+    });
 }
 
 TEST_CASE(
