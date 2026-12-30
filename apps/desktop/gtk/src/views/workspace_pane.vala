@@ -474,6 +474,7 @@ public class WorkspacePane : Object {
         project_section.append("Open Shared Project…", "win.open-shared-project");
         project_section.append("Projects Not on This Device…", "win.show-missing-projects");
         project_section.append("I Already Use Holder…", "win.use-my-home");
+        project_section.append("Save Recovery File…", "win.save-recovery-file");
         var editing_section = new GLib.Menu();
         editing_section.append("Find/Replace", "win.find-replace");
         editing_section.append("Move Card to Trash", "win.move-selected-card-to-trash");

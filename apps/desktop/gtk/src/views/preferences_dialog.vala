@@ -15,7 +15,12 @@ public class PreferencesDialog : SettingsDialog {
     internal Adw.SwitchRow no_plaintext_recovery_row { get; private set; }
     internal Adw.SwitchRow conflict_markers_row { get; private set; }
 
+    internal Gtk.Button keep_safe_btn { get; private set; }
+    internal Gtk.Button recovery_file_btn { get; private set; }
+
     public signal void inline_image_previews_changed(bool enabled);
+    public signal void keep_safe_requested();
+    public signal void recovery_file_requested();
 
     public PreferencesDialog(GtkSource.Buffer editor_buffer,
                              GtkSource.View editor_view,
@@ -35,7 +40,7 @@ public class PreferencesDialog : SettingsDialog {
         add_category(build_appearance_page(), "Theme and font");
         add_category(build_editor_page(), "Display and whitespace");
         if (languages != null) add_category((!) languages, "Translation and scans");
-        add_category(build_sync_page(), "Combining changes");
+        add_category(build_sync_page(), "Keeping cards safe");
         add_category(build_privacy_page(), "Unsaved copies");
     }
 
@@ -262,6 +267,27 @@ public class PreferencesDialog : SettingsDialog {
 
     private Adw.PreferencesPage build_sync_page() {
         var page = new_page("sync", "Sync", "view-refresh-symbolic");
+        var safe_group = new Adw.PreferencesGroup() { title = "Keep Your Cards Safe" };
+        var safe_row = new Adw.ActionRow() {
+            title = "Private copies online",
+            subtitle = "Put your projects on GitHub or another Git server, so that losing this computer doesn't lose your cards."
+        };
+        keep_safe_btn = new Gtk.Button.with_label("Set Up…") { valign = Gtk.Align.CENTER };
+        keep_safe_btn.clicked.connect(() => { keep_safe_requested(); });
+        safe_row.add_suffix(keep_safe_btn);
+        safe_row.activatable_widget = keep_safe_btn;
+        safe_group.add(safe_row);
+        var recovery_row = new Adw.ActionRow() {
+            title = "Recovery file",
+            subtitle = "One file that brings back all your synced projects on a new computer. Keep it somewhere else."
+        };
+        recovery_file_btn = new Gtk.Button.with_label("Save…") { valign = Gtk.Align.CENTER };
+        recovery_file_btn.clicked.connect(() => { recovery_file_requested(); });
+        recovery_row.add_suffix(recovery_file_btn);
+        recovery_row.activatable_widget = recovery_file_btn;
+        safe_group.add(recovery_row);
+        page.add(safe_group);
+
         var sync_group = new Adw.PreferencesGroup();
         sync_group.set_title("Conflicts");
         conflict_markers_row = new Adw.SwitchRow();

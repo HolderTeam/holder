@@ -153,8 +153,6 @@ Feature: Core app run book
     Then I should see toolbox content "New Terminal"
     When I switch to toolbox tool "Git Sync"
     Then I should see toolbox content "Keep this project safe"
-    When I switch to toolbox tool "Recovery Key"
-    Then I should see toolbox content "Email Recovery Key"
     When I switch to toolbox tool "Trash"
     Then I should see toolbox content "No deleted items in this project."
     When I switch to toolbox tool "Debug"

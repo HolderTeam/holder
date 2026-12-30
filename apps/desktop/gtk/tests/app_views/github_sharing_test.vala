@@ -2,7 +2,7 @@ using GLib;
 
 namespace HolderLinuxTests {
 
-private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingApi {
+internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingApi {
     public Gee.ArrayList<string> calls = new Gee.ArrayList<string>();
     public string login = "alice";
     public string repository = "alice/notes";
@@ -62,6 +62,13 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     public HolderLinux.GitHubSetupResult setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
     public async HolderLinux.GitHubSetupResult set_up_github_repository(string project_id) throws Error {
         yield answer("set up " + project_id);
+        if (project_id in broken) throw new HolderLinux.ApiError.HTTP("GitHub is down.");
+        if (setup.outcome == "ready" && shelf != null) {
+            foreach (var project in (!) shelf) {
+                if (project.project_id == project_id) project.git_remote_url = "git@github.com:alice/%s.git".printf(project_id);
+            }
+            return setup;
+        }
         if (setup.outcome == "ready") {
             listed = SharingFixture.project(project_id, "Local", "plain", "git@github.com:%s.git".printf(setup.repository));
         }
@@ -88,11 +95,17 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
     // How many times GitHub still refuses a sync.
     public int refused_syncs = 0;
     public override async HolderLinux.GitSyncResult sync_project_git(string project_id, string branch = "") throws Error {
-        if (refused_syncs-- > 0) {
+        if (shelf != null) calls.add("sync " + project_id);
+        if (refused_syncs-- > 0 || project_id in wont_sync) {
             calls.add("refused");
             return new HolderLinux.GitSyncResult(
                 new HolderLinux.GitPullPhase(true, "failed", 0, 0, "access denied"), false,
                 new HolderLinux.GitPushResult(project_id, "", "", "not_attempted", 0, 0, "", "", ""));
+        }
+        if (shelf != null) {
+            foreach (var project in (!) shelf) {
+                if (project.project_id == project_id) project.sync = new HolderLinux.ProjectSyncState(null, 900, 900);
+            }
         }
         return yield base.sync_project_git(project_id, branch);
     }
@@ -105,7 +118,12 @@ private class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharingA
         return removal;
     }
     public HolderLinux.Project? listed = null;
+    // Several projects, for a setup that does them all.
+    public Gee.ArrayList<HolderLinux.Project>? shelf = null;
+    public Gee.HashSet<string> broken = new Gee.HashSet<string>();
+    public Gee.HashSet<string> wont_sync = new Gee.HashSet<string>();
     public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        if (shelf != null) return (!) shelf;
         if (listed == null) return yield base.list_projects();
         var projects = new Gee.ArrayList<HolderLinux.Project>();
         projects.add((!) listed);
@@ -129,7 +147,7 @@ private class SharingFilePicker : Object, HolderLinux.IFilePicker {
     }
 }
 
-private class SharingClipboard : Object, HolderLinux.ITextClipboard {
+internal class SharingClipboard : Object, HolderLinux.ITextClipboard {
     public string text = "";
     public bool set_text(string text) {
         this.text = text;
@@ -137,7 +155,7 @@ private class SharingClipboard : Object, HolderLinux.ITextClipboard {
     }
 }
 
-private class SharingLauncher : Object, HolderLinux.IUriLauncher {
+internal class SharingLauncher : Object, HolderLinux.IUriLauncher {
     public string uri = "";
     public void launch(string uri) throws Error { this.uri = uri; }
 }

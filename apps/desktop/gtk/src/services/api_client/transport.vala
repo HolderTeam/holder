@@ -136,7 +136,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         case "keyring_unavailable":
             return "Holder could not access your keyring. Unlock it or check its permissions, then try again.";
         case "key_missing":
-            return "This device is missing the project's encryption key. Import its recovery key, then try again.";
+            return "This device is missing the project's encryption key. Open its recovery file, then try again.";
         case "data_corrupted":
             // The details name the file to fix, when it is a card's.
             return "Holder could not read this data. Check the project or restore it from a known good copy.\n\n%s"

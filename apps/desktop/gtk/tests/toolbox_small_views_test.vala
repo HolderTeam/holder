@@ -220,40 +220,6 @@ private void test_debug_view_appends_and_clears_log_text() {
     assert_projects_root_scope(view, "debug", "Debug");
 }
 
-private void test_recovery_key_view_buttons_emit_signals_and_scope() {
-    var view = new HolderLinux.RecoveryKeyToolView();
-    int email_calls = 0;
-    int usb_calls = 0;
-    int import_calls = 0;
-    view.send_recovery_key_as_email_requested.connect(() => {
-        email_calls++;
-    });
-    view.save_recovery_key_to_usb_requested.connect(() => {
-        usb_calls++;
-    });
-    view.import_recovery_key_requested.connect(() => {
-        import_calls++;
-    });
-
-    var email_btn = find_button_with_label(view.widget, "Email Recovery Key");
-    var usb_btn = find_button_with_label(view.widget, "Save Recovery Key to USB Drive");
-    var import_btn = find_button_with_label(view.widget, "Open Project File…");
-    assert(email_btn != null);
-    assert(usb_btn != null);
-    assert(import_btn != null);
-
-    ((!) email_btn).clicked();
-    ((!) usb_btn).clicked();
-    ((!) import_btn).clicked();
-    assert(email_calls == 1);
-    assert(usb_calls == 1);
-    assert(import_calls == 1);
-
-    assert_project_root_scope(view, "recovery", "Recovery Key");
-    assert_card_scope(view, "recovery", "Recovery Key");
-    assert_projects_root_scope(view, "recovery", "Recovery Key");
-}
-
 private void test_sharing_view_button_state_signal_and_scope() {
     var view = new HolderLinux.SharingToolView();
     int send_calls = 0;
@@ -301,12 +267,6 @@ private void test_small_views_expose_their_widgets_and_answer_every_navigation()
     assert(debug.get_content_widget() == debug.widget);
     assert(debug.get_actions_widget() != null);
     assert(small_navigation_is_handled(debug));
-
-    var recovery = new HolderLinux.RecoveryKeyToolView();
-    assert(recovery.tool_id == "recovery" && recovery.tool_label == "Recovery Key");
-    assert(recovery.get_content_widget() == recovery.widget);
-    assert(recovery.get_actions_widget() == null);
-    assert(small_navigation_is_handled(recovery));
 
     var sharing = new HolderLinux.SharingToolView();
     assert(sharing.tool_id == "sharing" && sharing.tool_label == "Sharing");
@@ -392,7 +352,6 @@ public static int main(string[] args) {
     Test.add_func("/holder/search-entry-text-provider/reads-live-text", test_search_entry_text_provider_reads_the_live_entry_text);
     Test.add_func("/holder/windows-monospace/platform-branches", test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class_on_it);
     Test.add_func("/holder/debug-view/appends-and-clears", test_debug_view_appends_and_clears_log_text);
-    Test.add_func("/holder/recovery-key-view/buttons-and-scope", test_recovery_key_view_buttons_emit_signals_and_scope);
     Test.add_func("/holder/sharing-view/button-state-signal-and-scope", test_sharing_view_button_state_signal_and_scope);
     Test.add_func("/holder/small-views/shell-surface", test_small_views_expose_their_widgets_and_answer_every_navigation);
     Test.add_func("/holder/debug-view/scrolls-to-newest", test_debug_view_scrolls_the_cursor_to_the_newest_line);

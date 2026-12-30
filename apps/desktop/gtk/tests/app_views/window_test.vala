@@ -370,23 +370,12 @@ private class ScriptedFilePicker : Object, HolderLinux.IFilePicker {
     }
 }
 
-// Recovery key files as the app writes them, except that "emailing" one is only recorded.
+// Recovery files as the app writes them.
 private class RecordingRecoveryService : Object, HolderLinux.IRecoveryService {
     private HolderLinux.RecoveryService files = new HolderLinux.RecoveryService();
-    public Gee.ArrayList<string> emailed = new Gee.ArrayList<string>();
 
     public string build_safe_filename(string project_name) {
         return files.build_safe_filename(project_name);
-    }
-
-    public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
-        var path = Path.build_filename(av_temp_dir(), build_safe_filename(project_name));
-        files.save_payload_to_path(path, payload);
-        return path;
-    }
-
-    public void open_email_with_attachment(string attachment_path) throws Error {
-        emailed.add(attachment_path);
     }
 
     public void save_payload_to_path(string path, string payload) throws Error {
@@ -3395,19 +3384,19 @@ private void test_an_asset_can_be_exported_where_the_user_chooses() {
     f.destroy();
 }
 
-private void test_a_recovery_key_can_be_emailed_saved_and_imported() {
+private void test_a_recovery_file_can_be_saved_and_opened() {
     var f = new WindowFixture();
     f.open_loaded();
     var w = f.window;
 
-    w.request_send_recovery_key_as_email();
-    f.enter_pin("2468");
-    assert(wait_for_condition(() => f.recovery.emailed.size == 1));
-    assert(f.has_toast("Opened default email app with recovery key attachment."));
-
-    var saved = Path.build_filename(av_temp_dir(), "Project-1-recovery.holder");
+    var saved = Path.build_filename(av_temp_dir(), "Home-recovery.holder");
     f.picker.chosen = File.new_for_path(saved);
-    w.request_save_recovery_key_to_usb();
+    f.api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) {
+        is_home = true, git_remote_url = "git@github.com:alice/home.git"
+    };
+    f.controller().reload_everything.begin();
+    av_settle();
+    w.save_home_recovery_file();
     f.enter_pin("2468");
     assert(wait_for_condition(() => FileUtils.test(saved, FileTest.EXISTS)));
     string contents;
@@ -3631,6 +3620,83 @@ private void test_the_preferences_turn_inline_previews_on() {
     f.destroy();
 }
 
+private void test_preferences_lead_to_keeping_cards_safe() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var w = f.window;
+    w.handle_show_preferences_action();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    ((HolderLinux.PreferencesDialog) (!) w.get_visible_dialog()).keep_safe_btn.clicked();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    var setup = (HolderLinux.KeepSafeDialog) (!) w.get_visible_dialog();
+
+    // Home's file asks for a password, whatever project is open.
+    var home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1);
+    setup.recovery_file_requested(home);
+    assert(wait_for_condition(() => w.get_visible_dialog() is Adw.AlertDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (w.get_visible_dialog() is Adw.AlertDialog) ((!) w.get_visible_dialog()).force_close();
+        return w.get_visible_dialog() == setup;
+    }));
+
+    // Another server is set up in Git Sync, with nothing left in front of it.
+    setup.force_close();
+    setup.other_server_requested();
+    assert(wait_for_condition(() => w.get_visible_dialog() == null));
+    f.destroy();
+}
+
+private void test_the_recovery_file_is_always_homes() {
+    var f = new WindowFixture();
+    var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.open_loaded();
+    f.api.home_project = home;
+    f.controller().reload_everything.begin();
+    av_settle();
+    assert(f.controller().get_current_project().project_id != "h1");
+    // With nothing online, it says what the file needs, and leads to the setup.
+    f.window.activate_action("save-recovery-file", null);
+    var asking = f.wait_for_dialog();
+    // The other project is on a server, but Home has its key.
+    assert(asking.heading == "Home Isn't Online Yet");
+    av_answer(asking, "online");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    ((!) f.window.get_visible_dialog()).force_close();
+    assert(f.api.last_exported_project_id != "h1");
+
+    // Someone who makes their own copies can have the file anyway.
+    f.controller().get_current_project().git_remote_url = null;
+    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
+    f.window.activate_action("save-recovery-file", null);
+    asking = f.wait_for_dialog();
+    assert(asking.heading == "Your Cards Aren't Online Yet");
+    av_answer(asking, "save");
+    f.enter_pin("four unrelated words", asking);
+    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    assert(f.api.last_exported_project_id == "h1");
+    f.api.last_exported_project_id = "";
+    // The file opens only a copy of the folder, which is hidden on most systems.
+    var copy = f.wait_for_dialog();
+    assert(copy.heading == "Now Copy Your Holder Folder" && "Quit Holder first" in copy.body);
+    var folder = HolderLinux.Discovery.data_folder();
+    assert(folder + "\n" in copy.body && Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
+    // Kept outside it, as with HOLDER_PROJECTS_ROOT.
+    assert("copy them too" in copy.body && "Home: " + home.root_path in copy.body);
+    av_answer(copy, "show");
+    assert(wait_for_condition(() => f.launcher.launched.size == 1));
+    assert(f.launcher.launched[0].has_prefix("file:///"));
+
+    home.git_remote_url = "git@github.com:alice/home.git";
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    ((HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog()).recovery_file_btn.clicked();
+    f.enter_pin("four unrelated words");
+    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    assert(f.api.last_exported_project_id == "h1");
+    f.destroy();
+}
+
 private void test_searching_the_preferences_finds_a_language() {
     var f = new WindowFixture();
     f.api = new WindowTranslationApi();
@@ -3654,16 +3720,15 @@ private void test_searching_the_preferences_finds_a_language() {
 }
 
 private void test_recovery_keys_need_a_project_and_a_daemon() {
-    // With no project, there is nothing to export.
+    // With no Home, there is nothing to save.
     var f = new WindowFixture();
     // Empty the project list after startup so first-run setup does not queue a creation toast.
     f.open_loaded();
     f.api.list_projects_empty = true;
     f.controller().reload_everything.begin();
     assert(wait_for_condition(() => f.controller().get_current_project() == null));
-    f.window.request_save_recovery_key_to_usb();
-    f.enter_pin("2468");
-    assert(wait_for_condition(() => f.has_toast("Select a project first.")));
+    f.window.save_home_recovery_file();
+    assert(wait_for_condition(() => f.has_toast("Home isn't ready yet.")));
     assert(f.picker.asks == 0);
     f.destroy();
 
@@ -4068,7 +4133,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_attachments", test_a_cards_attachments_fill_the_preview);
     av_add_test("/app_views/window/attachments_fail", test_attachments_that_fail_to_load_say_so_in_the_open_preview);
     av_add_test("/app_views/window/export_asset", test_an_asset_can_be_exported_where_the_user_chooses);
-    av_add_test("/app_views/window/recovery_key", test_a_recovery_key_can_be_emailed_saved_and_imported);
+    av_add_test("/app_views/window/recovery_key", test_a_recovery_file_can_be_saved_and_opened);
     av_add_test("/app_views/window/open-shared-project", test_opening_a_project_somebody_shared);
     av_add_test("/app_views/window/close_after_save", test_closing_waits_for_the_save_and_then_closes);
     av_add_test("/app_views/window/inline_previews", test_inline_image_previews_appear_when_turned_on);
@@ -4077,6 +4142,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/edge_cases", test_window_edge_cases_change_nothing);
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
+    av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
+    av_add_test("/app_views/window/home_recovery_file", test_the_recovery_file_is_always_homes);
     av_add_test("/app_views/window/preferences_language_search", test_searching_the_preferences_finds_a_language);
     av_add_test("/app_views/window/recovery_needs", test_recovery_keys_need_a_project_and_a_daemon);
     av_add_test("/app_views/window/missing_projects",

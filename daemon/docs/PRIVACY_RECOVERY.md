@@ -15,7 +15,7 @@ project name or ID, so the token's own rules on cleartext metadata still hold.
 
 Target flow:
 
-1. User opens Recovery Key tool and chooses the `.holder` file.
+1. User chooses **I Already Use Holder…** in the ☰ menu and chooses the `.holder` file.
 2. User enters PIN.
 3. Holder decrypts wrapped metadata from the token.
 4. Holder reads `project_id` from decrypted metadata.

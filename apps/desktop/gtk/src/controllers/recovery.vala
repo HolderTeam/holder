@@ -27,14 +27,6 @@ public class RecoveryController : Object {
         return service.build_safe_filename(project_name);
     }
 
-    public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
-        return service.write_payload_to_temp_attachment(project_name, payload);
-    }
-
-    public void open_email_with_attachment(string attachment_path) throws Error {
-        service.open_email_with_attachment(attachment_path);
-    }
-
     public void save_payload_to_path(string path, string payload) throws Error {
         service.save_payload_to_path(path, payload);
     }

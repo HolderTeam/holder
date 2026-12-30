@@ -12,16 +12,6 @@ private class FakeRecoveryService : Object, HolderLinux.IRecoveryService {
         return "%s-safe.holder".printf(project_name);
     }
 
-    public string write_payload_to_temp_attachment(string project_name, string payload) throws Error {
-        last_project_name = project_name;
-        last_payload = payload;
-        return "/tmp/fake.holder";
-    }
-
-    public void open_email_with_attachment(string attachment_path) throws Error {
-        last_path = attachment_path;
-    }
-
     public void save_payload_to_path(string path, string payload) throws Error {
         last_path = path;
         last_payload = payload;
@@ -162,23 +152,6 @@ private void test_service_passthrough_methods() {
     var controller = new HolderLinux.RecoveryController(context, service);
 
     assert(controller.build_default_filename("Home") == "Home-safe.holder");
-
-    string attachment = "";
-    try {
-        attachment = controller.write_payload_to_temp_attachment("Home", "payload");
-    } catch (Error e) {
-        assert_not_reached();
-    }
-    assert(attachment == "/tmp/fake.holder");
-    assert(service.last_project_name == "Home");
-    assert(service.last_payload == "payload");
-
-    try {
-        controller.open_email_with_attachment("/tmp/fake.holder");
-    } catch (Error e) {
-        assert_not_reached();
-    }
-    assert(service.last_path == "/tmp/fake.holder");
 
     try {
         controller.save_payload_to_path("/tmp/out.holder", "payload-2");

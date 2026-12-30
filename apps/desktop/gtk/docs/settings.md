@@ -33,7 +33,7 @@ the full list.
 | **Appearance** | How Holder looks: themes and fonts |
 | **Editor** | How writing works: what the editor shows, and whitespace |
 | **Languages** | Translation, and reading the text in scans |
-| **Sync** | How changes travel and are combined |
+| **Sync** | Keeping copies on a server, and how changes are combined |
 | **Privacy** | What Holder keeps, and who could read it |
 
 Use an existing category, and an existing group in it if one fits. A category
