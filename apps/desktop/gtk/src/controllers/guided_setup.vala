@@ -60,6 +60,8 @@ public class GuidedSetup : Object {
     public string only { get; set; default = ""; }
     // Nobody is there to put things right on GitHub.
     public bool unattended { get; set; default = false; }
+    // So trying again by itself won't help.
+    public bool needs_somebody { get; private set; default = false; }
 
     public bool available { get { return github != null; } }
 
@@ -125,6 +127,7 @@ public class GuidedSetup : Object {
         running = true;
         home_is_safe = false;
         refused = false;
+        needs_somebody = false;
         home_problem = "";
         foreach (var item in projects) {
             if (chosen(item) && (item.stage == SafeStage.FAILED || item.stage == SafeStage.SYNC_LATER))
@@ -177,6 +180,7 @@ public class GuidedSetup : Object {
             var made = yield ((!) github).set_up_github_repository(item.project.project_id);
             if (current != generation) return false;
             if (made.outcome == "ready") return true;
+            needs_somebody = unattended;
             var allowed = !unattended && yield wait_for_github(item, made, current);
             if (current != generation) return false;
             if (!allowed) move(item, SafeStage.FAILED, "GitHub isn't ready for it yet.");

@@ -28,6 +28,7 @@ private class SyncOverviewFixture : Object {
             ((!) settings).reset(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR);
             ((!) settings).reset(HolderLinux.AppSettings.KEY_SAFETY_LINE_DISMISSED);
             ((!) settings).reset(HolderLinux.AppSettings.KEY_NEW_PROJECTS_STAY_HERE);
+            ((!) settings).reset(HolderLinux.AppSettings.KEY_NEW_PROJECTS_WAITING);
         }
         garden = new HolderLinux.Project("garden", "Garden & <Shed>", "encrypted_git", "/tmp/garden", 1, 1);
         home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1) { is_home = true };
@@ -237,15 +238,17 @@ private void test_what_is_shown_looks_again() {
 
 private string so_add_new(HolderLinux.NewProjectSync sync, SyncOverviewFixture f, string id) {
     var said = "nothing";
-    var handler = sync.ended.connect((project, where, problem) => {
-        said = "%s, %s: %s".printf(project.name, where, problem);
-    });
+    var handler = sync.ended.connect((project, message, problem) => { said = message; });
     var done = false;
     f.api.calls.clear();
     sync.add.begin(id, () => { done = true; });
     assert(wait_for_condition(() => done, 5000));
     sync.disconnect(handler);
     return said;
+}
+
+private int so_waiting(SyncOverviewFixture f) {
+    return ((!) f.settings).get_strv(HolderLinux.AppSettings.KEY_NEW_PROJECTS_WAITING).length;
 }
 
 private void test_new_projects_go_where_home_is() {
@@ -261,20 +264,36 @@ private void test_new_projects_go_where_home_is() {
 
     // Home isn't anywhere yet.
     assert(so_add_new(sync, f, "fresh") == "nothing" && fresh.is_only_here && !group.stay_row.visible);
+    // Somebody put it there by hand, perhaps in an account Holder doesn't know.
     f.send(f.home);
+    assert(!group.stay_row.visible && so_add_new(sync, f, "fresh") == "nothing" && f.api.calls.is_empty);
+    f.home.git_remote_url = "git@github.com:Alice/holder-home-home.git";
+    f.overview.changed();
     assert(group.stay_row.visible && "GitHub" in group.stay_row.subtitle);
     assert(so_add_new(sync, f, "open") == "nothing" && open_one.is_only_here);
     group.stay_row.active = true;
-    assert(so_add_new(sync, f, "fresh") == "nothing" && fresh.is_only_here);
+    assert(so_add_new(sync, f, "fresh") == "nothing" && fresh.is_only_here && so_waiting(f) == 0);
     group.stay_row.active = false;
+
+    // It never goes to another account than Home's, and says so once.
+    f.api.login = "alice-at-work";
+    assert(so_add_new(sync, f, "fresh") == "“Fresh” is only on this device. Home is in Alice's GitHub account, " +
+        "which Holder isn't signed in to.");
+    assert(so_add_new(sync, f, "fresh") == "nothing" && f.api.calls.is_empty && fresh.is_only_here);
+    f.api.login = "alice";
 
     // Nobody is asked to do something on GitHub.
     f.api.setup = new HolderLinux.GitHubSetupResult("install", "", "https://github.com/apps/holder");
-    assert(so_add_new(sync, f, "fresh") == "Fresh, GitHub: GitHub isn't ready for it yet." && fresh.is_only_here);
+    sync = new HolderLinux.NewProjectSync(null, 1);
+    sync.set_api_client(f.api);
+    assert(so_add_new(sync, f, "fresh") == "“Fresh” couldn't be sent to GitHub. See Preferences, under Sync.");
+    assert(fresh.is_only_here);
     f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/fresh");
-    assert(so_add_new(sync, f, "fresh") == "Fresh, GitHub: " && fresh.was_sent);
+    f.api.wont_sync.add("home");
+    assert(so_add_new(sync, f, "fresh") == "“Fresh” now syncs with GitHub, but Home couldn't be sent. Holder will try again.");
+    assert(fresh.was_sent);
     // Home has to know where the new one is. Those that were left out stay out.
-    assert(string.joinv(", ", f.api.calls.to_array()) == "set up fresh, sync fresh, sync home");
+    assert(string.joinv(", ", f.api.calls.to_array()).has_prefix("set up fresh, sync fresh, sync home"));
     assert(f.garden.is_only_here);
 }
 
@@ -288,14 +307,58 @@ private void test_new_projects_follow_home_to_other_servers() {
     // Somebody made Home's repository, so Holder doesn't know how to make another.
     f.home.git_remote_url = "git@git.example.com:alice/mine.git";
     assert(!f.overview.offers_new_projects && so_add_new(sync, f, "garden") == "nothing");
-    f.home.git_remote_url = "git@git.example.com:alice/holder-home-home.git";
+    // The name Home had when its repository was made.
+    f.home.git_remote_url = "git@git.example.com:alice/holder-my-things-home.git";
     assert(f.overview.offers_new_projects);
     server.makes_repositories = false;
-    assert(so_add_new(sync, f, "garden") == "Garden & <Shed>, git.example.com: The server didn't make a repository for it.");
+    assert(so_add_new(sync, f, "garden") == "“Garden & <Shed>” couldn't be sent to git.example.com. See Preferences, under Sync.");
     assert(f.garden.is_only_here);
     server.makes_repositories = true;
-    assert(so_add_new(sync, f, "garden") == "Garden & <Shed>, git.example.com: ");
+    assert(so_add_new(sync, f, "garden") == "“Garden & <Shed>” now syncs with git.example.com.");
     assert(f.garden.git_remote_url == "git@git.example.com:alice/holder-garden-shed-garden.git");
+}
+
+private void test_a_project_made_offline_goes_later() {
+    var f = new SyncOverviewFixture();
+    f.api.shelf = f.overview.projects();
+    var shed = new HolderLinux.Project("shed", "Shed", "encrypted_git", "/tmp/shed", 1, 1);
+    ((!) f.api.shelf).add(shed);
+    var server = f.api.server = new PretendGitServer();
+    f.home.sync = new HolderLinux.ProjectSyncState(null, 900);
+    f.home.git_remote_url = "git@git.example.com:alice/holder-home-home.git";
+    var sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.set_api_client(f.api);
+    server.trouble = "unreachable";
+    assert(so_add_new(sync, f, "garden") == "“Garden & <Shed>” couldn't be sent to git.example.com yet. Holder will try again.");
+    assert(f.garden.is_only_here && so_waiting(f) == 1);
+    // It was tried just now, so coming back to Holder doesn't try it yet.
+    f.api.calls.clear();
+    sync.try_again.begin();
+    av_settle();
+    assert(f.api.calls.is_empty);
+
+    // Still offline when Holder starts again: nobody has to hear it twice.
+    var said = new Gee.ArrayList<string>();
+    sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.ended.connect((project, message, problem) => { said.add(message); });
+    sync.set_api_client(f.api);
+    assert(wait_for_condition(() => f.api.calls.contains("test garden"), 5000));
+    av_settle();
+    assert(said.is_empty && so_waiting(f) == 1);
+
+    // Making another tries both.
+    server.trouble = "";
+    f.api.calls.clear();
+    sync.add.begin("shed");
+    assert(wait_for_condition(() => said.size == 2, 5000));
+    assert(said[0] == "“Garden & <Shed>” now syncs with git.example.com." && said[1] == "“Shed” now syncs with git.example.com.");
+    assert(f.garden.was_sent && shed.was_sent && so_waiting(f) == 0);
+
+    // One that is gone by then is forgotten.
+    ((!) f.settings).set_strv(HolderLinux.AppSettings.KEY_NEW_PROJECTS_WAITING, { "deleted" });
+    sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.set_api_client(f.api);
+    assert(wait_for_condition(() => so_waiting(f) == 0, 5000));
 }
 
 private void test_sync_groups_are_freed() {
@@ -313,6 +376,7 @@ public void register_sync_overview_tests() {
     av_add_test(prefix + "groups", test_preferences_say_what_is_missing);
     av_add_test(prefix + "new-projects", test_new_projects_go_where_home_is);
     av_add_test(prefix + "new-projects-elsewhere", test_new_projects_follow_home_to_other_servers);
+    av_add_test(prefix + "new-projects-offline", test_a_project_made_offline_goes_later);
     av_add_test(prefix + "looks-again", test_what_is_shown_looks_again);
     av_add_test(prefix + "freed", test_sync_groups_are_freed);
 }

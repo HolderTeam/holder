@@ -674,7 +674,7 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.footer.append(safety_line);
         guided_setup.changed.connect(guided_setup_moved);
         // The daemon doesn't announce its own syncs.
-        notify["is-active"].connect(() => { if (is_active) sync_overview.refresh.begin(); });
+        notify["is-active"].connect(() => { if (is_active) came_back(); });
         project_store.items_changed.connect(() => update_use_my_home_offer());
         card_store.items_changed.connect(() => update_use_my_home_offer());
         controller.bootstrap.begin();
@@ -2852,15 +2852,16 @@ public class MainWindow : Adw.ApplicationWindow {
         sync_overview.quiet = nothing_made || guided_setup.running;
     }
 
-    private void new_project_sync_ended(Project project, string where, string problem) {
+    private void new_project_sync_ended(Project project, string message, string problem) {
         toolbox.git_sync_tool.refresh_servers.begin();
         refresh_project_list.begin();
-        if (problem == "") {
-            add_toast("“%s” now syncs with %s.".printf(project.name, where));
-            return;
-        }
-        log_debug_line("PROJECTS %s was not put on %s: %s".printf(project.project_id, where, problem));
-        add_toast("“%s” couldn't be sent to %s. See Preferences, under Sync.".printf(project.name, where));
+        if (problem != "") log_debug_line("PROJECTS %s was not put beside Home: %s".printf(project.project_id, problem));
+        add_toast(message);
+    }
+
+    private void came_back() {
+        sync_overview.refresh.begin();
+        if (!guided_setup.running) new_project_sync.try_again.begin();
     }
 
     private void guided_setup_moved() {

@@ -26,14 +26,15 @@ public class ServerPlace : Object {
             ? new ServerPlace("git@gitlab.com:" + name, true) : null;
     }
 
-    // Where Holder put this project, so that others can go there too. Null when somebody
-    // else made its repository.
+    // Where Holder put this project, so that others can go there too. Null when somebody else made its repository.
+    // The name in the address is the one the project had then, but its ID never changes.
     public static ServerPlace? beside(Project project) {
         var address = project.git_remote_url ?? "";
         var end = address.last_index_of_char('/');
         if (end <= 0) return null;
-        var place = new ServerPlace(address.substring(0, end), ServerAccess.is_gitlab(address));
-        return place.address_for(project) == address ? place : null;
+        var name = address.substring(end + 1);
+        if (!name.has_prefix("holder-") || !name.has_suffix(project.project_id + ".git")) return null;
+        return new ServerPlace(address.substring(0, end), ServerAccess.is_gitlab(address));
     }
 
     // From an SSH address like git@example.com:alice. problem says what's wrong with any other.
