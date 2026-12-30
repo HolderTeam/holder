@@ -57,7 +57,8 @@ test_only() {
   local schema_dir="${PWD}/${BUILD_DIR}/data"
 
   # Meson prints 100 lines of a failed test by default, which would cut off a startup stall report.
-  GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="${schema_dir}" \
+  # The tests need no D-Bus, and would hang on one that was started with a different home folder.
+  DBUS_SESSION_BUS_ADDRESS=disabled: GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="${schema_dir}" \
     meson test -C "${BUILD_DIR}" --print-errorlogs --max-lines 1000
 }
 

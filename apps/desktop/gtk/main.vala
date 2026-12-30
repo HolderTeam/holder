@@ -64,6 +64,10 @@ public int main(string[] args) {
     }
 
 #if HOLDER_WINDOWS
+    // Holder needs no D-Bus on Windows, and GLib waits forever when it joins one that another program started
+    // with a different home folder. With this address, it doesn't look for one.
+    Environment.set_variable("DBUS_SESSION_BUS_ADDRESS", "disabled:", true);
+
     // With an option such as --help, there's nothing to ask the open Holder.
     if (forwarded.size == 1 && ask_open_holder(HolderLinux.App.resolve_application_id())) return 0;
 #endif

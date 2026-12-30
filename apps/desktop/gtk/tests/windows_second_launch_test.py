@@ -5,6 +5,7 @@ Run it with the staged directory: windows_second_launch_test.py out/artifacts/wi
 
 import ctypes
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -56,6 +57,19 @@ def start() -> subprocess.Popen:
     return subprocess.Popen([BIN / "holder-desktop.exe"], env=ENV)
 
 
+# Another program's D-Bus, started with a different home folder. GLib used to wait forever for it.
+bus = None
+if gdbus := shutil.which("gdbus"):
+    other = Path(HOME.name) / "other"
+    other.mkdir()
+    bus = subprocess.Popen([gdbus, "monitor", "--session", "--dest", "org.freedesktop.DBus"],
+                           env={**os.environ, "HOME": str(other), "USERPROFILE": str(other)},
+                           stdout=subprocess.DEVNULL)
+    time.sleep(5)
+    if bus.poll() is not None:
+        sys.exit("The other program's D-Bus didn't start")
+else:
+    print("No gdbus here, so another program's D-Bus isn't tested")
 first = start()
 second = third = None
 try:
@@ -81,7 +95,7 @@ try:
     if not wait_for(lambda: window(third), 60):
         sys.exit("Holder didn't open again after the first had gone")
 finally:
-    for process in (first, second, third):
+    for process in (first, second, third, bus):
         if process and process.poll() is None:
             process.kill()
 print("The second Holder showed the first one's window and closed")
