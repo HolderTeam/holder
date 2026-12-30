@@ -14,6 +14,7 @@
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
+#include "sync/UnreadProject.h"
 
 #include <nlohmann/json.hpp>
 
@@ -126,6 +127,7 @@ RecoveryTokenGlobalImportResult import_global(
           request.recovery_token,
           now
       );
+      holder::sync::read_unread_projects(context.db, &context.fts);
     }
 
     // The remote step runs only for a token that names one, and uses the project's own remote:
@@ -258,6 +260,7 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
         token,
         now_epoch_seconds()
     );
+    holder::sync::read_unread_projects(context.db, &context.fts);
     return ProjectRecoveryTokenImportResult{std::move(project_id)};
   });
 }

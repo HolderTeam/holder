@@ -308,6 +308,7 @@ set(HOLDER_CORE_SOURCES
   src/sync/RecordMerge.cpp
   src/sync/ProjectFileMerge.cpp
   src/sync/PullConflictResolution.cpp
+  src/sync/UnreadProject.cpp
 )
 
 # The built-in time-zone provider (src/platform/time_zone/TimeZones.h): std::chrono where the C++

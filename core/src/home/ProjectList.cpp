@@ -15,6 +15,7 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "sync/PullConflictResolution.h"
+#include "sync/UnreadProject.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -134,6 +135,11 @@ void remember(
     long long now
 ) {
   if (record.empty()) {
+    if (holder::project::is_unread(project.root_path))
+      throw holder::privacy::PrivacyError(
+          holder::privacy::PrivacyErrorCode::KeyMaterialMissing,
+          "the project hasn't been read since its key was missing"
+      );
     describe_project(project, record);
     record["name"] = project.name;
     if (auto address = address_of(project)) record["git_remote_url"] = *address;
@@ -180,7 +186,16 @@ class ProjectList {
         continue;
       const auto record = records.find(project.project_id);
       attempt(project.project_id, [&] {
-        settle_one(project, record == records.end() ? json::object() : record->second);
+        auto body = record == records.end() ? json::object() : record->second;
+        if (!holder::project::is_unread(project.root_path)) {
+          settle_one(project, std::move(body));
+          return;
+        }
+        // Its real name and address come first, or the list would get the makeshift ones.
+        unlock(project, body);
+        holder::index::FtsIndexer fts(db_);
+        holder::sync::read_unread_project(db_, &fts, project);
+        settle_one(*repo_.get(project.project_id), std::move(body));
       });
     }
     for (const auto& [id, body] : records) {

@@ -23,6 +23,7 @@
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
+#include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
 
@@ -179,6 +180,8 @@ Project update(
     const ProjectUpdate& request
 ) {
   auto project = find(context, project_id);
+  // Its name isn't known until it has been read.
+  holder::sync::read_unread_project(context.db, &context.fts, project);
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git != nullptr ? *context.git : own_git.emplace();
   auto operation = git.lock_operation(project.root_path);

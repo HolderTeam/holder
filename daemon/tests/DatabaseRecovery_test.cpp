@@ -10,6 +10,7 @@
 #include "ai/AiThreadRepo.h"
 #include "api/support/CloudQuota.h"
 #include "api/support/ThreadCompaction.h"
+#include "app/Bootstrap.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "http_test_helpers.h"
@@ -17,9 +18,11 @@
 #include "platform/DeviceConfigStore.h"
 #include "platform/Migrations.h"
 #include "privacy/SecretStore.h"
+#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
+#include "sync/UnreadProject.h"
 
 #include <filesystem>
 #include <fstream>
@@ -218,6 +221,89 @@ TEST_CASE(
   REQUIRE(
       holder::api::support::load_cloud_window_usage(recovered, "provider", "model", 0).tokens == 12
   );
+}
+
+TEST_CASE("DatabaseRecovery restores a project's AI state once its key is back", "[recovery]") {
+  const auto dir = holder::test::make_temp_dir();
+  holder::core::Paths paths;
+  paths.data_dir = dir / "data";
+  paths.config_dir = dir / "config";
+  paths.cache_dir = dir / "cache";
+  paths.ensure_dirs();
+  const auto projects_root = paths.data_dir / "projects";
+  std::filesystem::create_directories(dir / "keys");
+  holder::test::EnvGuard projects_env("HOLDER_PROJECTS_ROOT", projects_root.string());
+  holder::test::EnvGuard keys_env("HOLDER_TEST_KEYSTORE_DIR", (dir / "keys").string());
+
+  holder::platform::Db db;
+  db.open(paths.db_path());
+  holder::platform::Migrations::ensure_schema(db, SCHEMA_SQL_PATH);
+  holder::model::Project input;
+  input.name = "Encrypted";
+  input.created_at = input.updated_at = 10;
+  const auto project =
+      holder::project::ProjectStore(db).create(input, holder::app::generate_uuid_v4, projects_root);
+  holder::model::AiThread thread;
+  thread.thread_id = "thread-unread";
+  thread.project_id = project.project_id;
+  thread.title = "Durable conversation";
+  thread.created_at = thread.updated_at = 21;
+  holder::ai::AiThreadRepo(db).create(thread);
+  holder::ai::persist_ai_thread(db, thread);
+  holder::api::support::ThreadCompactionState compaction;
+  compaction.thread_id = thread.thread_id;
+  compaction.rolling_summary = "A durable summary";
+  compaction.updated_at = 23;
+  holder::api::support::upsert_thread_compaction_state(db, compaction);
+  holder::ai::AiNudgeRepo nudges(db);
+  nudges.create({
+      .nudge_id = "nudge-unread",
+      .kind = "card.title_only",
+      .project_id = project.project_id,
+      .title = "Dismiss me",
+      .body = "This must stay dismissed.",
+      .created_at = 24,
+  });
+  REQUIRE(nudges.dismiss("nudge-unread"));
+  holder::core::ProjectRegistry(paths.project_registry_path()).remember({project});
+  holder::core::initialize_device_config(db, paths.device_config_path());
+  holder::api::support::initialize_cloud_usage_ledger(db, paths.cloud_usage_ledger_path());
+  holder::core::mark_database_rebuild_ready(paths);
+  db.close();
+
+  const auto key = dir / "keys" / (*project.project_key_id + ".key");
+  std::filesystem::rename(key, dir / "taken.key");
+  std::filesystem::remove(paths.db_path());
+  auto secrets = holder::privacy::make_default_secret_store(paths.server_dir());
+  const auto report = holder::core::rebuild_database(paths, SCHEMA_SQL_PATH, *secrets, false);
+  CHECK(report.projects == 1);
+  CHECK(report.unread_projects == std::vector{project.project_id});
+  CHECK(report.to_json().find(project.project_id) != std::string::npos);
+
+  holder::platform::Db rebuilt;
+  rebuilt.open(paths.db_path());
+  holder::index::FtsIndexer fts(rebuilt);
+  const auto unread = holder::app::unread_projects(rebuilt);
+  REQUIRE(unread.size() == 1);
+  const auto has_state = [&] {
+    return holder::api::support::load_thread_compaction_state(rebuilt, thread.thread_id)
+        .has_value();
+  };
+  const auto start = [&] {
+    holder::sync::read_unread_projects(rebuilt, &fts);
+    holder::app::restore_ai_state_of_projects_read(rebuilt, unread);
+  };
+  start();
+  CHECK_FALSE(has_state());
+  CHECK(holder::project::is_unread(project.root_path));
+
+  std::filesystem::rename(dir / "taken.key", key);
+  start();
+  CHECK(has_state());
+  const auto nudge = holder::ai::AiNudgeRepo(rebuilt).find_by_id("nudge-unread");
+  REQUIRE(nudge.has_value());
+  CHECK(nudge->dismissed);
+  CHECK(holder::project::ProjectRepo(rebuilt).get(project.project_id)->name == "Encrypted");
 }
 
 TEST_CASE(
