@@ -207,6 +207,8 @@ internal class SharingFilePicker : Object, HolderLinux.IFilePicker {
 
 internal class SharingClipboard : Object, HolderLinux.ITextClipboard {
     public string text = "";
+    public bool clears = true;
+    public bool clears_secrets { get { return clears; } }
     public bool set_text(string text) {
         this.text = text;
         return true;

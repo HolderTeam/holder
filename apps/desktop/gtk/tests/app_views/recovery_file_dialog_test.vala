@@ -104,6 +104,9 @@ private void test_the_made_up_password_is_written_down() {
     foreach (var word in words) assert(f.says(word));
     f.click("Copy");
     assert(f.clipboard.text == f.api.made_password && f.says("Copied. Holder clears it again in a minute."));
+    f.clipboard.clears = false;
+    f.click("Copy");
+    assert(f.says("Copied. Once you've pasted it, copy something else over it.") && !f.says("Holder clears it"));
 
     f.dialog.written_btn.clicked();
     var n = f.dialog.asked_word;

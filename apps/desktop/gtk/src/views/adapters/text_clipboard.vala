@@ -6,6 +6,11 @@ public interface ITextClipboard : Object {
     // Returns false when no clipboard is available, for example when there is no display.
     public abstract bool set_text(string text);
 
+    // Whether set_secret takes the password off again.
+    public virtual bool clears_secrets {
+        get { return true; }
+    }
+
     // For a password: clipboard managers are asked not to keep it, and it is taken off again after
     // PasswordClipboard.SECONDS, unless something else has been copied.
     public virtual bool set_secret(string text) {
@@ -18,8 +23,9 @@ namespace PasswordClipboard {
 
     // What to tell the person.
     internal string copy(ITextClipboard clipboard, string password) {
-        return clipboard.set_secret(password)
-            ? "Copied. Holder clears it again in a minute." : "Couldn't copy the password.";
+        if (!clipboard.set_secret(password)) return "Couldn't copy the password.";
+        return clipboard.clears_secrets ? "Copied. Holder clears it again in a minute."
+                                        : "Copied. Once you've pasted it, copy something else over it.";
     }
 }
 
@@ -27,6 +33,12 @@ namespace PasswordClipboard {
 // GCOVR_EXCL_START
 // Thin Gdk clipboard shim: it needs a real display, so it is not unit-testable.
 internal class GtkTextClipboard : Object, ITextClipboard {
+    // On a Mac, GTK doesn't notice when another app copies something, so clearing could take that
+    // off instead of the password.
+    public bool clears_secrets {
+        get { return PLATFORM != "darwin"; }
+    }
+
     public bool set_text(string text) {
         var display = Gdk.Display.get_default();
         if (display == null) {
@@ -49,6 +61,7 @@ internal class GtkTextClipboard : Object, ITextClipboard {
             new Gdk.ContentProvider.for_bytes("x-kde-passwordManagerHint", new Bytes("secret".data))
         });
         if (!clipboard.set_content(secret)) return false;
+        if (!clears_secrets) return true;
         Timeout.add_seconds(PasswordClipboard.SECONDS, () => {
             if (clipboard.get_content() == secret) clipboard.set_content(null);
             return Source.REMOVE;

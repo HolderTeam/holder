@@ -4709,6 +4709,7 @@ history_tool_view_test_exe = executable(
     'src/controllers/history.vala',
     'src/views/adapters/text_clipboard.vala',
     'src/views/toolbox/history_tool_view.vala',
+    holder_config,
     'tests/history_tool_view_test.vala',
   ],
   dependencies: [
@@ -4861,6 +4862,7 @@ git_sync_tool_view_test_exe = executable(
     'src/controllers/server_access.vala',
     'src/views/toolbox/keep_safe_section.vala',
     'src/views/toolbox/git_sync_tool_view.vala',
+    holder_config,
     'tests/support/git_sync_view_support.vala',
     'tests/git_sync_tool_view_state_test.vala',
     'tests/git_sync_tool_view_keep_safe_test.vala',
@@ -5385,6 +5387,7 @@ toolbox_small_views_test_exe = executable(
     'src/views/adapters/file_picker.vala',
     'src/views/adapters/text_clipboard.vala',
     'src/views/components/github_account_box.vala',
+    holder_config,
     'tests/toolbox_small_views_test.vala',
   ],
   dependencies: [
