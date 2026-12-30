@@ -102,7 +102,12 @@ fun ProjectRecoveryKeyScreen(projectId: String, onBack: () -> Unit) {
         OutlinedSecureTextField(
             state = password,
             label = { Text("Password") },
-            supportingText = { Text("A few unrelated words are harder to guess than a short number. Send it separately from the file.") },
+            supportingText = {
+                Text(
+                    "Longer passwords are harder to guess. A few unrelated words are better than a short number. " +
+                        "Keep the password separate from the file.",
+                )
+            },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             onKeyboardAction = { exportKey() },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp).onFocusChanged { passwordFocused = it.isFocused },
