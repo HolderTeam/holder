@@ -343,10 +343,81 @@ establishes that two names refer to the same person.
   Pages read the current index. Restart the search after changes that could
   affect the order.
 
+## Before I see Alice
+
+Use `get_identity_briefing` or
+`GET /projects/{project_id}/identities/{identity_id}/briefing`. Start with a
+confirmed ID from `search_identities`. If Bob is preparing to see Alice,
+supply Alice's ID as `identity_id` and Bob's as `viewer_id`. The viewer
+must be a different person in the same project. An owner client can use an
+available `get_my_identity` choice. The briefing itself never reads that
+private choice.
+
+With Bob as viewer, each meeting requires both participants. Each promise
+requires the opposite roles on the same milestone. Leave out the viewer to
+see Alice's recorded roles involving anyone. In that case the result says
+nothing about which promises involve the caller. The viewer never filters
+card links or Resource claims.
+
+| Section | Reason for inclusion | Order |
+| --- | --- | --- |
+| `recent_cards` | A live card links to Alice. Each link keeps its own role. | Latest card update, then card ID and role |
+| `recent_resources` | An unwithdrawn claim links a Resource to Alice. | Latest Resource update, then Resource ID and claim ID |
+| `recorded_days`, `recorded_instants` | Alice is a participant on a `meeting` with an `occurred` date. | Latest matching occurrence first |
+| `upcoming_days`, `upcoming_instants` | Alice is a participant on an outstanding `meeting` with a `start` and no recorded occurrence. | Earliest matching start first |
+| `responsible` | Alice owes Bob work. | Newest open commitment first |
+| `promised_to` | Bob owes Alice work. | Newest open commitment first |
+
+Supply `since`, `as_of` and `until` as RFC 3339 timestamps with seconds and
+explicit offsets. The first two bound recent changes and occurrences. The
+last two bound upcoming meetings. All bounds are inclusive. The written
+calendar days and the instants must each be in order. For example,
+`2026-06-01T00:00:00+01:00` starts 1 June for all-day meetings, and
+represents 23:00 UTC on 31 May for timed meetings. This lets a caller keep
+all-day dates separate from exact instants, even across a clock change.
+Open work has no time cutoff. The result always describes current records.
+Moving the window into the past cannot recover an earlier version of a promise.
+
+Each section returns at most `limit` items (default 5, range 1–20). Milestone
+ties use ascending ID. Each milestone carries all its people and dates, even
+those outside the window. Multiple matching dates of the same precision
+produce a single result in that section. A meeting with both kinds of date
+can appear in both sections. Check `more` for the names of sections with
+further matches. Increase the limit or follow the full links, claims or
+milestone searches for that person.
+
+Open the card with `card_id` and find the cited `milestone_id`. For a
+letter, use the Resource as the claim subject, `sender` or `recipient`
+as the property and a reference to Alice as the value. Use `resource_id`
+to open the letter and `claim_id` to check the assertion, its source and
+any limits on its validity. The current label or credit text alone cannot
+identify Alice. A file's update time says nothing about whether a letter
+was delivered or a paper was read. A participant list cannot prove attendance.
+
+Core checks the project key and reads all sections in one SQLite snapshot.
+It uses the card link, claim target and milestone person indexes. Nothing
+is saved by the briefing, and it calls no remote service or language model.
+
 ## Working with people from a script
 
-With a local daemon running, use a **disposable project** for this example.
-Each run adds two people, two cards and several claims to its Git history,
+With a local daemon running, use the [read-only script](../../api/examples/briefing.py)
+to find candidates. Choose the ID after checking the matching notes. The
+briefing covers the last 30 days and the next seven days, plus open work.
+
+```sh
+python3 api/examples/briefing.py PROJECT_ID --find manuscripts
+python3 api/examples/briefing.py PROJECT_ID --person ALICE_ID
+python3 api/examples/briefing.py PROJECT_ID --person ALICE_ID --as-me
+```
+
+The last command uses your saved choice. If there is no available choice,
+it stops without guessing. Both scripts use the Python standard library and
+accept `--server-file PATH` for a custom daemon discovery file.
+
+### Create a demonstration
+
+Use a **disposable project** for this example.
+Each run adds two people, three cards, a milestone and several claims to its Git history,
 then rebuilds this project's local index from its files.
 It uses Python 3 and the standard library. Run it from the repository root,
 substituting the ID of your test project.
@@ -358,10 +429,12 @@ python3 api/examples/people.py PROJECT_ID
 The [script](../../api/examples/people.py) reads the daemon's local server file.
 Use `--server-file PATH` if it is elsewhere. The script creates two people
 named Alice, finds the one from Birmingham by searching for `digitised manuscripts` and
-follows a backlink to a promise. Watch the same ID appear after Alice takes
+follows a backlink to a promise. It opens the paper from her briefing,
+then corrects the sender link to the other Alice. The promise stays with
+the first Alice. Watch the same ID appear after Alice takes
 the name Alice Smith, her role is corrected and the index is rebuilt.
 
-Add `--as-me` to attribute the two meeting claims to yourself. The first time,
+Add `--as-me` to attribute the two meeting claims and the promise to yourself. The first time,
 choose a person by number, type `new` to create an unnamed person, or press
 Return to leave the claims unattributed. On the next run the script reuses
 your choice. The preference stays private. The author ID on each attributed
@@ -375,6 +448,7 @@ same operations for the C API and HTTP. The C functions take the prefix
 | --- | --- | --- |
 | `get_my_identity` | GET /my-identity | Check the owner's private choice and whether the person is available here. |
 | `set_my_identity` | PUT /my-identity | Choose, correct or clear the person using the last seen ID. |
+| `get_identity_briefing` | GET /identities/{identity_id}/briefing | Look up recent evidence, meetings and open work. |
 | `create_identity` | POST /identities | Start with an unnamed person. |
 | `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |

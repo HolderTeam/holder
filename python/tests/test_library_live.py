@@ -705,6 +705,113 @@ def test_recovery_copies_people_and_evidence_to_the_private_project(
             )
 
 
+def test_person_briefing_in_a_private_copy(daemon, tmp_path):
+    if not find_spec("holder._embedded._native"):
+        pytest.skip("Requires a native Holder wheel")
+
+    url, token, raw, _ = daemon
+    project_id = create_project(raw, "Before the meeting")
+    card = create_card(raw, project_id, 1)
+
+    def post(path, data=None):
+        response = raw.post(f"/projects/{project_id}/{path}", json=data)
+        response.raise_for_status()
+        return response.json()["data"]
+
+    alice = post("identities")["identity_id"]
+    bob = post("identities")["identity_id"]
+    post(
+        f"cards/{card}/links",
+        {"target_type": "identity", "target_id": alice, "kind": "mentions"},
+    )
+    post(
+        f"cards/{card}/links",
+        {"target_type": "identity", "target_id": alice, "kind": "about"},
+    )
+    bounds = {
+        "since": datetime(2000, 1, 1, tzinfo=UTC),
+        "as_of": datetime(2099, 1, 1, tzinfo=UTC),
+        "until": datetime(2099, 2, 1, tzinfo=UTC),
+    }
+    with (
+        Holder(url=url, token=token) as session,
+        open_workspace(tmp_path / "private") as workspace,
+    ):
+        project = session.projects.get(project_id)
+        paper = session.create_resource(
+            project_id, {"type": "paper", "label": "Catalogue", "metadata": {}}
+        )
+        post(
+            "claims",
+            {
+                "subject": {
+                    "object_type": "resource",
+                    "object_id": paper["resource_id"],
+                },
+                "property": "sender",
+                "value": {
+                    "kind": "reference",
+                    "target": {"object_type": "identity", "object_id": alice},
+                },
+            },
+        )
+        project.cards.get(card).milestones.create(
+            description="Send the draft",
+            people=[
+                MilestonePerson(bob, "responsible"),
+                MilestonePerson(alice, "promised_to"),
+            ],
+        )
+        online = project.briefing(alice, viewer_id=bob, limit=1, **bounds)
+        assert online.more == ["recent_cards"]
+        assert online.recent_cards[0].role == "about"
+        assert online.promised_to[0].description == "Send the draft"
+        assert online.recent_resources[0].resource_id == paper["resource_id"]
+        assert project.briefing(alice, **bounds).viewer_id is None
+
+        copy = session.copy_project_to(project_id, workspace, name="Offline")
+        (local_card,) = workspace.card_operations.list_cards(copy.id)["items"]
+        local_id = local_card["card_id"]
+        (promise,) = workspace.card_operations.list_card_milestones(copy.id, local_id)
+        local_bob, local_alice = (p["identity_id"] for p in promise["people"])
+        offline = workspace.projects.get(copy.id).briefing(
+            local_alice, viewer_id=local_bob, limit=1, **bounds
+        )
+        assert offline.project_id == copy.id and offline.identity_id == local_alice
+        assert offline.viewer_id == local_bob
+        assert (
+            offline.recent_cards[0].card_id
+            == offline.promised_to[0].card_id
+            == local_id
+        )
+        assert offline.promised_to[0].milestone_id == promise["milestone_id"]
+        resource = offline.recent_resources[0]
+        assert (
+            workspace.get_resource(copy.id, resource.resource_id)["label"]
+            == "Catalogue"
+        )
+        assert resource.claim_id != online.recent_resources[0].claim_id
+
+        def evidence(report):
+            # Recovery allocates fresh IDs for each project and its sources.
+            return (
+                [(c.title, c.role) for c in report.recent_cards],
+                [(r.label, r.role) for r in report.recent_resources],
+                [
+                    (m.description, m.dates, m.resolution, [p.role for p in m.people])
+                    for m in report.promised_to
+                ],
+                report.responsible,
+                report.upcoming_days,
+                report.upcoming_instants,
+                report.recorded_days,
+                report.recorded_instants,
+                report.more,
+            )
+
+        assert evidence(offline) == evidence(online)
+
+
 def test_milestone_people_in_a_private_copy(daemon, tmp_path):
     if not find_spec("holder._embedded._native"):
         pytest.skip("Requires a native Holder wheel")

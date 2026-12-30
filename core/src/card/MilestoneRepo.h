@@ -25,6 +25,8 @@ struct PersonMilestoneQuery {
   std::optional<long long> first_instant;
   std::optional<long long> last_instant;
   std::optional<MilestonePosition> after;
+  // The next planned meetings use the earliest start and exclude recorded occurrences.
+  bool upcoming = false;
 };
 
 struct PersonMilestonePage {

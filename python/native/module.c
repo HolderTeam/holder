@@ -3251,6 +3251,82 @@ milestone_query_result(ContextObject *self, int result, const holder_milestone_l
 }
 
 static PyObject *
+briefing_record(const holder_identity_briefing *result)
+{
+    PyObject *record = Py_BuildValue("{s:s,s:s,s:z,s:[],s:[]}",
+        "project_id", result->project_id, "identity_id", result->identity_id,
+        "viewer_id", result->viewer_id, "recent_cards", "recent_resources");
+    if (record == NULL) return NULL;
+    PyObject *cards = PyDict_GetItemString(record, "recent_cards");
+    PyObject *resources = PyDict_GetItemString(record, "recent_resources");
+    if (cards == NULL || resources == NULL) goto fail;
+    for (size_t i = 0; i < result->recent_cards.count; ++i) {
+        const holder_briefing_card *card = &result->recent_cards.items[i];
+        if (append_record(cards, Py_BuildValue("{s:s,s:s,s:s,s:L}", "card_id", card->card_id,
+            "title", card->title, "role", card->role, "updated_at", (long long)card->updated_at)) < 0)
+            goto fail;
+    }
+    for (size_t i = 0; i < result->recent_resources.count; ++i) {
+        const holder_briefing_resource *r = &result->recent_resources.items[i];
+        if (append_record(resources, Py_BuildValue("{s:s,s:s,s:s,s:s,s:L}", "resource_id", r->resource_id,
+            "label", r->label, "claim_id", r->claim_id, "role", r->role, "updated_at", (long long)r->updated_at)) < 0)
+            goto fail;
+    }
+    const struct {
+        const char *name;
+        const holder_milestone_list *items;
+    } sections[] = {
+        {"recorded_days", &result->recorded_days},
+        {"recorded_instants", &result->recorded_instants},
+        {"upcoming_days", &result->upcoming_days},
+        {"upcoming_instants", &result->upcoming_instants},
+        {"responsible", &result->responsible},
+        {"promised_to", &result->promised_to},
+    };
+    for (size_t i = 0; i < sizeof(sections) / sizeof(sections[0]); ++i) {
+        PyObject *items = milestone_list_record(sections[i].items);
+        if (items == NULL) goto fail;
+        const int status = PyDict_SetItemString(record, sections[i].name, items);
+        Py_DECREF(items);
+        if (status < 0) goto fail;
+    }
+    if (put_string_list(record, "more", result->more) < 0) goto fail;
+    return record;
+fail:
+    Py_DECREF(record);
+    return NULL;
+}
+
+static PyObject *
+Context_get_identity_briefing(ContextObject *self, PyObject *args, PyObject *kwargs)
+{
+    const char *project_id, *identity_id, *since, *as_of, *until, *viewer_id = NULL;
+    int limit = 5;
+    static char *keywords[] = {"project_id", "identity_id", "since", "as_of", "until",
+                               "viewer_id", "limit", NULL};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "sssss|$zi:get_identity_briefing", keywords,
+        &project_id, &identity_id, &since, &as_of, &until, &viewer_id, &limit) ||
+        !ensure_context_open(self)) return NULL;
+
+    const int32_t section_limit = limit;
+    holder_arena *arena = holder_arena_new();
+    if (arena == NULL) return PyErr_NoMemory();
+    const holder_identity_briefing *result = NULL;
+    holder_error *error = NULL;
+    const int status = holder_get_identity_briefing(self->context, project_id, identity_id,
+        since, as_of, until, viewer_id, &section_limit, arena, &result, &error);
+    PyObject *record = NULL;
+    if (status == HOLDER_OK) {
+        holder_error_destroy(error);
+        record = briefing_record(result);
+    } else {
+        raise_holder_error(self, status, error);
+    }
+    holder_arena_free(arena);
+    return record;
+}
+
+static PyObject *
 Context_list_identity_milestones(ContextObject *self, PyObject *args, PyObject *kwargs)
 {
     const char *project_id, *identity_id, *role = "any", *outcome = "any";
@@ -4013,6 +4089,8 @@ static PyMethodDef Context_methods[] = {
      PyDoc_STR("Partially update a milestone: absent keeps a field, None clears it.")},
     {"remove_milestone", PyCFunction_CAST(Context_remove_milestone), METH_VARARGS | METH_KEYWORDS,
      PyDoc_STR("Remove a milestone and return the card's remaining milestones.")},
+    {"get_identity_briefing", PyCFunction_CAST(Context_get_identity_briefing), METH_VARARGS | METH_KEYWORDS,
+     "Get a person's recent sources, meetings and open commitments."},
     {"list_identity_milestones", PyCFunction_CAST(Context_list_identity_milestones), METH_VARARGS | METH_KEYWORDS,
      "List a person's milestones on live cards in a project."},
     {"list_milestones_by_day", PyCFunction_CAST(Context_list_milestones_by_day), METH_VARARGS | METH_KEYWORDS,

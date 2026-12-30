@@ -268,3 +268,42 @@ keep the current outcome.
 Use `milestone.update(people=[...])` to replace the roles or
 `milestone.update(people=[])` to clear them. The dictionary API accepts
 the same pairs as `{"identity_id": alice_id, "role": "responsible"}`.
+
+
+### Before seeing Alice
+
+Given the two people above, Bob can check what to follow up with Alice.
+Use aware datetimes with whole seconds. Both a daemon project and a private
+embedded copy support the same read.
+
+```python
+from datetime import UTC, datetime, timedelta
+
+now = datetime.now(UTC).replace(microsecond=0)
+report = project.briefing(
+    alice_id,
+    viewer_id=bob_id,
+    since=(now - timedelta(days=30)).astimezone(),
+    as_of=now.astimezone(),
+    until=(now + timedelta(days=7)).astimezone(),
+)
+for item in report.promised_to:
+    print("I owe Alice", item.description, item.card_id, item.milestone_id)
+for item in report.responsible:
+    print("Waiting for Alice", item.description, item.card_id, item.milestone_id)
+for item in report.recent_cards:
+    print(item.role, item.title, item.card_id)
+for item in report.recent_resources:
+    print(item.role, item.label, item.resource_id, item.claim_id)
+if report.more:
+    print("More results available in", ", ".join(report.more))
+```
+
+The role is always Alice's. Omit `viewer_id` to see her work with anyone.
+The time window filters recent sources and meetings. Open work remains
+visible even if it is overdue or has no date. For a dated meeting, look
+in `recorded_days` or `upcoming_days`. For an exact time, use
+`recorded_instants` or `upcoming_instants`. Check both kinds of date
+before reporting the last or next meeting. Each list has its own
+`limit` of 1–20 items, default 5. Use `project.cards.get(item.card_id)` or
+`project.resources.get(item.resource_id)` to open the evidence.

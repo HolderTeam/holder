@@ -9,8 +9,10 @@ from authoring.routes import ResourceOperation
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..links.models import Link
+from ..milestones.models import DateTime
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
+from .briefing import IdentityBriefing
 from .models import (
     Claim,
     ClaimId,
@@ -87,6 +89,32 @@ def register(contract: Contract) -> None:
         this project matches it, try all the words in any order on one card. Quotes and words
         like OR never act as operators. People found only through cards follow by best card
         relevance. Ties use identity ID. A mention does not establish expertise.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/briefing",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=20),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_identity_briefing(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        since: Annotated[DateTime, Query(description="Start of recent activity, inclusive.")],
+        as_of: Annotated[DateTime, Query(description="End of recent activity and start of upcoming meetings, inclusive.")],
+        until: Annotated[DateTime, Query(description="End of upcoming meetings, inclusive.")],
+        viewer_id: Annotated[IdentityId | None, Query(description="Require this co-participant or opposite promise role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=20, description="Maximum items in each section.")] = 5,
+    ) -> IdentityBriefing:
+        """Catch up on one person from explicit project records.
+
+        Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+        Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+        and a matching occurred or start date. Neither participation nor a scheduled start proves attendance.
+        Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+        Compare matching dates in the caller's time zone. A calendar day has no time of day.
+        Open responsibilities and promises include overdue and undated work outside the window.
+        Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+
+        Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+        caller is the other party. Open the returned cards, Resources and claims to check the evidence.
         """
 
     @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),

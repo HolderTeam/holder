@@ -121,6 +121,60 @@ data class IdentitySearchHit(
     val matchingCardCount: Long,
 )
 
+/** One live card link, including the recorded reason for showing the card. */
+data class BriefingCard(
+    /** Open this card in the briefing's project. */
+    val cardId: String,
+    /** The card title. */
+    val title: String,
+    /** The link kind as recorded, such as mentions or authored_by. */
+    val role: String,
+    /** When the card changed. This says nothing about when the people met. */
+    val updatedAt: Long,
+)
+
+/** One unwithdrawn assertion about a person and a Resource, including correspondence. */
+data class BriefingResource(
+    /** Open this Resource in the briefing's project. */
+    val resourceId: String,
+    /** The Resource label. */
+    val label: String,
+    /** Open this claim to check its source, attribution and validity. */
+    val claimId: String,
+    /** The recorded relationship property, such as sender or recipient. */
+    val role: String,
+    /** When the Resource changed. Delivery and reading status are unknown. */
+    val updatedAt: Long,
+)
+
+/** Evidence about a person, with independent limits for each section. */
+data class IdentityBriefing(
+    /** The project in which every source ID must be opened. */
+    val projectId: String,
+    /** The person the briefing concerns. */
+    val identityId: String,
+    /** The explicitly requested other person, or null for any counterpart. */
+    val viewerId: String? = null,
+    /** Live links by card update descending, then card ID and link kind. */
+    val recentCards: List<BriefingCard>,
+    /** Resource claims by Resource update descending, then Resource ID and claim ID. */
+    val recentResources: List<BriefingResource>,
+    /** Meetings with an occurred day, latest matching day first. */
+    val recordedDays: List<Milestone>,
+    /** Meetings with an occurred instant, latest matching instant first. */
+    val recordedInstants: List<Milestone>,
+    /** Outstanding meetings with a start day, earliest matching day first. */
+    val upcomingDays: List<Milestone>,
+    /** Outstanding meetings with a start instant, earliest matching instant first. */
+    val upcomingInstants: List<Milestone>,
+    /** Open work this person owes, newest creation first. The viewer, if supplied, is promised_to. */
+    val responsible: List<Milestone>,
+    /** Open work promised to this person, newest creation first. The viewer, if supplied, is responsible. */
+    val promisedTo: List<Milestone>,
+    /** Names of sections with omitted results. Increase limit or use the underlying reads to explore further. */
+    val more: List<String>,
+)
+
 /** An object in the enclosing claim's project. Its kind and ID together identify it there. */
 data class ClaimReference(
     /** The kind of object being referenced. */
@@ -302,6 +356,30 @@ object Identities {
         limit: Int = 20,
         cursor: String? = null,
     ): Page<IdentitySearchHit>
+
+    /**
+     * Catch up on one person from explicit project records.
+     * Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+     * Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+     * and a matching occurred or start date. Neither participation nor a scheduled start proves attendance.
+     * Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+     * Compare matching dates in the caller's time zone. A calendar day has no time of day.
+     * Open responsibilities and promises include overdue and undated work outside the window.
+     * Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+     *
+     * Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+     * caller is the other party. Open the returned cards, Resources and claims to check the evidence.
+     */
+    external fun getIdentityBriefing(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        since: String,
+        asOf: String,
+        until: String,
+        viewerId: String? = null,
+        limit: Int = 5,
+    ): IdentityBriefing
 
     /** Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name. */
     external fun getIdentity(

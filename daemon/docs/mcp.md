@@ -318,6 +318,22 @@ Use the returned `card_id` with `get_card` and cite the `milestone_id`.
 Pages contain up to 100 results. Continue with the same filters and
 `next_cursor` as `cursor`.
 
+Use `get_identity_briefing` for a single read before a meeting. Supply the
+person's ID plus `since`, `as_of` and `until` as RFC 3339 timestamps with
+whole seconds and offsets. The requested project must match the grant.
+If the caller supplies a second, confirmed person as `viewer_id`, the
+meetings and promises must involve both. The tool has no access to the
+owner's private identity choice. Without a viewer, avoid calling a
+promise “yours”.
+
+Check both `recorded_days` and `recorded_instants` before reporting the
+latest recorded meeting. The same applies to the two upcoming sections.
+Each section has a separate `limit` (default 5, maximum 20). Report when
+`more` lists omitted results. Cite the card and milestone or the Resource
+and claim. A scheduled start is a plan. A `sender` claim on a paper does
+not say whether the reader opened it. See the
+[briefing sections](../../core/docs/identities.md#before-i-see-alice).
+
 These tools can read personal details and evidence in the granted project.
 
 `search_ai_messages` returns matching excerpts from AI conversations in that

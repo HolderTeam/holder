@@ -6663,6 +6663,490 @@
       }
     },
     {
+      "name": "get_identity_briefing",
+      "description": "Catch up on one person from explicit project records.\n\nGive ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.\nRecent card links and Resource claims use source updates. Meeting participants need kind meeting\nand a matching occurred or start date. Neither participation nor a scheduled start proves attendance.\nCheck both recorded_days and recorded_instants before reporting the latest recorded meeting.\nCompare matching dates in the caller's time zone. A calendar day has no time of day.\nOpen responsibilities and promises include overdue and undated work outside the window.\nMilestone ties use ascending milestone ID. The more list identifies truncated sections.\n\nSupply viewer_id to narrow meetings and promises to two people. Without it, never assume the\ncaller is the other party. Open the returned cards, Resources and claims to check the evidence.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "identity_id": {
+            "$ref": "#/$defs/IdentityId"
+          },
+          "since": {
+            "$ref": "#/$defs/DateTime",
+            "description": "Start of recent activity, inclusive."
+          },
+          "as_of": {
+            "$ref": "#/$defs/DateTime",
+            "description": "End of recent activity and start of upcoming meetings, inclusive."
+          },
+          "until": {
+            "$ref": "#/$defs/DateTime",
+            "description": "End of upcoming meetings, inclusive."
+          },
+          "viewer_id": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Require this co-participant or opposite promise role.",
+            "title": "Viewer Id"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 20,
+            "minimum": 1,
+            "description": "Maximum items in each section.",
+            "format": "int32",
+            "default": 5,
+            "title": "Limit"
+          }
+        },
+        "required": [
+          "identity_id",
+          "since",
+          "as_of",
+          "until"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "IdentityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "DateTime": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 20
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/IdentityBriefing"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "IdentityBriefing": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project in which every source ID must be opened."
+              },
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "The person the briefing concerns."
+              },
+              "viewer_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/IdentityId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The explicitly requested other person, or null for any counterpart."
+              },
+              "recent_cards": {
+                "items": {
+                  "$ref": "#/$defs/BriefingCard"
+                },
+                "type": "array",
+                "title": "Recent Cards",
+                "description": "Live links by card update descending, then card ID and link kind."
+              },
+              "recent_resources": {
+                "items": {
+                  "$ref": "#/$defs/BriefingResource"
+                },
+                "type": "array",
+                "title": "Recent Resources",
+                "description": "Resource claims by Resource update descending, then Resource ID and claim ID."
+              },
+              "recorded_days": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Recorded Days",
+                "description": "Meetings with an occurred day, latest matching day first."
+              },
+              "recorded_instants": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Recorded Instants",
+                "description": "Meetings with an occurred instant, latest matching instant first."
+              },
+              "upcoming_days": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Upcoming Days",
+                "description": "Outstanding meetings with a start day, earliest matching day first."
+              },
+              "upcoming_instants": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Upcoming Instants",
+                "description": "Outstanding meetings with a start instant, earliest matching instant first."
+              },
+              "responsible": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Responsible",
+                "description": "Open work this person owes, newest creation first. The viewer, if supplied, is promised_to."
+              },
+              "promised_to": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Promised To",
+                "description": "Open work promised to this person, newest creation first. The viewer, if supplied, is responsible."
+              },
+              "more": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "title": "More",
+                "description": "Names of sections with omitted results. Increase limit or use the underlying reads to explore further."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "project_id",
+              "identity_id",
+              "viewer_id",
+              "recent_cards",
+              "recent_resources",
+              "recorded_days",
+              "recorded_instants",
+              "upcoming_days",
+              "upcoming_instants",
+              "responsible",
+              "promised_to",
+              "more"
+            ],
+            "title": "IdentityBriefing",
+            "description": "Evidence about a person, with independent limits for each section."
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "IdentityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "BriefingCard": {
+            "properties": {
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "Open this card in the briefing's project."
+              },
+              "title": {
+                "type": "string",
+                "title": "Title",
+                "description": "The card title."
+              },
+              "role": {
+                "type": "string",
+                "title": "Role",
+                "description": "The link kind as recorded, such as mentions or authored_by."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the card changed. This says nothing about when the people met."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "card_id",
+              "title",
+              "role",
+              "updated_at"
+            ],
+            "title": "BriefingCard",
+            "description": "One live card link, including the recorded reason for showing the card."
+          },
+          "CardId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "BriefingResource": {
+            "properties": {
+              "resource_id": {
+                "$ref": "#/$defs/ResourceId",
+                "description": "Open this Resource in the briefing's project."
+              },
+              "label": {
+                "type": "string",
+                "title": "Label",
+                "description": "The Resource label."
+              },
+              "claim_id": {
+                "$ref": "#/$defs/ClaimId",
+                "description": "Open this claim to check its source, attribution and validity."
+              },
+              "role": {
+                "type": "string",
+                "title": "Role",
+                "description": "The recorded relationship property, such as sender or recipient."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the Resource changed. Delivery and reading status are unknown."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "resource_id",
+              "label",
+              "claim_id",
+              "role",
+              "updated_at"
+            ],
+            "title": "BriefingResource",
+            "description": "One unwithdrawn assertion about a person and a Resource, including correspondence."
+          },
+          "ResourceId": {
+            "type": "string",
+            "minLength": 4
+          },
+          "ClaimId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Milestone": {
+            "properties": {
+              "milestone_id": {
+                "$ref": "#/$defs/MilestoneId",
+                "description": "The milestone's ID."
+              },
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The project of the card the milestone is on."
+              },
+              "card_id": {
+                "$ref": "#/$defs/CardId",
+                "description": "The card the milestone is on."
+              },
+              "dates": {
+                "items": {
+                  "$ref": "#/$defs/MilestoneDate"
+                },
+                "type": "array",
+                "title": "Dates",
+                "description": "The milestone's dates, in the order they were given."
+              },
+              "kind": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What kind of milestone it is; null when it has none."
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/MilestoneText"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "A note on the milestone; null when it has none."
+              },
+              "created_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Created At",
+                "description": "When the milestone was made."
+              },
+              "updated_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Updated At",
+                "description": "When the milestone was last changed."
+              },
+              "people": {
+                "items": {
+                  "$ref": "#/$defs/MilestonePerson"
+                },
+                "type": "array",
+                "title": "People",
+                "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "milestone_id",
+              "project_id",
+              "card_id",
+              "dates",
+              "kind",
+              "description",
+              "created_at",
+              "updated_at",
+              "people",
+              "resolution"
+            ],
+            "title": "Milestone",
+            "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
+          },
+          "MilestoneId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestoneDate": {
+            "properties": {
+              "role": {
+                "$ref": "#/$defs/MilestoneRole",
+                "description": "What the date is for."
+              },
+              "date": {
+                "$ref": "#/$defs/Day",
+                "description": "The calendar day; present when the date is a day."
+              },
+              "datetime": {
+                "$ref": "#/$defs/DateTime",
+                "description": "The instant; present when the date is an instant."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "role"
+            ],
+            "title": "MilestoneDate",
+            "description": "One of a milestone's dates: a role and exactly one of a day or an instant."
+          },
+          "MilestoneRole": {
+            "type": "string",
+            "minLength": 1
+          },
+          "Day": {
+            "type": "string",
+            "maxLength": 10,
+            "minLength": 10
+          },
+          "DateTime": {
+            "type": "string",
+            "maxLength": 25,
+            "minLength": 20
+          },
+          "MilestoneText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "MilestonePerson": {
+            "properties": {
+              "identity_id": {
+                "$ref": "#/$defs/IdentityId",
+                "description": "A person in the card's project. A name alone cannot identify them."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "participant",
+                  "responsible",
+                  "promised_to"
+                ],
+                "title": "Role",
+                "description": "A participant has no implied obligation. A responsible person owes the action to the person promised_to."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "identity_id",
+              "role"
+            ],
+            "title": "MilestonePerson",
+            "description": "One person's role on this particular milestone."
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
+          }
+        }
+      }
+    },
+    {
       "name": "get_resource",
       "description": "Fetch a resource.\n\nA resource in another project is not found.",
       "annotations": {

@@ -75,6 +75,10 @@ NATIVE = {
         "C", "core/tests/IdentityStore_test.cpp",
         "Find the preferred name after encrypted rebuild and drop it on withdrawal",
     ),
+    "get_identity_briefing": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Find an open promise in the recipient's briefing after plain and encrypted sync and rebuild",
+    ),
     "list_identity_milestones": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Query both people's roles and the explicit outcome after plain and encrypted sync and rebuild",
@@ -513,6 +517,9 @@ SCENARIOS = (
      "A meeting and opposite commitments on one card, including rescheduling and trash", ("C", "HTTP"),
      ("add_card_milestone", "update_card_milestone", "list_card_milestones", "remove_card_milestone",
       "list_milestones_by_day", "get_calendar")),
+    ("test_people", "test_identity_briefing[{transport}]",
+     "Follow a person from search to evidence and correct links, claims and promises", ("C", "HTTP"),
+     ("get_identity_briefing", "search_identities", "add_card_link", "remove_card_link")),
     ("test_people", "test_identity_milestones[{transport}]",
      "Query opposite promises, participation, date ranges, pages and outcomes on live cards", ("C", "HTTP"),
      ("list_identity_milestones", "list_card_milestones", "add_card_milestone", "update_card_milestone")),

@@ -2184,6 +2184,18 @@ template <> struct codec<holder::contract::Page<holder::contract::IdentitySearch
   static json encode(const holder::contract::Page<holder::contract::IdentitySearchHit>& value);
   static holder::contract::Page<holder::contract::IdentitySearchHit> decode(const json& value);
 };
+template <> struct codec<holder::contract::BriefingCard> {
+  static json encode(const holder::contract::BriefingCard& value);
+  static holder::contract::BriefingCard decode(const json& value);
+};
+template <> struct codec<holder::contract::BriefingResource> {
+  static json encode(const holder::contract::BriefingResource& value);
+  static holder::contract::BriefingResource decode(const json& value);
+};
+template <> struct codec<holder::contract::IdentityBriefing> {
+  static json encode(const holder::contract::IdentityBriefing& value);
+  static holder::contract::IdentityBriefing decode(const json& value);
+};
 template <> struct codec<holder::contract::ClaimReference> {
   static json encode(const holder::contract::ClaimReference& value);
   static holder::contract::ClaimReference decode(const json& value);
@@ -11334,6 +11346,281 @@ inline holder::contract::Page<holder::contract::IdentitySearchHit> codec<
     );
   } else if (!value.contains("next_cursor")) {
     throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::BriefingCard>::encode(
+    const holder::contract::BriefingCard& value
+) {
+  json result = json::object();
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["role"] = codec<std::string>::encode(value.role);
+  result["updated_at"] = codec<long long>::encode(value.updated_at);
+  return result;
+}
+inline holder::contract::BriefingCard codec<holder::contract::BriefingCard>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a BriefingCard object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_id" && it.key() != "title" && it.key() != "role" &&
+        it.key() != "updated_at")
+      throw std::invalid_argument("BriefingCard has no field " + it.key());
+  holder::contract::BriefingCard out;
+  if (value.contains("card_id") && !value.at("card_id").is_null()) {
+    const auto& item = value.at("card_id");
+    out.card_id = check_text(
+        decode_field<std::string>(item, "card_id"),
+        "card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("card_id is required and must not be null");
+  }
+  if (value.contains("title") && !value.at("title").is_null()) {
+    const auto& item = value.at("title");
+    out.title = check_text(
+        decode_field<std::string>(item, "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("title is required and must not be null");
+  }
+  if (value.contains("role") && !value.at("role").is_null()) {
+    const auto& item = value.at("role");
+    out.role = check_text(
+        decode_field<std::string>(item, "role"),
+        "role",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("role is required and must not be null");
+  }
+  if (value.contains("updated_at") && !value.at("updated_at").is_null()) {
+    const auto& item = value.at("updated_at");
+    out.updated_at = decode_field<long long>(item, "updated_at");
+  } else {
+    throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::BriefingResource>::encode(
+    const holder::contract::BriefingResource& value
+) {
+  json result = json::object();
+  result["resource_id"] = codec<std::string>::encode(value.resource_id);
+  result["label"] = codec<std::string>::encode(value.label);
+  result["claim_id"] = codec<std::string>::encode(value.claim_id);
+  result["role"] = codec<std::string>::encode(value.role);
+  result["updated_at"] = codec<long long>::encode(value.updated_at);
+  return result;
+}
+inline holder::contract::BriefingResource codec<holder::contract::BriefingResource>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a BriefingResource object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "resource_id" && it.key() != "label" && it.key() != "claim_id" &&
+        it.key() != "role" && it.key() != "updated_at")
+      throw std::invalid_argument("BriefingResource has no field " + it.key());
+  holder::contract::BriefingResource out;
+  if (value.contains("resource_id") && !value.at("resource_id").is_null()) {
+    const auto& item = value.at("resource_id");
+    out.resource_id = check_text(
+        decode_field<std::string>(item, "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("resource_id is required and must not be null");
+  }
+  if (value.contains("label") && !value.at("label").is_null()) {
+    const auto& item = value.at("label");
+    out.label = check_text(
+        decode_field<std::string>(item, "label"),
+        "label",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("label is required and must not be null");
+  }
+  if (value.contains("claim_id") && !value.at("claim_id").is_null()) {
+    const auto& item = value.at("claim_id");
+    out.claim_id = check_text(
+        decode_field<std::string>(item, "claim_id"),
+        "claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("claim_id is required and must not be null");
+  }
+  if (value.contains("role") && !value.at("role").is_null()) {
+    const auto& item = value.at("role");
+    out.role = check_text(
+        decode_field<std::string>(item, "role"),
+        "role",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("role is required and must not be null");
+  }
+  if (value.contains("updated_at") && !value.at("updated_at").is_null()) {
+    const auto& item = value.at("updated_at");
+    out.updated_at = decode_field<long long>(item, "updated_at");
+  } else {
+    throw std::invalid_argument("updated_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentityBriefing>::encode(
+    const holder::contract::IdentityBriefing& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["identity_id"] = codec<std::string>::encode(value.identity_id);
+  result["viewer_id"] = value.viewer_id ? codec<std::string>::encode(*value.viewer_id)
+                                        : json(nullptr);
+  result["recent_cards"] = codec<std::vector<holder::contract::BriefingCard>>::encode(
+      value.recent_cards
+  );
+  result["recent_resources"] = codec<std::vector<holder::contract::BriefingResource>>::encode(
+      value.recent_resources
+  );
+  result["recorded_days"] = codec<std::vector<holder::contract::Milestone>>::encode(
+      value.recorded_days
+  );
+  result["recorded_instants"] = codec<std::vector<holder::contract::Milestone>>::encode(
+      value.recorded_instants
+  );
+  result["upcoming_days"] = codec<std::vector<holder::contract::Milestone>>::encode(
+      value.upcoming_days
+  );
+  result["upcoming_instants"] = codec<std::vector<holder::contract::Milestone>>::encode(
+      value.upcoming_instants
+  );
+  result["responsible"] = codec<std::vector<holder::contract::Milestone>>::encode(value.responsible
+  );
+  result["promised_to"] = codec<std::vector<holder::contract::Milestone>>::encode(value.promised_to
+  );
+  result["more"] = codec<std::vector<std::string>>::encode(value.more);
+  return result;
+}
+inline holder::contract::IdentityBriefing codec<holder::contract::IdentityBriefing>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityBriefing object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "viewer_id" &&
+        it.key() != "recent_cards" && it.key() != "recent_resources" &&
+        it.key() != "recorded_days" && it.key() != "recorded_instants" &&
+        it.key() != "upcoming_days" && it.key() != "upcoming_instants" &&
+        it.key() != "responsible" && it.key() != "promised_to" && it.key() != "more")
+      throw std::invalid_argument("IdentityBriefing has no field " + it.key());
+  holder::contract::IdentityBriefing out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identity_id is required and must not be null");
+  }
+  if (value.contains("viewer_id") && !value.at("viewer_id").is_null()) {
+    const auto& item = value.at("viewer_id");
+    out.viewer_id = check_text(
+        decode_field<std::string>(item, "viewer_id"),
+        "viewer_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("viewer_id")) {
+    throw std::invalid_argument("viewer_id is required");
+  }
+  if (value.contains("recent_cards") && !value.at("recent_cards").is_null()) {
+    const auto& item = value.at("recent_cards");
+    out.recent_cards =
+        decode_field<std::vector<holder::contract::BriefingCard>>(item, "recent_cards");
+  } else {
+    throw std::invalid_argument("recent_cards is required and must not be null");
+  }
+  if (value.contains("recent_resources") && !value.at("recent_resources").is_null()) {
+    const auto& item = value.at("recent_resources");
+    out.recent_resources =
+        decode_field<std::vector<holder::contract::BriefingResource>>(item, "recent_resources");
+  } else {
+    throw std::invalid_argument("recent_resources is required and must not be null");
+  }
+  if (value.contains("recorded_days") && !value.at("recorded_days").is_null()) {
+    const auto& item = value.at("recorded_days");
+    out.recorded_days =
+        decode_field<std::vector<holder::contract::Milestone>>(item, "recorded_days");
+  } else {
+    throw std::invalid_argument("recorded_days is required and must not be null");
+  }
+  if (value.contains("recorded_instants") && !value.at("recorded_instants").is_null()) {
+    const auto& item = value.at("recorded_instants");
+    out.recorded_instants =
+        decode_field<std::vector<holder::contract::Milestone>>(item, "recorded_instants");
+  } else {
+    throw std::invalid_argument("recorded_instants is required and must not be null");
+  }
+  if (value.contains("upcoming_days") && !value.at("upcoming_days").is_null()) {
+    const auto& item = value.at("upcoming_days");
+    out.upcoming_days =
+        decode_field<std::vector<holder::contract::Milestone>>(item, "upcoming_days");
+  } else {
+    throw std::invalid_argument("upcoming_days is required and must not be null");
+  }
+  if (value.contains("upcoming_instants") && !value.at("upcoming_instants").is_null()) {
+    const auto& item = value.at("upcoming_instants");
+    out.upcoming_instants =
+        decode_field<std::vector<holder::contract::Milestone>>(item, "upcoming_instants");
+  } else {
+    throw std::invalid_argument("upcoming_instants is required and must not be null");
+  }
+  if (value.contains("responsible") && !value.at("responsible").is_null()) {
+    const auto& item = value.at("responsible");
+    out.responsible = decode_field<std::vector<holder::contract::Milestone>>(item, "responsible");
+  } else {
+    throw std::invalid_argument("responsible is required and must not be null");
+  }
+  if (value.contains("promised_to") && !value.at("promised_to").is_null()) {
+    const auto& item = value.at("promised_to");
+    out.promised_to = decode_field<std::vector<holder::contract::Milestone>>(item, "promised_to");
+  } else {
+    throw std::invalid_argument("promised_to is required and must not be null");
+  }
+  if (value.contains("more") && !value.at("more").is_null()) {
+    const auto& item = value.at("more");
+    out.more = check_text_items(decode_field<std::vector<std::string>>(item, "more"), "more");
+  } else {
+    throw std::invalid_argument("more is required and must not be null");
   }
   return out;
 }

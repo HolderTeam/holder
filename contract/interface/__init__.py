@@ -35,6 +35,7 @@ DECLARATION_ORDER = (
     "recovery.errors",
     "recovery.snapshot",
     "resources.models",
+    "identities.briefing",
     "planning.trace",
     "extractions.models",
     "language.facts",
