@@ -83,13 +83,10 @@ struct HomeLifecycle {
     return holder::core::rebuild_database(paths, SCHEMA_SQL_PATH, *secrets, false);
   }
 
+  // Deleting Home is refused now. This is what it left behind when it wasn't.
   void remove_home(const holder::model::Project& home) {
-    namespace http = boost::beast::http;
-    const auto target = "/projects/" + home.project_id;
-    http::request<http::string_body> req{http::verb::delete_, target, 11};
-    http::response<http::string_body> res;
-    REQUIRE(holder::api::dispatch_generated_routes(req, res, db));
-    REQUIRE(res.result() == http::status::ok);
+    holder::project::ProjectRepo(db).remove(home.project_id);
+    holder::core::ProjectRegistry(paths.project_registry_path()).forget(home);
     REQUIRE(holder::project::ProjectRepo(db).list().empty());
   }
 };
@@ -324,11 +321,13 @@ TEST_CASE("A new Home does not reuse a leftover encryption key", "[home-lifecycl
 }
 
 TEST_CASE(
-    "Failed removal preserves encrypted Home when its registry cannot be written",
+    "Failed removal preserves an encrypted project when its registry cannot be written",
     "[home-lifecycle][recovery]"
 ) {
   HomeLifecycle fixture;
   const auto home = fixture.create_home();
+  // Home can't be removed. Without this device's note it is a project like any other.
+  std::filesystem::remove(std::filesystem::path(home.root_path) / ".git" / "holder-home");
   const auto cards = holder::card::CardRepo(fixture.db).list_all(home.project_id);
   const auto key = read_lifecycle_file(fixture.key_path(home));
   // Make the registry's parent a regular file. This also fails under elevated tests.
@@ -353,7 +352,7 @@ TEST_CASE("Explicit recovery re-registers a removed encrypted Home", "[home-life
   envelope.payload = nlohmann::json::parse(holder::privacy::export_recovery_token(
       original.project_id,
       *original.project_key_id,
-      "1234",
+      "velvet badger lantern",
       original.name
   ));
   const auto token = holder::message::write(envelope);
@@ -361,7 +360,8 @@ TEST_CASE("Explicit recovery re-registers a removed encrypted Home", "[home-life
   namespace http = boost::beast::http;
   const std::string target = "/recovery-token/import";
   http::request<http::string_body> request{http::verb::post, target, 11};
-  request.body() = nlohmann::json{{"pin", "1234"}, {"recovery_token", token}}.dump();
+  request.body() = nlohmann::json{{"pin", "velvet badger lantern"}, {"recovery_token", token}}.dump(
+  );
   request.prepare_payload();
   http::response<http::string_body> response;
   REQUIRE(route_project(request, response, fixture.db, nullptr));
@@ -378,4 +378,23 @@ TEST_CASE("Explicit recovery re-registers a removed encrypted Home", "[home-life
   fixture.restart();
   REQUIRE(holder::project::ProjectRepo(fixture.db).list().size() == 1);
   REQUIRE(holder::project::ProjectRepo(fixture.db).get(original.project_id).has_value());
+}
+
+TEST_CASE("Deleting or renaming Home is refused", "[home-lifecycle]") {
+  HomeLifecycle fixture;
+  const auto home = fixture.create_home();
+  namespace http = boost::beast::http;
+  const auto target = "/projects/" + home.project_id;
+  http::request<http::string_body> request{http::verb::delete_, target, 11};
+  http::response<http::string_body> response;
+  REQUIRE(holder::api::dispatch_generated_routes(request, response, fixture.db));
+  REQUIRE(response.result() == http::status::conflict);
+  request.method(http::verb::patch);
+  request.body() = R"({"name":"Zeth"})";
+  request.prepare_payload();
+  response = {};
+  REQUIRE(holder::api::dispatch_generated_routes(request, response, fixture.db));
+  REQUIRE(response.result() == http::status::conflict);
+  fixture.restart();
+  REQUIRE(holder::project::ProjectRepo(fixture.db).get(home.project_id).has_value());
 }

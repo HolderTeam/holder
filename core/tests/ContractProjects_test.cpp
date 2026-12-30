@@ -12,6 +12,7 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "project/ProjectRegistry.h"
+#include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 
 #include <algorithm>
@@ -350,14 +351,18 @@ TEST_CASE("Home can be recovered but not shared", "[contract][projects][home]") 
   CHECK_FALSE(other.is_home);
   CHECK(other.can_be_shared);
 
-  contract::ProjectUpdate rename;
-  rename.name = "My things";
-  CHECK(contract::update_project(host.context, home.project_id, rename).is_home);
+  // Its mark says it is Home, not its name, which could be changed once.
+  holder::project::ProjectRepo(host.db).update_name(home.project_id, "My things", 5);
+  CHECK(contract::get_project(host.context, home.project_id).is_home);
   CHECK(host.names() == std::vector<std::string>{"My things", "Home"});
 
   using Purpose = contract::RecoveryTokenExportRequestPurpose;
   try {
-    contract::export_project_recovery_token(host.context, home.project_id, {"1234"});
+    contract::export_project_recovery_token(
+        host.context,
+        home.project_id,
+        {"velvet badger lantern"}
+    );
     FAIL("Home was shared");
   } catch (const contract::Conflict& error) {
     CHECK(std::string(error.what()) == contract::HOME_IS_PRIVATE);
@@ -365,14 +370,16 @@ TEST_CASE("Home can be recovered but not shared", "[contract][projects][home]") 
   const auto file = contract::export_project_recovery_token(
       host.context,
       home.project_id,
-      {"1234", Purpose::Recover}
+      {"velvet badger lantern", Purpose::Recover}
   );
   CHECK_FALSE(file.recovery_token.empty());
 
   // On another device it opens as before.
   Host another;
-  const auto opened =
-      contract::import_recovery_token_global(another.context, {"1234", file.recovery_token});
+  const auto opened = contract::import_recovery_token_global(
+      another.context,
+      {"velvet badger lantern", file.recovery_token}
+  );
   CHECK(opened.project_id == home.project_id);
 }
 

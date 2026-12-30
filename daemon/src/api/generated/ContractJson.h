@@ -1939,6 +1939,10 @@ template <> struct codec<holder::contract::RecoverySnapshotPage> {
   static json encode(const holder::contract::RecoverySnapshotPage& value);
   static holder::contract::RecoverySnapshotPage decode(const json& value);
 };
+template <> struct codec<holder::contract::GeneratedPassword> {
+  static json encode(const holder::contract::GeneratedPassword& value);
+  static holder::contract::GeneratedPassword decode(const json& value);
+};
 template <> struct codec<holder::contract::ProjectRecoveryTokenExportResult> {
   static json encode(const holder::contract::ProjectRecoveryTokenExportResult& value);
   static holder::contract::ProjectRecoveryTokenExportResult decode(const json& value);
@@ -7907,6 +7911,35 @@ inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySn
   return out;
 }
 
+inline json codec<holder::contract::GeneratedPassword>::encode(
+    const holder::contract::GeneratedPassword& value
+) {
+  json result = json::object();
+  result["password"] = codec<std::string>::encode(value.password);
+  return result;
+}
+inline holder::contract::GeneratedPassword codec<holder::contract::GeneratedPassword>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GeneratedPassword object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "password")
+      throw std::invalid_argument("GeneratedPassword has no field " + it.key());
+  holder::contract::GeneratedPassword out;
+  if (value.contains("password") && !value.at("password").is_null()) {
+    const auto& item = value.at("password");
+    out.password = check_text(
+        decode_field<std::string>(item, "password"),
+        "password",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("password is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::ProjectRecoveryTokenExportResult>::encode(
     const holder::contract::ProjectRecoveryTokenExportResult& value
 ) {
@@ -9525,6 +9558,7 @@ inline json codec<holder::contract::GitServerKey>::encode(
   result["port"] = codec<std::int32_t>::encode(value.port);
   result["key"] = codec<std::string>::encode(value.key);
   result["fingerprint"] = codec<std::string>::encode(value.fingerprint);
+  result["trusted_elsewhere"] = codec<bool>::encode(value.trusted_elsewhere);
   return result;
 }
 inline holder::contract::GitServerKey codec<holder::contract::GitServerKey>::decode(
@@ -9532,7 +9566,8 @@ inline holder::contract::GitServerKey codec<holder::contract::GitServerKey>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a GitServerKey object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "host" && it.key() != "port" && it.key() != "key" && it.key() != "fingerprint")
+    if (it.key() != "host" && it.key() != "port" && it.key() != "key" &&
+        it.key() != "fingerprint" && it.key() != "trusted_elsewhere")
       throw std::invalid_argument("GitServerKey has no field " + it.key());
   holder::contract::GitServerKey out;
   if (value.contains("host") && !value.at("host").is_null()) {
@@ -9574,6 +9609,12 @@ inline holder::contract::GitServerKey codec<holder::contract::GitServerKey>::dec
     );
   } else {
     throw std::invalid_argument("fingerprint is required and must not be null");
+  }
+  if (value.contains("trusted_elsewhere") && !value.at("trusted_elsewhere").is_null()) {
+    const auto& item = value.at("trusted_elsewhere");
+    out.trusted_elsewhere = decode_field<bool>(item, "trusted_elsewhere");
+  } else {
+    throw std::invalid_argument("trusted_elsewhere is required and must not be null");
   }
   return out;
 }

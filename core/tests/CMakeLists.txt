@@ -143,6 +143,7 @@ add_executable(holder_core_tests
   ContractCardSaves_test.cpp
   ContractCardNeighbours_test.cpp
   Unicode_test.cpp
+  Password_test.cpp
   ContractCardReference_test.cpp
   ContractProjectMaintenance_test.cpp
   ContractLinks_test.cpp
@@ -193,6 +194,7 @@ add_executable(holder_core_tests
   LinkRepo_test.cpp
   MilestoneRepo_test.cpp
   MilestoneUpdate_test.cpp
+  LogOutput_test.cpp
   Migrations_test.cpp
   PrivacyCryptoService_test.cpp
   PrivacyError_test.cpp
@@ -244,6 +246,8 @@ target_link_libraries(holder_core_tests PRIVATE
 
 target_compile_definitions(holder_core_tests PRIVATE
   EXPECTED_HOLDER_VERSION_STRING="${HOLDER_CORE_VERSION}"
+  RECOVERY_FILE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/data/recovery_file_v2.holder"
+  PASSWORD_VECTORS_PATH="${CMAKE_CURRENT_SOURCE_DIR}/data/password_vectors.json"
   EXPECTED_HOLDER_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
   EXPECTED_HOLDER_VERSION_MINOR=${PROJECT_VERSION_MINOR}
   EXPECTED_HOLDER_VERSION_PATCH=${PROJECT_VERSION_PATCH}

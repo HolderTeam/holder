@@ -326,6 +326,8 @@ data class GitServerKey(
     val key: String,
     /** The key's fingerprint, SHA256:..., as ssh and Git servers' own pages show it. */
     val fingerprint: String,
+    /** Whether another of the person's devices already trusts this key for the server, as Home has it. */
+    val trustedElsewhere: Boolean,
 )
 
 /** Whether a Git remote can be reached with this device's credentials. */

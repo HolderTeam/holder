@@ -326,6 +326,10 @@ Before making a production tag or upload, review this go/no-go list:
   An already-published version will not be overwritten or silently repurposed.
 - [ ] Release notes describe supported platforms, changes, upgrade instructions,
   backup recommendations and rollback/compatibility limitations.
+  For the first release with [milestone roles](../../core/docs/identities.md#who-promised-what-at-a-meeting),
+  include this upgrade note. **Update Holder on every device before assigning
+  people to milestones. An older device can remove those assignments when
+  saving an edit to the same card, even a change to the text alone.**
 - [ ] The maintainer authorizes the production tag/package uploads. Steps still
   waiting on remote builds or package verification remain visible.
 

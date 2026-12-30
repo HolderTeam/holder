@@ -190,6 +190,12 @@ data class RecoverySnapshotPage(
     val nextCursor: String? = null,
 )
 
+/** A password Core made up. */
+data class GeneratedPassword(
+    /** Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user. */
+    val password: String,
+)
+
 /** A portable encrypted project key. */
 data class ProjectRecoveryTokenExportResult(
     /** The project whose key was exported. */
@@ -236,23 +242,26 @@ data class RecoverySnapshotRestore(
     val commitMessage: String,
 )
 
-/** PIN used to wrap the project key, and who the file is for. */
+/** Password for the file, and who the file is for. */
 data class RecoveryTokenExportRequest(
-    /** User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds no key. */
+    /** Password that will open the file, as typed: Core ignores spaces, invisible characters and the case of A to Z. At least 12 characters without those. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
     /** Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its owner keeps, to open the project again on a device of their own. */
     val purpose: RecoveryTokenExportRequestPurpose = RecoveryTokenExportRequestPurpose.SHARE,
 )
 
-/** PIN and recovery key message to restore. */
+/** Password and recovery key message to restore. */
 data class RecoveryTokenImportRequest(
-    /** PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no key. */
+    /** Password the file was made with, as typed; Core ignores the same differences as when exporting. Ignored, and may be empty, for a plain project, whose file holds no key. */
     val pin: String,
     /** A Holder Message (.holder) of type recovery.key. */
     val recoveryToken: String,
 )
 
-/** The recovery token or its PIN is invalid, or the token belongs to another project. */
+/** The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user. */
+class RecoveryTokenFromAnotherVersionException(message: String) : ContractException(4003, message)
+
+/** The recovery token or its password is invalid, or the token belongs to another project. */
 class RecoveryTokenInvalidException(message: String) : ContractException(4001, message)
 
 /** The recovery operations of core's C API. Each fails with a [ContractException]. */
@@ -314,11 +323,19 @@ object Recovery {
     ): Project
 
     /**
-     * Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels without
-     * any user or password in it.
-     * A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another
+     * Make up a password for a recovery file or an invitation.
+     * Six words chosen at random, which is too many to guess and few enough to write down. Each call
+     * gives another. It is not logged or stored.
+     */
+    external fun generatePassword(): GeneratedPassword
+
+    /**
+     * Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote travels
+     * without any user or password in it.
+     * A plain project's token holds no key and needs no password: it names the project and its Git remote, so another
      * device with access to that remote can add the project. A plain project without a remote is InvalidArgument, as
-     * is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
+     * is an encrypted project with a password under 12 characters. A Home can only be exported to
+     * recover it: otherwise it is a Conflict.
      */
     external fun exportProjectRecoveryToken(
         contextHandle: Long,
@@ -341,7 +358,7 @@ object Recovery {
      * If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
      * own remote: the token's only fills in a missing one. Remote and pull failures
      * are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token
-     * needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
+     * needs no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
      * removed from this device while the import waited is NotFound.
      */
     external fun importRecoveryTokenGlobal(

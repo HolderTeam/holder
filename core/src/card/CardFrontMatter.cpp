@@ -154,6 +154,50 @@ std::vector<OtherCardField> read_other_fields(
   return found;
 }
 
+// yaml-cpp normally emits quoted "001" or "false" as a plain scalar. Give
+// quoted text an explicit string tag in the detached copy. Follow each
+// collection once, even when a YAML alias points back to it.
+void keep_string_tags(YAML::Node node, std::vector<YAML::Node>& visited) {
+  if (node.IsScalar() && node.Tag() == "!") node.SetTag("tag:yaml.org,2002:str");
+  if (!node.IsMap() && !node.IsSequence()) return;
+  if (std::ranges::find(visited, node) != visited.end()) return;
+  visited.push_back(node);
+  if (node.IsSequence()) {
+    for (const auto& item : node)
+      keep_string_tags(item, visited);
+  } else {
+    for (const auto& field : node) {
+      keep_string_tags(field.first, visited);
+      keep_string_tags(field.second, visited);
+    }
+  }
+}
+
+std::string other_milestone_fields(const YAML::Node& item) {
+  static const std::set<std::string> known{
+      "milestone_id",
+      "dates",
+      "kind",
+      "description",
+      "people",
+      "created_at",
+      "updated_at",
+      "start_at",
+      "end_at",
+      "all_day" // Consumed by the legacy date conversion.
+  };
+  YAML::Node other;
+  for (const auto& field : item) {
+    if (field.first.IsScalar() && known.contains(field.first.Scalar())) continue;
+    other.force_insert(field.first, field.second);
+  }
+  if (other.size() == 0) return {};
+  auto copy = YAML::Clone(other);
+  std::vector<YAML::Node> visited;
+  keep_string_tags(copy, visited);
+  return YAML::Dump(copy);
+}
+
 std::optional<std::string> optional_text(const YAML::Node& node) {
   if (!node || !node.IsScalar()) return std::nullopt;
   return node.Scalar();
@@ -302,6 +346,11 @@ std::string render_card_front_matter(
     }
     out << YAML::Key << "created_at" << YAML::Value << milestone.created_at;
     out << YAML::Key << "updated_at" << YAML::Value << milestone.updated_at;
+    if (!milestone.other_fields_yaml.empty()) {
+      const auto other = YAML::Load(milestone.other_fields_yaml);
+      for (const auto& field : other)
+        out << YAML::Key << field.first << YAML::Value << field.second;
+    }
     out << YAML::EndMap;
   }
   out << YAML::EndSeq;
@@ -493,6 +542,7 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
         if (item["created_at"]) milestone.created_at = item["created_at"].as<long long>();
         if (item["updated_at"]) milestone.updated_at = item["updated_at"].as<long long>();
         if (!milestone.milestone_id.empty()) {
+          milestone.other_fields_yaml = other_milestone_fields(item);
           parsed.milestones.push_back(std::move(milestone));
         }
       }

@@ -193,6 +193,7 @@ set(HOLDER_CORE_SOURCES
   src/api/RuntimeHosts.cpp
   src/capi/holder.cpp
   src/capi/version.cpp
+  src/platform/LogOutput.cpp
   src/platform/ProfileLock.cpp
   src/ai/AiMessageFrontMatter.cpp
   src/ai/AiMessagePaths.cpp
@@ -269,6 +270,8 @@ set(HOLDER_CORE_SOURCES
   src/platform/UserWork.cpp
   src/platform/time_zone/TimeZones.cpp
   src/privacy/CryptoService.cpp
+  src/privacy/Password.cpp
+  src/privacy/PasswordWords.cpp
   src/privacy/PlatformKeyring.cpp
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp

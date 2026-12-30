@@ -108,12 +108,12 @@ def sync_detailed(
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -146,12 +146,12 @@ def sync(
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -179,12 +179,12 @@ async def asyncio_detailed(
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -215,12 +215,12 @@ async def asyncio(
     own remote: the token's only fills in a missing one. Remote and pull failures
     are reported in the result. Returns 201 when the project was created, otherwise 200. A plain
     project's token
-    needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
-    A project
+    needs no password; one for a project this device holds in the other privacy mode is
+    RecoveryTokenInvalid. A project
     removed from this device while the import waited is NotFound.
 
     Args:
-        body (RecoveryTokenImportRequest): PIN and recovery key message to restore.
+        body (RecoveryTokenImportRequest): Password and recovery key message to restore.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

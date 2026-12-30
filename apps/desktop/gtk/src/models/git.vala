@@ -34,18 +34,22 @@ public class GitTestRemoteResult : Object {
     public string status { get; construct; }
     public bool remote_has_head { get; construct; }
     public string error_message { get; construct; }
+    // Whether another of the person's devices already trusts the key the server showed.
+    public bool trusted_elsewhere { get; construct; }
 
     public GitTestRemoteResult(string project_id,
                                string remote_url,
                                string status,
                                bool remote_has_head,
-                               string error_message) {
+                               string error_message,
+                               bool trusted_elsewhere = false) {
         Object(
             project_id: project_id,
             remote_url: remote_url,
             status: status,
             remote_has_head: remote_has_head,
-            error_message: error_message
+            error_message: error_message,
+            trusted_elsewhere: trusted_elsewhere
         );
     }
 }

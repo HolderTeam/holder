@@ -3939,6 +3939,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /passwords/generate:
+    post:
+      summary: Make up a password for a recovery file or an invitation.
+      description: 'Six words chosen at random, which is too many to guess and few enough to write down.
+        Each call
+
+        gives another. It is not logged or stored.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeneratedPasswordResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ping:
     get:
       summary: Liveness check returning plain text, unauthenticated.
@@ -4171,7 +4199,13 @@ paths:
         committed to the project''s repository; a Git remote is set there before it is stored, and one
         Git does not
 
-        accept is an invalid argument.'
+        accept is an invalid argument.
+
+
+        A Home can''t be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word
+        for it, in the
+
+        person''s language.'
       parameters:
       - name: project_id
         in: path
@@ -4204,10 +4238,13 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '409':
-          description: 'An encrypted project''s key is not on this device; the project''s recovery token
-            restores it. Git''s lock files stop Holder changing the project: another program is using
-            its repository, or one stopped before it finished and left them behind. The change is not
-            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose. An encrypted project''s key is not on this device; the project''s
+            recovery token restores it. Git''s lock files stop Holder changing the project: another program
+            is using its repository, or one stopped before it finished and left them behind. The change
+            is not saved. Trying again works once the other program is done; if none is running, clear_git_locks
             removes them.'
           content:
             application/json:
@@ -4231,7 +4268,10 @@ paths:
       description: 'The project''s files and keys are kept, and its removal is remembered, so that looking
         for projects does not
 
-        bring it back; making it again does. Returns the project as it was.'
+        bring it back; making it again does. Returns the project as it was.
+
+
+        This device''s Home can''t be removed: a Conflict. It holds what opens the person''s other projects.'
       parameters:
       - name: project_id
         in: path
@@ -4255,6 +4295,14 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '404':
           description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8921,18 +8969,19 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/recovery-token/export:
     post:
-      summary: 'Wrap an encrypted project''s key in a portable token protected by a PIN. An http(s) remote
-        travels without
+      summary: 'Wrap an encrypted project''s key in a portable token protected by a password. An http(s)
+        remote travels
 
-        any user or password in it.'
-      description: 'A plain project''s token holds no key and needs no PIN: it names the project and its
-        Git remote, so another
+        without any user or password in it.'
+      description: 'A plain project''s token holds no key and needs no password: it names the project
+        and its Git remote, so another
 
         device with access to that remote can add the project. A plain project without a remote is InvalidArgument,
         as
 
-        is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise
-        it is a Conflict.'
+        is an encrypted project with a password under 12 characters. A Home can only be exported to
+
+        recover it: otherwise it is a Conflict.'
       parameters:
       - name: project_id
         in: path
@@ -9014,8 +9063,9 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ProjectRecoveryTokenImportResultResponse'}
         '400':
-          description: Invalid argument. The recovery token or its PIN is invalid, or the token belongs
-            to another project.
+          description: Invalid argument. The recovery token or its password is invalid, or the token belongs
+            to another project. The recovery token was made by an older or newer Holder. The message says
+            which, and what to do, for the user.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -10058,7 +10108,7 @@ paths:
         are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project''s
         token
 
-        needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
+        needs no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid.
         A project
 
         removed from this device while the import waited is NotFound.'
@@ -10079,8 +10129,9 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/RecoveryTokenGlobalImportResultResponse'}
         '400':
-          description: Invalid argument. The recovery token or its PIN is invalid, or the token belongs
-            to another project.
+          description: Invalid argument. The recovery token or its password is invalid, or the token belongs
+            to another project. The recovery token was made by an older or newer Holder. The message says
+            which, and what to do, for the user.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -14912,6 +14963,22 @@ components:
       required: [resource_id, asset_id, plaintext_sha256]
       title: ExtractionSource
       description: The exact asset bytes from which text was extracted.
+    GeneratedPassword:
+      properties:
+        password: {type: string, title: Password, description: 'Six ordinary words in lower case, with
+            a space between each. Nothing keeps a copy, so show it to the user.'}
+      additionalProperties: false
+      type: object
+      required: [password]
+      title: GeneratedPassword
+      description: A password Core made up.
+    GeneratedPasswordResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/GeneratedPassword'}
+      type: object
+      required: [ok, data]
+      title: GeneratedPasswordResponse
     GitHubAccount:
       properties:
         account_id: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
@@ -15283,9 +15350,11 @@ components:
         key: {type: string, title: Key, description: 'The key, as OpenSSH writes one: its type and base64.'}
         fingerprint: {type: string, title: Fingerprint, description: 'The key''s fingerprint, SHA256:...,
             as ssh and Git servers'' own pages show it.'}
+        trusted_elsewhere: {type: boolean, title: Trusted Elsewhere, description: 'Whether another of
+            the person''s devices already trusts this key for the server, as Home has it.'}
       additionalProperties: false
       type: object
-      required: [host, port, key, fingerprint]
+      required: [host, port, key, fingerprint, trusted_elsewhere]
       title: GitServerKey
       description: The SSH key a Git server says it is by.
     GoogleDriveAuthorization:
@@ -17144,10 +17213,11 @@ components:
       title: RebuildResultResponse
     RecoveryTokenExportRequest:
       properties:
-        pin: {type: string, title: Pin, description: 'User-provided PIN used to wrap or unwrap the key.
-            Ignored, and may be empty, for a plain project, whose file holds
+        pin: {type: string, title: Pin, description: 'Password that will open the file, as typed: Core
+            ignores spaces, invisible characters and the case of A to Z. At
 
-            no key.'}
+            least 12 characters without those. Ignored, and may be empty, for a plain project, whose file
+            holds no key.'}
         purpose:
           type: string
           enum: [share, recover]
@@ -17161,7 +17231,7 @@ components:
       type: object
       required: [pin]
       title: RecoveryTokenExportRequest
-      description: PIN used to wrap the project key, and who the file is for.
+      description: Password for the file, and who the file is for.
     RecoveryTokenGlobalImportResult:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project whose key was restored.}
@@ -17203,7 +17273,9 @@ components:
       title: RecoveryTokenGlobalImportResultResponse
     RecoveryTokenImportRequest:
       properties:
-        pin: {type: string, title: Pin, description: 'PIN the key was wrapped with. Ignored, and may be
+        pin: {type: string, title: Pin, description: 'Password the file was made with, as typed; Core
+            ignores the same differences as when exporting. Ignored, and may be
+
             empty, for a plain project, whose file holds no key.'}
         recovery_token: {type: string, minLength: 1, title: Recovery Token, description: A Holder Message
             (.holder) of type recovery.key.}
@@ -17211,7 +17283,7 @@ components:
       type: object
       required: [pin, recovery_token]
       title: RecoveryTokenImportRequest
-      description: PIN and recovery key message to restore.
+      description: Password and recovery key message to restore.
     ReindexResult:
       properties:
         message: {type: string, title: Message, description: A short completion message.}
