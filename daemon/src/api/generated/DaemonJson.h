@@ -5734,6 +5734,9 @@ inline json codec<holder::api::AiRunCreateRequest>::encode(
   if (value.connections_revision) {
     result["connections_revision"] = codec<std::string>::encode(*value.connections_revision);
   }
+  if (value.plan_revision) {
+    result["plan_revision"] = codec<std::string>::encode(*value.plan_revision);
+  }
   return result;
 }
 inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::decode(
@@ -5815,6 +5818,9 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
   if (value.contains("connections_revision")) {
     result.connections_revision =
         decode_field<std::string>(value.at("connections_revision"), "connections_revision");
+  }
+  if (value.contains("plan_revision")) {
+    result.plan_revision = decode_field<std::string>(value.at("plan_revision"), "plan_revision");
   }
   return result;
 }

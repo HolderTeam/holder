@@ -140,6 +140,23 @@ TEST_CASE("Privacy safety check ignores what a file manager leaves", "[privacy]"
   CHECK_FALSE(holder::privacy::run_encryption_safety_check(root.string()).ok);
 }
 
+TEST_CASE("A file Holder was stopped while writing doesn't stop a push", "[privacy]") {
+  const auto root = make_temp_dir_local();
+  const std::string path = "cards/ab/.holder-write-6b451425-7056-48ed-b11b-848712da62c1";
+  const std::string written = GENERATE("", "Holder", "readable");
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  repo.write_file(path, written);
+  CHECK_NOTHROW(holder::privacy::assert_encryption_push_safe(root.string()));
+
+  // The name is no way to get readable text into a commit.
+  repo.stage_path(path);
+  CHECK_THROWS_AS(
+      holder::privacy::assert_encryption_index_paths_safe(root.string(), {path}),
+      holder::privacy::PrivacyError
+  );
+}
+
 TEST_CASE("Both privacy checks cover every folder of private records", "[privacy]") {
   const std::string folder = GENERATE(
       "cards",

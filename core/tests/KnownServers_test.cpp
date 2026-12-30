@@ -100,6 +100,21 @@ TEST_CASE("Other spellings of an SSH server's name", "[git][ssh-trust]") {
   CHECK(other_spellings("2001:4860::8888").empty());
 }
 
+TEST_CASE("An SSH address by another name for its server", "[git][ssh-trust]") {
+  using holder::git::with_server_name;
+  CHECK(
+      with_server_name("git@example.com:a@b/n.git", "EXAMPLE.COM") == "git@EXAMPLE.COM:a@b/n.git"
+  );
+  CHECK(with_server_name("example.com:n.git", "EXAMPLE.COM") == "EXAMPLE.COM:n.git");
+  CHECK(with_server_name("git@10.0.0.1:n.git", "::ffff:a00:1") == "git@[::ffff:a00:1]:n.git");
+  CHECK(
+      with_server_name("ssh://git@example.com:2222/a@b/n.git", "EXAMPLE.COM") ==
+      "ssh://git@EXAMPLE.COM:2222/a@b/n.git"
+  );
+  CHECK(with_server_name("ssh://example.com/n.git", "EXAMPLE.COM") == "ssh://EXAMPLE.COM/n.git");
+  CHECK(with_server_name("ssh://git@[::1]:2222/n.git", "::01") == "ssh://git@[::01]:2222/n.git");
+}
+
 TEST_CASE("Trusting a server's key", "[git][ssh-trust]") {
   const auto file = holder::test::make_temp_dir() / ".ssh" / "known_hosts";
   const ServerKey server{"git.example.com", 2222, kOne};
@@ -160,6 +175,15 @@ const char* found_sshd() {
   for (const auto* path : {"/usr/sbin/sshd", "/usr/bin/sshd"})
     if (access(path, X_OK) == 0) return path;
   return nullptr;
+}
+
+// Asks a server known by an RSA key only for signatures that current ones refuse.
+bool old_libgit2() {
+  int major = 0;
+  int minor = 0;
+  int patch = 0;
+  git_libgit2_version(&major, &minor, &patch);
+  return major < 1 || (major == 1 && minor < 9);
 }
 
 // A real SSH server on this computer, with a key of its own. Nobody can sign in to it.
@@ -394,6 +418,70 @@ TEST_CASE(
   CHECK(trusted.status != Status::UnknownError);
 }
 
+TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  using Status = holder::git::RemoteProbeStatus;
+  const std::string host = GENERATE("127.0.0.1", "localhost");
+  CAPTURE(host);
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = 50000 + getpid() % 10000;
+  {
+    const Server before(root / "one", port, {"rsa"});
+    REQUIRE(before.probe(host).status == Status::UnknownServer);
+    holder::contract::trust_git_server(host, port, before.key());
+    const auto trusted = before.probe(host);
+    INFO(trusted.error_message);
+    CHECK(trusted.status == Status::AuthFailed);
+  }
+  // While it's off, the error has the name the person knows.
+  const auto off = holder::git::in_process_remote_git()->probe(
+      "ssh://git@" + host + ":" + std::to_string(port) + "/n",
+      {}
+  );
+  INFO(off.error_message);
+  CHECK(off.status == Status::NetworkError);
+  CHECK(off.error_message.find(host) != std::string::npos);
+  const Server after(root / "two", port, {"rsa"});
+  const auto changed = after.probe(host);
+  INFO(changed.error_message);
+  REQUIRE(changed.status == Status::ServerChanged);
+  CHECK(changed.server == ServerKey{host, port, after.key()});
+}
+
+TEST_CASE("A server on another port of a known one is a new server", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  using Status = holder::git::RemoteProbeStatus;
+  // Such as a computer known by one key, and a Git server on it with another.
+  const auto [known, own] = GENERATE(
+      std::pair<std::string, std::string>{"rsa", "ed25519"},
+      std::pair<std::string, std::string>{"rsa", "rsa"},
+      std::pair<std::string, std::string>{"ed25519", "rsa"}
+  );
+  CAPTURE(known, own);
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = 25000 + getpid() % 5000;
+  {
+    const Server computer(root / "computer", port, {known});
+    REQUIRE(computer.probe().server);
+    holder::contract::trust_git_server("127.0.0.1", 22, computer.key());
+  }
+  const Server server(root / "server", port, {own});
+  const auto found = server.probe();
+  INFO(found.error_message);
+  REQUIRE(found.status == Status::UnknownServer);
+  CHECK(found.server == ServerKey{"127.0.0.1", port, server.key()});
+  holder::contract::trust_git_server("127.0.0.1", port, server.key());
+  const auto trusted = server.probe();
+  INFO(trusted.error_message);
+  CHECK(trusted.status == Status::AuthFailed);
+}
+
 TEST_CASE("A server that hasn't changed is never said to have", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
@@ -415,6 +503,11 @@ TEST_CASE("A server that hasn't changed is never said to have", "[git][ssh-trust
     const auto again = server.probe();
     INFO(again.error_message);
     CHECK_FALSE(again.server);
+    const bool past_the_key_check = again.status == holder::git::RemoteProbeStatus::AuthFailed;
+    if (also_another && old_libgit2())
+      CHECK(again.error_message.find("ssh-keygen -R") != std::string::npos);
+    else
+      CHECK(past_the_key_check);
   }
   SECTION("when the connection is cut") {
     const Server server(root / "one", port, {"ed25519", "ecdsa"});

@@ -23,6 +23,9 @@ std::filesystem::path known_servers_file();
 // Whether [file] has a different key for the server, and not this one.
 bool known_by_another_key(const std::filesystem::path& file, const ServerKey& server);
 
+// Whether [file] has this very key for the server.
+bool known_by_this_key(const std::filesystem::path& file, const ServerKey& server);
+
 // The kinds of key [file] has for the server, such as "ssh-ed25519".
 std::set<std::string> known_kinds(
     const std::filesystem::path& file,

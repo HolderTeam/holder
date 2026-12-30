@@ -12,6 +12,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
 
     public string? edit_revision;
     public string? connections_revision;
+    public string? plan_revision;
     public Gee.ArrayList<HolderLinux.CardSummary> candidates = new Gee.ArrayList<HolderLinux.CardSummary>();
     public Gee.HashMap<string, HolderLinux.CardDetail> targets = new Gee.HashMap<string, HolderLinux.CardDetail>();
     public string? edit_id;
@@ -382,7 +383,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
                                     string? model = null,
                                     bool draft_cards = false,
                                     string? edit_revision = null,
-                                    string? connections_revision = null) throws Error {
+                                    string? connections_revision = null,
+                                    string? plan_revision = null) throws Error {
         if (fail_stream) {
             throw new IOError.FAILED("stream failed");
         }
@@ -390,6 +392,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
         draft_requested = draft_cards;
         this.edit_revision = edit_revision;
         this.connections_revision = connections_revision;
+        this.plan_revision = plan_revision;
         edit_id = context_card_id;
         last_thread_id = thread_id;
         last_run_runner_id = runner_id;

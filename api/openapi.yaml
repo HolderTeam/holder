@@ -8612,6 +8612,123 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/my-identity:
+    get:
+      summary: Read the private choice of who I am in this project.
+      description: 'If unset, offer existing people or create one on request. Never infer a choice from
+        a name.
+
+        Wait for a saved person to sync before using their ID as asserted_by.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIdentityResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    put:
+      summary: Remember who I am in this project privately in Home, or on this device until Home is ready.
+      description: A stale choice is a conflict. This never changes the person, any claims or Git author
+        details.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MyIdentityChoice'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyIdentityResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them. The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/recovery-snapshot:
     get:
       summary: Download a consistent recovery snapshot of the project's live cards, people and claims.
@@ -11900,6 +12017,9 @@ components:
             outgoing links for the saved context.card_id at this revision. Shares its title, body and
             tags and a bounded set of relevant tag names and card titles with the chosen assistant. Read-only
             and exclusive of draft_cards and edit_revision.'}
+        plan_revision: {type: string, title: Plan Revision, description: Request a mixed proposal for
+            the saved context.card_id at this revision. Shares the same limited context as connections_revision.
+            Exclusive of other proposal modes. The run never writes cards.}
       type: object
       required: [prompt]
       title: AiRunCreateRequest
@@ -15728,6 +15848,47 @@ components:
       type: object
       required: [ok, data]
       title: MissingProjectListResponse
+    MyIdentity:
+      properties:
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The project in which the person
+            was chosen.}
+        identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: The saved person, even before their record arrives on this device. Null means no
+            choice.
+        available: {type: boolean, title: Available, description: True when the chosen person is present
+            here and can be cited in a claim.}
+      additionalProperties: false
+      type: object
+      required: [project_id, identity_id, available]
+      title: MyIdentity
+      description: The owner's private choice in this project. It grants no access and proves no authorship.
+    MyIdentityChoice:
+      properties:
+        expected_identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: The previous choice, or null if none was set.
+        identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: An existing person in this project, or null to clear the choice.
+      additionalProperties: false
+      type: object
+      required: [expected_identity_id, identity_id]
+      title: MyIdentityChoice
+      description: Confirm, correct or clear the owner's choice without changing earlier claims.
+    MyIdentityResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/MyIdentity'}
+      type: object
+      required: [ok, data]
+      title: MyIdentityResponse
     NewCard:
       properties:
         title: {type: string, minLength: 1, title: Title, description: The card's title.}

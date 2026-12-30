@@ -2093,6 +2093,10 @@ template <> struct codec<holder::contract::ResourceHistoryRestoreResult> {
   static json encode(const holder::contract::ResourceHistoryRestoreResult& value);
   static holder::contract::ResourceHistoryRestoreResult decode(const json& value);
 };
+template <> struct codec<holder::contract::MyIdentity> {
+  static json encode(const holder::contract::MyIdentity& value);
+  static holder::contract::MyIdentity decode(const json& value);
+};
 template <> struct codec<holder::contract::Identity> {
   static json encode(const holder::contract::Identity& value);
   static holder::contract::Identity decode(const json& value);
@@ -2464,6 +2468,10 @@ template <> struct codec<holder::contract::PushOptions> {
 template <> struct codec<holder::contract::RemoteTest> {
   static json encode(const holder::contract::RemoteTest& value);
   static holder::contract::RemoteTest decode(const json& value);
+};
+template <> struct codec<holder::contract::MyIdentityChoice> {
+  static json encode(const holder::contract::MyIdentityChoice& value);
+  static holder::contract::MyIdentityChoice decode(const json& value);
 };
 template <> struct codec<holder::contract::PreferredName> {
   static json encode(const holder::contract::PreferredName& value);
@@ -10714,6 +10722,51 @@ inline holder::contract::ResourceHistoryRestoreResult codec<
   return out;
 }
 
+inline json codec<holder::contract::MyIdentity>::encode(const holder::contract::MyIdentity& value) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["identity_id"] = value.identity_id ? codec<std::string>::encode(*value.identity_id)
+                                            : json(nullptr);
+  result["available"] = codec<bool>::encode(value.available);
+  return result;
+}
+inline holder::contract::MyIdentity codec<holder::contract::MyIdentity>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MyIdentity object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "available")
+      throw std::invalid_argument("MyIdentity has no field " + it.key());
+  holder::contract::MyIdentity out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("identity_id")) {
+    throw std::invalid_argument("identity_id is required");
+  }
+  if (value.contains("available") && !value.at("available").is_null()) {
+    const auto& item = value.at("available");
+    out.available = decode_field<bool>(item, "available");
+  } else {
+    throw std::invalid_argument("available is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::Identity>::encode(const holder::contract::Identity& value) {
   json result = json::object();
   result["project_id"] = codec<std::string>::encode(value.project_id);
@@ -15709,6 +15762,50 @@ inline holder::contract::RemoteTest codec<holder::contract::RemoteTest>::decode(
     );
   } else if (value.contains("remote_url")) {
     throw std::invalid_argument("remote_url must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::MyIdentityChoice>::encode(
+    const holder::contract::MyIdentityChoice& value
+) {
+  json result = json::object();
+  result["expected_identity_id"] = value.expected_identity_id
+                                       ? codec<std::string>::encode(*value.expected_identity_id)
+                                       : json(nullptr);
+  result["identity_id"] = value.identity_id ? codec<std::string>::encode(*value.identity_id)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::MyIdentityChoice codec<holder::contract::MyIdentityChoice>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MyIdentityChoice object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "expected_identity_id" && it.key() != "identity_id")
+      throw std::invalid_argument("MyIdentityChoice has no field " + it.key());
+  holder::contract::MyIdentityChoice out;
+  if (value.contains("expected_identity_id") && !value.at("expected_identity_id").is_null()) {
+    const auto& item = value.at("expected_identity_id");
+    out.expected_identity_id = check_text(
+        decode_field<std::string>(item, "expected_identity_id"),
+        "expected_identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("expected_identity_id")) {
+    throw std::invalid_argument("expected_identity_id is required");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("identity_id")) {
+    throw std::invalid_argument("identity_id is required");
   }
   return out;
 }
