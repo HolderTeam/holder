@@ -196,7 +196,7 @@ Project update(
   git.open_for_writing(project.root_path);
   if (remote != project.git_remote_url) {
     // Removing it removes what shows that this project was ever pushed.
-    holder::history::may_be_shared(project.root_path);
+    if (project.privacy_mode == "encrypted_git") holder::history::may_be_shared(project.root_path);
     // The remote is stored only once Git has it.
     if (remote) {
       try {

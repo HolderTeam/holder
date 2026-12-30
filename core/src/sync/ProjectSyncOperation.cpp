@@ -199,13 +199,15 @@ ProjectSyncResult run_project_sync(
   }
 
   // An earlier pull that was interrupted is undone before this one, or a push, builds on it.
+  const bool encrypted = project.privacy_mode == "encrypted_git";
+  bool shared = true;
   const auto open_project = [&] {
     holder::git::undo_interrupted_pull(project.root_path);
     if (holder::card::CardMutation::pending(project.root_path))
       holder::store::Rebuilder(db, fts).rebuild_project(project);
     git.open_or_init(project.root_path);
     // Before a fetch, which can wipe the traces of an earlier remote.
-    holder::history::may_be_shared(project.root_path);
+    shared = !encrypted || holder::history::may_be_shared(project.root_path);
     git.set_remote("origin", *project.git_remote_url);
   };
 
@@ -242,6 +244,10 @@ ProjectSyncResult run_project_sync(
         // way the saved commit is kept.
         try {
           check_recovery_remote(git, project);
+          if (!shared) {
+            holder::ai::encrypt_plain_ai_messages(git, project);
+            holder::history::clean_before_first_pull(project);
+          }
           git.pull_fetched_ff_only("origin");
         } catch (const holder::git::NonFastForwardPullError& diverged) {
           allow_push_after_pull_failure = false;
@@ -302,7 +308,7 @@ ProjectSyncResult run_project_sync(
         open_project();
         if (project.privacy_mode == "encrypted_git") {
           holder::ai::encrypt_plain_ai_messages(git, project);
-          holder::history::reword_before_first_push(project);
+          holder::history::clean_before_first_push(project);
           holder::privacy::assert_encryption_push_safe(project.root_path);
         }
         return bound_destination(git, *project.git_remote_url);

@@ -7,8 +7,14 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "ai/AiMessageFile.h"
+#include "ai/AiMessagePaths.h"
+#include "ai/AiMessageRepo.h"
+#include "ai/AiThreadManifest.h"
+#include "ai/AiThreadRepo.h"
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
@@ -19,6 +25,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSettings.h"
+#include "project/Rebuilder.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
@@ -482,7 +489,7 @@ TEST_CASE("Commits another copy may have are never reworded", "[projects][first-
     use_server(host, new_server(host, "second.git"));
     sync(host);
   }
-  CHECK(holder::history::reword_before_first_push(host.project()) == 0);
+  CHECK(holder::history::clean_before_first_push(host.project()) == 0);
   const auto now = commits(root.string());
   CHECK(now[now.size() - 5].oid == oldest);
   CHECK(any_says(host.git_messages(), kSecret));
@@ -492,7 +499,7 @@ TEST_CASE("Names stay where people chose them or the files have them", "[project
   Host host(GENERATE(true, false));
   if (host.project().privacy_mode == "encrypted_git") host.titles_in_history(true);
   host.add("Rhubarb crumble");
-  CHECK(holder::history::reword_before_first_push(host.project()) == 0);
+  CHECK(holder::history::clean_before_first_push(host.project()) == 0);
   CHECK(any_says(host.git_messages(), kSecret));
 }
 
@@ -514,7 +521,7 @@ TEST_CASE("Older wordings lose their names too", "[projects][first-push]") {
   commit("Merge changes to 3 cards made on two devices");
   commit("Update card Rhubarb and 3 more"); // Nothing says which card it was.
   commit("Tidy up by hand");
-  CHECK(holder::history::reword_before_first_push(project) == 5);
+  CHECK(holder::history::clean_before_first_push(project) == 5);
   auto now = host.git_messages();
   const std::vector<std::string> newest(now.begin(), now.begin() + 8);
   CHECK(
@@ -531,16 +538,157 @@ TEST_CASE("Older wordings lose their names too", "[projects][first-push]") {
       }
   );
   CHECK(std::vector<std::string>(now.begin() + 8, now.end()) == unchanged);
-  CHECK(holder::history::reword_before_first_push(project) == 0);
+  CHECK(holder::history::clean_before_first_push(project) == 0);
 }
 
-TEST_CASE("Two copies of a project reword alike", "[projects][first-push]") {
+TEST_CASE("Two copies of a project that never synced can sync", "[projects][first-push]") {
+  // Somebody copied the folder to another device, and each changed something.
   Host host;
   as_older_holder_left_it(host);
-  auto copy = host.project();
-  copy.root_path = (host.dir / "copy").string();
-  fs::copy(host.project().root_path, copy.root_path, fs::copy_options::recursive);
-  CHECK(holder::history::reword_before_first_push(host.project()) > 10);
-  CHECK(holder::history::reword_before_first_push(copy) > 10);
-  CHECK(commits(copy.root_path).front().oid == commits(host.project().root_path).front().oid);
+  // The first may have been synced by an older Holder, with the names.
+  const bool with_names = GENERATE(false, true);
+  const auto one = host.add("Rhubarb on both");
+  const fs::path copy = host.dir / "copy";
+  fs::copy(host.project().root_path, copy, fs::copy_options::recursive);
+  auto other_db = holder::test::open_db_with_schema(host.dir / "other.db");
+  holder::index::FtsIndexer other_fts(other_db);
+  holder::git::RealGitOps other_git;
+  auto project = host.project();
+  project.root_path = copy.string();
+  project.git_remote_url = new_server(host, "server.git");
+  holder::project::ProjectRepo(other_db).create(project);
+  holder::store::Rebuilder(other_db, &other_fts).rebuild_project(project);
+  holder::card::CardStore(other_db, &other_fts, nullptr, &other_git)
+      .update_content(one, "From the copy", std::nullopt, 50);
+  const auto mine = host.add("Rhubarb here");
+  const auto card_count = [&] {
+    return holder::card::CardRepo(host.db).list_all(host.project_id).size();
+  };
+  const auto cards = card_count();
+
+  use_server(host, project.git_remote_url);
+  if (with_names) std::ofstream(fs::path(host.project().root_path) / ".git" / "holder-shared");
+  sync(host);
+  CHECK(any_says(host.git_messages(), "Rhubarb pie") == with_names);
+  const auto sync_copy = [&] {
+    const auto result = holder::sync::run_project_sync(
+        other_db,
+        &other_fts,
+        other_git,
+        project.project_id,
+        {.pull = true, .push = true, .branch = "", .now = 200}
+    );
+    INFO(result.pull.error_message.value_or("") + result.push.error_message.value_or(""));
+    REQUIRE(result.succeeded());
+  };
+  sync_copy();
+  sync(host);
+  CHECK(holder::card::CardRepo(other_db).get(mine));
+  CHECK(contract::get_card(host.context, host.project_id, one).content == "From the copy");
+  CHECK(card_count() == cards);
+}
+
+namespace {
+
+// All that a Git folder holds, reachable from its branch.
+std::string everything_in(const std::string& root) {
+  std::string out;
+  holder::git::GitRepo repo;
+  repo.open_existing(root);
+  for (const auto& commit : repo.history_all(200, std::nullopt).commits) {
+    out += commit.message + "\n";
+    for (const auto& path : commit.changed_paths)
+      out += repo.read_blob_at(commit.oid, path).value_or("") + "\n";
+  }
+  return out;
+}
+
+} // namespace
+
+TEST_CASE("The first push encrypts AI messages in older commits", "[projects][ai][first-push]") {
+  Host host;
+  const bool names = GENERATE(false, true);
+  if (names) host.titles_in_history(true);
+  const auto project = host.project();
+  const fs::path root = project.root_path;
+  const std::string id = "44444444-4444-4444-8444-444444444444";
+  holder::model::AiThread thread;
+  thread.thread_id = "33333333-3333-4333-8333-333333333333";
+  thread.project_id = project.project_id;
+  thread.title = "Chat";
+  thread.created_at = thread.updated_at = 1;
+  holder::ai::AiThreadRepo(host.db).create(thread);
+  {
+    auto operation = host.git.lock_operation(root);
+    host.git.open_for_writing(root);
+    holder::ai::write_ai_thread_manifest(host.git, project, thread);
+    host.git.commit("Add durable AI thread metadata");
+  }
+  holder::ai::AiMessageRepo messages(host.db, &host.fts, nullptr, &host.git);
+  holder::model::AiMessage message;
+  message.message_id = id;
+  message.thread_id = thread.thread_id;
+  message.role = "user";
+  message.source = "manual_paste";
+  message.content = "How do I stew Rhubarb?";
+  message.created_at = 1;
+  messages.append(message);
+  // As an older Holder saved it, twice, and then in Trash.
+  const auto save_unencrypted = [&](const std::string& path, const std::string& more) {
+    std::ifstream in(root / path, std::ios::binary);
+    const std::string raw{std::istreambuf_iterator<char>(in), {}};
+    auto operation = host.git.lock_operation(root);
+    host.git.open_for_writing(root);
+    host.git.write_file(path, holder::ai::decode_ai_message_file(project, raw) + more);
+    host.git.stage_path(path);
+    host.git.commit("Update ai message " + id);
+  };
+  const auto live = holder::core::ai_message_rel_path(id);
+  save_unencrypted(live, "");
+  save_unencrypted(live, "More Rhubarb.\n");
+  messages.trash(id, 5);
+  save_unencrypted(holder::core::ai_message_trash_rel_path(id), "");
+  if (names) host.add("Rhubarb crumble");
+  REQUIRE(everything_in(root.string()).find("stew Rhubarb") != std::string::npos);
+  const auto before = commits(root.string());
+
+  use_server(host, new_server(host, "server.git"));
+  sync(host);
+  const auto sent = everything_in((host.dir / "server.git").string());
+  CHECK(sent.find("stew") == std::string::npos);
+  CHECK(sent.find("More Rhubarb") == std::string::npos);
+  CHECK((sent.find("Add card Rhubarb crumble") != std::string::npos) == names);
+
+  // What each commit says is as it was, and nothing is left uncommitted.
+  auto after = commits(root.string());
+  REQUIRE(after.size() > before.size());
+  after.erase(after.begin(), after.end() - static_cast<std::ptrdiff_t>(before.size()));
+  holder::git::GitRepo repo;
+  repo.open_existing(root.string());
+  int read = 0;
+  for (std::size_t i = 0; i < before.size(); ++i) {
+    CHECK(after[i].message == before[i].message);
+    CHECK(after[i].changed_paths == before[i].changed_paths);
+    for (const auto& path : before[i].changed_paths) {
+      if (!holder::ai::is_ai_message_path(path)) continue;
+      const auto then = repo.read_blob_at(before[i].oid, path);
+      const auto now = repo.read_blob_at(after[i].oid, path);
+      REQUIRE(then.has_value() == now.has_value());
+      if (!then) continue;
+      ++read;
+      CHECK(holder::ai::is_ai_message_encrypted(*now));
+      CHECK(
+          holder::ai::decode_ai_message_file(project, *now) ==
+          holder::ai::decode_ai_message_file(project, *then)
+      );
+    }
+  }
+  CHECK(read >= 4);
+  git_repository* opened = nullptr;
+  REQUIRE(git_repository_open(&opened, root.string().c_str()) == 0);
+  git_status_list* status = nullptr;
+  REQUIRE(git_status_list_new(&status, opened, nullptr) == 0);
+  CHECK(git_status_list_entrycount(status) == 0);
+  git_status_list_free(status);
+  git_repository_free(opened);
 }

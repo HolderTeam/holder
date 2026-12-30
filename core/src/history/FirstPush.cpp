@@ -1,5 +1,6 @@
 #include "history/FirstPush.h"
 
+#include "ai/AiMessageFile.h"
 #include "card/ConflictCopy.h"
 #include "git/GitErrors.h"
 #include "git/GitRepo.h"
@@ -18,7 +19,9 @@
 #include <memory>
 #include <optional>
 #include <regex>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace holder::history {
@@ -40,7 +43,7 @@ using Tree = Owned<git_tree, git_tree_free>;
 using Reference = Owned<git_reference, git_reference_free>;
 
 void check(int rc, const char* what) {
-  if (rc < 0) throw git_err(std::string("rewording history: ") + what + " failed", rc);
+  if (rc < 0) throw git_err(std::string("replacing older commits: ") + what + " failed", rc);
 }
 
 std::string utf8(const fs::path& path) {
@@ -118,11 +121,12 @@ std::optional<Named> kind_of(const std::string& path) {
   return std::nullopt;
 }
 
-class Rewording {
+class Cleaning {
  public:
-  Rewording(git_repository* repo, const holder::model::Project& project)
+  Cleaning(git_repository* repo, const holder::model::Project& project, bool keep_names)
       : repo_(repo),
-        project_(project) {
+        project_(project),
+        keep_names_(keep_names) {
     reader_.open_existing(project.root_path);
   }
 
@@ -142,11 +146,17 @@ class Rewording {
     git_oid oid{};
     int next = 0;
     while ((next = git_revwalk_next(&oid, walk.get())) == 0)
-      reword(oid);
+      replace(oid);
     if (next != GIT_ITEROVER) check(next, "history");
 
-    if (changed_ == 0) return 0;
+    if (changed_ == 0 || on_a_remote(first_)) return 0;
     const auto after = now(before);
+    // The project's files and Git's list of them match the last commit, so its files can't change.
+    if (!git_oid_equal(
+            git_commit_tree_id(find(before).get()),
+            git_commit_tree_id(find(after).get())
+        ))
+      throw std::runtime_error("the last commit still has an unencrypted AI message");
     git_reference* moved = nullptr;
     // Only if nothing else has committed meanwhile. Git's log of the branch keeps the old commits.
     check(
@@ -157,7 +167,7 @@ class Rewording {
             &after,
             1,
             &before,
-            "Reword commits before the first push"
+            "Encrypt older commits before the first push"
         ),
         "moving the branch"
     );
@@ -182,12 +192,32 @@ class Rewording {
     return Commit(raw);
   }
 
-  void reword(const git_oid& oid) {
+  bool on_a_remote(const git_oid& commit) const {
+    git_reference_iterator* raw = nullptr;
+    check(git_reference_iterator_glob_new(&raw, repo_, "refs/remotes/*"), "listing branches");
+    const Owned<git_reference_iterator, git_reference_iterator_free> refs(raw);
+    const char* name = nullptr;
+    int next = 0;
+    while ((next = git_reference_next_name(&name, refs.get())) == 0) {
+      git_oid tip{};
+      check(git_reference_name_to_id(&tip, repo_, name), "remote branch");
+      if (git_oid_equal(&tip, &commit)) return true;
+      const int found = git_graph_descendant_of(repo_, &tip, &commit);
+      check(found, "comparing histories");
+      if (found == 1) return true;
+    }
+    if (next != GIT_ITEROVER) check(next, "listing branches");
+    return false;
+  }
+
+  void replace(const git_oid& oid) {
     const auto commit = find(oid);
     const std::string old_message = git_commit_message_raw(commit.get());
-    const auto message = reworded(commit.get(), old_message);
-    bool same = message == old_message;
-    if (!same) ++changed_;
+    const auto message = keep_names_ ? old_message : reworded(commit.get(), old_message);
+    const auto files = encrypted(*git_commit_tree_id(commit.get()), "");
+    bool same = message == old_message &&
+                git_oid_equal(&files, git_commit_tree_id(commit.get())) != 0;
+    if (!same && ++changed_ == 1) first_ = oid;
     std::vector<Commit> parents;
     std::vector<const git_commit*> parent_list;
     for (unsigned int i = 0; i < git_commit_parentcount(commit.get()); ++i) {
@@ -199,7 +229,7 @@ class Rewording {
     }
     if (same) return;
     git_tree* raw = nullptr;
-    check(git_commit_tree(&raw, commit.get()), "files");
+    check(git_tree_lookup(&raw, repo_, &files), "files");
     const Tree tree(raw);
     git_oid made{};
     check(
@@ -218,6 +248,69 @@ class Rewording {
         "commit"
     );
     replaced_.emplace(hex(oid), made);
+  }
+
+  // A folder with the AI messages below it encrypted; [path] is empty for the whole project.
+  // The same folder is in many commits, so each is looked at once.
+  git_oid encrypted(const git_oid& folder, const std::string& path) {
+    const auto known = folders_.find({hex(folder), path});
+    if (known != folders_.end()) return known->second;
+    git_tree* raw = nullptr;
+    check(git_tree_lookup(&raw, repo_, &folder), "files");
+    const Tree tree(raw);
+    git_treebuilder* building = nullptr;
+    check(git_treebuilder_new(&building, repo_, tree.get()), "files");
+    const Owned<git_treebuilder, git_treebuilder_free> made(building);
+    bool same = true;
+    for (std::size_t i = 0; i < git_tree_entrycount(tree.get()); ++i) {
+      const auto* entry = git_tree_entry_byindex(tree.get(), i);
+      const std::string name = git_tree_entry_name(entry);
+      const auto here = path + name;
+      const auto old = *git_tree_entry_id(entry);
+      auto replaced = old;
+      if (git_tree_entry_type(entry) == GIT_OBJECT_TREE) {
+        if (here == "trash" || holder::ai::is_ai_message_path(here + "/"))
+          replaced = encrypted(old, here + "/");
+      } else if (git_tree_entry_type(entry) == GIT_OBJECT_BLOB && here.ends_with(".md") &&
+                 holder::ai::is_ai_message_path(here)) {
+        replaced = encrypted_message(old);
+      }
+      if (git_oid_equal(&old, &replaced)) continue;
+      same = false;
+      check(
+          git_treebuilder_insert(
+              nullptr,
+              made.get(),
+              name.c_str(),
+              &replaced,
+              git_tree_entry_filemode_raw(entry)
+          ),
+          "files"
+      );
+    }
+    git_oid out = folder;
+    if (!same) check(git_treebuilder_write(&out, made.get()), "files");
+    folders_.emplace(std::pair{hex(folder), path}, out);
+    return out;
+  }
+
+  git_oid encrypted_message(const git_oid& old) {
+    const auto known = messages_.find(hex(old));
+    if (known != messages_.end()) return known->second;
+    git_blob* raw = nullptr;
+    check(git_blob_lookup(&raw, repo_, &old), "AI message");
+    const Owned<git_blob, git_blob_free> blob(raw);
+    const std::string text(
+        static_cast<const char*>(git_blob_rawcontent(blob.get())),
+        static_cast<std::size_t>(git_blob_rawsize(blob.get()))
+    );
+    git_oid out = old;
+    if (!holder::ai::is_ai_message_encrypted(text)) {
+      const auto bytes = holder::ai::encode_ai_message_file(project_, text);
+      check(git_blob_create_from_buffer(&out, repo_, bytes.data(), bytes.size()), "AI message");
+    }
+    messages_.emplace(hex(old), out);
+    return out;
   }
 
   std::string reworded(const git_commit* commit, const std::string& message) const {
@@ -320,9 +413,36 @@ class Rewording {
   git_repository* repo_;
   const holder::model::Project& project_;
   mutable holder::git::GitRepo reader_;
+  bool keep_names_;
   std::map<std::string, git_oid> replaced_; // By the old commit's ID.
+  std::map<std::pair<std::string, std::string>, git_oid> folders_; // By the old ID and the path.
+  std::map<std::string, git_oid> messages_; // By the old ID.
   std::size_t changed_ = 0;
+  git_oid first_{}; // The oldest commit with something to hide.
 };
+
+bool names_chosen(const holder::model::Project& project) {
+  try {
+    return holder::project::read_project_settings(project).card_titles_in_git_history;
+  } catch (const std::exception& error) {
+    // As in name_in_git_history. The pull may be what repairs them.
+    spdlog::warn("Taking names out of older commits, as settings can't be read: {}", error.what());
+    return false;
+  }
+}
+
+std::size_t clean(const holder::model::Project& project) {
+  // Its commits are replaced by the remote's in its first pull.
+  if (fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath)) return 0;
+  const auto repo = open(project.root_path);
+  // A project that is being joined has nothing yet, not even settings.
+  if (!repo || git_repository_head_unborn(repo.get()) == 1) return 0;
+  const bool keep_names = names_chosen(project);
+  const auto changed = Cleaning(repo.get(), project, keep_names).run();
+  if (changed > 0)
+    spdlog::info("Replaced {} commits with unencrypted names or AI messages", changed);
+  return changed;
+}
 
 } // namespace
 
@@ -340,17 +460,14 @@ bool may_be_shared(const fs::path& root) {
   return true;
 }
 
-std::size_t reword_before_first_push(const holder::model::Project& project) {
+std::size_t clean_before_first_push(const holder::model::Project& project) {
   if (project.privacy_mode != "encrypted_git" || may_be_shared(project.root_path)) return 0;
-  // Its commits are replaced by the remote's in its first pull.
-  if (fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath)) return 0;
-  if (holder::project::read_project_settings(project).card_titles_in_git_history) return 0;
-  const auto repo = open(project.root_path);
-  if (!repo) return 0;
-  const auto changed = Rewording(repo.get(), project).run();
-  if (changed > 0)
-    spdlog::info("Took names out of {} commit messages before the first push", changed);
-  return changed;
+  return clean(project);
+}
+
+std::size_t clean_before_first_pull(const holder::model::Project& project) {
+  if (project.privacy_mode != "encrypted_git") return 0;
+  return clean(project);
 }
 
 } // namespace holder::history
