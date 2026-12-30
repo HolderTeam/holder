@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace holder::ai {
@@ -13,6 +14,14 @@ std::filesystem::path checked_ai_thread_manifest_path(
     const std::filesystem::path& root,
     const std::string& thread_id
 );
+
+// Mutations whose project file is rendered from the changed database rows.
+void write_ai_metadata(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::function<void()>& change
+);
+void create_ai_thread(holder::platform::Db& db, const holder::model::AiThread& thread);
 
 void persist_ai_thread(
     holder::platform::Db& db,

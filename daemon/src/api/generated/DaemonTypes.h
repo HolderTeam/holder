@@ -847,6 +847,7 @@ struct AiRunEventData {
   std::optional<std::optional<std::string>> message{};
   std::optional<std::optional<std::string>> error{};
   std::optional<std::optional<std::string>> error_code{};
+  std::optional<std::optional<bool>> question_saved{};
   std::optional<std::optional<std::string>> runner_id{};
   std::optional<std::optional<std::string>> model_ref{};
   std::optional<std::optional<std::string>> model{};

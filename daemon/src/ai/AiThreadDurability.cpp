@@ -10,6 +10,7 @@
 #include "git/RepoLocks.h"
 #include "platform/Fs.h"
 #include "platform/ProjectFileRemoval.h"
+#include "platform/Tx.h"
 #include "project/ProjectRepo.h"
 
 #include <spdlog/spdlog.h>
@@ -77,6 +78,30 @@ std::filesystem::path checked_ai_thread_manifest_path(
       !std::filesystem::is_regular_file(status))
     throw std::runtime_error("AI thread manifest is not a regular file.");
   return relative;
+}
+
+void write_ai_metadata(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::function<void()>& change
+) {
+  const auto project = require_project(db, project_id);
+  const auto mutex = holder::git::repo_mutex_for(project.root_path);
+  const std::lock_guard lock(*mutex);
+  // Check Git before touching SQLite. If the subsequent file write itself
+  // encounters a lock, roll back the rows so a refused change isn't listed.
+  holder::git::GitRepo git;
+  git.open_for_writing(project.root_path);
+  holder::platform::Tx tx(db);
+  change();
+  tx.commit();
+}
+
+void create_ai_thread(holder::platform::Db& db, const holder::model::AiThread& thread) {
+  write_ai_metadata(db, thread.project_id, [&] {
+    AiThreadRepo(db).create(thread);
+    persist_ai_thread(db, thread, "Add AI thread metadata");
+  });
 }
 
 void persist_ai_thread(

@@ -93,6 +93,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     if len(storage_lists) != 1:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
+    git_locked = "holder::model::GitLockedError"
+    git_lock_codes = {git_locked: "repository_locked"}
     message_errors = {"holder::api::AiMessageNotFound": 404}
     github_errors = {
         "holder::api::GitHubForbidden": 403,
@@ -378,7 +380,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiThreadWrite.h",
             services=("db", "uuid_v4"),
             arguments=("request",),
-            exceptions={"holder::model::ConflictError": 409},
+            exceptions={"holder::model::ConflictError": 409, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -387,7 +390,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiThreadRead.h",
             services=("db",),
             arguments=("thread_id", "request"),
-            exceptions={"holder::api::AiThreadNotFound": 404},
+            exceptions={"holder::api::AiThreadNotFound": 404, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -396,7 +400,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiThreadRead.h",
             services=("db",),
             arguments=("thread_id",),
-            exceptions={"holder::api::AiThreadNotFound": 404},
+            exceptions={"holder::api::AiThreadNotFound": 404, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_status_error_codes=True,
         ),
         "get_ai_messages": BoundaryBinding(
@@ -437,7 +442,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts", "uuid_v4"),
             arguments=("request",),
-            exceptions={"holder::model::ConflictError": 409},
+            exceptions={"holder::model::ConflictError": 409, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -446,7 +452,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts"),
             arguments=("message_id", "request"),
-            exceptions=message_errors,
+            exceptions={**message_errors, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -455,7 +462,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts"),
             arguments=("message_id",),
-            exceptions=message_errors,
+            exceptions={**message_errors, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_status_error_codes=True,
         ),
         "post_ai_messages_message_id_restore": BoundaryBinding(
@@ -463,7 +471,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts"),
             arguments=("message_id",),
-            exceptions=message_errors,
+            exceptions={**message_errors, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_status_error_codes=True,
         ),
         "post_ai_messages_capture": BoundaryBinding(
@@ -471,7 +480,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts", "uuid_v4"),
             arguments=("request",),
-            exceptions={"holder::api::AiCaptureNotFound": 404, "holder::model::ConflictError": 409},
+            exceptions={"holder::api::AiCaptureNotFound": 404, "holder::model::ConflictError": 409, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -480,7 +490,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts"),
             arguments=("message_id", "request"),
-            exceptions=message_errors,
+            exceptions={**message_errors, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -489,7 +500,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiMessageWrite.h",
             services=("db", "fts"),
             arguments=("message_id", "request"),
-            exceptions=message_errors,
+            exceptions={**message_errors, git_locked: 409},
+            exception_codes=git_lock_codes,
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -542,7 +554,9 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiRuns.h",
             services=("socket", "db", "fts", "secret_store", "registry", "uuid_v4", "events", "provider_sessions"),
             arguments=("request",),
+            exception_codes=git_lock_codes,
             exceptions={
+                git_locked: 409,
                 "holder::api::AiRunUnavailable": 503,
                 "holder::api::SecretStoreUnavailable": 503,
             },

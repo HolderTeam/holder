@@ -20,6 +20,7 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "#pragma once",
         '#include "api/generated/DaemonJson.h"',
         '#include "api/generated/ContractRoutes.h"',
+        '#include "model/GitLockedError.h"',
         '#include "privacy/PrivacyError.h"',
         *[f'#include "{header}"' for header in sorted({route.runtime.header for route in plan.routes if route.runtime.header is not None})],
         "#include <charconv>",

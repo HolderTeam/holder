@@ -97,11 +97,16 @@ void save_thread_title(
     long long updated_at
 ) {
   if (title == thread.title) return;
-  thread.title = title;
-  thread.updated_at = std::max<long long>(updated_at, thread.updated_at);
-  AiThreadRepo(db).update_title(thread.thread_id, title, thread.updated_at);
-  // The thread as update_title left it, written to the project's Git record.
-  persist_ai_thread(db, thread);
+  write_ai_metadata(db, thread.project_id, [&] {
+    AiThreadRepo repo(db);
+    auto current = repo.get(thread.thread_id);
+    if (!current || current->project_id != thread.project_id || current->title != thread.title)
+      return;
+    current->title = title;
+    current->updated_at = std::max<long long>(updated_at, current->updated_at);
+    repo.update_title(current->thread_id, title, current->updated_at);
+    persist_ai_thread(db, *current);
+  });
 }
 
 using TitleAction = planning::ActionWithOutput<std::string>;

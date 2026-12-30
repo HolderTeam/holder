@@ -2,6 +2,7 @@
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
+#include "ai/AiThreadRepo.h"
 #include "api/AiRuns.h"
 #include "api/GeneratedRoutes.h"
 #include "api/ProjectLookups.h"
@@ -15,6 +16,7 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
+#include "git/GitRepo.h"
 #include "http_test_helpers.h"
 #include "llm/ChatTurn.h"
 #include "llm/LocalModelRunner.h"
@@ -66,6 +68,7 @@ TEST_CASE(
     db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
             "VALUES('thread', 'project', 'Thread', 1, 1);");
   }
+  std::vector<std::string> ids;
   std::jthread other_program;
   int model_lists = 0;
   int runs = 0;
@@ -110,8 +113,19 @@ TEST_CASE(
       if (locked) {
         REQUIRE(std::filesystem::exists(git));
         std::ofstream(lock).close();
-        other_program = std::jthread([lock] {
-          std::this_thread::sleep_for(std::chrono::milliseconds(400));
+        // Release only after the daemon tells the client it can help.
+        REQUIRE_FALSE(ids.empty());
+        other_program = std::jthread([lock, id = ids.front()] {
+          const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+          while (std::chrono::steady_clock::now() < deadline) {
+            const auto replay = support::read_run_events(id, "");
+            if (replay && !replay->events.empty() &&
+                replay->events.back().data.value("error_code", "") == "repository_locked")
+              break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+          }
+          // Leave time for another save attempt. The warning must appear only once.
+          std::this_thread::sleep_for(std::chrono::milliseconds(350));
           std::filesystem::remove(lock);
         });
       }
@@ -126,7 +140,6 @@ TEST_CASE(
   tcp::socket peer(io);
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
-  std::vector<std::string> ids;
   AiRunCreateRequest request{
       .prompt = "Test",
       .provider = "chadjeopardy",
@@ -176,10 +189,16 @@ TEST_CASE(
   CHECK(replay->events.front().name == "run_started");
   CHECK(replay->events.back().name == "done");
   int chunks = 0;
+  int lock_notices = 0;
   std::string answer;
   std::string first_chunk_id;
   std::size_t first_chunk_bytes = 0;
   for (const auto& event : replay->events) {
+    if (event.data.value("error_code", "") == "repository_locked") {
+      ++lock_notices;
+      CHECK(event.name == "progress");
+      CHECK(event.data.at("question_saved") == true);
+    }
     if (event.name == "chunk") {
       ++chunks;
       const auto delta = event.data.at("delta").get<std::string>();
@@ -191,6 +210,7 @@ TEST_CASE(
     }
   }
   CHECK(answer == expected);
+  CHECK(lock_notices == (locked ? 1 : 0));
   CHECK(chunks < 512);
   CHECK(replay->finished);
 
@@ -206,7 +226,30 @@ TEST_CASE(
   CHECK(suffix == expected.substr(first_chunk_bytes));
 }
 
-TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http][provider-plan]") {
+TEST_CASE("A locked project cannot create a thread for a new run", "[http][ai-lock]") {
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  holder::test::create_project(db, "home", (root / "home").string());
+  holder::git::GitRepo{}.open_or_init(root / "home");
+  std::ofstream(root / "home" / ".git" / "index.lock") << "busy";
+  boost::asio::io_context io;
+  boost::asio::ip::tcp::socket socket(io);
+  holder::api::GeneratedRequest req{http::verb::post, "/ai/runs", 11};
+  req.body() = R"({"project_id":"home","prompt":"Hello","provider":"chadjeopardy"})";
+  req.prepare_payload();
+  holder::api::GeneratedResponse res;
+  const auto result = holder::test::serve_generated(req, res, socket, db);
+  REQUIRE(result.handled);
+  CHECK_FALSE(result.streamed);
+  REQUIRE(res.result() == http::status::conflict);
+  CHECK(nlohmann::json::parse(res.body()).at("error").at("code") == "repository_locked");
+  CHECK(holder::ai::AiThreadRepo(db).list("home").empty());
+}
+
+TEST_CASE(
+    "A Git lock or an oversized prompt stops a plan run before sending",
+    "[http][provider-plan][ai-lock]"
+) {
   using namespace holder::api;
   using namespace holder::auth::chadjeopardy;
   const auto root = make_temp_dir();
@@ -246,11 +289,19 @@ TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http
   tcp::socket peer(io);
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
-  const AiRunCreateRequest request{
-      .prompt = std::string(160000, 'x'),
+  const bool locked = GENERATE(false, true);
+  AiRunCreateRequest request{
+      .prompt = locked ? "Hello" : std::string(160000, 'x'),
       .provider = "chadjeopardy",
       .cloud_auth = "plan"
   };
+  if (locked) {
+    holder::test::create_project(db, "home", (root / "home").string());
+    holder::git::GitRepo{}.open_or_init(root / "home");
+    std::ofstream(root / "home" / ".git" / "index.lock") << "busy";
+    holder::ai::AiThreadRepo(db).create({"thread-1", "home", std::nullopt, "Thread", 1, 1});
+    request.thread_id = "thread-1";
+  }
   const std::string run_id = "long-" + root.filename().string();
   CHECK(routes::ai::runs::execute_ai_run(
             request,
@@ -274,7 +325,17 @@ TEST_CASE("A prompt over the plan's budget is refused before it is sent", "[http
   const auto replay = support::read_run_events(run_id, "");
   REQUIRE(replay);
   CHECK(replay->events.back().name == "failed");
-  CHECK(replay->events.back().data.at("error_code") == "prompt_too_long");
+  CHECK(
+      replay->events.back().data.at("error_code") ==
+      (locked ? "repository_locked" : "prompt_too_long")
+  );
+  if (locked) {
+    CHECK(
+        replay->events.back().data.at("error").get<std::string>().find("Git") != std::string::npos
+    );
+    CHECK(replay->events.back().data.at("question_saved") == false);
+    CHECK(holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1").empty());
+  }
 }
 
 TEST_CASE(

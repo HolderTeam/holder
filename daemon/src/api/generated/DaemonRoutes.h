@@ -36,6 +36,7 @@
 #include "api/TranslationPreviewRoutes.h"
 #include "api/generated/ContractRoutes.h"
 #include "api/generated/DaemonJson.h"
+#include "model/GitLockedError.h"
 #include "privacy/PrivacyError.h"
 #include <charconv>
 #include <optional>
@@ -1380,6 +1381,8 @@ std::optional<response> dispatch(
       return response{201, daemon_json::encode(result)};
     } catch (const holder::model::ConflictError& error) {
       return failure(409, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1407,6 +1410,8 @@ std::optional<response> dispatch(
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiThreadNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1429,6 +1434,8 @@ std::optional<response> dispatch(
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiThreadNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1575,6 +1582,8 @@ std::optional<response> dispatch(
       return response{201, daemon_json::encode(result)};
     } catch (const holder::model::ConflictError& error) {
       return failure(409, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1603,6 +1612,8 @@ std::optional<response> dispatch(
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiMessageNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1629,6 +1640,8 @@ std::optional<response> dispatch(
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiMessageNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1655,6 +1668,8 @@ std::optional<response> dispatch(
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiMessageNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1679,6 +1694,8 @@ std::optional<response> dispatch(
       return failure(404, error, false);
     } catch (const holder::model::ConflictError& error) {
       return failure(409, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1707,6 +1724,8 @@ std::optional<response> dispatch(
       return response{201, daemon_json::encode(result)};
     } catch (const holder::api::AiMessageNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1737,6 +1756,8 @@ std::optional<response> dispatch(
       return response{200, daemon_json::encode(result)};
     } catch (const holder::api::AiMessageNotFound& error) {
       return failure(404, error, false);
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const std::invalid_argument& error) {
       return failure(400, error, false);
     } catch (const std::out_of_range& error) {
@@ -1932,6 +1953,8 @@ std::optional<response> dispatch(
           std::move(arg_request)
       );
       return response{result.status, {}, std::move(result.value)};
+    } catch (const holder::model::GitLockedError& error) {
+      return failure(409, error, true, "repository_locked");
     } catch (const holder::api::AiRunUnavailable& error) {
       return failure(503, error, false);
     } catch (const holder::api::SecretStoreUnavailable& error) {
