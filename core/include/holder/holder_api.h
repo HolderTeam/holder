@@ -4996,11 +4996,14 @@ int holder_open_missing_project(
  * doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
  * A project that isn't a Home is InvalidArgument.
  *
- * If the key of the Home this device made is gone, its cards move as far as this device's search
- * still has them: without attachments, conversations and the Trash. Its folder stays, in case the
- * key turns up. A keyring that is locked or can't be reached may still have the key, so that is
- * KeyringUnavailable and nothing changes. Doing it again changes nothing. Errors:
- * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * If the key of the Home this device made is gone, what this device's database can still tell
+ * moves: cards, conversations, people, and what is known about attachments. The attachments
+ * themselves stay locked, and cards in the Trash stay behind. Its folder stays, in case the key
+ * turns up. A keyring that is locked or can't be reached may still have the key, so that is
+ * KeyringUnavailable and nothing changes.
+ *
+ * Doing it again changes nothing.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
  * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_use_project_as_home(

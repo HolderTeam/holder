@@ -18,7 +18,7 @@ namespace holder::home {
 // over its list of projects, and everything the person put in it (home/MergeHome.h). One nobody has
 // used goes for good, its folder too. The folder of one that was used stays, with its history, but
 // no project here uses it. That also goes for one whose key is gone from this device, wherever it
-// synced: what can still be read of its cards moves (save_indexed_cards_into), and its folder keeps
+// synced: what can still be read of its cards moves (save_readable_into), and its folder keeps
 // the rest in case the key turns up. [before_removal] is called with the project just before it
 // goes, once nothing can stop it but an error. Doing it again changes nothing.
 //

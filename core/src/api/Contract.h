@@ -3610,10 +3610,13 @@ Project open_missing_project(holder_context& context, std::string project_id);
 /// doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
 /// A project that isn't a Home is InvalidArgument.
 ///
-/// If the key of the Home this device made is gone, its cards move as far as this device's search
-/// still has them: without attachments, conversations and the Trash. Its folder stays, in case the
-/// key turns up. A keyring that is locked or can't be reached may still have the key, so that is
-/// KeyringUnavailable and nothing changes. Doing it again changes nothing.
+/// If the key of the Home this device made is gone, what this device's database can still tell
+/// moves: cards, conversations, people, and what is known about attachments. The attachments
+/// themselves stay locked, and cards in the Trash stay behind. Its folder stays, in case the key
+/// turns up. A keyring that is locked or can't be reached may still have the key, so that is
+/// KeyringUnavailable and nothing changes.
+///
+/// Doing it again changes nothing.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project use_project_as_home(holder_context& context, std::string project_id);
 

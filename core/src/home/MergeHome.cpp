@@ -2,7 +2,10 @@
 
 #include "ai/AiMessageFile.h"
 #include "ai/AiMessageFrontMatter.h"
+#include "ai/AiMessagePaths.h"
+#include "ai/AiMessageRepo.h"
 #include "ai/AiThreadManifest.h"
+#include "ai/AiThreadRepo.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
@@ -21,8 +24,10 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "resource/ExtractionStore.h"
+#include "resource/LocationRepo.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
+#include "resource/ResourceRepo.h"
 #include "resource/TranslationStore.h"
 
 #include <spdlog/spdlog.h>
@@ -216,6 +221,7 @@ std::vector<std::pair<std::string, std::string>> new_ids(
 struct Writer {
   holder::git::GitOps& git;
   const Project& to;
+  bool replaces; // Whether a file that is there already is brought up to date.
   std::vector<std::string> written; // Since the last commit.
   std::vector<std::string> added;
   std::vector<std::filesystem::path> gone;
@@ -224,6 +230,7 @@ struct Writer {
     holder::core::require_no_link_below(to.root_path, path);
     const fs::path file = fs::path(to.root_path) / path;
     const bool there = fs::exists(file);
+    if (there && !replaces) return;
     // Encrypting it again would change every file, though nothing in them had.
     if (there && opened(to, path, holder::core::RealFs().read_file(file)) == text) return;
     git.write_file(path, locked(to, text));
@@ -248,46 +255,131 @@ std::string other_side(const std::string& path) {
   return below(path, trash) ? path.substr(trash.size()) : std::string(trash) + path;
 }
 
-// A card's text, with an AI card's prompt above it. None if search doesn't have the card.
-std::optional<std::string> indexed_text(holder::platform::Db& db, const std::string& card_id) {
+// The values in the only column of [sql], which asks about one ID.
+std::vector<std::string> texts(holder::platform::Db& db, const char* sql, const std::string& id) {
   sqlite3_stmt* statement = nullptr;
-  if (sqlite3_prepare_v2(
-          db.handle(),
-          "SELECT body FROM cards_fts WHERE card_id = ?1 AND rowid = "
-          "(SELECT search_row FROM card_text_revisions WHERE card_id = ?1);",
-          -1,
-          &statement,
-          nullptr
-      ) != SQLITE_OK)
+  if (sqlite3_prepare_v2(db.handle(), sql, -1, &statement, nullptr) != SQLITE_OK)
     throw std::runtime_error(sqlite3_errmsg(db.handle()));
-  sqlite3_bind_text(statement, 1, card_id.c_str(), -1, SQLITE_TRANSIENT);
-  std::optional<std::string> out;
-  const int result = sqlite3_step(statement);
-  if (result == SQLITE_ROW) {
+  sqlite3_bind_text(statement, 1, id.c_str(), -1, SQLITE_TRANSIENT);
+  std::vector<std::string> out;
+  int result = sqlite3_step(statement);
+  for (; result == SQLITE_ROW; result = sqlite3_step(statement)) {
     const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(statement, 0));
-    out.emplace(text ? text : "", static_cast<std::size_t>(sqlite3_column_bytes(statement, 0)));
+    out.emplace_back(
+        text ? text : "",
+        static_cast<std::size_t>(sqlite3_column_bytes(statement, 0))
+    );
   }
   sqlite3_finalize(statement);
-  if (result != SQLITE_ROW && result != SQLITE_DONE)
-    throw std::runtime_error(sqlite3_errmsg(db.handle()));
+  if (result != SQLITE_DONE) throw std::runtime_error(sqlite3_errmsg(db.handle()));
   return out;
 }
 
-} // namespace
+// What the files of a Home say, as far as the database has it, for one whose key is gone.
+Files files_in_database(holder::platform::Db& db, const Project& home) {
+  const auto& id = home.project_id;
+  Files out;
+  const auto threads = holder::ai::AiThreadRepo(db).list(id);
+  const auto cards = holder::card::CardRepo(db).list_all(id);
+  const holder::card::LinkRepo links(db);
+  std::set<std::string> kept;
+  std::size_t lost = 0;
+  for (const auto& card : cards) {
+    // Search has the only readable copy of a card's text, and doesn't have what is in the Trash.
+    // An AI card's prompt is above its text there.
+    const auto text = texts(
+        db,
+        "SELECT body FROM cards_fts WHERE card_id = ?1 AND rowid = "
+        "(SELECT search_row FROM card_text_revisions WHERE card_id = ?1);",
+        card.card_id
+    );
+    if (card.deleted_at || text.empty()) {
+      ++lost;
+      continue;
+    }
+    holder::core::ParsedCardFile file;
+    file.card = card;
+    file.body = text.front();
+    file.links = links.list_outgoing(id, card.card_id);
+    file.milestones = holder::card::MilestoneRepo(db).list_for_card(id, card.card_id);
+    // Those written in the text are found there again.
+    const auto written = holder::core::extract_tags(file.body);
+    for (auto& tag : holder::card::TagRepo(db).list_tags_for_card(id, card.card_id))
+      if (std::ranges::find(written, tag) == written.end()) file.tags.push_back(std::move(tag));
+    // A welcome card as Holder made it: the Home that takes over has its own.
+    if (card.title == holder::project::welcome_card_title() &&
+        file.body == holder::contract::WELCOME_CARD && file.links.empty() &&
+        file.milestones.empty() && file.tags.empty() &&
+        std::ranges::find(threads, card.card_id, &holder::model::AiThread::card_id) ==
+            threads.end() &&
+        std::ranges::none_of(cards, [&](const auto& other) {
+          return other.parent_card_id == card.card_id;
+        }))
+      continue;
+    kept.insert(card.card_id);
+    out.emplace(card.rel_path, holder::core::render_card_file(file));
+  }
+  if (lost > 0)
+    spdlog::warn("Home's key is gone, and {} of its cards can't be read without it", lost);
 
-std::vector<std::string> copy_home_into(
+  const auto keep_message = [&](const holder::model::AiMessage& message) {
+    out.emplace(
+        message.deleted_at ? holder::core::ai_message_trash_rel_path(message.message_id)
+                           : holder::core::ai_message_rel_path(message.message_id),
+        holder::core::render_ai_message_front_matter(
+            message,
+            id,
+            links.list_outgoing(id, message.message_id)
+        ) + message.content
+    );
+  };
+  const holder::ai::AiMessageRepo messages(db, nullptr);
+  auto unlocked = home;
+  unlocked.privacy_mode = "plain";
+  for (auto thread : threads) {
+    if (thread.card_id && !kept.contains(*thread.card_id)) thread.card_id.reset();
+    out.emplace(
+        holder::ai::ai_thread_manifest_rel_path(thread.thread_id),
+        holder::ai::render_ai_thread_manifest(unlocked, thread)
+    );
+    // Those in the Trash too.
+    std::ranges::for_each(messages.list_by_thread(thread.thread_id), keep_message);
+  }
+
+  for (const auto& record :
+       texts(db, "SELECT record_json FROM identities WHERE project_id = ?;", id)) {
+    const auto person = holder::identity::parse_identity(record);
+    out.emplace(holder::identity::identity_rel_path(person.identity_id), record);
+  }
+  for (const auto& record : texts(db, "SELECT record_json FROM claims WHERE project_id = ?;", id)) {
+    const auto claim = holder::identity::parse_claim(record);
+    out.emplace(holder::identity::claim_rel_path(claim.claim_id), record);
+  }
+
+  for (const auto& location : holder::resource::LocationRepo(db).list(id))
+    out.emplace(
+        holder::resource::location_rel_path(location.location_id),
+        holder::resource::render_location_manifest(location)
+    );
+  const holder::resource::ResourceRepo resources(db);
+  for (const auto& resource : resources.list(id))
+    if (const auto bundle = resources.get_bundle(resource.resource_id))
+      out.emplace(
+          holder::resource::resource_rel_path(resource.resource_id),
+          holder::resource::render_resource_manifest(*bundle)
+      );
+  return out;
+}
+
+// [has_key] is false for files from the database: a file that is in [to] already may say more.
+std::vector<std::string> copy_files_into(
     holder::git::GitOps& git,
     const Project& from,
     const Project& to,
-    const std::vector<std::string>& left_out,
+    Files files,
+    bool has_key,
     long long now
 ) {
-  if (!from.project_key_id || !to.project_key_id)
-    throw std::invalid_argument("both Homes have to be encrypted");
-  auto files = files_of(from);
-  for (const auto& path : left_out)
-    files.erase(path);
-
   std::vector<ResourceBundle> bundles;
   for (const auto& [path, text] : files)
     if (below(path, "resources/"))
@@ -354,9 +446,10 @@ std::vector<std::string> copy_home_into(
   }
 
   git.open_for_writing(to.root_path);
-  Writer writer{git, to, {}, {}, {}};
+  Writer writer{git, to, has_key, {}, {}, {}};
   try {
     for (const auto& [path, text] : copies) {
+      if (!has_key && fs::exists(fs::path(to.root_path) / other_side(path))) continue;
       writer.put(path, text);
       // Put in the Trash, or taken out of it, since this was last tried.
       if (const auto other = other_side(path);
@@ -365,17 +458,21 @@ std::vector<std::string> copy_home_into(
         writer.gone.emplace_back(other);
       }
     }
-    if (needs_key)
+    if (needs_key) {
+      nlohmann::json record{
+          {"version", 1},
+          {"project_id", from.project_id},
+          {"project_key_id", *from.project_key_id},
+          {"updated_at", now}
+      };
+      // Without it, this still says which key opens those files, should it turn up.
+      if (has_key)
+        record["key"] = holder::privacy::export_project_key(from.project_id, *from.project_key_id);
       writer.put(
           std::string(kHomeDir) + "/" + kKeyRecords + "/" + from.project_id + ".json",
-          nlohmann::json{
-              {"version", 1},
-              {"project_id", from.project_id},
-              {"project_key_id", *from.project_key_id},
-              {"key", holder::privacy::export_project_key(from.project_id, *from.project_key_id)},
-              {"updated_at", now}
-          }.dump()
+          record.dump()
       );
+    }
     // This Home may have taken in others before.
     for (auto& record : list_home_records(from, kKeyRecords).records)
       writer.put(
@@ -408,67 +505,31 @@ std::vector<std::string> copy_home_into(
   return writer.added;
 }
 
-std::vector<std::string> save_indexed_cards_into(
+} // namespace
+
+std::vector<std::string> copy_home_into(
+    holder::git::GitOps& git,
+    const Project& from,
+    const Project& to,
+    const std::vector<std::string>& left_out,
+    long long now
+) {
+  if (!from.project_key_id || !to.project_key_id)
+    throw std::invalid_argument("both Homes have to be encrypted");
+  auto files = files_of(from);
+  for (const auto& path : left_out)
+    files.erase(path);
+  return copy_files_into(git, from, to, std::move(files), true, now);
+}
+
+std::vector<std::string> save_readable_into(
     holder::platform::Db& db,
     holder::git::GitOps& git,
     const Project& from,
-    const Project& to
+    const Project& to,
+    long long now
 ) {
-  const auto cards = holder::card::CardRepo(db).list_all(from.project_id);
-  Files copies;
-  std::size_t lost = 0;
-  for (const auto& card : cards) {
-    if (card.deleted_at) continue;
-    const auto text = indexed_text(db, card.card_id);
-    if (!text) {
-      ++lost;
-      continue;
-    }
-    holder::core::ParsedCardFile file;
-    file.card = card;
-    file.card.project_id = to.project_id;
-    file.body = *text;
-    file.links = holder::card::LinkRepo(db).list_outgoing(from.project_id, card.card_id);
-    // What isn't a card stays behind, so nothing should point to it.
-    std::erase_if(file.links, [](const auto& link) {
-      return link.to_type != "card";
-    });
-    make_links_local(file.links, from, to);
-    file.milestones = holder::card::MilestoneRepo(db).list_for_card(from.project_id, card.card_id);
-    for (auto& milestone : file.milestones)
-      milestone.people.clear();
-    // Those written in the text are found there again.
-    const auto written = holder::core::extract_tags(*text);
-    for (auto& tag : holder::card::TagRepo(db).list_tags_for_card(from.project_id, card.card_id))
-      if (std::ranges::find(written, tag) == written.end()) file.tags.push_back(std::move(tag));
-    // A welcome card as Holder made it: the Home that takes over has its own.
-    if (card.title == holder::project::welcome_card_title() &&
-        *text == holder::contract::WELCOME_CARD && file.links.empty() && file.milestones.empty() &&
-        file.tags.empty() && std::ranges::none_of(cards, [&](const auto& other) {
-          return other.parent_card_id == card.card_id;
-        }))
-      continue;
-    copies.emplace(card.rel_path, holder::core::render_card_file(file));
-  }
-  if (lost > 0)
-    spdlog::warn("{} cards of the Home whose key is gone couldn't be read from search", lost);
-
-  git.open_for_writing(to.root_path);
-  Writer writer{git, to, {}, {}, {}};
-  const fs::path root = to.root_path;
-  try {
-    for (const auto& [path, text] : copies)
-      if (!fs::exists(root / path) && !fs::exists(root / other_side(path))) writer.put(path, text);
-    writer.commit();
-  } catch (...) {
-    try {
-      remove_copies(git, to, writer.added);
-    } catch (const std::exception& error) {
-      spdlog::warn("Can't take out what was saved into Home: {}", error.what());
-    }
-    throw;
-  }
-  return writer.added;
+  return copy_files_into(git, from, to, files_in_database(db, from), false, now);
 }
 
 void remove_copies(
@@ -544,6 +605,7 @@ void point_links_at(
 void settle_home_keys(const Project& home) {
   try {
     for (const auto& record : list_home_records(home, kKeyRecords).records) {
+      if (!record.body.contains("key")) continue; // It was gone when that Home was replaced.
       try {
         const auto key_id = record.body.at("project_key_id").get<std::string>();
         const auto key = record.body.at("key").get<std::string>();

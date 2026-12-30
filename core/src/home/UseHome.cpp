@@ -183,7 +183,12 @@ void use_home(
   if (chosen == projects.end()) throw std::invalid_argument("that project isn't here");
   if (fs::exists(fs::path(chosen->root_path) / holder::project::kPendingRecoveryPath))
     throw holder::model::ConflictError("your Home hasn't been fetched yet");
-  if (!is_marked_home(*chosen)) throw std::invalid_argument("that project isn't a Home");
+  if (!is_marked_home(*chosen)) {
+    // It may only look that way: nothing can be read while the keyring is locked.
+    if (chosen->privacy_mode == "encrypted_git" && chosen->project_key_id)
+      (void)holder::privacy::load_project_key_bytes(chosen->project_id, *chosen->project_key_id);
+    throw std::invalid_argument("that project isn't a Home");
+  }
 
   // Already Home if this has been done, or was stopped before the other one had gone.
   const bool already = is_home(*chosen);
@@ -226,7 +231,7 @@ void use_home(
         // Its cards are in both until the end. This says to go on, if Holder is stopped before
         // that.
         holder::core::RealFs().write_file(note, own->project_id);
-        added = gone ? save_indexed_cards_into(db, git, *own, *chosen)
+        added = gone ? save_readable_into(db, git, *own, *chosen, now)
                      : copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
       }
       make_home(git, *chosen);
