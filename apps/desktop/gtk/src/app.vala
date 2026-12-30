@@ -14,7 +14,7 @@ public class App : Adw.Application {
     private int startup_height;
     public bool startup_failed { get; private set; default = false; }
 
-    private static string resolve_application_id() {
+    public static string resolve_application_id() {
         var configured_id = Environment.get_variable("HOLDER_DESKTOP_APPLICATION_ID");
         if (configured_id != null && configured_id.strip() != "") {
             return configured_id;
@@ -79,7 +79,8 @@ public class App : Adw.Application {
         }
         window.present(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: display backend side-effect artifact
 #if HOLDER_WINDOWS
-        // GTK shows a window that's behind others, but doesn't bring it to the front.
+        // GTK shows a window that's behind others, but doesn't bring it to the front. Windows allows it when
+        // a second Holder has just passed that right on (open_holder.c).
         var surface = window.get_surface();
         if (surface != null) set_foreground_window(window_handle((!) surface));
 #endif

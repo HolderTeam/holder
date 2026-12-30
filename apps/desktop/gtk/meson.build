@@ -29,6 +29,15 @@ hidden_process_lib = static_library(
   install: false,
 )
 hidden_process_link = []
+open_holder_link = []
+if host_machine.system() == 'windows'
+  open_holder_link = static_library(
+    'holder-open-holder',
+    'src/services/windows/open_holder.c',
+    dependencies: [dependency('glib-2.0')],
+    install: false,
+  )
+endif
 
 command_capture_lib = static_library(
   'holder-command-capture',
@@ -489,7 +498,7 @@ executable(
   ] + calendar_compat_vala_args + terminal_compat_vala_args,
   win_subsystem: 'windows',
   c_args: vala_generated_c_args,
-  link_with: hidden_process_link + [command_capture_lib],
+  link_with: hidden_process_link + [open_holder_link, command_capture_lib],
   install: true,
 )
 

@@ -1,6 +1,12 @@
 #if HOLDER_WINDOWS
-[CCode (cname = "AllowSetForegroundWindow")]
-private extern int allow_set_foreground_window(uint32 process_id);
+[CCode (has_target = true)]
+private delegate void ShowFunc();
+[CCode (cname = "holder_windows_ask_open_holder")]
+private extern bool ask_open_holder(string application_id);
+[CCode (cname = "holder_windows_listen")]
+private extern void listen_for_new_holder([CCode (scope = "forever")] ShowFunc show);
+[CCode (cname = "holder_windows_stop_listening")]
+private extern void stop_listening_for_new_holder();
 #endif
 
 private bool parse_dimension(string value, string name, out int result) {
@@ -58,13 +64,15 @@ public int main(string[] args) {
     }
 
 #if HOLDER_WINDOWS
-    // If Holder is already open, app.run() asks it to show its window. Windows only lets the program that
-    // the person just started come to the front, so pass that on to any program (ASFW_ANY). The Holder
-    // that's open uses it in App.activate().
-    allow_set_foreground_window(uint32.MAX);
+    // With an option such as --help, there's nothing to ask the open Holder.
+    if (forwarded.size == 1 && ask_open_holder(HolderLinux.App.resolve_application_id())) return 0;
 #endif
 
     var app = new HolderLinux.App(width, height);
+#if HOLDER_WINDOWS
+    listen_for_new_holder(() => app.activate());
+    app.shutdown.connect(() => stop_listening_for_new_holder());
+#endif
     int status = app.run(forwarded.to_array());
     return app.startup_failed ? 1 : status;
 }

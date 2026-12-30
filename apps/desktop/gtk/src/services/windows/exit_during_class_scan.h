@@ -2,7 +2,7 @@
 
 // Included in all C made from Vala on Windows (see meson.build), so that a program that runs only for a
 // moment can't hang as it exits. That's most tests, and Holder when it's already open: the second one
-// passes the request on and closes.
+// asks the first to show its window and closes.
 //
 // GIO starts listing HKEY_CLASSES_ROOT on another thread as soon as it's loaded. The first listing makes
 // Windows set up a table. If the process exits in the middle of that, the thread is gone, and Windows

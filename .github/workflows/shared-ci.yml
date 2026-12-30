@@ -2071,8 +2071,6 @@ jobs:
         # are runtime helpers, so the DLL dependency scan cannot discover them.
         cp /ucrt64/bin/gspawn-win64-helper.exe "${stage_dir}/bin/"
         cp /ucrt64/bin/gspawn-win64-helper-console.exe "${stage_dir}/bin/"
-        # GLib finds a Holder that's already open through this one.
-        cp /ucrt64/bin/gdbus.exe "${stage_dir}/bin/"
         cp data/team.holder.Holder.desktop "${stage_dir}/share/applications/"
         cp data/team.holder.Holder.metainfo.xml "${stage_dir}/share/metainfo/"
         cp img/holder.jpg "${stage_dir}/share/holder-desktop/"
@@ -2151,7 +2149,6 @@ jobs:
         test -f out/artifacts/windows-desktop/bin/holder-desktop.exe
         test -f out/artifacts/windows-desktop/bin/gspawn-win64-helper.exe
         test -f out/artifacts/windows-desktop/bin/gspawn-win64-helper-console.exe
-        test -f out/artifacts/windows-desktop/bin/gdbus.exe
         test -f out/artifacts/windows-desktop/share/glib-2.0/schemas/gschemas.compiled
         test -f out/artifacts/windows-desktop/share/glib-2.0/schemas/team.holder.Holder.gschema.xml
         test -d out/artifacts/windows-desktop/lib/gio/modules
