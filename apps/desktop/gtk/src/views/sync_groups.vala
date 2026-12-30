@@ -35,7 +35,7 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
     private void render() {
         stay_row.visible = overview.offers_new_projects;
         if (stay_row.visible) {
-            stay_row.subtitle = "They won't sync to %s. If you lose this device, you lose them."
+            stay_row.subtitle = "They won't sync to %s. If you lose this device, you lose your data."
                 .printf(Markup.escape_text(SyncOverview.place_of((!) overview.home())));
         }
         var home_only_here = overview.gap() == SafetyGap.ONLY_HERE;
