@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -23,6 +24,7 @@ class TagAssignments {
   std::mutex mutex;
   std::shared_ptr<TagJob> preview;
   std::shared_ptr<TagJob> current;
+  std::atomic<int> stops_waiting{0};
   bool stopping = false;
   void request_stop();
   void block_cloud(holder::platform::Db& db, const std::string& project);

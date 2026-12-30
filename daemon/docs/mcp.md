@@ -214,6 +214,10 @@ or edit another project. Saves can sync to other devices.
   key or a named subscription model sends the selected note’s saved title
   and body with the allowed tags to that provider, one note at a time.
   This job has no conversation context, lookup tools or provider fallback.
+- An on-device model may only answer with one of the allowed tags or nothing.
+  Small models still pick wrong ones more often. The first note gets up to
+  three minutes, as a large model can take a while to load, and later ones 45
+  seconds. Replacing the model under the same name ends the assignment.
 - Holder skips changed notes. A title and body over 4,096 bytes together,
   a doubtful result or an answer outside the list is left for review.
   Check the saved tags too. An assistant can still pick the wrong allowed tag.

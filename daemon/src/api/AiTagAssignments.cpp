@@ -27,6 +27,7 @@
 #include <atomic>
 #include <chrono>
 #include <set>
+#include <thread>
 
 namespace holder::api {
 
@@ -68,6 +69,9 @@ struct TagJob {
 namespace {
 
 constexpr auto lifetime = std::chrono::seconds(600);
+// The first question may have to wait for a large model to load.
+constexpr auto first_answer = std::chrono::milliseconds(180000);
+constexpr auto next_answer = std::chrono::milliseconds(45000);
 using Sessions = auth::chadjeopardy::SessionManager;
 using Db = holder::platform::Db;
 using RunnerRegistry = holder::llm::RunnerRegistry;
@@ -107,28 +111,39 @@ struct Target {
   );
 }
 
+// Small models rarely keep to the form they're asked for. Ollama can hold them to one.
+std::string answer_format(const std::vector<std::string>& tags) {
+  return json{
+      {"anyOf", json::array({json{{"type", "string"}, {"enum", tags}}, json{{"type", "null"}}})}
+  }.dump();
+}
+
 struct Runtime {
   Db& db;
   RunnerRegistry* registry;
   holder::privacy::SecretStore* secrets;
   Sessions* sessions;
 
-  Target resolve(const AiTagPermission& scope) const {
+  // This asks the on-device model's server, so call it without the project or permission lock.
+  std::optional<Target> find_local(const AiTagPermission& scope) const {
+    if (scope.runner_id != RunnerRegistry::kAutoLocalRunnerId || !registry) return {};
     Target result;
+    result.local = registry->share_client(scope.runner_id);
+    const auto model = result.local ? result.local->find_model(scope.model) : std::nullopt;
+    if (!model) return {};
+    result.account = review::local_approver();
+    result.model = model->name;
+    result.digest = model->digest;
+    return result;
+  }
+
+  Target resolve(const AiTagPermission& scope, const std::optional<Target>& local = {}) const {
     const auto& id = scope.runner_id;
     if (id == RunnerRegistry::kAutoLocalRunnerId) {
-      if (!registry || !(result.local = registry->share_client(id))) unavailable();
-      const auto status = result.local->status();
-      if (!status.available) unavailable();
-      for (const auto& model : status.models) {
-        if (model.name.empty() || (!scope.model.empty() && model.name != scope.model)) continue;
-        result.account = review::local_approver();
-        result.model = model.name;
-        result.digest = model.digest;
-        return result;
-      }
-      unavailable();
+      if (!local) unavailable();
+      return *local;
     }
+    Target result;
     if (!holder::core::cloud_ai_allowed(scope.project_id))
       throw std::invalid_argument("Cloud AI is blocked for this project.");
     holder::ai::AiProviderSettingRepo settings(db);
@@ -164,8 +179,12 @@ struct Runtime {
     return result;
   }
 
-  std::optional<std::string> ask(const Target& target, const TagJob& job, const std::string& prompt)
-      const {
+  std::optional<std::string> ask(
+      const Target& target,
+      const TagJob& job,
+      const std::string& prompt,
+      bool first
+  ) const {
     const auto allowed = [&] {
       return !job.cancelled && !job.expired() &&
              (target.local || holder::core::cloud_ai_allowed(job.scope.project_id));
@@ -180,7 +199,8 @@ struct Runtime {
           prompt,
           job.cancelled,
           target.model,
-          std::min(remaining, std::chrono::milliseconds(45000))
+          std::min(remaining, first ? first_answer : next_answer),
+          answer_format(job.scope.tags)
       );
     }
     if (!target.client_id.empty()) {
@@ -337,6 +357,11 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
   auto& scope = job.scope;
   std::optional<std::string> answer;
   while (!job.cancelled) {
+    // Ask again for each note, as the model can be replaced under the same name.
+    const auto local = runtime.find_local(scope);
+    // A stop that is already waiting goes first, or another note could be sent after it.
+    while (jobs.stops_waiting > 0)
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     std::unique_lock project_lock(*repo);
     std::unique_lock permission_lock(jobs.mutex);
     if (job.cancelled || scope.status != "running") return;
@@ -350,7 +375,7 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
         stored->created_at != job.project.created_at ||
         job.receipt.at("approved_by") != review::local_approver() || !tags_exist(core, scope))
       return job.finish("access_lost");
-    const auto target = runtime.resolve(scope);
+    const auto target = runtime.resolve(scope, local);
     if (target.binding() != job.binding) return job.finish("access_lost");
     const auto note = saved_note(core, *stored, item.at("card_id").get<std::string>());
     if (!note || item.at("before_revision") != note->revision) {
@@ -397,9 +422,10 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
     item["status"] = "awaiting_model";
     job.receipt["calls"] = scope.calls;
     job.ledger->checkpoint(job.receipt);
+    const bool first = scope.calls == 1;
     permission_lock.unlock();
     project_lock.unlock();
-    answer = runtime.ask(target, job, prompt);
+    answer = runtime.ask(target, job, prompt, first);
     if (!answer) {
       const std::lock_guard lock(jobs.mutex);
       if (job.cancelled) return;
@@ -462,11 +488,6 @@ AiTagPermissions preview_ai_tags(
   const auto project = holder::project::ProjectRepo(db).get(request.project_id);
   if (!project || project->project_id != request.project_id)
     throw std::invalid_argument("Unknown project.");
-  const auto repo = holder::git::repo_mutex_for(project->root_path);
-  const std::lock_guard project_lock(*repo);
-  std::optional<holder::index::FtsIndexer> own_fts;
-  holder::git::RealGitOps local_git;
-  holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops ? git_ops : &local_git);
   auto job = std::make_shared<TagJob>();
   job->project = *project;
   auto& scope = job->scope;
@@ -481,12 +502,28 @@ AiTagPermissions preview_ai_tags(
   scope.max_changes = std::min(12LL, scope.max_calls);
   scope.status = "preview";
   scope.confirmation = holder::identity::uuid_v4();
+  const Runtime runtime{db, registry, secrets, sessions};
+  const auto local = runtime.find_local(scope);
+  const auto repo = holder::git::repo_mutex_for(project->root_path);
+  const std::lock_guard project_lock(*repo);
+  std::optional<holder::index::FtsIndexer> own_fts;
+  holder::git::RealGitOps local_git;
+  holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops ? git_ops : &local_git);
   if (!tags_exist(core, scope))
     throw std::invalid_argument("Select existing tags in this project.");
   json items = json::array();
   for (const auto& id : scope.card_ids) {
     const auto note = saved_note(core, *project, id);
-    if (!note) throw std::invalid_argument("Choose saved, unchanged plain notes in this project.");
+    if (!note) {
+      const auto card = review::live_connection_card(core, project->project_id, id);
+      throw std::invalid_argument(
+          card
+              ? "“" + card->title +
+                    "” isn't a plain note, or has changes that aren't saved yet. Leave it out, or try "
+                    "again once it's saved."
+              : "Choose saved, unchanged plain notes in this project."
+      );
+    }
     items.push_back(
         {{"kind", "tag"},
          {"card_id", id},
@@ -499,7 +536,7 @@ AiTagPermissions preview_ai_tags(
   expire(jobs);
   if (jobs.stopping || (jobs.current && jobs.current->live()))
     throw std::invalid_argument("Finish or stop the current assignment first.");
-  const auto target = Runtime{db, registry, secrets, sessions}.resolve(scope);
+  const auto target = runtime.resolve(scope, local);
   job->binding = target.binding();
   scope.account = target.account;
   scope.model = target.model;
@@ -576,7 +613,9 @@ AiTagPermissions run_ai_tags(
 
 AiTagPermissions stop_ai_tags(Db&, TagAssignments* assignments, std::string id, AiTagStop request) {
   auto& jobs = service(assignments);
+  ++jobs.stops_waiting;
   const std::lock_guard lock(jobs.mutex);
+  --jobs.stops_waiting;
   expire(jobs);
   auto job = jobs.current;
   if (jobs.preview && jobs.preview->scope.assignment_id == id) job = std::move(jobs.preview);

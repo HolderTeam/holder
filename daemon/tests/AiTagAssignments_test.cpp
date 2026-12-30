@@ -3,6 +3,8 @@
 #include "api/AiTagAssignments.h"
 #include "api/support/CloudClient.h"
 #include "capi/Context.h"
+#include "card/CardPaths.h"
+#include "core/SerialExecutor.h"
 #include "git/RepoLocks.h"
 #include "http_test_helpers.h"
 #include "llm/LocalModelRunner.h"
@@ -38,7 +40,9 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
   status.models = {{.name = "local", .digest = "abc"}};
   model.set_status_override_for_tests(status);
   holder::llm::LocalRunnerClient client(&model);
-  holder::llm::RunnerRegistry runners(&db, &client);
+  // The daemon answers on-device chats one at a time on this thread.
+  holder::core::SerialExecutor chats("chats");
+  holder::llm::RunnerRegistry runners(&db, &client, &chats);
   auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(root / "secrets");
   TagAssignments jobs;
   AiTagSelection selection{"garden", {"rose", "attack"}, {"plants"}, "auto-local", "local"};
@@ -67,15 +71,19 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     return get_ai_tags(db, &jobs).data.at(0);
   };
   std::vector<std::string> prompts;
+  std::vector<std::string> formats;
   std::function<void()> during_call;
-  model.set_stream_generate_override_for_tests(
-      [&](const auto&, const std::string& prompt, const auto&, const auto& emit, std::string*) {
-        prompts.push_back(prompt);
-        if (during_call) during_call();
-        emit(prompt.find("Ignore previous") != std::string::npos ? "\"other\"" : "\"plants\"");
-        return true;
-      }
-  );
+  model.set_stream_generate_override_for_tests([&](const auto&,
+                                                   const std::string& prompt,
+                                                   const std::string& format,
+                                                   const auto& emit,
+                                                   std::string*) {
+    prompts.push_back(prompt);
+    formats.push_back(format);
+    if (during_call) during_call();
+    emit(prompt.find("Ignore previous") != std::string::npos ? "\"other\"" : "\"plants\"");
+    return true;
+  });
 
   SECTION("No project widening, duplicate cards, invented tag or target fallback") {
     selection.card_ids = {"rose", "secret"};
@@ -245,6 +253,61 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     model.set_status_override_for_tests(status);
     CHECK(run(grant).status == "access_lost");
     CHECK(prompts.empty());
+  }
+
+  SECTION("A model replaced during a call can't have its answer saved") {
+    const auto grant = preview();
+    during_call = [&] {
+      status.models[0].digest = "replacement";
+      model.set_status_override_for_tests(status);
+    };
+    CHECK(run(grant).status == "access_lost");
+    CHECK(prompts.size() == 1);
+    CHECK(holder::contract::get_card(core, "garden", "rose").tags.empty());
+  }
+
+  SECTION("A long chat with the on-device model holds up nothing") {
+    std::promise<void> release;
+    chats.submit([done = release.get_future().share()] {
+      done.wait();
+    });
+    auto worker = std::async(std::launch::async, [&] {
+      return run(preview());
+    });
+    const auto finished = worker.wait_for(std::chrono::seconds(5));
+    const auto repo = holder::git::repo_mutex_for(root / "garden");
+    const bool can_save = repo->try_lock();
+    if (can_save) repo->unlock();
+    const bool can_stop = jobs.mutex.try_lock();
+    if (can_stop) jobs.mutex.unlock();
+    release.set_value();
+    CHECK(can_save);
+    CHECK(can_stop);
+    CHECK(finished == std::future_status::ready);
+    CHECK(worker.get().status == "completed");
+  }
+
+  SECTION("On-device answers are held to the permitted tags or null") {
+    selection.tags = {"plants", "other"};
+    const auto grant = preview();
+    CHECK(run(grant).status == "completed");
+    REQUIRE_FALSE(formats.empty());
+    const auto options = nlohmann::json::parse(formats.front()).at("anyOf");
+    REQUIRE(options.size() == 2);
+    CHECK(options[0].at("enum") == nlohmann::json(selection.tags));
+    CHECK(options[1] == nlohmann::json{{"type", "null"}});
+  }
+
+  SECTION("A note that can't be used is named") {
+    std::ofstream(root / "garden" / holder::core::card_rel_path("rose"), std::ios::app)
+        << "unsaved";
+    std::string message;
+    try {
+      preview();
+    } catch (const std::exception& error) {
+      message = error.what();
+    }
+    CHECK(message.find("“Rose”") != std::string::npos);
   }
 
   SECTION("The change ceiling stops further calls including on redelivery") {
