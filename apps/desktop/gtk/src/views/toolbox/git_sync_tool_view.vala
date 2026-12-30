@@ -412,8 +412,8 @@ public class GitSyncToolView : Object, IToolShellAdapter {
         section.set_margin_top(6);
         box.append(section);
         var join_hint = new Gtk.Label(
-            "To join a shared project, recover it from the owner's Holder recovery file, then enter " +
-            "the owner's repository URL. A local copy can also connect if it shares that repository's Git history."
+            "To join a shared project, choose Open Shared Project… in the ☰ menu and open the project file its " +
+            "owner made in Sharing. Then enter the owner's repository URL. A local copy can also connect if it shares that repository's Git history."
         ) {
             xalign = 0.0f, wrap = true
         };

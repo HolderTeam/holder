@@ -23,6 +23,11 @@ public class Project : Object {
     public bool is_only_here {
         get { return (git_remote_url ?? "").strip() == ""; }
     }
+    // Having an address isn't having a copy there. A pull says nothing either: one from an empty
+    // repository works too.
+    public bool was_sent {
+        get { return !is_only_here && sync.has_last_push_at; }
+    }
 
     public Project(string project_id,
                    string name,

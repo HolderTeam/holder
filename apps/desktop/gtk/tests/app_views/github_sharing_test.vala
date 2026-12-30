@@ -102,6 +102,11 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
                 new HolderLinux.GitPullPhase(true, "failed", 0, 0, "access denied"), false,
                 new HolderLinux.GitPushResult(project_id, "", "", "not_attempted", 0, 0, "", "", ""));
         }
+        if (shelf != null) {
+            foreach (var project in (!) shelf) {
+                if (project.project_id == project_id) project.sync = new HolderLinux.ProjectSyncState(null, 900, 900);
+            }
+        }
         return yield base.sync_project_git(project_id, branch);
     }
     public async string cancel_github_invitation(string project_id, HolderLinux.GitHubInvitation invitation) throws Error {
