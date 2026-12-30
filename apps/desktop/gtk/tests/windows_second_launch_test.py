@@ -7,14 +7,20 @@ Holder. Run it with the staged directory: windows_second_launch_test.py out/arti
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 BIN = Path(sys.argv[1]).resolve() / "bin"
 SYSTEM = Path(os.environ["SYSTEMROOT"]) / "System32"
-# Only the package and Windows itself, so that MSYS2's own copy can't hide a missing file. The other name
-# keeps this away from a Holder that is already open.
-ENV = {**os.environ, "PATH": f"{BIN};{SYSTEM}", "HOLDER_DESKTOP_APPLICATION_ID": "team.holder.SecondLaunchTest"}
+# An empty Home, so that this never opens the notes of the person who runs it.
+HOME = tempfile.TemporaryDirectory(prefix="holder-second-launch-", ignore_cleanup_errors=True)
+FOLDERS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+           "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME")
+# Only the package and Windows itself are on the path, so that MSYS2's own copy can't hide a missing file.
+# The other name keeps this away from a Holder that is already open.
+ENV = {**os.environ, **dict.fromkeys(FOLDERS, HOME.name), "PATH": f"{BIN};{SYSTEM}", "HOLDER_CTL": "",
+       "GSETTINGS_BACKEND": "memory", "HOLDER_DESKTOP_APPLICATION_ID": "team.holder.SecondLaunchTest"}
 
 
 def buses() -> list[str]:
