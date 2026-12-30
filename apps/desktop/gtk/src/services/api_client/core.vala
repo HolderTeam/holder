@@ -179,6 +179,29 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         );
     }
 
+    public async AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                 string[] saves, string preview, string[] trash) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id").add_string_value(project_id);
+        body.set_member_name("action").add_string_value(preview == "" ? "preview" : "undo");
+        body.set_member_name("preview").add_string_value(preview);
+        body.set_member_name("saves").begin_array();
+        foreach (var oid in saves) body.add_string_value(oid);
+        body.end_array();
+        body.set_member_name("trash").begin_array();
+        foreach (var oid in trash) body.add_string_value(oid);
+        body.end_array();
+        body.end_object();
+        var root = yield request_json("POST", "/ai/assignments/%s/undo".printf(Uri.escape_string(assignment_id)),
+                                      json_string_from_builder(body), null, project_id);
+        var result = ApiParsersCards.parse_assignment_undo(root);
+        foreach (var step in result.changes) {
+            if (step.status == "locked") repository_locked(project_id);
+        }
+        return result;
+    }
+
     public async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error {
         var query = new HashTable<string, string>(str_hash, str_equal);
         query.insert("project_id", project_id);

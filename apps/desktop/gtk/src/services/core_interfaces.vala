@@ -586,6 +586,8 @@ public interface IHistoryApi : Object {
 }
 
 public interface IAssignmentHistoryApi : Object {
+    public abstract async AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                          string[] saves, string preview, string[] trash) throws Error;
     public abstract async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error;
 }
 

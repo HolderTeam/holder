@@ -64,6 +64,22 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new CardReferenceCandidate(card_id, card.get_string_member_with_default("title", ""));
     }
 
+    public static AssignmentUndo parse_assignment_undo(Json.Object root) throws Error {
+        var data = root.get_object_member("data");
+        if (data == null || !data.has_member("changes") || !data.has_member("preview"))
+            throw new ApiError.PROTOCOL("Missing undo result");
+        AssignmentUndoChange[] changes = {};
+        var items = data.get_array_member("changes");
+        for (uint i = 0; i < items.get_length(); i++) {
+            var item = items.get_object_element(i);
+            changes += new AssignmentUndoChange(
+                item.get_string_member("commit_oid"), item.get_string_member("status"),
+                item.get_string_member("title"), item.get_string_member("value")
+            );
+        }
+        return new AssignmentUndo(data.get_string_member("preview"), data.get_string_member("head_oid"), changes);
+    }
+
     public static AssignmentPage parse_assignment_page(Json.Object root) throws Error {
         if (!root.has_member("data") || !root.has_member("next_cursor"))
             throw new ApiError.PROTOCOL("Missing assignment history");

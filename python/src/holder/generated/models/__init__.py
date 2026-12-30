@@ -3,6 +3,11 @@
 from .ai_assignment import AiAssignment
 from .ai_assignment_change import AiAssignmentChange
 from .ai_assignment_page import AiAssignmentPage
+from .ai_assignment_undo import AiAssignmentUndo
+from .ai_assignment_undo_change import AiAssignmentUndoChange
+from .ai_assignment_undo_request import AiAssignmentUndoRequest
+from .ai_assignment_undo_request_action import AiAssignmentUndoRequestAction
+from .ai_assignment_undo_response import AiAssignmentUndoResponse
 from .ai_card_decision import AiCardDecision
 from .ai_card_decision_action import AiCardDecisionAction
 from .ai_card_decision_response import AiCardDecisionResponse
@@ -549,6 +554,11 @@ __all__ = (
     "AiAssignment",
     "AiAssignmentChange",
     "AiAssignmentPage",
+    "AiAssignmentUndo",
+    "AiAssignmentUndoChange",
+    "AiAssignmentUndoRequest",
+    "AiAssignmentUndoRequestAction",
+    "AiAssignmentUndoResponse",
     "AiCardDecision",
     "AiCardDecisionAction",
     "AiCardDecisionResponse",

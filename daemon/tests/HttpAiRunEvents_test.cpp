@@ -1,3 +1,4 @@
+#include "GitRemoteTestSupport.h"
 #include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
@@ -15,6 +16,8 @@
 #include "api/support/Time.h"
 #include "auth/chadjeopardy/SessionManager.h"
 #include "capi/Context.h"
+#include "card/CardFrontMatter.h"
+#include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
 #include "git/GitRepo.h"
@@ -2215,6 +2218,192 @@ TEST_CASE(
     const auto missing = history().at("data").at(0);
     CHECK(missing.at("assignment_id") == entry.at("assignment_id"));
     CHECK(missing.at("changes").empty());
+  }
+  SECTION("Undo from History selects exact saves independently of the review") {
+    const auto applied = post(request);
+    const auto a = applied.at(0).at("card_id").get<std::string>();
+    const auto b = applied.at(1).at("card_id").get<std::string>();
+    const auto original = history().at("data").at(0);
+    const auto assignment = original.at("assignment_id").get<std::string>();
+    auto all = Json::array();
+    for (const auto& item : original.at("changes"))
+      all.push_back(item.at("commit_oid"));
+    const auto undo = [&](const Json& saves,
+                          const std::string& preview = "",
+                          const Json& trash = Json::array(),
+                          int expected = 200,
+                          std::string project = "home") {
+      GeneratedRequest req{http::verb::post, "/ai/assignments/" + assignment + "/undo", 11};
+      CHECK_FALSE(is_public_generated_route(req));
+      req.set(http::field::content_type, "application/json");
+      req.body() = Json{
+          {"project_id", project},
+          {"action", preview.empty() ? "preview" : "undo"},
+          {"saves", saves},
+          {"trash", trash},
+          {"preview", preview}
+      }.dump();
+      req.prepare_payload();
+      GeneratedResponse res;
+      REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+      INFO(res.body());
+      REQUIRE(res.result_int() == expected);
+      if (expected != 200) return Json::object();
+      return Json(Json::parse(res.body()).at("data"));
+    };
+    const auto token = [&](const Json& saves) {
+      return undo(saves).at("preview").get<std::string>();
+    };
+    const auto both = Json::array({all[0], all[1]});
+    SECTION("Preview protects dependents, selection and an explicit Trash choice for each creation"
+    ) {
+      CHECK(undo(both).at("changes").at(0).at("status") == "dependent");
+      const auto preview = undo(all);
+      const auto& actions = preview.at("changes");
+      REQUIRE(actions.size() == 8);
+      CHECK(actions.at(0).at("status") == "trash");
+      CHECK(actions.at(1).at("status") == "trash");
+      CHECK(actions.at(3).at("value") == "garden");
+      CHECK(history().at("data").at(0) == original);
+      const auto first = undo(all, preview.at("preview").get<std::string>(), Json::array({all[0]}));
+      CHECK(first.at("changes").at(0).at("status") == "undone");
+      CHECK(first.at("changes").at(1).at("status") == "not_selected");
+      CHECK(card("source").content == "Before");
+      CHECK(cards.get(a)->deleted_at);
+      CHECK_FALSE(cards.get(b)->deleted_at);
+      CHECK(links(b).empty());
+      const auto remaining = Json::array({all[1]});
+      const auto second = undo(remaining, token(remaining), remaining);
+      CHECK(second.at("changes").at(0).at("status") == "undone");
+      REQUIRE(cards.get(b)->deleted_at);
+      const auto completed = history();
+      cards.restore(b, support::now_epoch_seconds());
+      CHECK(
+          undo(all, preview.at("preview").get<std::string>(), both)
+              .at("changes")
+              .at(1)
+              .at("status") == "undone"
+      );
+      CHECK_FALSE(cards.get(b)->deleted_at);
+      CHECK(history() == completed);
+      post(request, 400);
+      request["action"] = "undo";
+      post(request, 400);
+    }
+    SECTION("Foreign projects, forged IDs, duplicate saves and implicit Trash are refused") {
+      undo(all, "", Json::array(), 400, "work");
+      undo(Json::array({"unknown"}), "", Json::array(), 400);
+      undo(Json::array({all[0], all[0]}), "", Json::array(), 400);
+      undo(all, "", both, 400);
+      undo(all, token(all), Json::array({all[3]}), 400);
+      const auto stale = undo(Json::array({all[2]}), token(all));
+      CHECK(stale.at("changes").at(0).at("status") == "stale");
+      CHECK(history().at("data").at(0) == original);
+      holder::platform::Db ledger;
+      ledger.open(root / "assistant-approvals.db");
+      ledger.exec("UPDATE creations SET receipt=json_set(receipt,'$.approved_by','someone else')");
+      undo(all, "", Json::array(), 400);
+      CHECK(card("source").content == "Summary");
+    }
+    SECTION("A stale preview cannot remove a new incoming link or a replacement tag") {
+      const auto previous = token(all);
+      holder::contract::NewLink link{};
+      link.target_type = holder::contract::NewLinkTargetType::Card;
+      link.target_id = b;
+      holder::contract::add_card_link(core, "home", "calendar", link);
+      const auto stale = undo(all, previous, both);
+      CHECK(stale.at("changes").at(1).at("status") == "kept");
+      CHECK(stale.at("changes").at(2).at("status") == "stale");
+      CHECK(history().at("data").at(0) == original);
+      holder::contract::remove_card_tag(core, "home", a, "garden");
+      holder::contract::add_card_tag(core, "home", a, "garden");
+      const auto result = undo(all, token(all), both);
+      CHECK(result.at("changes").at(0).at("status") == "changed");
+      CHECK(result.at("changes").at(1).at("status") == "kept");
+      CHECK(result.at("changes").at(3).at("status") == "changed");
+      CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
+      CHECK(links("calendar").at(0).target_id == b);
+    }
+    SECTION("Reversals sync forward without erasing work from a second checkout") {
+      const auto remote = root / "remote.git";
+      holder::test::init_bare_repo(remote);
+      holder::git::GitRepo local;
+      local.open_existing(root / "home");
+      local.set_remote("origin", remote.string());
+      REQUIRE(local.push_branch("origin", "", true).status == holder::git::PushStatus::Pushed);
+      holder::git::GitRepo peer;
+      peer.open_or_init(root / "peer");
+      peer.set_remote("origin", remote.string());
+      peer.pull_remote_ff_only("origin");
+      const auto path = holder::core::card_rel_path(a);
+      auto file = holder::core::parse_card_file(peer.read_blob_at(*peer.head_oid(), path).value());
+      REQUIRE(file.has_front_matter);
+      file.body = "A correction from another device";
+      peer.write_file(path, holder::core::render_card_file(file));
+      peer.stage_path(path);
+      peer.commit("Correct a note");
+      const auto correction = *peer.head_oid();
+      REQUIRE(peer.push_branch("origin", "", true).status == holder::git::PushStatus::Pushed);
+      local.pull_remote_ff_only("origin");
+      const auto result = undo(all, token(all), both);
+      CHECK(result.at("changes").at(0).at("status") == "changed");
+      CHECK(result.at("changes").at(3).at("status") == "undone");
+      REQUIRE(local.push_branch("origin", "", true).status == holder::git::PushStatus::Pushed);
+      peer.pull_remote_ff_only("origin");
+      CHECK(peer.head_contains_commit(correction));
+      const auto synced = holder::core::parse_card_file(
+          peer.read_blob_at(*peer.head_oid(), path).value()
+      );
+      CHECK(synced.body == file.body);
+      CHECK(synced.tags.empty());
+      CHECK(synced.links.empty());
+    }
+    SECTION("A replacement link is left in place even if the endpoints match") {
+      holder::contract::remove_card_link(
+          core,
+          "home",
+          "source",
+          holder::contract::RemoveCardLinkTargetType::Card,
+          a,
+          "ref",
+          std::nullopt
+      );
+      holder::contract::NewLink link{};
+      link.target_type = holder::contract::NewLinkTargetType::Card;
+      link.target_id = a;
+      holder::contract::add_card_link(core, "home", "source", link);
+      CHECK(undo(all, token(all), both).at("changes").at(4).at("status") == "changed");
+      CHECK(links("source").at(0).target_id == a);
+      CHECK_FALSE(cards.get(a)->deleted_at);
+    }
+    SECTION("A missing save never falls back to the current card") {
+      holder::platform::Db ledger;
+      ledger.open(root / "assistant-approvals.db");
+      const std::string missing(40, '1');
+      ledger.exec(
+          "UPDATE creations SET receipt=json_set(receipt,'$.items[2].commit_oid','" + missing + "')"
+      );
+      const auto only = Json::array({missing});
+      CHECK(undo(only, token(only)).at("changes").at(0).at("status") == "unavailable");
+      CHECK(card("source").content == "Summary");
+    }
+    SECTION("A Git lock is retryable and an interrupted reversal stays uncertain") {
+      const auto lock = root / "home" / ".git" / "index.lock";
+      const auto selected = Json::array({all[3], all[4]});
+      const auto preview = token(selected);
+      std::ofstream(lock) << "busy";
+      CHECK(undo(selected, preview).at("changes").at(1).at("status") == "locked");
+      CHECK(history().at("data").at(0).at("changes").at(4).at("undo_status") == "locked");
+      std::filesystem::remove(lock);
+      db.exec("CREATE TRIGGER interrupt_history_undo BEFORE DELETE ON card_links "
+              "BEGIN SELECT RAISE(ABORT, 'interrupted'); END;");
+      undo(selected, preview, Json::array(), 500);
+      db.exec("DROP TRIGGER interrupt_history_undo");
+      CHECK(undo(selected, preview).at("changes").at(1).at("status") == "uncertain");
+      CHECK(history().at("data").at(0).at("changes").at(4).at("undo_status") == "uncertain");
+      CHECK(links("source").size() == 1);
+      CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
+    }
   }
   SECTION("Losing the original conversation leaves an actionable undo error") {
     REQUIRE(post(request).at(0).at("status") == "created");

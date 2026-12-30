@@ -96,6 +96,75 @@
         }
       }
     },
+    "/ai/assignments/{assignment_id}/undo": {
+      "post": {
+        "summary": "Preview or undo confirmed saves from a local Assistant assignment.",
+        "description": "Confirm the same selection and explicitly identify any creations to move to Trash.\nRecheck dependencies and later edits before writing new Git saves. Refresh a stale\npreview before trying again. No model, conversation or external MCP access is used.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiAssignmentUndoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssignmentUndoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/capabilities": {
       "get": {
         "summary": "Get local model runner capabilities",
@@ -19998,6 +20067,142 @@
         ],
         "title": "AiAssignmentPage",
         "description": "A page of this device's Assistant assignments, newest first."
+      },
+      "AiAssignmentUndo": {
+        "properties": {
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Identifies the reviewed state and selection. Empty after confirmation."
+          },
+          "head_oid": {
+            "type": "string",
+            "title": "Head Oid",
+            "description": "Project revision used for the preview, for comparing later changes."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssignmentUndoChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "One outcome per selected save in the assignment's order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview",
+          "head_oid",
+          "changes"
+        ],
+        "title": "AiAssignmentUndo",
+        "description": "Result for the selected saves. Show the original changes and any later work in History."
+      },
+      "AiAssignmentUndoChange": {
+        "properties": {
+          "commit_oid": {
+            "type": "string",
+            "title": "Commit Oid",
+            "description": "Original Git commit ID."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,\nuncertain, locked or stale. Only ready and explicitly confirmed trash steps can write."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Current card title for local review, empty if unavailable."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Tag or link target for local review, empty otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "commit_oid",
+          "status",
+          "title",
+          "value"
+        ],
+        "title": "AiAssignmentUndoChange",
+        "description": "One requested save in the original plan order."
+      },
+      "AiAssignmentUndoRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the assignment."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "undo"
+            ],
+            "title": "Action",
+            "description": "Preview without writing, or confirm the preview."
+          },
+          "saves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Saves",
+            "description": "Full original Git commit IDs to consider, at most sixteen. Never expanded automatically."
+          },
+          "trash": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trash",
+            "description": "Creation saves explicitly chosen for Trash at confirmation. Empty during preview."
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Empty during preview. Echo the returned preview for the same selection to confirm."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "action",
+          "saves",
+          "trash",
+          "preview"
+        ],
+        "title": "AiAssignmentUndoRequest",
+        "description": "Preview or confirm a selection from a local assignment. No card contents are accepted."
+      },
+      "AiAssignmentUndoResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the request was processed. Check each individual outcome."
+          },
+          "data": {
+            "$ref": "#/components/schemas/AiAssignmentUndo",
+            "description": "Selection and review state."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiAssignmentUndoResponse",
+        "description": "Local preview or recorded undo outcomes."
       },
       "AiCardDecision": {
         "properties": {

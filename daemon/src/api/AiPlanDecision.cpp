@@ -321,7 +321,8 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
       }
       const auto& item = items.at(i);
       if (item.at("kind") != kind) return missing;
-      const bool pending = receipt.contains("undo_at") && confirmed(item);
+      const bool pending = receipt.contains("undo_at") && !receipt.contains("history_undo") &&
+                           confirmed(item);
       result.changes.push_back(
           {kind,
            item.at("card_id").get<std::string>(),
@@ -404,6 +405,10 @@ AiCardDecisionResponse decide_ai_plan(
   json receipt;
   if (approval.previous()) {
     receipt = approval.previous()->at("receipt");
+    // A partial undo can leave a mix of old and newer versions. The original
+    // review no longer describes the selection that is safe to reverse.
+    if (receipt.contains("history_undo"))
+      throw std::invalid_argument("Continue undoing this assignment in project History.");
   } else {
     if (!fresh) return {true, std::vector<AiCardOutcome>(request.changes.size(), {"", "stale"})};
     for (const auto& row : request.changes) {

@@ -110,3 +110,39 @@ def exercise_history(daemon, privacy, monkeypatch):
             assert status == 200, destination
             target = destination["data"]["after"]
             assert target["oid"] == oid and target["title"] == "Private title"
+
+    saves = [row["commit_oid"] for row in saved["changes"]]
+
+    def undo(selected, preview=""):
+        request = dict(project_id=project, saves=selected, trash=[], preview=preview,
+                       action="undo" if preview else "preview")
+        return api.call("undo_ai_assignment", assignment_id=saved["assignment_id"], request=request)
+
+    def outcomes(summary):
+        return [step["status"] for step in summary["changes"]]
+
+    partial = saves[2:3]
+    preview = undo(partial)
+    assert outcomes(preview) == ["ready"], preview
+    assert preview["changes"][0]["value"] == "gardening"
+    assert history() == [latest, saved]
+    assert outcomes(undo(partial, preview["preview"])) == ["undone"]
+    daemon.restart()
+    assert outcomes(undo(partial, preview["preview"])) == ["undone"]
+    preview = undo(saves)
+    assert outcomes(preview) == ["changed", "changed", "undone", "ready"], preview
+    assert outcomes(undo(saves, preview["preview"])) == ["changed", "changed", "undone", "undone"]
+    current = api.call("get_card", **key)
+    assert current["content"] == "Later human edit"
+    assert current["tags"] == ["botany"]
+    assert api.call("list_card_links", **key) == []
+    assert api.call("get_card", project_id=project, card_id=result[0]["card_id"])["title"] == "Renamed later"
+    newest, recorded = history()
+    assert newest == latest
+    assert [row["undo_status"] for row in recorded["changes"]] == ["", "", "undone", "undone"]
+    undo_ids = {row["undo_oid"] for row in recorded["changes"][2:]}
+    assert len(undo_ids) == 2 and not undo_ids.intersection(saves)
+    messages = api.call("list_project_history", project_id=project)["activities"]
+    assert {event["message"] for event in messages if event["oid"] in undo_ids} == {
+        "Undid Assistant plan tag", "Undid Assistant plan link"
+    }

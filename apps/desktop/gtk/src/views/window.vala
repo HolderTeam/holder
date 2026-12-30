@@ -512,6 +512,9 @@ public class MainWindow : Adw.ApplicationWindow {
         guided_setup.project_connected.connect((project_id) => {
             toolbox.git_sync_tool.refresh_servers.begin();
         });
+        toolbox.history_tool.assignment_undone.connect((project_id) => {
+            controller.refresh_ai_cards.begin(project_id);
+        });
         toolbox.git_project_pulled.connect((project_id) => {
             refresh_cards_after_git_change.begin(project_id);
             check_pull_report.begin(project_id, false);
