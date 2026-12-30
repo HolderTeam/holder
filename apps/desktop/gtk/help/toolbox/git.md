@@ -12,6 +12,8 @@ Open **Preferences** in the ☰ menu, choose **Sync**, then **Keep Your Cards Sa
 
 If a key has a passphrase, load it with `ssh-add` first.
 
+After that, new encrypted projects go to the same place by themselves. To stop that, turn on **Keep new projects only on this device** in **Preferences**, under **Sync**. A project that isn't encrypted only goes there when you choose it, as the server can read it. Neither happens when you made Home's repository yourself, as Holder can't make more of them.
+
 On a new computer, GitLab or your own server has to let that computer in too. Open your recovery file, and Holder shows you the key to add. Make sure you can sign in there without the old computer.
 
 ## Keep one project safe

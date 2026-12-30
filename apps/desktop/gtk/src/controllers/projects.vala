@@ -49,6 +49,7 @@ internal class ProjectsController : Object {
             owner.toast_requested("Created project: %s".printf(name));
             owner.status_changed(starter_card_id != null ? "Project ready" : "Project created");
             yield owner.reload_everything_with_selection(project_id, starter_card_id);
+            owner.project_created(project_id);
         } catch (Error e) {
             owner.emit_activity(
                 "result.project.create_failed",

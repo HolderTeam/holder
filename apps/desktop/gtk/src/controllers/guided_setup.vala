@@ -56,6 +56,11 @@ public class GuidedSetup : Object {
     public string home_problem { get; private set; default = ""; }
     private uint loads = 0;
 
+    // The only project to do, when it isn't all that were chosen.
+    public string only { get; set; default = ""; }
+    // Nobody is there to put things right on GitHub.
+    public bool unattended { get; set; default = false; }
+
     public bool available { get { return github != null; } }
 
     public signal void changed();
@@ -144,6 +149,7 @@ public class GuidedSetup : Object {
     }
 
     public bool chosen(SafeProject item) {
+        if (only != "" && item.project.project_id != only) return false;
         if (item.connected) return true;
         if (by_hand && item.address == "") return false;
         return item.included || item.always_included;
@@ -171,7 +177,7 @@ public class GuidedSetup : Object {
             var made = yield ((!) github).set_up_github_repository(item.project.project_id);
             if (current != generation) return false;
             if (made.outcome == "ready") return true;
-            var allowed = yield wait_for_github(item, made, current);
+            var allowed = !unattended && yield wait_for_github(item, made, current);
             if (current != generation) return false;
             if (!allowed) move(item, SafeStage.FAILED, "GitHub isn't ready for it yet.");
             return allowed;

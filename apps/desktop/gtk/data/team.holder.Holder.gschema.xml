@@ -177,6 +177,13 @@
         device, or whose file brought it here. Empty when there is none.
       </description>
     </key>
+    <key name="new-projects-stay-here" type="b">
+      <default>false</default>
+      <summary>Keep new projects only on this device</summary>
+      <description>
+        When off, a new encrypted project is also put on the server where Home is.
+      </description>
+    </key>
     <key name="safety-line-dismissed" type="s">
       <default>''</default>
       <summary>What the line about keeping cards safe last said when it was dismissed</summary>

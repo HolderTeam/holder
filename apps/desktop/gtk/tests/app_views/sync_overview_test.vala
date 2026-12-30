@@ -27,6 +27,7 @@ private class SyncOverviewFixture : Object {
         if (settings != null) {
             ((!) settings).reset(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR);
             ((!) settings).reset(HolderLinux.AppSettings.KEY_SAFETY_LINE_DISMISSED);
+            ((!) settings).reset(HolderLinux.AppSettings.KEY_NEW_PROJECTS_STAY_HERE);
         }
         garden = new HolderLinux.Project("garden", "Garden & <Shed>", "encrypted_git", "/tmp/garden", 1, 1);
         home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1) { is_home = true };
@@ -234,6 +235,69 @@ private void test_what_is_shown_looks_again() {
     HolderLinux.SyncOverview.look_again_ms = usual;
 }
 
+private string so_add_new(HolderLinux.NewProjectSync sync, SyncOverviewFixture f, string id) {
+    var said = "nothing";
+    var handler = sync.ended.connect((project, where, problem) => {
+        said = "%s, %s: %s".printf(project.name, where, problem);
+    });
+    var done = false;
+    f.api.calls.clear();
+    sync.add.begin(id, () => { done = true; });
+    assert(wait_for_condition(() => done, 5000));
+    sync.disconnect(handler);
+    return said;
+}
+
+private void test_new_projects_go_where_home_is() {
+    var f = new SyncOverviewFixture();
+    f.api.shelf = f.overview.projects();
+    var fresh = new HolderLinux.Project("fresh", "Fresh", "encrypted_git", "/tmp/fresh", 1, 1);
+    var open_one = new HolderLinux.Project("open", "Open", "plain", "/tmp/open", 1, 1);
+    ((!) f.api.shelf).add(fresh);
+    ((!) f.api.shelf).add(open_one);
+    var sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.set_api_client(f.api);
+    var group = new HolderLinux.KeepSafeGroup(f.overview);
+
+    // Home isn't anywhere yet.
+    assert(so_add_new(sync, f, "fresh") == "nothing" && fresh.is_only_here && !group.stay_row.visible);
+    f.send(f.home);
+    assert(group.stay_row.visible && "GitHub" in group.stay_row.subtitle);
+    assert(so_add_new(sync, f, "open") == "nothing" && open_one.is_only_here);
+    group.stay_row.active = true;
+    assert(so_add_new(sync, f, "fresh") == "nothing" && fresh.is_only_here);
+    group.stay_row.active = false;
+
+    // Nobody is asked to do something on GitHub.
+    f.api.setup = new HolderLinux.GitHubSetupResult("install", "", "https://github.com/apps/holder");
+    assert(so_add_new(sync, f, "fresh") == "Fresh, GitHub: GitHub isn't ready for it yet." && fresh.is_only_here);
+    f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/fresh");
+    assert(so_add_new(sync, f, "fresh") == "Fresh, GitHub: " && fresh.was_sent);
+    // Home has to know where the new one is. Those that were left out stay out.
+    assert(string.joinv(", ", f.api.calls.to_array()) == "set up fresh, sync fresh, sync home");
+    assert(f.garden.is_only_here);
+}
+
+private void test_new_projects_follow_home_to_other_servers() {
+    var f = new SyncOverviewFixture();
+    f.api.shelf = f.overview.projects();
+    var server = f.api.server = new PretendGitServer();
+    var sync = new HolderLinux.NewProjectSync(f.settings, 1);
+    sync.set_api_client(f.api);
+    f.home.sync = new HolderLinux.ProjectSyncState(null, 900);
+    // Somebody made Home's repository, so Holder doesn't know how to make another.
+    f.home.git_remote_url = "git@git.example.com:alice/mine.git";
+    assert(!f.overview.offers_new_projects && so_add_new(sync, f, "garden") == "nothing");
+    f.home.git_remote_url = "git@git.example.com:alice/holder-home-home.git";
+    assert(f.overview.offers_new_projects);
+    server.makes_repositories = false;
+    assert(so_add_new(sync, f, "garden") == "Garden & <Shed>, git.example.com: The server didn't make a repository for it.");
+    assert(f.garden.is_only_here);
+    server.makes_repositories = true;
+    assert(so_add_new(sync, f, "garden") == "Garden & <Shed>, git.example.com: ");
+    assert(f.garden.git_remote_url == "git@git.example.com:alice/holder-garden-shed-garden.git");
+}
+
 private void test_sync_groups_are_freed() {
     var f = new SyncOverviewFixture();
     lt_check("SafetyLine", new HolderLinux.SafetyLine(f.overview));
@@ -247,6 +311,8 @@ public void register_sync_overview_tests() {
     av_add_test(prefix + "words", test_projects_say_how_their_syncing_goes);
     av_add_test(prefix + "projects", test_preferences_list_every_project);
     av_add_test(prefix + "groups", test_preferences_say_what_is_missing);
+    av_add_test(prefix + "new-projects", test_new_projects_go_where_home_is);
+    av_add_test(prefix + "new-projects-elsewhere", test_new_projects_follow_home_to_other_servers);
     av_add_test(prefix + "looks-again", test_what_is_shown_looks_again);
     av_add_test(prefix + "freed", test_sync_groups_are_freed);
 }

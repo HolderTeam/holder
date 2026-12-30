@@ -33,6 +33,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private GuidedSetup guided_setup = new GuidedSetup();
     private bool guided_setup_was_running = false;
     private SyncOverview sync_overview;
+    private NewProjectSync new_project_sync;
     private GitHubAccountBox guided_setup_account = new GitHubAccountBox();
     private Adw.ToastOverlay toast_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
@@ -663,6 +664,9 @@ public class MainWindow : Adw.ApplicationWindow {
             }
         });
         sync_overview = new SyncOverview(project_store, settings);
+        new_project_sync = new NewProjectSync(settings);
+        new_project_sync.ended.connect(new_project_sync_ended);
+        controller.project_created.connect((project_id) => { new_project_sync.add.begin(project_id); });
         sync_overview.synced.connect((project_id) => { check_pull_report.begin(project_id, true); });
         var safety_line = new SafetyLine(sync_overview);
         safety_line.set_up_requested.connect(() => { show_keep_safe(); });
@@ -2078,6 +2082,7 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.languages.set_api_client(api_client as ILanguagePackApi);
         guided_setup.set_api_client(api_client);
         sync_overview.set_api_client(api_client);
+        new_project_sync.set_api_client(api_client);
         guided_setup_account.set_api_client(api_client as IGitHubSharingApi);
         refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
@@ -2845,6 +2850,17 @@ public class MainWindow : Adw.ApplicationWindow {
     private void update_sync_quiet() {
         var nothing_made = project_store.get_n_items() <= 1 && card_store.get_n_items() <= 1;
         sync_overview.quiet = nothing_made || guided_setup.running;
+    }
+
+    private void new_project_sync_ended(Project project, string where, string problem) {
+        toolbox.git_sync_tool.refresh_servers.begin();
+        refresh_project_list.begin();
+        if (problem == "") {
+            add_toast("“%s” now syncs with %s.".printf(project.name, where));
+            return;
+        }
+        log_debug_line("PROJECTS %s was not put on %s: %s".printf(project.project_id, where, problem));
+        add_toast("“%s” couldn't be sent to %s. See Preferences, under Sync.".printf(project.name, where));
     }
 
     private void guided_setup_moved() {

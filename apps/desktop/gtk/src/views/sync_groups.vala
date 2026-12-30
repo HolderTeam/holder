@@ -7,6 +7,7 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
     private Adw.ActionRow file_row = new Adw.ActionRow();
     internal Gtk.Button set_up_btn { get; private set; }
     internal Gtk.Button save_file_btn { get; private set; }
+    internal Adw.SwitchRow stay_row { get; private set; }
 
     public signal void set_up_requested();
     public signal void recovery_file_requested();
@@ -22,11 +23,21 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
         file_row.add_suffix(save_file_btn);
         add(copies_row);
         add(file_row);
+        stay_row = new Adw.SwitchRow() {
+            title = "Keep new projects only on this device", active = overview.new_projects_stay_here
+        };
+        stay_row.notify["active"].connect(() => { this.overview.new_projects_stay_here = stay_row.active; });
+        add(stay_row);
         overview.changed.connect(render);
         render();
     }
 
     private void render() {
+        stay_row.visible = overview.offers_new_projects;
+        if (stay_row.visible) {
+            stay_row.subtitle = "When this is off, new encrypted projects also go to %s, where Home is."
+                .printf(Markup.escape_text(SyncOverview.place_of((!) overview.home())));
+        }
         var home_only_here = overview.gap() == SafetyGap.ONLY_HERE;
         var some_only_here = overview.any_only_here();
         if (home_only_here) {

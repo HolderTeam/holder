@@ -26,6 +26,16 @@ public class ServerPlace : Object {
             ? new ServerPlace("git@gitlab.com:" + name, true) : null;
     }
 
+    // Where Holder put this project, so that others can go there too. Null when somebody
+    // else made its repository.
+    public static ServerPlace? beside(Project project) {
+        var address = project.git_remote_url ?? "";
+        var end = address.last_index_of_char('/');
+        if (end <= 0) return null;
+        var place = new ServerPlace(address.substring(0, end), ServerAccess.is_gitlab(address));
+        return place.address_for(project) == address ? place : null;
+    }
+
     // From an SSH address like git@example.com:alice. problem says what's wrong with any other.
     public static ServerPlace? at(string typed, out string problem) {
         problem = "";
