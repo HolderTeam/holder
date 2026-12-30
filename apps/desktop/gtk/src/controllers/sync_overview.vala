@@ -1,7 +1,7 @@
 namespace HolderLinux {
 
 // What someone should know about their cards' safety, most pressing first.
-public enum SafetyGap { NONE, ONLY_HERE, NO_RECOVERY_FILE }
+public enum SafetyGap { NONE, ONLY_HERE, NOT_SENT, NO_RECOVERY_FILE }
 
 // How safe the projects on this device are: which are on a server, whether they sync, and whether
 // Home's recovery file was saved. The window has one, for its own line and for Preferences.
@@ -25,6 +25,9 @@ public class SyncOverview : Object {
             changed();
         }
     }
+
+    // How often what is on screen looks again.
+    internal static uint look_again_ms = 30000;
 
     public signal void changed();
     // A sync that was asked for here has ended, and may have brought cards.
@@ -68,18 +71,31 @@ public class SyncOverview : Object {
         return false;
     }
 
-    // Another Home, such as one brought from another device, has another file.
+    // Some have a server, but nothing was ever sent there from this device.
+    public bool any_not_sent() {
+        foreach (var project in watched) {
+            if (!project.is_only_here && !project.was_sent) return true;
+        }
+        return false;
+    }
+
+    // Another Home, such as one brought from another device, has another file. So has one that moved to another
+    // server, as the file says where to find it.
     public bool has_recovery_file {
         get {
             var id = settings != null ? ((!) settings).get_string(AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) : file_saved_for;
             var current = home();
-            return current != null && ((!) current).project_id == id;
+            return current != null && file_id((!) current) == id;
         }
     }
 
-    public void note_recovery_file(string home_id) {
-        file_saved_for = home_id;
-        if (settings != null) ((!) settings).set_string(AppSettings.KEY_RECOVERY_FILE_SAVED_FOR, home_id);
+    private static string file_id(Project home) {
+        return "%s %s".printf(home.project_id, home.git_remote_url ?? "");
+    }
+
+    public void note_recovery_file(Project home) {
+        file_saved_for = file_id(home);
+        if (settings != null) ((!) settings).set_string(AppSettings.KEY_RECOVERY_FILE_SAVED_FOR, file_saved_for);
         changed();
     }
 
@@ -87,6 +103,7 @@ public class SyncOverview : Object {
         var current = home();
         if (current == null) return SafetyGap.NONE;
         if (((!) current).is_only_here) return SafetyGap.ONLY_HERE;
+        if (!((!) current).was_sent) return SafetyGap.NOT_SENT;
         return has_recovery_file ? SafetyGap.NONE : SafetyGap.NO_RECOVERY_FILE;
     }
 
@@ -105,15 +122,24 @@ public class SyncOverview : Object {
     }
 
     private static string name_of(SafetyGap gap) {
-        return gap == SafetyGap.ONLY_HERE ? "only-here" : gap == SafetyGap.NO_RECOVERY_FILE ? "no-recovery-file" : "";
+        switch (gap) {
+        case SafetyGap.ONLY_HERE: return "only-here";
+        case SafetyGap.NOT_SENT: return "not-sent";
+        case SafetyGap.NO_RECOVERY_FILE: return "no-recovery-file";
+        default: return "";
+        }
     }
 
     public string mention() {
-        if (gap() == SafetyGap.NO_RECOVERY_FILE) {
+        var found = gap();
+        if (found == SafetyGap.NOT_SENT) {
+            return "Home hasn't been sent to %s yet, so your cards aren't safe there.".printf(place_of((!) home()));
+        }
+        if (found == SafetyGap.NO_RECOVERY_FILE) {
             return "If you lose this device, you'll need a recovery file to open your synced cards.";
         }
         foreach (var project in watched) {
-            if (!project.is_only_here) return "Some of your cards are only on this device.";
+            if (project.was_sent) return "Some of your cards are only on this device.";
         }
         return "Your cards are only on this device.";
     }
@@ -160,8 +186,14 @@ public class SyncOverview : Object {
     // Whether asking for a sync would do something that hasn't been done.
     public static bool is_behind(Project project) {
         var sync = project.sync;
-        return !project.is_only_here && (sync.last_sync_error.strip() != "" || sync.uncommitted_changes_count > 0 ||
-                                         sync.unpushed_commits_count > 0 || last_synced(project) == 0);
+        return !project.is_only_here && (!project.was_sent || push_failed(sync) || sync.last_sync_error.strip() != "" || sync.uncommitted_changes_count > 0 ||
+                                         sync.unpushed_commits_count > 0);
+    }
+
+    // A fetch that works afterwards clears the error, but not this.
+    private static bool push_failed(ProjectSyncState sync) {
+        var status = sync.last_push_status.strip();
+        return !(status in new string[] { "", "pushed", "up_to_date", "not_attempted" });
     }
 
     private static int64 last_synced(Project project) {
@@ -182,12 +214,14 @@ public class SyncOverview : Object {
             var again = sync.has_next_retry_at || sync.has_next_pull_retry_at ? " Holder tries again by itself." : "";
             return "Couldn't sync with %s.%s\n%s".printf(where, again, problem);
         }
+        if (push_failed(sync)) {
+            return "Couldn't send to %s. Holder tries again by itself.%s".printf(where, privacy);
+        }
+        if (!project.was_sent) return "Nothing sent to %s from this device yet%s".printf(where, privacy);
         if (sync.uncommitted_changes_count > 0 || sync.unpushed_commits_count > 0) {
             return "Has changes that aren't on %s yet%s".printf(where, privacy);
         }
-        var last = last_synced(project);
-        if (last == 0) return "Not synced with %s yet%s".printf(where, privacy);
-        return "Synced with %s %s%s".printf(where, TextUtils.format_relative_time(now, last), privacy);
+        return "Synced with %s %s%s".printf(where, TextUtils.format_relative_time(now, last_synced(project)), privacy);
     }
 
     // As people know it, or else its server's name.

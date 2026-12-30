@@ -3714,7 +3714,7 @@ private void test_the_recovery_file_is_always_homes() {
     f.enter_pin("four unrelated words");
     assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
     assert(f.api.last_exported_project_id == "h1");
-    assert(f.settings.get_string(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) == "h1");
+    assert(f.settings.get_string(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) == "h1 git@github.com:alice/home.git");
     f.destroy();
 }
 

@@ -669,6 +669,8 @@ public class MainWindow : Adw.ApplicationWindow {
         safety_line.recovery_file_requested.connect(save_home_recovery_file);
         workspace.footer.append(safety_line);
         guided_setup.changed.connect(guided_setup_moved);
+        // The daemon doesn't announce its own syncs.
+        notify["is-active"].connect(() => { if (is_active) sync_overview.refresh.begin(); });
         project_store.items_changed.connect(() => update_use_my_home_offer());
         card_store.items_changed.connect(() => update_use_my_home_offer());
         controller.bootstrap.begin();
@@ -2824,7 +2826,7 @@ public class MainWindow : Adw.ApplicationWindow {
         recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
             var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
             if (!saved) return;
-            if (project != null && ((!) project).is_home) sync_overview.note_recovery_file(((!) project).project_id);
+            if (project != null && ((!) project).is_home) sync_overview.note_recovery_file((!) project);
             if (for_own_copy) show_folder_to_copy();
             // Its toast would be behind the dialog.
             var preferences = get_visible_dialog() as PreferencesDialog;
@@ -2888,7 +2890,7 @@ public class MainWindow : Adw.ApplicationWindow {
             yield controller.reload_everything_with_selection(project.project_id, null);
             refresh_missing_projects.begin();
             // It came from its recovery file, so they have one.
-            sync_overview.note_recovery_file(project.project_id);
+            sync_overview.note_recovery_file(project);
             add_toast(UseMyHomeText.DONE);
             return;
         } catch (ApiError.CONFLICT e) {

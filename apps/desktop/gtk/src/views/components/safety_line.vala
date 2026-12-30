@@ -4,6 +4,7 @@ namespace HolderLinux {
 public class SafetyLine : Gtk.Box {
     private SyncOverview overview;
     private Gtk.Label said;
+    private uint looking = 0;
     internal Gtk.Button act_btn { get; private set; }
     internal Gtk.Button dismiss_btn { get; private set; }
 
@@ -32,7 +33,23 @@ public class SafetyLine : Gtk.Box {
         line.append(dismiss_btn);
         append(line);
         overview.changed.connect(render);
+        map.connect(look_again);
+        unmap.connect(stop_looking);
         render();
+    }
+
+    // The daemon syncs by itself and doesn't say so.
+    private void look_again() {
+        stop_looking();
+        looking = Timeout.add(SyncOverview.look_again_ms, () => {
+            overview.refresh.begin();
+            return Source.CONTINUE;
+        });
+    }
+
+    private void stop_looking() {
+        if (looking != 0) Source.remove(looking);
+        looking = 0;
     }
 
     private void act() {

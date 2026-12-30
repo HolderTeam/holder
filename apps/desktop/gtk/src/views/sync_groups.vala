@@ -33,6 +33,9 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
             copies_row.title = "Only on this device";
             copies_row.subtitle = "If you lose this computer, you lose your cards. Holder can keep private copies on GitHub, " +
                                   "GitLab or another Git server.";
+        } else if (!some_only_here && overview.any_not_sent()) {
+            copies_row.title = "Some projects haven't been sent yet";
+            copies_row.subtitle = "They have a server, but no copy there from this device. The list below says which.";
         } else {
             copies_row.title = some_only_here ? "Some projects are only on this device" : "Every project has a copy online";
             copies_row.subtitle = some_only_here
@@ -86,14 +89,31 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
     }
 
     private SyncOverview overview;
+    private uint looking = 0;
     private Gee.ArrayList<ProjectRow> rows = new Gee.ArrayList<ProjectRow>();
 
     public ProjectSyncGroup(SyncOverview overview) {
         Object(title: "Projects");
         this.overview = overview;
         overview.changed.connect(render);
+        map.connect(look_again);
+        unmap.connect(stop_looking);
         render();
         overview.refresh.begin();
+    }
+
+    // The daemon syncs by itself and doesn't say so.
+    private void look_again() {
+        stop_looking();
+        looking = Timeout.add(SyncOverview.look_again_ms, () => {
+            overview.refresh.begin();
+            return Source.CONTINUE;
+        });
+    }
+
+    private void stop_looking() {
+        if (looking != 0) Source.remove(looking);
+        looking = 0;
     }
 
     private void render() {
