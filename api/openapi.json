@@ -8013,7 +8013,7 @@
       },
       "patch": {
         "summary": "Change a project's settings.",
-        "description": "Each field left out keeps its value, and an update that changes nothing writes nothing. The settings are\ncommitted to the project's repository; a Git remote is set there before it is stored, and one Git does not\naccept is an invalid argument.",
+        "description": "Each field left out keeps its value, and an update that changes nothing writes nothing. The settings are\ncommitted to the project's repository; a Git remote is set there before it is stored, and one Git does not\naccept is an invalid argument.\n\nA Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for it, in the\nperson's language.",
         "parameters": [
           {
             "name": "project_id",
@@ -8076,7 +8076,7 @@
             }
           },
           "409": {
-            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8109,7 +8109,7 @@
       },
       "delete": {
         "summary": "Remove a project from this device.",
-        "description": "The project's files and keys are kept, and its removal is remembered, so that looking for projects does not\nbring it back; making it again does. Returns the project as it was.",
+        "description": "The project's files and keys are kept, and its removal is remembered, so that looking for projects does not\nbring it back; making it again does. Returns the project as it was.\n\nThis device's Home can't be removed: a Conflict. It holds what opens the person's other projects.",
         "parameters": [
           {
             "name": "project_id",
@@ -8153,6 +8153,16 @@
           },
           "404": {
             "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
             "content": {
               "application/json": {
                 "schema": {

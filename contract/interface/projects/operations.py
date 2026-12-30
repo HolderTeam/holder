@@ -134,13 +134,16 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("PATCH", "/projects/{project_id}", errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    @contract.route("PATCH", "/projects/{project_id}", errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def update_project(project_id: Annotated[ProjectId, Path()], update: Annotated[ProjectUpdate, Body()]) -> Project:
         """Change a project's settings.
 
         Each field left out keeps its value, and an update that changes nothing writes nothing. The settings are
         committed to the project's repository; a Git remote is set there before it is stored, and one Git does not
         accept is an invalid argument.
+
+        A Home can't be given another name than HOME_PROJECT_NAME: a Conflict. Apps show their own word for it, in the
+        person's language.
         """
 
 
@@ -161,12 +164,14 @@ def register(contract: Contract) -> None:
         """
 
 
-    @contract.route("DELETE", "/projects/{project_id}", errors=[NotFound])
+    @contract.route("DELETE", "/projects/{project_id}", errors=[NotFound, Conflict])
     def delete_project(project_id: Annotated[ProjectId, Path()]) -> Project:
         """Remove a project from this device.
 
         The project's files and keys are kept, and its removal is remembered, so that looking for projects does not
         bring it back; making it again does. Returns the project as it was.
+
+        This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
         """
 
     @contract.core_operation(errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])

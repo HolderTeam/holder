@@ -12,6 +12,7 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "project/ProjectRegistry.h"
+#include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 
 #include <algorithm>
@@ -350,9 +351,9 @@ TEST_CASE("Home can be recovered but not shared", "[contract][projects][home]") 
   CHECK_FALSE(other.is_home);
   CHECK(other.can_be_shared);
 
-  contract::ProjectUpdate rename;
-  rename.name = "My things";
-  CHECK(contract::update_project(host.context, home.project_id, rename).is_home);
+  // Its mark says it is Home, not its name, which could be changed once.
+  holder::project::ProjectRepo(host.db).update_name(home.project_id, "My things", 5);
+  CHECK(contract::get_project(host.context, home.project_id).is_home);
   CHECK(host.names() == std::vector<std::string>{"My things", "Home"});
 
   using Purpose = contract::RecoveryTokenExportRequestPurpose;

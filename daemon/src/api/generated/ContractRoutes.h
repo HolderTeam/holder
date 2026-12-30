@@ -1198,6 +1198,8 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "update_project");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "update_project");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "update_project");
     } catch (const holder::contract::KeyringUnavailable& error) {
       return failure(503, "keyring_unavailable", error.what(), "update_project");
     } catch (const holder::contract::KeyMissing& error) {
@@ -1231,6 +1233,8 @@ inline std::optional<response> dispatch(
       return success(200, contract_json::encode(result), "delete_project");
     } catch (const holder::contract::NotFound& error) {
       return failure(404, "not_found", error.what(), "delete_project");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "delete_project");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "delete_project");
     } catch (const std::exception& error) {
