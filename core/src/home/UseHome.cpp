@@ -9,6 +9,7 @@
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
 #include "platform/Tx.h"
+#include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/DefaultProject.h"
 #include "project/ProjectManifest.h"
@@ -59,6 +60,19 @@ bool has_rows(
   if (result != SQLITE_ROW && result != SQLITE_DONE)
     throw std::runtime_error("can't look in " + table + ": " + sqlite3_errmsg(db.handle()));
   return result == SQLITE_ROW;
+}
+
+// Only when the keyring says that it doesn't have the key. One that is locked or can't be reached
+// may still have it, so that is an error like any other.
+bool key_is_gone(const Project& home) {
+  if (!home.project_key_id) return false;
+  try {
+    (void)holder::privacy::load_project_key_bytes(home.project_id, *home.project_key_id);
+  } catch (const holder::privacy::PrivacyError& error) {
+    if (error.code() == holder::privacy::PrivacyErrorCode::KeyMaterialMissing) return true;
+    throw;
+  }
+  return false;
 }
 
 // The welcome card can be in the Trash: putting it away isn't using Home.
@@ -169,7 +183,12 @@ void use_home(
   if (chosen == projects.end()) throw std::invalid_argument("that project isn't here");
   if (fs::exists(fs::path(chosen->root_path) / holder::project::kPendingRecoveryPath))
     throw holder::model::ConflictError("your Home hasn't been fetched yet");
-  if (!is_marked_home(*chosen)) throw std::invalid_argument("that project isn't a Home");
+  if (!is_marked_home(*chosen)) {
+    // It may only look that way: nothing can be read while the keyring is locked.
+    if (chosen->privacy_mode == "encrypted_git" && chosen->project_key_id)
+      (void)holder::privacy::load_project_key_bytes(chosen->project_id, *chosen->project_key_id);
+    throw std::invalid_argument("that project isn't a Home");
+  }
 
   // Already Home if this has been done, or was stopped before the other one had gone.
   const bool already = is_home(*chosen);
@@ -199,8 +218,10 @@ void use_home(
   const bool untouched = [&] {
     // Held until it is gone: a card written meanwhile finds no project, instead of being lost.
     const auto operation = git.lock_operation(own->root_path);
-    const bool nothing_in_it = unused(db, *own);
-    if (!nothing_in_it && own->git_remote_url && !own->git_remote_url->empty())
+    // Nothing in its folder can be read any more, so it can't sync either, wherever it did.
+    const bool gone = key_is_gone(*own);
+    const bool nothing_in_it = !gone && unused(db, *own);
+    if (!gone && !nothing_in_it && own->git_remote_url && !own->git_remote_url->empty())
       throw holder::model::ConflictError(
           "this device's Home syncs somewhere of its own, so it can't become part of another"
       );
@@ -210,10 +231,12 @@ void use_home(
         // Its cards are in both until the end. This says to go on, if Holder is stopped before
         // that.
         holder::core::RealFs().write_file(note, own->project_id);
-        added = copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
+        added = gone ? save_readable_into(db, git, *own, *chosen, now)
+                     : copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
       }
       make_home(git, *chosen);
-      carry_over_project_list(db, git, *own, *chosen, now);
+      // One that can't be read has nothing to hand over. The projects here are listed again.
+      if (!gone) carry_over_project_list(db, git, *own, *chosen, now);
       if (before_removal) before_removal(*own);
       // Its folder may stay, with the same cards. A phone that loses its database looks for
       // projects by their folders, and would read them twice.

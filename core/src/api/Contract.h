@@ -3628,7 +3628,16 @@ Project open_missing_project(holder_context& context, std::string project_id);
 /// The Home this device made when it first started goes. Anything the person put in it moves into
 /// the other first, and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder
 /// doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
-/// A project that isn't a Home is InvalidArgument. Doing it again changes nothing.
+/// A project that isn't a Home is InvalidArgument.
+///
+/// If the key of the Home this device made is gone, what this device's database can still tell
+/// moves: cards, conversations, people, and what is known about attachments. The attachments
+/// themselves stay locked, and cards in the Trash stay behind. All but the people get new IDs if
+/// that Home synced, as other devices may still have it. Its folder stays, in case the key turns
+/// up. A keyring that is locked or can't be reached may still have the key, so that is
+/// KeyringUnavailable and nothing changes.
+///
+/// Doing it again changes nothing.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project use_project_as_home(holder_context& context, std::string project_id);
 

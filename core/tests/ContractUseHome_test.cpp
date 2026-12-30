@@ -5,8 +5,12 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "ai/AiMessageRepo.h"
+#include "ai/AiThreadManifest.h"
+#include "ai/AiThreadRepo.h"
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
@@ -15,9 +19,11 @@
 #include "home/Home.h"
 #include "home/MergeHome.h"
 #include "home/ProjectList.h"
+#include "home/UseHome.h"
 #include "model/Resource.h"
 #include "platform/DatabaseRebuild.h"
 #include "platform/Fs.h"
+#include "privacy/PlatformKeyring.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
@@ -958,4 +964,370 @@ TEST_CASE(
   phone.db.exec("DROP TRIGGER stuck;");
   phone.use_as_home(home);
   CHECK(phone.titles(home) == std::vector<std::string>{"Mine", "Welcome to Holder"});
+}
+
+TEST_CASE("A Home whose key is gone can be replaced", "[contract][projects][home][use-home]") {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto home = world.synced_home();
+  const auto garden = phone.make("Garden").project_id;
+  const auto linking = phone.write(garden, "Plan").card_id;
+  const auto mine = phone.write(phone.first_home, "Mine").card_id;
+  const auto under = phone.write(phone.first_home, "Under it").card_id;
+  const auto binned = phone.write(phone.first_home, "Binned").card_id;
+  const std::string text = "What I wrote, \"as it is\": #idea\n\n- Größe\n";
+  phone.use([&] {
+    contract::CardUpdate update;
+    update.content = text;
+    update.overwrite = true;
+    contract::update_card(phone.context, phone.first_home, mine, update);
+    contract::CardUpdate move;
+    move.parent_card_id = mine;
+    contract::update_card(phone.context, phone.first_home, under, move);
+    contract::trash_card(
+        phone.context,
+        phone.first_home,
+        binned,
+        contract::TrashCardChildren::Promote
+    );
+    contract::add_card_tag(phone.context, phone.first_home, under, "later");
+    contract::NewMilestone milestone;
+    milestone.description = "Do it";
+    contract::add_card_milestone(phone.context, phone.first_home, under, milestone);
+    contract::NewLink link;
+    link.target_type = contract::NewLinkTargetType::Card;
+    link.target_id = mine;
+    link.target_project_id = phone.first_home;
+    contract::add_card_link(phone.context, garden, linking, link);
+  });
+  const auto old = *phone.stored(phone.first_home);
+  phone.open(laptop.file_of(home));
+  const auto key = phone.root / "keys" / (*old.project_key_id + ".key");
+  const auto kept_key = dir / "kept.key";
+  fs::rename(key, kept_key);
+
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK_FALSE(phone.stored(phone.first_home));
+  CHECK(phone.titles(home) == std::vector<std::string>{"Mine", "Under it", "Welcome to Holder"});
+  phone.use([&] {
+    const auto read = [&](const std::string& id) {
+      const auto card = *holder::card::CardRepo(phone.db).get(id);
+      return holder::core::parse_card_for_change(
+          holder::privacy::decrypt_project_blob(
+              home,
+              *phone.stored(home)->project_key_id,
+              holder::core::RealFs().read_file(
+                  fs::path(phone.stored(home)->root_path) / card.rel_path
+              )
+          ),
+          card
+      );
+    };
+    CHECK(read(mine).body == text);
+    CHECK(read(mine).tags.empty()); // It is in the text.
+    CHECK(read(under).card.parent_card_id == mine);
+    CHECK(read(under).tags == std::vector<std::string>{"later"});
+    CHECK(read(under).milestones.at(0).description == "Do it");
+    // Search doesn't have what is in the Trash.
+    CHECK_FALSE(holder::card::CardRepo(phone.db).get(binned));
+    CHECK(contract::search_cards(phone.context, home, "Größe", 10, 0).size() == 1);
+    const auto links = contract::list_card_links(phone.context, garden, linking, false);
+    REQUIRE(links.size() == 1);
+    CHECK(links[0].target_project_id == home);
+  });
+  // Its folder keeps everything, for when the key turns up.
+  CHECK(fs::exists(fs::path(old.root_path) / ".git"));
+  CHECK(fs::exists(fs::path(old.root_path) / "cards"));
+  CHECK_FALSE(holder::home::home_to_finish(phone.db));
+  const auto listed = phone.listed();
+  CHECK(std::ranges::find(listed, garden) != listed.end());
+
+  // The other device gets them too, and doing it again changes nothing.
+  phone.sync(home);
+  laptop.sync(home);
+  CHECK(laptop.titles(home) == phone.titles(home));
+  phone.use_as_home(home);
+  CHECK(phone.titles(home) == std::vector<std::string>{"Mine", "Under it", "Welcome to Holder"});
+}
+
+TEST_CASE(
+    "A Home whose key is gone stays if the switch fails",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  phone.open(world.laptop.file_of(home));
+  const auto before = phone.titles(home);
+  fs::remove(phone.root / "keys" / (*phone.stored(phone.first_home)->project_key_id + ".key"));
+  phone.db.exec(
+      "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+  );
+  CHECK_THROWS(phone.use_as_home(home));
+  CHECK(phone.is_home(phone.first_home));
+  CHECK_FALSE(phone.is_home(home));
+  phone.sync(home);
+  CHECK(phone.titles(home) == before);
+  phone.db.exec("DROP TRIGGER stuck;");
+  phone.use_as_home(home);
+  CHECK(phone.titles(home) == std::vector<std::string>{"Mine", "Welcome to Holder"});
+}
+
+TEST_CASE(
+    "A Home whose key may still be in a locked keyring is left alone",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  phone.open(world.laptop.file_of(home));
+  const auto before = phone.titles(home);
+  const auto own = *phone.stored(phone.first_home);
+
+  bool all_locked = false;
+  SECTION("Only this one's") {}
+  SECTION("Like every other key") { all_locked = true; }
+  holder::privacy::platform_keyring_set_external_provider(
+      [&](const holder::privacy::PlatformKeyringSecretRef& ref
+      ) -> holder::privacy::PlatformKeyringLookupResult {
+        if (all_locked || ref.project_id == phone.first_home)
+          return {std::nullopt, "the keyring is locked"};
+        const auto key = phone.root / "keys" / (*phone.stored(home)->project_key_id + ".key");
+        return {holder::core::RealFs().read_file(key), std::nullopt};
+      },
+      [](const auto&, const auto&, const auto&) {
+        return std::optional<std::string>("locked");
+      },
+      [](const auto&) {
+        return std::optional<std::string>("locked");
+      }
+  );
+  {
+    holder::test::EnvGuard keys("HOLDER_TEST_KEYSTORE_DIR", "");
+    holder::test::unset_env_var("HOLDER_TEST_KEYSTORE_DIR");
+    CHECK_THROWS_AS(
+        contract::use_project_as_home(phone.context, home),
+        contract::KeyringUnavailable
+    );
+  }
+  holder::privacy::platform_keyring_clear_external_provider();
+  CHECK(phone.is_home(phone.first_home));
+  CHECK_FALSE(phone.is_home(home));
+  CHECK(fs::exists(own.root_path));
+  CHECK(phone.titles(home) == before);
+}
+
+TEST_CASE(
+    "What the database can read of a Home comes along without its key",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto home = world.synced_home();
+  const auto own = phone.first_home;
+  const auto card = phone.write(own, "Mine").card_id;
+  const auto binned = phone.write(own, "Binned").card_id;
+  const std::string thread = "33333333-3333-4333-8333-333333333333";
+  const std::string about_binned = "44444444-4444-4444-8444-444444444444";
+  const auto say = [&](const std::string& id, const std::string& on, const std::string& text) {
+    holder::model::AiMessage message;
+    message.message_id = id;
+    message.thread_id = on;
+    message.role = "user";
+    message.source = "manual";
+    message.content = text;
+    message.created_at = 7;
+    holder::ai::AiMessageRepo(phone.db, &phone.fts, nullptr, &phone.git).append(message);
+  };
+  std::string person;
+  contract::AssetImport ticket;
+  const auto file = (dir / "ticket.pdf").string();
+  std::ofstream(file) << "%PDF-1.4\nticket\n";
+  phone.use([&] {
+    for (const auto& [id, on] : {std::pair{thread, card}, std::pair{about_binned, binned}}) {
+      holder::model::AiThread talk;
+      talk.thread_id = id;
+      talk.project_id = own;
+      talk.card_id = on;
+      talk.title = "Talk";
+      talk.created_at = talk.updated_at = 7;
+      holder::ai::AiThreadRepo(phone.db).create(talk);
+      holder::ai::write_ai_thread_manifest(phone.git, *phone.stored(own), talk);
+    }
+    say("55555555-5555-4555-8555-555555555555", thread, "Precious talk");
+    say("66666666-6666-4666-8666-666666666666", about_binned, "About the other");
+    say("77777777-7777-4777-8777-777777777777", thread, "Thrown away");
+    holder::ai::AiMessageRepo(phone.db, &phone.fts, nullptr, &phone.git)
+        .trash("77777777-7777-4777-8777-777777777777", 8);
+    person = contract::create_identity(phone.context, own).identity_id;
+    contract::NewLink about;
+    about.target_type = contract::NewLinkTargetType::Identity;
+    about.target_id = person;
+    about.kind = "about";
+    contract::add_card_link(phone.context, own, card, about);
+    contract::NewStorageLocation location;
+    location.project_id = own;
+    location.name = "Local";
+    location.provider = contract::NewStorageLocationProvider::LocalDirectory;
+    const auto place = contract::create_storage_location(phone.context, location).location_id;
+    ticket = contract::import_asset_file(phone.context, {own, card, place, file});
+    contract::trash_card(phone.context, own, binned, contract::TrashCardChildren::Promote);
+  });
+  phone.open(laptop.file_of(home));
+  const auto key = phone.root / "keys" / (*phone.stored(own)->project_key_id + ".key");
+  fs::rename(key, dir / "kept.key");
+
+  phone.use_as_home(home);
+  const auto check = [&](Device& device) {
+    device.use([&] {
+      const holder::ai::AiMessageRepo messages(device.db, nullptr);
+      const auto talk = messages.list_by_thread(thread);
+      REQUIRE(talk.size() == 2); // One is in the Trash.
+      CHECK(talk[0].content == "Precious talk");
+      CHECK(messages.list_by_thread(about_binned).at(0).content == "About the other");
+      CHECK(messages.list_deleted_by_project(home).at(0).content == "Thrown away");
+      CHECK(holder::ai::AiThreadRepo(device.db).get(thread)->card_id == card);
+      CHECK_FALSE(holder::ai::AiThreadRepo(device.db).get(about_binned)->card_id);
+      CHECK(contract::get_identity(device.context, home, person).identity_id == person);
+      CHECK(contract::list_card_links(device.context, home, card, false).size() == 2);
+      CHECK(
+          contract::get_resource(device.context, home, ticket.resource_id).assets.at(0).asset_id ==
+          ticket.asset_id
+      );
+    });
+  };
+  check(phone);
+  phone.sync(home);
+  laptop.sync(home);
+  check(laptop);
+
+  // The attachment is locked with the old key, and opens again if that turns up.
+  const auto fetch = [&](const std::string& name) {
+    return phone.use([&] {
+      const auto copy = dir / name;
+      contract::retrieve_asset_file(
+          phone.context,
+          ticket.resource_id,
+          ticket.asset_id,
+          std::nullopt,
+          copy.string()
+      );
+      return holder::core::RealFs().read_file(copy);
+    });
+  };
+  CHECK_THROWS(fetch("locked.pdf"));
+  fs::rename(dir / "kept.key", key);
+  CHECK(fetch("open.pdf") == holder::core::RealFs().read_file(file));
+}
+
+TEST_CASE(
+    "Another device can still have both Homes after one without its key was replaced",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& [dir, laptop, phone] = world;
+  const auto home = world.synced_home();
+  const auto own = phone.first_home;
+  const auto mine = phone.write(own, "Mine").card_id;
+  const auto under = phone.write(own, "Under it").card_id;
+  const auto garden = phone.make("Garden").project_id;
+  const auto linking = phone.write(garden, "Plan").card_id;
+  std::string resource;
+  phone.use([&] {
+    contract::CardUpdate move;
+    move.parent_card_id = mine;
+    contract::update_card(phone.context, own, under, move);
+    contract::NewMilestone milestone;
+    milestone.description = "Do it";
+    contract::add_card_milestone(phone.context, own, mine, milestone);
+    contract::NewLink link;
+    link.target_type = contract::NewLinkTargetType::Card;
+    link.target_id = under;
+    contract::add_card_link(phone.context, own, mine, link);
+    link.target_project_id = own;
+    contract::add_card_link(phone.context, garden, linking, link);
+    contract::NewStorageLocation location;
+    location.project_id = own;
+    location.name = "Local";
+    location.provider = contract::NewStorageLocationProvider::LocalDirectory;
+    const auto place = contract::create_storage_location(phone.context, location).location_id;
+    const auto file = (dir / "ticket.pdf").string();
+    std::ofstream(file) << "%PDF-1.4\nticket\n";
+    resource = contract::import_asset_file(phone.context, {own, mine, place, file}).resource_id;
+    contract::ProjectUpdate update;
+    update.git_remote_url = world.server("phone-home");
+    contract::update_project(phone.context, own, update);
+  });
+  phone.push(own);
+  const auto old_file = phone.file_of(own);
+  Device tablet(dir / "tablet");
+  tablet.open(old_file);
+  tablet.use_as_home(own);
+  tablet.sync(own);
+
+  phone.open(laptop.file_of(home));
+  fs::remove(phone.root / "keys" / (*phone.stored(own)->project_key_id + ".key"));
+  SECTION("At once") {}
+  SECTION("After a try that failed") {
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    CHECK_THROWS(phone.use_as_home(home));
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  SECTION("Stopped once the cards are in both, and finished at the next start") {
+    phone.use([&] {
+      const auto chosen = *phone.stored(home);
+      holder::core::RealFs().write_file(
+          fs::path(chosen.root_path) / ".git/holder-taking-in-home",
+          own
+      );
+      const auto from = *phone.stored(own);
+      REQUIRE_FALSE(holder::home::save_readable_into(phone.db, phone.git, from, chosen, 7).empty());
+      contract::ensure_home_project(phone.context);
+    });
+    REQUIRE(phone.is_home(home));
+  }
+  phone.use_as_home(home);
+  phone.sync(home);
+
+  // The tablet, where nothing was wrong, can have both.
+  tablet.open(laptop.file_of(home));
+  tablet.sync(home);
+  const std::vector<std::string> all{"Mine", "Under it", "Welcome to Holder"};
+  CHECK(tablet.titles(home) == all);
+  CHECK(tablet.titles(own) == all);
+  // So can the phone, if it is given the old one's key.
+  phone.open(old_file);
+  phone.sync(own);
+  CHECK(phone.titles(own) == all);
+  CHECK(phone.titles(home) == all);
+
+  phone.use([&] {
+    std::string new_mine;
+    std::string new_under;
+    for (const auto& card : holder::card::CardRepo(phone.db).list_all(home)) {
+      if (card.title == "Mine") new_mine = card.card_id;
+      if (card.title == "Under it") new_under = card.card_id;
+    }
+    CHECK(new_mine != mine);
+    CHECK(new_under != under);
+    CHECK(holder::card::CardRepo(phone.db).get(new_under)->parent_card_id == new_mine);
+    const auto links = contract::list_card_links(phone.context, home, new_mine, false);
+    REQUIRE(links.size() == 2);
+    for (const auto& link : links) {
+      if (link.target_type == contract::LinkTargetType::Card)
+        CHECK(link.target_id == new_under);
+      else
+        CHECK(contract::get_resource(phone.context, home, link.target_id).assets.size() == 1);
+    }
+    const auto into = contract::list_card_links(phone.context, garden, linking, false);
+    REQUIRE(into.size() == 1);
+    CHECK(into[0].target_project_id == home);
+    CHECK(into[0].target_id == new_under);
+    CHECK(contract::get_resource(phone.context, own, resource).assets.size() == 1);
+  });
 }

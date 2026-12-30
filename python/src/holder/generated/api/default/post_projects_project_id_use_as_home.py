@@ -97,6 +97,17 @@ def sync_detailed(
     is a Conflict
     and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is
     InvalidArgument.
+
+    If the key of the Home this device made is gone, what this device's database can still tell moves:
+    cards,
+    conversations, people, and what is known about attachments. The attachments themselves stay locked,
+    and cards in
+    the Trash stay behind. All but the people get new IDs if that Home synced, as other devices may
+    still have it.
+    Its folder stays, in case the key turns up. A keyring that is locked or can't be reached may still
+    have the key,
+    so that is KeyringUnavailable and nothing changes.
+
     Doing it again changes nothing.
 
     Args:
@@ -138,6 +149,17 @@ def sync(
     is a Conflict
     and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is
     InvalidArgument.
+
+    If the key of the Home this device made is gone, what this device's database can still tell moves:
+    cards,
+    conversations, people, and what is known about attachments. The attachments themselves stay locked,
+    and cards in
+    the Trash stay behind. All but the people get new IDs if that Home synced, as other devices may
+    still have it.
+    Its folder stays, in case the key turns up. A keyring that is locked or can't be reached may still
+    have the key,
+    so that is KeyringUnavailable and nothing changes.
+
     Doing it again changes nothing.
 
     Args:
@@ -174,6 +196,17 @@ async def asyncio_detailed(
     is a Conflict
     and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is
     InvalidArgument.
+
+    If the key of the Home this device made is gone, what this device's database can still tell moves:
+    cards,
+    conversations, people, and what is known about attachments. The attachments themselves stay locked,
+    and cards in
+    the Trash stay behind. All but the people get new IDs if that Home synced, as other devices may
+    still have it.
+    Its folder stays, in case the key turns up. A keyring that is locked or can't be reached may still
+    have the key,
+    so that is KeyringUnavailable and nothing changes.
+
     Doing it again changes nothing.
 
     Args:
@@ -213,6 +246,17 @@ async def asyncio(
     is a Conflict
     and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is
     InvalidArgument.
+
+    If the key of the Home this device made is gone, what this device's database can still tell moves:
+    cards,
+    conversations, people, and what is known about attachments. The attachments themselves stay locked,
+    and cards in
+    the Trash stay behind. All but the people get new IDs if that Home synced, as other devices may
+    still have it.
+    Its folder stays, in case the key turns up. A keyring that is locked or can't be reached may still
+    have the key,
+    so that is KeyringUnavailable and nothing changes.
+
     Doing it again changes nothing.
 
     Args:

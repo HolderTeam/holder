@@ -12,6 +12,7 @@ namespace holder::home {
 
 // Homes whose keys this one still needs, one private record each. A file kept in outside storage
 // stays locked with the key of the project it was added to, however often its record moves.
+// The key itself is missing if it was gone when that Home was replaced.
 inline constexpr const char* kKeyRecords = "keys";
 
 // Puts a copy of everything the person has in [from] into [to], locked with [to]'s own key, and
@@ -28,6 +29,22 @@ std::vector<std::string> copy_home_into(
     const holder::model::Project& from,
     const holder::model::Project& to,
     const std::vector<std::string>& left_out,
+    long long now
+);
+
+// The same for a [from] whose key is gone, so that its files can't be read. This device's database
+// has a readable copy of most of what they say: cards, with their text as search knows it,
+// conversations, people, and what is known about attachments. The attachments themselves stay
+// locked unless the key turns up. Cards in the Trash, and any others search doesn't have, stay
+// behind. What [to] has already is left alone.
+//
+// If other devices may still have [from], everything but people gets a new ID: a device can't have
+// two projects with the same card. Its attachments then only open in [from] itself.
+std::vector<std::string> save_readable_into(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::model::Project& from,
+    const holder::model::Project& to,
     long long now
 );
 
