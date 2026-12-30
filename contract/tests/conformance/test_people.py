@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from compiler.ir import ContractView
 from holder_capi import Core, OperationError
 from holder_http import Http, shared_daemon
 from test_support.contract import extract, load_contract
@@ -53,6 +54,46 @@ def refused(kind, call, operation, **args):
 def call(transport):
     project = transport.create_project("People")
     return lambda operation, **args: transport.call(operation, project_id=project, **args)
+
+
+def test_my_identity_is_private_to_the_owner():
+    contract = ContractView.model_validate(IR)
+    for name in ("get_my_identity", "set_my_identity"):
+        operation = contract.operation(name)
+        assert operation.authority is None
+        assert operation.mcp is None
+
+
+def test_my_identity(call, transport):
+    alice = call("create_identity")
+    another = call("create_identity")
+    for person in (alice, another):
+        assert call("add_claim", claim=name(person, "Alice"))["asserted_by"] is None
+    unset = {"project_id": alice["project_id"], "identity_id": None, "available": False}
+    assert call("get_my_identity") == unset
+    other_project = transport.create_project("Other")
+    foreign = transport.call("create_identity", project_id=other_project)
+    refused("NotFound", call, "set_my_identity",
+            choice={"expected_identity_id": None, "identity_id": foreign["identity_id"]})
+    refused("NotFound", transport.call, "get_my_identity", project_id="unknown")
+    first = {"expected_identity_id": None, "identity_id": alice["identity_id"]}
+    selected = call("set_my_identity", choice=first)
+    assert selected == {**unset, "identity_id": alice["identity_id"], "available": True}
+    assert call("get_my_identity") == selected
+    assert transport.call("get_my_identity", project_id=other_project)["identity_id"] is None
+    # The client opts in only when recording the owner's own statement.
+    claim = call("add_claim", claim=name(another, "Ally", asserted_by=selected["identity_id"]))
+    assert claim["asserted_by"] == alice["identity_id"]
+    assert call("add_claim", claim=name(another, "A."))["asserted_by"] is None
+    second = {"expected_identity_id": alice["identity_id"], "identity_id": another["identity_id"]}
+    assert call("set_my_identity", choice=second)["identity_id"] == another["identity_id"]
+    refused("Conflict", call, "set_my_identity", choice=first)
+    assert call("get_my_identity")["identity_id"] == another["identity_id"]
+    clear = {"expected_identity_id": another["identity_id"], "identity_id": None}
+    assert call("set_my_identity", choice=clear) == unset
+    assert call("get_my_identity") == unset
+    assert call("get_claim", claim_id=claim["claim_id"]) == claim
+    assert call("get_identity", identity_id=alice["identity_id"]) == alice
 
 
 def test_names_and_paging(call):
@@ -571,23 +612,39 @@ def test_identity_search_literal_phrases(call):
         assert not hit["cards"][0]["phrase_match"]
 
 
-def test_people_example():
+@pytest.mark.parametrize("answer", [None, "1", "new", ""])
+def test_people_example(answer):
     binary = os.environ.get("HOLDER_DAEMON")
     if not binary:
         pytest.skip("set HOLDER_DAEMON to run the example")
     daemon = shared_daemon(binary)
-    project = Http(IR, load_contract(CONTRACT, "interface"), daemon).create_project("Conference example")
+    client = Http(IR, load_contract(CONTRACT, "interface"), daemon)
+    project = client.create_project("Conference example")
     script = CONTRACT.parent / "api/examples/people.py"
-    output = subprocess.check_output(
-        [sys.executable, script, project, "--server-file", daemon.directory / "data/holder/server/holder.json"],
-        text=True, timeout=60)
+    command = [sys.executable, script, project, "--server-file", daemon.directory / "data/holder/server/holder.json"]
+    if answer is not None:
+        command.append("--as-me")
+    output = subprocess.check_output(command, input=(answer or "") + "\n", text=True, timeout=60)
     assert output.count("Name match Alice ") == 2
     assert "Follow up I promised to send her the catalogue." in output
     notes = [line for line in output.splitlines() if "Birmingham conference" in line]
     assert len(notes) == 4 and all("[manuscripts] [digitised]" in line for line in notes)
     assert notes[1] == notes[0].replace("Alice ", "Alice Smith ")
     assert notes[2] == notes[3] == notes[1].replace("mentions", "spoke_at")
-
+    me = client.call("get_my_identity", project_id=project)
+    people = client.call("list_identities", project_id=project)["items"]
+    assert len(people) == (3 if answer == "new" else 2)
+    assert me["available"] == bool(answer)
+    if answer == "1":
+        assert me["identity_id"] == people[0]["identity_id"]
+    claims = [c for person in people for c in client.call("list_claims", project_id=project, **ref(person))["items"]
+              if c["property"] == "met_in"]
+    assert len(claims) == 2
+    assert all(c["asserted_by"] == me["identity_id"] for c in claims)
+    if answer == "new":
+        again = subprocess.check_output(command, input="", text=True, timeout=60)
+        assert "Who are you?" not in again
+        assert client.call("get_my_identity", project_id=project) == me
 
 
 def test_card_roles_follow_people_through_renames_and_trash(call):
@@ -711,10 +768,13 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
     pid = project["project_id"]
     alice = transport.call("create_identity", project_id=pid)
     saved = transport.call("add_claim", project_id=pid, claim=name(alice, "Alice"))
+    transport.call("set_my_identity", project_id=pid, choice={"expected_identity_id": None, "identity_id": alice["identity_id"]})
     key = keys / (project["project_key_id"] + ".key")
     key.rename(key.with_suffix(".away"))
     try:
         for op, fields in (("get_identity", {"identity_id": alice["identity_id"]}), ("list_identities", {}),
+                           ("get_my_identity", {}),
+                           ("set_my_identity", {"choice": {"expected_identity_id": alice["identity_id"], "identity_id": None}}),
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("get_claim", {"claim_id": saved["claim_id"]}), ("list_claims", ref(alice)),
@@ -726,3 +786,4 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
     finally:
         key.with_suffix(".away").rename(key)
     assert transport.call("get_claim", project_id=pid, claim_id=saved["claim_id"]) == saved
+    assert transport.call("get_my_identity", project_id=pid)["identity_id"] == alice["identity_id"]

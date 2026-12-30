@@ -11,10 +11,40 @@ from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, No
 from ..links.models import Link
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
-from .models import Claim, ClaimId, Identity, IdentityId, IdentitySearchHit, NewClaim, PreferredName
+from .models import (
+    Claim,
+    ClaimId,
+    Identity,
+    IdentityId,
+    IdentitySearchHit,
+    MyIdentity,
+    MyIdentityChoice,
+    NewClaim,
+    PreferredName,
+)
 
 
 def register(contract: Contract) -> None:
+    @contract.route("GET", "/projects/{project_id}/my-identity",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_my_identity(project_id: Annotated[ProjectId, Path()]) -> MyIdentity:
+        """Read the private choice of who I am in this project.
+
+        If unset, offer existing people or create one on request. Never infer a choice from a name.
+        Wait for a saved person to sync before using their ID as asserted_by.
+        """
+
+    @contract.route("PUT", "/projects/{project_id}/my-identity",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def set_my_identity(
+        project_id: Annotated[ProjectId, Path()],
+        choice: Annotated[MyIdentityChoice, Body()],
+    ) -> MyIdentity:
+        """Remember who I am in this project privately in Home, or on this device until Home is ready.
+
+        A stale choice is a conflict. This never changes the person, any claims or Git author details.
+        """
+
     @contract.route("POST", "/projects/{project_id}/identities", authority=ProjectAuthority("write"),
                     mcp=McpTool(receipt_fields=("identity_id",)),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
