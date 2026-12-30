@@ -59,6 +59,9 @@ class SyncFixture {
     // A port that refuses connections at once, and that no other test can take meanwhile: the near
     // end of a connection. One that is only bound would do on Linux, but macOS leaves whoever tries
     // it waiting, for almost as long as holderctl does.
+    // Bound first, or the system could pick the same port for holderctl's own end.
+    unreachable.open(boost::asio::ip::tcp::v4());
+    unreachable.bind({boost::asio::ip::address_v4::loopback(), 0});
     unreachable.connect(far_end.local_endpoint());
     write_info(token, unreachable.local_endpoint().port());
   }
