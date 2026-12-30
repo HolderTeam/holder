@@ -658,23 +658,6 @@ std::vector<std::string> save_readable_into(
   return copy_files_into(git, from, to, std::move(files), false, now);
 }
 
-bool undo_saving(
-    holder::platform::Db& db,
-    holder::git::GitOps& git,
-    const Project& from,
-    const Project& to
-) {
-  std::vector<std::string> copies;
-  for (const auto& [path, text] : with_new_ids(files_in_database(db, from), from, to))
-    for (const auto& copy : {path, other_side(path)})
-      // People keep their IDs, so one here may not be a copy.
-      if (!below(path, "identities/") && !below(path, "claims/") &&
-          fs::exists(fs::path(to.root_path) / copy))
-        copies.push_back(copy);
-  remove_copies(git, to, copies);
-  return !copies.empty();
-}
-
 void remove_copies(
     holder::git::GitOps& git,
     const Project& to,

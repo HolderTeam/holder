@@ -221,16 +221,10 @@ void use_home(
     // Nothing in its folder can be read any more, so it can't sync either, wherever it did.
     const bool gone = key_is_gone(*own);
     const bool nothing_in_it = !gone && unused(db, *own);
-    if (!gone && !nothing_in_it && own->git_remote_url && !own->git_remote_url->empty()) {
-      // Only its key being gone can have started this, and that is back.
-      if (started && !already) {
-        const auto arriving = git.lock_operation(chosen->root_path);
-        if (undo_saving(db, git, *own, *chosen)) fs::remove(note);
-      }
+    if (!gone && !nothing_in_it && own->git_remote_url && !own->git_remote_url->empty())
       throw holder::model::ConflictError(
           "this device's Home syncs somewhere of its own, so it can't become part of another"
       );
-    }
     const auto arriving = git.lock_operation(chosen->root_path);
     try {
       if (!nothing_in_it) {

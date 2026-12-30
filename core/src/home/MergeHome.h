@@ -48,16 +48,6 @@ std::vector<std::string> save_readable_into(
     long long now
 );
 
-// Takes out what that left in [to] under new IDs, for a switch that was stopped before the key of
-// [from] turned up again: [from] stays then, so its cards shouldn't be in both. False if there was
-// nothing.
-bool undo_saving(
-    holder::platform::Db& db,
-    holder::git::GitOps& git,
-    const holder::model::Project& from,
-    const holder::model::Project& to
-);
-
 // Takes those copies out of [to] again.
 void remove_copies(
     holder::git::GitOps& git,
