@@ -131,6 +131,10 @@ def exercise_history(daemon, privacy, monkeypatch):
     assert outcomes(undo(partial, preview["preview"])) == ["undone"]
     preview = undo(saves)
     assert outcomes(preview) == ["changed", "changed", "undone", "ready"], preview
+    link = preview["changes"][3]
+    assert link["target_title"] == "Renamed later"
+    assert link["value"] == result[0]["card_id"]
+    assert "Renamed later" not in str(history())
     assert outcomes(undo(saves, preview["preview"])) == ["changed", "changed", "undone", "undone"]
     current = api.call("get_card", **key)
     assert current["content"] == "Later human edit"

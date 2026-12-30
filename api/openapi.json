@@ -20359,7 +20359,7 @@
           "status": {
             "type": "string",
             "title": "Status",
-            "description": "ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,\nuncertain, locked or stale. Only ready and explicitly confirmed trash steps can write."
+            "description": "ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,\nhistory_limit, outside_history, uncertain, locked, not_attempted or stale.\nhistory_limit means the bounded search stopped early. outside_history means the\nrecorded save is readable but absent from the card's current history.\nOnly ready and explicitly confirmed trash steps can write."
           },
           "title": {
             "type": "string",
@@ -20369,7 +20369,12 @@
           "value": {
             "type": "string",
             "title": "Value",
-            "description": "Tag or link target for local review, empty otherwise."
+            "description": "Tag or link target ID for local review, empty otherwise."
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title",
+            "description": "Current title of the linked card in this project, if available. Only for display."
           }
         },
         "additionalProperties": false,

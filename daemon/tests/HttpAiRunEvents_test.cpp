@@ -2267,6 +2267,12 @@ TEST_CASE(
       CHECK(actions.at(0).at("status") == "trash");
       CHECK(actions.at(1).at("status") == "trash");
       CHECK(actions.at(3).at("value") == "garden");
+      CHECK_FALSE(actions.at(3).contains("target_title"));
+      CHECK(actions.at(4).at("target_title") == "Peas");
+      CHECK(actions.at(4).at("value") == a);
+      CHECK(actions.at(5).at("target_title") == "Dates");
+      CHECK(actions.at(7).at("target_title") == "Dates");
+      CHECK(actions.at(5).at("value") != actions.at(7).at("value"));
       CHECK(history().at("data").at(0) == original);
       const auto first = undo(all, preview.at("preview").get<std::string>(), Json::array({all[0]}));
       CHECK(first.at("changes").at(0).at("status") == "undone");
@@ -2378,6 +2384,61 @@ TEST_CASE(
       CHECK(undo(all, token(all), both).at("changes").at(4).at("status") == "changed");
       CHECK(links("source").at(0).target_id == a);
       CHECK_FALSE(cards.get(a)->deleted_at);
+    }
+    SECTION("A message-only rewrite leaves the original readable but outside this history") {
+      holder::git::GitRepo repo;
+      repo.open_existing(root / "home");
+      const auto selected = Json::array({all[7]});
+      const auto original_id = all[7].get<std::string>();
+      REQUIRE(repo.head_oid() == original_id);
+      const auto before = card(b).revision;
+      git_repository* raw = nullptr;
+      REQUIRE(git_repository_open(&raw, (root / "home").string().c_str()) == 0);
+      git_oid oid{};
+      REQUIRE(git_reference_name_to_id(&oid, raw, "HEAD") == 0);
+      git_commit* head = nullptr;
+      REQUIRE(git_commit_lookup(&head, raw, &oid) == 0);
+      git_oid rewritten{};
+      REQUIRE(
+          git_commit_amend(
+              &rewritten,
+              head,
+              "HEAD",
+              nullptr,
+              nullptr,
+              nullptr,
+              "New message",
+              nullptr
+          ) == 0
+      );
+      git_commit_free(head);
+      git_repository_free(raw);
+      REQUIRE_FALSE(repo.head_contains_commit(original_id));
+      REQUIRE(repo.blob_oid_at(original_id, holder::core::card_rel_path(b)) == before);
+      const auto preview = undo(selected);
+      CHECK(preview.at("changes").at(0).at("status") == "outside_history");
+      CHECK(undo(selected, token(selected)).at("changes").at(0).at("status") == "outside_history");
+      CHECK(card(b).revision == before);
+      CHECK(history().at("data").at(0) == original);
+    }
+    SECTION("An intact addition beyond the card history window is left for review") {
+      const auto selected = Json::array({all[3]});
+      for (int i = 0; i < 128; ++i)
+        REQUIRE(cards.save_text(
+            "home",
+            a,
+            {.content = "Later " + std::to_string(i), .updated_at = 20 + i}
+        ));
+      const auto preview = undo(selected);
+      CHECK(preview.at("changes").at(0).at("status") == "history_limit");
+      CHECK(
+          undo(selected, preview.at("preview").get<std::string>())
+              .at("changes")
+              .at(0)
+              .at("status") == "history_limit"
+      );
+      CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
+      CHECK(history().at("data").at(0) == original);
     }
     SECTION("A missing save never falls back to the current card") {
       holder::platform::Db ledger;

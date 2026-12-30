@@ -930,7 +930,13 @@ public class HistoryToolView : Object, IToolShellAdapter {
         id.set_text("Assignment " + entry.assignment_id);
         id.add_css_class("caption");
         body.append(id);
-        body.append(new UndoPanel(this, project_id, entry, serial));
+        var panel = new UndoPanel(this, project_id, entry, serial);
+        body.append(panel);
+        if (entry.delegation_status != "") {
+            details.notify["expanded"].connect((obj, pspec) => {
+                if (((Gtk.Expander) obj).get_expanded()) panel.inspect_tags.begin();
+            });
+        }
         details.set_child(body);
         box.append(details);
         project_timeline.append(box);
@@ -960,24 +966,104 @@ public class HistoryToolView : Object, IToolShellAdapter {
             this.project_id = project_id;
             this.entry = entry;
             this.serial = serial;
+            if (entry.delegation_status != "") return;
+            foreach (var change in entry.changes) append_change(this, change);
+            add_actions();
+        }
+
+        // Fetch only the selected assignment (at most 16 notes). Derive the groups
+        // from the original saves so later renames and retagging cannot change them.
+        public async void inspect_tags() {
+            if (get_first_child() != null || view == null || !view.controller.is_current(serial)) return;
+            var loading = new Gtk.Label("Reading saved tags…") { xalign = 0 };
+            append(loading);
+            var client = view.api as IHistoryApi;
+            var metadata = view.api as ICardReferenceApi;
+            var groups = new Gee.HashMap<string, Gtk.Box>();
+            var other = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
             foreach (var change in entry.changes) {
-                var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-                if (change.saved() && change.commit_oid != "" && change.undo_status != "undone" &&
-                    change.undo_status != "uncertain") {
-                    var check = new Gtk.CheckButton() { valign = Gtk.Align.START };
-                    check.set_data<string>("save", change.commit_oid);
-                    check.set_tooltip_text("Select " + ProjectHistoryPresenter.assignment_operation(change.kind) +
-                                           " · " + HistoryPresenter.short_oid(change.commit_oid));
-                    check.toggled.connect(update_buttons);
-                    choices.add(check);
-                    row.append(check);
+                CardHistoryComparison? saved = null;
+                string current_title = "";
+                if (client != null && change.kind == "tag" && change.saved() &&
+                    change.card_id != "" && change.commit_oid != "") {
+                    try {
+                        var comparison = yield client.compare_card_history(
+                            project_id, change.card_id, null, change.commit_oid, "change"
+                        );
+                        if (comparison.to_version.oid == change.commit_oid && comparison.to_version.exists &&
+                            comparison.added_tags.length == 1 && comparison.removed_tags.length == 0)
+                            saved = comparison;
+                    } catch (Error e) {
+                        // Keep the exact save available for inspection without guessing its tag.
+                    }
+                } else if (metadata != null && change.card_id != "" && change.commit_oid == "" &&
+                           !change.saved() && change.status != "uncertain") {
+                    // Skipped notes have no saved title. Label today's name separately.
+                    try {
+                        var card = yield metadata.get_card_metadata(project_id, change.card_id);
+                        current_title = card.title;
+                    } catch (Error e) {
+                        // The ID still identifies a note that is no longer available.
+                    }
                 }
-                var operation = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) { hexpand = true };
-                view.append_assignment_step(operation, project_id, change, false, serial);
-                if (change.undo_status != "") view.append_assignment_step(operation, project_id, change, true, serial);
-                row.append(operation);
-                append(row);
+                if (view == null || client != (view.api as IHistoryApi) ||
+                    metadata != (view.api as ICardReferenceApi) || !view.controller.is_current(serial)) return;
+                if (saved == null) {
+                    append_change(other, change, null, current_title);
+                    continue;
+                }
+                var tag = saved.added_tags[0];
+                if (!groups.has_key(tag)) {
+                    var group = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+                    var heading = new Gtk.Label("#" + tag) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
+                    heading.add_css_class("heading");
+                    group.append(heading);
+                    groups[tag] = group;
+                    append(group);
+                }
+                append_change(groups[tag], change, saved);
             }
+            remove(loading);
+            if (other.get_first_child() != null) {
+                var heading = new Gtk.Label("Other outcomes") { xalign = 0 };
+                heading.add_css_class("heading");
+                other.prepend(heading);
+                append(other);
+            }
+            add_actions();
+        }
+
+        private void append_change(Gtk.Box group, AssignmentChange change, CardHistoryComparison? saved = null,
+                                   string current_title = "") {
+            var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+            if (change.saved() && change.commit_oid != "" && change.undo_status != "undone" &&
+                change.undo_status != "uncertain") {
+                var check = new Gtk.CheckButton() { valign = Gtk.Align.START };
+                check.set_data<string>("save", change.commit_oid);
+                check.set_tooltip_text("Select " + ProjectHistoryPresenter.assignment_operation(change.kind) +
+                                       " · " + HistoryPresenter.short_oid(change.commit_oid));
+                check.toggled.connect(update_buttons);
+                choices.add(check);
+                row.append(check);
+            }
+            var operation = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) { hexpand = true };
+            string? known_diff = null;
+            if (saved != null) {
+                var name = saved.to_version.title.strip() == "" ? change.card_id : saved.to_version.title;
+                operation.append(new Gtk.Label(name) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR });
+                known_diff = ProjectHistoryPresenter.assignment_diff(saved);
+            } else if (current_title.strip() != "") {
+                operation.append(new Gtk.Label("Current title · " + current_title) {
+                    xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
+                });
+            }
+            view.append_assignment_step(operation, project_id, change, false, serial, known_diff);
+            if (change.undo_status != "") view.append_assignment_step(operation, project_id, change, true, serial);
+            row.append(operation);
+            group.append(row);
+        }
+
+        private void add_actions() {
             if (entry.delegation_status == "running" || entry.delegation_status == "locked") {
                 append(new Gtk.Label("Stop this assignment before undoing changes.") { wrap = true, xalign = 0 });
                 return;
@@ -1115,7 +1201,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     }
 
     private void append_assignment_step(Gtk.Box body, string project_id, AssignmentChange change,
-                                        bool undo, uint serial) {
+                                        bool undo, uint serial, string? known_diff = null) {
         var status = undo ? change.undo_status : change.status;
         var oid = undo ? change.undo_oid : change.commit_oid;
         var title = ProjectHistoryPresenter.assignment_operation(change.kind);
@@ -1141,7 +1227,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
             diff.set_text("Loading save…");
             content.append(diff);
             row.set_child(content);
-            if (change.card_id == "") diff.set_text("Card ID unavailable. Check the Git save in project history.");
+            if (known_diff != null) diff.set_text((!) known_diff);
+            else if (change.card_id == "") diff.set_text("Card ID unavailable. Check the Git save in project history.");
             else show_assignment_save.begin(project_id, change, oid, serial, diff);
         });
         body.append(save);

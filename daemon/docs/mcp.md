@@ -247,7 +247,15 @@ after a retry or restart.
 The entry shows the assistant, the local profile that approved the work,
 when it was approved and how many changes and distinct cards were saved.
 
-Choose **Inspect assignment** or **Inspect changes** to see each result. Expand a
+For delegated tags, **Inspect changes** groups notes by the tag added in
+each recorded Git save. The titles come from those saves, so a later rename
+or edit cannot move a note into another group. For example, if **#garden**
+includes both **Peas** and **Invoice**, you can select just the save for
+**Invoice**. Skipped notes and saves that Holder cannot verify appear under
+**Other outcomes**. When a skipped note is still available, Holder labels
+its current title separately because the assignment made no save for it.
+
+For reviewed plans, choose **Inspect assignment**. Expand any individual
 save to inspect its Git ID and the exact change to the card, including tags
 and link destinations. If you used **Undo plan**, its saves appear alongside
 the original changes. A blocked, skipped or unconfirmed change is labelled
@@ -273,19 +281,26 @@ which an open review can apply or undo a plan.
 ### Undo an Assistant assignment from History
 
 On the device and local profile that approved the work, open **Inspect
-assignment** or **Inspect changes**. Stop active work before undoing it. Tick individual saves and choose **Undo selected…**, or choose
+assignment** or **Inspect changes**. Stop active work before undoing it.
+Tick individual saves and choose **Undo selected…**, or choose
 **Undo assignment…** to review all remaining confirmed saves. The original
 conversation can be closed or deleted. You can do this offline.
 
-Read the preview before choosing **Confirm undo**. Expand a save to see the
+Read the preview before choosing **Confirm undo**. For a link, the preview
+shows the destination's current title when available and its stable card ID
+so you can distinguish cards with the same name. Expand a save to see the
 original change. **Compare later changes** shows why Holder left a changed
 card alone. If the project changed since the preview, refresh and preview
 again. **Cancel** leaves the project alone.
 
 - Holder can remove an added tag or link while keeping a later text edit. If
   someone removed the addition and put it back, Holder leaves it in place.
-  Restoring an earlier body requires the Assistant's replacement text to
-  have remained intact.
+  This can also happen after sync. For example, another device may have
+  edited the same note before it received the new tag. If the combined
+  history includes that version without the tag, Holder may be unable to
+  verify that the tag stayed on the note. Check the note before removing
+  the tag by hand. Restoring an earlier body requires the Assistant's
+  replacement text to have remained intact.
 - New cards stay in the project unless you explicitly tick **Move … to
   Trash** for each one in the preview. If a creation depends on reversing
   other steps, cancel and select those steps too. Holder never adds them
@@ -301,9 +316,11 @@ again. **Cancel** leaves the project alone.
   for inspection and marks the outcome unconfirmed.
 - Undo requires the original save to be in the current project's history.
   After a history rewrite, an old save can still open locally even when
-  Holder can no longer verify what happened since. Missing versions and
-  changes outside the history scan (128 saves per card, up to 2,048 project
-  commits) are left for review.
+  Holder can no longer verify what happened since. The preview distinguishes
+  a save outside the current history from an unavailable save. If Holder
+  reaches the search limit (128 saves per card or 2,048 project commits)
+  before finding the original, it reports too many later saves. In each
+  case the change stays in place.
 
 The authenticated daemon accepts `POST /ai/assignments/{assignment_id}/undo`.
 Use `action: preview` with the project ID, selected original Git IDs in

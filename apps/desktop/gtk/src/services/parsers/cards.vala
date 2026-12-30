@@ -74,7 +74,8 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
             var item = items.get_object_element(i);
             changes += new AssignmentUndoChange(
                 item.get_string_member("commit_oid"), item.get_string_member("status"),
-                item.get_string_member("title"), item.get_string_member("value")
+                item.get_string_member("title"), item.get_string_member("value"),
+                item.get_string_member_with_default("target_title", "")
             );
         }
         return new AssignmentUndo(data.get_string_member("preview"), data.get_string_member("head_oid"), changes);

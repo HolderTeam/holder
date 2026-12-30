@@ -175,6 +175,16 @@ struct Review {
     if (step.kind == "create" ? previous.has_value()
                               : previous != item.value("before_revision", ""))
       return "unavailable";
+    // Check that the exact save is in this card's history before interpreting
+    // any other version as later work. A rewrite can leave the old object
+    // readable while replacing every commit on the current branch.
+    if (!histories.contains(id))
+      histories.emplace(id, repo.history_for_paths({path}, 128, std::nullopt, 2048));
+    const auto& page = histories.at(id);
+    const auto original = std::ranges::find(page.commits, oid, &holder::git::GitHistoryCommit::oid);
+    if (original == page.commits.end())
+      return page.has_more || page.scan_limited ? "history_limit" : "outside_history";
+
     const auto after = history::read_saved_card(repo, project, id, oid);
     if (step.kind != "create") {
       const auto before = history::read_saved_card(repo, project, id, parents.front());
@@ -195,6 +205,11 @@ struct Review {
         const auto* added = reference(after, target, pid);
         if (!added || added->label || reference(before, target, pid)) return "unavailable";
         step.result.value = target;
+        try {
+          step.result.target_title = contract::get_card_metadata(core, pid, target).title;
+        } catch (const contract::NotFound&) {
+          // A missing destination can still be identified by its recorded ID.
+        }
         const auto live = contract::list_card_links(core, pid, id, true);
         if (std::ranges::none_of(live, [&](const auto& link) {
               return link.target_type == contract::LinkTargetType::Card &&
@@ -207,12 +222,8 @@ struct Review {
 
     // Matching today's value is insufficient if a person removed and then
     // re-added it. Require an unbroken history back to the recorded save.
-    // A bounded walk that cannot reach it leaves the change for review.
-    if (!histories.contains(id))
-      histories.emplace(id, repo.history_for_paths({path}, 128, std::nullopt, 2048));
-    for (const auto& commit : histories.at(id).commits) {
-      if (commit.oid == oid)
-        return step.kind == "create" ? creation_status(core, pid, step, items, steps) : "ready";
+    for (auto it = page.commits.begin(); it != original; ++it) {
+      const auto& commit = *it;
       if (step.kind == "create") {
         if (std::ranges::none_of(items, [&](const auto& other) {
               return other.at("card_id") == id && eligible(other) &&
@@ -234,7 +245,7 @@ struct Review {
           return "changed";
       }
     }
-    return "unavailable";
+    return step.kind == "create" ? creation_status(core, pid, step, items, steps) : "ready";
   }
 };
 
