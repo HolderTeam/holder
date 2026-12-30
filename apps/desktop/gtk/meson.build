@@ -293,6 +293,8 @@ sources = [
   'src/controllers/shared_project_sync.vala',
   'src/controllers/guided_setup.vala',
   'src/views/components/github_account_box.vala',
+  'src/views/components/server_key_row.vala',
+  'src/views/let_in_dialog.vala',
   'src/views/keep_safe_dialog.vala',
   'src/views/components/join_project_view.vala',
   'src/views/toolbox/share_project_section.vala',

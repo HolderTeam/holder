@@ -35,14 +35,17 @@ public class KeepSafeDialog : Adw.Dialog {
         private SafeProject item;
         public Gtk.CheckButton tick { get; private set; }
 
-        public ChoiceRow(SafeProject item, string owner) {
+        public ChoiceRow(SafeProject item, ServerPlace? place) {
             this.item = item;
             use_markup = false;
             title = item.project.label;
             tick = new Gtk.CheckButton() { valign = Gtk.Align.CENTER, active = item.included || item.always_included };
             tick.sensitive = !item.always_included;
             if (item.always_included) subtitle = "Always included. It holds the keys to your other projects.";
-            else if (!item.encrypted) subtitle = "Not encrypted, so %s could read its cards.".printf(owner);
+            else if (!item.encrypted) subtitle = place == null || ((!) place).on_gitlab
+                ? "Not encrypted, so %s could read its cards.".printf(place != null ? ((!) place).owner : "GitHub")
+                : "Not encrypted, so whoever runs the server could read its cards, and so could anyone if the server " +
+                  "makes the repository public.";
             tick.toggled.connect(() => { this.item.included = tick.active; });
             add_prefix(tick);
             activatable_widget = tick;
@@ -59,6 +62,7 @@ public class KeepSafeDialog : Adw.Dialog {
             text = item.address;
         }
     }
+    private const string ALL_ONLY_HERE = "Your cards are only on this computer. If it's lost or broken, so are they.";
 
     private GuidedSetup setup;
     private ServerAccess access;
@@ -70,6 +74,7 @@ public class KeepSafeDialog : Adw.Dialog {
 
     internal Gtk.Button github_btn { get; private set; }
     private Gtk.Label start_note = text_label("");
+    private Gtk.Label start_heading = heading(ALL_ONLY_HERE);
     private Gtk.Label code_label = text_label("");
     private Gtk.Label sign_in_note = text_label("");
     internal Gtk.Button open_code_btn { get; private set; }
@@ -79,11 +84,12 @@ public class KeepSafeDialog : Adw.Dialog {
     private bool on_gitlab = false;
     private bool checking = false;
     private string[] typed = { "", "" };
-    private Adw.ActionRow key_row;
-    internal Gtk.Button key_btn { get; private set; }
+    private ServerKeyRow key_row;
+    internal Gtk.Button key_btn { get { return key_row.button; } }
     internal Adw.EntryRow place_entry { get; private set; }
     private Gtk.Label place_note = text_label("");
     internal Gtk.Button trust_btn { get; private set; }
+    internal Gtk.Button own_btn { get; private set; }
     internal Gtk.Button place_btn { get; private set; }
     private Gee.ArrayList<AddressRow> address_rows = new Gee.ArrayList<AddressRow>();
     private Gtk.Label address_note = text_label("");
@@ -96,6 +102,7 @@ public class KeepSafeDialog : Adw.Dialog {
     private Adw.PreferencesGroup stages;
     private Gee.ArrayList<StageRow> stage_rows = new Gee.ArrayList<StageRow>();
     internal Gtk.Button again_btn { get; private set; }
+    internal Gtk.Button addresses_again_btn { get; private set; }
     internal Gtk.Button continue_btn { get; private set; }
     internal Gtk.Button recovery_btn { get; private set; }
 
@@ -119,12 +126,30 @@ public class KeepSafeDialog : Adw.Dialog {
         setup.changed.connect(render_run);
         closed.connect(stop);
         if (setup.running) pages.replace({ build_run() });
+        else say_what_is_missing.begin();
     }
 
-    // Why it opened, for someone who asked for something else.
-    public void say_why(string reason) {
-        start_note.label = reason;
-        start_note.visible = true;
+    // Somebody may come back for what was left, or only for the recovery file.
+    private async void say_what_is_missing() {
+        try {
+            yield setup.load();
+        } catch (Error e) {
+            debug("projects: %s", e.message); // Continuing says why, if it still doesn't work.
+            return;
+        }
+        var only_here = 0;
+        foreach (var item in setup.projects) {
+            if (!item.connected) only_here++;
+        }
+        if (only_here == 0 && setup.home != null) {
+            start_heading.label = setup.projects.is_empty
+                ? "All your projects have a copy online."
+                : "All your projects have a server, but some haven't been sent there yet.";
+        } else if (only_here < setup.projects.size + setup.synced_before.size) {
+            start_heading.label = "Some of your cards are only on this computer. If it's lost or broken, so are they.";
+        } else {
+            start_heading.label = ALL_ONLY_HERE;
+        }
     }
 
     internal string shown_page() {
@@ -179,7 +204,7 @@ public class KeepSafeDialog : Adw.Dialog {
 
         start_note.visible = false;
         return page("start", "Keep Your Cards Safe", {
-            heading("Your cards are only on this computer. If it's lost or broken, so are they."),
+            start_heading,
             text_label("Holder can keep a private copy of every project online, and keep it up to date as you write. " +
                        "Nobody else is given access. Sharing is a separate step, if you ever want it."),
             start_note, card, others
@@ -228,11 +253,8 @@ public class KeepSafeDialog : Adw.Dialog {
     private Adw.NavigationPage build_place(bool gitlab, string note = "") {
         on_gitlab = gitlab;
         access.forget_stranger();
-        access.read_key();
-        key_row = new Adw.ActionRow() { title = "This computer's public key", use_markup = false, subtitle_lines = 1 };
-        key_btn = new Gtk.Button() { valign = Gtk.Align.CENTER };
-        key_btn.clicked.connect(use_key);
-        key_row.add_suffix(key_btn);
+        key_row = new ServerKeyRow(access, launcher, clipboard, gitlab);
+        key_row.said.connect(say_place);
         var let_in = new Adw.PreferencesGroup() {
             title = "1. Let This Computer In",
             description = gitlab
@@ -258,20 +280,22 @@ public class KeepSafeDialog : Adw.Dialog {
         place_note.selectable = true;
         trust_btn = new Gtk.Button.with_label("Trust This Server") { halign = Gtk.Align.START };
         trust_btn.clicked.connect(trust_server);
+        own_btn = new Gtk.Button.with_label("Use Repositories I Made Myself") { halign = Gtk.Align.START };
+        own_btn.clicked.connect(use_own_repositories);
         place_btn = main_button("Continue");
         place_btn.clicked.connect(() => { try_place.begin(); });
         render_place();
         return page(gitlab ? "gitlab" : "server", gitlab ? "GitLab" : "Another Git Server",
-                    { let_in, where, place_note, trust_btn }, { place_btn });
+                    { let_in, where, place_note, trust_btn, own_btn }, { place_btn });
     }
 
     private void render_place() {
         var has_key = access.public_key != "";
-        key_row.subtitle = has_key ? access.public_key : "It doesn't have one yet";
-        key_btn.label = !has_key ? "Make a Key" : on_gitlab ? "Copy and Open GitLab" : "Copy";
-        key_btn.sensitive = has_key || access.can_make_key;
+        key_row.render();
         place_note.visible = place_note.label != "";
         trust_btn.visible = access.stranger != null && !checking;
+        // It answered, but not in words Holder knows. Perhaps only because the repository isn't there.
+        own_btn.visible = !on_gitlab && !checking && access.status == "unknown_error";
         place_entry.sensitive = !checking;
         // Trusting the server is what comes next, when that's being asked.
         place_btn.sensitive = !checking && access.stranger == null && has_key && place_entry.text.strip() != "";
@@ -287,29 +311,6 @@ public class KeepSafeDialog : Adw.Dialog {
         // What was said is about the address before.
         access.forget_stranger();
         say_place("");
-    }
-
-    private void use_key() {
-        if (access.public_key == "") {
-            make_key.begin();
-            return;
-        }
-        clipboard.set_text(access.public_key);
-        if (!on_gitlab) {
-            say_place("Copied the key.");
-            return;
-        }
-        try {
-            launcher.launch(ServerPlace.GITLAB_KEYS_PAGE);
-            say_place("Copied the key. Paste it on GitLab's page, choose Add key, then come back here.");
-        } catch (Error e) {
-            say_place("Copied the key. Couldn't open the browser. Go to %s.".printf(ServerPlace.GITLAB_KEYS_PAGE));
-        }
-    }
-
-    private async void make_key() {
-        key_btn.sensitive = false;
-        say_place(yield access.make_key());
     }
 
     private void trust_server() {
@@ -347,26 +348,39 @@ public class KeepSafeDialog : Adw.Dialog {
         choose_projects();
     }
 
+    private void use_own_repositories() {
+        string problem;
+        var place = ServerPlace.at(place_entry.text, out problem);
+        if (place == null) return;
+        go_to(place);
+        setup.by_hand = true;
+        choose_projects();
+    }
+
     // The server let this device in, but didn't make a repository.
     private void server_refused() {
         if (((!) setup.place).on_gitlab) {
             pages.replace({ start_page, build_place(true, "GitLab didn't make a repository there. Check that the " +
                                                           "username is yours.") });
         } else {
-            pages.replace({ start_page, build_place(false), build_by_hand() });
+            pages.replace({ start_page, build_place(false), build_by_hand(true) });
         }
+    }
+
+    private void change_addresses() {
+        pages.replace({ start_page, build_place(false), build_by_hand(false) });
     }
 
     // Repositories somebody has to make
 
-    private Adw.NavigationPage build_by_hand() {
+    private Adw.NavigationPage build_by_hand(bool was_refused) {
         address_rows.clear();
         var group = new Adw.PreferencesGroup() {
             description = "Make an empty private repository there for each project, then paste its SSH address. Home is " +
                           "needed. You can add the others later."
         };
         foreach (var item in setup.projects) {
-            if (!item.included && !item.always_included) continue;
+            if (item.connected || (!item.included && !item.always_included)) continue;
             var row = new AddressRow(item);
             row.changed.connect(render_addresses);
             address_rows.add(row);
@@ -377,8 +391,11 @@ public class KeepSafeDialog : Adw.Dialog {
         addresses_btn.clicked.connect(use_addresses);
         render_addresses();
         return page("by-hand", "Make the Repositories", {
-            heading("This server let Holder in, but didn't make a repository."),
-            text_label("Many servers don't let programs make them. If yours does, go back and check the address."),
+            heading(was_refused ? "This server let Holder in, but didn't make a repository."
+                                : "Tell Holder where each project goes."),
+            text_label(was_refused
+                ? "Many servers don't let programs make them. If yours does, go back and check the address."
+                : "Holder checks each address before it sends anything."),
             group, address_note
         }, { addresses_btn });
     }
@@ -455,7 +472,11 @@ public class KeepSafeDialog : Adw.Dialog {
     // Which projects
 
     private void choose_projects() {
-        var next = setup.projects.is_empty ? build_nothing_left() : build_projects();
+        var choices = 0;
+        foreach (var item in setup.projects) {
+            if (!item.connected) choices++;
+        }
+        var next = choices == 0 ? build_nothing_left() : build_projects();
         pages.replace({ start_page, next });
     }
 
@@ -463,9 +484,17 @@ public class KeepSafeDialog : Adw.Dialog {
         var group = new Adw.PreferencesGroup() {
             description = "Untick any you want to keep only on this computer. If you lose it, you lose those cards."
         };
-        foreach (var item in setup.projects) group.add(new ChoiceRow(item, setup.place != null ? ((!) setup.place).owner : "GitHub"));
-        start_btn = main_button("Keep Them Safe");
+        string[] unsent = {};
+        foreach (var item in setup.projects) {
+            if (item.connected) unsent += item.project.label;
+            else group.add(new ChoiceRow(item, setup.place));
+        }
+        start_btn = main_button(setup.by_hand ? "Continue" : "Keep Them Safe");
         start_btn.clicked.connect(() => {
+            if (setup.by_hand) {
+                pages.push(build_by_hand(false));
+                return;
+            }
             pages.replace({ build_run() });
             setup.run.begin();
         });
@@ -478,6 +507,8 @@ public class KeepSafeDialog : Adw.Dialog {
                 .printf(setup.place == null ? "GitHub" : ((!) setup.place).on_gitlab ? "GitLab" : "Whoever runs the server"))
         };
         if (!setup.synced_before.is_empty) parts += dim_label("Already on a server: %s.".printf(names_of(setup.synced_before)));
+        if (unsent.length > 0)
+            parts += dim_label("They have a server, but nothing was sent yet, so Holder tries again: %s.".printf(string.joinv(", ", unsent)));
         return page("projects", "Your Projects", parts, { start_btn });
     }
 
@@ -489,7 +520,8 @@ public class KeepSafeDialog : Adw.Dialog {
         });
         return page("projects", "Your Projects", {
             heading("Every project here already has a server."),
-            text_label("Next, Holder makes sure that Home is up to date, so that you can save a recovery file.")
+            text_label("Next, Holder makes sure that everything was sent and that Home is up to date, so that you can " +
+                       "save a recovery file.")
         }, { start_btn });
     }
 
@@ -524,11 +556,14 @@ public class KeepSafeDialog : Adw.Dialog {
         again_btn = new Gtk.Button.with_label("Try Again");
         again_btn.add_css_class("pill");
         again_btn.clicked.connect(() => { setup.run.begin(); });
+        addresses_again_btn = new Gtk.Button.with_label("Change Addresses…");
+        addresses_again_btn.add_css_class("pill");
+        addresses_again_btn.clicked.connect(change_addresses);
         continue_btn = main_button("Continue");
         continue_btn.clicked.connect(() => {
             pages.replace({ setup.home_is_safe ? build_recovery() : build_done(false) });
         });
-        var built = page("run", "Making It Safe", { run_note, allow_box, stages }, { continue_btn, again_btn });
+        var built = page("run", "Making It Safe", { run_note, allow_box, stages }, { continue_btn, again_btn, addresses_again_btn });
         render_run();
         return built;
     }
@@ -541,10 +576,12 @@ public class KeepSafeDialog : Adw.Dialog {
         }
         var synced = 0;
         var failed = 0;
+        var no_repository = 0;
         foreach (var row in stage_rows) {
             row.render();
             if (row.item.stage == SafeStage.SYNCED) synced++;
-            if (row.item.stage == SafeStage.FAILED) failed++;
+            if (row.item.stage == SafeStage.FAILED || row.item.stage == SafeStage.SYNC_LATER) failed++;
+            if (row.item.stage == SafeStage.FAILED && !row.item.connected) no_repository++;
         }
         var asked = setup.needs;
         allow_box.visible = asked != null;
@@ -555,9 +592,12 @@ public class KeepSafeDialog : Adw.Dialog {
         }
         if (asked != null) run_note.label = "GitHub needs something from you first.";
         else if (setup.running) run_note.label = "You can close this and keep writing. Holder carries on.";
-        else if (synced == stage_rows.size) run_note.label = "Everything here is synced.";
-        else run_note.label = "%d of %d synced.".printf(synced, stage_rows.size);
-        again_btn.visible = !setup.running && failed > 0;
+        else if (synced < stage_rows.size) run_note.label = "%d of %d synced.".printf(synced, stage_rows.size);
+        else if (setup.home_is_safe) run_note.label = "Everything here is synced.";
+        else run_note.label = ("Home couldn't sync just now. It has the keys to your other projects, so their copies " +
+                               "can't be relied on until it does.\n" + setup.home_problem).strip();
+        again_btn.visible = !setup.running && setup.home != null && (failed > 0 || !setup.home_is_safe);
+        addresses_again_btn.visible = !setup.running && setup.by_hand && no_repository > 0;
         continue_btn.sensitive = !setup.running;
     }
 
@@ -600,7 +640,8 @@ public class KeepSafeDialog : Adw.Dialog {
             if (item.stage == SafeStage.SYNCED) continue;
             left.add(new Adw.ActionRow() {
                 use_markup = false, title = item.project.label,
-                subtitle = item.stage == SafeStage.SYNC_LATER ? "Holder tries again by itself" : "Only on this device"
+                subtitle = item.connected ? "Nothing was sent from this computer yet. Holder tries again by itself"
+                                          : "Only on this device"
             });
             unsafe_ones++;
         }
@@ -609,6 +650,10 @@ public class KeepSafeDialog : Adw.Dialog {
         if (saved) {
             title = "You can lose this computer without losing your synced cards.";
             details = "To get them back, install Holder, choose “I already use Holder” and open your recovery file.";
+            if (setup.place != null) {
+                details += " %s has to let the new computer in first. Holder shows you how, so make sure you can still sign in there."
+                    .printf(((!) setup.place).on_gitlab ? "GitLab" : "Your server");
+            }
         } else if (setup.home_is_safe) {
             title = "Your cards are synced, but you have no recovery file.";
             details = "If this is your only device and you lose it, you lose your cards. You can save one " +

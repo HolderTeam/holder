@@ -7,6 +7,8 @@ internal class PretendGitServer : Object {
     public bool makes_repositories = true;
     // Says that the push which made a repository failed, as Forgejo does.
     public bool misreports = false;
+    // What goes wrong once something was pushed; "gone" is the daemon itself.
+    public string after_push = "";
     public Gee.ArrayList<string> empty = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> full = new Gee.ArrayList<string>();
 
@@ -16,6 +18,7 @@ internal class PretendGitServer : Object {
     }
 
     public bool push(string address) {
+        if (after_push != "") trouble = after_push;
         if (!makes_repositories && !empty.contains(address)) return false;
         empty.remove(address);
         full.add(address);
@@ -102,6 +105,7 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
         if (server == null) return yield base.test_project_git_remote(project_id, remote_url);
         yield answer("test " + project_id);
         var it = (!) server;
+        if (it.trouble == "gone") throw new HolderLinux.ApiError.HTTP("The daemon is gone.");
         return new HolderLinux.GitTestRemoteResult(project_id, remote_url ?? "", it.answer_for(remote_url ?? ""),
                                                    it.full.contains(remote_url ?? ""), "it broke");
     }
@@ -152,6 +156,11 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
             return new HolderLinux.GitSyncResult(
                 new HolderLinux.GitPullPhase(true, "failed", 0, 0, "access denied"), false,
                 new HolderLinux.GitPushResult(project_id, "", "", "not_attempted", 0, 0, "", "", ""));
+        }
+        if (shelf != null) {
+            foreach (var project in (!) shelf) {
+                if (project.project_id == project_id) project.sync = new HolderLinux.ProjectSyncState(null, 900, 900);
+            }
         }
         return yield base.sync_project_git(project_id, branch);
     }

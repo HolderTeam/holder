@@ -54,7 +54,8 @@ public class KeepSafeText : Object {
     public static string not_connected(string status, string problem) {
         switch (status) {
         case "auth_failed":
-            return "The server didn't let Holder in. Check that this device's key is on your account there.";
+            return "The server didn't let Holder in. Check that this device's key is on your account there. If the " +
+                "key has a passphrase, load it with ssh-add first.";
         case "not_found":
             return "The server has no repository at that address, or doesn't show it to you. Check the address, and " +
                 "that this device's key is on your account there.";

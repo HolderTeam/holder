@@ -49,6 +49,7 @@ private class GuidedSetupFixture : Object {
         shelf[1].is_home = true;
         shelf.add(project("work", "Work & Notes", "plain"));
         shelf.add(project("bob", "Allotment", "encrypted_git", "git@github.com:bob/allotment.git"));
+        shelf[3].sync = new HolderLinux.ProjectSyncState(null, 900);
         api.shelf = shelf;
         access = new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(commands), home_folder);
         account = new HolderLinux.GitHubAccountBox(launcher, 1);
@@ -119,6 +120,14 @@ private class GuidedSetupFixture : Object {
             }
         }
         assert_not_reached();
+    }
+
+    public string? address_of(string project) {
+        foreach (var widget in av_descendants(dialog)) {
+            var row = widget as Adw.EntryRow;
+            if (row != null && ((!) row).title == project) return ((!) row).text;
+        }
+        return null;
     }
 
     // To the page of a server that has this device's key.
@@ -352,6 +361,78 @@ private void test_nothing_left_still_offers_the_recovery_file() {
     f.expect_page("recovery");
 }
 
+private void test_homes_last_sync_can_be_what_fails() {
+    var f = new GuidedSetupFixture();
+    f.start();
+    f.finish();
+    f.dialog.force_close();
+    f.api.wont_sync.add("home");
+    f.open();
+    f.expect("Some of your cards are only on this computer.");
+    f.api.shelf.remove_at(2);
+    f.dialog.force_close();
+    f.open();
+    f.expect("All your projects have a copy online.");
+    f.to_projects();
+    f.dialog.start_btn.clicked();
+    f.finish();
+    // Home has no row, as it was sent before.
+    f.expect("Home couldn't sync just now.");
+    f.expect("access denied");
+    assert(!f.says("Everything here is synced.") && f.dialog.again_btn.visible);
+    f.api.wont_sync.clear();
+    f.dialog.again_btn.clicked();
+    f.finish();
+    f.expect("Everything here is synced.");
+    assert(!f.dialog.again_btn.visible);
+}
+
+private void test_an_address_is_not_a_copy() {
+    var f = new GuidedSetupFixture();
+    f.api.shelf.remove_at(2);
+    f.api.wont_sync.add("garden");
+    f.start();
+    f.finish();
+    assert(f.stage("garden") == HolderLinux.SafeStage.SYNC_LATER && f.dialog.again_btn.visible);
+    // Not even once it has pulled, which works from an empty repository.
+    f.api.shelf[0].sync = new HolderLinux.ProjectSyncState(null, null, 900);
+    f.dialog.force_close();
+    f.api.calls.clear();
+    f.open();
+    f.expect("All your projects have a server, but some haven't been sent there yet.");
+    f.to_projects();
+    f.dialog.start_btn.clicked();
+    f.finish();
+    f.expect("0 of 1 synced.");
+    f.dialog.continue_btn.clicked();
+    f.expect_page("recovery");
+    f.dialog.recovery_file_saved();
+    f.expect("Nothing was sent from this computer yet.");
+    assert(!f.says("All Set"));
+
+    f.api.wont_sync.clear();
+    f.dialog.force_close();
+    f.api.calls.clear();
+    f.open();
+    f.to_projects();
+    f.dialog.start_btn.clicked();
+    f.finish();
+    // It has its repository, so it isn't given another.
+    assert(f.work_done() == "sync garden, sync home");
+    f.expect("Everything here is synced.");
+}
+
+private void test_losing_the_daemon_ends_the_work() {
+    var f = new GuidedSetupFixture();
+    f.api.held = true;
+    f.start();
+    f.expect("Getting its repository ready…");
+    f.setup.set_api_client(null);
+    f.expect("Holder was interrupted.");
+    assert(!f.says("Getting its repository ready…") && !f.dialog.again_btn.visible);
+    f.api.held = false;
+}
+
 private void test_gitlab_makes_every_repository() {
     var f = new GuidedSetupFixture();
     var server = f.server("GitLab", " @alice ");
@@ -433,7 +514,7 @@ private void test_another_server_is_trusted_only_when_asked() {
     server.trouble = "";
     f.dialog.place_btn.clicked();
     f.expect_page("projects");
-    f.expect("Not encrypted, so whoever runs the server could read its cards.");
+    f.expect("Not encrypted, so whoever runs the server could read its cards, and so could anyone");
 }
 
 private void test_a_push_that_worked_is_believed_over_its_report() {
@@ -474,13 +555,117 @@ private void test_repositories_can_be_made_by_hand() {
     f.expect("already has something in it");
     assert(f.work_done() == "sync home, sync home" && f.setup.home_is_safe);
 
+    // The wrong address can be put right, without asking about Home again.
+    f.dialog.addresses_again_btn.clicked();
+    f.expect_page("by-hand");
+    assert(f.address_of("Garden") == "git@git.example.com:alice/garden.git" && f.address_of("Home") == null);
+    f.type_address("Garden", "git@git.example.com:alice/garden2.git");
+    server.empty.add("git@git.example.com:alice/garden2.git");
+    f.dialog.addresses_btn.clicked();
+    f.expect_page("run");
+    f.finish();
+    f.expect("Everything here is synced.");
+    assert(!f.dialog.addresses_again_btn.visible);
+
     // GitHub, chosen after all, doesn't use what was typed.
     f.dialog.force_close();
     f.api.calls.clear();
     f.open();
     f.start();
     f.finish();
-    assert(f.work_done() == "set up garden, sync garden, sync home");
+    assert(f.work_done() == "sync home");
+}
+
+private void test_a_lost_connection_is_not_a_refusal() {
+    foreach (var trouble in new string[] { "network_error", "gone" }) {
+        var f = new GuidedSetupFixture();
+        var server = f.server("Another Git Server", "git@git.example.com:alice");
+        server.after_push = trouble;
+        server.misreports = true;
+        f.dialog.place_btn.clicked();
+        f.expect_page("projects");
+        f.dialog.start_btn.clicked();
+        f.finish();
+        f.expect_page("run");
+        f.expect(trouble == "gone" ? "The daemon is gone." : "Couldn't reach the server.");
+        assert(!f.setup.refused && f.stage("home") == HolderLinux.SafeStage.FAILED);
+        assert(f.api.shelf[1].git_remote_url == null);
+        // The repository was made, so trying again finds it.
+        server.trouble = server.after_push = "";
+        f.dialog.again_btn.clicked();
+        f.finish();
+        f.expect("Everything here is synced.");
+    }
+}
+
+private void test_a_saved_address_without_a_repository_is_made_again() {
+    var f = new GuidedSetupFixture();
+    f.server("Another Git Server", "git@git.example.com:alice");
+    f.api.shelf[1].git_remote_url = "git@git.example.com:alice/holder-home-home.git";
+    f.dialog.place_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.finish();
+    assert(f.work_done().has_prefix("push home, sync home"));
+    f.expect("Everything here is synced.");
+}
+
+private void test_a_server_with_words_of_its_own_can_be_used() {
+    var f = new GuidedSetupFixture();
+    var server = f.server("Another Git Server", "git@git.example.com:alice");
+    assert(!f.dialog.own_btn.visible);
+    server.trouble = "unknown_error";
+    f.dialog.place_btn.clicked();
+    assert(wait_for_condition(() => f.dialog.own_btn.visible, 5000));
+    server.trouble = "";
+    f.dialog.own_btn.clicked();
+    f.expect_page("projects");
+    f.dialog.start_btn.clicked();
+    f.expect_page("by-hand");
+    f.expect("Tell Holder where each project goes.");
+    f.type_address("Home", "git@git.example.com:alice/home.git");
+    server.empty.add("git@git.example.com:alice/home.git");
+    f.dialog.addresses_btn.clicked();
+    f.finish();
+    assert(f.work_done() == "sync home, sync home");
+}
+
+private void test_a_new_computer_is_let_in() {
+    var f = new GuidedSetupFixture();
+    var server = f.api.server = new PretendGitServer();
+    var home = f.api.shelf[1];
+    home.git_remote_url = "git@git.example.com:alice/home.git";
+    server.full.add((!) home.git_remote_url);
+    server.trouble = "unknown_server";
+    f.commands.scan = GS_STRANGER;
+    f.dialog.force_close();
+    string problem = "";
+    var asked = false;
+    f.access.check_repository.begin(f.api, "home", (!) home.git_remote_url, (obj, res) => {
+        try { problem = f.access.check_repository.end(res); }
+        catch (Error e) { assert_not_reached(); }
+        asked = true;
+    });
+    assert(wait_for_condition(() => asked, 5000));
+    var dialog = new HolderLinux.LetInDialog(f.api, f.access, home, problem, f.launcher, f.clipboard);
+    var let_in = false;
+    dialog.let_in.connect(() => { let_in = true; });
+    dialog.present(f.window);
+    assert(wait_for_condition(() => dialog.get_mapped(), 5000));
+    assert(dialog.trust_btn.visible && !dialog.continue_btn.sensitive && f.known_hosts() == "");
+    server.trouble = "auth_failed";
+    dialog.trust_btn.clicked();
+    assert(wait_for_condition(() => dialog.continue_btn.sensitive, 5000));
+    assert(!dialog.trust_btn.visible && f.known_hosts() == GS_STRANGER + "\n" && !let_in);
+    DirUtils.create_with_parents(Path.build_filename(f.home_folder, ".ssh"), 0700);
+    dialog.key_btn.clicked();
+    assert(wait_for_condition(() => dialog.key_btn.label == "Copy", 5000));
+    dialog.key_btn.clicked();
+    assert(f.clipboard.text == GS_KEY);
+    server.trouble = "";
+    dialog.continue_btn.clicked();
+    assert(wait_for_condition(() => let_in, 5000));
+    dialog.force_close();
 }
 
 private void test_a_key_is_made_when_there_is_none() {
@@ -531,11 +716,18 @@ public void register_keep_safe_dialog_tests() {
     av_add_test(prefix + "skip", test_a_project_github_wont_take_can_be_skipped);
     av_add_test(prefix + "closing", test_closing_stops_waiting_for_github_but_not_the_work);
     av_add_test(prefix + "nothing-left", test_nothing_left_still_offers_the_recovery_file);
+    av_add_test(prefix + "home-last", test_homes_last_sync_can_be_what_fails);
+    av_add_test(prefix + "address-only", test_an_address_is_not_a_copy);
+    av_add_test(prefix + "daemon-lost", test_losing_the_daemon_ends_the_work);
     av_add_test(prefix + "gitlab", test_gitlab_makes_every_repository);
     av_add_test(prefix + "gitlab-key", test_gitlab_is_known_by_its_own_key);
     av_add_test(prefix + "gitlab-name", test_a_wrong_gitlab_name_can_be_put_right);
     av_add_test(prefix + "another-server", test_another_server_is_trusted_only_when_asked);
     av_add_test(prefix + "misreported-push", test_a_push_that_worked_is_believed_over_its_report);
+    av_add_test(prefix + "lost-connection", test_a_lost_connection_is_not_a_refusal);
+    av_add_test(prefix + "saved-address", test_a_saved_address_without_a_repository_is_made_again);
+    av_add_test(prefix + "own-words", test_a_server_with_words_of_its_own_can_be_used);
+    av_add_test(prefix + "let-in", test_a_new_computer_is_let_in);
     av_add_test(prefix + "by-hand", test_repositories_can_be_made_by_hand);
     av_add_test(prefix + "make-key", test_a_key_is_made_when_there_is_none);
     av_add_test(prefix + "names", test_places_name_repositories);
