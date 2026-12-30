@@ -3921,8 +3921,13 @@ private void test_a_recovery_file_helps_a_new_computer_in() {
     // Closed without doing it: no second Home stays behind.
     choose_my_home(f);
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.LetInDialog));
-    ((!) f.window.get_visible_dialog()).force_close();
-    assert(wait_for_condition(() => api.removed.size == 1));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() is HolderLinux.LetInDialog) {
+            ((!) f.window.get_visible_dialog()).force_close();
+        }
+        return api.removed.size == 1;
+    }));
     assert(api.home == null);
 
     // Let in, the same file is opened again by itself. The project is still one this import made.
