@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import team.holder.android.HolderProject
 
-/** Covers eligibleProjects in isolation -- checkAndMarkOfferedOnce/backfill need a real
+/** Covers eligibleProjects in isolation -- projectsToOfferOnce/backfill need a real
  * Context/HolderNative/network and aren't unit-testable without more infra, matching this
  * codebase's existing split between pure-logic and device-only coverage. */
 class GitHubBackfillTest {
