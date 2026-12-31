@@ -5229,6 +5229,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
     return {"GET", "POST"};
   if (static const std::regex route("^/ai/assignments$"); std::regex_match(route_path, route))
     return {"GET"};
+  if (static const std::regex route("^/ai/tag\\-assignments$"); std::regex_match(route_path, route))
+    return {"GET"};
   if (static const std::regex route("^/ai/runs$"); std::regex_match(route_path, route))
     return {"GET", "POST"};
   if (static const std::regex route("^/ai/capabilities$"); std::regex_match(route_path, route))
@@ -5257,6 +5259,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
     return {"POST"};
   if (static const std::regex route("^/ai/providers/catalog$"); std::regex_match(route_path, route))
     return {"GET"};
+  if (static const std::regex route("^/ai/tag\\-assignments/preview$");
+      std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/ai/providers/settings$");
       std::regex_match(route_path, route))
     return {"GET", "PUT"};
@@ -5305,6 +5310,12 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
       std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/ai/runs/([^/]+)/cards$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/ai/tag\\-assignments/([^/]+)/run$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/ai/tag\\-assignments/([^/]+)/stop$");
       std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/ai/assignments/([^/]+)/undo$");

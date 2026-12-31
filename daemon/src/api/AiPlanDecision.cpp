@@ -1,6 +1,7 @@
 #include "api/AiCardReview.h"
 
 #include "ai/TitleText.h"
+#include "api/AiTagAssignments.h"
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
@@ -405,6 +406,7 @@ std::string review::record_plan_save(
 
 AiAssignmentPage get_ai_assignments(
     holder::platform::Db& db,
+    TagAssignments* tag_assignments,
     std::string project_id,
     std::optional<std::string> cursor
 ) {
@@ -418,7 +420,18 @@ AiAssignmentPage get_ai_assignments(
       page.next_cursor = page.data.back().assignment_id;
       break;
     }
-    page.data.push_back(history_entry(project_id, id, receipt));
+    auto entry = history_entry(project_id, id, receipt);
+    if (receipt.is_object() && receipt.contains("delegation")) {
+      entry.delegation_status = receipt.value("delegation", "interrupted");
+      if ((entry.delegation_status == "running" || entry.delegation_status == "locked") &&
+          (!tag_assignments || !tag_assignments->active(id)))
+        entry.delegation_status = "interrupted";
+      if (entry.delegation_status == "interrupted") {
+        for (auto& change : entry.changes)
+          if (change.status == "awaiting_model") change.status = "discarded";
+      }
+    }
+    page.data.push_back(std::move(entry));
   }
   return page;
 }

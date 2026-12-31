@@ -1,5 +1,6 @@
 #include "api/AiCardReview.h"
 
+#include "api/AiTagAssignments.h"
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
@@ -345,6 +346,7 @@ AiAssignmentUndoResponse undo_ai_assignment(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::git::GitOps* git_ops,
+    TagAssignments* tag_assignments,
     std::string assignment_id,
     AiAssignmentUndoRequest request
 ) {
@@ -358,6 +360,8 @@ AiAssignmentUndoResponse undo_ai_assignment(
   if (!stored || stored->root_path != initial->root_path || stored->project_id != project)
     throw std::invalid_argument("Project changed. Refresh History.");
 
+  if (tag_assignments && tag_assignments->active(assignment_id))
+    throw std::invalid_argument("Stop this assignment before undoing its changes.");
   mcp::Creation ledger(db.path().parent_path() / "assistant-approvals.db", project, assignment_id);
   auto receipt = ledger.previous()->at("receipt");
   const auto approver = review::local_approver();

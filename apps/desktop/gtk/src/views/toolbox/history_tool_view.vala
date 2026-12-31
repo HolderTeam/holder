@@ -924,7 +924,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
             meta.add_css_class("caption");
             box.append(meta);
         }
-        var details = new Gtk.Expander("Inspect assignment");
+        var details = new Gtk.Expander(entry.delegation_status == "" ? "Inspect assignment" : "Inspect changes");
         var body = new Gtk.Box(Gtk.Orientation.VERTICAL, 6) { margin_start = 10, margin_top = 6 };
         var id = git_detail_label();
         id.set_text("Assignment " + entry.assignment_id);
@@ -977,6 +977,10 @@ public class HistoryToolView : Object, IToolShellAdapter {
                 if (change.undo_status != "") view.append_assignment_step(operation, project_id, change, true, serial);
                 row.append(operation);
                 append(row);
+            }
+            if (entry.delegation_status == "running" || entry.delegation_status == "locked") {
+                append(new Gtk.Label("Stop this assignment before undoing changes.") { wrap = true, xalign = 0 });
+                return;
             }
             if (choices.is_empty) return;
             var all = new Gtk.Button.with_label("Undo assignment…");

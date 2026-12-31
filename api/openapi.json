@@ -4383,6 +4383,250 @@
         }
       }
     },
+    "/ai/tag-assignments": {
+      "get": {
+        "summary": "Inspect this device's current permission and progress without starting work.",
+        "description": "Inspect this device's current permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/preview": {
+      "post": {
+        "summary": "Resolve one immutable selection without authorizing any calls or writes.",
+        "description": "Resolve one immutable selection without authorizing any calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm one displayed assignment or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/threads": {
       "get": {
         "summary": "List AI threads by project",
@@ -20212,6 +20456,11 @@
             "type": "array",
             "title": "Changes",
             "description": "The selected operations. An empty list means the local receipt is unavailable."
+          },
+          "delegation_status": {
+            "type": "string",
+            "title": "Delegation Status",
+            "description": "Empty for reviewed changes. Otherwise the current or final state of delegated work."
           }
         },
         "additionalProperties": false,
@@ -20221,7 +20470,8 @@
           "assistant",
           "approved_by",
           "approved_at",
-          "changes"
+          "changes",
+          "delegation_status"
         ],
         "title": "AiAssignment",
         "description": "A locally approved plan, retained independently of the conversation and its retries."
@@ -23885,6 +24135,239 @@
         ],
         "title": "AiStreamResyncData",
         "description": "AI StreamResyncData."
+      },
+      "AiTagConfirmation": {
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Echo the one-use confirmation. Replays cannot launch or resume again."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "title": "AiTagConfirmation",
+        "description": "Explicit confirmation after inspecting the preview or a pause."
+      },
+      "AiTagPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Permitted existing tags. At most one addition per note."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum tag additions."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "tags",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiTagPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiTagPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiTagPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiTagPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiTagSelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to sixteen different live plain cards, in processing order."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "One to eight existing normalized tag names."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "tags",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiTagSelection",
+        "description": "Select saved notes and existing project tags for a preview. No model call."
+      },
+      "AiTagStop": {
+        "properties": {
+          "revoke": {
+            "type": "boolean",
+            "title": "Revoke",
+            "description": "Record revocation from Preferences or a stop from the Assistant."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revoke"
+        ],
+        "title": "AiTagStop",
+        "description": "End this permission permanently."
       },
       "AiThread": {
         "properties": {

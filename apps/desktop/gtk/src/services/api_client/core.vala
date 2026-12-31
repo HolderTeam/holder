@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, ITagAssignmentApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -181,6 +181,47 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientCardsEndpoints.list_card_history(
             this, project_id, card_id, limit, cursor
         );
+    }
+
+    public async TagPermission preview_tags(string project_id, string[] cards, string[] tags,
+                                             string runner_id, string model) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id").add_string_value(project_id);
+        body.set_member_name("runner_id").add_string_value(runner_id);
+        body.set_member_name("model").add_string_value(model);
+        body.set_member_name("card_ids").begin_array();
+        foreach (var id in cards) body.add_string_value(id);
+        body.end_array();
+        body.set_member_name("tags").begin_array();
+        foreach (var tag in tags) body.add_string_value(tag);
+        body.end_array();
+        body.end_object();
+        var root = yield request_json("POST", "/ai/tag-assignments/preview", json_string_from_builder(body), null);
+        return (!) ApiParsersCards.parse_tag_permission(root);
+    }
+
+    public async TagPermission? tag_permission() throws Error {
+        var root = yield request_json("GET", "/ai/tag-assignments", null, null);
+        return ApiParsersCards.parse_tag_permission(root, true);
+    }
+
+    public async TagPermission run_tags(TagPermission grant) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("confirmation").add_string_value(grant.confirmation);
+        body.end_object();
+        var path = "/ai/tag-assignments/%s/run".printf(Uri.escape_string(grant.assignment_id));
+        var root = yield post_slow_json(path, json_string_from_builder(body), null);
+        var result = (!) ApiParsersCards.parse_tag_permission(root);
+        if (result.status == "locked") repository_locked(grant.project_id);
+        return result;
+    }
+
+    public async TagPermission stop_tags(string assignment_id, bool revoke) throws Error {
+        var path = "/ai/tag-assignments/%s/stop".printf(Uri.escape_string(assignment_id));
+        var root = yield request_json("POST", path, revoke ? "{\"revoke\":true}" : "{\"revoke\":false}", null);
+        return (!) ApiParsersCards.parse_tag_permission(root);
     }
 
     public async AssignmentUndo undo_assignment(string project_id, string assignment_id,
@@ -1025,9 +1066,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         }
     }
 
-    internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {
-        return yield ApiClientTransport.request_ocr_preview(
-            transport, base_url, auth_token, path, query, (line) => { request_failed(line); }
+    internal async Json.Object post_slow_json(string path, string? request_body,
+                                              HashTable<string, string>? query) throws Error {
+        return yield ApiClientTransport.post_slow_json(
+            transport, base_url, auth_token, path, request_body, query, (line) => { request_failed(line); }
         );
     }
 

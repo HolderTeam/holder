@@ -299,6 +299,81 @@ class AiCardDecision(Record):
     """One to eight selected drafts in review order. Repeat this exact selection for retries and undo."""
 
 
+class AiTagSelection(Record):
+    """Select saved notes and existing project tags for a preview. No model call."""
+
+    project_id: str
+    """Project containing the selected notes."""
+    card_ids: list[str]
+    """One to sixteen different live plain cards, in processing order."""
+    tags: list[str]
+    """One to eight existing normalized tag names."""
+    runner_id: str
+    """The built-in local runner or an explicitly selected cloud account type and provider."""
+    model: str
+    """Exact model, or empty to resolve one during preview."""
+
+
+class AiTagPermission(Record):
+    """One temporary permission. The daemon fixes the selection and all limits before launch."""
+
+    assignment_id: str
+    """The local assignment, also used to inspect or undo confirmed saves."""
+    project_id: str
+    """Fixed project ID."""
+    project_name: str
+    """Project name at preview."""
+    card_ids: list[str]
+    """Selected saved notes, in order."""
+    tags: list[str]
+    """Permitted existing tags. At most one addition per note."""
+    runner_id: str
+    """Selected provider or local runner."""
+    model: str
+    """Exact model for this assignment."""
+    account: str
+    """Local profile or cloud account label. No credentials."""
+    expires_at: Int64
+    """Deadline in epoch seconds, including any pauses."""
+    max_calls: Int64
+    """Maximum model invocations."""
+    max_changes: Int64
+    """Maximum tag additions."""
+    calls: Int64
+    """Invocations reserved so far, including failures."""
+    changed: Int64
+    """Confirmed saves."""
+    processed: Int64
+    """Number of cards with a final outcome."""
+    status: str
+    """Preview, running, locked, or a terminal outcome. See History for individual cards."""
+    confirmation: str
+    """Single-use confirmation returned only for preview or a resumable lock."""
+
+
+class AiTagPermissions(Record):
+    """The current assignment on this device, or an empty list."""
+
+    ok: bool
+    """Whether the operation succeeded."""
+    data: list[AiTagPermission]
+    """At most one assignment. A preview grants no permission."""
+
+
+class AiTagConfirmation(Record):
+    """Explicit confirmation after inspecting the preview or a pause."""
+
+    confirmation: str
+    """Echo the one-use confirmation. Replays cannot launch or resume again."""
+
+
+class AiTagStop(Record):
+    """End this permission permanently."""
+
+    revoke: bool
+    """Record revocation from Preferences or a stop from the Assistant."""
+
+
 class AiAssignmentChange(Record):
     """One selected change in order, with exact Git saves when confirmed on this device."""
 
@@ -331,6 +406,8 @@ class AiAssignment(Record):
     """Approval time in epoch seconds."""
     changes: list[AiAssignmentChange]
     """The selected operations. An empty list means the local receipt is unavailable."""
+    delegation_status: str
+    """Empty for reviewed changes. Otherwise the current or final state of delegated work."""
 
 
 class AiAssignmentPage(Record):

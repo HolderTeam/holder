@@ -24,6 +24,7 @@ class AiAssignment:
         approved_at (int): Approval time in epoch seconds.
         changes (list[AiAssignmentChange]): The selected operations. An empty list means the local receipt is
             unavailable.
+        delegation_status (str): Empty for reviewed changes. Otherwise the current or final state of delegated work.
     """
 
     assignment_id: str
@@ -31,6 +32,7 @@ class AiAssignment:
     approved_by: str
     approved_at: int
     changes: list[AiAssignmentChange]
+    delegation_status: str
 
     def to_dict(self) -> dict[str, Any]:
         assignment_id = self.assignment_id
@@ -46,6 +48,8 @@ class AiAssignment:
             changes_item = changes_item_data.to_dict()
             changes.append(changes_item)
 
+        delegation_status = self.delegation_status
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -55,6 +59,7 @@ class AiAssignment:
                 "approved_by": approved_by,
                 "approved_at": approved_at,
                 "changes": changes,
+                "delegation_status": delegation_status,
             }
         )
 
@@ -80,12 +85,15 @@ class AiAssignment:
 
             changes.append(changes_item)
 
+        delegation_status = d.pop("delegation_status")
+
         ai_assignment = cls(
             assignment_id=assignment_id,
             assistant=assistant,
             approved_by=approved_by,
             approved_at=approved_at,
             changes=changes,
+            delegation_status=delegation_status,
         )
 
         return ai_assignment

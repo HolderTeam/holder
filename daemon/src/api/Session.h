@@ -33,6 +33,7 @@ struct GitHubSharing;
 namespace holder::api {
 
 class TranslationPreviewJobs;
+class TagAssignments;
 
 namespace mcp {
 struct Access;
@@ -91,7 +92,8 @@ class Session {
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
-      holder::ai::NudgeWording* nudge_wording = nullptr
+      holder::ai::NudgeWording* nudge_wording = nullptr,
+      TagAssignments* tag_assignments = nullptr
   );
   Session(
       PreparedRequest prepared,
@@ -108,7 +110,8 @@ class Session {
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
-      holder::ai::NudgeWording* nudge_wording = nullptr
+      holder::ai::NudgeWording* nudge_wording = nullptr,
+      TagAssignments* tag_assignments = nullptr
   );
 
   void run();
@@ -145,6 +148,7 @@ class Session {
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
   holder::ai::NudgeWording* nudge_wording_;
+  TagAssignments* tag_assignments_;
   Request req_;
   std::chrono::steady_clock::time_point request_started_;
   std::string path_;

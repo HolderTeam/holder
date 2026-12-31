@@ -15,14 +15,16 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                     request_body, query, true, diagnostic, false);
     }
 
-    internal static async Json.Object request_ocr_preview(IApiHttpTransport transport,
-                                                          string base_url,
-                                                          string auth_token,
-                                                          string path,
-                                                          HashTable<string, string> query,
-                                                          ApiRequestDiagnostic? diagnostic = null) throws Error {
+    // For an OCR preview or a tag assignment, which can take up to ten minutes to answer.
+    internal static async Json.Object post_slow_json(IApiHttpTransport transport,
+                                                     string base_url,
+                                                     string auth_token,
+                                                     string path,
+                                                     string? request_body,
+                                                     HashTable<string, string>? query,
+                                                     ApiRequestDiagnostic? diagnostic = null) throws Error {
         return yield request_object(transport, base_url, auth_token, "POST", path,
-                                    null, query, true, diagnostic, true);
+                                    request_body, query, true, diagnostic, true);
     }
 
     internal static async Json.Object request_json_unwrapped(IApiHttpTransport transport,
@@ -46,7 +48,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                     HashTable<string, string>? query,
                                                     bool wrapped,
                                                     ApiRequestDiagnostic? diagnostic,
-                                                    bool ocr_preview) throws Error {
+                                                    bool slow) throws Error {
         var url = build_url(base_url, path, query);
         var message = new Soup.Message(method, url);
         message.request_headers.append("Authorization", "Bearer %s".printf(auth_token));
@@ -60,7 +62,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         var started_at = get_monotonic_time();
         ApiHttpBytesResponse response;
         try {
-            if (ocr_preview) {
+            if (slow) {
                 response = yield transport.send_and_read_ocr_preview(message);
             } else {
                 response = yield transport.send_and_read(message);

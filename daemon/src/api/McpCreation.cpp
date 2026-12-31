@@ -159,7 +159,8 @@ Creation::Creation(
       receipt.value("assignment_id", "") != id)
     throw std::invalid_argument("Assignment record unavailable.");
   key_ = lookup.text(0).value();
-  if (key_ != digest(json::array({"holder", project, "plan", receipt.at("run_id")})))
+  const auto* tool = receipt.contains("delegation") ? "delegate_tags" : "plan";
+  if (key_ != digest(json::array({"holder", project, tool, receipt.at("run_id")})))
     throw std::invalid_argument("Assignment record unavailable.");
   previous_ = json{{"receipt", receipt}};
 }

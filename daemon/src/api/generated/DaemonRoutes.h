@@ -839,7 +839,11 @@ std::optional<response> dispatch(
       auto arg_request = daemon_json::decode<holder::api::AiProjectAccessUpdate>(
           contract_http::decode_body(body)
       );
-      auto result = holder::api::set_ai_project_access(context.db, std::move(arg_request));
+      auto result = holder::api::set_ai_project_access(
+          context.db,
+          context.tag_assignments,
+          std::move(arg_request)
+      );
       return response{200, daemon_json::encode(result)};
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
@@ -1778,6 +1782,106 @@ std::optional<response> dispatch(
       return failure(500, error, false);
     }
   }
+  if (static const std::regex route("^/ai/tag\\-assignments/preview$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_request = daemon_json::decode<holder::api::AiTagSelection>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::preview_ai_tags(
+          context.db,
+          context.fts,
+          context.git_ops,
+          context.registry,
+          context.secret_store,
+          context.provider_sessions,
+          context.tag_assignments,
+          std::move(arg_request)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/ai/tag\\-assignments$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::get_ai_tags(context.db, context.tag_assignments);
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/ai/tag\\-assignments/([^/]+)/run$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_assignment_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "assignment_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_request = daemon_json::decode<holder::api::AiTagConfirmation>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::run_ai_tags(
+          context.db,
+          context.fts,
+          context.git_ops,
+          context.registry,
+          context.secret_store,
+          context.provider_sessions,
+          context.tag_assignments,
+          std::move(arg_assignment_id),
+          std::move(arg_request)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/ai/tag\\-assignments/([^/]+)/stop$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_assignment_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "assignment_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_request = daemon_json::decode<holder::api::AiTagStop>(contract_http::decode_body(body
+      ));
+      auto result = holder::api::stop_ai_tags(
+          context.db,
+          context.tag_assignments,
+          std::move(arg_assignment_id),
+          std::move(arg_request)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
   if (static const std::regex route("^/ai/assignments$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     try {
@@ -1802,6 +1906,7 @@ std::optional<response> dispatch(
         );
       auto result = holder::api::get_ai_assignments(
           context.db,
+          context.tag_assignments,
           std::move(arg_project_id),
           std::move(arg_cursor)
       );
@@ -1831,6 +1936,7 @@ std::optional<response> dispatch(
           context.db,
           context.fts,
           context.git_ops,
+          context.tag_assignments,
           std::move(arg_assignment_id),
           std::move(arg_request)
       );

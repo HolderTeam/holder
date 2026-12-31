@@ -57,6 +57,10 @@ from .models import (
     AiRunnerUpdateRequest,
     AiStatusResponse,
     AiStreamResyncData,
+    AiTagConfirmation,
+    AiTagPermissions,
+    AiTagSelection,
+    AiTagStop,
     AiThreadCreateRequest,
     AiThreadCreateResponse,
     AiThreadGetResponse,
@@ -364,6 +368,35 @@ def register(contract: Contract) -> None:
         Read each available save with compare_card_history in change mode. A missing or
         inaccessible save must not be replaced by the latest version. No provider request
         is made. This operation is not offered to assistants or external MCP clients."""
+
+
+    @contract.route("POST", "/ai/tag-assignments/preview", core=False, raw_media_type="application/json")
+    def preview_ai_tags(request: Annotated[AiTagSelection, Body()]) -> AiTagPermissions:
+        """Resolve one immutable selection without authorizing any calls or writes."""
+
+
+    @contract.route("GET", "/ai/tag-assignments", core=False, raw_media_type="application/json")
+    def get_ai_tags() -> AiTagPermissions:
+        """Inspect this device's current permission and progress without starting work."""
+
+
+    @contract.route("POST", "/ai/tag-assignments/{assignment_id}/run", core=False, raw_media_type="application/json")
+    def run_ai_tags(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagConfirmation, Body()],
+    ) -> AiTagPermissions:
+        """Confirm one displayed assignment or resume after a repository lock.
+
+        Runs on a model worker. Read progress or stop from another request.
+        Never starts automatically, including after a restart."""
+
+
+    @contract.route("POST", "/ai/tag-assignments/{assignment_id}/stop", core=False, raw_media_type="application/json")
+    def stop_ai_tags(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagStop, Body()],
+    ) -> AiTagPermissions:
+        """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
 
 
     @contract.route("POST", "/ai/assignments/{assignment_id}/undo", core=False, raw_media_type="application/json")

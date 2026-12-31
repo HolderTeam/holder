@@ -816,6 +816,104 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
     assert(panel.get_selected_model_name() == null);
 }
 
+private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.ITagAssignmentApi {
+    public HolderLinux.TagPermission grant = new HolderLinux.TagPermission();
+    public string revoked = "";
+    public int launches = 0;
+
+    public async HolderLinux.TagPermission? tag_permission() throws Error {
+        return grant.status == null || grant.status == "preview" ? null : grant;
+    }
+
+    public async HolderLinux.TagPermission preview_tags(string project_id, string[] cards, string[] tags,
+                                                        string runner_id, string model) throws Error {
+        assert(cards.length == 1 && cards[0] == "c1" && tags.length == 1 && tags[0] == "garden");
+        grant.project_id = project_id;
+        grant.project_name = "Garden";
+        grant.runner_id = runner_id;
+        grant.model = model;
+        grant.account = "API key 1234";
+        grant.card_ids = cards;
+        grant.tags = tags;
+        grant.assignment_id = "once";
+        grant.status = "preview";
+        grant.confirmation = "token";
+        return grant;
+    }
+
+    public async HolderLinux.TagPermission run_tags(HolderLinux.TagPermission grant) throws Error {
+        assert(grant.confirmation == "token");
+        launches++;
+        grant.status = "completed";
+        grant.changed = 1;
+        return grant;
+    }
+
+    public async HolderLinux.TagPermission stop_tags(string id, bool revoke) throws Error {
+        assert(revoke);
+        revoked = id;
+        grant.status = "revoked";
+        return grant;
+    }
+}
+
+private void test_tag_picker_requires_confirmation() {
+    var api = new TagAssignmentApi();
+    api.project_tags.add(new HolderLinux.TagCount("garden", 1));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("home");
+    var window = new Adw.Window() { default_width = 520, default_height = 680, content = panel.widget };
+    window.present();
+    panel.assignments.select_notes.begin(api, "home", "key:example", "acorn");
+    assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+    var picker = (Adw.AlertDialog) window.get_visible_dialog();
+    assert(!picker.get_response_enabled("ok"));
+    var tags = (!) find_label_with_prefix(picker, "garden");
+    ((Gtk.CheckButton) tags.get_parent()).active = true;
+    assert(!picker.get_response_enabled("ok"));
+    var note = (!) find_label_with_prefix(picker, "Card 1");
+    ((Gtk.CheckButton) note.get_parent()).active = true;
+    assert(picker.get_response_enabled("ok"));
+    picker.response("ok");
+    assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
+                                    window.get_visible_dialog() is Adw.AlertDialog));
+    var confirm = (Adw.AlertDialog) window.get_visible_dialog();
+    assert(find_label_with_prefix(confirm, "The selected cloud provider") != null);
+    assert(api.launches == 0 && !panel.cloud_notice_seen);
+    confirm.response("ok");
+    settle();
+    assert(panel.cloud_notice_seen && api.launches == 1);
+    assert(!panel.assignments.busy());
+    window.destroy();
+}
+
+private void test_tag_permission_survives_project_selection() {
+    var api = new TagAssignmentApi();
+    api.grant.project_id = "p";
+    api.grant.project_name = "Garden";
+    api.grant.runner_id = "auto-local";
+    api.grant.model = "acorn";
+    api.grant.account = "local";
+    api.grant.card_ids = {"peas", "rose"};
+    api.grant.tags = {"green"};
+    api.grant.assignment_id = "task";
+    api.grant.status = "running";
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("other");
+    var group = panel.assignments.permissions();
+    settle();
+    assert(panel.assignments.busy());
+    assert(((!) find_button_with_label(panel.widget, "Stop")).visible);
+    assert(!((!) find_button_with_label(panel.widget, "Delegate tags…")).sensitive);
+    var revoke = (!) find_button_with_label(group, "Revoke");
+    assert(revoke.visible);
+    revoke.clicked();
+    settle();
+    assert(api.revoked == "task" && !panel.assignments.busy() && !revoke.visible);
+}
+
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
                                   HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
     public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
@@ -1872,6 +1970,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/api-replaced-nudge-load", test_a_nudge_load_for_a_replaced_api_is_not_rendered);
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
+    Test.add_func("/holder/ai-panel/tag-picker", test_tag_picker_requires_confirmation);
+    Test.add_func("/holder/ai-panel/tag-permission", test_tag_permission_survives_project_selection);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
