@@ -39,26 +39,14 @@ internal class SidebarDataRenderer : Object {
         }
     }
 
+    // Whether it shows these very ones. Others that look the same won't do: what is learned about a project later, such
+    // as its server, is noted on the ones shown, and has to last when they are shown again.
     private static bool projects_equal(GLib.ListStore store, Gee.ArrayList<Project> values) {
         if (store.get_n_items() != values.size) {
             return false;
         }
         for (uint i = 0; i < store.get_n_items(); i++) {
-            var existing = store.get_item(i) as Project;
-            var incoming = values[(int) i];
-            if (existing == null || incoming == null) {
-                return false; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: strongly typed store/list defensive guard
-            }
-            if (existing.project_id != incoming.project_id
-                || existing.label != incoming.label
-                || existing.privacy_mode != incoming.privacy_mode
-                || existing.root_path != incoming.root_path
-                || existing.git_remote_url != incoming.git_remote_url
-                || existing.card_count != incoming.card_count
-                || existing.root_card_count != incoming.root_card_count
-                || existing.updated_at != incoming.updated_at) {
-                return false;
-            }
+            if (store.get_item(i) != values[(int) i]) return false;
         }
         return true;
     }

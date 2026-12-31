@@ -571,7 +571,27 @@ TEST_CASE("A project gets a repository of its own on GitHub", "[github][http]") 
     CHECK(has(result().at("url").get<std::string>(), "holder-project-setup-development/"));
   }
 
-  f.fake.installations = {{{"id", 7}, {"account", {{"id", 1}}}, {"suspended_at", nullptr}}};
+  // The app asks for more than they allowed when they installed it, so nothing could be put there.
+  const auto allowing = [&](const json& permissions) {
+    f.fake.installations = {
+        {{"id", 7},
+         {"account", {{"id", 1}}},
+         {"suspended_at", nullptr},
+         {"permissions", permissions}}
+    };
+  };
+  for (const auto& old :
+       {json{{"administration", "write"}, {"metadata", "read"}},
+        json{{"administration", "write"}, {"contents", "read"}},
+        json{{"contents", "write"}}}) {
+    allowing(old);
+    answer = result();
+    CHECK(answer.at("outcome") == "permissions_needed");
+    CHECK(answer.at("url") == "https://github.com/settings/installations/7");
+    CHECK(f.fake.made.empty());
+  }
+
+  allowing({{"administration", "write"}, {"contents", "write"}});
   f.fake.app_sees_made = false;
   answer = result();
   CHECK(answer.at("outcome") == "app_needed");

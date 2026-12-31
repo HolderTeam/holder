@@ -454,6 +454,7 @@ object GitHubConnection {
     ): GitHubResult<GitHubRepo> {
         val login = installation.accountLogin
         val notAccessible = GitHubResult.Failure(GitHubError.RepositoryNotAccessible("$login/$name", installation.settingsUrl))
+        if (!installation.allowsSyncing) return notAccessible
         val made = when (val created = createRepositoryWithAuthority(context, authority, client, login, name, description, private)) {
             is GitHubResult.Failure ->
                 return if ((created.error as? GitHubError.Unexpected)?.httpStatus == 404) notAccessible else created

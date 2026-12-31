@@ -313,6 +313,17 @@ private void test_github_is_asked_for_permission_once() {
     f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/home");
     f.finish();
     assert(f.setup.home_is_safe && !f.dialog.allow_btn.get_mapped());
+
+    // Allowed before, but Holder asks for more since.
+    var older = new GuidedSetupFixture();
+    older.api.setup = new HolderLinux.GitHubSetupResult("permissions_needed", "", "https://github.com/settings/installations/7");
+    older.start();
+    older.expect("review the new permissions and accept them");
+    older.dialog.allow_btn.clicked();
+    assert(older.launcher.uri == "https://github.com/settings/installations/7");
+    older.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/home");
+    older.finish();
+    assert(older.setup.home_is_safe);
 }
 
 private void test_a_project_github_wont_take_can_be_skipped() {

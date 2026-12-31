@@ -33609,6 +33609,7 @@
         "enum": [
           "ready",
           "app_needed",
+          "permissions_needed",
           "repository_public"
         ]
       },

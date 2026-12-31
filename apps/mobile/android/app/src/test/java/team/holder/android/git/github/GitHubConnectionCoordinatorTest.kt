@@ -2522,11 +2522,11 @@ class GitHubConnectionCoordinatorTest {
 
     @Test
     fun aRepositoryIsReadyOnceHolderMayUseIt_withNoKeyAdded() = runBlocking(Dispatchers.IO) {
-        suspend fun ensure(client: OkHttpClient) = GitHubConnection.ensureRepositoryWithAuthority(
+        suspend fun ensure(client: OkHttpClient, allowsSyncing: Boolean = true) = GitHubConnection.ensureRepositoryWithAuthority(
             context = fakeContext,
             authority = controlPlaneAuthority(),
             client = client,
-            installation = personalInstallation(),
+            installation = personalInstallation().copy(allowsSyncing = allowsSyncing),
             name = "holder-project",
             description = "Project",
             private = true,
@@ -2547,6 +2547,11 @@ class GitHubConnectionCoordinatorTest {
         val refused = GitHubResult.Failure(GitHubError.RepositoryNotAccessible("alice/holder-project", personalInstallation().settingsUrl))
         assertEquals(refused, ensure(collisionClient(CopyOnWriteArrayList(), hidden = true)))
         assertEquals(refused, ensure(collisionClient(CopyOnWriteArrayList(), permissions = ",\"permissions\":{\"pull\":true}")))
+
+        // Until they accept what the app asks for since, nothing is made: no cards could go in it.
+        val none = CopyOnWriteArrayList<String>()
+        assertEquals(refused, ensure(collisionClient(none), allowsSyncing = false))
+        assertEquals(emptyList<String>(), none)
     }
 
     private suspend fun controlPlaneAuthority(): GitHubConnectionCoordinator.ControlPlaneRequestAuthority {

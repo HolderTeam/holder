@@ -518,6 +518,9 @@ GitHubSetupResult set_up_github_repository(
     const auto account = client.authenticated_user();
     const auto installation = client.own_installation(account.id);
     if (!installation) return {"app_needed", std::nullopt, github::github_app_url()};
+    const auto settings = "https://github.com/settings/installations/" +
+                          std::to_string(installation->id);
+    if (!installation->allows_syncing) return {"permissions_needed", std::nullopt, settings};
 
     // Android gives it the same name, so either finds what the other made.
     const auto name = repository_name(project->name, project_id);
@@ -525,11 +528,7 @@ GitHubSetupResult set_up_github_repository(
     if (!repository) repository = client.own_repository(account.login + "/" + name);
     // It's there, but only the repositories picked for the app can be used.
     if (!repository || client.repository_info(repository->name).access != RepositoryAccess::Admin)
-      return {
-          "app_needed",
-          account.login + "/" + name,
-          "https://github.com/settings/installations/" + std::to_string(installation->id)
-      };
+      return {"app_needed", account.login + "/" + name, settings};
     // Never put a project that's meant to be private in it.
     if (!repository->is_private)
       return {
