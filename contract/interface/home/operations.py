@@ -29,6 +29,11 @@ def register(contract: Contract) -> None:
         it on the Git server. The device this is asked on is a Conflict.
         """
 
+    @contract.route("POST", "/home/devices/{device_id}/restore",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def restore_home_device(device_id: Annotated[str, Path(min_length=1)]) -> list[HomeDevice]:
+        """Put a device back on the list, when it was taken off by mistake. Returns the whole list."""
+
     @contract.core_operation(errors=[])
     def name_this_device(name: str, ssh_key: str | None) -> None:
         """Say what this device calls itself, for the list of devices in Home.

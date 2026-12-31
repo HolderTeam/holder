@@ -4925,6 +4925,10 @@ std::vector<HomeDevice> list_home_devices(holder_context& context);
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<HomeDevice> remove_home_device(holder_context& context, std::string device_id);
 
+/// Put a device back on the list, when it was taken off by mistake. Returns the whole list.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+std::vector<HomeDevice> restore_home_device(holder_context& context, std::string device_id);
+
 /// Say what this device calls itself, for the list of devices in Home.
 /// Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the
 /// fingerprint of the device's own SSH key, if it has one.

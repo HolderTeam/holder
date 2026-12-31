@@ -2866,7 +2866,8 @@ public class MainWindow : Adw.ApplicationWindow {
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
-        var devices_group = new DevicesGroup(AddDeviceText.offered());
+        var devices_group = new DevicesGroup(controller.get_api_client() as IHomeDevicesApi, sync_overview,
+                                             AddDeviceText.offered());
         devices_group.phone_requested.connect(show_add_device);
         // What follows ends in the window, with another Home in it.
         devices_group.import_requested.connect(() => { close_preferences(); show_use_my_home(); });
@@ -2883,6 +2884,7 @@ public class MainWindow : Adw.ApplicationWindow {
             { safe_group, devices_group, projects_group },
             listed_projects()
         );
+        devices_group.said.connect(dialog.show_toast);
         dialog.privacy_page.add(ai_panel.assignments.permissions());
         dialog.inline_image_previews_changed.connect((enabled) => {
             // Otherwise the changed setting is applied, unless the project shown has its own.
@@ -3250,6 +3252,8 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         var dialog = new AddDeviceDialog((!) api);
         dialog.sync_requested.connect(show_keep_safe);
+        // The list of devices may have one more.
+        dialog.closed.connect(() => { sync_overview.changed(); });
         dialog.present(this);
         dialog.start.begin();
     }

@@ -6996,6 +6996,18 @@ int holder_remove_home_device(
     holder_error** out_error
 );
 
+/* Put a device back on the list, when it was taken off by mistake. Returns the whole list.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_restore_home_device(
+    holder_context* context,
+    const char* device_id,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+);
+
 /* Say what this device calls itself, for the list of devices in Home.
  * Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the
  * fingerprint of the device's own SSH key, if it has one. ssh_key: May be NULL.

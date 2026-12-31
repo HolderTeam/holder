@@ -69,5 +69,12 @@ bool remove_home_device(
     const std::string& id,
     long long now
 );
+// Puts one back that was taken off. False when there's no such device.
+bool restore_home_device(
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    const std::string& id,
+    long long now
+);
 
 } // namespace holder::home
