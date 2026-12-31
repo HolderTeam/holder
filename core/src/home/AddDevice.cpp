@@ -1,6 +1,7 @@
 #include "home/AddDevice.h"
 
 #include "git/RemoteAddress.h"
+#include "message/SshPublicKey.h"
 #include "text/Unicode.h"
 
 #include <nlohmann/json.hpp>
@@ -145,17 +146,18 @@ std::optional<std::string> server_of(const std::string& address) {
   return std::string(server);
 }
 
-bool is_fingerprint(const std::string& text) {
-  return text.size() == 50 && text.starts_with("SHA256:") &&
-         std::ranges::all_of(text.substr(7), [](unsigned char c) {
-           return std::isalnum(c) != 0 || c == '+' || c == '/';
-         });
+bool is_server_key(const std::string& text) {
+  const auto space = text.find(' ');
+  return space != std::string::npos && holder::message::is_complete_ssh_key(
+                                           std::string_view(text).substr(0, space),
+                                           std::string_view(text).substr(space + 1)
+                                       );
 }
 
 std::string require_server(const HomeToJoin& home) {
   auto server = server_of(home.address);
-  if (!server || home.server_fingerprints.size() > 8 ||
-      !std::ranges::all_of(home.server_fingerprints, is_fingerprint))
+  if (!server || home.server_keys.size() > 8 ||
+      !std::ranges::all_of(home.server_keys, is_server_key))
     throw std::invalid_argument("not a Home another device can reach");
   return *server;
 }
@@ -357,7 +359,7 @@ DeviceInvitation::DeviceInvitation(HomeToJoin home, long long now)
       {"secret", encoded(secret_.data(), SecretBytes::size())},
       {"home", home.address},
   };
-  if (!home.server_fingerprints.empty()) code["server"] = home.server_fingerprints;
+  if (!home.server_keys.empty()) code["server"] = home.server_keys;
   code_ = code.dump();
   erase(code["secret"].get_ref<std::string&>());
 }
@@ -468,7 +470,7 @@ DeviceJoining::DeviceJoining(const std::string& code) {
     decode(parsed.at("secret"), secret_.fill(), SecretBytes::size());
     erase(parsed.at("secret").get_ref<std::string&>());
     home_.address = parsed.at("home").get<std::string>();
-    home_.server_fingerprints = parsed.value("server", std::vector<std::string>{});
+    home_.server_keys = parsed.value("server", std::vector<std::string>{});
   } catch (const json::exception&) {
     throw std::invalid_argument("not a whole code");
   }

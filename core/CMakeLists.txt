@@ -279,6 +279,8 @@ set(HOLDER_CORE_SOURCES
   src/home/AddDevice.cpp
   src/home/DeviceMessages.cpp
   src/home/FollowHome.cpp
+  src/home/HomeDevices.cpp
+  src/home/ShareHome.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
   src/home/MergeHome.cpp

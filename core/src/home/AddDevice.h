@@ -49,8 +49,9 @@ class SecretBytes {
 // What the code tells a new device, besides its secrets.
 struct HomeToJoin {
   std::string address; // Home's Git address, without any password.
-  // Its SSH server's keys, as SHA256:... For a device that has never had a key for that server.
-  std::vector<std::string> server_fingerprints;
+  // Its SSH server's keys, as "ssh-ed25519 AAAA...". For a device that has never had a key for that
+  // server. Whole ones, as libgit2 has to know a kind of key before it asks a server for it.
+  std::vector<std::string> server_keys;
 };
 
 // The side that has Home. One for each code; it does nothing more once the code has ended.

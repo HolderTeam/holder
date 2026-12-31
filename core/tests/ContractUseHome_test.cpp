@@ -18,9 +18,11 @@
 #include "git/InterruptedPull.h"
 #include "home/FollowHome.h"
 #include "home/Home.h"
+#include "home/HomeDevices.h"
 #include "home/MergeHome.h"
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
+#include "identity/Uuid.h"
 #include "model/Resource.h"
 #include "platform/DatabaseRebuild.h"
 #include "platform/Fs.h"
@@ -927,6 +929,35 @@ TEST_CASE("What Holder's AI saved doesn't stop a merge", "[contract][projects][h
   const fs::path root = phone.stored(home)->root_path;
   CHECK_FALSE(fs::exists(root / "ai_nudge_dismissals"));
   CHECK_FALSE(fs::exists(root / "ai_thread_state"));
+}
+
+TEST_CASE(
+    "The devices in a Home stay behind when it merges",
+    "[contract][projects][home][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.write(phone.first_home, "Mine");
+  phone.use([&] {
+    const auto id = holder::identity::uuid_v4();
+    holder::home::note_device_being_added(
+        phone.git,
+        *phone.stored(phone.first_home),
+        id,
+        "Tablet",
+        5
+    );
+  });
+  phone.open(world.laptop.file_of(home));
+  phone.use_as_home(home);
+  CHECK(phone.is_home(home));
+  CHECK(std::ranges::count(phone.titles(home), "Mine") == 1);
+  CHECK(phone
+            .use([&] {
+              return holder::home::list_home_devices(*phone.stored(home));
+            })
+            .empty());
 }
 
 TEST_CASE("Who someone is in a Home comes along with it", "[contract][projects][home][use-home]") {

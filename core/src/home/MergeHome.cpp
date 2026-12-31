@@ -14,6 +14,7 @@
 #include "card/TagRepo.h"
 #include "git/GitRepo.h"
 #include "home/Home.h"
+#include "home/HomeDevices.h"
 #include "home/ProjectList.h"
 #include "identity/IdentityManifest.h"
 #include "model/ConflictError.h"
@@ -64,7 +65,14 @@ bool belongs_to_the_project(const std::string& path) {
   return path == ".holder/README.md" || path == holder::project::kProjectBootstrapPath ||
          path == holder::project::kProjectManifestPath || path == kHomeMarkPath ||
          std::ranges::any_of(
-             std::array{kProjectRecords, kKeyRecords, kMovedRecords, kTakenInRecords},
+             // The other devices of one Home don't have the other's key, so theirs stay behind.
+             std::array{
+                 kProjectRecords,
+                 kKeyRecords,
+                 kMovedRecords,
+                 kTakenInRecords,
+                 kDeviceRecords
+             },
              [&](const char* kind) {
                return below(path, std::string(kHomeDir) + "/" + kind + "/");
              }
