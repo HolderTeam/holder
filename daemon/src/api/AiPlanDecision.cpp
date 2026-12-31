@@ -335,6 +335,8 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
            item.value("undo", pending ? "undo_pending" : ""),
            item.value("undo_oid", "")}
       );
+      if (item.contains("source_id"))
+        result.changes.back().source_id = item.at("source_id").get<std::string>();
     }
     return result;
   } catch (const json::exception&) {

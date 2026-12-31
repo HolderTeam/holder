@@ -517,62 +517,25 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
-        "preview_ai_tags": BoundaryBinding(
-            handler="holder::api::preview_ai_tags",
-            header="api/AiRuns.h",
-            services=("db", "fts", "git_ops", "registry", "secret_store", "provider_sessions", "tag_assignments"),
-            arguments=("request",),
-            exceptions={},
-        ),
-        "get_ai_tags": BoundaryBinding(
-            handler="holder::api::get_ai_tags",
-            header="api/AiRuns.h",
-            services=("db", "tag_assignments"),
-            arguments=(),
-            exceptions={},
-        ),
-        "run_ai_tags": BoundaryBinding(
-            handler="holder::api::run_ai_tags",
-            header="api/AiRuns.h",
-            services=("db", "fts", "git_ops", "registry", "secret_store", "provider_sessions", "tag_assignments"),
-            arguments=("assignment_id", "request"),
-            exceptions={},
-        ),
-        "stop_ai_tags": BoundaryBinding(
-            handler="holder::api::stop_ai_tags",
-            header="api/AiRuns.h",
-            services=("db", "tag_assignments"),
-            arguments=("assignment_id", "request"),
-            exceptions={},
-        ),
-        "preview_ai_links": BoundaryBinding(
-            handler="holder::api::preview_ai_links",
-            header="api/AiRuns.h",
-            services=("db", "fts", "git_ops", "registry", "secret_store", "provider_sessions", "tag_assignments"),
-            arguments=("request",),
-            exceptions={},
-        ),
-        "get_ai_links": BoundaryBinding(
-            handler="holder::api::get_ai_links",
-            header="api/AiRuns.h",
-            services=("db", "tag_assignments"),
-            arguments=(),
-            exceptions={},
-        ),
-        "run_ai_links": BoundaryBinding(
-            handler="holder::api::run_ai_links",
-            header="api/AiRuns.h",
-            services=("db", "fts", "git_ops", "registry", "secret_store", "provider_sessions", "tag_assignments"),
-            arguments=("assignment_id", "request"),
-            exceptions={},
-        ),
-        "stop_ai_links": BoundaryBinding(
-            handler="holder::api::stop_ai_links",
-            header="api/AiRuns.h",
-            services=("db", "tag_assignments"),
-            arguments=("assignment_id", "request"),
-            exceptions={},
-        ),
+        **{
+            f"{action}_ai_{kind}": BoundaryBinding(
+                handler=f"holder::api::{action}_ai_{kind}",
+                header="api/AiRuns.h",
+                services=(
+                    ("db", "fts", "git_ops", "registry", "secret_store", "provider_sessions", "tag_assignments")
+                    if action in ("preview", "run") else ("db", "tag_assignments")
+                ),
+                arguments=arguments,
+                exceptions={},
+            )
+            for kind in ("tags", "links", "summaries")
+            for action, arguments in (
+                ("preview", ("request",)),
+                ("get", ()),
+                ("run", ("assignment_id", "request")),
+                ("stop", ("assignment_id", "request")),
+            )
+        },
         "get_ai_assignments": BoundaryBinding(
             handler="holder::api::get_ai_assignments",
             header="api/AiRuns.h",

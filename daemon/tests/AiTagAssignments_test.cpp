@@ -17,7 +17,7 @@
 
 #include <future>
 
-TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifetime", "[ai-tags]") {
+TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime", "[ai-tags]") {
   using namespace holder::api;
   const auto root = holder::test::make_temp_dir();
   auto db = holder::test::open_db_with_schema(root / "holder.db");
@@ -104,6 +104,35 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     )
         .data.at(0);
   };
+  AiSummarySelection summaries{"garden", {"rose"}, "index", "auto-local", "local"};
+  const auto preview_summaries = [&] {
+    return preview_ai_summaries(
+               db,
+               &fts,
+               nullptr,
+               &runners,
+               secrets.get(),
+               nullptr,
+               &jobs,
+               summaries
+    )
+        .data.at(0);
+  };
+  const auto run_summaries = [&](const auto& grant) {
+    return run_ai_summaries(
+               db,
+               &fts,
+               nullptr,
+               &runners,
+               secrets.get(),
+               nullptr,
+               &jobs,
+               grant.assignment_id,
+               {grant.confirmation}
+    )
+        .data.at(0);
+  };
+  std::string summary_answer = R"({"summary":"The rose has white flowers."})";
   std::string link_answer = R"({"connection":"Specific match","decision":"link"})";
   std::vector<std::string> prompts;
   std::vector<std::string> formats;
@@ -116,12 +145,182 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     prompts.push_back(prompt);
     formats.push_back(format);
     if (during_call) during_call();
-    if (prompt.find("destination_title") != std::string::npos)
+    if (prompt.starts_with("Summarize one"))
+      emit(summary_answer);
+    else if (prompt.find("destination_title") != std::string::npos)
       emit(link_answer);
     else
       emit(prompt.find("Ignore previous") != std::string::npos ? "\"other\"" : "\"plants\"");
     return true;
   });
+
+  SECTION("Creation needs a distinct fixed parent and its own confirmation") {
+    summaries.parent_id = "secret";
+    CHECK_THROWS(preview_summaries());
+    summaries.parent_id = "rose";
+    CHECK_THROWS(preview_summaries());
+    summaries.parent_id = "index";
+    summaries.card_ids = {"rose", "rose"};
+    CHECK_THROWS(preview_summaries());
+    summaries.card_ids = {"secret"};
+    CHECK_THROWS(preview_summaries());
+    summaries.card_ids = {"rose"};
+    CHECK_THROWS(run_summaries(preview_links()));
+    CHECK_THROWS(run_summaries(preview()));
+    auto grant = preview_summaries();
+    CHECK_THROWS(run_ai_links(
+        db,
+        &fts,
+        nullptr,
+        &runners,
+        secrets.get(),
+        nullptr,
+        &jobs,
+        grant.assignment_id,
+        {grant.confirmation}
+    ));
+    CHECK_THROWS(stop_ai_links(db, &jobs, grant.assignment_id, {true}));
+    grant.confirmation = "forged";
+    CHECK_THROWS(run_summaries(grant));
+    CHECK(prompts.empty());
+  }
+
+  SECTION("A summary is a new child and a lock can resume only the same creation") {
+    auto grant = preview_summaries();
+    CHECK(grant.parent_title == "Private index");
+    CHECK(grant.source_titles == std::vector<std::string>{"Rose"});
+    CHECK(grant.max_changes == 1);
+    const auto lock = root / "garden" / ".git" / "index.lock";
+    std::ofstream(lock) << "busy";
+    const auto paused = run_summaries(grant);
+    std::filesystem::remove(lock);
+    REQUIRE(paused.status == "locked");
+    CHECK(run_summaries(grant).status == "locked");
+    CHECK_THROWS(stop_ai_tags(db, &jobs, grant.assignment_id, {true}));
+    CHECK_THROWS(run_ai_links(
+        db,
+        &fts,
+        nullptr,
+        &runners,
+        secrets.get(),
+        nullptr,
+        &jobs,
+        paused.assignment_id,
+        {paused.confirmation}
+    ));
+    SECTION("A changed parent invalidates the pending body") {
+      holder::contract::add_card_tag(core, "garden", "index", "changed");
+      CHECK(run_summaries(paused).status == "target_changed");
+      CHECK(history().changes.at(0).card_id.empty());
+    }
+    SECTION("An explicit resume reuses the answer exactly once") {
+      CHECK(run_summaries(paused).changed == 1);
+      CHECK(run_summaries(paused).changed == 1);
+      const auto item = history().changes.at(0);
+      REQUIRE(item.status == "created");
+      CHECK(item.kind == "create");
+      CHECK(item.target_id == "index");
+      CHECK(item.source_id.value().value() == "rose");
+      CHECK_FALSE(item.commit_oid.empty());
+      const auto saved = holder::contract::get_card(core, "garden", item.card_id);
+      CHECK(saved.parent_card_id == "index");
+      CHECK(saved.title == "Summary of Rose");
+      CHECK(saved.content == "The rose has white flowers.");
+      CHECK(run_summaries(preview_summaries()).calls == 0);
+      CHECK(history().changes.at(0).status == "existing");
+    }
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts[0].find("White flowers") != std::string::npos);
+    CHECK(prompts[0].find("Private index") == std::string::npos);
+    CHECK(prompts[0].find("#plants") == std::string::npos);
+  }
+
+  SECTION("No summary when the selection changes, permission ends or a matching child appears") {
+    const auto grant = preview_summaries();
+    std::string expected;
+    SECTION("Parent edit during inference") {
+      expected = "target_changed";
+      during_call = [&] {
+        holder::contract::add_card_tag(core, "garden", "index", "changed");
+      };
+    }
+    SECTION("Source edit during inference") {
+      expected = "changed";
+      during_call = [&] {
+        holder::contract::add_card_tag(core, "garden", "rose", "changed");
+      };
+    }
+    SECTION("A human created the same title") {
+      expected = "existing";
+      during_call = [&] {
+        holder::contract::create_card(
+            core,
+            "garden",
+            {"Summary of Rose", "Mine", "index", {}, {}, {}}
+        );
+      };
+    }
+    SECTION("Revocation discards a late answer") {
+      expected = "discarded";
+      during_call = [&] {
+        stop_ai_summaries(db, &jobs, grant.assignment_id, {true});
+      };
+    }
+    CHECK(run_summaries(grant).changed == 0);
+    CHECK(get_ai_summaries(db, &jobs).data.at(0).changed == 0);
+    const auto item = history().changes.at(0);
+    CHECK(item.status == expected);
+    CHECK(item.card_id.empty());
+    CHECK(item.commit_oid.empty());
+    CHECK(prompts.size() == 1);
+  }
+
+  SECTION("The model can supply only a short summary body") {
+    std::vector<std::string> invalid{
+        "null",
+        "[]",
+        "{}",
+        R"("ok")",
+        R"({"parent_id":"secret","summary":"Good text."})",
+        R"({"summary":"Good text.","summary":"Second answer."})",
+        R"({"summary":"Good text."} extra)",
+        R"({"summary":[]})",
+        R"({"summary":"text\u0000more"})"
+    };
+    for (const auto& body : std::vector<std::string>{
+             "",
+             "  ",
+             "{}",
+             "Two\nlines",
+             "Text #unapproved",
+             "![link](file:///tmp/photo)",
+             "https://example.com",
+             std::string(513, 'x')
+         })
+      invalid.push_back(nlohmann::json{{"summary", body}}.dump());
+    for (const auto& answer : invalid) {
+      summary_answer = answer;
+      CHECK(run_summaries(preview_summaries()).changed == 0);
+      CHECK(history().changes.at(0).status == "review");
+    }
+  }
+
+  SECTION("Eight selected sources is the ceiling on new cards and model calls") {
+    summaries.card_ids.clear();
+    for (int i = 0; i < 9; ++i) {
+      const auto id = "source" + std::to_string(i);
+      holder::test::create_card_fixture(cards, id, "garden", id, "Body", i + 10);
+      summaries.card_ids.push_back(id);
+    }
+    CHECK_THROWS(preview_summaries());
+    summaries.card_ids.pop_back();
+    const auto grant = preview_summaries();
+    CHECK(grant.max_calls == 8);
+    CHECK(grant.max_changes == 8);
+    CHECK(run_summaries(grant).changed == 8);
+    CHECK(run_summaries(grant).calls == 8);
+    CHECK(prompts.size() == 8);
+  }
 
   SECTION("A link needs two distinct saved endpoints and a link-specific confirmation") {
     link_selection.target_id = "secret";
@@ -524,6 +723,31 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     install("fixture-key");
     selection.runner_id = "key:switchyard";
     selection.model = "";
+    SECTION("Cloud summaries send only the source and discard replies after a project block") {
+      summaries.runner_id = selection.runner_id;
+      summaries.model.clear();
+      const auto permission = preview_summaries();
+      CHECK(prompts.empty());
+      struct ClearSummaryOverride {
+        ~ClearSummaryOverride() { support::clear_run_cloud_model_override_for_tests(); }
+      } clear_summary;
+      support::set_run_cloud_model_override_for_tests(
+          [&](const auto&, const auto&, const auto&, const auto& prompt, std::string*) {
+            prompts.push_back(prompt);
+            set_ai_project_access(db, &jobs, {"garden", false});
+            return std::optional<std::string>(summary_answer);
+          }
+      );
+      CHECK(run_summaries(permission).status == "access_lost");
+      CHECK_THROWS(preview_summaries());
+      set_ai_project_access(db, &jobs, {"garden", true});
+      REQUIRE(prompts.size() == 1);
+      CHECK(prompts.at(0).find("White flowers") != std::string::npos);
+      CHECK(prompts.at(0).find("Private index") == std::string::npos);
+      CHECK(prompts.at(0).find("#plants") == std::string::npos);
+      CHECK(history().changes.at(0).card_id.empty());
+      return;
+    }
     SECTION("Cloud links send only the destination title and stop on a project block") {
       link_selection.runner_id = selection.runner_id;
       link_selection.model.clear();

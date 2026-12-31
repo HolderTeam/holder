@@ -55,9 +55,16 @@ internal class DelegationView : Gtk.Box {
         if (grant.links())
             task = "Add a reference from each matching source to this destination only\n“%s” · %s".printf(
                 grant.target_title, grant.target_id);
-        return ("%s · %s · %s\n%s · %s\n%s\nUp to %d changes and %d model calls. Expires at %s.").printf(
+        if (grant.summaries())
+            task = "Create at most one short summary card per source under this parent only\n“%s” · %s".printf(
+                grant.target_title, grant.target_id);
+        string limit = grant.max_changes == 1 ? "1 change" : "%d changes".printf(grant.max_changes);
+        if (grant.summaries())
+            limit = grant.max_changes == 1 ? "1 new card" : "%d new cards".printf(grant.max_changes);
+        string calls = grant.max_calls == 1 ? "1 model call" : "%d model calls".printf(grant.max_calls);
+        return ("%s · %s · %s\n%s · %s\n%s\nUp to %s and %s. Expires at %s.").printf(
             provider, grant.model, grant.account, grant.project_name, grant.project_id,
-            task, grant.max_changes, grant.max_calls, deadline.format("%X"));
+            task, limit, calls, deadline.format("%X"));
     }
 
     private void display(AssignmentPermission? grant) {
@@ -72,9 +79,10 @@ internal class DelegationView : Gtk.Box {
         visible = grant != null;
         if (grant != null) {
             progress.label = "%s · %s · %d of %d checked · %d saved · %d calls".printf(
-                grant.project_name, AssignmentPermission.outcome(grant.status, grant.links()), grant.processed,
+                grant.project_name, AssignmentPermission.outcome(grant.status, grant.kind), grant.processed,
                 grant.card_ids.length, grant.changed, grant.calls);
             if (grant.links()) progress.label += "\nLinks to “" + grant.target_title + "”";
+            if (grant.summaries()) progress.label += "\nSummaries under “" + grant.target_title + "”";
             if (!grant.active()) progress.label += "\nInspect changes and undo in History → Assistant assignments.";
             progress.tooltip_text = description(grant);
             stop.visible = grant.active();
@@ -163,8 +171,10 @@ internal class DelegationView : Gtk.Box {
         private Gtk.SearchEntry search = new Gtk.SearchEntry() { placeholder_text = "Filter tags and notes" };
 
         public Gtk.DropDown? destination;
+        private bool summaries;
 
-        public Selection(Gee.List<TagCount> available, Gee.List<CardSummary> cards, bool links) {
+        public Selection(Gee.List<TagCount> available, Gee.List<CardSummary> cards, AssignmentKind kind) {
+            summaries = kind == AssignmentKind.SUMMARIES;
             var list = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
             var seen = new Gee.HashMap<string, int>();
             foreach (var card in cards) seen[card.title] = (seen.has_key(card.title) ? seen[card.title] : 0) + 1;
@@ -172,9 +182,9 @@ internal class DelegationView : Gtk.Box {
             foreach (var card in cards) {
                 names.add(seen[card.title] > 1 ? card.title + " · " + card.card_id : card.title);
             }
-            if (links) {
-                list.append(caption("Link matching notes to"));
-                var options = new Gtk.StringList({ "Choose a destination…" });
+            if (kind != AssignmentKind.TAGS) {
+                list.append(caption(summaries ? "Create summaries under" : "Link matching notes to"));
+                var options = new Gtk.StringList({ summaries ? "Choose a parent…" : "Choose a destination…" });
                 foreach (var name in names) options.append(name);
                 var title = new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string");
                 destination = new Gtk.DropDown(options, title) {
@@ -192,7 +202,9 @@ internal class DelegationView : Gtk.Box {
                 list.append(caption("Saved notes"));
             }
             foreach (var name in names) append_choice(list, notes, name);
-            picker = dialog(links ? "Delegate links" : "Delegate tags", "", list, "Review permission");
+            string heading = kind == AssignmentKind.LINKS ? "Delegate links" : "Delegate tags";
+            if (summaries) heading = "Create summary cards";
+            picker = dialog(heading, "", list, "Review permission");
             if (destination != null) destination.notify["selected"].connect(update);
             search.search_changed.connect(update);
             update();
@@ -223,9 +235,11 @@ internal class DelegationView : Gtk.Box {
                     if (i + 1 == target) notes[i].active = false;
                 }
                 int selected = filter(notes, query);
-                picker.body = ("%d of 16 source notes\nChoose one destination. " +
-                    "Review the permission before anything is sent.").printf(selected);
-                picker.set_response_enabled("ok", selected > 0 && selected <= 16 && target > 0 && target <= notes.size);
+                int limit = summaries ? 8 : 16;
+                string task = summaries ? "Choose one parent." : "Choose one destination.";
+                picker.body = ("%d of %d source notes\n%s Review the permission before anything is sent.").printf(
+                    selected, limit, task);
+                picker.set_response_enabled("ok", selected > 0 && selected <= limit && target > 0 && target <= notes.size);
                 return;
             }
             int allowed = filter(tags, query);
@@ -236,20 +250,22 @@ internal class DelegationView : Gtk.Box {
         }
     }
 
-    public async void select_notes(IHolderApi client, string project, string runner, string model, bool links = false) {
+    public async void select_notes(IHolderApi client, string project, string runner, string model,
+                                   AssignmentKind kind = AssignmentKind.TAGS) {
+        bool with_destination = kind != AssignmentKind.TAGS;
         var service = api;
         if (service == null || busy()) return;
         try {
             var cards = yield client.list_cards(project, "all");
             Gee.List<TagCount> tags = new Gee.ArrayList<TagCount>();
-            if (!links) tags = yield client.list_project_tags(project);
+            if (!with_destination) tags = yield client.list_project_tags(project);
             if (api != service || project_id != project || busy()) return;
-            if (links ? cards.size < 2 : (cards.is_empty || tags.is_empty)) {
-                failed(links ? "Choose a project with at least two saved notes."
+            if (with_destination ? cards.size < 2 : (cards.is_empty || tags.is_empty)) {
+                failed(with_destination ? "Choose a project with at least two saved notes."
                              : "This project needs a saved note and an existing tag.");
                 return;
             }
-            var selection = new Selection(tags, cards, links);
+            var selection = new Selection(tags, cards, kind);
             if ((yield selection.picker.choose(this.get_parent(), null)) != "ok" ||
                 project_id != project || service != api) return;
             string[] allowed = {};
@@ -261,17 +277,20 @@ internal class DelegationView : Gtk.Box {
                 note_titles[cards[i].card_id] = selection.names[i];
             }
             AssignmentPermission grant;
-            if (links) {
+            if (with_destination) {
                 uint index = ((!) selection.destination).selected;
                 if (index == 0 || index > cards.size) return;
                 string target_id = cards[(int) index - 1].card_id;
-                grant = yield service.preview_links(project, ids, target_id, runner, model);
+                if (kind == AssignmentKind.SUMMARIES)
+                    grant = yield service.preview_summaries(project, ids, target_id, runner, model);
+                else
+                    grant = yield service.preview_links(project, ids, target_id, runner, model);
                 if (grant.target_id != target_id) return;
             } else {
                 grant = yield service.preview_tags(project, ids, allowed, runner, model);
             }
             if (project_id != project || api != service || grant.project_id != project ||
-                grant.runner_id != runner || busy()) return;
+                grant.runner_id != runner || grant.kind != kind || busy()) return;
             yield confirm(grant);
         } catch (Error e) {
             failed(e.message);
@@ -282,7 +301,7 @@ internal class DelegationView : Gtk.Box {
         string[] names = {};
         for (int i = 0; i < grant.card_ids.length; i++) {
             string id = grant.card_ids[i];
-            if (grant.links()) names += "“%s” · %s".printf(grant.source_titles[i], id);
+            if (grant.kind != AssignmentKind.TAGS) names += "“%s” · %s".printf(grant.source_titles[i], id);
             else if (note_titles.has_key(id)) names += note_titles[id];
             else names += id;
         }
@@ -297,16 +316,21 @@ internal class DelegationView : Gtk.Box {
         contents.append(caption(description(grant)));
         var cloud = AiRunTarget.is_cloud(grant.runner_id);
         if (cloud) {
-            string shared = grant.links() ? "the destination title" : "the permitted tags";
-            contents.append(caption("The selected cloud provider will receive each saved source title and body " +
-                "with " + shared + ", one note at a time. You can block cloud AI for this project in Config."));
+            string extra = grant.links() ? " with the destination title" : " with the permitted tags";
+            if (grant.summaries()) extra = "";
+            contents.append(caption("The selected cloud provider will receive each saved source title and body" +
+                extra + ", one note at a time. You can block cloud AI for this project in Config."));
         } else contents.append(caption("Small on-device models make more mistakes. Check the changes afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
             "Stop in the Assistant or revoke in Preferences → Privacy. Review or undo in History."));
-        if (grant.links()) contents.append(caption("Source notes"));
+        if (grant.summaries())
+            contents.append(caption("Holder names each card “Summary of” followed by the source title. " +
+                "It skips titles already in use under this parent. Check summaries for mistakes."));
+        if (grant.kind != AssignmentKind.TAGS) contents.append(caption("Source notes"));
         foreach (var name in source_names(grant)) contents.append(caption(name));
         var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?",
-            "Leave uncertain matches for review. Limits include all retries.", contents,
+            grant.summaries() ? "Existing cards stay unchanged. Limits include all retries."
+                              : "Leave uncertain matches for review. Limits include all retries.", contents,
             retry ? "Resume" : "Allow once and start");
         if ((yield popup.choose(this.get_parent(), null)) != "ok" || service != api || launching) return;
         if (!retry && (project_id != grant.project_id || busy())) return;

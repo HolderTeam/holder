@@ -425,6 +425,71 @@ class AiLinkPermissions(Record):
     """At most one assignment. A preview grants no permission."""
 
 
+class AiSummarySelection(Record):
+    """Choose source notes and one fixed parent in this project. No model call."""
+
+    project_id: str
+    """Project containing the selected notes."""
+    card_ids: list[str]
+    """One to eight different live plain cards, in processing order."""
+    parent_id: str
+    """Exact ID of a different live plain note in the same project."""
+    runner_id: str
+    """The built-in local runner or an explicitly selected cloud account type and provider."""
+    model: str
+    """Exact model, or empty to resolve one during preview."""
+
+
+class AiSummaryPermission(Record):
+    """One temporary permission. The daemon fixes the selection and all limits before launch."""
+
+    assignment_id: str
+    """The local assignment, also used to inspect or undo confirmed saves."""
+    project_id: str
+    """Fixed project ID."""
+    project_name: str
+    """Project name at preview."""
+    card_ids: list[str]
+    """Selected saved notes, in order."""
+    source_titles: list[str]
+    """Saved titles for local review, in card_ids order."""
+    parent_id: str
+    """Only permitted parent, fixed before confirmation."""
+    parent_title: str
+    """For local confirmation only. No parent data is sent to the model."""
+    runner_id: str
+    """Selected provider or local runner."""
+    model: str
+    """Exact model for this assignment."""
+    account: str
+    """Local profile or cloud account label. No credentials."""
+    expires_at: Int64
+    """Deadline in epoch seconds, including any pauses."""
+    max_calls: Int64
+    """Maximum model invocations."""
+    max_changes: Int64
+    """Maximum new summary cards, at most one per source."""
+    calls: Int64
+    """Invocations reserved so far, including failures."""
+    changed: Int64
+    """Confirmed saves."""
+    processed: Int64
+    """Number of cards with a final outcome."""
+    status: str
+    """Preview, running, locked, or a terminal outcome. See History for individual cards."""
+    confirmation: str
+    """Single-use confirmation returned only for preview or a resumable lock."""
+
+
+class AiSummaryPermissions(Record):
+    """The current assignment on this device, or an empty list."""
+
+    ok: bool
+    """Whether the operation succeeded."""
+    data: list[AiSummaryPermission]
+    """At most one assignment. A preview grants no permission."""
+
+
 class AiTagConfirmation(Record):
     """Explicit confirmation after inspecting the preview or a pause."""
 
@@ -447,7 +512,7 @@ class AiAssignmentChange(Record):
     card_id: str
     """The affected card ID, empty if unknown."""
     target_id: str
-    """The other card ID for a resolved link, empty otherwise."""
+    """The destination of a link or the parent of a delegated summary, empty otherwise."""
     status: str
     """The apply outcome, including locked, not_attempted or uncertain for unfinished work."""
     commit_oid: str
@@ -456,6 +521,8 @@ class AiAssignmentChange(Record):
     """The undo outcome, empty if undo has not started."""
     undo_oid: str
     """Full Git commit ID of a confirmed reversal, empty otherwise."""
+    source_id: str | None | MISSING = MISSING
+    """Source note of a delegated summary, even if no card was created."""
 
 
 class AiAssignment(Record):

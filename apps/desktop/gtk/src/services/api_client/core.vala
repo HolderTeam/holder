@@ -185,19 +185,25 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
 
     public async AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
                                              string runner_id, string model) throws Error {
-        return yield preview_assignment(project_id, cards, tags, null, runner_id, model);
+        return yield preview_assignment(AssignmentKind.TAGS, project_id, cards, tags, null, runner_id, model);
     }
 
     public async AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
                                                      string runner_id, string model) throws Error {
-        return yield preview_assignment(project_id, cards, {}, target_id, runner_id, model);
+        return yield preview_assignment(AssignmentKind.LINKS, project_id, cards, {}, target_id, runner_id, model);
     }
 
-    private static string assignment_path(bool links) {
-        return links ? "/ai/link-assignments" : "/ai/tag-assignments";
+    public async AssignmentPermission preview_summaries(string project_id, string[] cards, string parent_id,
+                                                          string runner_id, string model) throws Error {
+        return yield preview_assignment(AssignmentKind.SUMMARIES, project_id, cards, {}, parent_id, runner_id, model);
     }
 
-    private async AssignmentPermission preview_assignment(string project_id, string[] cards, string[] tags,
+    private static string assignment_path(AssignmentKind kind) {
+        if (kind == AssignmentKind.SUMMARIES) return "/ai/summary-assignments";
+        return kind == AssignmentKind.LINKS ? "/ai/link-assignments" : "/ai/tag-assignments";
+    }
+
+    private async AssignmentPermission preview_assignment(AssignmentKind kind, string project_id, string[] cards, string[] tags,
                                                           string? target_id, string runner_id, string model) throws Error {
         var body = new Json.Builder();
         body.begin_object();
@@ -208,7 +214,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         foreach (var id in cards) body.add_string_value(id);
         body.end_array();
         if (target_id != null) {
-            body.set_member_name("target_id").add_string_value((!) target_id);
+            body.set_member_name(kind == AssignmentKind.SUMMARIES ? "parent_id" : "target_id");
+            body.add_string_value((!) target_id);
         } else {
             body.set_member_name("tags").begin_array();
             foreach (var tag in tags) body.add_string_value(tag);
@@ -217,9 +224,9 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         body.end_object();
         // The caller's array may be temporary. Own the IDs across the request.
         string[] selected = cards;
-        var root = yield request_json("POST", assignment_path(target_id != null) + "/preview",
+        var root = yield request_json("POST", assignment_path(kind) + "/preview",
                                       json_string_from_builder(body), null);
-        var grant = (!) ApiParsersCards.parse_assignment_permission(root, false, target_id != null);
+        var grant = (!) ApiParsersCards.parse_assignment_permission(root, false, kind);
         if (grant.project_id != project_id || grant.runner_id != runner_id || grant.card_ids.length != selected.length ||
             (target_id != null && grant.target_id != target_id) || grant.status != "preview" || grant.confirmation == "")
             throw new ApiError.PROTOCOL("The assignment preview does not match the selection.");
@@ -233,7 +240,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         var tags = ApiParsersCards.parse_assignment_permission(root, true);
         if (tags != null) return tags;
         root = yield request_json("GET", "/ai/link-assignments", null, null);
-        return ApiParsersCards.parse_assignment_permission(root, true, true);
+        var links = ApiParsersCards.parse_assignment_permission(root, true, AssignmentKind.LINKS);
+        if (links != null) return links;
+        root = yield request_json("GET", "/ai/summary-assignments", null, null);
+        return ApiParsersCards.parse_assignment_permission(root, true, AssignmentKind.SUMMARIES);
     }
 
     public async AssignmentPermission run_assignment(AssignmentPermission grant) throws Error {
@@ -241,17 +251,17 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         body.begin_object();
         body.set_member_name("confirmation").add_string_value(grant.confirmation);
         body.end_object();
-        var path = assignment_path(grant.links()) + "/%s/run".printf(Uri.escape_string(grant.assignment_id));
+        var path = assignment_path(grant.kind) + "/%s/run".printf(Uri.escape_string(grant.assignment_id));
         var root = yield post_slow_json(path, json_string_from_builder(body), null);
-        var result = (!) ApiParsersCards.parse_assignment_permission(root, false, grant.links());
+        var result = (!) ApiParsersCards.parse_assignment_permission(root, false, grant.kind);
         if (result.status == "locked") repository_locked(grant.project_id);
         return result;
     }
 
     public async AssignmentPermission stop_assignment(AssignmentPermission grant, bool revoke) throws Error {
-        var path = assignment_path(grant.links()) + "/%s/stop".printf(Uri.escape_string(grant.assignment_id));
+        var path = assignment_path(grant.kind) + "/%s/stop".printf(Uri.escape_string(grant.assignment_id));
         var root = yield request_json("POST", path, revoke ? "{\"revoke\":true}" : "{\"revoke\":false}", null);
-        return (!) ApiParsersCards.parse_assignment_permission(root, false, grant.links());
+        return (!) ApiParsersCards.parse_assignment_permission(root, false, grant.kind);
     }
 
     public async AssignmentUndo undo_assignment(string project_id, string assignment_id,

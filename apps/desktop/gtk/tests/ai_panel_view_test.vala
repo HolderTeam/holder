@@ -853,10 +853,20 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
         grant.source_titles = {"Peas"};
         grant.target_id = target_id;
         grant.target_title = "Plants";
+        grant.kind = HolderLinux.AssignmentKind.LINKS;
         grant.assignment_id = "links";
         grant.status = "preview";
         grant.confirmation = "token";
         return grant;
+    }
+
+    public async HolderLinux.AssignmentPermission preview_summaries(string project_id, string[] cards, string parent_id,
+                                                                    string runner_id, string model) throws Error {
+        var result = yield preview_links(project_id, cards, parent_id, runner_id, model);
+        result.kind = HolderLinux.AssignmentKind.SUMMARIES;
+        result.assignment_id = "summaries";
+        result.max_changes = result.max_calls = 1;
+        return result;
     }
 
     public async HolderLinux.AssignmentPermission run_assignment(HolderLinux.AssignmentPermission grant) throws Error {
@@ -916,15 +926,16 @@ private Gtk.CheckButton? source_choice(Gtk.Widget widget, string title) {
     return null;
 }
 
-private void exercise_link_picker(bool allow) {
+private void exercise_destination_picker(bool allow, bool summaries) {
     var api = new TagAssignmentApi() { include_card2 = true };
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
     panel.set_access_project("home");
     var window = new Adw.Window() { default_width = 520, default_height = 680, content = panel.widget };
     window.present();
-    assert(find_button_with_label(panel.widget, "Delegate links…") != null);
-    panel.assignments.select_notes.begin(api, "home", "key:example", "acorn", true);
+    assert(find_button_with_label(panel.widget, summaries ? "Create summaries…" : "Delegate links…") != null);
+    var kind = summaries ? HolderLinux.AssignmentKind.SUMMARIES : HolderLinux.AssignmentKind.LINKS;
+    panel.assignments.select_notes.begin(api, "home", "key:example", "acorn", kind);
     assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
     var picker = (Adw.AlertDialog) window.get_visible_dialog();
     var dropdowns = new Gee.ArrayList<Gtk.DropDown>();
@@ -947,7 +958,14 @@ private void exercise_link_picker(bool allow) {
     assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
                                     window.get_visible_dialog() is Adw.AlertDialog));
     var confirm = (Adw.AlertDialog) window.get_visible_dialog();
-    assert(((!) find_label_with_prefix(confirm, "The selected cloud provider")).label.contains("destination title"));
+    string disclosure = ((!) find_label_with_prefix(confirm, "The selected cloud provider")).label;
+    assert(disclosure.contains("destination title") == !summaries);
+    if (summaries) {
+        assert(disclosure.contains("source title and body, one note at a time"));
+        assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("under this parent only"));
+        assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("1 new card and 1 model call"));
+        assert(find_label_with_prefix(confirm, "Holder names each card") != null);
+    }
     assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("“Plants” · c2"));
     assert(find_label_with_prefix(confirm, "“Peas” · c1") != null);
     assert(api.launches == 0 && !panel.cloud_notice_seen);
@@ -955,7 +973,7 @@ private void exercise_link_picker(bool allow) {
     settle();
     assert(api.launches == (allow ? 1 : 0) && panel.cloud_notice_seen == allow);
     if (allow) {
-        assert(api.grant.links() && api.grant.target_id == "c2");
+        assert(api.grant.kind == kind && api.grant.target_id == "c2");
         assert(api.grant.card_ids.length == 1 && api.grant.card_ids[0] == "c1");
     }
     window.destroy();
@@ -2044,8 +2062,10 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/tag-picker", test_tag_picker_requires_confirmation);
-    Test.add_func("/holder/ai-panel/link-picker-confirm", () => { exercise_link_picker(true); });
-    Test.add_func("/holder/ai-panel/link-picker-cancel", () => { exercise_link_picker(false); });
+    Test.add_func("/holder/ai-panel/link-picker-confirm", () => { exercise_destination_picker(true, false); });
+    Test.add_func("/holder/ai-panel/link-picker-cancel", () => { exercise_destination_picker(false, false); });
+    Test.add_func("/holder/ai-panel/summary-picker-confirm", () => { exercise_destination_picker(true, true); });
+    Test.add_func("/holder/ai-panel/summary-picker-cancel", () => { exercise_destination_picker(false, true); });
     Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);

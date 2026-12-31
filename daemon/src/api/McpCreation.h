@@ -33,6 +33,7 @@ class Creation {
   // A multi-card approval keeps its progress on disk only. Never cache its drafts.
   void checkpoint(const nlohmann::json& receipt);
 
+  static const char* assignment_tool(const nlohmann::json& receipt);
   // Open an existing indexed plan without its original conversation or draft.
   Creation(const std::filesystem::path& ledger, const std::string& project, const std::string& id);
 

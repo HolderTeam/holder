@@ -575,9 +575,10 @@ public class AssignmentChange : Object {
     public string commit_oid;
     public string undo_status;
     public string undo_oid;
+    public string source_id;
 
     public AssignmentChange(string kind, string card_id, string target_id, string status,
-                            string commit_oid, string undo_status, string undo_oid) {
+                            string commit_oid, string undo_status, string undo_oid, string source_id = "") {
         this.kind = kind;
         this.card_id = card_id;
         this.target_id = target_id;
@@ -585,6 +586,7 @@ public class AssignmentChange : Object {
         this.commit_oid = commit_oid;
         this.undo_status = undo_status;
         this.undo_oid = undo_oid;
+        this.source_id = source_id;
     }
 
     public bool saved() {
@@ -592,7 +594,14 @@ public class AssignmentChange : Object {
     }
 }
 
+public enum AssignmentKind {
+    TAGS,
+    LINKS,
+    SUMMARIES
+}
+
 public class AssignmentPermission : Object {
+    public AssignmentKind kind = AssignmentKind.TAGS;
     public string assignment_id;
     public string project_id;
     public string project_name;
@@ -606,7 +615,11 @@ public class AssignmentPermission : Object {
     public string[] source_titles = {};
 
     public bool links() {
-        return target_id != "";
+        return kind == AssignmentKind.LINKS;
+    }
+
+    public bool summaries() {
+        return kind == AssignmentKind.SUMMARIES;
     }
     public int64 expires_at;
     public int max_calls;
@@ -621,9 +634,11 @@ public class AssignmentPermission : Object {
         return status == "running" || status == "locked";
     }
 
-    public static string outcome(string state, bool links) {
+    public static string outcome(string state, AssignmentKind kind) {
         switch (state) {
-            case "running": return links ? "Linking notes" : "Tagging notes";
+            case "running":
+                if (kind == AssignmentKind.SUMMARIES) return "Creating summary cards";
+                return kind == AssignmentKind.LINKS ? "Linking notes" : "Tagging notes";
             case "completed": return "Completed";
             case "stopped": return "Stopped";
             case "revoked": return "Permission revoked";

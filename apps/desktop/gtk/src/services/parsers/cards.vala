@@ -81,12 +81,14 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new AssignmentUndo(data.get_string_member("preview"), data.get_string_member("head_oid"), changes);
     }
 
-    public static AssignmentPermission? parse_assignment_permission(Json.Object root, bool optional = false, bool links = false) throws Error {
+    public static AssignmentPermission? parse_assignment_permission(Json.Object root, bool optional = false,
+                                                                   AssignmentKind kind = AssignmentKind.TAGS) throws Error {
         var rows = root.get_array_member("data");
         if (optional && rows != null && rows.get_length() == 0) return null;
         if (rows == null || rows.get_length() != 1) throw new ApiError.PROTOCOL("Missing assignment");
         var row = rows.get_object_element(0);
         var grant = new AssignmentPermission();
+        grant.kind = kind;
         grant.assignment_id = row.get_string_member("assignment_id");
         grant.project_id = row.get_string_member("project_id");
         grant.project_name = row.get_string_member("project_name");
@@ -105,14 +107,16 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         string[] ids = {};
         for (uint i = 0; i < cards.get_length(); i++) ids += cards.get_string_element(i);
         grant.card_ids = ids;
-        if (links) {
-            grant.target_id = ApiParsersCommon.string_member_or_empty(row, "target_id");
-            grant.target_title = ApiParsersCommon.string_member_or_empty(row, "target_title");
+        if (kind != AssignmentKind.TAGS) {
+            bool summary = grant.summaries();
+            grant.target_id = ApiParsersCommon.string_member_or_empty(row, summary ? "parent_id" : "target_id");
+            grant.target_title = ApiParsersCommon.string_member_or_empty(row, summary ? "parent_title" : "target_title");
             var titles = row.has_member("source_titles") ? row.get_array_member("source_titles") : null;
             if (grant.target_id == "" || grant.target_title.strip() == "" || titles == null ||
-                titles.get_length() != ids.length || ids.length == 0 || ids.length > 16 ||
+                titles.get_length() != ids.length || ids.length == 0 || ids.length > (summary ? 8 : 16) ||
+                (summary && (grant.max_calls != ids.length || grant.max_changes != ids.length)) ||
                 grant.target_id in ids)
-                throw new ApiError.PROTOCOL("Invalid link assignment");
+                throw new ApiError.PROTOCOL("Invalid assignment destination or limits");
             string[] sources = {};
             for (uint i = 0; i < titles.get_length(); i++) sources += titles.get_string_element(i);
             grant.source_titles = sources;
@@ -140,7 +144,7 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                     item.get_string_member("kind"), item.get_string_member("card_id"),
                     item.get_string_member("target_id"), item.get_string_member("status"),
                     item.get_string_member("commit_oid"), item.get_string_member("undo_status"),
-                    item.get_string_member("undo_oid")
+                    item.get_string_member("undo_oid"), ApiParsersCommon.string_member_or_empty(item, "source_id")
                 );
             }
             entries += new AssistantAssignment(

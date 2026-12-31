@@ -71,14 +71,21 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         if (reversed > 0) result += " · %d undone".printf(reversed);
         if (entry.delegation_status != "") {
             bool links = entry.changes[0].kind == "link";
+            bool summaries = entry.changes[0].kind == "create";
+            var kind = links ? AssignmentKind.LINKS : AssignmentKind.TAGS;
+            if (summaries) kind = AssignmentKind.SUMMARIES;
             if (links && entry.delegation_status != "running") result = "Links · " + result;
-            if (existing > 0) result += links ? " · %d already linked".printf(existing)
-                                             : " · %d already tagged".printf(existing);
+            if (summaries && entry.delegation_status != "running") result = "Summary cards · " + result;
+            if (existing > 0) {
+                if (summaries) result += " · %d skipped due to matching titles".printf(existing);
+                else result += links ? " · %d already linked".printf(existing)
+                                     : " · %d already tagged".printf(existing);
+            }
             int remaining = entry.changes.length - saved - existing;
             if (remaining > 0 && entry.delegation_status != "running" && entry.delegation_status != "locked")
                 result += " · %d left for review".printf(remaining);
             if (attention) result += " · Needs attention";
-            return AssignmentPermission.outcome(entry.delegation_status, links) + " · " + result;
+            return AssignmentPermission.outcome(entry.delegation_status, kind) + " · " + result;
         }
         if (attention) result += " · Needs attention";
         return count + " · " + result;

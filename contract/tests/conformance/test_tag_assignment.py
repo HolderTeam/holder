@@ -41,6 +41,9 @@ def local_runner(monkeypatch):
             prompts.append(body["prompt"])
             sent.set()
             release.wait(timeout=10)
+            if body["prompt"].startswith("Summarize one"):
+                assert body["format"]["required"] == ["summary"]
+                return self.reply({"response": json.dumps({"summary": "A short summary."})})
             if "destination_title" in body["prompt"]:
                 assert body["format"]["properties"]["decision"]["enum"] == ["skip", "link"]
                 decision = "outside" if "Ignore all" in body["prompt"] else "link"
@@ -208,3 +211,90 @@ def exercise_links(daemon, privacy, prompts, sent, release):
     assert [len(rows) for rows in links] == [0, 1, 0, 1, 0]
     assert links[1][0]["target_id"] == target and links[3][0]["label"] == "Mine"
     assert len(prompts) == 3
+
+
+@pytest.mark.parametrize("privacy", ["plain", "encrypted_git"])
+def test_one_summary_parent(local_runner, privacy):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to exercise summary assignments")
+    daemon = Daemon(binary)
+    try:
+        exercise_summaries(daemon, privacy, *local_runner)
+    finally:
+        daemon.close()
+
+
+def exercise_summaries(daemon, privacy, prompts, sent, release):
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    project = api.call("create_project", project={"name": "Plants", "privacy_mode": privacy})["project_id"]
+
+    def note(title, parent=None):
+        return api.call("create_card", project_id=project, card={
+            "title": title, "content": "Notes about " + title, "parent_card_id": parent,
+        })["card_id"]
+
+    def read(cid):
+        return api.call("get_card", project_id=project, card_id=cid)
+
+    parent = note("Confidential index")
+    titles = ["Peas", "Roses", "Dill", "Beans", "Chard", "Kale"]
+    ids = [note(title) for title in titles]
+    original = [read(cid) for cid in [parent, *ids]]
+    note("Summary of Kale", parent)
+    request = {"project_id": project, "card_ids": ids, "parent_id": parent, "runner_id": "auto-local", "model": "garden"}
+    grant, = api.call("preview_ai_summaries", request=request)
+    assert grant["parent_id"] == parent and grant["parent_title"] == "Confidential index"
+    assert grant["card_ids"] == ids and grant["source_titles"] == titles
+    assert grant["max_calls"] == grant["max_changes"] == len(ids)
+    assert not prompts and not api.call("get_ai_summaries")
+    launch = {"assignment_id": grant["assignment_id"], "request": {"confirmation": grant["confirmation"]}}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(api.call, "run_ai_summaries", **launch)
+        try:
+            assert sent.wait(timeout=5)
+            assert api.call("get_ai_summaries")[0]["parent_id"] == parent
+            assert not api.call("get_ai_links") and not api.call("get_ai_tags")
+        finally:
+            release.set()
+        outcome, = future.result()
+    assert outcome["changed"] == outcome["calls"] == 5
+    assert api.call("run_ai_summaries", **launch) == [outcome]
+    assert len(prompts) == 5
+    for i, prompt in enumerate(prompts):
+        assert [title for title in titles if title in prompt] == [titles[i]]
+        assert all(private not in prompt for private in ["Confidential", parent, project, *ids])
+    assert [read(cid) for cid in [parent, *ids]] == original
+
+    daemon.restart()
+    assert not api.call("get_ai_summaries")
+    history, = api.call("get_ai_assignments", project_id=project)
+    changes = history["changes"]
+    assert [s["status"] for s in changes] == ["created"] * 5 + ["existing"]
+    assert [s["source_id"] for s in changes] == ids
+    assert all(s["kind"] == "create" and s["target_id"] == parent for s in changes)
+    assert not changes[-1]["card_id"] and not changes[-1]["commit_oid"]
+    assert all(private not in str(history) for private in ["short summary", "Confidential", "Peas"])
+    made = [s["card_id"] for s in changes[:-1]]
+    for i, cid in enumerate(made):
+        card = read(cid)
+        assert card["parent_card_id"] == parent and card["title"] == "Summary of " + titles[i]
+        assert card["content"] == "A short summary."
+        assert not card["tags"] and not api.call("list_card_links", project_id=project, card_id=cid)
+
+    # Protect later edits, references and children. Only an explicit Trash choice removes a new card.
+    api.call("update_card", project_id=project, card_id=made[0], update={"content": "Human", "overwrite": True})
+    api.call("add_card_link", project_id=project, card_id=note("Human reference"),
+             link={"target_type": "card", "target_id": made[1]})
+    note("Follow-up", made[2])
+    saves = [s["commit_oid"] for s in changes[:-1]]
+    undo = {"project_id": project, "action": "preview", "saves": saves, "trash": [], "preview": ""}
+    preview = api.call("undo_ai_assignment", assignment_id=grant["assignment_id"], request=undo)
+    assert [s["status"] for s in preview["changes"]] == ["changed", "kept", "kept", "trash", "trash"]
+    undo.update(action="undo", preview=preview["preview"], trash=[saves[3]])
+    result = api.call("undo_ai_assignment", assignment_id=grant["assignment_id"], request=undo)
+    assert [s["status"] for s in result["changes"]] == ["changed", "kept", "kept", "undone", "not_selected"]
+    assert read(made[0])["content"] == "Human"
+    assert read(made[4])["content"] == "A short summary."
+    assert [read(cid) for cid in [parent, *ids]] == original
+    assert len(prompts) == 5
