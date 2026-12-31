@@ -9,16 +9,17 @@ They don't have to look or work the same. Each should suit the device it runs on
 
 Holder is an open framework, so yours could be next. An app can use the daemon's [HTTP API](../api/), as Desktop does, or build in [Holder Core](../core/) through its C API, as Android does.
 
-### Screenshot and video evidence
+## Screenshot and video evidence
 
 Use the native GitHub CLI `--attach` option to upload screenshots and screen recordings to issues, pull requests and comments.
 
 ```bash
-gh pr comment <number> --body "Description" --attach screenshot.png
+gh pr comment <number> --body "Description" --attach 'screenshot.png#The board with a card open'
 ```
 
 - Requires GitHub CLI v2.99.0 or later.
-- Include descriptive alt text where appropriate.
+- Include descriptive alt text where appropriate. It goes after the `#`; without it, GitHub CLI uses the file's name.
+- Use a test project, so that no private cards, names or keys are in the picture.
 - Do not commit temporary screenshots to the repository.
 - Do not create dedicated screenshot branches, repositories, gists or release assets for review evidence.
 - Do not use external image hosting or undocumented GitHub upload endpoints.
