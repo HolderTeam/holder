@@ -360,6 +360,13 @@ from .identity import Identity
 from .identity_briefing import IdentityBriefing
 from .identity_briefing_response import IdentityBriefingResponse
 from .identity_card_match import IdentityCardMatch
+from .identity_group import IdentityGroup
+from .identity_group_response import IdentityGroupResponse
+from .identity_match import IdentityMatch
+from .identity_match_proposal import IdentityMatchProposal
+from .identity_match_review import IdentityMatchReview
+from .identity_match_review_decision import IdentityMatchReviewDecision
+from .identity_match_state import IdentityMatchState
 from .identity_name_match import IdentityNameMatch
 from .identity_page import IdentityPage
 from .identity_page_response import IdentityPageResponse
@@ -925,6 +932,13 @@ __all__ = (
     "IdentityBriefing",
     "IdentityBriefingResponse",
     "IdentityCardMatch",
+    "IdentityGroup",
+    "IdentityGroupResponse",
+    "IdentityMatch",
+    "IdentityMatchProposal",
+    "IdentityMatchReview",
+    "IdentityMatchReviewDecision",
+    "IdentityMatchState",
     "IdentityNameMatch",
     "IdentityPage",
     "IdentityPageResponse",

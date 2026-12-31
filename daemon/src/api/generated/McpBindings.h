@@ -351,6 +351,14 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
     static constexpr std::string_view fields[] = {"resource_id"};
     return fields;
   }
+  if (name == "decide_identity_match") {
+    static constexpr std::string_view fields[] = {"claim_id"};
+    return fields;
+  }
+  if (name == "propose_identity_match") {
+    static constexpr std::string_view fields[] = {"claim_id"};
+    return fields;
+  }
   return {};
 }
 inline bool is_write_tool(std::string_view name) {
@@ -358,10 +366,11 @@ inline bool is_write_tool(std::string_view name) {
          name == "add_claim" || name == "add_resource_attribution" ||
          name == "attach_card_resource" || name == "create_card" || name == "create_identity" ||
          name == "create_resource" || name == "create_translation" ||
-         name == "delete_project_trash_item" || name == "delete_resource" ||
-         name == "detach_card_resource" || name == "keep_both_card_versions" ||
-         name == "move_card" || name == "remove_card_link" || name == "remove_card_milestone" ||
-         name == "remove_card_tag" || name == "restore_card" ||
+         name == "decide_identity_match" || name == "delete_project_trash_item" ||
+         name == "delete_resource" || name == "detach_card_resource" ||
+         name == "keep_both_card_versions" || name == "move_card" ||
+         name == "propose_identity_match" || name == "remove_card_link" ||
+         name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
          name == "restore_card_history_snapshot" || name == "restore_resource_history_snapshot" ||
          name == "set_preferred_name" || name == "trash_card" || name == "update_card" ||
          name == "update_card_milestone" || name == "update_resource" || name == "withdraw_claim";
@@ -733,6 +742,41 @@ inline nlohmann::json invoke_tool(
     return json{
         {"data",
          encode(holder::contract::create_translation(context, std::move(project_id), translation))}
+    };
+  }
+  if (tool_name == "decide_identity_match") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "claim_id" && it.key() != "review")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("claim_id")) throw std::invalid_argument("claim_id is required");
+    auto claim_id = check_text(
+        decode_field<std::string>(arguments.at("claim_id"), "claim_id"),
+        "claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("review")) throw std::invalid_argument("review is required");
+    auto review = codec<holder::contract::IdentityMatchReview>::decode(arguments.at("review"));
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::decide_identity_match(
+             context,
+             std::move(project_id),
+             std::move(claim_id),
+             review
+         ))}
     };
   }
   if (tool_name == "delete_project_trash_item") {
@@ -1227,6 +1271,37 @@ inline nlohmann::json invoke_tool(
              std::move(until),
              std::move(viewer_id),
              limit
+         ))}
+    };
+  }
+  if (tool_name == "get_identity_group") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_identity_group(
+             context,
+             std::move(project_id),
+             std::move(identity_id)
          ))}
     };
   }
@@ -2389,6 +2464,42 @@ inline nlohmann::json invoke_tool(
          encode(
              holder::contract::move_card(context, std::move(project_id), std::move(card_id), move)
          )}
+    };
+  }
+  if (tool_name == "propose_identity_match") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "proposal")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("proposal")) throw std::invalid_argument("proposal is required");
+    auto proposal = codec<holder::contract::IdentityMatchProposal>::decode(arguments.at("proposal")
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::propose_identity_match(
+             context,
+             std::move(project_id),
+             std::move(identity_id),
+             proposal
+         ))}
     };
   }
   if (tool_name == "remove_card_link") {

@@ -437,6 +437,80 @@ Page<Claim> list_claims(
   });
 }
 
+Claim propose_identity_match(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    const IdentityMatchProposal& proposal
+) {
+  model::Claim claim;
+  claim.project_id = project_id;
+  claim.subject = {"identity", identity_id};
+  claim.property = "same_person_as";
+  claim.value = model::ClaimRelationship{{"identity", proposal.other_id}};
+  claim.recorded_at = now_epoch_seconds();
+  claim.asserted_by = proposal.asserted_by;
+  if (const auto& source = proposal.source)
+    claim.source = reference(source->object_type, source->object_id);
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.add_claim(std::move(claim)));
+  });
+}
+
+Claim decide_identity_match(
+    holder_context& context,
+    std::string project_id,
+    std::string claim_id,
+    const IdentityMatchReview& review
+) {
+  model::Claim claim;
+  claim.project_id = project_id;
+  claim.subject = {"claim", claim_id};
+  claim.property = "same_person_decision";
+  claim.value = model::ClaimText{
+      review.decision == IdentityMatchReviewDecision::Confirm ? "confirm" : "decline"
+  };
+  claim.recorded_at = now_epoch_seconds();
+  claim.asserted_by = review.asserted_by;
+  if (const auto& source = review.source)
+    claim.source = reference(source->object_type, source->object_id);
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.add_claim(std::move(claim)));
+  });
+}
+
+IdentityGroup get_identity_group(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id
+) {
+  return with_people(context, [&](auto& store) {
+    const auto group = store.group(project_id, identity_id);
+    IdentityGroup out;
+    out.project_id = project_id;
+    out.identity_id = identity_id;
+    out.identity_ids.assign(group.members.begin(), group.members.end());
+    out.matches.reserve(group.matches.size());
+    for (const auto& [pair, evidence] : group.matches) {
+      auto& match = out.matches.emplace_back();
+      match.first_id = pair.first;
+      match.second_id = pair.second;
+      if (evidence.connects())
+        match.state = IdentityMatchState::Confirmed;
+      else if (!evidence.confirmations.empty())
+        match.state = IdentityMatchState::Disputed;
+      else if (!evidence.declines.empty())
+        match.state = IdentityMatchState::Declined;
+      else
+        match.state = IdentityMatchState::Proposed;
+      match.proposal_ids.assign(evidence.proposals.begin(), evidence.proposals.end());
+      match.confirmation_ids.assign(evidence.confirmations.begin(), evidence.confirmations.end());
+      match.decline_ids.assign(evidence.declines.begin(), evidence.declines.end());
+    }
+    return out;
+  });
+}
+
 Claim add_resource_attribution(
     holder_context& context,
     std::string project_id,

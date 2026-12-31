@@ -41,6 +41,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Calendar day/instant formats and the milestone date-or-instant rule apply."
     if operation == "list_identity_milestones" and "counterpart_id" in query:
         yield "A counterpart requires a specific milestone role."
+    if operation == "propose_identity_match" and "other_id" in body:
+        yield "The two Identity IDs must be different."
     if operation == "get_identity_briefing":
         yield "RFC 3339 bounds must be ordered by both instant and day, and the viewer must be another person."
     if {"oid", "to_oid", "from_oid"} & query:

@@ -86,7 +86,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(result(exchange(bound.port, request)).at("supportedVersions").at(0) == version);
   const auto listed = result(exchange(bound.port, mcp_request("tools/list")));
   const auto& tools = listed.at("tools");
-  CHECK(tools.size() == 53);
+  CHECK(tools.size() == 54);
   const auto tool_named = [&](std::string_view name) {
     return std::ranges::find_if(tools, [name](const json& tool) {
       return std::string_view{tool.at("name").get_ref<const std::string&>()} == name;
@@ -107,7 +107,8 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   const auto briefing = tool_named("get_identity_briefing");
   REQUIRE(briefing != tools.end());
   CHECK(briefing->at("annotations").at("readOnlyHint") == true);
-  for (const auto* name : {"list_resource_attributions", "list_identity_attributions"}) {
+  for (const auto* name :
+       {"get_identity_group", "list_resource_attributions", "list_identity_attributions"}) {
     const auto lookup = tool_named(name);
     REQUIRE(lookup != tools.end());
     CHECK(lookup->at("annotations").at("readOnlyHint") == true);
@@ -120,6 +121,8 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(tool_named("create_identity") == tools.end());
   CHECK(tool_named("add_claim") == tools.end());
   CHECK(tool_named("add_resource_attribution") == tools.end());
+  CHECK(tool_named("propose_identity_match") == tools.end());
+  CHECK(tool_named("decide_identity_match") == tools.end());
   CHECK(tool_named("withdraw_claim") == tools.end());
   CHECK(tool_named("set_preferred_name") == tools.end());
   CHECK(listed.at("ttlMs") == 0);

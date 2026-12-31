@@ -910,6 +910,22 @@ holder_claim_until_kind to_c_enum(contract::ClaimUntilKind value) {
   // LCOV_EXCL_STOP
 }
 
+holder_identity_match_state to_c_enum(contract::IdentityMatchState value) {
+  switch (value) {
+  case contract::IdentityMatchState::Proposed:
+    return HOLDER_IDENTITY_MATCH_STATE_PROPOSED;
+  case contract::IdentityMatchState::Confirmed:
+    return HOLDER_IDENTITY_MATCH_STATE_CONFIRMED;
+  case contract::IdentityMatchState::Declined:
+    return HOLDER_IDENTITY_MATCH_STATE_DECLINED;
+  case contract::IdentityMatchState::Disputed:
+    return HOLDER_IDENTITY_MATCH_STATE_DISPUTED;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::IdentityMatchState value");
+  // LCOV_EXCL_STOP
+}
+
 holder_trash_item_type to_c_enum(contract::TrashItemType value) {
   switch (value) {
   case contract::TrashItemType::Card:
@@ -1030,6 +1046,8 @@ contract::ClaimRelationship from_c(const holder_claim_relationship& value);
 contract::ClaimFrom from_c(const holder_claim_from& value);
 contract::ClaimUntil from_c(const holder_claim_until& value);
 contract::NewClaim from_c(const holder_new_claim& value);
+contract::IdentityMatchProposal from_c(const holder_identity_match_proposal& value);
+contract::IdentityMatchReview from_c(const holder_identity_match_review& value);
 contract::ResourceCredit from_c(const holder_resource_credit& value);
 contract::NewResourceAttribution from_c(const holder_new_resource_attribution& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
@@ -1510,6 +1528,12 @@ holder_claim_until to_c(holder_arena* arena, const contract::ClaimUntil& value);
 holder_claim to_c(holder_arena* arena, const contract::Claim& value);
 holder_claim_list to_c_list(holder_arena* arena, const std::vector<contract::Claim>& values);
 holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim>& value);
+holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value);
+holder_identity_match_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::IdentityMatch>& values
+);
+holder_identity_group to_c(holder_arena* arena, const contract::IdentityGroup& value);
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value);
 holder_trash_item_list to_c_list(
     holder_arena* arena,
@@ -3730,6 +3754,36 @@ holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim
   return out;
 }
 
+holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value) {
+  holder_identity_match out{};
+  out.first_id = copy(arena, value.first_id);
+  out.second_id = copy(arena, value.second_id);
+  out.state = to_c_enum(value.state);
+  out.proposal_ids = copy_strings(arena, value.proposal_ids);
+  out.confirmation_ids = copy_strings(arena, value.confirmation_ids);
+  out.decline_ids = copy_strings(arena, value.decline_ids);
+  return out;
+}
+
+holder_identity_match_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::IdentityMatch>& values
+) {
+  auto* items = make<holder_identity_match>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_identity_group to_c(holder_arena* arena, const contract::IdentityGroup& value) {
+  holder_identity_group out{};
+  out.project_id = copy(arena, value.project_id);
+  out.identity_id = copy(arena, value.identity_id);
+  out.identity_ids = copy_strings(arena, value.identity_ids);
+  out.matches = to_c_list(arena, value.matches);
+  return out;
+}
+
 holder_trash_item to_c(holder_arena* arena, const contract::TrashItem& value) {
   holder_trash_item out{};
   out.type = to_c_enum(value.type);
@@ -5603,6 +5657,39 @@ contract::NewClaim from_c(const holder_new_claim& value) {
       (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
       );
   out.corrects = optional_text(value.corrects, "new_claim.corrects", 1, SIZE_MAX);
+  return out;
+}
+
+contract::IdentityMatchProposal from_c(const holder_identity_match_proposal& value) {
+  contract::IdentityMatchProposal out;
+  out.other_id = text(value.other_id, "identity_match_proposal.other_id", 1, SIZE_MAX);
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
+  out.asserted_by =
+      optional_text(value.asserted_by, "identity_match_proposal.asserted_by", 1, SIZE_MAX);
+  return out;
+}
+
+contract::IdentityMatchReview from_c(const holder_identity_match_review& value) {
+  contract::IdentityMatchReview out;
+  switch (value.decision) {
+  case HOLDER_IDENTITY_MATCH_REVIEW_DECISION_CONFIRM:
+    out.decision = contract::IdentityMatchReviewDecision::Confirm;
+    break;
+  case HOLDER_IDENTITY_MATCH_REVIEW_DECISION_DECLINE:
+    out.decision = contract::IdentityMatchReviewDecision::Decline;
+    break;
+  default:
+    throw ArgumentError(
+        "identity_match_review.decision is not a holder_identity_match_review_decision value"
+    );
+  }
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
+  out.asserted_by =
+      optional_text(value.asserted_by, "identity_match_review.asserted_by", 1, SIZE_MAX);
   return out;
 }
 
@@ -9216,6 +9303,83 @@ int holder_list_claims(
         )
     );
     *out_page = out;
+  });
+}
+
+int holder_propose_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const holder_identity_match_proposal* proposal,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    require(proposal != nullptr, "proposal must not be null");
+    const auto proposal_value = from_c(*proposal);
+    auto* out = make<holder_claim>(arena);
+    *out = to_c(
+        arena,
+        contract::propose_identity_match(
+            *context,
+            project_id_value,
+            identity_id_value,
+            proposal_value
+        )
+    );
+    *out_claim = out;
+  });
+}
+
+int holder_decide_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    const holder_identity_match_review* review,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto claim_id_value = text(claim_id, "claim_id", 1, SIZE_MAX);
+    require(review != nullptr, "review must not be null");
+    const auto review_value = from_c(*review);
+    auto* out = make<holder_claim>(arena);
+    *out = to_c(
+        arena,
+        contract::decide_identity_match(*context, project_id_value, claim_id_value, review_value)
+    );
+    *out_claim = out;
+  });
+}
+
+int holder_get_identity_group(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_arena* arena,
+    const holder_identity_group** out_identity_group,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_identity_group != nullptr, "out_identity_group must not be null");
+    *out_identity_group = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    auto* out = make<holder_identity_group>(arena);
+    *out = to_c(arena, contract::get_identity_group(*context, project_id_value, identity_id_value));
+    *out_identity_group = out;
   });
 }
 

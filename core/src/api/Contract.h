@@ -997,6 +997,23 @@ struct NewClaim {
                                        ///< remains available independently.
 };
 
+/// Ask whether two existing records in this project describe the same person.
+struct IdentityMatchProposal {
+  std::string other_id; ///< The second Identity, distinct from the first.
+  std::optional<ClaimReference> source; ///< Evidence for the proposal, such as a card or a letter.
+  std::optional<std::string> asserted_by; ///< Who proposed the match, if known.
+};
+
+/// Confirm or decline the proposed association.
+enum class IdentityMatchReviewDecision { Confirm, Decline };
+
+/// One independent decision about a particular proposal.
+struct IdentityMatchReview {
+  IdentityMatchReviewDecision decision; ///< Confirm or decline the proposed association.
+  std::optional<ClaimReference> source; ///< Evidence for this decision.
+  std::optional<std::string> asserted_by; ///< Who made this decision, if known.
+};
+
 /// A specific entry in the Resource metadata the caller inspected.
 struct ResourceCredit {
   std::string field; ///< The metadata name, such as author.
@@ -2542,6 +2559,33 @@ struct Claim {
                                        ///< independently addressable.
   bool withdrawn{}; ///< Whether this assertion has been withdrawn. Its original content remains
                     ///< available for citation.
+};
+
+/// Only a confirmed pair connects records. Active confirmations and declines together mean
+/// disputed.
+enum class IdentityMatchState { Proposed, Confirmed, Declined, Disputed };
+
+/// Live evidence for one unordered pair. Open each claim ID with get_claim.
+struct IdentityMatch {
+  std::string first_id; ///< The smaller Identity ID in lexical order.
+  std::string second_id; ///< The other Identity ID.
+  IdentityMatchState state; ///< Only a confirmed pair connects records. Active confirmations and
+                            ///< declines together mean disputed.
+  std::vector<std::string>
+      proposal_ids; ///< Unwithdrawn same_person_as claims in either direction, by ID.
+  std::vector<std::string> confirmation_ids; ///< Live confirmations of those proposals, by ID. Each
+                                             ///< decision's subject identifies its proposal.
+  std::vector<std::string> decline_ids; ///< Live declines of those proposals, by ID.
+};
+
+/// The records connected by confirmed matches in one project snapshot.
+struct IdentityGroup {
+  std::string project_id; ///< The project that owns all the records and evidence.
+  std::string identity_id; ///< The starting record.
+  std::vector<std::string> identity_ids; ///< The starting record and everyone reachable through
+                                         ///< confirmed pairs, once each in ID order.
+  std::vector<IdentityMatch> matches; ///< All pairs touching these records, including unresolved
+                                      ///< proposals, ordered by first and second ID.
 };
 
 /// The kind of item.
@@ -4411,6 +4455,9 @@ Identity set_preferred_name(
 /// Names must contain a non-whitespace character. Holder keeps the original spelling.
 /// References must be in this project. A correction cites the original without withdrawing it.
 /// Record independent accounts separately, even when they agree.
+/// Use propose_identity_match and decide_identity_match for same_person_as and
+/// same_person_decision. These two properties require undated claims without corrects. Withdraw a
+/// mistaken one by ID.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
 Claim add_claim(holder_context& context, std::string project_id, const NewClaim& claim);
 
@@ -4434,6 +4481,41 @@ Page<Claim> list_claims(
     ListClaimsScope scope,
     std::int32_t limit,
     std::optional<std::string> cursor
+);
+
+/// Propose that two project records describe one person. This records a same_person_as claim.
+/// A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or
+/// withdraw it.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim propose_identity_match(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    const IdentityMatchProposal& proposal
+);
+
+/// Record an explicit confirmation or decline of a live same_person_as proposal.
+/// Never infer a decision from a name, email address or account. Conflicting decisions stay
+/// disputed. Use withdraw_claim on a decision to undo it or on its proposal to retire all its
+/// decisions.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim decide_identity_match(
+    holder_context& context,
+    std::string project_id,
+    std::string claim_id,
+    const IdentityMatchReview& review
+);
+
+/// Find the records currently treated as one person and the evidence for each link.
+/// Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that
+/// direct pair, even with a confirmation. Other confirmed paths can still connect its endpoints.
+/// Use get_claim to inspect sources. Read each member separately for its original cards and
+/// commitments. Grouping changes no IDs, private choices, attribution or permissions.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+IdentityGroup get_identity_group(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id
 );
 
 /// Record one person's role on a Resource without editing the Resource.
