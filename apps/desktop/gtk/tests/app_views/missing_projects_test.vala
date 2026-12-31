@@ -233,7 +233,7 @@ private void test_each_reason_says_what_to_do() {
     assert(!HolderLinux.MissingProjectsText.can_be_removed(waiting));
     assert(HolderLinux.MissingProjectsText.action_for_removed(unopened) == "Bring Back");
     assert(HolderLinux.MissingProjectsText.action_for_removed(elsewhere) == "");
-    assert(HolderLinux.MissingProjectsText.why_removed(elsewhere).contains("Open Git Sync there"));
+    assert(HolderLinux.MissingProjectsText.why_removed(elsewhere) == HolderLinux.MissingProjectsText.why(elsewhere));
 
     // The project list stays quiet about what the person did, or what is still on its way.
     var missing = new Gee.ArrayList<HolderLinux.MissingProject>();
