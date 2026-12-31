@@ -381,6 +381,10 @@ int setup(const holder::core::Paths& paths, const Options& options, const std::s
                        "repositories, pick any one, and Holder adds those it makes"
                      : json_string(result, "repository")) +
                 ". Then run this again: " + json_string(result, "url")
+      : outcome == "permissions_needed"
+          ? "Holder needs a permission on GitHub that it didn't ask for when you allowed it on your "
+            "account. Review and accept it, then run this again: " +
+                json_string(result, "url")
           : json_string(result, "repository") +
                 " is public. Make it private, then run this again: " + json_string(result, "url"),
       outcome == "ready"
