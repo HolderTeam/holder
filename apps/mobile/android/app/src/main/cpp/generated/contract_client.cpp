@@ -827,6 +827,28 @@ jobject to_java_holder_claim_until_kind(JNIEnv* env, int value) {
   return entry;
 }
 
+// GitAuthorResolutionState, from its C value, which counts from 1.
+jobject to_java_holder_git_author_resolution_state(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GitAuthorResolutionState");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/GitAuthorResolutionState;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// GitAuthorResolutionReason, from its C value, which counts from 1.
+jobject to_java_holder_git_author_resolution_reason(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GitAuthorResolutionReason");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/GitAuthorResolutionReason;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // IdentityMatchState, from its C value, which counts from 1.
 jobject to_java_holder_identity_match_state(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/IdentityMatchState");
@@ -1040,6 +1062,9 @@ jobject to_java_holder_claim_until(JNIEnv* env, const holder_claim_until& value)
 bool from_java_holder_claim_until(JNIEnv* env, jobject object, holder_claim_until& out, Keep& keep);
 jobject to_java_holder_claim(JNIEnv* env, const holder_claim& value);
 jobject to_java_holder_claim_page(JNIEnv* env, const holder_claim_page& value);
+jobject to_java_holder_git_author_observation(JNIEnv* env, const holder_git_author_observation& value);
+jobject to_java_holder_git_author_observation_page(JNIEnv* env, const holder_git_author_observation_page& value);
+jobject to_java_holder_git_author_resolution(JNIEnv* env, const holder_git_author_resolution& value);
 jobject to_java_holder_identity_match(JNIEnv* env, const holder_identity_match& value);
 jobject to_java_holder_identity_group(JNIEnv* env, const holder_identity_group& value);
 jobject to_java_holder_trash_item(JNIEnv* env, const holder_trash_item& value);
@@ -1129,6 +1154,7 @@ bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_tes
 bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_identity_choice& out, Keep& keep);
 bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep);
 bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& out, Keep& keep);
+bool from_java_holder_git_author_confirmation(JNIEnv* env, jobject object, holder_git_author_confirmation& out, Keep& keep);
 bool from_java_holder_identity_match_proposal(JNIEnv* env, jobject object, holder_identity_match_proposal& out, Keep& keep);
 bool from_java_holder_identity_match_review(JNIEnv* env, jobject object, holder_identity_match_review& out, Keep& keep);
 bool from_java_holder_resource_credit(JNIEnv* env, jobject object, holder_resource_credit& out, Keep& keep);
@@ -4005,6 +4031,55 @@ jobject to_java_holder_claim_page(JNIEnv* env, const holder_claim_page& value) {
   args[0].l = locals.add(to_java_list(env, (value.items).items, (value.items).count, [&](const auto& item) -> jobject { return to_java_holder_claim(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_git_author_observation(JNIEnv* env, const holder_git_author_observation& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GitAuthorObservation");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(string(env, value.oid));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.email));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].j = static_cast<jlong>(value.authored_at);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_git_author_observation_page(JNIEnv* env, const holder_git_author_observation_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Page");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_list(env, (value.items).items, (value.items).count, [&](const auto& item) -> jobject { return to_java_holder_git_author_observation(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.next_cursor));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_git_author_resolution(JNIEnv* env, const holder_git_author_resolution& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GitAuthorResolution");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/GitAuthorResolutionState;Ljava/lang/String;Lteam/holder/android/contract/GitAuthorResolutionReason;Ljava/util/List;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
+  args[0].l = locals.add(to_java_holder_git_author_resolution_state(env, static_cast<int>(value.state)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.identity_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_holder_git_author_resolution_reason(env, static_cast<int>(value.reason)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_list(env, (value.claim_ids).items, (value.claim_ids).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -7189,6 +7264,67 @@ bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& o
     jobject item = locals.add(env->GetObjectField(object, field_corrects));
     if (env->ExceptionCheck()) return false;
     if (!c_text(env, static_cast<jstring>(item), keep, out.corrects)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
+bool from_java_holder_git_author_confirmation(JNIEnv* env, jobject object, holder_git_author_confirmation& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/GitAuthorConfirmation");
+  if (!type) return false;
+  static const jfieldID field_identity_id = env->GetFieldID(type, "identityId", "Ljava/lang/String;");
+  static const jfieldID field_name = env->GetFieldID(type, "name", "Ljava/lang/String;");
+  static const jfieldID field_email = env->GetFieldID(type, "email", "Ljava/lang/String;");
+  static const jfieldID field_validity = env->GetFieldID(type, "validity", "Lteam/holder/android/contract/ClaimValidity;");
+  static const jfieldID field_source = env->GetFieldID(type, "source", "Lteam/holder/android/contract/ClaimReference;");
+  static const jfieldID field_asserted_by = env->GetFieldID(type, "assertedBy", "Ljava/lang/String;");
+  out = holder_git_author_confirmation{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_identity_id));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.identity_id)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_name));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.name)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_email));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.email)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_validity));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_claim_validity>();
+      if (!from_java_holder_claim_validity(env, item, *held, keep)) return false;
+      out.validity = held;
+    } else {
+      out.validity = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_source));
+    if (env->ExceptionCheck()) return false;
+    if (item) {
+      auto* held = keep.make<holder_claim_reference>();
+      if (!from_java_holder_claim_reference(env, item, *held, keep)) return false;
+      out.source = held;
+    } else {
+      out.source = nullptr;
+    }
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_asserted_by));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.asserted_by)) return false;
   }
   return !env->ExceptionCheck();
 }
@@ -10397,6 +10533,101 @@ Java_team_holder_android_contract_Identities_listClaims(JNIEnv* env, jobject, jl
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_claim_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_listGitAuthors(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_git_author_observation_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_git_authors(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_git_author_observation_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_confirmGitAuthor(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_confirmation) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_confirmation) { fail(env, "confirmation is required"); return nullptr; }
+  auto* p_confirmation = keep.make<holder_git_author_confirmation>();
+  if (!from_java_holder_git_author_confirmation(env, a_confirmation, *p_confirmation, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_confirm_git_author(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_confirmation,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_listGitAuthorClaims(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_identity_id, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_identity_id = nullptr;
+  if (!c_text(env, a_identity_id, keep, p_identity_id)) return nullptr;
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_git_author_claims(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_identity_id,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_resolveGitAuthor(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_name, jstring a_email, jlong a_authored_at) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_name = nullptr;
+  if (!c_text(env, a_name, keep, p_name)) return nullptr;
+  const char* p_email = nullptr;
+  if (!c_text(env, a_email, keep, p_email)) return nullptr;
+  const int64_t p_authored_at = static_cast<int64_t>(a_authored_at);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_git_author_resolution* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_resolve_git_author(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_name,
+      p_email,
+      p_authored_at,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_git_author_resolution(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

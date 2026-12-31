@@ -19,6 +19,8 @@ template <class F> auto with_people(holder_context& context, F operation) {
     identity::IdentityStore store(context.db, context.git);
     try {
       return operation(store);
+    } catch (const identity::HistoryError& error) {
+      throw HistoryUnavailable(error.what());
     } catch (const identity::NotFound& error) {
       throw NotFound(error.what());
     } catch (const std::invalid_argument& error) {
@@ -133,7 +135,11 @@ nlohmann::json decode_page(
       !decoded.contains(field) || !decoded.at(field).is_string())
     throw InvalidArgument("invalid cursor for this query");
   const auto after = decoded.at(field).get<std::string>();
-  if (!identity::is_valid_uuid(after)) throw InvalidArgument("invalid cursor");
+  if (std::string_view(field) == "oid") {
+    if (after.size() != 40 || after.find_first_not_of("0123456789abcdef") != std::string::npos)
+      throw InvalidArgument("invalid Git author cursor");
+  } else if (!identity::is_valid_uuid(after))
+    throw InvalidArgument("invalid cursor");
   return decoded;
 }
 
@@ -434,6 +440,92 @@ Page<Claim> list_claims(
       break;
     }
     return claim_page(std::move(records), query, limit);
+  });
+}
+
+Page<GitAuthorObservation> list_git_authors(
+    holder_context& context,
+    std::string project_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {{"project_id", project_id}, {"listing", "git_authors"}};
+  std::optional<std::string> after;
+  if (cursor) after = page_after(cursor, query, "oid");
+  return with_people(context, [&](auto& store) {
+    const auto observed = store.git_authors(project_id, after, limit);
+    Page<GitAuthorObservation> page;
+    for (const auto& commit : observed.commits)
+      page.items.push_back({commit.oid, commit.author_name, commit.author_email, commit.authored_at}
+      );
+    if (observed.has_more)
+      page.next_cursor = encode_cursor({{"query", query}, {"oid", page.items.back().oid}});
+    return page;
+  });
+}
+
+Claim confirm_git_author(
+    holder_context& context,
+    std::string project_id,
+    const GitAuthorConfirmation& confirmation
+) {
+  NewClaim claim;
+  claim.subject = {ClaimReferenceObjectType::Identity, confirmation.identity_id};
+  claim.property = "git_author";
+  claim.value = ClaimText{ClaimTextKind::Text, confirmation.name + " <" + confirmation.email + ">"};
+  claim.validity = confirmation.validity;
+  claim.source = confirmation.source;
+  claim.asserted_by = confirmation.asserted_by;
+  return add_claim(context, std::move(project_id), claim);
+}
+
+Page<Claim> list_git_author_claims(
+    holder_context& context,
+    std::string project_id,
+    std::optional<std::string> identity_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {
+      {"project_id", project_id},
+      {"listing", "git_author_claims"},
+      {"identity_id", identity_id.value_or("")}
+  };
+  const auto after = page_after(cursor, query, "claim_id");
+  return with_people(context, [&](auto& store) {
+    return claim_page(
+        store.git_author_claims(project_id, identity_id, after, limit + 1),
+        query,
+        limit
+    );
+  });
+}
+
+GitAuthorResolution resolve_git_author(
+    holder_context& context,
+    std::string project_id,
+    std::string name,
+    std::string email,
+    long long authored_at
+) {
+  return with_people(context, [&](auto& store) -> GitAuthorResolution {
+    auto match = store.resolve_git_author(project_id, name, email, authored_at);
+    using Reason = identity::GitAuthorMatch::Reason;
+    using Status = GitAuthorResolutionState;
+    using Why = GitAuthorResolutionReason;
+    switch (match.reason) {
+    case Reason::Exact:
+      return {Status::Resolved, match.identity_id, Why::ExactAuthor, std::move(match.claim_ids)};
+    case Reason::Competing:
+      return {Status::Ambiguous, {}, Why::CompetingIdentities, std::move(match.claim_ids)};
+    case Reason::Fallback:
+      return {Status::Unknown, {}, Why::HolderFallback, {}};
+    case Reason::Invalid:
+      return {Status::Unknown, {}, Why::InvalidAuthor, {}};
+    case Reason::NoClaim:
+      return {Status::Unknown, {}, Why::NoMatchingClaim, {}};
+    }
+    throw DataCorrupted("invalid Git author resolution");
   });
 }
 
