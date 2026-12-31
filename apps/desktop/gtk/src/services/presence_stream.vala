@@ -192,7 +192,10 @@ public class PresenceStream : Object, IPresence {
             }
             var data_object = root.get_object();
             var project_id = ApiParsersCommon.nullable_string_member_or_null(data_object, "project_id");
-            if (project_id != null && ((!) project_id).length > 0) {
+            if (project_id == null || ((!) project_id).length == 0) return;
+            if (data_object.get_boolean_member_with_default("deleted", false)) {
+                project_removed((!) project_id);
+            } else {
                 project_changed((!) project_id,
                                 ApiParsersCommon.nullable_string_member_or_null(data_object, "git_revision"));
             }

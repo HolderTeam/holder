@@ -647,6 +647,8 @@ public interface IPresence : Object {
     // The daemon reported a change to this project's own records, its sync state among them, as
     // when a background pull finishes. git_revision is the project's current commit, when known.
     public signal void project_changed(string project_id, string? git_revision);
+    // The project is no longer on this device, as when its Home became part of another one.
+    public signal void project_removed(string project_id);
 }
 
 // One project's recorded sync state, read on its own. A separate capability so small API fakes

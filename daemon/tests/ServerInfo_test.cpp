@@ -11,9 +11,14 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+
+#include <thread>
+#else
 #include <sys/stat.h>
 #endif
 
@@ -27,6 +32,13 @@ std::filesystem::path make_temp_dir() {
   auto dir = base / ("holder_serverinfo_test_" + suffix);
   std::filesystem::create_directories(dir);
   return dir;
+}
+
+std::ptrdiff_t files_in(const std::filesystem::path& dir) {
+  return std::distance(
+      std::filesystem::directory_iterator(dir),
+      std::filesystem::directory_iterator()
+  );
 }
 
 bool is_hex(const std::string& s) {
@@ -170,7 +182,45 @@ TEST_CASE("write_server_info throws when fallback rename still fails", "[serveri
   info.auth_token = "token3";
 
   REQUIRE_THROWS(holder::core::write_server_info(info_path, info));
+  CHECK(files_in(dir) == 1); // None is left with the token in it.
 }
+
+#ifdef _WIN32
+TEST_CASE("write_server_info waits for a program that reads the file", "[serverinfo]") {
+  const auto dir = make_temp_dir();
+  const auto info_path = dir / "holder.json";
+  std::ofstream(info_path) << "old";
+  // As most programs open a file, without letting others delete it.
+  const HANDLE reader = ::CreateFileW(
+      info_path.c_str(),
+      GENERIC_READ,
+      FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr,
+      OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL,
+      nullptr
+  );
+  REQUIRE(reader != INVALID_HANDLE_VALUE);
+  holder::core::ServerInfo info;
+  info.auth_token = "token4";
+
+  SECTION("and lets go of it") {
+    std::thread lets_go([&] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      ::CloseHandle(reader);
+    });
+    CHECK_NOTHROW(holder::core::write_server_info(info_path, info));
+    lets_go.join();
+    std::ifstream in(info_path);
+    CHECK(nlohmann::json::parse(in)["auth_token"] == "token4");
+  }
+  SECTION("but not for ever") {
+    CHECK_THROWS(holder::core::write_server_info(info_path, info));
+    ::CloseHandle(reader);
+  }
+  CHECK(files_in(dir) == 1);
+}
+#endif
 
 TEST_CASE("write_server_info records an idle exit only when there is one", "[serverinfo]") {
   const auto dir = make_temp_dir();

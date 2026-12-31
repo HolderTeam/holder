@@ -32,7 +32,7 @@ internal class WindowLocalInfoViewSink : Object, ILocalInfoViewSink {
     }
 
     public void set_editor_state(string text, bool editable) {
-        owner.set_editor_state(text, editable);
+        owner.show_page(text);
     }
 
     public void show_editor_mode() {

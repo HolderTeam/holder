@@ -6,6 +6,10 @@
 #include <string>
 #include <vector>
 
+namespace holder::git {
+class GitOps;
+} // namespace holder::git
+
 namespace holder::index {
 class FtsIndexer;
 } // namespace holder::index
@@ -32,6 +36,16 @@ void recover_existing_projects(
     holder::index::FtsIndexer* fts,
     const holder::core::Paths& paths,
     bool require_durable_manifest
+);
+
+// Finishes a Home that has taken in this device's own (home/UseHome.h). Throws if it can't.
+void merge_into_home(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer& fts,
+    holder::git::GitOps& git,
+    const holder::core::Paths& paths,
+    holder::privacy::SecretStore& secret_store,
+    const std::string& home
 );
 
 // Finishes merging two Homes, if the daemon was stopped while it did. Run it before anything reads
