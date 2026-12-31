@@ -22,6 +22,9 @@ using nlohmann::json;
 constexpr const char* kThisDevicePath = ".git/holder-this-device";
 constexpr const char* kJoinedAt = "joined_at";
 constexpr const char* kRemovedAt = "removed_at";
+// What this device last wrote about itself. Two that are copies of each other share an ID, and
+// would otherwise change it back at every sync.
+constexpr const char* kSaidPath = ".git/holder-this-device-said";
 constexpr const char* kNamePath = "this-device.json";
 
 std::string text(const json& body, const char* field) {
@@ -41,12 +44,17 @@ std::string this_device(const holder::model::Project& home) {
   return fs::exists(note) ? holder::core::RealFs().read_file(note) : std::string();
 }
 
-std::optional<ThisDevice> named(const fs::path& data_folder) {
-  if (!fs::exists(data_folder / kNamePath)) return std::nullopt;
-  const auto body =
-      json::parse(holder::core::RealFs().read_file(data_folder / kNamePath), nullptr, false);
+std::optional<ThisDevice> read_named(const fs::path& path) {
+  if (!fs::exists(path)) return std::nullopt;
+  const auto body = json::parse(holder::core::RealFs().read_file(path), nullptr, false);
   if (!body.is_object()) return std::nullopt;
   return ThisDevice{text(body, "name"), text(body, "ssh_key")};
+}
+
+void write_named(const fs::path& path, const ThisDevice& device) {
+  if (read_named(path) == device) return;
+  const auto body = json{{"name", device.name}, {"ssh_key", device.ssh_key}};
+  holder::core::RealFs().write_file(path, body.dump());
 }
 
 } // namespace
@@ -92,12 +100,8 @@ void remember_this_device(const holder::model::Project& home, const std::string&
 }
 
 void name_this_device(const fs::path& data_folder, const ThisDevice& device) {
-  const auto body = json{{"name", device.name}, {"ssh_key", device.ssh_key}}.dump();
-  const holder::core::RealFs files;
-  const auto path = data_folder / kNamePath;
-  if (fs::exists(path) && files.read_file(path) == body) return;
   fs::create_directories(data_folder);
-  files.write_file(path, body);
+  write_named(data_folder / kNamePath, device);
 }
 
 void list_this_device(
@@ -107,7 +111,8 @@ void list_this_device(
     long long now
 ) try {
   if (!home.git_remote_url) return;
-  const auto device = named(data_folder);
+  const auto device = read_named(data_folder / kNamePath);
+  const auto said_path = fs::path(home.root_path) / kSaidPath;
   auto id = this_device(home);
   if (id.empty()) {
     if (!device) return;
@@ -120,16 +125,18 @@ void list_this_device(
   auto record = listed.value_or(json{{"added_at", now}});
   if (record.contains(kRemovedAt)) return;
   if (!record.contains(kJoinedAt)) record[kJoinedAt] = now;
-  if (device) {
+  if (device && (!listed || read_named(said_path) != device)) {
     record["name"] = device->name;
     if (device->ssh_key.empty())
       record.erase("ssh_key");
     else
       record["ssh_key"] = device->ssh_key;
   }
-  if (record == listed) return;
-  record["updated_at"] = now;
-  put_home_record(git, home, kDeviceRecords, id, std::move(record));
+  if (record != listed) {
+    record["updated_at"] = now;
+    put_home_record(git, home, kDeviceRecords, id, std::move(record));
+  }
+  if (device) write_named(said_path, *device);
 } catch (const std::exception& error) {
   spdlog::warn("Can't list this device in Home yet: {}", error.what());
 }

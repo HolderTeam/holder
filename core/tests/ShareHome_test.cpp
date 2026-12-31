@@ -23,6 +23,7 @@
 #include "identity/Uuid.h"
 #include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
+#include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
@@ -559,6 +560,47 @@ TEST_CASE("A device taken off the list doesn't list itself again", "[home][share
     CHECK(repo.head_oid() == latest);
     CHECK(holder::home::list_home_devices(home).empty());
   });
+}
+
+TEST_CASE("Two copies of one device don't rename each other for ever", "[home][share-home]") {
+  World world;
+  auto& laptop = world.laptop;
+  auto home = laptop.home();
+  home.git_remote_url = "https://git.example.com/home.git";
+  const auto note = [&](const char* name) {
+    return fs::path(home.root_path) / ".git" / name;
+  };
+  const auto said = note("holder-this-device-said");
+  const auto list = [&](const std::string& name) {
+    laptop.use([&] {
+      holder::home::name_this_device(laptop.root, {name, ""});
+      holder::home::list_this_device(laptop.git, home, laptop.root, kNow);
+    });
+    holder::git::GitRepo repo;
+    repo.open_or_init(home.root_path);
+    return repo.head_oid();
+  };
+  const auto called = [&] {
+    return laptop.use([&] {
+      return holder::home::list_home_devices(home).at(0).name;
+    });
+  };
+  list("old");
+  const auto old_said = holder::core::RealFs().read_file(said);
+  // The new computer starts with a copy of everything, and says its own name.
+  list("new");
+  CHECK(called() == "new");
+  const auto new_said = holder::core::RealFs().read_file(said);
+  // Then they sync by turns, each with its own notes.
+  const auto settled = list("new");
+  holder::core::RealFs().write_file(said, old_said);
+  CHECK(list("old") == settled);
+  holder::core::RealFs().write_file(said, new_said);
+  CHECK(list("new") == settled);
+  CHECK(called() == "new");
+  // One that really gets another name still says so.
+  CHECK(list("newer") != settled);
+  CHECK(called() == "newer");
 }
 
 TEST_CASE("Wrong numbers give a new device nothing", "[home][share-home]") {
