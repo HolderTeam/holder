@@ -71,7 +71,8 @@ Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
 
 The assistant is asked to cite cards as `[[Card title]]`. Click an underlined
-reference in a desktop reply or put the cursor in it and press Ctrl+Enter.
+reference in a desktop reply or put the cursor in it and press Ctrl+Enter
+(⌘Return on a Mac).
 Holder looks for the card in the current project. If several cards match,
 choose one from the list. An incorrect or outdated reference cannot create
 a card or open a browser.
