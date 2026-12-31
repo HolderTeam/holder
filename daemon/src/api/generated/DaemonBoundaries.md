@@ -9,6 +9,10 @@ Public record fields, handler parameter declarations, route/parameter validation
 
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
+| `start_home_invitation` | `POST /home/invitations` | `holder::api::start_home_invitation` | device_invitations |
+| `get_home_invitation` | `GET /home/invitations/{invitation_id}` | `holder::api::get_home_invitation` | device_invitations |
+| `type_home_invitation_number` | `POST /home/invitations/{invitation_id}/number` | `holder::api::type_home_invitation_number` | device_invitations |
+| `cancel_home_invitation` | `DELETE /home/invitations/{invitation_id}` | `holder::api::cancel_home_invitation` | device_invitations |
 | `get_github_account` | `GET /github/account` | `holder::api::get_github_account` | github_sharing |
 | `sign_out_of_github` | `DELETE /github/account` | `holder::api::sign_out_of_github` | github_sharing |
 | `start_github_sign_in` | `POST /github/sign-in` | `holder::api::start_github_sign_in` | github_sharing |

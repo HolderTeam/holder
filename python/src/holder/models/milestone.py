@@ -19,6 +19,15 @@ from .._workspace_adapters import (
 )
 from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
+from ..generated.api.default import (
+    get_projects_project_id_identities_identity_id_milestones as identity_milestones_route,
+)
+from ..generated.models import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome as QueryOutcome,
+)
+from ..generated.models import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole as QueryRole,
+)
 from ..generated.models import MilestoneDate as MilestoneDateValue
 from ..generated.models import MilestonePerson as MilestonePersonValue
 from ..generated.models import (
@@ -193,8 +202,32 @@ class CardMilestoneCollection(Collection["Milestone"]):
         return Milestone._from(self._card._project, self, row, card_id=self._card.id)
 
 
+def _bounds(
+    start: date | datetime | None, end: date | datetime | None
+) -> dict[str, Any]:
+    values = [v for v in (start, end) if v is not None]
+    if not values:
+        return {}
+    instants = isinstance(values[0], datetime)
+    if any(
+        not isinstance(v, date) or isinstance(v, datetime) != instants for v in values
+    ):
+        raise TypeError("start and end must both be dates or aware datetimes")
+    params: dict[str, Any] = {}
+    for name, value in (("first", start), ("last", end)):
+        if isinstance(value, datetime):
+            if value.utcoffset() is None:
+                raise ValueError("datetime bounds must have explicit UTC offsets")
+            if value.microsecond:
+                raise ValueError("datetime bounds must use whole seconds")
+            params[f"{name}_instant"] = int(value.timestamp())
+        elif value is not None:
+            params[f"{name}_day"] = value.isoformat()
+    return params
+
+
 class ProjectMilestones:
-    """Search labelled milestone dates across one project."""
+    """Search milestones by person or labelled date across one project."""
 
     def __init__(self, project: Project) -> None:
         self._project = project
@@ -210,38 +243,57 @@ class ProjectMilestones:
         """
         if role is not None and (not isinstance(role, str) or not role):
             raise ValueError("role must be a nonempty string or None")
-        if isinstance(start, datetime) and isinstance(end, datetime):
-            for value in (start, end):
-                offset = value.utcoffset()
-                if offset is None:
-                    raise ValueError("datetime bounds must have explicit UTC offsets")
-                if value.microsecond:
-                    raise ValueError("datetime bounds must use whole seconds")
-            return ProjectMilestoneResults(
-                self._project,
-                milestones_by_instant_route,
-                {
-                    "first_instant": int(start.timestamp()),
-                    "last_instant": int(end.timestamp()),
-                    "role": UNSET if role is None else role,
-                },
-            )
-        if (
-            isinstance(start, date)
-            and not isinstance(start, datetime)
-            and isinstance(end, date)
-            and not isinstance(end, datetime)
+        if start is None or end is None:
+            raise TypeError("start and end must both be dates or aware datetimes")
+        params = _bounds(start, end)
+        route = (
+            milestones_by_instant_route
+            if "first_instant" in params
+            else milestones_by_day_route
+        )
+        return ProjectMilestoneResults(
+            self._project, route, {**params, "role": UNSET if role is None else role}
+        )
+
+    def for_person(
+        self,
+        identity_id: str,
+        *,
+        role: Literal["any", "participant", "responsible", "promised_to"] = "any",
+        counterpart_id: str | None = None,
+        outcome: MilestoneOutcome | Literal["any"] = "any",
+        kind: str | None = None,
+        date_role: str | None = None,
+        start: date | datetime | None = None,
+        end: date | datetime | None = None,
+    ) -> ProjectMilestoneResults:
+        """Find a person's milestones, including undated promises unless filtering dates.
+
+        The counterpart must hold the opposite promise role or also be a participant.
+        Bounds are inclusive, may be open at either end, and order by newest matching
+        date first. Without bounds, newest creations come first.
+
+        Bounds given as dates leave out milestones dated with a time, and bounds given
+        as datetimes leave out those with only a day. To find the latest of all, do both.
+        """
+        if not isinstance(identity_id, str) or not identity_id:
+            raise ValueError("identity_id must be a nonempty string")
+        if counterpart_id is not None and role == "any":
+            raise ValueError("counterpart_id requires a specific role")
+        params = _bounds(start, end)
+        params.update(
+            identity_id=identity_id, role=QueryRole(role), outcome=QueryOutcome(outcome)
+        )
+        for name, value in (
+            ("counterpart_id", counterpart_id),
+            ("kind", kind),
+            ("date_role", date_role),
         ):
-            return ProjectMilestoneResults(
-                self._project,
-                milestones_by_day_route,
-                {
-                    "first_day": start.isoformat(),
-                    "last_day": end.isoformat(),
-                    "role": UNSET if role is None else role,
-                },
-            )
-        raise TypeError("start and end must both be dates or aware datetimes")
+            if value is not None:
+                if not isinstance(value, str) or not value:
+                    raise ValueError(f"{name} must be a nonempty string or None")
+                params[name] = value
+        return ProjectMilestoneResults(self._project, identity_milestones_route, params)
 
 
 class ProjectMilestoneResults(Collection["Milestone"]):
@@ -258,9 +310,19 @@ class ProjectMilestoneResults(Collection["Milestone"]):
         return type(self)(self._project, self._route, self._params)
 
     @override
-    def _fetch_page(self) -> tuple[list[Milestone], None]:
-        rows = self._holder._call(self._route, self._project.id, **self._params)
-        return [Milestone._from(self._project, self, row) for row in rows], None
+    def _fetch_page(self) -> tuple[list[Milestone], str | None]:
+        if self._route is identity_milestones_route:
+            page = self._holder._call(
+                self._route,
+                self._project.id,
+                **self._params,
+                cursor=self._next or UNSET,
+            )
+            rows, cursor = page.items, page.next_cursor
+        else:
+            rows = self._holder._call(self._route, self._project.id, **self._params)
+            cursor = None
+        return [Milestone._from(self._project, self, row) for row in rows], cursor
 
 
 def _identity(value: str) -> str:

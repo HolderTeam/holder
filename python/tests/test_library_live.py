@@ -723,6 +723,9 @@ def test_milestone_people_in_a_private_copy(daemon, tmp_path):
         shared = milestones.create(people=[recipient], outcome="skipped")
         assert shared.people == (recipient,) and shared.outcome == "skipped"
         assert shared.update(outcome="completed").outcome == "completed"
+        search = session.projects.get(project_id).milestones
+        (found,) = search.for_person(alice, role="promised_to", outcome="completed")
+        assert (found.id, found.card_id, found.dates) == (shared.id, card_id, ())
         session.download_recovery_bundle(project_id, archive)
         copy = workspace.restore_recovery_bundle(archive, name="Offline")
         cards = workspace.card_operations
@@ -732,6 +735,11 @@ def test_milestone_people_in_a_private_copy(daemon, tmp_path):
         assert promise["resolution"] == {"outcome": "completed"}
         (person,) = promise["people"]
         assert person["identity_id"] != alice and person["role"] == "promised_to"
+        search = workspace.projects.get(copy.id).milestones
+        (found,) = search.for_person(
+            person["identity_id"], role="promised_to", outcome="completed"
+        )
+        assert (found.id, found.card_id) == (promise["milestone_id"], local)
         revised = {**person, "role": "responsible"}
         updated = cards.update_card_milestone(
             copy.id, local, promise["milestone_id"], {"people": [revised]}
@@ -746,17 +754,30 @@ def test_milestone_people_in_a_private_copy(daemon, tmp_path):
         )
         assert reopened["resolution"]["outcome"] == "outstanding"
         assert reopened["people"] == [revised]
+        (found,) = search.for_person(
+            person["identity_id"], role="responsible", outcome="outstanding"
+        )
+        assert found.id == promise["milestone_id"]
+        assert not list(search.for_person(person["identity_id"], role="promised_to"))
         meeting = cards.add_card_milestone(
             copy.id,
             local,
             {
-                "dates": [],
+                "kind": "meeting",
+                "dates": [{"role": "start", "datetime": "1970-01-01T01:00:00+01:00"}],
                 "people": [{**person, "role": "participant"}],
                 "resolution": {"outcome": "cancelled"},
             },
         )
         assert meeting["people"] == [{**person, "role": "participant"}]
         assert meeting["resolution"] == {"outcome": "cancelled"}
+        epoch = datetime(1970, 1, 1, tzinfo=UTC)
+        (scheduled,) = search.for_person(
+            person["identity_id"], role="participant", outcome="cancelled",
+            kind="meeting", date_role="start", start=epoch, end=epoch,
+        )
+        assert scheduled.id == meeting["milestone_id"]
+        assert not list(search.for_person(person["identity_id"], date_role="occurred", end=epoch))
         cleared = cards.update_card_milestone(
             copy.id, local, meeting["milestone_id"], {"people": []}
         )

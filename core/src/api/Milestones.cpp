@@ -3,6 +3,7 @@
 #include "api/Contract.h"
 
 #include "api/CardAccess.h"
+#include "api/CardCursor.h"
 #include "api/CoreErrors.h"
 #include "api/MilestonePeople.h"
 #include "api/MilestoneResolution.h"
@@ -165,6 +166,36 @@ std::vector<Milestone> remove(
   return card_milestones(context, project_id, card_id);
 }
 
+std::optional<std::string> person_role(ListIdentityMilestonesRole role) {
+  switch (role) {
+  case ListIdentityMilestonesRole::Any:
+    return std::nullopt;
+  case ListIdentityMilestonesRole::Participant:
+    return "participant";
+  case ListIdentityMilestonesRole::Responsible:
+    return "responsible";
+  case ListIdentityMilestonesRole::PromisedTo:
+    return "promised_to";
+  }
+  throw InvalidArgument("unknown milestone person role");
+}
+
+std::optional<std::string> person_outcome(ListIdentityMilestonesOutcome outcome) {
+  switch (outcome) {
+  case ListIdentityMilestonesOutcome::Any:
+    return std::nullopt;
+  case ListIdentityMilestonesOutcome::Outstanding:
+    return "outstanding";
+  case ListIdentityMilestonesOutcome::Completed:
+    return "completed";
+  case ListIdentityMilestonesOutcome::Cancelled:
+    return "cancelled";
+  case ListIdentityMilestonesOutcome::Skipped:
+    return "skipped";
+  }
+  throw InvalidArgument("unknown milestone outcome");
+}
+
 std::vector<Milestone> by_day(
     holder_context& context,
     const std::string& project_id,
@@ -311,6 +342,80 @@ std::vector<Milestone> remove_card_milestone(
   return with_contract_errors([&] {
     return remove(context, project_id, card_id, milestone_id);
   });
+}
+
+Page<Milestone> list_identity_milestones(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    ListIdentityMilestonesRole role,
+    std::optional<std::string> counterpart_id,
+    ListIdentityMilestonesOutcome outcome,
+    std::optional<std::string> kind,
+    std::optional<std::string> date_role,
+    std::optional<std::string> first_day,
+    std::optional<std::string> last_day,
+    std::optional<long long> first_instant,
+    std::optional<long long> last_instant,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  if (counterpart_id && role == ListIdentityMilestonesRole::Any)
+    throw InvalidArgument("counterpart_id requires a specific role");
+  if ((first_day || last_day) && (first_instant || last_instant))
+    throw InvalidArgument("use calendar days or instants, not both");
+  if (first_day) checked_day(*first_day, "first_day");
+  if (last_day) checked_day(*last_day, "last_day");
+  holder::card::PersonMilestoneQuery query{
+      person_role(role),
+      counterpart_id,
+      person_outcome(outcome),
+      kind,
+      date_role,
+      first_day,
+      last_day,
+      first_instant,
+      last_instant,
+      std::nullopt
+  };
+  nlohmann::json scope = {
+      {"project_id", project_id},
+      {"identity_id", identity_id},
+      {"role", role},
+      {"counterpart_id", counterpart_id.value_or("")},
+      {"outcome", outcome},
+      {"kind", kind.value_or("")},
+      {"date_role", date_role.value_or("")},
+      {"first_day", first_day.value_or("")},
+      {"last_day", last_day.value_or("")}
+  };
+  if (first_instant) scope["first_instant"] = *first_instant;
+  if (last_instant) scope["last_instant"] = *last_instant;
+  if (cursor) {
+    const auto key = nlohmann::json::parse(cursor_detail::from_hex(*cursor), nullptr, false);
+    if (!key.is_object() || key.value("query", nlohmann::json()) != scope ||
+        !key.contains("sort_key") || !key.contains("milestone_id") ||
+        !key["milestone_id"].is_string() ||
+        key["milestone_id"].get_ref<const std::string&>().empty())
+      throw InvalidArgument("invalid cursor for this milestone query");
+    query.after = holder::card::MilestonePosition{
+        cursor_detail::integer(key["sort_key"]),
+        key["milestone_id"].get<std::string>()
+    };
+  }
+  get_identity(context, project_id, identity_id);
+  if (counterpart_id) get_identity(context, project_id, *counterpart_id);
+  const auto result = holder::card::MilestoneRepo(context.db)
+                          .list_for_person(project_id, identity_id, query, limit);
+  Page<Milestone> page;
+  page.items = to_milestones(result.items);
+  if (result.next)
+    page.next_cursor = encode_cursor(
+        {{"query", scope},
+         {"sort_key", result.next->sort_key},
+         {"milestone_id", result.next->milestone_id}}
+    );
+  return page;
 }
 
 std::vector<Milestone> list_milestones_by_day(

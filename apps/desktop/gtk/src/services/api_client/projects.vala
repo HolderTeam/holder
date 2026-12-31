@@ -151,6 +151,51 @@ public class ApiClientProjectsEndpoints : Object { // LCOV_EXCL_BR_LINE: declara
     }
 }
 
+public class ApiClientHomeInvitationEndpoints : Object {
+    public static async HomeInvitationState start(ApiClient client) throws Error {
+        return parse(yield client.request_json("POST", "/home/invitations", null, null));
+    }
+
+    public static async HomeInvitationState get_state(ApiClient client, string invitation_id) throws Error {
+        return parse(yield client.request_json("GET", path(invitation_id), null, null));
+    }
+
+    public static async HomeInvitationState type_number(ApiClient client, string invitation_id,
+                                                        string number) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("number");
+        body.add_string_value(number);
+        body.end_object();
+        return parse(yield client.request_json("POST", path(invitation_id) + "/number",
+                                               client.json_string_from_builder(body), null));
+    }
+
+    public static async HomeInvitationState cancel(ApiClient client, string invitation_id) throws Error {
+        return parse(yield client.request_json("DELETE", path(invitation_id), null, null));
+    }
+
+    private static string path(string invitation_id) {
+        return "/home/invitations/" + Uri.escape_string(invitation_id);
+    }
+
+    private static HomeInvitationState parse(Json.Object root) throws Error {
+        var member = root.get_member("data");
+        if (member == null || ((!) member).get_node_type() != Json.NodeType.OBJECT) {
+            throw new ApiError.PROTOCOL("Missing data for adding a device");
+        }
+        var data = ((!) member).get_object();
+        return new HomeInvitationState(
+            ApiParsersCommon.string_member_or_empty(data, "invitation_id"),
+            ApiParsersCommon.string_member_or_empty(data, "status"),
+            ApiParsersCommon.string_member_or_empty(data, "code"),
+            ApiParsersCommon.string_member_or_empty(data, "device_name"),
+            data.get_boolean_member_with_default("wrong_number", false),
+            ApiParsersCommon.string_member_or_empty(data, "message")
+        );
+    }
+}
+
 public class ApiClientMissingProjectsEndpoints : Object {
     public static async Gee.ArrayList<MissingProject> list(ApiClient client) throws Error {
         var root = yield client.request_json("GET", "/missing-projects", null, null);

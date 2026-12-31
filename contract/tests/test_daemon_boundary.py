@@ -198,7 +198,7 @@ def test_generated_boundary_compiles_and_carries_new_fields_without_handwritten_
     for name in (
         "AssetImportRead.h", "AssetImportWrite.h", "EventCursor.h", "AiRuntimeTypes.h", "ExtractionPreview.h",
         "TranslationPreviewRoutes.h", "OcrPacks.h",
-        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "ProviderSignIn.h", "GitHubSharing.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h", "AiThreadRead.h", "AiThreadWrite.h", "AiMessageWrite.h", "AiRuns.h",
+        "Alive.h", "Bye.h", "Health.h", "Ping.h", "GoogleDriveOAuth.h", "StaticFiles.h", "AiLocalModelConfig.h", "ProviderCredentials.h", "ProviderSignIn.h", "GitHubSharing.h", "HomeInvitations.h", "AiProviderCatalog.h", "AiNudges.h", "RunnerPull.h", "AiRunnerRead.h", "AiRunnerWrite.h", "AiThreadRead.h", "AiThreadWrite.h", "AiMessageWrite.h", "AiRuns.h",
     ):
         shutil.copyfile(ROOT / "daemon/src/api" / name, tmp_path / "api" / name)
     (tmp_path / "model").mkdir()

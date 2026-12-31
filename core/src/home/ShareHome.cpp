@@ -4,15 +4,20 @@
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
+#include "home/UseHome.h"
 #include "identity/Uuid.h"
+#include "index/FtsIndexer.h"
 #include "message/SshPublicKey.h"
 #include "model/ConflictError.h"
+#include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
+#include "sync/ProjectSyncOperation.h"
+#include "text/Unicode.h"
 
 #include <nlohmann/json.hpp>
 #include <sodium.h>
@@ -26,6 +31,9 @@ namespace holder::home {
 namespace {
 
 namespace fs = std::filesystem;
+
+constexpr std::size_t kLongestHomeName = 200;
+
 using holder::model::ConflictError;
 using holder::model::Project;
 using nlohmann::json;
@@ -33,6 +41,42 @@ using nlohmann::json;
 void erase(std::string& text) {
   sodium_memzero(text.data(), text.size());
   text.clear();
+}
+
+// Erases it however the scope ends.
+class Erased {
+ public:
+  explicit Erased(std::string& text)
+      : text_(text) {}
+  ~Erased() { erase(text_); }
+  Erased(const Erased&) = delete;
+  Erased& operator=(const Erased&) = delete;
+
+ private:
+  std::string& text_;
+};
+
+// Every device has GitHub's own keys, so none comes from a code.
+bool is_github(const std::string& host) { return host == "github.com" || host == "ssh.github.com"; }
+
+void sync_home(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    long long now
+) {
+  holder::index::FtsIndexer fts(db);
+  const auto synced = holder::sync::run_project_sync(
+      db,
+      &fts,
+      git,
+      project_id,
+      {.pull = true, .push = true, .branch = "", .now = now}
+  );
+  if (!synced.succeeded())
+    throw std::runtime_error(
+        synced.pull.error_message.value_or(synced.push.error_message.value_or("Home couldn't sync"))
+    );
 }
 
 Project home_to_share(holder::platform::Db& db) {
@@ -44,6 +88,10 @@ Project home_to_share(holder::platform::Db& db) {
       fs::exists(fs::path(home->root_path) / holder::project::kPendingRecoveryPath) || !synced ||
       (!synced->last_push_at && !synced->last_pull_at))
     throw ConflictError("Home has to sync before another device can join it");
+  if (holder::git::remote_for_sharing(home->git_remote_url)->starts_with("http://"))
+    throw ConflictError(
+        "Home syncs over http, which others on the network can read. Change its address to https"
+    );
   // Now rather than once the number was typed.
   (void)holder::privacy::load_project_key_bytes(home->project_id, *home->project_key_id);
   return *home;
@@ -52,9 +100,8 @@ Project home_to_share(holder::platform::Db& db) {
 HomeToJoin described(const Project& home) {
   HomeToJoin out;
   out.address = holder::git::remote_for_sharing(home.git_remote_url).value_or("");
-  // Every device has GitHub's.
   if (const auto server = holder::git::ssh_server(out.address);
-      server && server->first != "github.com") {
+      server && !is_github(server->first)) {
     out.server_keys =
         holder::git::known_keys(holder::git::known_servers_file(), server->first, server->second);
     // Another program can have written anything there.
@@ -74,37 +121,49 @@ HomeToJoin described(const Project& home) {
   return out;
 }
 
-// A server has several keys, and shows one of a kind that known_hosts has for it. So this adds each
-// key in turn, and keeps the first that the server proves to have.
+// Trusts the server by the code, once it has proved over SSH that it has one of the keys in it.
+// Until then nothing is written, as the code can come from anybody.
 void trust_server_in(const HomeToJoin& home, const holder::git::RemoteAccess& access) {
-  using Status = holder::git::RemoteProbeStatus;
   const auto server = holder::git::ssh_server(home.address);
-  if (!server) return;
+  if (!server || is_github(server->first) || home.server_keys.empty()) return;
   const auto& [host, port] = *server;
   const auto file = holder::git::known_servers_file();
   if (!holder::git::known_keys(file, host, port).empty()) return;
-  bool showed_another = false;
-  for (const auto& key : home.server_keys) {
-    holder::git::trust_new_server(file, host, port, {key});
-    // The file says something else about it, such as @revoked.
-    if (holder::git::known_keys(file, host, port).empty()) return;
-    holder::git::RemoteProbeResult probed;
-    try {
-      probed = holder::git::default_remote_git()->probe(home.address, access);
-    } catch (...) { // LCOV_EXCL_START - only when libgit2 can't start.
-      holder::git::forget_server_key(file, {host, port, key});
-      throw;
-    } // LCOV_EXCL_STOP
-    // These come after the server's key was checked.
-    if (probed.status == Status::Reachable || probed.status == Status::AuthFailed ||
-        probed.status == Status::NotFound)
-      return;
-    holder::git::forget_server_key(file, {host, port, key});
-    // It comes up again when asking.
-    if (probed.status == Status::NetworkError) return;
-    showed_another = showed_another || probed.server.has_value();
+  const auto shown = holder::git::default_remote_git()->probe(home.address, access).server;
+  // Without a key, what went wrong comes up again when asking.
+  if (!shown || shown->host != host || shown->port != port) return;
+  if (std::ranges::find(home.server_keys, shown->key) != home.server_keys.end()) {
+    holder::git::trust_new_server(file, host, port, {shown->key});
+    return;
   }
-  if (showed_another) throw ConflictError("the Git server isn't the one your other device knows");
+  const auto kind = shown->key.substr(0, shown->key.find(' ') + 1);
+  if (std::ranges::any_of(home.server_keys, [&](const std::string& key) {
+        return key.starts_with(kind);
+      }))
+    throw ConflictError("the Git server isn't the one your other device knows");
+  // A server has a key of each kind, and there's no asking for another one.
+  throw ConflictError(
+      "the Git server showed a kind of key that your other device doesn't have, so Holder can't tell "
+      "whether it's the right server"
+  );
+}
+
+// Never over a key this device has, nor for a project that lost its own: anybody can read a
+// project's two IDs in its repository.
+void store_key(const Project& project, bool is_here, const std::string& key) {
+  std::string own;
+  const Erased erased(own);
+  try {
+    own = holder::privacy::export_project_key(project.project_id, *project.project_key_id);
+  } catch (const holder::privacy::PrivacyError& error) {
+    if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing) throw;
+    if (is_here)
+      throw ConflictError("this device already has that Home, but not its key. Import its recovery "
+                          "key instead");
+    holder::privacy::import_project_key(project.project_id, *project.project_key_id, key);
+    return;
+  }
+  if (own != key) throw ConflictError("this device has another key for the Home in that code");
 }
 
 } // namespace
@@ -134,26 +193,31 @@ HomeInvitation::Step HomeInvitation::check(long long now) {
     // First, so that no device can have the key and not be in the list.
     if (!device_id_.empty()) note_device_being_added(git_, home_, device_id_, device_name(), now);
     device_id_.clear();
-    messages_.answer(asked_, DeviceMessages::Answer::Home, opens_home_, now);
+    if (!listed_) sync_home(db_, git_, home_.project_id, now);
+    listed_ = true;
+    messages_.send(asked_, DeviceMessages::Kind::Home, opens_home_, now);
     opens_home_.clear();
     sent_ = true;
     return Step::Sent;
   }
   if (invitation_.ended(now)) return Step::Ended;
-  for (const auto& request : messages_.requests()) {
+  for (const auto& [request, value] : messages_.asked()) {
     std::string answer;
     const auto result = invitation_.receive_request(request, answer, now);
     if (result == DeviceInvitation::Request::Ended) return Step::Ended;
-    if (result != DeviceInvitation::Request::Answered || request == asked_) continue;
-    asked_ = request;
-    number_ = answer;
+    if (result != DeviceInvitation::Request::Answered) continue;
+    if (request != asked_) {
+      asked_ = request;
+      answer_ = answer;
+    }
+    if (value && invitation_.receive_value(*value, now) == DeviceInvitation::Request::Ended)
+      return Step::Ended;
   }
-  if (asked_.empty()) return Step::WaitingForDevice;
-  if (!number_.empty()) {
-    messages_.answer(asked_, DeviceMessages::Answer::Number, number_, now);
-    number_.clear();
+  if (!answer_.empty()) {
+    messages_.send(asked_, DeviceMessages::Kind::Answer, answer_, now);
+    answer_.clear();
   }
-  return Step::WaitingForNumber;
+  return invitation_.has_number() ? Step::WaitingForNumber : Step::WaitingForDevice;
 }
 
 DeviceInvitation::Typed HomeInvitation::confirm(const std::string& typed, long long now) {
@@ -168,11 +232,11 @@ DeviceInvitation::Typed HomeInvitation::confirm(const std::string& typed, long l
       {"name", home_.name},
       {"device_id", id},
   };
+  const Erased key(text["key"].get_ref<std::string&>());
   auto opens_home = text.dump();
-  erase(text["key"].get_ref<std::string&>());
+  const Erased whole(opens_home);
   std::string message;
   const auto result = invitation_.confirm(typed, opens_home, message, now);
-  erase(opens_home);
   if (result != DeviceInvitation::Typed::Right) return result;
   opens_home_ = std::move(message);
   device_id_ = id;
@@ -195,14 +259,33 @@ void HomeJoining::ask(
   trust_server_in(home(), access);
   messages_.emplace(std::move(folder), home().address, joining_.id(), std::move(access));
   request_ = joining_.request(device_name);
+  asked_at_ = now;
   messages_->ask(request_, now);
 }
 
+HomeJoining::~HomeJoining() {
+  if (opens_home_) erase(*opens_home_);
+}
+
+std::optional<std::string> HomeJoining::look() {
+  const auto found = messages_->answers_to(request_);
+  if (found.answer) {
+    const auto value = joining_.receive_answer(*found.answer);
+    if (joining_.ended())
+      throw ConflictError("somebody else answered this code too, so this device didn't join");
+    if (value && !value_sent_) {
+      messages_->send(request_, DeviceMessages::Kind::Value, *value, asked_at_);
+      value_sent_ = true;
+    }
+  }
+  return found.home;
+}
+
 std::optional<std::string> HomeJoining::number() {
-  if (number_ || !messages_) return number_;
-  if (const auto answer = messages_->answer_to(request_, DeviceMessages::Answer::Number))
-    number_ = joining_.receive_number(*answer);
-  return number_;
+  if (!messages_) return std::nullopt;
+  if (!value_sent_) look();
+  // The other device needs that value before it knows the number.
+  return value_sent_ ? std::optional(joining_.number()) : std::nullopt;
 }
 
 std::optional<Project> HomeJoining::receive(
@@ -212,29 +295,42 @@ std::optional<Project> HomeJoining::receive(
     const fs::path& registry_path,
     long long now
 ) {
+  if (!messages_) return std::nullopt;
   if (!opens_home_) {
-    if (!number()) return std::nullopt;
-    const auto message = messages_->answer_to(request_, DeviceMessages::Answer::Home);
-    if (message) opens_home_ = joining_.receive_home(*message);
+    if (const auto message = look()) opens_home_ = joining_.receive_home(*message);
     if (!opens_home_) return std::nullopt;
   }
   auto body = json::parse(*opens_home_);
   Project project;
   project.project_id = body.at("project_id").get<std::string>();
   project.project_key_id = body.at("project_key_id").get<std::string>();
-  project.name = body.at("name").get<std::string>();
+  project.name = holder::text::utf8_prefix(body.at("name").get<std::string>(), kLongestHomeName);
+  if (project.name.empty()) project.name = "Home";
   project.privacy_mode = "encrypted_git";
   project.git_remote_url = home().address;
   project.created_at = project.updated_at = now;
   const auto scheme = holder::model::id_scheme_from_string(body.at("id_scheme").get<std::string>());
   if (!scheme) throw std::runtime_error("the other device's Holder is too new for this one");
   project.id_scheme = *scheme;
+  auto& key = body.at("key").get_ref<std::string&>();
+  const Erased erased(key);
+  const auto device_id = body.at("device_id").get<std::string>();
+  // Whoever made the code chose all of this.
+  if (!holder::identity::is_valid_uuid(project.project_id) ||
+      !holder::identity::is_valid_uuid(*project.project_key_id) ||
+      !holder::identity::is_valid_uuid(device_id))
+    throw ConflictError("the other device sent something that isn't a Home");
 
   holder::project::ProjectRepo repo(db);
   if (auto here = repo.get(project.project_id)) {
     if (here->privacy_mode != project.privacy_mode ||
         here->project_key_id != project.project_key_id)
       throw ConflictError("this device has a different project in Home's place");
+    // Only one that this is joining already, as when Holder was stopped halfway. Anybody who shares
+    // another project with this device has its IDs and its key too.
+    if (!fs::exists(fs::path(here->root_path) / kJoinedHomePath) || !here->git_remote_url ||
+        !holder::git::same_repository(*here->git_remote_url, home().address))
+      throw ConflictError("this device already has that project, so it can't join it as a Home");
     project = std::move(*here);
   } else {
     project.root_path = holder::core::unique_project_root(
@@ -243,18 +339,21 @@ std::optional<Project> HomeJoining::receive(
         repo.list()
     );
   }
-  auto& key = body.at("key").get_ref<std::string&>();
-  holder::privacy::import_project_key(project.project_id, *project.project_key_id, key);
-  erase(key);
+  store_key(project, repo.get(project.project_id).has_value(), key);
   const auto operation = git.lock_operation(project.root_path);
-  if (!repo.get(project.project_id)) {
+  const bool is_new = !repo.get(project.project_id);
+  if (is_new) {
     git.open_or_init(project.root_path);
     // Before the project: without it, a commit made here would start a history of its own.
     holder::project::mark_import_waiting(project);
     git.set_remote("origin", *project.git_remote_url);
-    repo.create(project);
   }
-  remember_this_device(project, body.at("device_id").get<std::string>());
+  // So that it becomes this device's Home even if Holder is stopped before its cards are here. This
+  // too before the project, which would otherwise stay as one like any other.
+  if (!is_home(project))
+    holder::core::RealFs().write_file(fs::path(project.root_path) / kJoinedHomePath, "");
+  if (is_new) repo.create(project);
+  remember_this_device(project, device_id);
   if (!registry_path.empty()) holder::core::ProjectRegistry(registry_path).restore(project);
   erase(*opens_home_);
   opens_home_.reset();
