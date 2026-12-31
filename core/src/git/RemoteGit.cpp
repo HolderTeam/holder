@@ -16,6 +16,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <set>
 #include <utility>
@@ -692,7 +693,9 @@ class InProcessRemoteGit final : public RemoteGit {
     // From a folder on this computer, libgit2 packs the objects itself, a megabyte at a time.
     std::error_code ignored;
     const std::string from = git_remote_url(remote.get());
-    const bool is_folder = from.starts_with("file://") || std::filesystem::exists(from, ignored);
+    const bool is_folder =
+        from.starts_with("file://") ||
+        std::filesystem::exists(std::u8string(from.begin(), from.end()), ignored);
     const MemoryLimit memory(
         transfer.most_bytes && !is_folder ? std::optional(kLargestPiece) : transfer.most_bytes
     );
