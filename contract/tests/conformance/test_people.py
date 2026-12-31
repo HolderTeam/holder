@@ -227,6 +227,27 @@ def test_damaged_record_during_first_index(call):
     assert history() == before
 
 
+def test_history_when_people_refuses_a_symlink(call):
+    root = Path(call("get_project")["root_path"])
+    before = call("list_project_history")["activities"][0]
+    link = root / "claims" / "link"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        link.symlink_to(root / "missing.json")
+    except OSError as error:
+        if sys.platform == "win32":
+            pytest.skip(f"Windows did not permit creating a symlink: {error}")
+        raise
+    try:
+        row = call("list_project_history")["activities"][0]
+        assert row["oid"] == before["oid"]
+        assert "attribution" not in row["author"]
+        assert link.is_symlink()
+    finally:
+        link.unlink()
+    assert call("list_project_history")["activities"][0] == before
+
+
 def test_independent_claims_and_corrections(call):
     alice, bob = call("create_identity"), call("create_identity")
     card = call("create_card", card={"title": "Conference", "content": "Birmingham"})

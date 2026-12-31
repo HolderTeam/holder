@@ -15,7 +15,6 @@
 #include "model/CardFileError.h"
 #include "model/GitLockedError.h"
 #include "privacy/ProjectPrivacy.h"
-#include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -23,6 +22,7 @@
 #include "resource/ResourceStore.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <cctype>
@@ -44,9 +44,9 @@ constexpr std::size_t max_history_response_bytes = 2 * 1024 * 1024;
 // key must not expose a cached name or prevent an otherwise readable Git listing.
 class PageAuthors {
  public:
-  PageAuthors(holder_context& context, const model::Project& project)
+  PageAuthors(holder_context& context, const std::string& project_id)
       : store_(context.db, context.git),
-        project_(project) {}
+        project_id_(project_id) {}
 
   std::optional<HistoryAttribution> resolve(
       const std::string& name,
@@ -58,22 +58,17 @@ class PageAuthors {
     try {
       if (!opened_) {
         opened_ = true;
-        // Legacy encrypted checkouts can predate the manifest used to authenticate claims.
-        if (project_.privacy_mode == "encrypted_git" &&
-            !holder::project::has_project_manifest(project_.root_path))
-          return {};
-        reader_.emplace(store_, project_.project_id);
+        reader_.emplace(store_, project_id_);
       }
       if (!reader_) return {};
       match = reader_->resolve(name, email, authored_at);
       if (match.identity_id) display = reader_->preferred_name(*match.identity_id);
     } catch (const holder::privacy::PrivacyError&) {
-      reader_.reset();
-      return {};
+      return unavailable("project metadata could not be authenticated");
     } catch (const model::IdentityRecordError&) {
-      // People reports the damage. Never reuse a partial index or hide the Git history.
-      reader_.reset();
-      return {};
+      return unavailable("damaged identity or claim record");
+    } catch (const std::exception&) {
+      return unavailable(reader_ ? "identity lookup failed" : "cannot open the identity index");
     }
     using Status = HistoryAttributionState;
     if (match.identity_id) {
@@ -89,8 +84,16 @@ class PageAuthors {
   }
 
  private:
+  std::optional<HistoryAttribution> unavailable(const char* reason) {
+    // Discard partial evidence. People reports the underlying error, which can contain
+    // private paths or record contents. Log only the category once per page.
+    reader_.reset();
+    spdlog::warn("Skipping author attribution for this history page: {}", reason);
+    return {};
+  }
+
   identity::IdentityStore store_;
-  const model::Project& project_;
+  const std::string& project_id_;
   bool opened_ = false;
   std::optional<identity::IdentityStore::GitAuthorReader> reader_;
   std::size_t remaining_ = max_history_response_bytes;
@@ -218,7 +221,7 @@ ProjectHistoryPage read(
       kind ? std::optional(to_core(*kind)) : std::nullopt
   );
   ProjectHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
-  PageAuthors authors(context, *project);
+  PageAuthors authors(context, project_id);
   for (const auto& activity : page.activities) {
     ProjectActivity item{
         activity.oid,
@@ -504,7 +507,7 @@ CardHistoryPage list_card_history(
         card_attachments(context.db, project_id)
     );
     CardHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
-    PageAuthors authors(context, project);
+    PageAuthors authors(context, project_id);
     nlohmann::json entries = nlohmann::json::array();
     for (const auto& entry : page.entries) {
       CardHistoryEntry item{
@@ -774,7 +777,7 @@ ResourceHistoryPage list_resource_history(
       page.next_cursor = batch.scan_cursor;
     }
 
-    PageAuthors authors(context, project);
+    PageAuthors authors(context, project_id);
     nlohmann::json revisions = nlohmann::json::array();
     const auto restore_prefix = resource_restore_message_prefix(resource_id);
     for (const auto& commit : batch.commits) {
