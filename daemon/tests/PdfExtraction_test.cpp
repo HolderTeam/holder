@@ -1026,7 +1026,8 @@ class PdfTitleRunner final : public holder::llm::RunnerClient {
       const std::string&,
       const std::atomic<bool>&,
       std::optional<std::string_view> preferred_model,
-      std::chrono::milliseconds
+      std::chrono::milliseconds,
+      std::string_view
   ) override {
     requested_model.set_value(
         preferred_model ? std::optional<std::string>(*preferred_model) : std::nullopt

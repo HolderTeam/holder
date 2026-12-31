@@ -1,4 +1,5 @@
 #include "api/ProviderSettings.h"
+#include "api/AiTagAssignments.h"
 
 #include "ai/AiProviderSettingRepo.h"
 #include "api/support/ProviderUtils.h"
@@ -18,12 +19,16 @@ AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
 
 AiProjectAccessResponse set_ai_project_access(
     holder::platform::Db& db,
+    TagAssignments* tag_assignments,
     AiProjectAccessUpdate request
 ) {
   const auto project = holder::project::ProjectRepo(db).get(request.project_id);
   if (!project || project->project_id != request.project_id)
     throw std::invalid_argument("Unknown project.");
-  holder::core::set_cloud_ai_allowed(db, project->project_id, request.cloud_allowed);
+  if (!request.cloud_allowed && tag_assignments)
+    tag_assignments->block_cloud(db, project->project_id);
+  else
+    holder::core::set_cloud_ai_allowed(db, project->project_id, request.cloud_allowed);
   return get_ai_project_access(db);
 }
 

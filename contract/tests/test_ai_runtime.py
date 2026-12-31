@@ -13,11 +13,11 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def dispatched_routes(header):
     source = (ROOT / "daemon/src/api/generated" / header).read_text(encoding="utf-8")
-    patterns = {number: json.loads(literal) for number, literal in re.findall(
-        r'static const std::regex route_(\d+)\(("(?:\\.|[^"\\])*")\);', source)}
-    return [(method, patterns[number]) for method, number in re.findall(
-        r'if \(method == "([A-Z]+)" && std::regex_match\(route_path, match, route_(\d+)\)\)', source)
-        if patterns[number].startswith("^/ai/")]
+    routes = re.findall(
+        r'if \(static const std::regex route\(("(?:\\.|[^"\\])*")\);\s*'
+        r'method == "([A-Z]+)" && std::regex_match\(route_path, match, route\)\)', source)
+    return [(method, json.loads(literal)) for literal, method in routes
+            if json.loads(literal).startswith("^/ai/")]
 
 
 def test_ai_dispatcher_routes_match_contract():

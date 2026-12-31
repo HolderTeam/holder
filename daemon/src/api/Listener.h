@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ai/NudgeWording.h"
+#include "api/AiTagAssignments.h"
 #include "api/ConcurrencyProfile.h"
 #include "api/Session.h"
 #include "card/CardStore.h"
@@ -121,6 +122,7 @@ class Listener {
   std::unique_ptr<holder::git::ExecutorGitOps> executor_git_ops_;
   std::unique_ptr<holder::core::SerialExecutor> ai_runtime_executor_;
   std::unique_ptr<holder::ai::NudgeWording> nudge_wording_;
+  TagAssignments tag_assignments_;
 
   mutable std::mutex ingress_queue_mutex_;
   std::condition_variable ingress_queue_cv_;
