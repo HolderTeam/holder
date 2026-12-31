@@ -26,6 +26,7 @@
     <!-- The development launcher's local hicolor index only lists app icon directories. -->
     <file alias="16x16/apps/holder-tag-symbolic.svg">data/icons/hicolor/scalable/actions/holder-tag-symbolic.svg</file>
     <file alias="16x16/apps/holder-list-bullet-symbolic.svg">data/icons/hicolor/scalable/actions/holder-list-bullet-symbolic.svg</file>
+    <file alias="16x16/apps/holder-strikethrough-symbolic.svg">data/icons/hicolor/scalable/actions/holder-strikethrough-symbolic.svg</file>
     <file alias="16x16/apps/holder-list-todo-symbolic.svg">data/icons/hicolor/scalable/actions/holder-list-todo-symbolic.svg</file>
     <!-- Holder's own icon: no icon theme provides an Intelligence/AI glyph. -->
     <file alias="16x16/apps/holder-intelligence-symbolic.svg">data/icons/hicolor/scalable/actions/holder-intelligence-symbolic.svg</file>

@@ -35,7 +35,7 @@ internal class CardBar : Gtk.Box {
         Object(orientation: Gtk.Orientation.HORIZONTAL, spacing: 6, margin_start: 6, margin_end: 6);
         add_button("Bold", text_face("<b>B</b>"), Gdk.Key.b);
         add_button("Italic", text_face("<i>I</i>"), Gdk.Key.i);
-        add_button("Strikethrough", new Gtk.Image.from_icon_name("format-text-strikethrough-symbolic"), Gdk.Key.x, true);
+        add_button("Strikethrough", new Gtk.Image.from_icon_name("holder-strikethrough-symbolic"), Gdk.Key.x, true);
         add_button("Heading", text_face("H"), Gdk.Key.slash);
         add_button("Link to a card", text_face("[[ ]]"), Gdk.Key.l);
         add_button("Bullet list", new Gtk.Image.from_icon_name("holder-list-bullet-symbolic"), Gdk.Key.@8, true);
