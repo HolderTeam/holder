@@ -338,7 +338,12 @@ internal class MarkdownEditingController : Object {
             var content = heading.fetch(3) ?? "";
             var prefix_chars = line.char_count() - content.char_count();
             var level = marker.length;
-            var replacement = level >= 3 ? indentation : indentation + string.nfill(level + 1, '#') + " ";
+            // One level deeper each time, then none. Below a third level it goes up first, for the next
+            // second-level heading.
+            var next = level >= 3 ? 0 : level + 1;
+            if (new_level == 3 && level == 3) next = 2;
+            if (new_level == 3 && level == 2) next = 0;
+            var replacement = next == 0 ? indentation : indentation + string.nfill(next, '#') + " ";
             return new MarkdownPrefixEdit(prefix_chars, replacement);
         }
 

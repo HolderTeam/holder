@@ -67,7 +67,8 @@ internal class CodeBlockColours : Object {
 
     private void colour_in(uint ms) {
         if (waiting != 0) Source.remove(waiting);
-        waiting = Timeout.add(ms, () => {
+        // After drawing, so that the window keeps moving.
+        waiting = Timeout.add_full(Priority.DEFAULT_IDLE, ms, () => {
             waiting = 0;
             var buffer = buffer_ref.get() as GtkSource.Buffer;
             if (buffer != null) colour((!) buffer);
@@ -83,6 +84,8 @@ internal class CodeBlockColours : Object {
         // A slice counts a picture in the text as a character, as the buffer does.
         var used = new Gee.HashMap<string, Coloured>();
         var left = MAX_CARD_CHARS;
+        var has_new = false;
+        var unfinished = false;
         foreach (var block in find_blocks(lines_of(buffer))) {
             var language = find_language(block.word);
             if (language == null) continue;
@@ -95,7 +98,16 @@ internal class CodeBlockColours : Object {
             left -= size;
             var code = buffer.get_slice(from, to, true);
             var key = "%s\n%s".printf(((!) language).id, code);
-            var coloured = known[key] ?? colours_of(buffer, code, (!) language);
+            var coloured = known[key] ?? used[key];
+            if (coloured == null) {
+                // One new block at a time, as each can take a while.
+                if (has_new) {
+                    unfinished = true;
+                    continue;
+                }
+                has_new = true;
+                coloured = colours_of(buffer, code, (!) language);
+            }
             used[key] = coloured;
             foreach (var run in coloured.runs) {
                 Gtk.TextIter run_start;
@@ -106,6 +118,7 @@ internal class CodeBlockColours : Object {
             }
         }
         known = used;
+        if (unfinished) colour_in(1);
     }
 
     // By the buffer's own count, as more than a newline ends a line there.

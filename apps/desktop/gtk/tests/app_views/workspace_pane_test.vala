@@ -218,8 +218,8 @@ private void test_code_blocks_are_coloured_by_their_language() {
     assert(wait_for_condition(() => ws_colour(buffer, "def") != ws_colour(buffer, "same")));
     assert(ws_colour(buffer, "def") != ws_colour(buffer, "'hello'"));
     assert(ws_colour(buffer, "# note") != ws_colour(buffer, "'hello'"));
+    assert(wait_for_condition(() => ws_colour(buffer, "echo") != ws_colour(buffer, "same")));
     assert(ws_colour(buffer, "after") == "" && ws_colour(buffer, "last") == "");
-    assert(ws_colour(buffer, "echo") != ws_colour(buffer, "same"));
 
     // Typing in a block, and changing its language.
     var of_text = ws_colour(buffer, "'hello'");
@@ -310,7 +310,8 @@ private void test_the_example_card_is_coloured() {
     var buffer = f.workspace.editor_buffer;
     buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita");
     f.workspace.set_editor_state(text, true);
-    assert(wait_for_condition(() => ws_colour(buffer, "def main") != ws_colour(buffer, "holder/")));
+    // The last block is the last one to get its colours.
+    assert(wait_for_condition(() => ws_colour(buffer, "**bold**") != ws_colour(buffer, "holder/")));
 
     string[] lines = text.split("\n");
     var in_block = new Gee.HashSet<int>();
@@ -411,6 +412,12 @@ private void test_the_cards_bar_formats_the_text() {
     assert(f.editor_text() == "# Title\n\n## word");
     bar.buttons[3].clicked();
     assert(f.editor_text() == "# Title\n\n### word");
+    // Under a third-level heading, the next second-level one is two presses away.
+    f.set_text_and_select("# Title\n### Detail\nword", 20, 20);
+    foreach (var expected in new string[] { "### word", "## word", "word", "### word" }) {
+        bar.buttons[3].clicked();
+        assert(f.editor_text() == "# Title\n### Detail\n" + expected);
+    }
 
     // Nothing to format in text that can't be changed.
     f.workspace.set_editor_state("word", false);
