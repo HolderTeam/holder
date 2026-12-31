@@ -68,6 +68,7 @@ import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.sync.JoinState
 import team.holder.android.sync.joinMyHome
 import team.holder.android.sync.syncNow
@@ -102,6 +103,11 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
 
     init {
         saved.get<String>(KEPT_CODE)?.let { flow.open(it, saved[SCANNED_AT] ?: 0) }
+    }
+
+    override fun onCleared() {
+        // The rest needs no screen.
+        if ((flow.step.value as? JoinHomeStep.Joining)?.state is JoinState.Fetching) GitSyncScheduler.enqueueSoon(getApplication())
     }
 
     private suspend fun access(owner: String, repo: String, signIn: Boolean): HomeAccess {
@@ -290,7 +296,7 @@ internal fun JoinHomeContent(
                 }
                 is JoinHomeStep.SignIn -> {
                     Title("Sign in to GitHub")
-                    Text("Your Home is in ${step.owner}'s account, so sign in as ${step.owner}.")
+                    Text("Your Home is in ${step.owner}'s account. Sign in with a GitHub account that can use ${step.owner}'s repositories.")
                     step.error?.let { Trouble(it) }
                     Button(onClick = onSignIn) { Text("Sign in to GitHub") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }

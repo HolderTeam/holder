@@ -45,7 +45,7 @@ internal fun homeRefusedText(owner: String, repo: String, login: String?, outcom
     login.equals(owner, ignoreCase = true) ->
         "Holder isn't allowed to use $owner/$repo yet. Open GitHub and add it to the repositories Holder may use."
     else -> "You're signed in to GitHub as ${login ?: "another account"}, but this Home is in $owner's account. " +
-        "Sign in as $owner in Settings, under Sync, and then scan the code again."
+        "In Settings, under Sync, sign in with one that can use $owner's repositories. Then scan the code again."
 }
 
 /** The steps from the code to this phone's Home, without the screen. All of it on one thread. */
