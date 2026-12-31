@@ -3404,7 +3404,8 @@ public class MainWindow : Adw.ApplicationWindow {
     // From the terminal, where somebody is busy with something else: without an open card it makes one,
     // and what is copied meanwhile ends up in that card too.
     internal void append_text_to_current_card(string text) {
-        copied_texts.add(text);
+        // The empty lines below the prompt are part of "all".
+        copied_texts.add(text.chomp());
         if (!placing_copied_texts) place_copied_texts.begin();
     }
 

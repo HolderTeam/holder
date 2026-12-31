@@ -3452,7 +3452,7 @@ private void test_copying_from_the_terminal_makes_a_card_when_none_is_open() {
     // More can come before the card is there. It goes into the same one.
     w.append_text_to_current_card("$ make");
     w.append_text_to_current_card("$ make test");
-    w.append_text_to_current_card("all passed");
+    w.append_text_to_current_card("all passed\n\n\n");
     assert(f.api.create_card_calls == made + 1 && f.controller().get_current_card() == null);
     f.api.hold_create_card = false;
     var release = (owned) f.api.release_create_card;
