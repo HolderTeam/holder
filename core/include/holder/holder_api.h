@@ -1441,6 +1441,37 @@ typedef struct holder_new_claim {
                            available independently. May be NULL. */
 } holder_new_claim;
 
+/* A specific entry in the Resource metadata the caller inspected. */
+typedef struct holder_resource_credit {
+  const char* field; /* The metadata name, such as author. */
+  int32_t index; /* Zero-based position in that field's ordered values. */
+  const char*
+      text; /* The exact spelling at this position. A change before saving causes a conflict. */
+} holder_resource_credit;
+
+/* This person's role on this Resource. */
+typedef enum holder_new_resource_attribution_role {
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_CREATOR = 1,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_SENDER = 2,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_RECIPIENT = 3,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_new_resource_attribution_role;
+
+/* An explicit match between a Resource and one person in this project. */
+typedef struct holder_new_resource_attribution {
+  const char* identity_id; /* The person the caller has identified. */
+  holder_new_resource_attribution_role role; /* This person's role on this Resource. */
+  const holder_resource_credit* credit; /* Quote a metadata entry in a separate text claim cited by
+                                           this attribution. May be NULL. */
+  const holder_claim_reference* source; /* Supporting evidence. With a credit, the credit claim
+                                           cites this source. May be NULL. */
+  const char* asserted_by; /* Who made this assertion, if known. May be NULL. */
+  const char* replaces; /* Withdraw this live attribution for the same Resource and role as part of
+                           saving its correction. May be NULL. */
+} holder_new_resource_attribution;
+
 /* Terms to count across one project's cards, in one language. */
 typedef struct holder_term_statistics_request {
   const char* project_id; /* The project whose cards to count. */
@@ -6226,6 +6257,87 @@ int holder_list_claims(
     holder_list_claims_object_type object_type,
     const char* object_id,
     holder_list_claims_scope scope,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* Record one person's role on a Resource without editing the Resource.
+ * Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+ * A cited credit must match the current metadata. Open the returned source claim for its exact
+ * text. For disputed authorship add independent claims. Supply replaces only to correct a specific
+ * match. The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract
+ * without replacing. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_add_resource_attribution(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const holder_new_resource_attribution* attribution,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+typedef enum holder_list_resource_attributions_role {
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_NONE = 0, /* null */
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_CREATOR = 1,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_SENDER = 2,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_RECIPIENT = 3,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_resource_attributions_role;
+
+/* List active attributions on this Resource in claim ID order, one per assertion.
+ * Open each target Identity and follow source for evidence. Independent assertions may disagree.
+ * Read the Resource itself for the original credit order.
+ * role: Only this role. The zero value is null.
+ * limit: NULL for 100.
+ * cursor: Continue for the same Resource and role. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_resource_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_list_resource_attributions_role role,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+typedef enum holder_list_identity_attributions_role {
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_NONE = 0, /* null */
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_CREATOR = 1,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_SENDER = 2,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_RECIPIENT = 3,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_attributions_role;
+
+/* List this person's active Resource attributions in claim ID order, one per assertion.
+ * Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+ * unavailable Resources are absent. Use list_claims for the full history.
+ * role: Only this role. The zero value is null.
+ * limit: NULL for 100.
+ * cursor: Continue for the same person and role. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identity_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_attributions_role role,
     const int32_t* limit,
     const char* cursor,
     holder_arena* arena,

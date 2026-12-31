@@ -12,6 +12,7 @@ from ..links.models import Link
 from ..milestones.models import DateTime
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
+from ..resources.models import ResourceId
 from .briefing import IdentityBriefing
 from .models import (
     Claim,
@@ -22,7 +23,9 @@ from .models import (
     MyIdentity,
     MyIdentityChoice,
     NewClaim,
+    NewResourceAttribution,
     PreferredName,
+    ResourceRole,
 )
 
 
@@ -187,6 +190,54 @@ def register(contract: Contract) -> None:
 
         Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
         A relationship to the same object appears once.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/resources/{resource_id}/attributions",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def add_resource_attribution(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+        attribution: Annotated[NewResourceAttribution, Body()],
+    ) -> Claim:
+        """Record one person's role on a Resource without editing the Resource.
+
+        Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+        A cited credit must match the current metadata. Open the returned source claim for its exact text.
+        For disputed authorship add independent claims. Supply replaces only to correct a specific match.
+        The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract without replacing.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/attributions",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_resource_attributions(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+        role: Annotated[ResourceRole | None, Query(description="Only this role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same Resource and role.")] = None,
+    ) -> Page[Claim]:
+        """List active attributions on this Resource in claim ID order, one per assertion.
+
+        Open each target Identity and follow source for evidence. Independent assertions may disagree.
+        Read the Resource itself for the original credit order.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/attributions",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_identity_attributions(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        role: Annotated[ResourceRole | None, Query(description="Only this role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same person and role.")] = None,
+    ) -> Page[Claim]:
+        """List this person's active Resource attributions in claim ID order, one per assertion.
+
+        Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+        unavailable Resources are absent. Use list_claims for the full history.
         """
 
     @contract.route("POST", "/projects/{project_id}/claims/{claim_id}/withdraw",
