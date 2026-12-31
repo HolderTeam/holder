@@ -22,7 +22,7 @@ public class AddDeviceText : Object {
             device_name != "" ? name_or_default(device_name) : "A device");
     }
 
-    public const string MAY_BE_LEFT = "A project that is only on this computer won't arrive until you put it online.";
+    public const string MAY_BE_LEFT = "A project that is only on this computer won't arrive until you sync it.";
 
     // The projects that no server has, which another device can't get. Empty when there are none.
     public static string left_behind(Gee.List<Project> projects) {
@@ -32,10 +32,10 @@ public class AddDeviceText : Object {
         }
         if (names.is_empty) return "";
         if (names.size == 1) {
-            return "%s is only on this computer, so it won't arrive until you put it online.".printf(names[0]);
+            return "%s is only on this computer, so it won't arrive until you sync it.".printf(names[0]);
         }
         var last = names.remove_at(names.size - 1);
-        return "%s and %s are only on this computer, so they won't arrive until you put them online."
+        return "%s and %s are only on this computer, so they won't arrive until you sync them."
             .printf(string.joinv(", ", names.to_array()), last);
     }
 
