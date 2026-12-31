@@ -17,6 +17,7 @@
 #include "git/GitRepo.h"
 #include "git/InterruptedPull.h"
 #include "git/RemoteGit.h"
+#include "git/RepoLocks.h"
 #include "home/FollowHome.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
@@ -40,13 +41,16 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <future>
 #include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -333,6 +337,41 @@ TEST_CASE(
   });
   CHECK(phone.is_home(home));
   CHECK(phone.listed() == listed);
+}
+
+// Moving a card locks two projects as well, the one whose folder sorts first before the other.
+TEST_CASE(
+    "Taking up a Home locks the two in the order that moving a card does",
+    "[contract][projects][home][use-home]"
+) {
+  using namespace std::chrono_literals;
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.context.projects_root = phone.root / "earlier"; // Sorts before "projects".
+  phone.open(world.laptop.file_of(home));
+  const auto chosen = holder::git::repo_mutex_for(phone.stored(home)->root_path);
+  const auto own = holder::git::repo_mutex_for(phone.stored(phone.first_home)->root_path);
+  phone.use([&] {
+    std::future<void> taking_up;
+    int held = 0; // How many times in a row this device's own was locked.
+    {
+      const std::unique_lock moving(*chosen);
+      taking_up = std::async(std::launch::async, [&] {
+        contract::use_project_as_home(phone.context, home);
+      });
+      for (int tries = 0; tries < 50 && held < 20; ++tries) {
+        std::this_thread::sleep_for(20ms);
+        const std::unique_lock next(*own, std::try_to_lock);
+        held = next ? 0 : held + 1;
+      }
+      CHECK(taking_up.wait_for(0s) == std::future_status::timeout);
+    }
+    taking_up.get();
+    // Held all along, each would have waited for the other for ever.
+    CHECK(held < 20);
+  });
+  CHECK(phone.is_home(home));
 }
 
 TEST_CASE(

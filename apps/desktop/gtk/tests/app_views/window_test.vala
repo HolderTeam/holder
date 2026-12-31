@@ -2958,6 +2958,55 @@ private void test_sharing_a_card_opens_an_email() {
     f.destroy();
 }
 
+private void test_a_card_moves_to_another_project() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    // With no other project there is nothing to choose.
+    f.window.sidebar_for_tests.card_move_to_project_requested("c1");
+    var alone = f.wait_for_dialog();
+    assert(alone.get_extra_child() == null && !alone.has_response("move"));
+    wait_for_dialog_open_frames(alone);
+    av_answer(alone, "cancel");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    f.api.home_project = new HolderLinux.Project("p2", "Shopping", "plain", "/tmp/p2", 1, 1);
+    f.controller().reload_everything_with_selection.begin("p1", "c1");
+    assert(wait_for_condition(() => f.shows_text("Shopping")));
+    f.open_card("c1");
+    f.api.people_left_behind = 2;
+
+    f.window.sidebar_for_tests.card_move_to_project_requested("c1");
+    var dialog = f.wait_for_dialog();
+    assert(dialog.get_heading() == "Move to Another Project");
+    var choice = (Gtk.DropDown) dialog.get_extra_child();
+    // Not the project it is in.
+    for (uint i = 0; i < choice.get_model().get_n_items(); i++) {
+        assert(((Gtk.StringObject) choice.get_model().get_item(i)).get_string() != "Project 1");
+    }
+    assert(choice.get_model().get_n_items() == 1);
+    // The search box, which comes with many projects, needs to know what to search.
+    assert(choice.get_expression() != null);
+    // The project it is in is encrypted.
+    assert(((Gtk.StringObject) choice.get_model().get_item(0)).get_string() == "Shopping · Not encrypted");
+    wait_for_dialog_open_frames(dialog);
+    av_answer(dialog, "move");
+    assert(wait_for_condition(() => f.api.last_moved_to == "p1/c1 to p2"));
+    assert(wait_for_condition(() => f.debug_contains("Links to 2 people stayed behind.")));
+
+    // From the board, and refused.
+    f.api.last_moved_to = "";
+    f.api.move_to_project_problem = "nothing was moved, because the attached file can't be copied";
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    f.window.workspace_for_tests.toolbox.flowboard_card_move_to_project_requested("c1");
+    var refused = f.wait_for_dialog();
+    wait_for_dialog_open_frames(refused);
+    av_answer(refused, "move");
+    assert(wait_for_condition(() => f.debug_contains("Move card failed")));
+    assert(f.api.last_moved_to == "");
+    f.destroy();
+}
+
 private void test_a_project_opens_its_own_settings() {
     var f = new WindowFixture();
     var api = new FakeGitHubApi();
@@ -4125,6 +4174,48 @@ private void test_a_phone_is_added_once_home_syncs() {
     f.destroy();
 }
 
+private void test_preferences_offer_to_add_a_phone() {
+    var f = new WindowFixture();
+    var api = new FakeHomeInvitationApi();
+    f.api = api;
+    f.open_loaded();
+    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) {
+        is_home = true, git_remote_url = "git@git.example.com:alice/home.git"
+    };
+    f.controller().reload_everything.begin();
+    av_settle();
+    var before = Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    assert(av_find_label((!) f.window.get_visible_dialog(), HolderLinux.AddDeviceText.ROW) == null);
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
+
+    Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", "1", true);
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
+    // Closing the code goes back to where it was asked for.
+    api.becomes("waiting_for_device");
+    wt_click(preferences, "Add…");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == preferences;
+    }));
+    // The search finds it.
+    preferences.search.text = "phone";
+    assert(wait_for_condition(() => av_find_label(preferences, "Sync · Your Devices") != null));
+
+    if (before == null) Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    else Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", (!) before, true);
+    f.destroy();
+}
+
 private void test_the_recovery_file_is_always_homes() {
     var f = new WindowFixture();
     var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
@@ -4723,6 +4814,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/resources_to_storage", test_resources_leads_to_where_files_are_kept);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
+    av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);
     av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
@@ -4771,6 +4863,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
     av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_syncs);
+    av_add_test("/app_views/window/add_device/preferences", test_preferences_offer_to_add_a_phone);
     av_add_test("/app_views/window/home_that_went",
                 test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);

@@ -433,9 +433,9 @@ private void test_preferences_say_which_projects_arent_here() {
 
 private void test_the_phone_is_offered_once_it_is_switched_on() {
     var off = new HolderLinux.DevicesGroup(false);
-    assert(!((!) off.phone_btn.get_ancestor(typeof(Adw.ActionRow))).visible);
+    assert(off.phone_btn.get_ancestor(typeof(Adw.ActionRow)) == null);
     var on = new HolderLinux.DevicesGroup(true);
-    assert(((!) on.phone_btn.get_ancestor(typeof(Adw.ActionRow))).visible);
+    assert(on.phone_btn.get_ancestor(typeof(Adw.ActionRow)) != null);
     var asked = "";
     on.phone_requested.connect(() => { asked += "phone "; });
     on.import_requested.connect(() => { asked += "import"; });

@@ -4060,6 +4060,57 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "move_card");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/cards/([^/]+)/move\\-to\\-project$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    std::string card_id{};
+    holder::contract::CardMoveToProject destination{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      card_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "card_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      destination = contract_json::decode<holder::contract::CardMoveToProject>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "move_card_to_project");
+    }
+    try {
+      auto result = holder::contract::move_card_to_project(
+          context,
+          std::move(project_id),
+          std::move(card_id),
+          destination
+      );
+      return success(200, contract_json::encode(result), "move_card_to_project");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "move_card_to_project");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "move_card_to_project");
+    } catch (const holder::contract::InvalidMove& error) {
+      return failure(422, "invalid_move", error.what(), "move_card_to_project");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "move_card_to_project");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "move_card_to_project");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "move_card_to_project");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "move_card_to_project");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "move_card_to_project");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "move_card_to_project");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/cards/([^/]+)/links$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -6226,6 +6277,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
       std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/projects/([^/]+)/cards/([^/]+)/move$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/projects/([^/]+)/cards/([^/]+)/move\\-to\\-project$");
       std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/projects/([^/]+)/cards/([^/]+)/links$");

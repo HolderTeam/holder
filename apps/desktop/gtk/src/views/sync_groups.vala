@@ -86,11 +86,11 @@ public class DevicesGroup : Adw.PreferencesGroup {
         Object(title: "Your Devices");
         phone_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER, tooltip_text = "Add your phone" };
         phone_btn.clicked.connect(() => { phone_requested(); });
-        var phone = new Adw.ActionRow() {
-            title = "Add your phone", subtitle = "Scan a code, and your projects follow", visible = offers_phone
-        };
-        phone.add_suffix(phone_btn);
-        add(phone);
+        if (offers_phone) {
+            var phone = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
+            phone.add_suffix(phone_btn);
+            add(phone);
+        }
         import_btn = new Gtk.Button.with_label("Import…") {
             valign = Gtk.Align.CENTER, tooltip_text = "Import my existing data"
         };

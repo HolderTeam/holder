@@ -43,6 +43,7 @@ public class ToolboxPane : Object {
                                                 Gee.ArrayList<ProjectResource> resources);
     public signal void connections_card_create_child_requested(string card_id);
     public signal void flowboard_card_move_to_trash_requested(string card_id);
+    public signal void flowboard_card_move_to_project_requested(string card_id);
     public signal void flowboard_move_intent_requested(string card_id,
                                                        string project_id,
                                                        string intent,
@@ -180,6 +181,9 @@ public class ToolboxPane : Object {
     private void bind_flowboard_listener_signals() {
         flowboard_tool.card_open_requested.connect((card_id) => {
             flowboard_card_open_requested(card_id);
+        });
+        flowboard_tool.card_move_to_project_requested.connect((card_id) => {
+            flowboard_card_move_to_project_requested(card_id);
         });
         flowboard_tool.card_move_to_trash_requested.connect((card_id) => {
             flowboard_card_move_to_trash_requested(card_id);

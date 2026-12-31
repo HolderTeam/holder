@@ -438,6 +438,8 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.history_card_open_requested.connect(() => { place_visit.choose_card(); });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
+        sidebar.card_move_to_project_requested.connect(choose_project_for_card);
+        toolbox.flowboard_card_move_to_project_requested.connect(choose_project_for_card);
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -2826,6 +2828,24 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
+    private void choose_project_for_card(string card_id) {
+        var current = project_selection.get_selected_item() as Project;
+        if (current == null || WindowPresenter.is_blank(card_id)) return;
+        var others = new Gee.ArrayList<Project>();
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (project.project_id != ((!) current).project_id) others.add(project);
+        }
+        card_action_dialog_adapter.choose_project_to_move_to(
+            WindowPresenter.card_title_for_id(card_store, card_id),
+            WindowPresenter.child_count_for_id(card_store, card_id),
+            ((!) current).can_be_shared && !((!) current).is_only_here,
+            ((!) current).privacy_mode == "encrypted_git",
+            others,
+            (target) => { controller.move_card_to_project.begin(card_id, target); }
+        );
+    }
+
     internal void reload_card_after_history_restore(string card_id) {
         controller.load_card_by_id.begin(card_id);
     }
@@ -2840,8 +2860,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
-        // Off until the fixes for the security review have been checked (#1014). The daemon has the same switch.
-        var devices_group = new DevicesGroup(Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE") == "1");
+        var devices_group = new DevicesGroup(AddDeviceText.offered());
         devices_group.phone_requested.connect(show_add_device);
         // What follows ends in the window, with another Home in it.
         devices_group.import_requested.connect(() => { close_preferences(); show_use_my_home(); });
