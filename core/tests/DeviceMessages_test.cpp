@@ -448,3 +448,105 @@ TEST_CASE(
   // Somebody else's.
   CHECK(server.refs(server.root / "server").size() == 3);
 }
+
+#ifndef _WIN32
+namespace {
+
+// Serves a folder over Git's own protocol. From a folder, libgit2 packs everything itself.
+class GitDaemon {
+ public:
+  explicit GitDaemon(const fs::path& folder) {
+    const int found = socket(AF_INET, SOCK_STREAM, 0);
+    sockaddr_in at{};
+    at.sin_family = AF_INET;
+    at.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t size = sizeof(at);
+    REQUIRE(bind(found, reinterpret_cast<sockaddr*>(&at), size) == 0);
+    REQUIRE(getsockname(found, reinterpret_cast<sockaddr*>(&at), &size) == 0);
+    close(found);
+    const auto port = std::to_string(ntohs(at.sin_port));
+    address = "git://127.0.0.1:" + port + "/server";
+    const auto listen = "--port=" + port;
+    const auto base = "--base-path=" + folder.string();
+    child_ = fork();
+    REQUIRE(child_ >= 0);
+    if (child_ == 0) {
+      setpgid(0, 0);
+      execlp(
+          "git",
+          "git",
+          "daemon",
+          "--reuseaddr",
+          "--listen=127.0.0.1",
+          listen.c_str(),
+          "--export-all",
+          "--enable=receive-pack",
+          base.c_str(),
+          folder.c_str(),
+          nullptr
+      );
+      _exit(127);
+    }
+    for (int i = 0; i < 100 && !runs; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      if (waitpid(child_, nullptr, WNOHANG) == child_) {
+        child_ = -1;
+        return;
+      }
+      const int tried = socket(AF_INET, SOCK_STREAM, 0);
+      runs = connect(tried, reinterpret_cast<sockaddr*>(&at), size) == 0;
+      close(tried);
+    }
+  }
+  ~GitDaemon() {
+    if (child_ < 0) return;
+    kill(-child_, SIGTERM);
+    waitpid(child_, nullptr, 0);
+  }
+  GitDaemon(const GitDaemon&) = delete;
+  GitDaemon& operator=(const GitDaemon&) = delete;
+
+  std::string address;
+  bool runs = false;
+
+ private:
+  pid_t child_ = -1;
+};
+
+} // namespace
+
+TEST_CASE("A small message that is much work to unpack is refused", "[home][add-device]") {
+  Server server;
+  const auto repack = "git -C '" + (server.root / "server").string() + "' repack -adfq";
+  if (std::system((repack + " >/dev/null 2>&1").c_str()) != 0) SKIP("needs git");
+  const GitDaemon daemon(server.root);
+  if (!daemon.runs) SKIP("needs git daemon");
+  server.address = daemon.address;
+  for (int i = 0; i < 20; ++i)
+    server.messages("y").ask(std::string(20'000, 'x') + std::to_string(i), kNow);
+  CHECK(server.asked("y").size() == 20);
+
+  SECTION("each piece of it") {
+    // Alike, so that one is sent as its few differences from the other.
+    for (const std::size_t more : {1, 2}) {
+      server.repo.write_file("message", std::string(1024 * 1024 + more, 'x'));
+      server.repo.stage_path("message");
+      server.repo.commit("Much of the same");
+      server.push({"HEAD:refs/holder/join/x/" + std::to_string(more)});
+    }
+  }
+  SECTION("all of it together") {
+    for (std::size_t i = 0; i <= holder::git::kMostObjects; ++i) {
+      const auto name = "many/" + std::to_string(i);
+      server.repo.write_file(name, std::to_string(i));
+      server.repo.stage_path(name);
+    }
+    server.repo.commit("Many small ones");
+    server.push({"HEAD:refs/holder/join/x/many"});
+  }
+  REQUIRE(std::system(repack.c_str()) == 0);
+  CHECK_THROWS_AS(server.asked("x"), holder::git::TransferTooBigError);
+  DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+  CHECK_FALSE(server.has_messages());
+}
+#endif
