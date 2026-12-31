@@ -5,6 +5,12 @@ public class SidebarPane : Object {
     public Gtk.Widget widget { get; private set; }
     private Gtk.ListView project_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ListView card_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // Vala's binding calls it deprecated, which GTK doesn't.
+    [CCode(cname = "gtk_style_context_add_provider_for_display", cheader_filename = "gtk/gtk.h")]
+    private static extern void gtk_style_context_add_provider_for_display(
+        Gdk.Display display, Gtk.StyleProvider provider, uint priority
+    );
+
     private string? open_place = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label threads_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow thread_scroll; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -322,7 +328,7 @@ public class SidebarPane : Object {
             .project-places > button { padding: 4px 10px; font-weight: normal; }
             .sidebar-cards.at-place > row:selected { background: none; }
         """);
-        Gtk.StyleContext.add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+        gtk_style_context_add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
         css_installed = true;
     }
 
