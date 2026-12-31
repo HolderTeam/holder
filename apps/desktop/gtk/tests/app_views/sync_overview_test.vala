@@ -475,6 +475,7 @@ private void test_devices_can_be_taken_off_the_list() {
         assert(asking.heading == "Remove “Pixel <3”?" && av_find_label(asking, "SHA256:abc") != null);
         assert(av_find_label(asking, "Holder's Access on GitHub") != null);
         assert(av_find_label(asking, "SSH Keys on GitHub") != null);
+        wait_for_dialog_open_frames(asking);
         av_answer(asking, response);
         assert(wait_for_condition(() => window.get_visible_dialog() == null));
     }
@@ -492,6 +493,7 @@ private void test_devices_can_be_taken_off_the_list() {
     av_settle();
     av_button_with_label(group, "Remove…").clicked();
     assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+    wait_for_dialog_open_frames((!) window.get_visible_dialog());
     av_answer((Adw.AlertDialog) (!) window.get_visible_dialog(), "remove");
     assert(wait_for_condition(() => toasts.size == 2));
     assert(toasts[1].title.has_prefix("Couldn't remove it: ") && toasts[1].title.contains("Home is locked"));
