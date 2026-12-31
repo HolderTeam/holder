@@ -57,8 +57,12 @@ void finish_merging_home(
     holder::privacy::SecretStore& secret_store
 );
 
-// If no project exists yet, makes Home with the contract's welcome card (see
-// ensure_home_project in contract/interface/projects/operations.py). Does nothing otherwise.
+// For the list of devices in Home. Never throws.
+void name_this_computer(const holder::platform::Db& db);
+
+// Names this computer, as Home may be ready to list it. If no project exists yet, makes Home with
+// the contract's welcome card (see ensure_home_project in
+// contract/interface/projects/operations.py).
 std::optional<holder::model::Project> bootstrap_default_home_project(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts

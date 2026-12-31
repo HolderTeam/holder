@@ -2390,6 +2390,10 @@ template <> struct codec<holder::contract::CardConnections> {
   static json encode(const holder::contract::CardConnections& value);
   static holder::contract::CardConnections decode(const json& value);
 };
+template <> struct codec<holder::contract::HomeDevice> {
+  static json encode(const holder::contract::HomeDevice& value);
+  static holder::contract::HomeDevice decode(const json& value);
+};
 template <> struct codec<holder::contract::HomeToJoin> {
   static json encode(const holder::contract::HomeToJoin& value);
   static holder::contract::HomeToJoin decode(const json& value);
@@ -13813,6 +13817,78 @@ inline holder::contract::CardConnections codec<holder::contract::CardConnections
     out.links = decode_field<std::vector<holder::contract::SuggestedLink>>(item, "links");
   } else {
     throw std::invalid_argument("links is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::HomeDevice>::encode(const holder::contract::HomeDevice& value) {
+  json result = json::object();
+  result["device_id"] = codec<std::string>::encode(value.device_id);
+  result["name"] = codec<std::string>::encode(value.name);
+  result["added_at"] = codec<long long>::encode(value.added_at);
+  result["joined_at"] = value.joined_at ? codec<long long>::encode(*value.joined_at)
+                                        : json(nullptr);
+  result["ssh_key"] = value.ssh_key ? codec<std::string>::encode(*value.ssh_key) : json(nullptr);
+  result["this_device"] = codec<bool>::encode(value.this_device);
+  return result;
+}
+inline holder::contract::HomeDevice codec<holder::contract::HomeDevice>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a HomeDevice object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "device_id" && it.key() != "name" && it.key() != "added_at" &&
+        it.key() != "joined_at" && it.key() != "ssh_key" && it.key() != "this_device")
+      throw std::invalid_argument("HomeDevice has no field " + it.key());
+  holder::contract::HomeDevice out;
+  if (value.contains("device_id") && !value.at("device_id").is_null()) {
+    const auto& item = value.at("device_id");
+    out.device_id = check_text(
+        decode_field<std::string>(item, "device_id"),
+        "device_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("device_id is required and must not be null");
+  }
+  if (value.contains("name") && !value.at("name").is_null()) {
+    const auto& item = value.at("name");
+    out.name = check_text(
+        decode_field<std::string>(item, "name"),
+        "name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("name is required and must not be null");
+  }
+  if (value.contains("added_at") && !value.at("added_at").is_null()) {
+    const auto& item = value.at("added_at");
+    out.added_at = decode_field<long long>(item, "added_at");
+  } else {
+    throw std::invalid_argument("added_at is required and must not be null");
+  }
+  if (value.contains("joined_at") && !value.at("joined_at").is_null()) {
+    const auto& item = value.at("joined_at");
+    out.joined_at = decode_field<long long>(item, "joined_at");
+  } else if (!value.contains("joined_at")) {
+    throw std::invalid_argument("joined_at is required");
+  }
+  if (value.contains("ssh_key") && !value.at("ssh_key").is_null()) {
+    const auto& item = value.at("ssh_key");
+    out.ssh_key = check_text(
+        decode_field<std::string>(item, "ssh_key"),
+        "ssh_key",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("ssh_key")) {
+    throw std::invalid_argument("ssh_key is required");
+  }
+  if (value.contains("this_device") && !value.at("this_device").is_null()) {
+    const auto& item = value.at("this_device");
+    out.this_device = decode_field<bool>(item, "this_device");
+  } else {
+    throw std::invalid_argument("this_device is required and must not be null");
   }
   return out;
 }

@@ -1605,6 +1605,11 @@ holder_suggested_link_list to_c_list(
     const std::vector<contract::SuggestedLink>& values
 );
 holder_card_connections to_c(holder_arena* arena, const contract::CardConnections& value);
+holder_home_device to_c(holder_arena* arena, const contract::HomeDevice& value);
+holder_home_device_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::HomeDevice>& values
+);
 holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value);
 holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value);
 
@@ -4123,6 +4128,27 @@ holder_card_connections to_c(holder_arena* arena, const contract::CardConnection
   out.tags = to_c_list(arena, value.tags);
   out.links = to_c_list(arena, value.links);
   return out;
+}
+
+holder_home_device to_c(holder_arena* arena, const contract::HomeDevice& value) {
+  holder_home_device out{};
+  out.device_id = copy(arena, value.device_id);
+  out.name = copy(arena, value.name);
+  out.added_at = value.added_at;
+  out.joined_at = copy_value<int64_t>(arena, value.joined_at);
+  out.ssh_key = copy_text(arena, value.ssh_key);
+  out.this_device = value.this_device;
+  return out;
+}
+
+holder_home_device_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::HomeDevice>& values
+) {
+  auto* items = make<holder_home_device>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
 }
 
 holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value) {
@@ -10008,6 +10034,54 @@ int holder_suggest_card_connections(
     auto* out = make<holder_card_connections>(arena);
     *out = to_c(arena, contract::suggest_card_connections(*context, request_value));
     *out_card_connections = out;
+  });
+}
+
+int holder_list_home_devices(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_device_list != nullptr, "out_home_device_list must not be null");
+    *out_home_device_list = nullptr;
+    auto* out = make<holder_home_device_list>(arena);
+    *out = to_c_list(arena, contract::list_home_devices(*context));
+    *out_home_device_list = out;
+  });
+}
+
+int holder_remove_home_device(
+    holder_context* context,
+    const char* device_id,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_device_list != nullptr, "out_home_device_list must not be null");
+    *out_home_device_list = nullptr;
+    const auto device_id_value = text(device_id, "device_id", 1, SIZE_MAX);
+    auto* out = make<holder_home_device_list>(arena);
+    *out = to_c_list(arena, contract::remove_home_device(*context, device_id_value));
+    *out_home_device_list = out;
+  });
+}
+
+int holder_name_this_device(
+    holder_context* context,
+    const char* name,
+    const char* ssh_key,
+    holder_error** out_error
+) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    const auto name_value = text(name, "name", 0, SIZE_MAX);
+    const auto ssh_key_value = optional_text(ssh_key, "ssh_key", 0, SIZE_MAX);
+    contract::name_this_device(*context, name_value, ssh_key_value);
   });
 }
 

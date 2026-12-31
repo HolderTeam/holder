@@ -1097,6 +1097,63 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "suggest_card_connections");
     }
   }
+  if (static const std::regex route("^/home/devices$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      check_query_names(decode_query(query_string), {});
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_home_devices");
+    }
+    try {
+      auto result = holder::contract::list_home_devices(context);
+      return success(200, contract_json::encode(result), "list_home_devices");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_home_devices");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_home_devices");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_home_devices");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_home_devices");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "list_home_devices");
+    }
+  }
+  if (static const std::regex route("^/home/devices/([^/]+)$");
+      method == "DELETE" && std::regex_match(route_path, match, route)) {
+    std::string device_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      device_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "device_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "remove_home_device");
+    }
+    try {
+      auto result = holder::contract::remove_home_device(context, std::move(device_id));
+      return success(200, contract_json::encode(result), "remove_home_device");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "remove_home_device");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "remove_home_device");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "remove_home_device");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "remove_home_device");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "remove_home_device");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "remove_home_device");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "remove_home_device");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "remove_home_device");
+    }
+  }
   if (static const std::regex route("^/locations/([^/]+)$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     std::string location_id{};
@@ -5943,6 +6000,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
     return {"DELETE", "GET"};
   if (static const std::regex route("^/github/sign\\-in$"); std::regex_match(route_path, route))
     return {"POST"};
+  if (static const std::regex route("^/home/devices$"); std::regex_match(route_path, route))
+    return {"GET"};
   if (static const std::regex route("^/home/invitations$"); std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/ai/runner/pull$"); std::regex_match(route_path, route))
@@ -5994,6 +6053,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/github/sign\\-in/([^/]+)$");
       std::regex_match(route_path, route))
     return {"DELETE", "GET"};
+  if (static const std::regex route("^/home/devices/([^/]+)$"); std::regex_match(route_path, route))
+    return {"DELETE"};
   if (static const std::regex route("^/home/invitations/([^/]+)$");
       std::regex_match(route_path, route))
     return {"DELETE", "GET"};

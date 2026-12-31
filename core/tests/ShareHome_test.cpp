@@ -20,8 +20,10 @@
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/UseHome.h"
+#include "identity/Uuid.h"
 #include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
+#include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
@@ -440,6 +442,165 @@ TEST_CASE("A new device joins Home and gets the person's projects", "[home][shar
   laptop.sync(home.project_id);
   REQUIRE(laptop.devices().size() == 1);
   CHECK(laptop.devices()[0].joined_at);
+}
+
+TEST_CASE(
+    "Every device lists itself in Home, and can be taken off the list",
+    "[home][share-home]"
+) {
+  World world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  const auto home = laptop.home();
+  const auto listed = [](Device& device) {
+    return device.use([&] {
+      return contract::list_home_devices(device.context);
+    });
+  };
+  const auto name = [](Device& device, const std::string& called, std::optional<std::string> key) {
+    device.use([&] {
+      contract::name_this_device(device.context, called, std::move(key));
+    });
+  };
+  const auto remove = [](Device& device, const std::string& id) {
+    return device.use([&] {
+      return contract::remove_home_device(device.context, id);
+    });
+  };
+  const auto latest = [](Device& device) {
+    holder::git::GitRepo repo;
+    repo.open_or_init(device.home().root_path);
+    return repo.head_oid();
+  };
+  world.sync_laptop();
+  laptop.sync(home.project_id);
+  CHECK(listed(laptop).empty()); // Nobody has said what it's called.
+  name(laptop, "alice-laptop", std::nullopt);
+  laptop.sync(home.project_id);
+  REQUIRE(listed(laptop).size() == 1);
+  CHECK(listed(laptop)[0].name == "alice-laptop");
+  CHECK(listed(laptop)[0].this_device);
+  CHECK_FALSE(listed(laptop)[0].ssh_key);
+  const auto before = latest(laptop);
+  laptop.sync(home.project_id);
+  CHECK(latest(laptop) == before); // Only once.
+
+  // One that was added, and then says more about itself.
+  const auto invitation = world.invite();
+  holder::home::HomeJoining joining(invitation->code());
+  world.ask(joining);
+  world.check(*invitation);
+  world.number(joining);
+  world.check(*invitation);
+  world.confirm(*invitation, *world.number(joining));
+  REQUIRE(world.receive(joining));
+  REQUIRE(listed(laptop).size() == 2);
+  CHECK(std::ranges::count_if(listed(laptop), [](const auto& device) {
+          return !device.joined_at;
+        }) == 1);
+  name(phone, "Alice's Pixel 9", "SHA256:abc");
+  phone.sync(home.project_id);
+  phone.use([&] {
+    return contract::use_project_as_home(phone.context, home.project_id);
+  });
+  phone.sync(home.project_id);
+  laptop.sync(home.project_id);
+  const auto devices = listed(laptop);
+  REQUIRE(devices.size() == 2);
+  const auto pixel = *std::ranges::find_if(devices, [](const auto& device) {
+    return !device.this_device;
+  });
+  CHECK(pixel.name == "Alice's Pixel 9");
+  CHECK(pixel.ssh_key == "SHA256:abc");
+  CHECK(pixel.joined_at);
+
+  // Off the list, and it stays off when the phone syncs again.
+  CHECK_THROWS_AS(remove(phone, pixel.device_id), contract::Conflict);
+  CHECK_THROWS_AS(remove(laptop, holder::identity::uuid_v4()), contract::NotFound);
+  CHECK_THROWS_AS(remove(laptop, "../device"), contract::NotFound);
+  CHECK(remove(laptop, pixel.device_id).size() == 1);
+  CHECK(listed(laptop).size() == 1);
+  CHECK_THROWS_AS(remove(laptop, pixel.device_id), contract::NotFound);
+  laptop.sync(home.project_id);
+  name(phone, "Somebody's Pixel", "SHA256:abc");
+  phone.sync(home.project_id);
+  laptop.sync(home.project_id);
+  for (auto* device : {&laptop, &phone}) {
+    REQUIRE(listed(*device).size() == 1);
+    CHECK(listed(*device)[0].name == "alice-laptop");
+  }
+}
+
+TEST_CASE("A device taken off the list doesn't list itself again", "[home][share-home]") {
+  World world;
+  const auto home = world.laptop.home();
+  auto& laptop = world.laptop;
+  const auto id = holder::identity::uuid_v4();
+  laptop.use([&] {
+    holder::home::note_device_being_added(laptop.git, home, id, "Pixel", kNow);
+  });
+  const auto left = laptop.use([&] {
+    return holder::home::list_home_devices(home);
+  });
+  REQUIRE(left.size() == 1);
+  CHECK_FALSE(left[0].joined_at);
+  laptop.use([&] {
+    CHECK(holder::home::remove_home_device(laptop.git, home, id, kNow));
+    CHECK_FALSE(holder::home::remove_home_device(laptop.git, home, id, kNow));
+    CHECK(holder::home::list_home_devices(home).empty());
+    // The device itself, with a note of who it is.
+    holder::home::remember_this_device(home, id);
+    holder::home::name_this_device(laptop.root, {"Pixel", ""});
+    auto synced = home;
+    synced.git_remote_url = "https://git.example.com/home.git";
+    holder::git::GitRepo repo;
+    repo.open_or_init(home.root_path);
+    const auto latest = repo.head_oid();
+    holder::home::list_this_device(laptop.git, synced, laptop.root, kNow + 1);
+    CHECK(repo.head_oid() == latest);
+    CHECK(holder::home::list_home_devices(home).empty());
+  });
+}
+
+TEST_CASE("Two copies of one device don't rename each other for ever", "[home][share-home]") {
+  World world;
+  auto& laptop = world.laptop;
+  auto home = laptop.home();
+  home.git_remote_url = "https://git.example.com/home.git";
+  const auto note = [&](const char* name) {
+    return fs::path(home.root_path) / ".git" / name;
+  };
+  const auto said = note("holder-this-device-said");
+  const auto list = [&](const std::string& name) {
+    laptop.use([&] {
+      holder::home::name_this_device(laptop.root, {name, ""});
+      holder::home::list_this_device(laptop.git, home, laptop.root, kNow);
+    });
+    holder::git::GitRepo repo;
+    repo.open_or_init(home.root_path);
+    return repo.head_oid();
+  };
+  const auto called = [&] {
+    return laptop.use([&] {
+      return holder::home::list_home_devices(home).at(0).name;
+    });
+  };
+  list("old");
+  const auto old_said = holder::core::RealFs().read_file(said);
+  // The new computer starts with a copy of everything, and says its own name.
+  list("new");
+  CHECK(called() == "new");
+  const auto new_said = holder::core::RealFs().read_file(said);
+  // Then they sync by turns, each with its own notes.
+  const auto settled = list("new");
+  holder::core::RealFs().write_file(said, old_said);
+  CHECK(list("old") == settled);
+  holder::core::RealFs().write_file(said, new_said);
+  CHECK(list("new") == settled);
+  CHECK(called() == "new");
+  // One that really gets another name still says so.
+  CHECK(list("newer") != settled);
+  CHECK(called() == "newer");
 }
 
 TEST_CASE("Wrong numbers give a new device nothing", "[home][share-home]") {

@@ -2867,6 +2867,18 @@ struct CardConnections {
   std::vector<SuggestedLink> links; ///< Cards it doesn't link to yet, best first.
 };
 
+/// A device that uses the person's Home.
+struct HomeDevice {
+  std::string device_id; ///< Its ID in Home.
+  std::string name; ///< What it calls itself. It can be empty.
+  long long added_at{}; ///< When it was added, in seconds since the Unix epoch.
+  std::optional<long long> joined_at; ///< When it first had Home's cards; null for one that never
+                                      ///< finished, which may still be able to open Home.
+  std::optional<std::string> ssh_key; ///< The fingerprint of its own SSH key, as in SHA256:…, to
+                                      ///< find it by on a Git server; null when it has none.
+  bool this_device{}; ///< Whether it's the one asked.
+};
+
 /// Where a scanned code would have this device join a Home.
 struct HomeToJoin {
   std::string address; ///< Home's Git address.
@@ -4790,6 +4802,28 @@ SimilarCards find_similar_cards(holder_context& context, const SimilarCardsReque
 CardConnections suggest_card_connections(
     holder_context& context,
     const CardConnectionsRequest& request
+);
+
+/// List the devices that use the person's Home, oldest first.
+/// Each lists itself when Home syncs, so there are none before that, or without a Home. Those that
+/// were taken off the list aren't here.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted
+std::vector<HomeDevice> list_home_devices(holder_context& context);
+
+/// Take a device off the list, on all of the person's devices once Home has synced. Returns those
+/// that are left. That doesn't lock it out, and it keeps what it has. To keep a lost one from
+/// getting more, the person has to block it on the Git server. The device this is asked on is a
+/// Conflict.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+std::vector<HomeDevice> remove_home_device(holder_context& context, std::string device_id);
+
+/// Say what this device calls itself, for the list of devices in Home.
+/// Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the
+/// fingerprint of the device's own SSH key, if it has one.
+void name_this_device(
+    holder_context& context,
+    std::string name,
+    std::optional<std::string> ssh_key
 );
 
 /// Read where a code scanned from another device leads, without the network.

@@ -355,6 +355,8 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_device import HomeDevice
+from .home_device_list_response import HomeDeviceListResponse
 from .home_invitation import HomeInvitation
 from .home_invitation_number import HomeInvitationNumber
 from .home_invitation_response import HomeInvitationResponse
@@ -931,6 +933,8 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeDevice",
+    "HomeDeviceListResponse",
     "HomeInvitation",
     "HomeInvitationNumber",
     "HomeInvitationResponse",
