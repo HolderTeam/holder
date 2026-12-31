@@ -448,7 +448,6 @@ public interface IHolderApi : Object {
                                                                          Json.Object facts,
                                                                          string? basis_fingerprint = null,
                                                                          string? basis_commit = null) throws Error;
-    public abstract async Gee.ArrayList<GitProviderCatalogEntry> list_git_provider_catalog() throws Error;
     public abstract async void set_project_git_remote(string project_id,
                                                       string? git_remote_url) throws Error;
     public abstract async GitTestRemoteResult test_project_git_remote(string project_id,

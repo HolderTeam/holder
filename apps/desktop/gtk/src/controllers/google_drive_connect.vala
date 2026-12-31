@@ -98,7 +98,7 @@ public class GoogleDriveConnectFlow : Object {
                 GoogleDriveConnectOutcome.TIMED_OUT,
                 "",
                 "Google Drive connection timed out",
-                "Try connecting again from the Resources tool."
+                "Try connecting again."
             );
         } catch (Error e) {
             if (cancelled) {

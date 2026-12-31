@@ -163,7 +163,7 @@ private void test_each_reason_says_what_to_do() {
     assert(HolderLinux.MissingProjectsText.why(removed).contains("nothing to bring back"));
     assert(HolderLinux.MissingProjectsText.why(damaged).contains("newer version"));
     assert(HolderLinux.MissingProjectsText.name(damaged) == "A project whose name can't be read");
-    assert(HolderLinux.MissingProjectsText.why(elsewhere).contains("Open Git Sync there"));
+    assert(HolderLinux.MissingProjectsText.why(elsewhere).contains("choose Sync and keep it safe"));
     foreach (var project in new HolderLinux.MissingProject[] { removed, damaged, elsewhere }) {
         assert(HolderLinux.MissingProjectsText.action(project) == "");
     }

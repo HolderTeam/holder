@@ -2025,16 +2025,6 @@ private class WindowSyncApi : MainControllerFakeApi {
     }
 }
 
-private Gtk.Button window_sync_button(WindowFixture f) {
-    foreach (var widget in av_descendants(f.window.workspace_for_tests.toolbox.widget)) {
-        var button = widget as Gtk.Button;
-        if (button != null && button.get_label() == "Sync now") {
-            return button;
-        }
-    }
-    assert_not_reached();
-}
-
 private class WindowConflictApi : MainControllerFakeApi, HolderLinux.IConflictComparisonApi {
     public int resolution_calls;
     public int comparison_calls;
@@ -2048,13 +2038,14 @@ private class WindowConflictApi : MainControllerFakeApi, HolderLinux.IConflictCo
     public string? separated_title;
     public HolderLinux.ConflictCarryOver? carried;
     public bool empty_cleanup;
+    public bool original_trashed;
     public HolderLinux.ConflictComparison? last_comparison;
 
     public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
         var projects = yield base.list_projects();
         if (!copy_trashed && separate_calls == 0) {
             projects[0].sync.conflict_copies.add(new HolderLinux.GitConflictCopy(
-                "c2", "Preserved edit", "c1", "Original", false));
+                "c2", "Preserved edit", "c1", "Original", original_trashed));
         }
         return projects;
     }
@@ -2262,8 +2253,6 @@ private bool comparison_contains_text(Adw.Dialog dialog, string text) {
 // Each conflict case uses a fresh window and runs in its own test process.
 private class ConflictWindowFixture : WindowFixture {
     public WindowConflictApi conflict_api;
-    public Gtk.Button copy;
-    private Gtk.Button compare;
 
     public ConflictWindowFixture(string selected_card = "c1") {
         Gtk.Settings.get_default().gtk_enable_animations = false;
@@ -2272,24 +2261,26 @@ private class ConflictWindowFixture : WindowFixture {
         api.include_card2 = true;
         open_loaded();
         open_card(selected_card);
-        var toolbox = window.workspace_for_tests.toolbox;
-        toolbox.show_tool("git");
+    }
+
+    // Presses a button for the two versions in Project Settings → Sync, which closes the settings.
+    public void press_in_settings(string label, string? beside = null) {
+        var settings = (!) window.show_project_settings("p1", "sync");
+        Gtk.Button? found = null;
         assert(wait_for_condition(() => {
-            foreach (var widget in av_descendants(toolbox.widget)) {
+            foreach (var widget in av_descendants(settings)) {
                 var button = widget as Gtk.Button;
-                if (button != null && button.label == "Copy “Preserved edit”") {
-                    copy = button;
-                } else if (button != null && button.label == "Compare versions") {
-                    compare = button;
-                }
+                if (button != null && button.label == label && button.get_mapped()) found = button;
             }
-            return copy != null && compare != null;
+            return found != null && (beside == null || av_find_label(settings, (!) beside) != null);
         }));
+        wait_for_dialog_open_frames(settings);
+        ((!) found).clicked();
     }
 
     public Adw.Dialog open_comparison() {
-        compare.clicked();
-        assert(wait_for_condition(() => window.get_visible_dialog() != null));
+        press_in_settings("Compare…");
+        assert(wait_for_condition(() => window.get_visible_dialog() is HolderLinux.ConflictComparisonDialog));
         var dialog = (!) window.get_visible_dialog();
         wait_for_dialog_open_frames(dialog);
         return dialog;
@@ -2487,7 +2478,7 @@ private void test_keeping_both_versions_as_separate_cards() {
     f.destroy();
 }
 
-private void test_opening_the_preserved_card_after_a_failed_comparison() {
+private void test_opening_the_preserved_card_and_a_failed_comparison() {
     var f = new ConflictWindowFixture();
     Test.message("Checking load failure and opening the preserved card");
     f.api.fail_get_card_once = true;
@@ -2497,15 +2488,16 @@ private void test_opening_the_preserved_card_after_a_failed_comparison() {
     comparison.close();
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
 
+    f.conflict_api.original_trashed = true;
     const string draft = "# Card 1\n\nSave before opening the conflict";
     f.window.workspace_for_tests.editor_buffer.set_text(draft, -1);
     f.api.fail_list_cards_once = true;
-    f.copy.clicked();
+    f.press_in_settings("Open", "The original is in Trash");
     assert(wait_for_condition(() => !f.api.fail_list_cards_once));
     assert(f.controller().selected_card_id() == "c1");
     assert(f.api.last_updated_content == draft);
 
-    f.copy.clicked();
+    f.press_in_settings("Open", "The original is in Trash");
     assert(wait_for_condition(() => {
         var card = f.controller().get_current_card();
         return card != null && card.card_id == "c2";
@@ -2570,13 +2562,13 @@ private void test_pull_deletion_preserves_unsaved_editor_text() {
     workspace.editor_buffer.set_text(draft, -1);
 
     int reads_before_pull = f.api.get_card_calls;
-    workspace.toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     av_settle();
     assert(f.api.get_card_calls == reads_before_pull);
     assert(f.editor_text() == draft);
 
     f.api.list_cards_empty = true;
-    workspace.toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => f.has_toast(
         "The pulled changes removed the open card. Your unsaved edits are still in the editor.")));
     assert(f.editor_text() == draft);
@@ -2705,17 +2697,16 @@ private void test_removing_a_lock_lets_a_waiting_answer_be_saved() {
 private void test_pull_refresh_handles_missing_selection_and_errors() {
     var f = new WindowFixture();
     f.open_loaded();
-    var toolbox = f.window.workspace_for_tests.toolbox;
     int before = f.api.list_cards_calls;
-    toolbox.git_project_pulled("p-other");
+    f.window.project_was_pulled("p-other");
     assert(f.api.list_cards_calls == before);
 
-    toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(f.controller().selected_card_id() == null);
 
     f.api.fail_list_cards_once = true;
     f.api.list_cards_failure_message = "Connection interrupted during refresh";
-    toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => f.reports_error(
         "Could not refresh cards after pull", "Connection interrupted during refresh")));
 
@@ -2725,11 +2716,35 @@ private void test_pull_refresh_handles_missing_selection_and_errors() {
         f.api.list_cards_before_complete_hook = null;
         f.window.request_project_selection(null);
     };
-    toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => f.controller().selected_project_id() == null));
     // The old, empty reply must not replace the cached list after the selection is cleared.
     assert(f.controller().has_card_summary("c1"));
     f.destroy();
+}
+
+// Project Settings → Sync, left open.
+private class WindowSyncPage : Object {
+    public HolderLinux.ProjectSettingsDialog settings;
+
+    public WindowSyncPage(WindowFixture f) {
+        settings = (!) f.window.show_project_settings("p1", "sync");
+        assert(wait_for_condition(ready));
+    }
+
+    // The button is drawn anew each time.
+    public bool ready() {
+        foreach (var widget in av_descendants(settings.sync.page)) {
+            var button = widget as Gtk.Button;
+            if (button != null && ((!) button).label == "Sync Now") return ((!) button).sensitive;
+        }
+        return false;
+    }
+
+    public void sync_now() {
+        assert(wait_for_condition(ready));
+        av_button_with_label(settings.sync.page, "Sync Now").clicked();
+    }
 }
 
 private void test_sync_now_refreshes_remote_edits_and_deletions() {
@@ -2739,16 +2754,16 @@ private void test_sync_now_refreshes_remote_edits_and_deletions() {
     f.open_loaded();
     f.open_card("c1");
 
-    var sync = window_sync_button(f);
+    var sync = new WindowSyncPage(f);
     api.reject_push = true;
-    sync.clicked();
+    sync.sync_now();
     assert(wait_for_condition(() => f.editor_text() == api.pulled_content));
-    assert(f.reports_error("Git push failed", "Pull succeeded.\nRemote rejected the push"));
+    assert(wait_for_condition(() => av_find_label(sync.settings, "Git push failed") != null));
     assert(f.window.get_title().contains(api.pulled_title));
     assert(f.controller().selected_card_id() == "c1");
     assert(api.sync_project_git_calls == 1);
     assert(api.push_project_git_calls == 0);
-    assert(wait_for_condition(() => sync.get_sensitive()));
+    assert(wait_for_condition(sync.ready));
 
     // A draft typed while the refreshed card is being read must win over that response.
     var editor_buffer = f.window.workspace_for_tests.editor_buffer;
@@ -2759,8 +2774,8 @@ private void test_sync_now_refreshes_remote_edits_and_deletions() {
             editor_buffer.set_text("# Card 1\n\nLocal draft", -1);
         }
     };
-    sync.clicked();
-    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nLocal draft" && sync.get_sensitive()));
+    sync.sync_now();
+    assert(wait_for_condition(() => f.editor_text() == "# Card 1\n\nLocal draft" && sync.ready()));
     assert(f.controller().has_unsaved_editor_changes());
     api.get_card_before_complete_hook = null;
     // Restore the committed editor state before testing deletion of a clean card.
@@ -2769,7 +2784,7 @@ private void test_sync_now_refreshes_remote_edits_and_deletions() {
     assert(!f.controller().has_unsaved_editor_changes());
 
     api.list_cards_empty = true;
-    sync.clicked();
+    sync.sync_now();
     assert(wait_for_condition(() => f.controller().get_current_card() == null));
     assert(f.controller().selected_card_id() == null);
     assert(!f.controller().has_card_summary("c1"));
@@ -2783,20 +2798,20 @@ private void test_newer_pull_wins_over_an_older_card_reply_or_error() {
     f.api = api;
     f.open_loaded();
     f.open_card("c1");
-    var sync = window_sync_button(f);
+    var sync = new WindowSyncPage(f);
 
-    // The Sync button can become ready again while the window's card refresh is still pending.
+    // Syncing can be done again while the window's card refresh is still pending.
     for (int i = 0; i < 2; i++) {
         api.pulled_content = "# Card 1\n\nOld remote content %d".printf(i);
         api.stall_next_card_read = true;
         api.fail_stalled_card_read = i == 1;
-        sync.clicked();
-        assert(wait_for_condition(() => api.has_stalled_card_read() && sync.get_sensitive()));
+        sync.sync_now();
+        assert(wait_for_condition(() => api.has_stalled_card_read() && sync.ready()));
 
         var latest = "# Card 1\n\nLatest remote content %d".printf(i);
         api.pulled_content = latest;
-        sync.clicked();
-        assert(wait_for_condition(() => f.editor_text() == latest && sync.get_sensitive()));
+        sync.sync_now();
+        assert(wait_for_condition(() => f.editor_text() == latest && sync.ready()));
 
         api.release_stalled_card_read();
         av_settle();
@@ -2866,24 +2881,34 @@ private void test_reconnecting_disconnects_the_previous_api_diagnostics() {
     f.destroy();
 }
 
+private void test_resources_leads_to_where_files_are_kept() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var workspace = f.window.workspace_for_tests;
+    workspace.show_place("resources");
+    av_button_with_label(workspace.toolbox.places.widget, "Where Files Are Kept…").clicked();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
+    var settings = (HolderLinux.ProjectSettingsDialog) (!) f.window.get_visible_dialog();
+    assert(wait_for_condition(() => settings.shown_category() == "storage"));
+    f.destroy();
+}
+
 private void test_adding_a_storage_location_shows_timeout_advice() {
     var f = new WindowFixture();
     f.open_loaded();
-    f.window.on_api_client_connected(new HolderLinux.ApiClient(
-        "http://127.0.0.1:8080", "test-credential", new WindowFailureTransport()));
-    var workspace = f.window.workspace_for_tests;
-    workspace.show_place("resources");
-    Gtk.Button? add_folder = null;
-    foreach (var widget in av_descendants(workspace.toolbox.places.widget)) {
-        var button = widget as Gtk.Button;
-        if (button != null && button.get_label() == "Add Folder") {
-            add_folder = button;
-            break;
-        }
-    }
-    assert(add_folder != null);
-    add_folder.clicked();
-    var dialog = f.wait_for_dialog();
+    var client = new HolderLinux.ApiClient(
+        "http://127.0.0.1:8080", "test-credential", new WindowFailureTransport());
+    f.window.on_api_client_connected(client);
+    var storage = new HolderLinux.StorageSettings(client, (!) f.controller().get_current_project());
+    var said = "";
+    storage.said.connect((message) => { said = message; });
+    var settings = new Adw.PreferencesDialog();
+    settings.add(storage.page);
+    settings.present(f.window);
+    assert(wait_for_condition(() => storage.page.get_mapped()));
+    wait_for_dialog_open_frames(settings);
+    av_button_with_tooltip(storage.page, "Add Folder").clicked();
+    var dialog = f.wait_for_dialog(settings);
     foreach (var widget in av_descendants(dialog)) {
         var entry = widget as Gtk.Entry;
         if (entry != null && entry.get_placeholder_text() == "Assets on this computer") {
@@ -2894,11 +2919,42 @@ private void test_adding_a_storage_location_shows_timeout_advice() {
     }
     av_answer(dialog, "save");
     var advice = "The Holder backend timed out. Check whether the action completed before trying again.";
-    assert(wait_for_condition(() => f.reports_error("Failed to add storage location", advice)));
-    assert(f.has_toast("Failed to add storage location"));
+    assert(wait_for_condition(() => said == "Failed to add storage location: " + advice));
     assert(f.debug_contains("API POST /locations failed category=timeout elapsed="));
     assert(f.debug_contains("g-io-error-quark/"));
     assert(!f.debug_contains("test-credential"));
+    f.destroy();
+}
+
+private void test_the_sync_page_and_the_window() {
+    var f = new WindowFixture();
+    f.api.project_git_remote_url = null;
+    f.open_loaded();
+    f.open_card("c1");
+    var project = (!) f.controller().get_current_project();
+    assert(project.is_only_here);
+
+    // The project list hears about a server that was set in the settings.
+    var settings = (!) f.window.show_project_settings("p1", "sync");
+    assert(settings.sync.summary() == "Only on this device");
+    f.api.project_git_remote_url = "git@github.com:alice/notes.git";
+    // The guided setup, opened from there, is one way to get it.
+    f.window.guided_setup.project_connected("p1");
+    assert(wait_for_condition(() => project.git_remote_url == "git@github.com:alice/notes.git"));
+    assert(wait_for_condition(() => settings.sync.summary() == "GitHub"));
+
+    // What happened there is in the project's history like anything else.
+    var activity = "";
+    f.window.workspace_for_tests.toolbox.activity_requested.connect((kind, message, project_id) => {
+        activity = "%s|%s|%s".printf(kind, message, project_id ?? "-");
+    });
+    settings.sync.activity_requested("result.git.push", "Pushed", null);
+    assert(activity == "result.git.push|Pushed|p1");
+
+    wait_for_dialog_open_frames(settings);
+    settings.sync.help_requested();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    assert(wait_for_condition(() => f.window.get_title().contains("Syncing")));
     f.destroy();
 }
 
@@ -4518,7 +4574,6 @@ private void test_a_pull_report_from_sync_now_or_before_startup() {
     var api = new WindowPullReportApi();
     f.api = api;
     f.open_loaded();
-    var toolbox = f.window.workspace_for_tests.toolbox;
 
     // A report from before the window opened was not made while anyone was looking.
     api.reported_at = 1;
@@ -4529,23 +4584,26 @@ private void test_a_pull_report_from_sync_now_or_before_startup() {
 
     // An unreadable sync state is only logged.
     api.fail_sync_status = true;
-    toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => f.debug_contains("PULL_REPORT could not read the sync state of p1")));
     api.fail_sync_status = false;
 
-    // Sync now leaves its changes to the report; two copies are reviewed in the Git tool.
+    // Sync now leaves its changes to the report; two copies are reviewed in Project Settings.
     var changes = new HolderLinux.GitPullChanges();
     changes.conflict_copy_ids.add("c2");
     changes.conflict_copy_ids.add("c3");
     api.report = changes;
     api.reported_at = new DateTime.now_utc().to_unix() + 1;
-    toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => f.has_toast(
         "Pulled changes from another device: saved your versions of 2 cards as copies.")));
     var review = toast_button(f, "Review");
     assert(review != null);
     ((!) review).clicked();
-    assert(wait_for_condition(() => toolbox.is_showing_tool("git")));
+    assert(wait_for_condition(() => {
+        var settings = f.window.get_visible_dialog() as HolderLinux.ProjectSettingsDialog;
+        return settings != null && ((!) settings).sync.page.get_mapped();
+    }));
     f.destroy();
 }
 
@@ -4579,7 +4637,7 @@ private void test_a_background_pull_with_nothing_to_report_still_refreshes_the_c
 
     // One that did, after Sync now saw the pull before it: Sync now refreshed by itself.
     api.pulled_at = now + 600;
-    f.window.workspace_for_tests.toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => api.sync_status_calls == 4));
     var after_sync_now = api.list_cards_calls;
     f.presence.project_changed("p1", "pulled-2");
@@ -4599,13 +4657,13 @@ private void test_a_pulled_project_name_reaches_the_window() {
 
     // Not being able to look is only logged.
     api.fail_projects = true;
-    f.window.workspace_for_tests.toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => f.debug_contains("PULL_REPORT could not refresh the name of p1")));
     assert(((!) controller.get_current_project()).name == name);
 
     api.fail_projects = false;
     api.pulled_name = "Shopping";
-    f.window.workspace_for_tests.toolbox.git_project_pulled("p1");
+    f.window.project_was_pulled("p1");
     assert(wait_for_condition(() => ((!) controller.get_current_project()).name == "Shopping"));
     av_settle();
     assert(controller.selected_project_id() == "p1");
@@ -4715,7 +4773,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/conflict_comparison/discard_draft", test_discarding_a_conflict_draft);
     av_add_test("/app_views/conflict_comparison/keep_original", test_keeping_the_original_and_preserved_copy);
     av_add_test("/app_views/conflict_comparison/save_result", test_saving_after_refreshing_a_conflict_review);
-    av_add_test("/app_views/conflict_comparison/open_copy", test_opening_the_preserved_card_after_a_failed_comparison);
+    av_add_test("/app_views/conflict_comparison/open_copy", test_opening_the_preserved_card_and_a_failed_comparison);
     av_add_test("/app_views/conflict_comparison/stale_cleanup", test_stale_conflict_cleanup_leaves_the_preserved_copy);
     av_add_test("/app_views/conflict_comparison/trash_copy", test_confirmed_conflict_cleanup_removes_the_preserved_copy);
     av_add_test("/app_views/conflict_comparison/keep_other", test_keeping_the_other_version_moves_the_copy_to_trash);
@@ -4729,10 +4787,12 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/sync_refresh_errors", test_pull_refresh_handles_missing_selection_and_errors);
     av_add_test("/app_views/window/startup_api_diagnostic", test_startup_health_error_shows_advice_and_logs_diagnostics);
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);
+    av_add_test("/app_views/window/resources_to_storage", test_resources_leads_to_where_files_are_kept);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
+    av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);
     av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
     av_add_test("/app_views/window/failed_invite_after_closing",
                 test_a_failed_invitation_is_said_after_its_settings_close);

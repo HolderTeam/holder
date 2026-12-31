@@ -268,9 +268,6 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                                                              string? basis_commit = null) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
-    public async Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> list_git_provider_catalog() throws Error {
-        throw new IOError.NOT_SUPPORTED("unused");
-    }
     public async void set_project_git_remote(string project_id,
                                              string? git_remote_url) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");

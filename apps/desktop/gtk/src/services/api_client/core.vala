@@ -872,11 +872,6 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return data.get_array();
     }
 
-    // Git
-    public async Gee.ArrayList<GitProviderCatalogEntry> list_git_provider_catalog() throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-        return yield ApiClientGitEndpoints.list_git_provider_catalog(this); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-    }
-
     public async void set_project_git_remote(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                              string? git_remote_url) throws Error {
         yield ApiClientGitEndpoints.set_project_git_remote(this, project_id, git_remote_url); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

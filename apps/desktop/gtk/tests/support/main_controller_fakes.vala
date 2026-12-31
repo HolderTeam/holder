@@ -1141,10 +1141,6 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return new HolderLinux.NudgeEvaluationResult(kind, false, false, "fake_not_implemented");
     }
 
-    public virtual async Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> list_git_provider_catalog() throws Error {
-        return new Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>();
-    }
-
     public virtual async void set_project_git_remote(string project_id,
                                              string? git_remote_url) throws Error {
         if (fail_set_project_git_remote) {

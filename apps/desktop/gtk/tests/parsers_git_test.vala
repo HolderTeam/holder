@@ -81,66 +81,12 @@ private void test_parse_git_push_result_maps_failure_statuses_to_next_actions() 
     }
 }
 
-private void test_parse_git_provider_catalog_missing_providers_returns_empty() {
-    var root = parse_json_object("{\"ok\":true}");
-
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> providers;
-    try {
-        providers = HolderLinux.ApiParsersGit.parse_git_provider_catalog(root);
-    } catch (Error e) {
-        assert_not_reached();
-    }
-
-    assert(providers.size == 0);
-}
-
-private void test_parse_git_provider_catalog_full_and_defaults() {
-    var root = parse_json_object(
-        "{\"providers\":[" +
-        "{\"id\":\"gh\",\"name\":\"GitHub\",\"kind\":\"cloud\",\"defaults\":{\"preferred_transport\":\"ssh\"},\"git\":{\"transports\":[\"ssh\",\"https\"],\"examples\":{\"ssh\":\"git@github.com:org/repo.git\",\"https\":\"https://github.com/org/repo.git\"}}}," +
-        "{\"id\":\"bb\",\"name\":\"Bitbucket\",\"kind\":\"cloud\",\"git\":{\"transports\":[\"https\"]}}," +
-        "{\"id\":\"gl\",\"name\":\"GitLab\",\"kind\":\"cloud\"}" +
-        "]}"
-    );
-
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> providers;
-    try {
-        providers = HolderLinux.ApiParsersGit.parse_git_provider_catalog(root);
-    } catch (Error e) {
-        assert_not_reached();
-    }
-
-    assert(providers.size == 3);
-
-    assert(providers[0].id == "gh");
-    assert(providers[0].name == "GitHub");
-    assert(providers[0].kind == "cloud");
-    assert(providers[0].preferred_transport == "ssh");
-    assert(providers[0].transports_summary == "ssh, https");
-    assert(providers[0].ssh_example == "git@github.com:org/repo.git");
-    assert(providers[0].https_example == "https://github.com/org/repo.git");
-
-    assert(providers[1].id == "bb");
-    assert(providers[1].preferred_transport == "");
-    assert(providers[1].transports_summary == "https");
-    assert(providers[1].ssh_example == "");
-    assert(providers[1].https_example == "");
-
-    assert(providers[2].id == "gl");
-    assert(providers[2].preferred_transport == "");
-    assert(providers[2].transports_summary == "");
-    assert(providers[2].ssh_example == "");
-    assert(providers[2].https_example == "");
-}
-
 public static int main(string[] args) {
     Test.init(ref args);
 
     Test.add_func("/parsers/git/test-remote-full-and-defaults", test_parse_git_test_remote_result_full_and_defaults);
     Test.add_func("/parsers/git/push-result-full-and-defaults", test_parse_git_push_result_full_and_defaults);
     Test.add_func("/parsers/git/push-failure-next-actions", test_parse_git_push_result_maps_failure_statuses_to_next_actions);
-    Test.add_func("/parsers/git/provider-catalog-missing-providers", test_parse_git_provider_catalog_missing_providers_returns_empty);
-    Test.add_func("/parsers/git/provider-catalog-full-and-defaults", test_parse_git_provider_catalog_full_and_defaults);
 
     return Test.run();
 }

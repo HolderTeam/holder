@@ -232,6 +232,7 @@ internal class SharingFixture : Object {
     public GLib.ListStore projects = new GLib.ListStore(typeof(HolderLinux.Project));
     public Gtk.SingleSelection selection;
     public HolderLinux.SharingSettings sharing;
+    public HolderLinux.SyncSettings sync;
     public HolderLinux.ProjectSettingsDialog dialog;
     public Gee.ArrayList<string> toasts = new Gee.ArrayList<string>();
     public Adw.Window window = new Adw.Window();
@@ -250,10 +251,17 @@ internal class SharingFixture : Object {
     public void open(HolderLinux.Project project) {
         sharing = new HolderLinux.SharingSettings(api, project, new HolderLinux.GitHubAccountBox(launcher, 1),
                                                   picker, clipboard, launcher, 1, 1);
-        dialog = new HolderLinux.ProjectSettingsDialog(api, project, sharing, null);
+        sync = new HolderLinux.SyncSettings(api, project, no_access(), null, launcher, clipboard);
+        sync.said.connect((message) => { toasts.add(message); });
+        dialog = new HolderLinux.ProjectSettingsDialog(api, project, sharing, sync,
+                                                       new HolderLinux.StorageSettings(api, project), null);
         sharing.said.connect((message) => { toasts.add(message); });
         dialog.present(window);
         assert(wait_for_condition(() => dialog.get_mapped()));
+    }
+
+    public static HolderLinux.ServerAccess no_access() {
+        return new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(), null);
     }
 
     public static HolderLinux.Project project(string id, string name, string privacy, string? remote) {
@@ -765,7 +773,7 @@ private void test_the_words_for_each_outcome() {
     assert(HolderLinux.GitHubSharingText.cancelled("bob", "accepted_first").contains("in the project now"));
 }
 
-private HolderLinux.Project refused_project(string? remote = "git@github.com:alice/notes.git",
+internal HolderLinux.Project refused_project(string? remote = "git@github.com:alice/notes.git",
                                              string error = "refused", string push = "") {
     var sync = new HolderLinux.ProjectSyncState();
     sync.last_sync_error = error;
@@ -966,136 +974,10 @@ private void test_access_is_asked_about_only_where_it_helps() {
     a.done();
 }
 
-private void test_the_sync_tool_says_so_while_its_shown() {
-    var f = new SharingFixture();
-    f.api.login = "bob";
-    f.api.access = "read";
-    f.api.test_project_git_remote_status = "auth_failed";
-    f.api.listed = refused_project();
-    f.projects.splice(0, 1, { refused_project() });
-    f.selection.set_selected(0);
-    var tool = new HolderLinux.GitSyncToolView(false, null, f.launcher, f.clipboard, "");
-    tool.set_api_client(f.api);
-    tool.set_project_selection(f.selection);
-    av_settle();
-    assert(!f.api.calls.contains("sharing p1"));
-    var window = new Gtk.Window();
-    window.set_child(tool.widget);
-    window.set_default_size(900, 700); // as wide as a tool gets, whatever the font
-    window.present();
-    f.expect("GitHub won't let this project sync", tool.widget);
-    f.expect("can only read alice/notes", tool.widget);
-    window.destroy();
-    f.done();
-}
-
-private class KeepSafeFixture : Object {
-    public SharingFixture f = new SharingFixture();
-    public HolderLinux.KeepSafeSection keep;
-    public Gee.ArrayList<string> problems = new Gee.ArrayList<string>();
-    public Gtk.Window window = new Gtk.Window();
-
-    public KeepSafeFixture(uint item = 1) {
-        keep = new HolderLinux.KeepSafeSection(new HolderLinux.GitSyncController(), f.launcher, f.clipboard, null,
-                                               new HolderLinux.GitHubAccountBox(f.launcher, 1), 1, 1);
-        keep.connected.connect((project, pulled, problem) => { problems.add(project.project_id + ":" + problem); });
-        window.set_child(keep.widget);
-        window.set_default_size(900, 700);
-        window.present();
-        keep.set_api_client(f.api);
-        keep.set_project((HolderLinux.Project) f.projects.get_item(item));
-    }
-
-    public void done() {
-        window.destroy();
-        f.done();
-    }
-}
-
-private void test_keeping_a_project_safe_on_github() {
-    var k = new KeepSafeFixture();
-    k.f.api.login = "";
-    k.keep.refresh.begin();
-    k.f.expect("Nobody else is given access", k.keep.widget);
-    k.f.expect("This project isn't encrypted, so GitHub can read it.", k.keep.widget);
-    assert(!k.keep.github_btn.get_visible());
-    k.f.api.sign_in_status = "connected";
-    k.f.api.login = "alice";
-    k.f.click("Sign in to GitHub", k.keep.widget);
-    k.f.api.refused_syncs = 1;
-    k.f.click("Keep it on GitHub", k.keep.widget);
-    assert(wait_for_condition(() => k.problems.contains("p2:")));
-    var calls = string.joinv(",", k.f.api.calls.to_array());
-    assert(calls.contains("set up p2,refused"));
-    assert(!calls.contains("invite"));
-    k.done();
-}
-
-private void test_keeping_home_safe_is_offered_too() {
-    var k = new KeepSafeFixture();
-    var home = SharingFixture.project("h1", "Home", "encrypted_git", null);
-    home.is_home = true;
-    home.can_be_shared = false;
-    k.keep.set_project(home);
-    k.keep.refresh.begin();
-    k.f.expect("GitHub can see the project's name, but not what's in it.", k.keep.widget);
-    k.f.click("Keep it on GitHub", k.keep.widget);
-    assert(wait_for_condition(() => k.problems.contains("h1:")));
-    k.done();
-}
-
-private void test_keeping_safe_waits_for_holder_to_be_allowed() {
-    var k = new KeepSafeFixture();
-    k.f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "", "https://github.com/apps/holder/installations/new");
-    k.keep.refresh.begin();
-    k.f.click("Keep it on GitHub", k.keep.widget);
-    k.f.expect("allow Holder on your account, once", k.keep.widget);
-    k.f.click("Open GitHub", k.keep.widget);
-    assert(k.f.launcher.uri == "https://github.com/apps/holder/installations/new");
-    assert(k.problems.size == 0);
-    k.f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
-    assert(wait_for_condition(() => k.problems.contains("p2:")));
-    k.done();
-
-    // Moving to another project stops the wait: it isn't set up behind their back.
-    k = new KeepSafeFixture();
-    k.f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "", "https://github.com/apps/holder/installations/new");
-    k.keep.refresh.begin();
-    k.f.click("Keep it on GitHub", k.keep.widget);
-    k.f.click("Open GitHub", k.keep.widget);
-    k.keep.set_project(SharingFixture.project("p9", "Another", "plain", null));
-    k.f.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/holder-local");
-    av_settle();
-    assert(k.problems.size == 0);
-    assert(!k.f.api.calls.contains("set up p9"));
-    k.done();
-}
-
-private void test_what_goes_wrong_keeping_a_project_safe() {
-    var k = new KeepSafeFixture();
-    k.keep.refresh.begin();
-    k.f.expect("Signed in to GitHub as alice.", k.keep.widget);
-    k.f.api.failure = "GitHub is down";
-    k.f.click("Keep it on GitHub", k.keep.widget);
-    k.f.expect("Couldn't set it up on GitHub: GitHub is down", k.keep.widget);
-    assert(k.problems.size == 0);
-    // It has a server, but the cards aren't there yet, and that's said.
-    k.f.api.failure = null;
-    k.f.api.refused_syncs = 100;
-    k.f.click("Keep it on GitHub", k.keep.widget);
-    assert(wait_for_condition(() => k.problems.contains("p2:access denied")));
-    k.done();
-}
-
 public void register_github_sharing_tests() {
-    av_add_test("/app_views/keep_safe/github", test_keeping_a_project_safe_on_github);
-    av_add_test("/app_views/keep_safe/home", test_keeping_home_safe_is_offered_too);
-    av_add_test("/app_views/keep_safe/allow-holder", test_keeping_safe_waits_for_holder_to_be_allowed);
-    av_add_test("/app_views/keep_safe/problems", test_what_goes_wrong_keeping_a_project_safe);
     av_add_test("/app_views/github_sharing/refused", test_signing_in_lets_a_project_sync);
     av_add_test("/app_views/github_sharing/refused-otherwise", test_what_else_stops_a_project);
     av_add_test("/app_views/github_sharing/not-refused", test_access_is_asked_about_only_where_it_helps);
-    av_add_test("/app_views/github_sharing/sync-tool", test_the_sync_tool_says_so_while_its_shown);
     av_add_test("/app_views/github_sharing/join", test_opening_a_shared_project_only_asks_to_sign_in);
     av_add_test("/app_views/github_sharing/join-stopped", test_what_stops_someone_joining);
     av_add_test("/app_views/github_sharing/join-closed", test_closing_the_window_stops_joining);

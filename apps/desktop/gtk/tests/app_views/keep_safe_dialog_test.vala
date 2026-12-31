@@ -6,11 +6,11 @@ private const string GS_KEY = "ssh-ed25519 AAAAFAKEKEY alice@laptop";
 // GitLab's own published host key.
 private const string GS_GITLAB =
     "gitlab.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAfuCHKVTjquxvt6CM6tdG4SLp1Btn/nOeHHE5UOzRdf";
-private const string GS_STRANGER =
+internal const string GS_STRANGER =
     "git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
 // Runs nothing: it gives what ssh-keyscan would print, and writes a made key's public half.
-private class GuidedSetupCommands : HolderLinux.GitSyncService {
+internal class GuidedSetupCommands : HolderLinux.GitSyncService {
     public string scan = "";
     // Whether this device already has a key for the server.
     public bool known = false;

@@ -20,7 +20,7 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     var milestones = controller.load("milestones");
     var history = controller.load("history");
     var terminals = controller.load("terminals");
-    var git = controller.load("git");
+    var sync = controller.load("sync");
     var trash = controller.load("trash");
     var debug = controller.load("debug");
 
@@ -29,7 +29,7 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     assert(milestones.title == "Milestones");
     assert(history.title == "History");
     assert(terminals.title == "Terminals");
-    assert(git.title == "Git Sync");
+    assert(sync.title == "Syncing");
     assert(trash.title == "Trash");
     assert(debug.title == "Debug");
 }
