@@ -100,7 +100,7 @@ internal class WindowEditorRenderer : Object {
     }
 
     private void apply_chrome() {
-        var at_place = workspace.open_place != null;
+        var at_place = workspace.open_place != null && !workspace.card_in_view;
         var title = at_place ? workspace.toolbox.project_label() : state.window_title;
         workspace.set_window_title_text(title);
         workspace.set_save_state_text(at_place ? "" : state.save_state);

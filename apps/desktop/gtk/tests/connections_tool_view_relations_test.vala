@@ -112,6 +112,33 @@ private void test_card_focus_fills_the_relations_panel() {
     assert(h.api.list_card_backlinks_calls == 1);
 }
 
+private void test_the_whole_projects_graph_leaves_the_cards_own_links() {
+    var h = cvr_harness(true);
+    cvr_wait_for_card_focus(h);
+    h.view.set_links_visible(true);
+    h.view.show_whole_project(true);
+    h.drain();
+
+    assert(h.wait_for_structure("Project: "));
+    assert(cv_eq(cv_relations_title(h.content()).get_text(), "Card One"));
+    assert(cv_eq(cv_outgoing_label(h.content()).get_text(), "References: Card Two"));
+
+    // Another card's links take their place, and the graph isn't read again for it.
+    var reads = h.api.list_card_links_calls;
+    h.cards.set_selected(1);
+    assert(h.wait(() => cv_relations_title(h.content()).get_text() == "Card Two"));
+    assert(h.wait(() => cv_structure_label(h.content()).get_text().contains("Card One")));
+    h.drain();
+    assert(h.api.list_card_links_calls == reads + 1);
+
+    h.cards.set_selected(Gtk.INVALID_LIST_POSITION);
+    assert(h.wait_for_structure("Open a card to see its links."));
+
+    // Without the links on show, the panel follows the graph as before.
+    h.view.set_links_visible(false);
+    assert(cv_eq(cv_relations_title(h.content()).get_text(), "Project One"));
+}
+
 private void test_node_meta_line_shows_child_counts_and_age() {
     var h = new ConnectionsViewHarness();
     h.project_store.append(cv_project("p1", "Project One", 2));
@@ -323,6 +350,7 @@ public void register_connections_view_relations_tests() {
     Test.add_func(prefix + "project-board", test_a_project_without_a_selected_card_shows_all_its_cards);
     Test.add_func(prefix + "canvas-sizing", test_the_board_canvas_and_node_layer_are_sized_from_the_nodes);
     Test.add_func(prefix + "card-focus", test_card_focus_fills_the_relations_panel);
+    Test.add_func(prefix + "whole-project-links", test_the_whole_projects_graph_leaves_the_cards_own_links);
     Test.add_func(prefix + "node-meta", test_node_meta_line_shows_child_counts_and_age);
     Test.add_func(prefix + "internal-links", test_internal_links_add_to_the_panel_and_refresh_the_board);
     Test.add_func(prefix + "selection-retitles", test_selection_changes_retitle_the_panel_and_reload);

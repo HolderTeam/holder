@@ -26,6 +26,16 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
     private const int MAX_CARD_DETAILS_WIDTH = 600;
     private const int DEFAULT_CARD_DETAILS_WIDTH = 320;
     private const int COMFORTABLE_CARD_WIDTH = 400;
+    // For a project's place, and for the card under it.
+    private const int MIN_STACKED_HEIGHT = 220;
+
+    public static bool place_and_card_fit(int height) {
+        return height >= 2 * MIN_STACKED_HEIGHT;
+    }
+
+    public static int place_height(int height, double share) {
+        return ((int) (height * share)).clamp(MIN_STACKED_HEIGHT, int.max(MIN_STACKED_HEIGHT, height - MIN_STACKED_HEIGHT));
+    }
 
     public static int clamp_ai_panel_width(int width) {
         if (width < MIN_AI_PANEL_WIDTH) {

@@ -46,7 +46,7 @@ private void test_a_place_takes_the_cards_place() {
     foreach (var place in HolderLinux.ProjectPlace.all()) {
         w.show_place(place.id);
         assert(w.open_place == place.id && w.toolbox.places.shown == place.id);
-        assert(w.content_stack.get_visible_child_name() == "place");
+        assert(w.toolbox.places.widget.get_visible() && !w.content_stack.get_visible());
     }
     assert(changes == HolderLinux.ProjectPlace.all().length);
     // What is only about a card is away meanwhile.
@@ -71,7 +71,7 @@ private void test_a_place_takes_the_cards_place() {
     // A place is shown even with the editor turned off.
     f.toggle("Toggle card editor").set_active(false);
     w.show_place("flowboard");
-    assert(w.content_stack.get_visible());
+    assert(w.toolbox.places.widget.get_visible());
     w.toolbox.show_place("debug");
     assert(w.toolbox.places.shown == "flowboard");
     f.destroy();
@@ -143,6 +143,96 @@ private void test_the_flowboard_says_which_card_it_is_inside() {
     f.destroy();
 }
 
+private void test_the_card_stays_in_view_when_there_is_room() {
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    var place = w.toolbox.places.widget;
+    int changes = 0;
+    w.place_changed.connect(() => { changes++; });
+    f.present();
+    av_settle();
+    w.show_place("flowboard");
+    assert(!w.card_in_view);
+    var keep = (Gtk.ToggleButton) (!) places_button(w, "Keep Card in View");
+    assert(wait_for_condition(() => keep.get_visible()));
+
+    keep.set_active(true);
+    assert(w.keep_card && w.card_in_view && changes == 2);
+    assert(place.get_visible() && w.content_stack.get_visible());
+    assert(f.tooltip("Find and replace").get_visible());
+    f.toggle("Card Details: links, tags and history").set_active(true);
+    assert(w.toolbox.card_details.widget.get_visible());
+
+    // Another card, a search or a tag shows under the place, which stays.
+    w.show_editor_mode();
+    w.show_search_mode();
+    assert(w.content_stack.get_visible_child_name() == "search");
+    w.show_tag("boiler");
+    w.show_find_replace_bar(false);
+    assert(w.open_place == "flowboard" && w.content_stack.get_visible_child_name() == "editor");
+
+    // A dragged divider is remembered as a part of the height.
+    var split = (Gtk.Paned) (!) place.get_parent();
+    assert(wait_for_condition(() => split.get_height() > 0 && split.get_position() > 0));
+    split.set_position((int) (split.get_height() * 0.6));
+    assert(w.place_share > 0.55 && w.place_share < 0.65);
+
+    // Turned off, there is just the card.
+    keep.set_active(false);
+    assert(!w.keep_card && w.open_place == null && !w.card_in_view);
+    assert(!place.get_visible() && w.content_stack.get_visible());
+
+    w.keep_card = true;
+    w.show_place("history");
+    assert(w.card_in_view);
+    w.leave_place();
+    assert(w.open_place == null && w.keep_card);
+    f.destroy();
+}
+
+private void test_a_low_window_shows_the_place_alone() {
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    w.keep_card = true;
+    f.window.set_default_size(1000, 420);
+    f.window.present();
+    av_settle();
+    w.show_place("flowboard");
+    av_settle();
+    assert(!w.card_in_view && !w.content_stack.get_visible());
+    assert(w.keep_card && !((!) places_button(w, "Keep Card in View")).get_visible());
+
+    f.window.set_default_size(1000, 900);
+    assert(wait_for_condition(() => w.card_in_view && w.content_stack.get_visible()));
+    assert(((!) places_button(w, "Keep Card in View")).get_visible());
+    f.destroy();
+}
+
+private void test_the_window_keeps_both_in_view() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.settings.set_boolean(HolderLinux.AppSettings.KEY_KEEP_CARD_IN_VIEW, true);
+    f.settings.set_double(HolderLinux.AppSettings.KEY_PLACE_SHARE, 0.4);
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    assert(workspace.keep_card && workspace.place_share == 0.4);
+    workspace.show_place("history");
+    assert(wait_for_condition(() => workspace.card_in_view));
+    assert(f.window.get_title() == "Card 1");
+
+    f.open_card("c2");
+    f.window.show_loaded_card();
+    assert(workspace.open_place == "history" && workspace.card_in_view);
+    assert(((!) f.controller().get_current_card()).card_id == "c2" && f.window.get_title() != "Project 1");
+
+    // Turning it off is remembered at once.
+    ((Gtk.ToggleButton) (!) places_button(workspace, "Keep Card in View")).set_active(false);
+    assert(workspace.open_place == null);
+    assert(!f.settings.get_boolean(HolderLinux.AppSettings.KEY_KEEP_CARD_IN_VIEW));
+    f.destroy();
+}
+
 private void test_a_place_stays_until_something_is_chosen() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -167,6 +257,9 @@ internal void register_project_places_tests() {
     av_add_test("/app_views/project_places/instead_of_the_card", test_a_place_takes_the_cards_place);
     av_add_test("/app_views/project_places/help", test_a_place_has_its_own_help);
     av_add_test("/app_views/project_places/paths", test_the_flowboard_says_which_card_it_is_inside);
+    av_add_test("/app_views/project_places/card_in_view", test_the_card_stays_in_view_when_there_is_room);
+    av_add_test("/app_views/project_places/low_window", test_a_low_window_shows_the_place_alone);
+    av_add_test("/app_views/project_places/window_card_in_view", test_the_window_keeps_both_in_view);
     av_add_test("/app_views/project_places/stays", test_a_place_stays_until_something_is_chosen);
 }
 

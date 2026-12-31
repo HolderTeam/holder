@@ -19,6 +19,10 @@ internal class PlaceVisit : Object {
         card_chosen = true;
     }
 
+    public bool is_of(string? project_id) {
+        return project_id == this.project_id;
+    }
+
     // Whether what was loaded is to be shown instead of the place.
     public bool ends_with(string? project_id, string? card_id) {
         if (card_chosen || project_id != this.project_id) return true;

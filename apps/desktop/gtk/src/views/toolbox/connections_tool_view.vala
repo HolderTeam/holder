@@ -57,6 +57,8 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<ConnectionsBoardEdge> board_edges = new Gee.ArrayList<ConnectionsBoardEdge>();
     private bool whole_project = false;
     private bool has_committed_board = false;
+    private uint card_links_serial = 0;
+    private uint card_links_idle_id = 0;
 
     private void note_graph_refresh_content_changed() {
         refresh_planner.note_content_changed();
@@ -85,6 +87,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private CardSummary? shown_card() {
         if (whole_project || card_selection == null) return null;
         return ((!) card_selection).get_selected_item() as CardSummary;
+    }
+
+    // The links beside the open card stay the card's own while the graph shows the whole project.
+    private bool card_has_own_links() {
+        return whole_project && links_visible;
     }
 
     // The whole project's graph, whichever card is open.
@@ -169,6 +176,8 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     public void set_links_visible(bool visible) {
         links_visible = visible;
         refresh_planner.set_tool_visible(graph_visible || links_visible);
+        refresh_relations_title();
+        queue_card_links();
     }
 
     public void set_settings(Settings? settings) {
@@ -604,6 +613,36 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
     private void queue_connections_graph_refresh() {
         refresh_planner.queue_refresh();
+        queue_card_links();
+    }
+
+    // Once for a burst of changes, as when a save refills the card list.
+    private void queue_card_links() {
+        if (!card_has_own_links() || card_links_idle_id != 0) return;
+        card_links_idle_id = Idle.add(() => {
+            card_links_idle_id = 0;
+            if (card_has_own_links()) refresh_card_links.begin();
+            return Source.REMOVE;
+        });
+    }
+
+    private async void refresh_card_links() {
+        var serial = ++card_links_serial;
+        var project = project_selection != null ? project_selection.get_selected_item() as Project : null;
+        var card = card_selection != null ? card_selection.get_selected_item() as CardSummary : null;
+        if (project == null || card == null || card.project_id != project.project_id) {
+            clear_mentions();
+            set_relations_overview("Open a card to see its links.");
+            return;
+        }
+        var result = yield controller.load_graph_links(api, card);
+        if (serial != card_links_serial || !card_has_own_links() || selected_card_id() != card.card_id) return;
+        if (!result.success || result.outgoing == null || result.backlinks == null) {
+            if (result.debug_message.strip().length > 0) debug_log_requested(result.debug_message);
+            return;
+        }
+        set_relations_for_card(project, card, result.outgoing, result.backlinks);
+        load_mentions.begin(project.project_id, card.card_id);
     }
 
     private async void refresh_connections_graph(uint request_serial,
@@ -920,7 +959,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private void render_project_mode_board(Project project,
                                            Gee.ArrayList<CardSummary> cards,
                                            Gee.ArrayList<CardLink> project_links) {
-        clear_mentions();
+        if (!card_has_own_links()) clear_mentions();
         var project_cards = ConnectionsBoardBuilder.cards_in_project(project, cards);
         switch (ConnectionsEmptyStatePolicy.plan_for_project_cards(project, project_cards.size, has_committed_board)) {
         case ConnectionsProjectRenderPlan.SHOW_EMPTY_NOW:
@@ -936,7 +975,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
         var model = board_builder.build_project_mode(project_cards, project_links);
         render_board(model.nodes, model.edges, model.summary);
-        set_relations_overview(model.summary);
+        if (!card_has_own_links()) set_relations_overview(model.summary);
     }
 
     private void show_empty_project_state_if_still_empty(string project_id) {
@@ -1218,7 +1257,8 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null;
-        var selected_card = shown_card();
+        var selected_card = card_has_own_links() && card_selection != null
+            ? card_selection.get_selected_item() as CardSummary : shown_card();
         connections_relations_title_label.set_text(
             board_presenter.relations_title(selected_project, selected_card)
         );

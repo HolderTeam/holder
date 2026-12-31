@@ -293,14 +293,14 @@ public class SidebarPane : Object {
         return menu;
     }
 
-    // Which of the open project's places is on show, or null for a card.
-    public void set_open_place(string? place_id) {
+    // Which of the open project's places is on show, or null for a card. The card can be there too.
+    public void set_open_place(string? place_id, bool card_in_view = false) {
         open_place = place_id;
         for (var item = project_list.get_first_child(); item != null; item = item.get_next_sibling()) {
             var row = item.get_first_child() as ProjectRow;
             if (row != null) ((!) row).set_open_place(place_id);
         }
-        if (place_id != null) {
+        if (place_id != null && !card_in_view) {
             card_list.add_css_class("at-place");
         } else {
             card_list.remove_css_class("at-place");

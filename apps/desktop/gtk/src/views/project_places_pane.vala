@@ -10,11 +10,15 @@ public class ProjectPlacesPane : Object {
     private ToolActionBar actions; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gee.HashMap<string, IToolShellAdapter> tools = new Gee.HashMap<string, IToolShellAdapter>();
 
+    private Gtk.ToggleButton keep_card_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private bool showing_choice = false;
+
     public Gtk.Widget widget { get; private set; }
     public string? shown { get; private set; default = null; }
 
     public signal void trail_activated(int index);
     public signal void open_card_requested();
+    public signal void keep_card_chosen(bool keep);
     public signal void help_requested(string place_id);
 
     public ProjectPlacesPane() {
@@ -29,6 +33,13 @@ public class ProjectPlacesPane : Object {
         });
         var header = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         header.append(title);
+        keep_card_btn = new Gtk.ToggleButton.with_label("Keep Card in View") {
+            tooltip_text = "Show the card under this", visible = false
+        };
+        keep_card_btn.toggled.connect(() => {
+            if (!showing_choice) keep_card_chosen(keep_card_btn.get_active());
+        });
+        header.append(keep_card_btn);
         header.append(help);
 
         trail = new NavigationBreadcrumbs();
@@ -71,6 +82,14 @@ public class ProjectPlacesPane : Object {
         widget.update_property(Gtk.AccessibleProperty.LABEL, ((!) place).title, -1);
         actions.set_actions_widget(tool.get_actions_widget());
         stack.set_visible_child_name(place_id);
+    }
+
+    // Only offered where there is room for both.
+    public void set_keep_card(bool keep, bool fits) {
+        showing_choice = true;
+        keep_card_btn.set_active(keep);
+        keep_card_btn.set_visible(fits);
+        showing_choice = false;
     }
 
     public void hide() {
