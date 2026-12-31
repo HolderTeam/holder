@@ -5,6 +5,7 @@
 #include "model/CardFileError.h"
 #include "text/YamlText.h"
 
+#include <nlohmann/json.hpp>
 #include <yaml-cpp/yaml.h>
 
 #include <algorithm>
@@ -51,6 +52,14 @@ bool follows_divider(std::string_view raw, std::size_t start, std::string_view c
     line = line_at(raw, line.next);
   }
   return true;
+}
+
+// yaml-cpp reads numbers with a stream, and libc++'s fails on one closer to zero than
+// about 2.2e-308, though the emitter writes it.
+double read_number(const YAML::Node& node) {
+  if (double value{}; YAML::convert<double>::decode(node, value)) return value;
+  const auto number = nlohmann::json::parse(node.Scalar(), nullptr, false);
+  return number.is_number_float() ? number.get<double>() : node.as<double>();
 }
 
 // Whether a YAML reader may take a tag for a boolean unless it is quoted. The emitter quotes null.
@@ -475,7 +484,7 @@ ParsedCardFile parse_card_file(const std::string& raw, std::string_view card_id)
       card.updated_at = updated_at.as<long long>();
       parsed.has_updated_at = true;
     }
-    if (node["sort_key"]) card.sort_key = node["sort_key"].as<double>();
+    if (node["sort_key"]) card.sort_key = read_number(node["sort_key"]);
 
     if (node["parent_card_id"] && !node["parent_card_id"].IsNull()) {
       card.parent_card_id = node["parent_card_id"].as<std::string>();
