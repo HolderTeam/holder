@@ -88,7 +88,8 @@ public class KeepSafeDialog : Adw.Dialog {
     internal Gtk.Button key_btn { get { return key_row.button; } }
     internal Adw.EntryRow place_entry { get; private set; }
     private Gtk.Label place_note = text_label("");
-    internal Gtk.Button trust_btn { get; private set; }
+    private ServerQuestion question;
+    internal Gtk.Button trust_btn { get { return question.trust_btn; } }
     internal Gtk.Button own_btn { get; private set; }
     internal Gtk.Button place_btn { get; private set; }
     private Gee.ArrayList<AddressRow> address_rows = new Gee.ArrayList<AddressRow>();
@@ -278,22 +279,22 @@ public class KeepSafeDialog : Adw.Dialog {
 
         place_note = text_label(note);
         place_note.selectable = true;
-        trust_btn = new Gtk.Button.with_label("Trust This Server") { halign = Gtk.Align.START };
-        trust_btn.clicked.connect(trust_server);
+        question = new ServerQuestion();
+        question.trusted.connect(trust_server);
         own_btn = new Gtk.Button.with_label("Use Repositories I Made Myself") { halign = Gtk.Align.START };
         own_btn.clicked.connect(use_own_repositories);
         place_btn = main_button("Continue");
         place_btn.clicked.connect(() => { try_place.begin(); });
         render_place();
         return page(gitlab ? "gitlab" : "server", gitlab ? "GitLab" : "Another Git Server",
-                    { let_in, where, place_note, trust_btn, own_btn }, { place_btn });
+                    { let_in, where, place_note, question, own_btn }, { place_btn });
     }
 
     private void render_place() {
         var has_key = access.public_key != "";
         key_row.render();
         place_note.visible = place_note.label != "";
-        trust_btn.visible = access.stranger != null && !checking;
+        question.ask(checking ? null : access.stranger);
         // It answered, but not in words Holder knows. Perhaps only because the repository isn't there.
         own_btn.visible = !on_gitlab && !checking && access.status == "unknown_error";
         place_entry.sensitive = !checking;
