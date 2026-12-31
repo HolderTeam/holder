@@ -272,6 +272,7 @@ public interface ILocalInfoFlowContext : Object {
 public interface ILocalInfoViewSink : Object {
     public abstract void set_editor_state(string text, bool editable);
     public abstract void show_editor_mode();
+    public abstract void show_loaded_card();
     public abstract void update_window_title(string title_text);
     public abstract void set_status(string text);
     public abstract void show_error(string title_text, string details);
@@ -399,6 +400,7 @@ public class MainWindow : Object {
     public string last_log_error_activity_title_text = "";
     public string last_log_error_activity_details = "";
     public int show_editor_mode_calls = 0;
+    public int show_loaded_card_calls = 0;
     public int show_search_mode_calls = 0;
     public int set_search_summary_text_calls = 0;
     public string last_set_search_summary_text_text = "";
@@ -593,6 +595,10 @@ public class MainWindow : Object {
         call_log.add("log_error_activity");
         last_log_error_activity_title_text = title_text;
         last_log_error_activity_details = details;
+    }
+
+    public void show_loaded_card() {
+        show_loaded_card_calls++;
     }
 
     public void show_editor_mode() {

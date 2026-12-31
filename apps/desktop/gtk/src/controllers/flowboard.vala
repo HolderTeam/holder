@@ -184,7 +184,40 @@ public class FlowboardController : Object {
         if (tile.card_id == null) {
             return;
         }
-        activate_card(tile.card_id, tile.is_container);
+        if (tile.is_container) {
+            enter_card(tile.card_id);
+            return;
+        }
+        card_open_requested(tile.card_id);
+    }
+
+    // The project's own cards, not the ones inside another card.
+    public void show_top_level() {
+        showing_projects = false;
+        current_parent_card_id = null;
+        parent_stack_ids.clear();
+        clear_context_cache();
+        refresh();
+    }
+
+    // The level where this card is one of the cards on the board.
+    public void show_level_with(string? card_id) {
+        var card = card_id != null ? find_card((!) card_id) : null;
+        var parent_id = card != null ? normalize_parent(((!) card).parent_card_id) : null;
+        if (parent_id == null) {
+            show_top_level();
+            return;
+        }
+        showing_projects = false;
+        current_parent_card_id = parent_id;
+        rebuild_parent_stack_for_parent(parent_id);
+        clear_context_cache();
+        refresh();
+    }
+
+    // The card whose cards the board shows, or null at the top.
+    public string? level_card_id() {
+        return showing_projects ? null : normalize_parent(current_parent_card_id);
     }
 
     public void open_card_from_context_menu(string card_id) {
@@ -514,12 +547,16 @@ public class FlowboardController : Object {
         }
         if (is_container) {
             card_open_requested(card_id);
-            current_parent_card_id = card_id;
-            parent_stack_ids.add(card_id);
-            refresh();
+            enter_card(card_id);
             return;
         }
         card_open_requested(card_id);
+    }
+
+    private void enter_card(string card_id) {
+        current_parent_card_id = card_id;
+        parent_stack_ids.add(card_id);
+        refresh();
     }
 
     private FlowboardTile? find_visible_tile_by_card_id(string card_id) {

@@ -46,7 +46,7 @@ internal class WindowMainControllerSignalSink : Object, IMainControllerSignalSin
     }
 
     public void on_show_editor_requested() {
-        owner.show_editor_mode();
+        owner.show_loaded_card();
     }
 
     public void on_show_search_requested() {

@@ -69,6 +69,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private int preview_initial_page = 1;
     private PdfDownloadState pdf_download_state;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private PlaceVisit place_visit = new PlaceVisit();
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ExplorerSelectionController explorer_selection_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -415,6 +416,27 @@ public class MainWindow : Adw.ApplicationWindow {
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
         sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
+        sidebar.place_requested.connect((place_id) => { workspace.show_place(place_id); });
+        sidebar.project_clicked.connect(() => {
+            if (workspace.open_place != null) show_editor_mode();
+        });
+        // Another card is shown once it is loaded.
+        sidebar.card_clicked.connect((card_id) => {
+            if (workspace.open_place != null && controller.get_current_card()?.card_id == card_id) show_editor_mode();
+        });
+        workspace.place_changed.connect(() => {
+            sidebar.set_open_place(workspace.open_place);
+            if (workspace.open_place != null) {
+                place_visit.begin(controller.selected_project_id(), controller.selected_card_id());
+            }
+        });
+        toolbox.place_help_requested.connect(show_tool_help_page);
+        toolbox.flowboard_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.connections_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.resources_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.milestones_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.history_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.git_conflict_card_open_requested.connect(() => { place_visit.choose_card(); });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         window_sidebar_event_binder = new WindowSidebarEventBinder(
@@ -968,7 +990,6 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.set_toolbox_visible(visible);
         if (visible) {
             toolbox.log_debug("Toolbox opened");
-            toolbox.refresh_trash();
             return;
         }
         toolbox.log_debug("Toolbox closed");
@@ -1979,8 +2000,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 add_toast(result.toast_message);
                 break;
             case AssetImportOutcome.NEEDS_LOCATION:
-                workspace.set_toolbox_visible(true);
-                toolbox.show_tool("resources");
+                workspace.show_place("resources");
                 add_toast(result.toast_message);
                 break;
             case AssetImportOutcome.COMPLETED:
@@ -1994,7 +2014,6 @@ public class MainWindow : Adw.ApplicationWindow {
                             (!) import_job.resource_id
                         );
                     }
-                    toolbox.show_tool("resources");
                     toolbox.refresh_resources(import_job.resource_id);
                     attachment_selection.pending_preview_asset_id = import_job.asset_id;
                     refresh_current_card_attachments();
@@ -2372,7 +2391,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 if (notice.opens_comparison()) {
                     compare_conflict_cards(project_id, notice.original_id, notice.copy_id);
                 } else {
-                    toolbox.show_tool("git");
+                    workspace.show_tool("git");
                 }
             });
         }
@@ -2586,6 +2605,14 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void show_editor_mode() {
         editor_renderer.show_editor_mode();
+    }
+
+    // A card or the project's overview was loaded. That can be behind one of the project's places.
+    internal void show_loaded_card() {
+        if (workspace.open_place == null ||
+            place_visit.ends_with(controller.selected_project_id(), controller.selected_card_id())) {
+            show_editor_mode();
+        }
     }
 
     internal void show_search_mode() {

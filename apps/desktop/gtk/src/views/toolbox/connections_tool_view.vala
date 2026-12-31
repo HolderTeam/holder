@@ -56,6 +56,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<ConnectionsBoardNode> board_nodes = new Gee.ArrayList<ConnectionsBoardNode>();
     private Gee.ArrayList<ConnectionsBoardEdge> board_edges = new Gee.ArrayList<ConnectionsBoardEdge>();
     private bool show_projects_root = false;
+    private bool whole_project = false;
     private bool has_committed_board = false;
 
     private void note_graph_refresh_content_changed() {
@@ -73,15 +74,36 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null;
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
+        var selected_card = shown_card();
         return controller.build_graph_refresh_target(
             show_projects_root,
             selected_project,
             selected_card,
             content_generation
         );
+    }
+
+    // The card the graph is about, or null when it is about the whole project.
+    private CardSummary? shown_card() {
+        if (whole_project || card_selection == null) return null;
+        return ((!) card_selection).get_selected_item() as CardSummary;
+    }
+
+    // The whole project's graph, whichever card is open.
+    public void show_whole_project(bool whole_project) {
+        if (this.whole_project == whole_project) return;
+        this.whole_project = whole_project;
+        connections_add_graph_link_btn.set_visible(!whole_project);
+        refresh_connections_structure();
+        queue_connections_graph_refresh();
+    }
+
+    // From the project down to the card the graph is about.
+    public string[] get_trail() {
+        var project = project_selection != null ? project_selection.get_selected_item() as Project : null;
+        var card = shown_card();
+        if (project == null || card == null) return {};
+        return { ((!) project).label, ((!) card).title };
     }
 
     // The graph.
@@ -616,9 +638,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             var selected_project = project_selection != null
                 ? project_selection.get_selected_item() as Project
                 : null;
-            var selected_card = card_selection != null
-                ? card_selection.get_selected_item() as CardSummary
-                : null;
+            var selected_card = shown_card();
             if (selected_project == null) {
                 if (refresh_planner.drop_if_stale(request_serial, request_generation, request_target, "dropped stale missing project")) {
                     return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: runs synchronously with the dispatch, so the serial and generation cannot have changed yet
@@ -942,9 +962,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the selection models are bound before the empty-state check is scheduled
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the selection models are bound before the empty-state check is scheduled
+        var selected_card = shown_card();
         if (ConnectionsEmptyStatePolicy.should_show_no_cards(
                 show_projects_root, selected_project, project_id, selected_card, snapshot_cards())) {
             set_graph_empty_state("No cards in this project yet.");
@@ -1253,9 +1271,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null;
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
+        var selected_card = shown_card();
         connections_relations_title_label.set_text(
             board_presenter.relations_title(show_projects_root, selected_project, selected_card)
         );
