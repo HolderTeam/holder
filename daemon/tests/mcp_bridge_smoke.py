@@ -840,15 +840,17 @@ def running_daemon(root, env):
                         f"holderd exited during startup with status {exit_code}:\n"
                         + log_path.read_text(encoding="utf-8", errors="replace")
                     )
-                if info_path.is_file():
+                try:
+                    info = json.loads(info_path.read_text(encoding="utf-8"))
                     break
+                except (FileNotFoundError, PermissionError):
+                    pass  # Windows can refuse it while the daemon puts it in place.
                 time.sleep(0.05)
             else:
                 raise AssertionError(
                     "holderd did not publish its server info within 10 seconds:\n"
                     + log_path.read_text(encoding="utf-8", errors="replace")
                 )
-            info = json.loads(info_path.read_text(encoding="utf-8"))
             yield info
         finally:
             if daemon.poll() is None:

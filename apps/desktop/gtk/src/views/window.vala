@@ -887,8 +887,13 @@ public class MainWindow : Adw.ApplicationWindow {
         print_current_card.begin();
     }
 
+    private async void show_local_info() {
+        yield controller.save_before_navigation();
+        yield local_info_ui_controller.show_page();
+    }
+
     internal void handle_show_local_info_action() {
-        local_info_ui_controller.show_page.begin();
+        show_local_info.begin();
     }
 
     internal void handle_show_preferences_action() {
@@ -2000,6 +2005,10 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.discard_file_drop_mark(insertion_mark);
     }
 
+    internal void show_page(string text) {
+        controller.show_page(text);
+    }
+
     internal void set_editor_state(string text, bool editable) {
         editor_renderer.set_editor_state(text, editable);
         var card = controller.get_current_card();
@@ -2653,8 +2662,12 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal void show_tool_help_page(string tool_id) {
-        var help = tool_help_controller.load(tool_id);
-        set_editor_state(help.markdown, false);
+        show_help.begin(tool_help_controller.load(tool_id));
+    }
+
+    private async void show_help(ToolHelpContent help) {
+        yield controller.save_before_navigation();
+        if (!controller.show_page(help.markdown)) return;
         update_window_title(help.title);
         show_editor_mode();
         set_status(help.status_text);

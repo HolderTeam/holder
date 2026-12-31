@@ -1890,7 +1890,7 @@ private void test_the_window_shows_what_the_controller_reports() {
     assert(f.editor_text().has_suffix("$ make test"));
 
     w.show_tool_help_page("flowboard");
-    assert(w.get_title() != "Renamed");
+    assert(wait_for_condition(() => w.get_title() != "Renamed"));
 
     var gets = f.api.get_card_calls;
     w.reload_card_after_history_restore("c1");
@@ -4375,6 +4375,31 @@ private void test_a_pulled_project_name_reaches_the_window() {
     f.destroy();
 }
 
+// Help and local info take the card's place in the editor. They must not be saved as its text.
+private void test_help_and_local_info_leave_the_open_card_alone() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    f.window.append_text_to_current_card("My own words");
+    f.window.show_tool_help_page("connections");
+    assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
+    // What was typed is saved first.
+    assert(f.api.last_updated_content.has_suffix("My own words"));
+    var saves = f.api.update_card_calls;
+
+    assert(!f.controller().has_unsaved_editor_changes());
+    f.controller().save_before_navigation.begin();
+    f.open_card("c1");
+    assert(f.api.update_card_calls == saves);
+
+    f.window.handle_show_local_info_action();
+    assert(wait_for_condition(() => f.controller().get_current_card() == null));
+    assert(!f.controller().has_unsaved_editor_changes());
+    f.open_card("c1");
+    assert(f.api.update_card_calls == saves);
+    f.destroy();
+}
+
 internal void register_window_tests() {
     av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
@@ -4466,6 +4491,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/unsafe_close", test_an_unsaveable_card_asks_before_closing);
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
+    av_add_test("/app_views/window/help_leaves_the_card", test_help_and_local_info_leave_the_open_card_alone);
     av_add_test("/app_views/window/f9", test_f9_toggles_the_toolbox_unless_a_terminal_has_focus);
     av_add_test("/app_views/window/icon_without_id", test_an_app_without_an_id_uses_holders_icon);
     av_add_test("/app_views/window/selection_and_edits", test_selection_and_editor_changes_reach_the_controller);

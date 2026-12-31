@@ -376,6 +376,7 @@ public class MainWindow : Object {
     public int log_status_activity_calls = 0;
     public string last_log_status_activity_text = "";
     public int set_editor_state_calls = 0;
+    public string last_shown_page = "";
     public string last_set_editor_state_text = "";
     public bool last_set_editor_state_editable = false;
     public int set_validated_tag_occurrences_calls = 0;
@@ -520,6 +521,10 @@ public class MainWindow : Object {
         calls++;
         call_log.add("log_status_activity");
         last_log_status_activity_text = text;
+    }
+
+    public void show_page(string text) {
+        last_shown_page = text;
     }
 
     public void set_editor_state(string text, bool editable) {
@@ -1840,10 +1845,8 @@ private void test_local_info_view_sink_forwards_every_event() {
     var mw = new HolderLinux.MainWindow();
     var sink = new HolderLinux.WindowLocalInfoViewSink(mw);
 
-    sink.set_editor_state("body", true);
-    assert(mw.set_editor_state_calls == 1);
-    assert(mw.last_set_editor_state_text == "body");
-    assert(mw.last_set_editor_state_editable);
+    sink.set_editor_state("body", false);
+    assert(mw.last_shown_page == "body");
 
     sink.show_editor_mode();
     assert(mw.show_editor_mode_calls == 1);
