@@ -46,7 +46,7 @@ internal class WindowMainControllerSignalSink : Object, IMainControllerSignalSin
     }
 
     public void on_show_editor_requested() {
-        owner.show_editor_mode();
+        owner.show_loaded_card();
     }
 
     public void on_show_search_requested() {
@@ -616,10 +616,6 @@ internal class WindowFlowboardEventSink : Object, IWindowFlowboardEventSink {
 
     public void on_card_store_items_changed(uint position, uint removed, uint added) {
         owner.on_card_store_items_changed(position, removed, added);
-    }
-
-    public void on_flowboard_project_overview_requested(string project_id) {
-        owner.on_flowboard_project_overview_requested(project_id);
     }
 
     public void on_flowboard_context_load_requested(string project_id, string? parent_card_id) {

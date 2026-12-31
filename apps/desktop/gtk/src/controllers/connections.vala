@@ -335,8 +335,7 @@ public class ConnectionsController : Object {
         return true;
     }
 
-    public ConnectionsGraphRefreshTarget build_graph_refresh_target(bool show_projects_root,
-                                                                    Project? selected_project,
+    public ConnectionsGraphRefreshTarget build_graph_refresh_target(Project? selected_project,
                                                                     CardSummary? selected_card,
                                                                     uint content_generation) {
         if (selected_card != null
@@ -347,10 +346,7 @@ public class ConnectionsController : Object {
         string mode = "project_root";
         string project_id = selected_project != null ? selected_project.project_id : "";
         string card_id = "";
-        if (show_projects_root) {
-            mode = "projects_root";
-            project_id = "";
-        } else if (selected_card != null) {
+        if (selected_card != null) {
             mode = "card_focus";
             card_id = selected_card.card_id;
         }
@@ -364,8 +360,6 @@ public class ConnectionsController : Object {
 
     public string describe_graph_refresh_target(ConnectionsGraphRefreshTarget target) {
         switch (target.mode) {
-        case "projects_root":
-            return "projects_root";
         case "card_focus":
             return "card:%s".printf(target.card_id);
         default:

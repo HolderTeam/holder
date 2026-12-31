@@ -14,12 +14,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     );
 
     private Gtk.Box connections_actions_bar; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Paned connections_main_pane; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Overlay connections_board_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.DrawingArea connections_board_canvas; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Fixed connections_board_nodes_layer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label connections_board_empty_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.ToggleButton connections_relations_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow connections_relations_scroller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box connections_relations_column; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label connections_relations_title_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -39,6 +37,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private const int ASKED_MENTIONS = 50;
     private string? shown_mentions = null; // What the rows show. LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button connections_add_graph_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button add_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button show_in_graph_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private bool graph_visible = false;
+    private bool links_visible = false;
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GLib.ListStore? card_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? card_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -53,10 +55,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<string> internal_links_cache = new Gee.ArrayList<string>();
     private Gee.ArrayList<ConnectionsBoardNode> board_nodes = new Gee.ArrayList<ConnectionsBoardNode>();
     private Gee.ArrayList<ConnectionsBoardEdge> board_edges = new Gee.ArrayList<ConnectionsBoardEdge>();
-    private bool relations_default_split_applied = false;
-    private uint relations_default_split_idle_id = 0;
-    private bool show_projects_root = false;
+    internal bool whole_project = false;
     private bool has_committed_board = false;
+    private uint card_links_serial = 0;
+    private uint card_links_idle_id = 0;
 
     private void note_graph_refresh_content_changed() {
         refresh_planner.note_content_changed();
@@ -73,18 +75,46 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null;
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
+        var selected_card = shown_card();
         return controller.build_graph_refresh_target(
-            show_projects_root,
             selected_project,
             selected_card,
             content_generation
         );
     }
 
+    // The card the graph is about, or null when it is about the whole project.
+    private CardSummary? shown_card() {
+        if (whole_project || card_selection == null) return null;
+        return ((!) card_selection).get_selected_item() as CardSummary;
+    }
+
+    // The links beside the open card stay the card's own while the graph shows the whole project.
+    private bool card_has_own_links() {
+        return whole_project && links_visible;
+    }
+
+    // The whole project's graph, whichever card is open.
+    public void show_whole_project(bool whole_project) {
+        if (this.whole_project == whole_project) return;
+        this.whole_project = whole_project;
+        connections_add_graph_link_btn.set_visible(!whole_project);
+        refresh_connections_structure();
+        queue_connections_graph_refresh();
+    }
+
+    // From the project down to the card the graph is about.
+    public string[] get_trail() {
+        var project = project_selection != null ? project_selection.get_selected_item() as Project : null;
+        var card = shown_card();
+        if (project == null || card == null) return {};
+        return { ((!) project).label, ((!) card).title };
+    }
+
+    // The graph.
     public Gtk.Widget widget { get; private set; }
+    // The open card's links, for Card Details.
+    public Gtk.Widget links_widget { get; private set; }
     public string tool_id {
         owned get { return "connections"; }
     }
@@ -96,9 +126,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     public signal void toast_requested(string message);
     public signal void debug_log_requested(string line);
     public signal void project_overview_requested(string project_id);
-    public signal void projects_root_requested();
     public signal void card_open_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
+    public signal void graph_requested();
 
     public ConnectionsToolView(IScheduler? scheduler = null) {
         this.scheduler = scheduler ?? new MainLoopScheduler();
@@ -138,12 +168,16 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     public void set_tool_visible(bool visible) {
-        refresh_planner.set_tool_visible(visible);
-        // The split needs the pane's width, which it has only once the tool is shown. Polling from
-        // construction would wake the app every 30 ms for as long as the tool stays unopened.
-        if (visible) {
-            queue_apply_default_relations_split();
-        }
+        graph_visible = visible;
+        refresh_planner.set_tool_visible(graph_visible || links_visible);
+    }
+
+    // Both show the same links, so they are read when either is on show.
+    public void set_links_visible(bool visible) {
+        links_visible = visible;
+        refresh_planner.set_tool_visible(graph_visible || links_visible);
+        refresh_relations_title();
+        queue_card_links();
     }
 
     public void set_settings(Settings? settings) {
@@ -159,13 +193,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         note_graph_refresh_content_changed();
 
         project_selection.notify["selected"].connect(() => {
-            show_projects_root = false;
             clear_mentions();
             refresh_connections_structure();
             queue_connections_graph_refresh();
         });
         card_selection.notify["selected"].connect(() => {
-            show_projects_root = false;
             // The rows are the last card's: they go now, not when the new card's arrive. A save
             // refills the card list, which leaves nothing selected for a moment: that isn't a
             // change of card, and leaving the card for good clears them when the board redraws.
@@ -186,15 +218,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     public ToolScopeSnapshot get_scope_snapshot(Project? selected_project, CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot_with_projects_root(
-            tool_id, tool_label, show_projects_root, selected_project, selected_card
-        );
+        return ToolScopePresenter.snapshot(tool_id, tool_label, selected_project, selected_card);
     }
 
     public async bool navigate_to_projects_root(string? selected_project_id) {
-        show_projects_root = true;
-        refresh_connections_structure();
-        queue_connections_graph_refresh();
         return true;
     }
 
@@ -224,15 +251,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         content_shell.set_hexpand(true);
         root.append(content_shell);
 
-        connections_main_pane = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        connections_main_pane.set_hexpand(true);
-        connections_main_pane.set_vexpand(true);
-        connections_main_pane.set_resize_start_child(true);
-        connections_main_pane.set_shrink_start_child(true);
-        connections_main_pane.set_resize_end_child(false);
-        connections_main_pane.set_shrink_end_child(false);
-        content_shell.append(connections_main_pane);
-
         var graph_column = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
         graph_column.set_margin_top(6);
         graph_column.set_margin_bottom(6);
@@ -244,27 +262,16 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         graph_scroller.set_hexpand(true);
         graph_scroller.set_vexpand(true);
         graph_scroller.set_child(graph_column);
-        connections_main_pane.set_start_child(graph_scroller);
+        content_shell.append(graph_scroller);
 
         connections_add_graph_link_btn = new Gtk.Button.from_icon_name("list-add-symbolic");
-        connections_add_graph_link_btn.set_tooltip_text("Add graph connection");
-        connections_add_graph_link_btn.update_property(Gtk.AccessibleProperty.LABEL, "Add graph connection", -1);
+        connections_add_graph_link_btn.set_tooltip_text("Add Link…");
+        connections_add_graph_link_btn.update_property(Gtk.AccessibleProperty.LABEL, "Add Link…", -1);
         connections_add_graph_link_btn.set_sensitive(false);
         connections_add_graph_link_btn.clicked.connect(() => {
             open_add_graph_link_dialog();
         });
-        connections_relations_toggle_btn = new Gtk.ToggleButton();
-        connections_relations_toggle_btn.add_css_class("flat");
-        connections_relations_toggle_btn.set_icon_name("sidebar-show-right-symbolic");
-        connections_relations_toggle_btn.set_tooltip_text("Toggle relations panel");
-        connections_relations_toggle_btn.update_property(Gtk.AccessibleProperty.LABEL, "Toggle relations panel", -1);
-        connections_relations_toggle_btn.set_active(true);
-        connections_relations_toggle_btn.toggled.connect(() => {
-            bool visible = connections_relations_toggle_btn.get_active();
-            connections_relations_scroller.set_visible(visible);
-        });
         connections_actions_bar.append(connections_add_graph_link_btn);
-        connections_actions_bar.append(connections_relations_toggle_btn);
         connections_board_overlay = new Gtk.Overlay();
         connections_board_overlay.add_css_class("connections-board-surface");
         connections_board_overlay.set_hexpand(true);
@@ -296,6 +303,13 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_board_overlay.add_overlay(connections_board_empty_label);
         graph_column.append(connections_board_overlay);
 
+        links_widget = build_links();
+        refresh_connections_structure();
+        set_graph_empty_state("Select a card to view graph links.");
+        return root;
+    }
+
+    private Gtk.Widget build_links() {
         connections_relations_column = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         connections_relations_column.set_margin_top(8);
         connections_relations_column.set_margin_bottom(8);
@@ -316,7 +330,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_column.append(connections_relations_structure_label);
 
         connections_relations_outgoing_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var outgoing_title = new Gtk.Label("Outgoing") { xalign = 0.0f };
+        var outgoing_title = new Gtk.Label("Links to") { xalign = 0.0f };
         outgoing_title.add_css_class("heading");
         connections_relations_outgoing_section.append(outgoing_title);
         connections_relations_outgoing_label = new Gtk.Label("") { xalign = 0.0f };
@@ -330,7 +344,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_column.append(connections_relations_outgoing_section);
 
         connections_relations_backlinks_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var incoming_title = new Gtk.Label("Incoming") { xalign = 0.0f };
+        var incoming_title = new Gtk.Label("Linked from") { xalign = 0.0f };
         incoming_title.add_css_class("heading");
         connections_relations_backlinks_section.append(incoming_title);
         connections_relations_backlinks_label = new Gtk.Label("") { xalign = 0.0f };
@@ -344,7 +358,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_column.append(connections_relations_backlinks_section);
 
         connections_relations_internal_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var internal_title = new Gtk.Label("Internal") { xalign = 0.0f };
+        var internal_title = new Gtk.Label("In the text") { xalign = 0.0f };
         internal_title.add_css_class("heading");
         connections_relations_internal_section.append(internal_title);
         connections_relations_internal_label = new Gtk.Label("") { xalign = 0.0f };
@@ -377,42 +391,23 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_mentions_section.set_visible(false);
         connections_relations_column.append(connections_mentions_section);
 
+        var buttons = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        buttons.set_margin_top(6);
+        add_link_btn = new Gtk.Button.with_label("Add Link…");
+        add_link_btn.set_sensitive(false);
+        add_link_btn.clicked.connect(() => { open_add_graph_link_dialog(); });
+        buttons.append(add_link_btn);
+        show_in_graph_btn = new Gtk.Button.with_label("Show in Graph");
+        show_in_graph_btn.clicked.connect(() => { graph_requested(); });
+        buttons.append(show_in_graph_btn);
+        connections_relations_column.append(buttons);
+
         connections_relations_scroller = new Gtk.ScrolledWindow();
         connections_relations_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
-        connections_relations_scroller.set_min_content_width(320);
-        connections_relations_scroller.set_size_request(320, -1);
-        connections_relations_scroller.set_hexpand(false);
         connections_relations_scroller.set_vexpand(true);
-        connections_relations_scroller.update_property(Gtk.AccessibleProperty.LABEL, "Relations panel", -1);
+        connections_relations_scroller.update_property(Gtk.AccessibleProperty.LABEL, "Links", -1);
         connections_relations_scroller.set_child(connections_relations_column);
-        connections_main_pane.set_end_child(connections_relations_scroller);
-
-        refresh_connections_structure();
-        set_graph_empty_state("Select a card to view graph links.");
-        return root;
-    }
-
-    private bool apply_default_relations_split() {
-        if (relations_default_split_applied || connections_main_pane == null) {
-            return Source.REMOVE; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the callback is removed once applied and the pane is built before it is queued
-        }
-        int total_width = connections_main_pane.get_width();
-        if (total_width <= 0) {
-            return Source.CONTINUE;
-        }
-        connections_main_pane.set_position(ConnectionsBoardPresenter.default_relations_split_position(total_width));
-        relations_default_split_applied = true;
-        relations_default_split_idle_id = 0;
-        return Source.REMOVE;
-    }
-
-    private void queue_apply_default_relations_split() {
-        if (relations_default_split_applied || relations_default_split_idle_id != 0) {
-            return;
-        }
-        relations_default_split_idle_id = scheduler.schedule_repeating(30, () => {
-            return apply_default_relations_split();
-        });
+        return connections_relations_scroller;
     }
 
     public void set_internal_links(Gee.ArrayList<string> link_targets) {
@@ -482,9 +477,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_card = card_selection != null
             ? card_selection.get_selected_item() as CardSummary
             : null;
-        connections_add_graph_link_btn.set_sensitive(board_presenter.add_link_enabled(
-            show_projects_root, api != null, selected_card, snapshot_cards()
-        ));
+        var enabled = board_presenter.add_link_enabled(
+            api != null, selected_card, snapshot_cards()
+        );
+        connections_add_graph_link_btn.set_sensitive(enabled);
+        add_link_btn.set_sensitive(enabled);
     }
 
     private void open_add_graph_link_dialog() {
@@ -507,12 +504,13 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             return;
         }
 
-        var root = widget.get_root() as Gtk.Window;
+        // Asked for beside the card or in the graph: whichever is on show knows the window.
+        var root = (links_widget.get_root() ?? widget.get_root()) as Gtk.Window;
         if (root == null) {
             return;
         }
 
-        var dialog = new Adw.AlertDialog("Add Graph Connection", "Create an explicit card-to-card connection.");
+        var dialog = new Adw.AlertDialog("Add Link", "Link this card to another one.");
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("add", "Add");
         dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED);
@@ -615,6 +613,36 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
     private void queue_connections_graph_refresh() {
         refresh_planner.queue_refresh();
+        queue_card_links();
+    }
+
+    // Once for a burst of changes, as when a save refills the card list.
+    private void queue_card_links() {
+        if (!card_has_own_links() || card_links_idle_id != 0) return;
+        card_links_idle_id = Idle.add(() => {
+            card_links_idle_id = 0;
+            if (card_has_own_links()) refresh_card_links.begin();
+            return Source.REMOVE;
+        });
+    }
+
+    private async void refresh_card_links() {
+        var serial = ++card_links_serial;
+        var project = project_selection != null ? project_selection.get_selected_item() as Project : null;
+        var card = card_selection != null ? card_selection.get_selected_item() as CardSummary : null;
+        if (project == null || card == null || card.project_id != project.project_id) {
+            clear_mentions();
+            set_relations_overview("Open a card to see its links.");
+            return;
+        }
+        var result = yield controller.load_graph_links(api, card);
+        if (serial != card_links_serial || !card_has_own_links() || selected_card_id() != card.card_id) return;
+        if (!result.success || result.outgoing == null || result.backlinks == null) {
+            if (result.debug_message.strip().length > 0) debug_log_requested(result.debug_message);
+            return;
+        }
+        set_relations_for_card(project, card, result.outgoing, result.backlinks);
+        load_mentions.begin(project.project_id, card.card_id);
     }
 
     private async void refresh_connections_graph(uint request_serial,
@@ -627,21 +655,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             if (connections_board_overlay == null || connections_board_nodes_layer == null || connections_board_canvas == null) {
                 return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: widgets are assigned in the constructor before a refresh can be dispatched
             }
-            if (show_projects_root) {
-                if (refresh_planner.drop_if_stale(request_serial, request_generation, request_target, "dropped stale projects root")) {
-                    return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: runs synchronously with the dispatch, so the serial and generation cannot have changed yet
-                }
-                refresh_planner.record_committed(request_target, request_generation);
-                render_projects_root_board();
-                update_add_graph_link_button_state();
-                return;
-            }
             var selected_project = project_selection != null
                 ? project_selection.get_selected_item() as Project
                 : null;
-            var selected_card = card_selection != null
-                ? card_selection.get_selected_item() as CardSummary
-                : null;
+            var selected_card = shown_card();
             if (selected_project == null) {
                 if (refresh_planner.drop_if_stale(request_serial, request_generation, request_target, "dropped stale missing project")) {
                     return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: runs synchronously with the dispatch, so the serial and generation cannot have changed yet
@@ -942,7 +959,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private void render_project_mode_board(Project project,
                                            Gee.ArrayList<CardSummary> cards,
                                            Gee.ArrayList<CardLink> project_links) {
-        clear_mentions();
+        if (!card_has_own_links()) clear_mentions();
         var project_cards = ConnectionsBoardBuilder.cards_in_project(project, cards);
         switch (ConnectionsEmptyStatePolicy.plan_for_project_cards(project, project_cards.size, has_committed_board)) {
         case ConnectionsProjectRenderPlan.SHOW_EMPTY_NOW:
@@ -958,48 +975,18 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
         var model = board_builder.build_project_mode(project_cards, project_links);
         render_board(model.nodes, model.edges, model.summary);
-        set_relations_overview(model.summary);
+        if (!card_has_own_links()) set_relations_overview(model.summary);
     }
 
     private void show_empty_project_state_if_still_empty(string project_id) {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the selection models are bound before the empty-state check is scheduled
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the selection models are bound before the empty-state check is scheduled
+        var selected_card = shown_card();
         if (ConnectionsEmptyStatePolicy.should_show_no_cards(
-                show_projects_root, selected_project, project_id, selected_card, snapshot_cards())) {
+                selected_project, project_id, selected_card, snapshot_cards())) {
             set_graph_empty_state("No cards in this project yet.");
         }
-    }
-
-    private void render_projects_root_board() {
-        clear_mentions();
-        if (project_selection == null) {
-            set_graph_empty_state("No projects available.");
-            return;
-        }
-        var model = project_selection.get_model();
-        if (model == null) {
-            set_graph_empty_state("No projects available.");
-            return;
-        }
-
-        var projects = new Gee.ArrayList<Project>();
-        for (uint i = 0; i < model.get_n_items(); i++) {
-            var project = model.get_item(i) as Project;
-            if (project != null) {
-                projects.add(project);
-            }
-        }
-        var nodes = board_presenter.build_projects_root_nodes(projects);
-        if (nodes.size == 0) {
-            set_graph_empty_state("No projects available.");
-            return;
-        }
-        render_board(nodes, new Gee.ArrayList<ConnectionsBoardEdge>(), "Select a project.");
-        set_relations_overview("Select a project.");
     }
 
     private void render_board(Gee.ArrayList<ConnectionsBoardNode> nodes,
@@ -1076,17 +1063,12 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         // button that keeps the handlers would keep itself alive, and every node ever drawn.
         unowned Gtk.Button node_button = button;
         button.clicked.connect(() => {
-            if (node.card_id.has_prefix("project:")) {
-                var project_id = node.card_id.substring("project:".length);
-                focus_project_overview(project_id);
-                return;
-            }
             card_open_requested(node.card_id);
         });
         var context_click = new Gtk.GestureClick();
         context_click.set_button(Gdk.BUTTON_SECONDARY);
         context_click.pressed.connect((n_press, x, y) => {
-            if (n_press != 1 || node.card_id.has_prefix("project:")) {
+            if (n_press != 1) {
                 return;
             }
             show_board_node_menu_at(node_button, node, x, y);
@@ -1220,6 +1202,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 .connections-board-node {
   min-height: 76px;
 }
+
+.card-details-tabs > button {
+  min-width: 0;
+}
 """);
         gtk_style_context_add_provider_for_display(
             Gdk.Display.get_default(),
@@ -1254,7 +1240,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     private void focus_project_overview(string project_id) {
-        show_projects_root = false;
         project_overview_requested(project_id);
         refresh_connections_structure();
         queue_connections_graph_refresh();
@@ -1272,11 +1257,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_project = project_selection != null
             ? project_selection.get_selected_item() as Project
             : null;
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
+        var selected_card = card_has_own_links() && card_selection != null
+            ? card_selection.get_selected_item() as CardSummary : shown_card();
         connections_relations_title_label.set_text(
-            board_presenter.relations_title(show_projects_root, selected_project, selected_card)
+            board_presenter.relations_title(selected_project, selected_card)
         );
     }
 

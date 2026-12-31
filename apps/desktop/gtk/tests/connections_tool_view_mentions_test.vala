@@ -30,7 +30,7 @@ private ConnectionsViewHarness cvm_harness(SuggestionFakeApi api) {
 }
 
 private Gtk.ListBox cvm_list(ConnectionsViewHarness h) {
-    foreach (var widget in cv_descendants(h.view.widget)) {
+    foreach (var widget in cv_descendants(h.view.links_widget)) {
         var list = widget as Gtk.ListBox;
         if (list != null) {
             return (!) list;

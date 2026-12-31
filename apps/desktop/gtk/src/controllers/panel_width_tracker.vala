@@ -2,17 +2,17 @@ namespace HolderLinux {
 
 internal enum WorkspacePanel {
     AI_PANEL,
-    ASSET_PREVIEW
+    ASSET_PREVIEW,
+    CARD_DETAILS
 }
 
 // Remembers how wide a side panel was last dragged and turns it back into a paned position.
-// The view owns the Gtk.Paned and the Idle-based suppress reset; this owns the decisions.
+// The view owns the Gtk.Paned; this owns the decisions.
 internal class PanelWidthTracker : Object {
     private WorkspacePanel panel;
 
     public int last_width { get; private set; default = -1; }
     public bool user_set { get; private set; default = false; }
-    public bool suppress_persist { get; set; default = false; }
 
     public PanelWidthTracker(WorkspacePanel panel) {
         this.panel = panel;
@@ -35,36 +35,32 @@ internal class PanelWidthTracker : Object {
         return clamp(last_width);
     }
 
-    public void on_position_changed(bool panel_visible, int split_width, int position) {
-        if (suppress_persist || !panel_visible) {
+    public void on_dragged_to(int width) {
+        if (width <= 0) {
             return;
         }
-        if (split_width <= 0) {
-            return;
-        }
-        var panel_width = split_width - position;
-        if (panel_width <= 0) {
-            return;
-        }
-        last_width = clamp(panel_width);
+        last_width = clamp(width);
         user_set = true;
     }
 
-    public int initial_position(int split_width, int min_start, int max_start) {
-        if (panel == WorkspacePanel.AI_PANEL) {
-            return WorkspaceLayout.initial_ai_panel_position(
-                split_width, last_width, user_set, min_start, max_start
-            );
+    // As last dragged, or a share of the window until then.
+    public int wanted_width(int window_width) {
+        if (user_set && last_width > 0) {
+            return last_width;
         }
-        return WorkspaceLayout.initial_asset_preview_position(
-            split_width, last_width, user_set, min_start, max_start
-        );
+        switch (panel) {
+        case WorkspacePanel.AI_PANEL: return WorkspaceLayout.default_ai_panel_width(window_width);
+        case WorkspacePanel.CARD_DETAILS: return WorkspaceLayout.default_card_details_width();
+        default: return WorkspaceLayout.default_asset_preview_width(window_width);
+        }
     }
 
     private int clamp(int width) {
-        return panel == WorkspacePanel.AI_PANEL
-            ? WorkspaceLayout.clamp_ai_panel_width(width)
-            : WorkspaceLayout.clamp_asset_preview_width(width);
+        switch (panel) {
+        case WorkspacePanel.AI_PANEL: return WorkspaceLayout.clamp_ai_panel_width(width);
+        case WorkspacePanel.CARD_DETAILS: return WorkspaceLayout.clamp_card_details_width(width);
+        default: return WorkspaceLayout.clamp_asset_preview_width(width);
+        }
     }
 }
 

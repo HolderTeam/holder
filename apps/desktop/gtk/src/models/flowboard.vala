@@ -6,7 +6,6 @@ public class FlowboardTile : Object {
     public int64 updated_at { get; construct; }
     public bool is_container { get; construct; }
     public string? card_id { get; construct; }
-    public string? project_id { get; construct; }
     public string? parent_card_id { get; construct; }
     public int sibling_count { get; construct; }
     public int sibling_index { get; construct; }
@@ -17,7 +16,6 @@ public class FlowboardTile : Object {
                          int64 updated_at,
                          bool is_container,
                          string? card_id = null,
-                         string? project_id = null,
                          string? parent_card_id = null,
                          int sibling_count = 0,
                          int sibling_index = 0,
@@ -28,7 +26,6 @@ public class FlowboardTile : Object {
             updated_at: updated_at,
             is_container: is_container,
             card_id: card_id,
-            project_id: project_id,
             parent_card_id: parent_card_id,
             sibling_count: sibling_count,
             sibling_index: sibling_index,

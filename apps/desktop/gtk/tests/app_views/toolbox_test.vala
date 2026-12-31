@@ -160,7 +160,6 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.connections_tool.error_reported("Connections failed", "why");
     t.connections_tool.toast_requested("connections toast");
     t.connections_tool.project_overview_requested("p1");
-    t.connections_tool.projects_root_requested();
     t.connections_tool.card_open_requested("c2");
     t.connections_tool.card_create_child_requested("c2");
     t.tags_tool.error_reported("Tags failed", "why");
@@ -178,8 +177,8 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.history_tool.error_reported("History failed", "why");
     t.history_tool.copy_as_card_requested("Old title", "Old text");
     t.history_tool.restore_succeeded("p1", "c1");
-    t.history_tool.project_history_card_open_requested("c6");
-    t.history_tool.project_history_ai_thread_open_requested("t1");
+    t.project_history_tool.project_history_card_open_requested("c6");
+    t.project_history_tool.project_history_ai_thread_open_requested("t1");
     t.terminal_tool.toast_requested("terminal toast");
     t.terminal_tool.copy_to_card_requested("$ make");
     t.git_sync_tool.error_reported("Git failed", "why");
@@ -199,7 +198,6 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
         "error_reported|Connections failed|why",
         "toast_requested|connections toast",
         "breadcrumb_navigation_requested|connections|1|p1|-",
-        "breadcrumb_navigation_requested|connections|0|-|-",
         "connections_card_open_requested|c2",
         "connections_card_create_child_requested|c2",
         "error_reported|Tags failed|why",
@@ -255,12 +253,14 @@ private void test_tool_debug_lines_reach_the_debug_tool() {
     f.destroy();
 }
 
-private void test_a_history_resource_opens_the_resources_tool() {
+private void test_a_history_resource_opens_the_projects_resources() {
     var f = new ToolboxFixture();
 
-    f.toolbox.history_tool.project_history_resource_open_requested("r1");
+    string? place = null;
+    f.toolbox.place_requested.connect((place_id) => { place = place_id; });
+    f.toolbox.project_history_tool.project_history_resource_open_requested("r1");
 
-    assert(f.toolbox.is_showing_tool("resources"));
+    assert(place == "resources");
     f.destroy();
 }
 
@@ -273,7 +273,7 @@ private void test_the_api_and_context_reach_the_tools() {
     f.bind_context();
 
     f.project_selection.set_selected(0);
-    f.toolbox.show_tool("trash");
+    f.toolbox.show_place("trash");
     assert(wait_for_condition(() => api.list_trash_calls > 0));
     f.toolbox.refresh_resources("r1");
     assert(wait_for_condition(() => api.list_resources_calls > 0));
@@ -283,7 +283,7 @@ private void test_the_api_and_context_reach_the_tools() {
 private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
     var f = new ToolboxFixture();
     f.bind_context();
-    f.toolbox.show_tool("connections");
+    f.toolbox.show_tool("git");
 
     assert(f.breadcrumb("Project 1") == null);
 
@@ -292,7 +292,7 @@ private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
     var project = f.breadcrumb("Project 1");
     assert(project != null);
     ((!) project).clicked();
-    assert(f.saw("breadcrumb_navigation_requested|connections|1|p1|c2"));
+    assert(f.saw("breadcrumb_navigation_requested|git|1|p1|c2"));
 
     // A change to the card list rebuilds them too.
     f.card_store.append(new HolderLinux.CardSummary("c3", "p1", "Card 3", "c3.md", 4096.0, null, 22, 22));
@@ -304,7 +304,7 @@ private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
 private void test_new_card_goes_under_the_selected_card_or_to_the_flowboard() {
     var f = new ToolboxFixture();
     f.bind_context();
-    var flowboard = new HolderLinux.FlowboardController(f.project_store, f.project_selection, f.card_store);
+    var flowboard = new HolderLinux.FlowboardController(f.project_selection, f.card_store);
     f.toolbox.bind_flowboard_controller(flowboard);
     var asked_flowboard = false;
     flowboard.create_card_requested.connect((parent) => { asked_flowboard = parent == null; });
@@ -316,36 +316,30 @@ private void test_new_card_goes_under_the_selected_card_or_to_the_flowboard() {
 
     // Without a selected card, the flowboard adds one at the level it shows.
     f.card_selection.set_selected(Gtk.INVALID_LIST_POSITION);
-    f.toolbox.show_flowboard_project_root();
+    flowboard.refresh();
     f.toolbox.request_flowboard_child_or_current_level_card();
     assert(asked_flowboard);
     f.destroy();
 }
 
-private void test_showing_tools_and_roots() {
+private void test_showing_tools_and_places() {
     var f = new ToolboxFixture();
     f.bind_context();
-    var flowboard = new HolderLinux.FlowboardController(f.project_store, f.project_selection, f.card_store);
+    var flowboard = new HolderLinux.FlowboardController(f.project_selection, f.card_store);
     f.toolbox.bind_flowboard_controller(flowboard);
 
     f.toolbox.show_tool("");
-    assert(f.toolbox.is_showing_tool("flowboard"));
-    // Before a project is chosen the flowboard can show the project list or go back from it.
-    f.toolbox.show_flowboard_project_root();
-    assert(!flowboard.is_showing_projects_root());
-    f.toolbox.show_flowboard_projects_root();
-    assert(flowboard.is_showing_projects_root());
+    assert(f.toolbox.is_showing_tool("git"));
     f.toolbox.show_tag("boiler");
-    assert(f.toolbox.is_showing_tool("tags"));
-    f.toolbox.show_tool("milestones");
+    assert(f.toolbox.card_details.page_name() == "tags");
+    f.toolbox.show_place("milestones");
     f.toolbox.refresh_milestones();
-    f.toolbox.show_tool("history");
+    f.toolbox.show_place("history");
     f.project_selection.set_selected(0);
     f.card_selection.set_selected(0);
     f.toolbox.refresh_history("p1", "c1");
     f.toolbox.refresh_history("p1", "another-card");
     f.toolbox.git_sync_tool.repository_history_changed("p1");
-    f.toolbox.show_connections_projects_root();
     f.toolbox.set_connections_internal_links(new Gee.ArrayList<string>());
     f.destroy();
 }
@@ -385,10 +379,10 @@ private void test_an_unbound_toolbox_asks_with_no_selection() {
     f.toolbox.request_flowboard_child_or_current_level_card();
     assert(f.events.size == 0);
 
-    var flowboard_crumb = f.breadcrumb("Flowboard");
-    assert(flowboard_crumb != null);
-    ((!) flowboard_crumb).clicked();
-    assert(f.saw("breadcrumb_navigation_requested|flowboard|0|-|-"));
+    var crumb = f.breadcrumb("Git Sync");
+    assert(crumb != null);
+    ((!) crumb).clicked();
+    assert(f.saw("breadcrumb_navigation_requested|git|0|-|-"));
     f.destroy();
 }
 
@@ -396,11 +390,11 @@ internal void register_toolbox_tests() {
     av_add_test("/app_views/toolbox/unbound", test_an_unbound_toolbox_asks_with_no_selection);
     av_add_test("/app_views/toolbox/passes_requests_on", test_the_toolbox_passes_each_tools_requests_on);
     av_add_test("/app_views/toolbox/debug_lines", test_tool_debug_lines_reach_the_debug_tool);
-    av_add_test("/app_views/toolbox/history_resource", test_a_history_resource_opens_the_resources_tool);
+    av_add_test("/app_views/toolbox/history_resource", test_a_history_resource_opens_the_projects_resources);
     av_add_test("/app_views/toolbox/api_and_context", test_the_api_and_context_reach_the_tools);
     av_add_test("/app_views/toolbox/breadcrumbs", test_the_breadcrumbs_follow_the_selection_and_lead_back);
     av_add_test("/app_views/toolbox/new_card", test_new_card_goes_under_the_selected_card_or_to_the_flowboard);
-    av_add_test("/app_views/toolbox/tools_and_roots", test_showing_tools_and_roots);
+    av_add_test("/app_views/toolbox/tools_and_roots", test_showing_tools_and_places);
     av_add_test("/app_views/toolbox/loading_reveal_terminal", test_loading_and_reveal_and_terminal_focus);
 }
 

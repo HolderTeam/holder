@@ -19,7 +19,6 @@ public HolderLinux.FlowboardTile fv_tile(string id,
         updated_at,
         container,
         id,
-        null,
         parent,
         sibling_count,
         sibling_index,
@@ -34,7 +33,6 @@ public HolderLinux.FlowboardTile fv_project_tile(string id, string name) {
         100,
         true,
         null,
-        id,
         null,
         0,
         0,
@@ -510,7 +508,7 @@ public class FlowboardToolViewHarness : Object {
 
     // A controller over the same stores that answers context requests from them, like the window.
     public HolderLinux.FlowboardController make_controller() {
-        var created = new HolderLinux.FlowboardController(projects, project_selection, cards);
+        var created = new HolderLinux.FlowboardController(project_selection, cards);
         created.context_load_requested.connect((project_id, parent_card_id) => {
             context_requests++;
             var context = fv_build_context(projects, cards, project_id, parent_card_id);
