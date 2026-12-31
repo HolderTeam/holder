@@ -5,9 +5,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.contract.HomeToJoin
@@ -182,7 +184,13 @@ class JoinHomeFlow(
         if ((steps.value as? JoinHomeStep.Joining)?.state is JoinState.WasItAdded) added.complete(Unit)
     }
 
+    private var attempt: Job? = null
+
     private suspend fun joinNow() {
+        // The one before may still wait for the network, and what it does last would end this one.
+        steps.value = JoinHomeStep.Joining(JoinState.Asking())
+        attempt?.join()
+        attempt = currentCoroutineContext().job
         added = CompletableDeferred()
         join(code, scannedAt, added::await) { steps.value = JoinHomeStep.Joining(it) }
     }

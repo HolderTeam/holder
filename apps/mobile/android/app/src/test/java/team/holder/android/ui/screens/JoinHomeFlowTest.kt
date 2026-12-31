@@ -148,6 +148,44 @@ class JoinHomeFlowTest {
     }
 
     @Test
+    fun `a new attempt waits until the one before has ended`() = test {
+        val ended = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { code, _, _, report ->
+                calls += "ask $code"
+                report(JoinState.ShowNumber("123456"))
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { ended.await() } // It still waits for the network.
+                    calls += "stop $code"
+                }
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("one", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        flow.startOver()
+        flow.open("two", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining>()
+        repeat(5) { yield() }
+        val early = calls.toList()
+        ended.complete(Unit) // First, or a failure here would never end.
+        assertEquals(listOf("ask one"), early)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        assertEquals(listOf("ask one", "stop one", "ask two"), calls)
+    }
+
+    @Test
     fun `a late cancel doesn't stop the phone from taking on Home`() = test {
         val switched = CompletableDeferred<Unit>()
         val flow = JoinHomeFlow(
