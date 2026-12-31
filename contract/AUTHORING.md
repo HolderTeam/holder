@@ -181,7 +181,7 @@ Names, errors, documentation, transport availability and custom semantics remain
 A resource can have types, each a named set of its traits. Cards have three: plain cards, AI cards and threads. They share the same record, routes and files, so every type has the traits that give a resource its operations (`Versioned`, `Searchable`, `Linkable`, `Trashable`, `Tree`). The others differ by type:
 
 - `Editable`: apps open it in the editor, and the Assistant can propose changes to it.
-- `Listed`: it shows in the main views.
+- `Listed`: it shows in the main views: whole-project lists, counts and recent changes. Other types are found through what they belong to, a tag or date someone gave them, or by searching.
 - `Taggable`: tags written in its text count as its own.
 - `Prompted`: it keeps the prompt that produced it.
 

@@ -1490,7 +1490,8 @@ class Cards(RuleBasedStateMachine):
         limit = arguments.get("limit", 200)
         tag, parent, cursor = arguments.get("tag"), arguments.get("parent"), arguments.get("cursor")
         include_content = arguments.get("include_content", False)
-        query = (arguments["project_id"], tag.lower() if tag else None, parent, order)
+        card_type = arguments.get("card_type")
+        query = (arguments["project_id"], tag.lower() if tag else None, parent, order, card_type)
         kinds = set()
         if tag is not None and not valid_tag(tag):
             kinds.add("InvalidArgument")
@@ -1505,8 +1506,9 @@ class Cards(RuleBasedStateMachine):
             return None
         self.conforms("list_cards", page)
 
+        # Every card here is a plain one: nothing makes AI cards or threads yet.
         matching = [c for c in self.live(arguments["project_id"])
-                    if (tag is None or tag.lower() in c["tags"])
+                    if card_type in (None, "any") and (tag is None or tag.lower() in c["tags"])
                     and (parent is None or c["parent_card_id"] == (None if parent == "roots" else parent))]
         matching = self.ordered(matching, order)
         if cursor is not None:

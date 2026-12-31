@@ -2037,10 +2037,11 @@ typedef struct holder_calendar {
   holder_calendar_milestone_list
       milestones; /* The milestones with a date in the window, as a day in its days or an instant in
                      its instants, each once, by when they were made and then by ID. */
+  holder_card_metadata_list created_cards; /* The live cards made in the window, without AI cards
+                                              and threads, by when they were made and then by ID. */
   holder_card_metadata_list
-      created_cards; /* The live cards made in the window, by when they were made and then by ID. */
-  holder_card_metadata_list updated_cards; /* The live cards last changed in the window, other than
-                                              by being made, by when and then by ID. */
+      updated_cards; /* The live cards last changed in the window, other than by being made, without
+                        AI cards and threads, by when and then by ID. */
 } holder_calendar;
 
 /* What importing a local file made or reused. */
@@ -2305,10 +2306,10 @@ typedef struct holder_project_list_item {
                    Its name doesn't decide it. A device may have none. */
   bool can_be_shared; /* False for a Home, this device's or one that another device made: every way
                          of sharing it is refused. */
-  const int32_t*
-      card_count; /* The project's live cards; present when asked for. NULL when absent. */
-  const int32_t* root_card_count; /* The project's live root cards; present when asked for. NULL
-                                     when absent. */
+  const int32_t* card_count; /* The project's live cards, without AI cards and threads; present when
+                                asked for. NULL when absent. */
+  const int32_t* root_card_count; /* The project's live root cards, without AI cards and threads;
+                                     present when asked for. NULL when absent. */
 } holder_project_list_item;
 
 typedef struct holder_project_list_item_list {
@@ -2319,7 +2320,7 @@ typedef struct holder_project_list_item_list {
 /* How much a project holds and when it last changed, for showing projects in a list. */
 typedef struct holder_project_card_activity {
   const char* project_id; /* The project's ID. */
-  int32_t card_count; /* The project's live cards. */
+  int32_t card_count; /* The project's live cards, without AI cards and threads. */
   const int64_t*
       last_card_change_at; /* When a card in the project last changed, moving one to the trash
                               included; absent when it has no cards. NULL when absent. */
@@ -3473,6 +3474,8 @@ typedef struct holder_search_card {
   int64_t created_at; /* When the card was created. */
   const char* snippet; /* A highlighted excerpt from the match. */
   double rank; /* The FTS relevance score; lower scores rank first. */
+  const char* card_type; /* What kind of card this is, as on the card: null for a plain card. May be
+                            NULL. */
 } holder_search_card;
 
 typedef struct holder_search_card_list {
@@ -4110,8 +4113,9 @@ int holder_get_card_breadcrumbs(
 );
 
 /* Read the cards around a live card: edited just before and after it, and beside it among its
- * siblings. Lets a client offer next and previous cards without listing the project. A missing or
- * trashed card is not found. Errors: HOLDER_ERROR_NOT_FOUND.
+ * siblings. Lets a client offer next and previous cards without listing the project. For a card the
+ * main views show, these are other cards they show; for an AI card or a thread, others of its type.
+ * A missing or trashed card is not found. Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_get_card_neighbours(
     holder_context* context,
@@ -4168,7 +4172,20 @@ typedef enum holder_list_cards_order {
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_list_cards_order;
 
+typedef enum holder_list_cards_card_type {
+  HOLDER_LIST_CARDS_CARD_TYPE_NONE = 0, /* null */
+  HOLDER_LIST_CARDS_CARD_TYPE_ANY = 1,
+  HOLDER_LIST_CARDS_CARD_TYPE_AI = 2,
+  HOLDER_LIST_CARDS_CARD_TYPE_THREAD = 3,
+  HOLDER_LIST_CARDS_CARD_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_cards_card_type;
+
 /* Page through a project's live cards.
+ * By default this is what the main views show: plain cards, and with tag also the AI cards and
+ * threads someone gave that tag. Pass card_type for the others, such as a conversation's cards with
+ * its ID as parent.
+ *
  * Tag result views use updated_desc, which puts the latest card update first and breaks ties by
  * descending card ID. Rebuilding the projection from the same card files preserves this order.
  *
@@ -4180,9 +4197,11 @@ typedef enum holder_list_cards_order {
  * compared on the first 1,024 bytes) and breaks ties by card ID. limit: At most 1000 when
  * include_content is true. NULL for 200. cursor: The previous page's next_cursor. Keep the project,
  * filters and order unchanged. May be NULL. include_content: Include each card's body.
- * include_child_count: Include each card's count of live children.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * include_child_count: Include each card's count of live children: those the main views show, or
+ * every one when card_type is given. card_type: Omit for the cards the main views show; any selects
+ * every card, including types this Holder doesn't know; ai and thread select only that type. The
+ * zero value is null. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_cards(
     holder_context* context,
@@ -4194,6 +4213,7 @@ int holder_list_cards(
     const char* cursor,
     bool include_content,
     bool include_child_count,
+    holder_list_cards_card_type card_type,
     holder_arena* arena,
     const holder_card_list_item_page** out_page,
     holder_error** out_error

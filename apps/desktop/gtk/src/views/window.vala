@@ -1180,6 +1180,8 @@ public class MainWindow : Adw.ApplicationWindow {
         if (decision != WindowCloseDecision.BLOCK) {
             asset_preview.close_ocr_review();
             asset_preview.close_translation();
+            var app = application as App;
+            if (app != null) ((!) app).closing();
             controller.leave_backend();
         }
         return decision == WindowCloseDecision.BLOCK;

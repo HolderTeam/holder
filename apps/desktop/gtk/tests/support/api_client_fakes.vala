@@ -60,6 +60,7 @@ public class FakeApiHttpTransport : Object, HolderLinux.IApiHttpTransport {
 
     public string last_method = "";
     public string last_uri = "";
+    public Gee.ArrayList<string> uris = new Gee.ArrayList<string>();
     public string last_accept = "";
     public string last_auth = "";
     public string last_content_type = "";
@@ -132,6 +133,7 @@ public class FakeApiHttpTransport : Object, HolderLinux.IApiHttpTransport {
     private void remember_message(Soup.Message message) {
         last_method = message.get_method();
         last_uri = message.get_uri().to_string();
+        uris.add(last_uri);
         last_accept = message.request_headers.get_one("Accept") ?? "";
         last_auth = message.request_headers.get_one("Authorization") ?? "";
         HashTable<string, string>? content_type_params = null;

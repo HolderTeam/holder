@@ -75,14 +75,14 @@ int main(void) {
 
     const holder_card_list_item_page* page = NULL;
     holder_list_cards_parent all = {0};
-    status = holder_list_cards(context, "p1", all, NULL, HOLDER_LIST_CARDS_ORDER_DEFAULT, NULL, NULL, false, false,
+    status = holder_list_cards(context, "p1", all, NULL, HOLDER_LIST_CARDS_ORDER_DEFAULT, NULL, NULL, false, false, HOLDER_LIST_CARDS_CARD_TYPE_NONE,
                                arena, &page, &error);
     printf("list all: status %d, %zu cards, content %s, child_count %s, next_cursor %s\n", status, page->items.count,
            page->items.items[0].content ? "present" : "absent", page->items.items[0].child_count ? "present" : "absent",
            page->next_cursor ? page->next_cursor : "NULL");
 
     holder_list_cards_parent roots = {HOLDER_LIST_CARDS_PARENT_ROOTS, NULL};
-    status = holder_list_cards(context, "p1", roots, NULL, HOLDER_LIST_CARDS_ORDER_DEFAULT, NULL, NULL, true, true,
+    status = holder_list_cards(context, "p1", roots, NULL, HOLDER_LIST_CARDS_ORDER_DEFAULT, NULL, NULL, true, true, HOLDER_LIST_CARDS_CARD_TYPE_NONE,
                                arena, &page, &error);
     printf("list roots with content and counts: status %d, %zu card, '%s', %d child\n", status, page->items.count,
            page->items.items[0].content, *page->items.items[0].child_count);
@@ -90,23 +90,23 @@ int main(void) {
     holder_list_cards_parent children = {HOLDER_LIST_CARDS_PARENT_CARD_ID, "c1"};
     int32_t one = 1;
     status = holder_list_cards(context, "p1", children, NULL, HOLDER_LIST_CARDS_ORDER_UPDATED_DESC, &one, NULL,
-                               false, false, arena, &page, &error);
+                               false, false, HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
     printf("list children of c1, one per page: status %d, %s\n", status, page->items.items[0].title);
 
     int32_t too_many = 9000;
     status = holder_list_cards(context, "p1", all, NULL, HOLDER_LIST_CARDS_ORDER_DEFAULT,
-                                                     &too_many, NULL, false, false, arena, &page, &error);
+                                                     &too_many, NULL, false, false, HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
     report("list with limit 9000", status, &error);
     status = holder_list_cards(context, "p1", all, NULL, (holder_list_cards_order)7,
-                                                           NULL, NULL, false, false, arena, &page, &error);
+                                                           NULL, NULL, false, false, HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
     report("list with an unknown order", status, &error);
     holder_list_cards_parent bad_parent = {HOLDER_LIST_CARDS_PARENT_CARD_ID, NULL};
     status = holder_list_cards(context, "p1", bad_parent, NULL,
                                                              HOLDER_LIST_CARDS_ORDER_DEFAULT, NULL, NULL, false,
-                                                             false, arena, &page, &error);
+                                                             false, HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
     report("list children of a NULL card", status, &error);
     status = holder_list_cards(context, "p9", all, NULL, HOLDER_LIST_CARDS_ORDER_DEFAULT,
-                                                       NULL, NULL, false, false, arena, &page, &error);
+                                                       NULL, NULL, false, false, HOLDER_LIST_CARDS_CARD_TYPE_NONE, arena, &page, &error);
     report("list a missing project", status, &error);
 
     /* A partial update keeps what it leaves out. */
