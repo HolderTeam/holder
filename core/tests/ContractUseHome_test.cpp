@@ -16,6 +16,7 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "git/InterruptedPull.h"
+#include "git/RemoteGit.h"
 #include "home/FollowHome.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
@@ -41,7 +42,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -1470,6 +1473,30 @@ TEST_CASE(
 
 namespace {
 
+// Somebody keeps writing while this waits for the network.
+struct SlowNetwork : holder::git::RemoteGit {
+  std::shared_ptr<holder::git::RemoteGit> real = holder::git::in_process_remote_git();
+  std::function<void()> after_push;
+
+  std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
+    return real->fetch(transfer);
+  }
+  holder::git::PushResult push(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& branch
+  ) override {
+    auto result = real->push(transfer, branch);
+    after_push();
+    return result;
+  }
+  holder::git::RemoteProbeResult probe(
+      const std::string& url,
+      const holder::git::RemoteAccess& access
+  ) override {
+    return real->probe(url, access);
+  }
+};
+
 // The laptop has one Home. The phone and the tablet share another, also on a server, with cards.
 struct TwoSyncedHomes : World {
   Device tablet{dir / "tablet"};
@@ -1668,7 +1695,7 @@ TEST_CASE(
       REQUIRE(git_reset(opened, commit, GIT_RESET_MIXED, nullptr) == 0);
       git_object_free(commit);
       git_repository_free(opened);
-      REQUIRE(repo.uncommitted_file());
+      REQUIRE_FALSE(repo.uncommitted_files().empty());
     }
     SECTION("until the next start") {
       tablet.use([&] {
@@ -1884,4 +1911,95 @@ TEST_CASE(
       std::min(world.kept, world.other),
       {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"}
   );
+}
+
+TEST_CASE(
+    "What is saved while a Home moves reaches the other devices",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.open(laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  tablet.write(world.other, "Tablet's card");
+  std::vector<std::string>
+      expected{"Laptop's card", "Milk", "Shopping", "Tablet's card", "Welcome to Holder"};
+  const auto tell = [&] {
+    phone.use([&] {
+      CHECK(holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7));
+    });
+  };
+
+  SECTION("While the network is slow") {
+    const auto network = std::make_shared<SlowNetwork>();
+    holder::git::RealGitOps git;
+    git.set_remote_git(network);
+    holder_context busy{phone.db, phone.fts, &git};
+    busy.registry_path = phone.context.registry_path;
+    busy.projects_root = phone.context.projects_root;
+    busy.data_dir = phone.context.data_dir;
+    int written = 0;
+    network->after_push = [&] {
+      if (written == 4 || !phone.stored(world.other)) return;
+      const auto title = "Late " + std::to_string(++written);
+      phone.write(world.other, title);
+      expected.push_back(title);
+    };
+    phone.use([&] {
+      contract::use_project_as_home(busy, world.kept);
+    });
+    CHECK(written == 4);
+  }
+  SECTION("When the server had the note already") {
+    tell();
+    phone.write(world.other, "Late");
+    expected.emplace_back("Late");
+    // A new start doesn't wait for the network, so this has to come later.
+    phone.sync(world.other);
+    phone.write(world.other, "Later");
+    expected.emplace_back("Later");
+    phone.use([&] {
+      contract::ensure_home_project(phone.context);
+    });
+    CHECK(phone.is_home(world.other));
+  }
+  SECTION("When it was stopped halfway") {
+    tell();
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    CHECK_THROWS(phone.use_as_home(world.kept));
+    phone.write(world.other, "Late");
+    expected.emplace_back("Late");
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  std::ranges::sort(expected);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, expected);
+}
+
+TEST_CASE(
+    "A Home with a file that isn't saved in Git stays until it is",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  const fs::path root = phone.stored(world.other)->root_path;
+  const auto card = root / phone.card(world.other, world.milk).rel_path;
+  const auto before = holder::core::RealFs().read_file(card);
+  std::ofstream(card, std::ios::app) << "\n";
+  CHECK_THROWS_AS(phone.use_as_home(world.kept), contract::Conflict);
+  CHECK(phone.is_home(world.other));
+  // No other device was told to leave.
+  world.tablet.sync(world.other);
+  CHECK(world.tablet.is_home(world.other));
+  CHECK_FALSE(world.tablet.stored(world.kept));
+  std::ofstream(card, std::ios::binary | std::ios::trunc) << before;
+  phone.use_as_home(world.kept);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
 }

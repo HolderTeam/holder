@@ -1044,7 +1044,7 @@ void GitRepo::go_to_commit(const std::string& commit_oid_hex) {
   if (rc != 0) throw git_err("git_reset failed", rc);
 }
 
-std::optional<std::string> GitRepo::uncommitted_file() {
+std::vector<std::string> GitRepo::uncommitted_files() {
   ensure_open();
   git_status_options options{};
   git_status_options_init(&options, GIT_STATUS_OPTIONS_VERSION);
@@ -1057,13 +1057,14 @@ std::optional<std::string> GitRepo::uncommitted_file() {
       raw,
       git_status_list_free
   );
+  std::vector<std::string> out;
   for (std::size_t at = 0; at < git_status_list_entrycount(found.get()); ++at) {
     const auto* entry = git_status_byindex(found.get(), at);
     if (is_untracked_leftover(*entry)) continue;
     const auto* delta = entry->index_to_workdir ? entry->index_to_workdir : entry->head_to_index;
-    return delta->old_file.path;
+    out.emplace_back(delta->old_file.path);
   }
-  return std::nullopt;
+  return out;
 }
 
 std::optional<std::string> GitRepo::saved_remote_url(

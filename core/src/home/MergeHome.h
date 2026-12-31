@@ -75,7 +75,11 @@ class NotSentYet : public holder::model::ConflictError {
       : ConflictError("this device's Home has something new, so it has to sync once more first") {}
 };
 
-// Throws NotSentYet unless the server has all of [home]. Hold its lock.
+// Throws ConflictError if [home] has something of the person's that isn't in Git, which no other
+// device could get.
+void check_is_saved(const holder::model::Project& home);
+
+// The same, and throws NotSentYet unless the server has all of [home]. Hold its lock.
 void check_is_sent(const holder::model::Project& home);
 
 // The same for a [from] whose key is gone, so that its files can't be read. This device's database

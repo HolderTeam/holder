@@ -67,14 +67,10 @@ void finish_merging_home(
     const holder::core::Paths& paths,
     holder::privacy::SecretStore& secret_store
 ) {
-  try {
-    const auto home = holder::home::home_to_finish(db);
-    if (!home) return;
-    holder::git::RealGitOps git;
-    merge_into_home(db, fts, git, paths, secret_store, *home);
-  } catch (const std::exception& error) {
-    spdlog::warn("Can't finish merging Home yet: {}", error.what());
-  }
+  holder_context context{db, fts};
+  context.registry_path = paths.project_registry_path();
+  context.secret_store = &secret_store;
+  holder::capi::finish_home_at_start(context);
 }
 
 std::optional<holder::model::Project> bootstrap_default_home_project(
