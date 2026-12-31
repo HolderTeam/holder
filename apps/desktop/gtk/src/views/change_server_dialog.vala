@@ -11,7 +11,8 @@ public class ChangeServerDialog : Adw.Dialog {
     private Gtk.ScrolledWindow scroll;
     internal Adw.EntryRow address_entry { get; private set; }
     internal Gtk.Label note { get; private set; }
-    internal Gtk.Button trust_btn { get; private set; }
+    private ServerQuestion question;
+    internal Gtk.Button trust_btn { get { return question.trust_btn; } }
     internal Gtk.Button connect_btn { get; private set; }
 
     // problem says why the first sync there didn't finish; empty when it did.
@@ -46,8 +47,8 @@ public class ChangeServerDialog : Adw.Dialog {
         where.add(address_entry);
 
         note = new Gtk.Label("") { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true };
-        trust_btn = new Gtk.Button.with_label("Trust This Server") { halign = Gtk.Align.START };
-        trust_btn.clicked.connect(trust_server);
+        question = new ServerQuestion();
+        question.trusted.connect(trust_server);
         connect_btn = new Gtk.Button.with_label(has_one ? "Change Server" : "Connect") { halign = Gtk.Align.CENTER };
         connect_btn.add_css_class("suggested-action");
         connect_btn.add_css_class("pill");
@@ -59,7 +60,7 @@ public class ChangeServerDialog : Adw.Dialog {
         box.append(let_in);
         box.append(where);
         box.append(note);
-        box.append(trust_btn);
+        box.append(question);
         if (has_one) {
             var old = new Gtk.Label("The copy on %s stays there, but isn't kept up to date any more.".printf(
                 SyncText.server((project.git_remote_url ?? "").strip()))) { wrap = true, xalign = 0.0f };
@@ -82,7 +83,7 @@ public class ChangeServerDialog : Adw.Dialog {
         key_row.render();
         note.visible = note.label != "";
         var asked = trust_btn.visible;
-        trust_btn.visible = access.stranger != null && !working;
+        question.ask(working ? null : access.stranger);
         if (trust_btn.visible && !asked) show_question();
         address_entry.sensitive = !working;
         connect_btn.sensitive = !working && access.stranger == null && address_entry.text.strip() != "";
