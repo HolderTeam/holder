@@ -715,6 +715,12 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
   const auto gone = [](const std::string& path) {
     fs::rename(path, path + ".gone");
   };
+  // Git on Windows takes a path with nothing there for a server named "C", so it looks offline.
+  const auto needs_not_found = [] {
+#ifdef _WIN32
+    SKIP("A folder that is gone doesn't read as a missing repository on Windows");
+#endif
+  };
 
   SECTION("Both work") {
     // The list has the laptop's address again, as in the Home that was kept.
@@ -795,6 +801,7 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
   }
 
   SECTION("The listed one is gone") {
+    needs_not_found();
     auto record = phone.listed(id);
     record["git_remote_url"] = one;
     phone.put(id, record);
@@ -820,6 +827,7 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
   }
 
   SECTION("Each device can only find its own") {
+    needs_not_found();
     laptop.sync(home_id);
     phone.sync(home_id);
     auto record = phone.listed(id);
