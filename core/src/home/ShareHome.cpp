@@ -8,6 +8,7 @@
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "message/SshPublicKey.h"
+#include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
@@ -24,6 +25,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <cctype>
 #include <stdexcept>
 #include <utility>
 
@@ -122,30 +124,65 @@ HomeToJoin described(const Project& home) {
 }
 
 // Trusts the server by the code, once it has proved over SSH that it has one of the keys in it.
-// Until then nothing is written, as the code can come from anybody.
+// Until then nothing trusts it, as the code can come from anybody.
 void trust_server_in(const HomeToJoin& home, const holder::git::RemoteAccess& access) {
   const auto server = holder::git::ssh_server(home.address);
   if (!server || is_github(server->first) || home.server_keys.empty()) return;
   const auto& [host, port] = *server;
   const auto file = holder::git::known_servers_file();
   if (!holder::git::known_keys(file, host, port).empty()) return;
-  const auto shown = holder::git::default_remote_git()->probe(home.address, access).server;
+  const auto git = holder::git::default_remote_git();
+  const auto shown = git->probe(home.address, access).server;
   // Without a key, what went wrong comes up again when asking.
   if (!shown || shown->host != host || shown->port != port) return;
-  if (std::ranges::find(home.server_keys, shown->key) != home.server_keys.end()) {
-    holder::git::trust_new_server(file, host, port, {shown->key});
+  const auto in_code = [&](const std::string& key) {
+    return std::ranges::find(home.server_keys, key) != home.server_keys.end();
+  };
+  const auto kind_in_code = [&](const std::string& key) {
+    return std::ranges::any_of(home.server_keys, [&](const std::string& known) {
+      return known.starts_with(key.substr(0, key.find(' ') + 1));
+    });
+  };
+  // A server has a key of each kind, and shows this device another one than the code has.
+  const auto key = kind_in_code(shown->key)
+                       ? shown->key
+                       : git->key_like(host, port, home.server_keys).value_or("");
+  if (in_code(key)) {
+    holder::git::trust_new_server(file, host, port, {key});
     return;
   }
-  const auto kind = shown->key.substr(0, shown->key.find(' ') + 1);
-  if (std::ranges::any_of(home.server_keys, [&](const std::string& key) {
-        return key.starts_with(kind);
-      }))
-    throw ConflictError("the Git server isn't the one your other device knows");
-  // A server has a key of each kind, and there's no asking for another one.
+  if (!key.empty()) throw ConflictError("the Git server isn't the one your other device knows");
   throw ConflictError(
       "the Git server showed a kind of key that your other device doesn't have, so Holder can't tell "
       "whether it's the right server"
   );
+}
+
+// Why the server refuses this device, if that is what [message] says. Then trying again is no use
+// before the person has changed something there.
+std::optional<std::string> refusal(const std::string& message) {
+  const std::string no_repository =
+      "the Git server let this device in, but shows it no such repository";
+  switch (holder::git::classify_push_error(message)) {
+  case holder::git::PushStatus::AuthFailed:
+    return "the Git server doesn't know this device yet";
+  case holder::git::PushStatus::NotFound:
+    return no_repository;
+  default:
+    break;
+  }
+  std::string lower = message;
+  std::ranges::transform(lower, lower.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  // So do Forgejo and Gitea, to somebody who could have made it.
+  if (lower.find("push to create") != std::string::npos) return no_repository;
+  // As Forgejo and Gitea, GitLab, and GitHub say it.
+  for (const auto* text :
+       {"not authorized to", "not allowed to", "write access", "read only", "denied to"})
+    if (lower.find(text) != std::string::npos)
+      return "the Git server let this device in, but not to change this repository";
+  return std::nullopt;
 }
 
 // Whether to store the key that came. Never over one this device has, nor for a project that lost
@@ -265,7 +302,16 @@ void HomeJoining::ask(
   messages_.emplace(std::move(folder), home().address, joining_.id(), std::move(access));
   request_ = joining_.request(device_name);
   asked_at_ = now;
-  messages_->ask(request_, now);
+  try {
+    messages_->ask(request_, now);
+  } catch (const ConflictError&) {
+    throw;
+  } catch (const std::runtime_error& error) {
+    const auto why = refusal(error.what());
+    if (!why) throw;
+    spdlog::info("Joining Home: the Git server refused this device: {}", error.what());
+    throw holder::model::AccessDeniedError(*why);
+  }
 }
 
 HomeJoining::~HomeJoining() {

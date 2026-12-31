@@ -37,6 +37,10 @@ typedef struct holder_arena holder_arena;
 /* The recovery token was made by an older or newer Holder. The message says which, and what to do,
  * for the user. */
 #define HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION 4003
+/* The Git server answered, but doesn't let this device do it: it doesn't know the device's key or
+ * sign-in, only lets it read, or shows it no such repository. Trying again helps only once that is
+ * changed on the server. */
+#define HOLDER_ERROR_ACCESS_DENIED 4030
 /* The thing asked for does not exist, or is in the trash. */
 #define HOLDER_ERROR_NOT_FOUND 4040
 /* The request conflicts with what exists: what would be created already exists, such as a card with
@@ -6739,7 +6743,9 @@ int holder_read_home_code(
  * Not ready to use: the fixes for its security review haven't been checked yet. After an error,
  * asking again with the same code is safe. A new code ends the earlier attempt. The attempt is this
  * context's, and goes with it. A Git server that shows another key than the code has is a Conflict.
- * Errors: HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ * AccessDenied means that the server is the right one, but the person has to let this device in
+ * there first. Errors: HOLDER_ERROR_ACCESS_DENIED, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE.
  */
 int holder_ask_to_join_home(
     holder_context* context,

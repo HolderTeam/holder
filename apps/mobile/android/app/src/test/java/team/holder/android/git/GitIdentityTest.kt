@@ -1,6 +1,7 @@
 package team.holder.android.git
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -15,6 +16,14 @@ import org.junit.rules.TemporaryFolder
 class GitIdentityTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    @Test
+    fun onlyGitHubOverSshNeedsAKeyForEachProject() {
+        for (remote in listOf("git@github.com:alice/notes.git", "ssh://git@github.com/alice/notes.git", "ssh://git@ssh.github.com:443/alice/notes.git"))
+            assertTrue(remote, GitIdentity.needsOwnKey(remote))
+        for (remote in listOf(null, "", "https://github.com/alice/notes.git", "git@git.example.com:alice/notes.git", "ssh://git@192.168.1.5:2222/notes.git"))
+            assertFalse("$remote", GitIdentity.needsOwnKey(remote))
+    }
 
     @Test
     fun ensureKnownHosts_createsTheFileWithEveryBundledEntry_whenNoneExists() {

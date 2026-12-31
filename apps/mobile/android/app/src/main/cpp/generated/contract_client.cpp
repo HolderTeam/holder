@@ -85,6 +85,7 @@ void throw_status(JNIEnv* env, int status, holder_error* error) {
   case 4001: type = "team/holder/android/contract/RecoveryTokenInvalidException"; break;
   case 4002: type = "team/holder/android/contract/RebuildFailedException"; break;
   case 4003: type = "team/holder/android/contract/RecoveryTokenFromAnotherVersionException"; break;
+  case 4030: type = "team/holder/android/contract/AccessDeniedException"; break;
   case 4040: type = "team/holder/android/contract/NotFoundException"; break;
   case 4090: type = "team/holder/android/contract/ConflictException"; break;
   case 4091: type = "team/holder/android/contract/KeyMissingException"; break;

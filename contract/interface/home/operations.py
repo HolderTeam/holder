@@ -7,7 +7,7 @@ from fastapi import Body, Path
 from authoring import Contract, Field
 from authoring.routes import ErrorResponse
 
-from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, RepositoryLocked
+from ..errors import AccessDenied, Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, RepositoryLocked
 from .models import HomeInvitation, HomeInvitationNumber, HomeJoinProgress, HomeToJoin
 
 
@@ -62,13 +62,14 @@ def register(contract: Contract) -> None:
         another. What isn't one of these codes is InvalidArgument.
         """
 
-    @contract.core_operation(errors=[Conflict, KeyringUnavailable])
+    @contract.core_operation(errors=[AccessDenied, Conflict, KeyringUnavailable])
     def ask_to_join_home(code: Annotated[str, Field(min_length=1)], device_name: str) -> None:
         """Ask the device that showed the code to let this one join, and wait for the network.
 
         Not ready to use: the fixes for its security review haven't been checked yet. After an error, asking again with the same code is
         safe. A new code ends the earlier attempt. The attempt is this context's, and goes with it. A Git server that
-        shows another key than the code has is a Conflict.
+        shows another key than the code has is a Conflict. AccessDenied means that the server is the right one, but the
+        person has to let this device in there first.
         """
 
     @contract.core_operation(errors=[Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])

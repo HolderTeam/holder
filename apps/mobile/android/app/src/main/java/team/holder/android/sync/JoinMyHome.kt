@@ -9,6 +9,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.contract.AccessDeniedException
 import team.holder.android.contract.ConflictException
 import team.holder.android.contract.DataCorruptedException
 import team.holder.android.contract.HomeJoinProgress
@@ -34,6 +35,8 @@ sealed interface JoinState {
     /** The code was closed on the other device, or nobody typed the number in time. */
     data object TooLate : JoinState
     data class Failed(val reason: String) : JoinState
+    /** The server answered, but the person has to let this phone in there first. */
+    data class NotLetIn(val reason: String) : JoinState
     /** The person cancelled, but Home couldn't be removed, so Holder may still finish joining it. */
     data class NotRemoved(val reason: String) : JoinState
 }
@@ -171,14 +174,14 @@ suspend fun joinMyHome(
     } catch (error: Exception) {
         if (error is JoiningGivenUp) (removeAgain() as? Exception)?.let { report(JoinState.NotRemoved(reasonOf(it))) }
         if (error is CancellationException) throw error
-        report(JoinState.Failed(reasonOf(error)))
+        report(if (error is AccessDeniedException) JoinState.NotLetIn(reasonOf(error)) else JoinState.Failed(reasonOf(error)))
     }
 }
 
 /** Whether trying again can help. */
 private fun canPass(error: Exception): Boolean = when (error) {
     is CancellationException, is ConflictException, is InvalidArgumentException, is DataCorruptedException,
-    is KeyMissingException -> false
+    is KeyMissingException, is AccessDeniedException -> false
     else -> true
 }
 

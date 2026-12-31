@@ -1790,7 +1790,8 @@ object HolderNative {
         saveLane.call { Projects.removeProjectDevice(it, projectId, deployKeyId) }
     }
 
-    /** Re-registers the background lane's native git signer with [projectId]'s own key --
+    /** Re-registers the background lane's native git signer with the key [projectId] uses at [remote], or
+     * at its own address --
      * must only ever be called on the background lane, immediately before the one native call
      * it's preparing for, in the same lane call. The context holds one signer, not one per
      * project, so selecting and using it in one lane call is what stops another project's
@@ -1798,13 +1799,16 @@ object HolderNative {
      * Keystore hiccup here shouldn't crash a sync, it should just fail that one push/pull with
      * whatever auth error the native side reports -- same failure shape as a real key mismatch
      * would produce. */
-    private fun selectGitSignerForProject(contextHandle: Long, projectId: String) {
+    private fun selectGitSignerForProject(contextHandle: Long, projectId: String, remote: String? = null) {
         val dir = dataDir ?: return
         runCatching {
             team.holder.android.git.GitIdentity.registerWithNative(
                 contextHandle,
                 dir,
-                alias = team.holder.android.git.GitIdentity.aliasForProject(projectId),
+                alias = team.holder.android.git.GitIdentity.aliasFor(
+                    projectId,
+                    remote ?: Projects.getProject(contextHandle, projectId).gitRemoteUrl,
+                ),
             )
         }
     }
@@ -1825,7 +1829,7 @@ object HolderNative {
 
     fun probeRemoteUrl(projectId: String, url: String): GitTestRemoteResult {
         val result = backgroundLane.call {
-            selectGitSignerForProject(it, projectId)
+            selectGitSignerForProject(it, projectId, url)
             Git.testProjectRemote(it, projectId, RemoteTest(remoteUrl = url))
         }
         return GitTestRemoteResult(

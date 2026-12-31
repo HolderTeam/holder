@@ -36,6 +36,9 @@ sealed interface JoinHomeStep {
     data class NotAllowed(val reason: String, val url: String? = null) : JoinHomeStep
     /** [others] can use [repository] too, so the person has to know whose Home it is. */
     data class NotOnlyYou(val repository: String, val others: List<String>) : JoinHomeStep
+    /** The person's own server doesn't let this phone in, as [reason] says. They add [key] to their account
+     * there. [tried] is whether they've said before that they did. */
+    data class AddKey(val server: String, val key: String, val reason: String, val tried: Boolean) : JoinHomeStep
     data class Joining(val state: JoinState) : JoinHomeStep
     data class Stopped(val reason: String) : JoinHomeStep
 }
@@ -105,7 +108,9 @@ class JoinHomeFlow(
     private val access: suspend (owner: String, repo: String, signIn: Boolean) -> HomeAccess,
     private val join: suspend (code: String, scannedAt: Long, wasAdded: suspend () -> Unit, report: (JoinState) -> Unit) -> Unit,
     private val homeCards: () -> Int?,
-    /** Keeps the code while Android may close the app, which is only during the sign-in in a browser. */
+    /** This phone's public key, as a line to paste. */
+    private val key: () -> String,
+    /** Keeps the code while Android may close the app: during the sign-in in a browser, or while the person adds the key. */
     private val keep: (code: String?, scannedAt: Long) -> Unit = { _, _ -> },
     private val now: () -> Long = ::sinceBoot,
 ) {
@@ -117,6 +122,7 @@ class JoinHomeFlow(
     private var notOne = ""
     private var home: HomeToJoin? = null
     private var work: Job? = null
+    private var saidKeyIsThere = false
 
     fun scan() {
         stop()
@@ -136,6 +142,7 @@ class JoinHomeFlow(
             home = found
             code = text
             scannedAt = at
+            saidKeyIsThere = false
             val cards = withContext(Dispatchers.IO) { runCatching { homeCards() }.getOrNull() }
             steps.value =
                 JoinHomeStep.IsItYours(found.server, found.address, parseGitHubOwnerRepo(found.address)?.first, cards)
@@ -152,12 +159,24 @@ class JoinHomeFlow(
 
     fun tryAgain() = goOn(signIn = false)
 
+    /** The person added this phone's key to their account on the server. */
+    fun keyIsThere() {
+        if (steps.value !is JoinHomeStep.AddKey) return
+        saidKeyIsThere = true
+        goOn(signIn = false)
+    }
+
     private fun goOn(signIn: Boolean) = doing {
         val found = home ?: return@doing
         val (owner, repo) = parseGitHubOwnerRepo(found.address) ?: run {
-            steps.value = JoinHomeStep.Stopped(
-                "Holder can't yet use a code for a Home on ${found.server}. Use a recovery file instead.",
-            )
+            if (found.address.startsWith("https://")) {
+                steps.value = JoinHomeStep.Stopped(
+                    "Your Home is on ${found.server} with an https address, and Holder can't use a code for that yet. " +
+                        "Use a recovery file instead.",
+                )
+            } else {
+                joinNow()
+            }
             return@doing
         }
         steps.value = JoinHomeStep.Checking(if (signIn) "Signing in to GitHub…" else "Checking GitHub…")
@@ -192,7 +211,24 @@ class JoinHomeFlow(
         attempt?.join()
         attempt = currentCoroutineContext().job
         added = CompletableDeferred()
-        join(code, scannedAt, added::await) { steps.value = JoinHomeStep.Joining(it) }
+        keep(null, 0)
+        var refused: String? = null
+        join(code, scannedAt, added::await) { state ->
+            if (state is JoinState.NotLetIn) refused = state.reason else steps.value = JoinHomeStep.Joining(state)
+        }
+        refused?.let { notLetIn(it) }
+    }
+
+    private suspend fun notLetIn(reason: String) {
+        val found = home ?: return
+        val sentence = reason.replaceFirstChar { it.uppercase() } + "."
+        if (parseGitHubOwnerRepo(found.address) != null) {
+            steps.value = JoinHomeStep.NotAllowed(sentence)
+            return
+        }
+        val line = withContext(Dispatchers.IO) { key() }
+        keep(code, scannedAt)
+        steps.value = JoinHomeStep.AddKey(found.server, line, sentence, saidKeyIsThere)
     }
 
     /** Home is here, but its cards don't come. What came of it goes again, which waits for a fetch to end. */
