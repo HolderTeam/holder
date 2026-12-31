@@ -7,6 +7,7 @@
 #include "git/GitOps.h"
 #include "home/HomeDevices.h"
 #include "home/UseHome.h"
+#include "platform/ComputerName.h"
 #include "platform/Paths.h"
 #include "privacy/SecretStore.h"
 #include "project/DefaultProject.h"
@@ -15,7 +16,6 @@
 #include "project/ProjectRepo.h"
 #include "project/StartupRecovery.h"
 
-#include <boost/asio/ip/host_name.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
@@ -77,12 +77,10 @@ void finish_merging_home(
 
 void name_this_computer(const holder::platform::Db& db) {
   try {
-    // Without a network's part, such as ".local" on a Mac.
-    auto name = boost::asio::ip::host_name();
-    name = name.substr(0, name.find('.'));
-    // A Mac without a name of its own can be called by its address.
-    if (name.find_first_not_of("0123456789") == std::string::npos) name.clear();
-    holder::home::name_this_device(db.path().parent_path(), {name, ""});
+    holder::home::name_this_device(
+        db.path().parent_path(),
+        {holder::platform::computer_name(), ""}
+    );
   } catch (const std::exception& error) {
     spdlog::warn("Can't note what this computer is called: {}", error.what());
   }
