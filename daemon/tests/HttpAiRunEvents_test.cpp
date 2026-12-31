@@ -2042,6 +2042,32 @@ TEST_CASE(
   const auto links = [&](const std::string& id) {
     return holder::contract::list_card_links(core, "home", id, true);
   };
+  // As Git for Windows does by default: files that a pull writes get Windows line endings, which
+  // Git doesn't have itself.
+  const auto use_windows_line_endings = [&](const std::vector<std::string>& ids) {
+    git_repository* repo = nullptr;
+    REQUIRE(git_repository_open(&repo, (root / "home").string().c_str()) == 0);
+    git_config* config = nullptr;
+    REQUIRE(git_repository_config(&config, repo) == 0);
+    REQUIRE(git_config_set_bool(config, "core.autocrlf", 1) == 0);
+    git_config_free(config);
+    git_repository_free(repo);
+    holder::git::GitRepo git;
+    git.open_existing(root / "home");
+    for (const auto& id : ids) {
+      const auto path = holder::core::card_rel_path(id);
+      auto text = git.read_blob_at(*git.head_oid(), path).value();
+      for (auto at = text.find('\n'); at != std::string::npos; at = text.find('\n', at + 2))
+        text.insert(at, 1, '\r');
+      std::ofstream(root / "home" / path, std::ios::binary) << text;
+      // Notes the file's new size, as a pull does. Git has the same content as before.
+      git.stage_path(path);
+      REQUIRE(git.path_is_clean(path));
+    }
+  };
+  const bool pulled_before = GENERATE(false, true);
+  INFO("Pulled with Windows line endings before the plan: " << pulled_before);
+  if (pulled_before) use_windows_line_endings({"source", "calendar"});
   const auto version = card("source").revision;
   db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
           "('t','home','Review',1,1);");
@@ -2094,7 +2120,7 @@ TEST_CASE(
        Json::array(
            {row("create", "A", "Private seed notes", "Peas"),
             row("create", "B", "In March", "Dates"),
-            row("edit", "source", "Summary"),
+            row("edit", "source", "Summary\nand more"),
             row("tag", "A", "garden"),
             row("link", "source", "A"),
             row("link", "A", "B"),
@@ -2230,7 +2256,8 @@ TEST_CASE(
       all.push_back(item.at("commit_oid"));
     const auto undo = [&](const Json& saves,
                           const std::string& preview = "",
-                          const Json& trash = Json::array(),
+                          // Microsoft's compiler doesn't take the short name here.
+                          const Json& trash = nlohmann::json::array(),
                           int expected = 200,
                           std::string project = "home") {
       GeneratedRequest req{http::verb::post, "/ai/assignments/" + assignment + "/undo", 11};
@@ -2303,7 +2330,7 @@ TEST_CASE(
       ledger.open(root / "assistant-approvals.db");
       ledger.exec("UPDATE creations SET receipt=json_set(receipt,'$.approved_by','someone else')");
       undo(all, "", Json::array(), 400);
-      CHECK(card("source").content == "Summary");
+      CHECK(card("source").content == "Summary\nand more");
     }
     SECTION("A stale preview cannot remove a new incoming link or a replacement tag") {
       const auto previous = token(all);
@@ -2358,6 +2385,17 @@ TEST_CASE(
       CHECK(synced.tags.empty());
       CHECK(synced.links.empty());
     }
+    SECTION("Files that a pull wrote with Windows line endings haven't changed") {
+      use_windows_line_endings({"source", "calendar", a, b});
+      const auto preview = undo(all);
+      for (std::size_t at = 0; at < all.size(); ++at)
+        CHECK(preview.at("changes").at(at).at("status") == (at < 2 ? "trash" : "ready"));
+      const auto result = undo(all, preview.at("preview").get<std::string>(), both);
+      for (const auto& change : result.at("changes"))
+        CHECK(change.at("status") == "undone");
+      CHECK(card("source").content == "Before");
+      CHECK(links("source").empty());
+    }
     SECTION("A replacement link is left in place even if the endpoints match") {
       holder::contract::remove_card_link(
           core,
@@ -2385,7 +2423,7 @@ TEST_CASE(
       );
       const auto only = Json::array({missing});
       CHECK(undo(only, token(only)).at("changes").at(0).at("status") == "unavailable");
-      CHECK(card("source").content == "Summary");
+      CHECK(card("source").content == "Summary\nand more");
     }
     SECTION("A database failure after Git keeps the exact undo save unconfirmed") {
       const auto selected = Json::array({all[3]});
@@ -2431,6 +2469,37 @@ TEST_CASE(
       CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
     }
   }
+  SECTION("A change that wasn't saved in Git before the plan isn't undone with it") {
+    const auto file = root / "home" / holder::core::card_rel_path("source");
+    std::ofstream(file, std::ios::binary | std::ios::app) << "by hand";
+    const auto by_hand = card("source");
+    REQUIRE(by_hand.revision != version);
+    db.exec(
+        "UPDATE ai_messages SET meta_json='" + plan_metadata("source", by_hand.revision) + "';"
+    );
+    request["source_revision"] = by_hand.revision;
+    request["before"] = by_hand.content;
+    REQUIRE(post(request).at(2).at("status") == "updated");
+    const auto entry = history().at("data").at(0);
+    GeneratedRequest req{
+        http::verb::post,
+        "/ai/assignments/" + entry.at("assignment_id").get<std::string>() + "/undo",
+        11
+    };
+    req.set(http::field::content_type, "application/json");
+    req.body() = Json{
+        {"project_id", "home"},
+        {"action", "preview"},
+        {"saves", Json::array({entry.at("changes").at(2).at("commit_oid")})},
+        {"trash", Json::array()},
+        {"preview", ""}
+    }.dump();
+    req.prepare_payload();
+    GeneratedResponse res;
+    REQUIRE(dispatch_generated_routes(req, res, db, nullptr, &fts));
+    INFO(res.body());
+    CHECK(Json::parse(res.body()).at("data").at("changes").at(0).at("status") == "unavailable");
+  }
   SECTION("Losing the original conversation leaves an actionable undo error") {
     REQUIRE(post(request).at(0).at("status") == "created");
     db.exec("UPDATE ai_runs SET message_id=NULL WHERE run_id='r'");
@@ -2440,7 +2509,7 @@ TEST_CASE(
         error.at("error").at("message").get<std::string>().find("Check the cards it changed") !=
         std::string::npos
     );
-    CHECK(card("source").content == "Summary");
+    CHECK(card("source").content == "Summary\nand more");
   }
   SECTION("A stale edit prevents every creation") {
     REQUIRE(cards.save_text("home", "source", {.content = "Manual", .updated_at = 10}));
@@ -2514,7 +2583,7 @@ TEST_CASE(
     CHECK(stopped.at(7).at("status") == "uncertain");
     CHECK(stopped.at(6).at("status") == "undo_pending");
     CHECK(post(request) == stopped);
-    CHECK(card("source").content == "Summary");
+    CHECK(card("source").content == "Summary\nand more");
     CHECK(links(applied.at(1).at("card_id").get<std::string>()).size() == 2);
   }
   SECTION("One retryable approval resolves letters to real IDs, never same-titled cards") {
@@ -2532,7 +2601,7 @@ TEST_CASE(
     const auto b = applied.at(1).at("card_id").get<std::string>();
     CHECK(a != b);
     CHECK(b != "calendar");
-    CHECK(card("source").content == "Summary");
+    CHECK(card("source").content == "Summary\nand more");
     CHECK(card(a).removable_tags == std::vector<std::string>{"garden"});
     REQUIRE(links("source").size() == 1);
     CHECK(links("source").at(0).target_id == a);
