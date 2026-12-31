@@ -348,6 +348,14 @@ NATIVE = {
     },
     "get_event_cursor": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Checkpoint and restart recovery"),
     "stream_changes": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Replay, authorization and restart/resync"),
+    **{f"{action}_ai_{kind}": (
+        "HTTP", "daemon/tests/AiTagAssignments_test.cpp",
+        "Exercise one temporary grant, progress, cancellation and bounded saves",
+    ) for kind in ("tags", "links", "summaries") for action in ("preview", "get", "run", "stop")},
+    "undo_ai_assignment": (
+        "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
+        "Recheck selected saves, dependencies and retries when undoing a reviewed assignment from history",
+    ),
     "get_ai_assignments": (
         "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
         "Retain exact saves and partial outcomes across retries and page only the selected project's approvals",
@@ -490,9 +498,22 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    *(("test_tag_assignment", f"test_one_summary_parent[{mode}]",
+       "Create only under one parent and protect later work when undoing after restart",
+       ("HTTP",), ("preview_ai_summaries", "get_ai_summaries", "run_ai_summaries",
+                   "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
+    *(("test_tag_assignment", f"test_one_link_destination[{mode}]",
+       "Bind one destination, skip existing and stale notes and undo only a selected reference after restart",
+       ("HTTP",), ("preview_ai_links", "get_ai_links", "run_ai_links", "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
+    *(("test_tag_assignment", f"test_one_permission[{mode}]",
+       "Apply one scoped tag, skip hostile and edited notes and reverse the save after restarting",
+       ("HTTP",), ("preview_ai_tags", "get_ai_tags", "run_ai_tags", "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
     *(("test_assistant_history", f"test_assignment_saves_are_independent_of_the_conversation[{mode}]",
        "Inspect a reviewed plan after a later edit, conversation deletion and an offline restart",
-       ("HTTP",), ("get_ai_assignments", "decide_ai_plan", "compare_card_history", "list_project_history"))
+       ("HTTP",), ("get_ai_assignments", "undo_ai_assignment", "decide_ai_plan", "compare_card_history", "list_project_history"))
       for mode in ("plain", "encrypted_git")),
     ("test_people", "test_my_identity[{transport}]",
      "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),

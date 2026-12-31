@@ -565,11 +565,13 @@ TEST_CASE("A small message that is much work to unpack is refused", "[home][add-
     }
   }
   SECTION("all of it together") {
+    std::vector<fs::path> names;
     for (std::size_t i = 0; i <= holder::git::kMostObjects; ++i) {
       const auto name = "many/" + std::to_string(i);
       server.repo.write_file(name, std::to_string(i));
-      server.repo.stage_path(name);
+      names.push_back(name);
     }
+    server.repo.stage_paths(names);
     server.repo.commit("Many small ones");
     server.push({"HEAD:refs/holder/join/x/many"});
   }
