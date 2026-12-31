@@ -471,6 +471,8 @@ public interface IHolderApi : Object {
                                                     double sort_key,
                                                     int64 updated_at) throws Error;
     // trash_subtree sends every live descendant to Trash too; otherwise children move up a level.
+    // Its live children, AI cards and threads included, which the lists leave out.
+    public abstract async int count_card_children(string project_id, string card_id) throws Error;
     public abstract async void delete_card(string project_id, string card_id, bool trash_subtree = false) throws Error;
     public abstract async CardMoveResult move_card(string project_id,
                                                    string card_id,

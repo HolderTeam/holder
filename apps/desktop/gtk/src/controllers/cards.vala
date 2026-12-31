@@ -200,6 +200,25 @@ internal class CardsController : Object {
         }
     }
 
+    // How many cards are directly under one, for asking what should happen to them; -1 if that can't
+    // be told, which has then been reported.
+    public async int count_card_children(string card_id) {
+        if (owner.api == null) {
+            owner.error_reported("Move to trash unavailable", "API client is not connected.");
+            return -1;
+        }
+        if (owner.current_project == null) {
+            owner.error_reported("Move to trash failed", "Select a project first.");
+            return -1;
+        }
+        try {
+            return yield owner.api.count_card_children(owner.current_project.project_id, card_id);
+        } catch (Error e) {
+            owner.error_reported("Move to trash failed", e.message);
+            return -1;
+        }
+    }
+
     public async void move_card_to_trash(string card_id, bool trash_subtree = false) {
         if (owner.api == null) {
             owner.error_reported("Move to trash unavailable", "API client is not connected.");

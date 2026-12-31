@@ -45,6 +45,10 @@ struct CardPageChildrenOf {
   std::string card_id;
 };
 
+// The SQL condition for the types the main views show, on a card_type column. The names in it are
+// the contract's own.
+std::string listed_types(const std::string& column);
+
 struct CardPageAnyType {};
 struct CardPageListed {}; // The types the main views show.
 struct CardPageOfType {

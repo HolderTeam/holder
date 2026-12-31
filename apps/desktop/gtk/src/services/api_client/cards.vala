@@ -668,6 +668,27 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         );
     }
 
+    public static async int count_card_children(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact
+                                                string project_id,
+                                                string card_id) throws Error {
+        var path = "/projects/%s/cards".printf(Uri.escape_string(project_id));
+        var query = new HashTable<string, string>(str_hash, str_equal);
+        query.insert("parent", card_id);
+        query.insert("card_type", "any");
+        query.insert("limit", "500");
+        int count = 0;
+        do {
+            var root = yield client.request_json("GET", path, null, query);
+            if (!root.has_member("data")) throw new ApiError.PROTOCOL("Missing cards data");
+            var page = root.get_object_member("data");
+            count += (int) page.get_array_member("items").get_length();
+            var cursor = ApiParsersCommon.nullable_string_member_or_null(page, "next_cursor");
+            if (cursor == null) break;
+            query.insert("cursor", (!) cursor);
+        } while (true);
+        return count;
+    }
+
     internal static string delete_card_path(string project_id, string card_id, bool trash_subtree) {
         var path = card_path(project_id, card_id);
         return trash_subtree ? path + "?children=trash_subtree" : path;

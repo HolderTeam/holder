@@ -35,9 +35,9 @@ struct SimilarMatches {
   bool finished = false; ///< False when it stopped for people's work, or had no counts.
 };
 
-/// Up to [limit] of the project's live cards that share a term with [query] that isn't plain, by
-/// the counts kept for [key]. A term weighs (1 + ln occurrences) * term_rarity. Reads only, in
-/// one snapshot, and stops early while people's work is waiting.
+/// Up to [limit] of the project's live cards, of the types the main views show, that share a term
+/// with [query] that isn't plain, by the counts kept for [key]. A term weighs (1 + ln occurrences)
+/// * term_rarity. Reads only, in one snapshot, and stops early while people's work is waiting.
 SimilarMatches find_similar(
     holder::platform::Db& db,
     const TermSetKey& key,

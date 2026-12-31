@@ -567,6 +567,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
                                            string? parent_card_id,
                                            double sort_key,
                                            int64 updated_at) throws Error {}
+    public async int count_card_children(string project_id, string card_id) throws Error { return 0; }
     public async void delete_card(string project_id, string card_id, bool trash_subtree = false) throws Error {}
     public async HolderLinux.CardMoveResult move_card(string project_id,
                                                        string card_id,
