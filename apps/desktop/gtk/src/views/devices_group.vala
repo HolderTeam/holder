@@ -34,6 +34,7 @@ public class DevicesText : Object {
 
     public const string GITHUB = "GitHub";
     public const string GITHUB_ACCESS = "https://github.com/settings/apps/authorizations";
+    public const string GITHUB_KEYS = "https://github.com/settings/keys";
 }
 
 // Preferences, under Sync: the devices that use the person's Home, and bringing their cards to
@@ -171,6 +172,7 @@ public class DevicesGroup : Adw.PreferencesGroup {
         }
         if (on_github) {
             box.append(new Gtk.LinkButton.with_label(DevicesText.GITHUB_ACCESS, "Holder's Access on GitHub"));
+            box.append(new Gtk.LinkButton.with_label(DevicesText.GITHUB_KEYS, "SSH Keys on GitHub"));
         }
         return box.get_first_child() != null ? box : null;
     }
@@ -185,7 +187,7 @@ public class DevicesGroup : Adw.PreferencesGroup {
             return;
         }
         var toast = new Adw.Toast("“%s” is off the list.".printf(DevicesText.called(device))) {
-            use_markup = false, button_label = "Undo"
+            use_markup = false, button_label = "Undo", timeout = 15
         };
         toast.button_clicked.connect(() => { put_back.begin(device); });
         said(toast);
