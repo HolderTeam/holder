@@ -61,6 +61,11 @@ bool has_key(const Project& home) {
   }
 }
 
+// Not a Home this device has only joined: nobody was told about that one yet.
+bool is_merging(holder::platform::Db& db) {
+  return std::ranges::any_of(holder::project::ProjectRepo(db).list(), is_taking_in);
+}
+
 } // namespace
 
 bool tell_other_devices(
@@ -76,7 +81,7 @@ bool tell_other_devices(
   if (!chosen || !own || own->project_id == chosen_id || !syncs(*own)) return false;
   // use_home says what is wrong with these, or deals with them itself.
   if (waits_for_first_sync(*chosen) || waits_for_first_sync(*own) || !is_marked_home(*chosen) ||
-      home_to_finish(db) || holder::project::is_unread(own->root_path) || !has_key(*own))
+      is_merging(db) || holder::project::is_unread(own->root_path) || !has_key(*own))
     return false;
   if (!syncs(*chosen))
     throw ConflictError("that Home doesn't sync, so your other devices couldn't follow");
@@ -105,7 +110,7 @@ bool tell_other_devices(
             : "that Home has become part of another one, so use that one instead"
     );
   sync(own->project_id, true);
-  if (home_to_finish(db)) return false; // Another device had moved it there, and this one follows.
+  if (is_merging(db)) return false; // Another device had moved it there, and this one follows.
   if (const auto there = moved_to(*own); there && there->id != chosen_id)
     throw ConflictError("this device's Home has just become part of another one");
   check_is_saved(*own);

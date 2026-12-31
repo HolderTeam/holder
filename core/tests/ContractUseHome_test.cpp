@@ -1559,6 +1559,25 @@ struct TwoSyncedHomes : World {
 
 } // namespace
 
+TEST_CASE("A Home that syncs isn't merged before its other devices are told", "[use-home]") {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  phone.use([&] {
+    CHECK_THROWS_AS(
+        holder::home::use_home(phone.db, &phone.fts, phone.git, world.kept, {}, 8),
+        holder::model::ConflictError
+    );
+  });
+  CHECK(phone.is_home(world.other));
+  CHECK(phone.stored(world.other));
+  // The usual way tells them.
+  phone.use_as_home(world.kept);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
+}
+
 TEST_CASE(
     "A Home that syncs becomes part of another, and its other devices follow",
     "[contract][projects][home][use-home][follow-home]"

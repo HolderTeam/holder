@@ -233,6 +233,11 @@ void use_home(
       if (!nothing_in_it) {
         const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
         if (!gone && !taken_in && own->git_remote_url && !own->git_remote_url->empty()) {
+          // Without this note, its other devices would keep it for good.
+          if (!get_home_record(*own, kMovedRecords, chosen->project_id))
+            throw holder::model::ConflictError(
+                "this device's Home has to tell its other devices first, so try again"
+            );
           try {
             check_is_sent(*own);
           } catch (const NotSentYet&) {
