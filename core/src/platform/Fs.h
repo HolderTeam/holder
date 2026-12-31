@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <system_error>
 
 namespace holder::core {
 
@@ -13,6 +14,11 @@ void require_no_link_below(
     const std::filesystem::path& root,
     const std::filesystem::path& relative
 );
+
+// Puts [from], a new version written beside [to], in its place. If that fails, [to] is as it was,
+// and [from] is deleted. Windows doesn't replace a file that another program has open, such as a
+// virus scanner, so there it tries again for up to two seconds.
+std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to);
 
 class Fs {
  public:

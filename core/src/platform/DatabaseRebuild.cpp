@@ -7,6 +7,7 @@
 #include "git/RepoLocks.h"
 #include "identity/IdentityStore.h"
 #include "index/FtsIndexer.h"
+#include "platform/Fs.h"
 #include "platform/Migrations.h"
 #include "platform/Tx.h"
 #include "privacy/PrivacyError.h"
@@ -396,23 +397,8 @@ void mark_database_rebuild_ready(const std::filesystem::path& readiness_path) {
     // LCOV_EXCL_STOP
   }
 #endif
-  std::error_code ec;
-  std::filesystem::rename(temporary, readiness_path, ec);
-#ifdef _WIN32
+  const auto ec = holder::core::replace_file(temporary, readiness_path);
   if (ec) {
-    std::error_code status_ec;
-    const bool existing_regular_file = std::filesystem::is_regular_file(readiness_path, status_ec);
-
-    if (!status_ec && existing_regular_file) {
-      std::filesystem::remove(readiness_path, ec);
-      if (!ec) {
-        std::filesystem::rename(temporary, readiness_path, ec);
-      }
-    }
-  }
-#endif
-  if (ec) {
-    std::filesystem::remove(temporary);
     throw std::runtime_error(
         "failed to replace database rebuild readiness marker: " + ec.message()
     );
@@ -452,10 +438,8 @@ void append_quarantine_log(
     output.flush();
     if (!output) throw std::runtime_error("failed to flush quarantine log");
   }
-  std::error_code ec;
-  std::filesystem::rename(temporary, quarantine_log_path, ec);
+  const auto ec = holder::core::replace_file(temporary, quarantine_log_path);
   if (ec) {
-    std::filesystem::remove(temporary);
     throw std::runtime_error("failed to replace quarantine log: " + ec.message());
   }
 }

@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -14,6 +15,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #include <aclapi.h>
@@ -331,4 +333,57 @@ TEST_CASE("RealFs create_directories throws when path traverses regular file", "
 TEST_CASE("Fs base pointer delete uses virtual destructor", "[fs][realfs]") {
   holder::core::Fs* fs = new holder::core::RealFs();
   delete fs;
+}
+
+TEST_CASE("Replacing a file keeps the old one unless the new one takes its place", "[fs]") {
+  const auto dir = make_temp_dir();
+  const holder::core::RealFs files;
+  const auto path = dir / "settings.json";
+  const auto next = dir / "settings.json.tmp";
+  files.write_file(next, "new");
+
+  SECTION("which it does") {
+    files.write_file(path, "old");
+    CHECK_FALSE(holder::core::replace_file(next, path));
+    CHECK(files.read_file(path) == "new");
+  }
+  SECTION("also where there was none") {
+    CHECK_FALSE(holder::core::replace_file(next, path));
+    CHECK(files.read_file(path) == "new");
+  }
+  SECTION("but not over a folder") {
+    std::filesystem::create_directory(path);
+    CHECK(holder::core::replace_file(next, path));
+    CHECK(std::filesystem::is_directory(path));
+  }
+#ifdef _WIN32
+  SECTION("when another program has it open") {
+    files.write_file(path, "old");
+    // As most programs open a file, without letting others delete it.
+    const HANDLE reader = ::CreateFileW(
+        path.c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    REQUIRE(reader != INVALID_HANDLE_VALUE);
+    if (GENERATE(true, false)) {
+      std::thread lets_go([&] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        ::CloseHandle(reader);
+      });
+      CHECK_FALSE(holder::core::replace_file(next, path));
+      lets_go.join();
+      CHECK(files.read_file(path) == "new");
+    } else {
+      CHECK(holder::core::replace_file(next, path));
+      ::CloseHandle(reader);
+      CHECK(files.read_file(path) == "old");
+    }
+  }
+#endif
+  CHECK_FALSE(std::filesystem::exists(next));
 }

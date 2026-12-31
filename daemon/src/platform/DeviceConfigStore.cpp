@@ -3,6 +3,7 @@
 #include "ai/AiLocalModelConfigRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunnerRepo.h"
+#include "platform/Fs.h"
 #include "platform/Tx.h"
 
 #include <nlohmann/json.hpp>
@@ -132,17 +133,9 @@ void write_snapshot(
     if (!out) throw std::runtime_error("failed to flush device config: " + temporary.string());
   }
   restrict_file(temporary);
-  std::error_code ec;
-  std::filesystem::rename(temporary, path, ec);
-#ifdef _WIN32
-  if (ec && std::filesystem::exists(path)) {
-    std::filesystem::remove(path, ec);
-    if (!ec) std::filesystem::rename(temporary, path, ec);
-  }
-#endif
+  const auto ec = holder::core::replace_file(temporary, path);
   // LCOV_EXCL_START: requires atomic rename syscall fault injection.
   if (ec) {
-    std::filesystem::remove(temporary);
     throw std::runtime_error("failed to replace device config: " + ec.message());
   }
   // LCOV_EXCL_STOP
