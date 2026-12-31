@@ -511,7 +511,7 @@ TEST_CASE("export_recovery_token rejects empty PIN", "[privacy]") {
           fetched->project_key_id.value(),
           ""
       ),
-      Catch::Matchers::ContainsSubstring("pin must not be empty")
+      Catch::Matchers::ContainsSubstring("the password is empty")
   );
 }
 
@@ -648,7 +648,7 @@ TEST_CASE("index safety check errors when repository cannot be opened", "[privac
 }
 
 TEST_CASE("inspect_recovery_token maps empty pin to RecoveryTokenInvalid", "[privacy]") {
-  const auto token = nlohmann::json{{"version", 1}}.dump();
+  const auto token = nlohmann::json{{"version", 2}}.dump();
   try {
     (void)holder::privacy::inspect_recovery_token("", token);
     FAIL("Expected recovery token error");
@@ -658,7 +658,7 @@ TEST_CASE("inspect_recovery_token maps empty pin to RecoveryTokenInvalid", "[pri
 }
 
 TEST_CASE("inspect_recovery_token maps unsupported version to RecoveryTokenInvalid", "[privacy]") {
-  const auto token = nlohmann::json{{"version", 2}}.dump();
+  const auto token = nlohmann::json{{"version", GENERATE(0, 1, 3)}}.dump();
   try {
     (void)holder::privacy::inspect_recovery_token("1234", token);
     FAIL("Expected recovery token error");
@@ -1019,10 +1019,12 @@ TEST_CASE(
     "[privacy]"
 ) {
   nlohmann::json token;
-  token["version"] = 1;
+  token["version"] = 2;
   token["kdf"] = {
-      {"name", "PBKDF2-HMAC-SHA256"},
-      {"iterations", 210000},
+      {"name", "Argon2id"},
+      {"memory_kib", 65536},
+      {"passes", 3},
+      {"lanes", 1},
       {"salt_b64", "!!!!not-b64!!!!"},
   };
   token["cipher"] = {

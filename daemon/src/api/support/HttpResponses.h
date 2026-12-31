@@ -16,6 +16,8 @@ inline boost::beast::http::response<boost::beast::http::string_body> json_respon
   namespace http = boost::beast::http;
   http::response<http::string_body> res{status, 11};
   res.set(http::field::content_type, "application/json");
+  // Private notes, keys and passwords: nothing in between may keep a copy.
+  res.set(http::field::cache_control, "no-store");
   res.keep_alive(false);
   res.body() = payload.dump();
   res.prepare_payload();

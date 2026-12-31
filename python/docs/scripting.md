@@ -425,19 +425,19 @@ check = project.check_encryption()
 if not check.ok:
     print(check.unsafe_paths)
 
-token = project.export_recovery_token(pin="your-pin")
-# Store the token and PIN privately. To restore this project's key later:
-project.import_recovery_token(token, pin="your-pin")
+token = project.export_recovery_token(pin="your password")
+# Store the token and password privately. To restore this project's key later:
+project.import_recovery_token(token, pin="your password")
 
 # On a device where the project may not yet be registered:
-recovery = holder.projects.recover(token, pin="your-pin")
+recovery = holder.projects.recover(token, pin="your password")
 print(recovery.project.name, recovery.project_created)
 print(recovery.remote_configured, recovery.pull_status, recovery.pull_error)
 ```
 
 `recover()` can create a project and then fail to configure its suggested
 remote or pull from it. Inspect the returned remote and pull fields. The
-recovery key message (the text of a `.holder` file) and PIN are not cached on returned objects. For an
+recovery key message (the text of a `.holder` file) and password are not cached on returned objects. For an
 encrypted project, both `push()` and `sync()` check project blobs before
 pushing; `check_encryption()` provides the detailed list of unsafe paths.
 
