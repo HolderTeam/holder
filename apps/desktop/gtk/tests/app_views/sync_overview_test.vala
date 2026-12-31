@@ -455,6 +455,7 @@ private void test_devices_can_be_taken_off_the_list() {
     f.garden.sync = new HolderLinux.ProjectSyncState(null, 900);
     var how = HolderLinux.DevicesText.how_to_remove(api.devices[1], f.overview.projects());
     assert(how.contains("doesn't lock it out") && how.contains("On GitHub, take away Holder's access"));
+    assert(how.contains("SSH key there, delete it as well"));
     assert(how.contains("On git.example.com, delete its key (below) from your account."));
     assert(HolderLinux.DevicesText.how_to_remove(api.devices[2], f.overview.projects()).contains("delete the key it uses"));
 

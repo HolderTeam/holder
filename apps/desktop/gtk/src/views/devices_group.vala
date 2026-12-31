@@ -21,8 +21,10 @@ public class DevicesText : Object {
             if (project.is_only_here) continue;
             var place = SyncOverview.place_of(project);
             if (!said.add(place)) continue;
+            // Holder falls back on the key when GitHub refuses its sign-in.
             steps += place == GITHUB
-                ? "\n\n• On GitHub, take away Holder's access. That signs out Holder on your other devices too."
+                ? "\n\n• On GitHub, take away Holder's access. That signs out Holder on your other devices too. " +
+                  "If you ever added the lost device's SSH key there, delete it as well."
                 : "\n\n• On %s, delete %s from your account.".printf(
                     place, device.ssh_key != "" ? "its key (below)" : "the key it uses");
         }
@@ -150,14 +152,14 @@ public class DevicesGroup : Adw.PreferencesGroup {
 
     private Gtk.Widget? help_with(HomeDevice device) {
         var on_github = false;
-        var elsewhere = false;
+        var syncs = false;
         foreach (var project in overview.projects()) {
             if (project.is_only_here) continue;
+            syncs = true;
             if (SyncOverview.place_of(project) == DevicesText.GITHUB) on_github = true;
-            else elsewhere = true;
         }
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 12);
-        if (elsewhere && device.ssh_key != "") {
+        if (syncs && device.ssh_key != "") {
             // To compare with the server's list, so nothing may be added where it wraps.
             var attributes = new Pango.AttrList();
             attributes.insert(Pango.attr_insert_hyphens_new(false));
