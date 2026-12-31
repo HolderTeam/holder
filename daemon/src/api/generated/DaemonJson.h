@@ -5664,6 +5664,9 @@ inline json codec<holder::api::AiAssignmentUndoChange>::encode(
   result["status"] = codec<std::string>::encode(value.status);
   result["title"] = codec<std::string>::encode(value.title);
   result["value"] = codec<std::string>::encode(value.value);
+  if (value.target_title) {
+    result["target_title"] = codec<std::string>::encode(*value.target_title);
+  }
   return result;
 }
 inline holder::api::AiAssignmentUndoChange codec<holder::api::AiAssignmentUndoChange>::decode(
@@ -5672,7 +5675,7 @@ inline holder::api::AiAssignmentUndoChange codec<holder::api::AiAssignmentUndoCh
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "commit_oid" && it.key() != "status" && it.key() != "title" &&
-        it.key() != "value")
+        it.key() != "value" && it.key() != "target_title")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiAssignmentUndoChange result{};
   if (!value.contains("commit_oid")) throw std::invalid_argument("commit_oid must be a string");
@@ -5707,6 +5710,14 @@ inline holder::api::AiAssignmentUndoChange codec<holder::api::AiAssignmentUndoCh
     result.value = check_text(
         decode_field<std::string>(value.at("value"), "value"),
         "value",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("target_title")) {
+    result.target_title = check_text(
+        decode_field<std::string>(value.at("target_title"), "target_title"),
+        "target_title",
         0,
         std::numeric_limits<std::size_t>::max()
     );

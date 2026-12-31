@@ -11715,10 +11715,19 @@ components:
         status: {type: string, title: Status, description: 'ready, trash, undone, not_selected, dependent,
             kept, changed, missing, unavailable,
 
-            uncertain, locked or stale. Only ready and explicitly confirmed trash steps can write.'}
+            history_limit, outside_history, uncertain, locked, not_attempted or stale.
+
+            history_limit means the bounded search stopped early. outside_history means the
+
+            recorded save is readable but absent from the card''s current history.
+
+            Only ready and explicitly confirmed trash steps can write.'}
         title: {type: string, title: Title, description: 'Current card title for local review, empty if
             unavailable.'}
-        value: {type: string, title: Value, description: 'Tag or link target for local review, empty otherwise.'}
+        value: {type: string, title: Value, description: 'Tag or link target ID for local review, empty
+            otherwise.'}
+        target_title: {type: string, title: Target Title, description: 'Current title of the linked card
+            in this project, if available. Only for display.'}
       additionalProperties: false
       type: object
       required: [commit_oid, status, title, value]

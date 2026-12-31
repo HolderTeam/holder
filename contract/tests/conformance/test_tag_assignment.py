@@ -109,13 +109,25 @@ def exercise(daemon, privacy, prompts, sent, release):
     history, = api.call("get_ai_assignments", project_id=project)
     assert history["delegation_status"] == "completed"
     assert [step["status"] for step in history["changes"]] == ["added", "review", "changed", "added"]
+    # History groups by the original save. Undo identifies the same note after a rename.
     saved = history["changes"][3]["commit_oid"]
+    invoice = {"project_id": project, "card_id": ids[3]}
+    api.call("update_card", **invoice, update={"title": "Paid invoice", "overwrite": True})
+    status, response = daemon.request(
+        "GET", f"/projects/{project}/history/cards/{ids[3]}/compare?mode=change&to_oid={saved}"
+    )
+    assert status == 200, response
+    change = response["data"]
+    assert change["after"]["oid"] == saved and change["after"]["title"] == "Invoice"
+    assert change["added_tags"] == ["garden"] and not change["removed_tags"]
     undo = {"project_id": project, "action": "preview", "saves": [saved], "trash": [], "preview": ""}
     result = api.call("undo_ai_assignment", assignment_id=grant["assignment_id"], request=undo)
     assert result["changes"][0]["status"] == "ready"
+    assert result["changes"][0]["title"] == "Paid invoice"
     undo.update(action="undo", preview=result["preview"])
     result = api.call("undo_ai_assignment", assignment_id=grant["assignment_id"], request=undo)
     assert result["changes"][0]["status"] == "undone"
-    assert api.call("get_card", project_id=project, card_id=ids[3])["tags"] == []
+    current = api.call("get_card", **invoice)
+    assert current["tags"] == [] and current["title"] == "Paid invoice"
     assert api.call("get_card", project_id=project, card_id=ids[0])["tags"] == ["garden"]
     assert len(prompts) == 3

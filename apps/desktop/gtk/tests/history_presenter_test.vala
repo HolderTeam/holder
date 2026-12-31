@@ -43,6 +43,20 @@ private void test_format_when_uses_the_local_timestamp_format() {
     assert(HolderLinux.HistoryPresenter.format_when(1700000000) == stamp(1700000000));
 }
 
+private void test_undo_names_targets_and_explains_history_limits() {
+    var link = new HolderLinux.AssignmentChange("link", "a", "b", "added", "save", "", "");
+    var entry = new HolderLinux.AssistantAssignment("example", "Local", "alex", 1, {link});
+    var result = new HolderLinux.AssignmentUndoChange("save", "ready", "Notes", "b", "Garden");
+    assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result) ==
+           "Notes · Remove link to “Garden” · b");
+    result.target_title = "";
+    assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result) == "Notes · Remove link to b");
+    result.status = "outside_history";
+    assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result).contains("outside the current"));
+    result.status = "history_limit";
+    assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result).contains("Too many later saves"));
+}
+
 private void test_project_kind_filter_indexes() {
     assert(HolderLinux.HistoryPresenter.project_kind_for_index(0) == null);
     assert(HolderLinux.HistoryPresenter.project_kind_for_index(1) == "card");
@@ -446,6 +460,7 @@ public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/history-presenter/short-oid", test_short_oid_handles_missing_short_and_long_oids);
     Test.add_func("/holder/history-presenter/format-when", test_format_when_uses_the_local_timestamp_format);
+    Test.add_func("/holder/history-presenter/undo-explanations", test_undo_names_targets_and_explains_history_limits);
     Test.add_func("/holder/history-presenter/project-kind-index", test_project_kind_filter_indexes);
     Test.add_func("/holder/history-presenter/row-text", test_row_text);
     Test.add_func("/holder/history-presenter/mode-mapping", test_comparison_mode_mapping);

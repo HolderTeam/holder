@@ -803,6 +803,7 @@ struct AiAssignmentUndoChange {
   std::string status{};
   std::string title{};
   std::string value{};
+  std::optional<std::string> target_title{};
 };
 
 struct AiAssignmentUndo {

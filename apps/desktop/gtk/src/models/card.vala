@@ -654,12 +654,15 @@ public class AssignmentUndoChange : Object {
     public string status;
     public string title;
     public string value;
+    public string target_title;
 
-    public AssignmentUndoChange(string commit_oid, string status, string title, string value) {
+    public AssignmentUndoChange(string commit_oid, string status, string title, string value,
+                                string target_title = "") {
         this.commit_oid = commit_oid;
         this.status = status;
         this.title = title;
         this.value = value;
+        this.target_title = target_title;
     }
 }
 

@@ -443,11 +443,16 @@ class AiAssignmentUndoChange(Record):
     """Original Git commit ID."""
     status: str
     """ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,
-    uncertain, locked or stale. Only ready and explicitly confirmed trash steps can write."""
+    history_limit, outside_history, uncertain, locked, not_attempted or stale.
+    history_limit means the bounded search stopped early. outside_history means the
+    recorded save is readable but absent from the card's current history.
+    Only ready and explicitly confirmed trash steps can write."""
     title: str
     """Current card title for local review, empty if unavailable."""
     value: str
-    """Tag or link target for local review, empty otherwise."""
+    """Tag or link target ID for local review, empty otherwise."""
+    target_title: str | MISSING = MISSING
+    """Current title of the linked card in this project, if available. Only for display."""
 
 
 class AiAssignmentUndo(Record):
