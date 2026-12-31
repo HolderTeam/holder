@@ -25,7 +25,7 @@ public class SidebarPane : Object {
     public signal void project_settings_requested(string project_id);
     public signal void place_requested(string place_id);
     // Clicked, even if it was already the open one.
-    public signal void project_clicked();
+    public signal void project_clicked(string project_id);
     public signal void card_clicked(string card_id);
 
     public SidebarPane(Gtk.SelectionModel project_selection,
@@ -67,7 +67,11 @@ public class SidebarPane : Object {
         project_factory.setup.connect((item) => {
             var list_item = (Gtk.ListItem) item;
             var row = new ProjectRow();
-            row.project_clicked.connect(() => { project_clicked(); });
+            unowned Gtk.ListItem shown = list_item;
+            row.project_clicked.connect(() => {
+                var project = shown.get_item() as Project;
+                if (project != null) project_clicked(((!) project).project_id);
+            });
             row.place_requested.connect((place_id) => { place_requested(place_id); });
             list_item.set_child(row);
             list_item.notify["selected"].connect((changed, _) => {
@@ -109,6 +113,10 @@ public class SidebarPane : Object {
         project_list = new Gtk.ListView(project_selection, project_factory);
         project_list.add_css_class("project-list");
         project_list.set_vexpand(false);
+        project_list.activate.connect((position) => {
+            var project = project_selection.get_item(position) as Project;
+            if (project != null) project_clicked(((!) project).project_id);
+        });
 
         var project_scroll = new Gtk.ScrolledWindow();
         project_scroll.set_propagate_natural_height(true);
@@ -293,14 +301,14 @@ public class SidebarPane : Object {
         return menu;
     }
 
-    // Which of the open project's places is on show, or null for a card.
-    public void set_open_place(string? place_id) {
+    // Which of the open project's places is on show, or null for a card. The card can be there too.
+    public void set_open_place(string? place_id, bool card_in_view = false) {
         open_place = place_id;
         for (var item = project_list.get_first_child(); item != null; item = item.get_next_sibling()) {
             var row = item.get_first_child() as ProjectRow;
             if (row != null) ((!) row).set_open_place(place_id);
         }
-        if (place_id != null) {
+        if (place_id != null && !card_in_view) {
             card_list.add_css_class("at-place");
         } else {
             card_list.remove_css_class("at-place");

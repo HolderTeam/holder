@@ -22,7 +22,7 @@ public class WorkspacePane : Object {
     private Gtk.Label message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button message_debug_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box search_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Revealer find_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal Gtk.Revealer find_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box replace_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Entry find_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Entry replace_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -61,8 +61,19 @@ public class WorkspacePane : Object {
     public AssetPreviewPane asset_preview { get; private set; }
     public InlineResourceImageRenderer inline_resource_images { get; private set; }
     public ToolboxPane toolbox { get; private set; }
-    // Which of the project's places is on show instead of the card.
+    // Which of the project's places is on show, instead of the card or above it.
     public string? open_place { get; private set; default = null; }
+    // The card is on show under the place.
+    private string? waiting_place = null;
+    public bool card_in_view { get; private set; default = false; }
+    // Asked for, though it also needs a window tall enough.
+    public bool place_pinned { get; set; default = false; }
+    // How much of the height the place gets.
+    public double place_share { get; set; default = 0.5; }
+    private Gtk.Paned place_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private SizeReporter place_area; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private int place_area_height = 0;
+    private bool placing_card = false;
 
     public signal void place_changed();
 
@@ -186,45 +197,104 @@ public class WorkspacePane : Object {
         editor_buffer.remove_tag(validated_tag_style, start, end);
     }
 
-    // Shows one of the project's places instead of the card. Asked for again, the Flowboard goes
-    // back to the top.
+    // Shows one of the project's places instead of the card, or above it. Asked for again, the
+    // Flowboard goes back to the top.
     public void show_place(string place_id, bool about_card = false) {
+        waiting_place = null;
         var again = open_place == place_id;
+        if (open_place == null) content_stack.set_visible_child_name("editor");
         open_place = place_id;
         hide_find_replace_bar();
         editor_toggle_btn.set_active(true);
         toolbox.show_place(place_id, about_card || (place_id == "flowboard" && !again));
-        content_stack.set_visible_child_name("place");
+        arrange_place();
         place_changed();
-        apply_place_chrome();
     }
 
-    private void leave_place() {
+    public void leave_place() {
+        forget_waiting_place();
         if (open_place == null) {
             return;
         }
         open_place = null;
         toolbox.show_place(null);
+        arrange_place();
         place_changed();
-        apply_place_chrome();
     }
 
-    // What is only about a card has nothing to do beside a place.
-    private void apply_place_chrome() {
-        var on_card = open_place == null;
+    private void on_place_area_resizing(int height) {
+        var fitted = WorkspaceLayout.place_and_card_fit(place_area_height);
+        place_area_height = height;
+        if (card_in_view) place_card();
+        if (fitted == WorkspaceLayout.place_and_card_fit(height)) return;
+        // Showing or hiding the card needs another layout, which can't be asked for during this one.
+        Idle.add(() => {
+            var before = card_in_view;
+            make_room_for_card();
+            arrange_place();
+            if (card_in_view != before) place_changed();
+            return Source.REMOVE;
+        });
+    }
+
+    // Somebody may be writing in the card, so it's the place that goes when there's no room for both.
+    // It only steps aside: it's back as it was when there is, and what is open below stays too.
+    private void make_room_for_card() {
+        if (WorkspaceLayout.place_and_card_fit(place_area_height)) {
+            if (waiting_place != null && open_place == null && place_pinned) {
+                open_place = waiting_place;
+                waiting_place = null;
+            }
+        } else if (card_in_view) {
+            waiting_place = open_place;
+            open_place = null;
+        }
+    }
+
+    // Left for good, unlike one that waits for room.
+    public void forget_waiting_place() {
+        if (waiting_place == null) return;
+        waiting_place = null;
+        if (open_place == null) toolbox.show_place(null);
+    }
+
+    private void place_card() {
+        placing_card = true;
+        place_split.set_position(WorkspaceLayout.place_height(place_area_height, place_share));
+        placing_card = false;
+    }
+
+    private void remember_place_share() {
+        if (placing_card || place_area.laying_out || !card_in_view || place_area_height <= 0) return;
+        place_share = ((double) place_split.get_position() / place_area_height).clamp(0.1, 0.9);
+    }
+
+    // What is only about a card has nothing to do beside a place, unless the card is there too.
+    private void arrange_place() {
+        var fits = WorkspaceLayout.place_and_card_fit(place_area_height);
+        card_in_view = open_place != null && place_pinned && fits;
+        toolbox.places.set_pinned(place_pinned, fits);
+        toolbox.places.widget.set_visible(open_place != null);
+        content_stack.set_visible(open_place == null ? editor_toggle_btn.get_active() : card_in_view);
+        // With neither, the toolbox gets all the room.
+        place_area.set_visible(open_place != null || editor_toggle_btn.get_active());
+        if (card_in_view) place_card();
+
+        var on_card = open_place == null || card_in_view;
         find_replace_btn.set_visible(on_card);
-        editor_toggle_btn.set_visible(on_card);
+        editor_toggle_btn.set_visible(open_place == null);
         card_details_toggle_btn.set_visible(on_card);
         show_card_details(on_card && card_details_toggle_btn.get_active());
     }
 
+    // The card, and only the card unless both are in view.
     public void show_editor_mode() {
-        leave_place();
+        if (!card_in_view) leave_place();
         content_stack.set_visible_child_name("editor");
     }
 
     public void show_search_mode() {
-        leave_place();
+        if (!card_in_view) leave_place();
         content_stack.set_visible_child_name("search");
     }
 
@@ -590,8 +660,8 @@ public class WorkspacePane : Object {
         editor_toggle_btn.set_tooltip_text("Toggle card editor");
         editor_toggle_btn.set_active(true);
         editor_toggle_btn.toggled.connect(() => {
-            if (content_stack != null) {
-                content_stack.set_visible(editor_toggle_btn.get_active());
+            if (place_area != null) {
+                arrange_place();
             }
         });
 
@@ -620,7 +690,7 @@ public class WorkspacePane : Object {
         card_details_toggle_btn.set_tooltip_text("Card Details: links, tags and history");
         card_details_toggle_btn.update_property(Gtk.AccessibleProperty.LABEL, "Card Details", -1);
         card_details_toggle_btn.toggled.connect(() => {
-            show_card_details(open_place == null && card_details_toggle_btn.get_active());
+            show_card_details((open_place == null || card_in_view) && card_details_toggle_btn.get_active());
         });
 
         toolbox_toggle_btn = new Gtk.ToggleButton();
@@ -829,8 +899,9 @@ public class WorkspacePane : Object {
         content_stack = new Gtk.Stack();
         content_stack.set_vexpand(true);
         content_stack.set_hexpand(true);
-        // A page that isn't on show must not keep the card wide.
+        // A page that isn't on show must not keep the card wide or tall.
         content_stack.set_hhomogeneous(false);
+        content_stack.set_vhomogeneous(false);
         content_stack.set_size_request(MIN_CARD_WIDTH, -1);
         content_stack.add_named(editor_scroll, "editor");
         content_stack.add_named(search_page, "search");
@@ -839,13 +910,33 @@ public class WorkspacePane : Object {
         toolbox = new ToolboxPane();
         content_stack.add_named(build_version_page(), "version");
         toolbox.history_version_opened.connect(() => { show_version_mode(); });
-        content_stack.add_named(toolbox.places.widget, "place");
+        toolbox.places.pin_chosen.connect((pinned) => {
+            place_pinned = pinned;
+            if (pinned) {
+                arrange_place();
+                place_changed();
+            } else {
+                leave_place();
+            }
+        });
+        toolbox.places.widget.set_size_request(MIN_CARD_WIDTH, -1);
+        toolbox.places.widget.set_visible(false);
+        place_split = new Gtk.Paned(Gtk.Orientation.VERTICAL) {
+            start_child = toolbox.places.widget, end_child = content_stack,
+            // GTK then leaves the divider where place_card put it.
+            resize_start_child = false, resize_end_child = true,
+            shrink_start_child = false, shrink_end_child = false,
+            wide_handle = true
+        };
+        place_split.notify["position"].connect(() => { remember_place_share(); });
+        place_area = new SizeReporter(place_split);
+        place_area.resizing.connect((width, height) => { on_place_area_resizing(height); });
         toolbox.graph_requested.connect(() => { show_graph(); });
         toolbox.place_requested.connect((place_id) => { show_place(place_id); });
         toolbox.history_restore_succeeded.connect(() => { show_editor_mode(); });
 
         content_paned = new Gtk.Paned(Gtk.Orientation.VERTICAL);
-        content_paned.set_start_child(content_stack);
+        content_paned.set_start_child(place_area);
         content_paned.set_end_child(toolbox.widget);
         content_paned.set_resize_start_child(true);
         content_paned.set_resize_end_child(false);

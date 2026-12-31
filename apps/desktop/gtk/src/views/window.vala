@@ -225,6 +225,8 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.set_ai_panel_width(settings.get_int(AppSettings.KEY_AI_PANEL_WIDTH));
             workspace.set_asset_preview_width(settings.get_int(AppSettings.KEY_ASSET_PREVIEW_WIDTH));
             workspace.set_card_details_width(settings.get_int(AppSettings.KEY_CARD_DETAILS_WIDTH));
+            workspace.place_share = settings.get_double(AppSettings.KEY_PLACE_SHARE);
+            settings.bind(AppSettings.KEY_PLACE_PINNED, workspace, "place-pinned", SettingsBindFlags.DEFAULT);
         }
         apply_persisted_preferences();
         if (settings != null) settings.changed.connect(on_setting_changed);
@@ -421,7 +423,7 @@ public class MainWindow : Adw.ApplicationWindow {
         sidebar.project_clicked.connect(back_to_project);
         sidebar.card_clicked.connect(back_to_card);
         workspace.place_changed.connect(() => {
-            sidebar.set_open_place(workspace.open_place);
+            sidebar.set_open_place(workspace.open_place, workspace.card_in_view);
             if (workspace.open_place != null) {
                 place_visit.begin(controller.selected_project_id(), controller.selected_card_id());
             }
@@ -831,6 +833,8 @@ public class MainWindow : Adw.ApplicationWindow {
             AppSettings.KEY_CARD_DETAILS_WIDTH,
             workspace.get_card_details_width_for_persist()
         );
+
+        settings.set_double(AppSettings.KEY_PLACE_SHARE, workspace.place_share);
 
         var maximized = is_maximized();
         settings.set_boolean(AppSettings.KEY_WINDOW_MAXIMIZED, maximized);
@@ -2040,29 +2044,38 @@ public class MainWindow : Adw.ApplicationWindow {
         return shown;
     }
 
+    // Not once a card is open again, however it came back: loading it again could lose new words.
+    private bool is_showing_page() {
+        return page_shown && controller.get_current_card() == null;
+    }
+
     // From one of the project's places, or from help. Clicking another project opens it anyway.
-    private void back_to_project() {
-        var project_id = controller.selected_project_id();
-        if (page_shown && project_id != null) {
+    internal void back_to_project(string project_id) {
+        if (controller.selected_project_id() != project_id) return;
+        if (is_showing_page()) {
             page_shown = false;
             var card_id = controller.selected_card_id();
             if (card_id != null) {
                 controller.load_card_by_id.begin((!) card_id);
             } else {
-                selection_intent_orchestrator.select_project_with_transition.begin((!) project_id);
+                selection_intent_orchestrator.select_project_with_transition.begin(project_id);
             }
         }
-        if (workspace.open_place != null) show_editor_mode();
+        if (workspace.open_place != null) {
+            workspace.leave_place();
+            show_editor_mode();
+        }
     }
 
     // Another card is shown once it is loaded.
-    private void back_to_card(string card_id) {
+    internal void back_to_card(string card_id) {
         if (controller.selected_card_id() != card_id) return;
-        if (page_shown) {
+        var open_card = controller.get_current_card();
+        if (is_showing_page()) {
             page_shown = false;
             place_visit.choose_card();
             controller.load_card_by_id.begin(card_id);
-        } else if (workspace.open_place != null && controller.get_current_card()?.card_id == card_id) {
+        } else if (workspace.open_place != null && (open_card == null || ((!) open_card).card_id == card_id)) {
             show_editor_mode();
         }
     }
@@ -2678,7 +2691,14 @@ public class MainWindow : Adw.ApplicationWindow {
     // A card or the project's overview was loaded. That can be behind one of the project's places.
     internal void show_loaded_card() {
         page_shown = false;
-        if (workspace.open_place == null ||
+        if (!place_visit.is_of(controller.selected_project_id())) workspace.forget_waiting_place();
+        if (workspace.card_in_view) {
+            // The place is about the project, so another card leaves it open.
+            var project_id = controller.selected_project_id();
+            if (!place_visit.is_of(project_id)) workspace.leave_place();
+            place_visit.begin(project_id, controller.selected_card_id());
+            show_editor_mode();
+        } else if (workspace.open_place == null ||
             place_visit.ends_with(controller.selected_project_id(), controller.selected_card_id())) {
             show_editor_mode();
         }

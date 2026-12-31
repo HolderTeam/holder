@@ -8,4 +8,6 @@ The Flowboard shows the project's cards side by side, so you can put them in ord
   - Right-click a card to move it, make a card inside it, or put it in Trash.
   - Right-click an empty part of the board to make a new card there.
 
+**Pin** keeps the board open above the card, so you can see both. It's there when the window is tall enough.
+
 Click **Flowboard** again to go back to the top of the project.

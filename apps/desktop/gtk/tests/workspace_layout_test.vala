@@ -64,6 +64,16 @@ private void test_card_details_width() {
     assert(HolderLinux.WorkspaceLayout.clamp_card_details_width(900) == 600);
 }
 
+private void test_a_place_above_the_card() {
+    assert(!HolderLinux.WorkspaceLayout.place_and_card_fit(439));
+    assert(HolderLinux.WorkspaceLayout.place_and_card_fit(440));
+    assert(HolderLinux.WorkspaceLayout.place_height(1000, 0.4) == 400);
+    // Neither gets too little to use.
+    assert(HolderLinux.WorkspaceLayout.place_height(1000, 0.1) == 220);
+    assert(HolderLinux.WorkspaceLayout.place_height(1000, 0.9) == 780);
+    assert(HolderLinux.WorkspaceLayout.place_height(440, 0.9) == 220);
+}
+
 private void test_asset_preview_width() {
     assert(HolderLinux.WorkspaceLayout.clamp_asset_preview_width(100) == 300);
     assert(HolderLinux.WorkspaceLayout.clamp_asset_preview_width(500) == 500);
@@ -82,6 +92,7 @@ public int main(string[] args) {
     Test.add_func("/holder/workspace-layout/side-panels-narrow", test_every_open_panel_shows_however_narrow_the_window);
     Test.add_func("/holder/workspace-layout/initial-toolbox-position-default", test_initial_toolbox_position_uses_default_fraction);
     Test.add_func("/holder/workspace-layout/initial-toolbox-position-clamps", test_initial_toolbox_position_clamps_to_paned_bounds);
+    Test.add_func("/holder/workspace-layout/place-above-card", test_a_place_above_the_card);
     Test.add_func("/holder/workspace-layout/card-details-width", test_card_details_width);
     Test.add_func("/holder/workspace-layout/asset-preview-width", test_asset_preview_width);
 
