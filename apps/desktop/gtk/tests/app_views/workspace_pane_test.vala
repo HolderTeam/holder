@@ -193,6 +193,86 @@ private void test_the_search_entry_raises_its_requests() {
     f.destroy();
 }
 
+private string ws_colour(GtkSource.Buffer buffer, string text) {
+    Gtk.TextIter start;
+    Gtk.TextIter end;
+    buffer.get_bounds(out start, out end);
+    Gtk.TextIter found;
+    Gtk.TextIter found_end;
+    assert(start.forward_search(text, 0, out found, out found_end, null));
+    // The last one with a colour is what shows.
+    string? shown = null;
+    foreach (var tag in found.get_tags()) if (tag.foreground_set) shown = tag.foreground_rgba.to_string();
+    return shown ?? "";
+}
+
+private void test_code_blocks_are_coloured_by_their_language() {
+    HolderLinux.CodeBlockColours.wait_ms = 1;
+    var f = new RecordingWorkspace();
+    f.present();
+    var buffer = f.workspace.editor_buffer;
+    buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita");
+    // The quote, the bracket and the backticks inside would run on past the block's end.
+    f.workspace.set_editor_state("# Title\n\n```python\ndef greet():\n    return 'hello' + (1 # note\n```\n\n" +
+                                 "after\n\n```sh\necho \"open\n```\n\nlast\n\n```nonsense\nsame\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "def") != ws_colour(buffer, "same")));
+    assert(ws_colour(buffer, "def") != ws_colour(buffer, "'hello'"));
+    assert(ws_colour(buffer, "# note") != ws_colour(buffer, "'hello'"));
+    assert(ws_colour(buffer, "after") == "" && ws_colour(buffer, "last") == "");
+    assert(ws_colour(buffer, "echo") != ws_colour(buffer, "same"));
+
+    // Typing in a block, and changing its language.
+    var of_text = ws_colour(buffer, "'hello'");
+    Gtk.TextIter at;
+    buffer.get_iter_at_line(out at, 3);
+    buffer.insert(ref at, "x = 'new'\n", -1);
+    assert(wait_for_condition(() => ws_colour(buffer, "'new'") == of_text));
+    f.workspace.set_editor_state("```nonsense\ndef same\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "def") == ws_colour(buffer, "same")));
+
+    // Another theme brings its own colours.
+    f.workspace.set_editor_state("```py\ns = 'text'\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") == of_text));
+    buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita-dark");
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") != of_text));
+    f.workspace.set_editor_state("", true);
+    HolderLinux.CodeBlockColours.wait_ms = 80;
+}
+
+private void test_a_closed_card_is_not_coloured() {
+    HolderLinux.CodeBlockColours.wait_ms = 1;
+    var buffer = new GtkSource.Buffer(null);
+    HolderLinux.CodeBlockColours.attach(buffer);
+    buffer.set_text("```c\nint a;\n```\n", -1);
+    WeakRef gone = WeakRef(buffer);
+    buffer = null;
+    assert(gone.get() == null);
+    // Its timer still runs out.
+    var later = false;
+    Timeout.add(20, () => { later = true; return Source.REMOVE; });
+    assert(wait_for_condition(() => later));
+    HolderLinux.CodeBlockColours.wait_ms = 80;
+}
+
+private void test_finding_code_blocks_and_their_language() {
+    var text = "```python\na\n```\n~~~~ js {x}\n~~~\nb\n~~~~\n```one``` line\n```\nno word\n```\n```c\n```\n```go\nstill typing";
+    var blocks = HolderLinux.CodeBlockColours.find_blocks(text.split("\n"));
+    assert(blocks.size == 2);
+    assert(blocks[0].word == "python" && blocks[0].first_line == 1 && blocks[0].end_line == 2);
+    assert(blocks[1].word == "js" && blocks[1].first_line == 4 && blocks[1].end_line == 6);
+
+    string[] words = {
+        "python", "python3", "Python", "py", "python3", "python3", "javascript", "js", "bash", "sh", "yml", "yaml",
+        "c++", "cpp", "rs", "rust", "C#", "c-sharp", "vala", "vala"
+    };
+    for (int i = 0; i < words.length; i += 2) {
+        var language = HolderLinux.CodeBlockColours.find_language(words[i]);
+        Test.message("%s: %s", words[i], language?.id ?? "none");
+        assert(language != null && ((!) language).id == words[i + 1]);
+    }
+    assert(HolderLinux.CodeBlockColours.find_language("nonsense") == null);
+}
+
 private void test_the_cards_bar_formats_the_text() {
     var f = new RecordingWorkspace();
     var bar = f.workspace.card_bar;
@@ -219,6 +299,13 @@ private void test_the_cards_bar_formats_the_text() {
     bar.buttons[0].clicked();
     bar.buttons[0].clicked();
     assert(f.editor_text() == "word");
+
+    // Under the card's title a heading starts one lower.
+    f.set_text_and_select("# Title\n\nword", 9, 9);
+    bar.buttons[3].clicked();
+    assert(f.editor_text() == "# Title\n\n## word");
+    bar.buttons[3].clicked();
+    assert(f.editor_text() == "# Title\n\n### word");
 
     // Nothing to format in text that can't be changed.
     f.workspace.set_editor_state("word", false);
@@ -721,6 +808,9 @@ internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/app_message", test_an_app_message_offers_the_debug_panel);
     av_add_test("/app_views/workspace/search_entry", test_the_search_entry_raises_its_requests);
     av_add_test("/app_views/workspace/find_replace", test_find_and_replace_shows_hides_and_asks);
+    av_add_test("/app_views/workspace/code_blocks", test_code_blocks_are_coloured_by_their_language);
+    av_add_test("/app_views/workspace/code_blocks/closed", test_a_closed_card_is_not_coloured);
+    av_add_test("/app_views/workspace/code_blocks/finding", test_finding_code_blocks_and_their_language);
     av_add_test("/app_views/workspace/card_bar", test_the_cards_bar_formats_the_text);
     av_add_test("/app_views/workspace/dropped_images", test_dropped_images_are_inserted_at_their_mark);
     av_add_test("/app_views/workspace/card_details", test_card_details_open_beside_the_card);

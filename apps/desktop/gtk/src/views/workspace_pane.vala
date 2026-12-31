@@ -830,6 +830,7 @@ public class WorkspacePane : Object {
         editor_buffer = new GtkSource.Buffer(null);
         editor_buffer.set_highlight_matching_brackets(true);
         MarkdownHighlighting.apply(editor_buffer);
+        CodeBlockColours.attach(editor_buffer);
 
         tag_highlighting_controller = new TagHighlightingController();
         validated_tag_style = new Gtk.TextTag("holder-validated-tag");
@@ -1177,7 +1178,17 @@ public class WorkspacePane : Object {
             line_end.forward_to_line_end();
             lines[index] = editor_buffer.get_text(line_start, line_end, false);
         }
-        var edits = markdown_editing_controller.decide_line_edits(lines, command);
+        var heading_level = 1;
+        if (command == MarkdownLineCommand.CYCLE_HEADING) {
+            Gtk.TextIter text_start;
+            Gtk.TextIter above_end;
+            editor_buffer.get_start_iter(out text_start);
+            editor_buffer.get_iter_at_line(out above_end, first_line);
+            heading_level = MarkdownEditingController.new_heading_level(
+                editor_buffer.get_text(text_start, above_end, false).split("\n")
+            );
+        }
+        var edits = markdown_editing_controller.decide_line_edits(lines, command, heading_level);
 
         var start_mark = editor_buffer.create_mark(null, selection_start, has_selection);
         var end_mark = editor_buffer.create_mark(null, selection_end, false);

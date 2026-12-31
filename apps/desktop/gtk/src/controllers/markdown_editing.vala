@@ -157,8 +157,25 @@ internal class MarkdownEditingController : Object {
         return new MarkdownListDecision(MarkdownListAction.NONE);
     }
 
+    // A new heading goes beside the one above it, or right under the card's title.
+    public static int new_heading_level(string[] lines_above) {
+        var level = 0;
+        var in_code = false;
+        foreach (var line in lines_above) {
+            var text = line.strip();
+            if (text.has_prefix("```") || text.has_prefix("~~~")) in_code = !in_code;
+            if (in_code) continue;
+            var marks = 0;
+            while (text[marks] == '#') marks++;
+            if (marks >= 1 && marks <= 6 && (text[marks] == ' ' || text[marks] == '\t')) level = marks;
+        }
+        // The command goes three deep.
+        return level == 0 ? 1 : level.clamp(2, 3);
+    }
+
     public MarkdownPrefixEdit[] decide_line_edits(string[] lines,
-                                                   MarkdownLineCommand command) {
+                                                   MarkdownLineCommand command,
+                                                   int new_heading_level = 1) {
         var edits = new MarkdownPrefixEdit[lines.length];
         var remove_target = line_command_should_toggle_off(lines, command);
         var number = 1;
@@ -172,7 +189,7 @@ internal class MarkdownEditingController : Object {
                     edits[index] = decide_outdent(line);
                     break;
                 case MarkdownLineCommand.CYCLE_HEADING:
-                    edits[index] = decide_heading(line);
+                    edits[index] = decide_heading(line, new_heading_level);
                     break;
                 case MarkdownLineCommand.NUMBERED_LIST:
                     edits[index] = decide_list(
@@ -291,7 +308,7 @@ internal class MarkdownEditingController : Object {
         return new MarkdownPrefixEdit(spaces, "");
     }
 
-    private MarkdownPrefixEdit decide_heading(string line) {
+    private MarkdownPrefixEdit decide_heading(string line, int new_level) {
         var heading = match_line(line, "^([ \\t]*)(#{1,6})(?:[ \\t]+(.*))?$");
         if (heading != null) {
             var indentation = heading.fetch(1);
@@ -306,7 +323,7 @@ internal class MarkdownEditingController : Object {
         var plain = parse_list_line(line);
         return new MarkdownPrefixEdit(
             plain.indentation.char_count(),
-            plain.indentation + "# "
+            plain.indentation + string.nfill(new_level, '#') + " "
         );
     }
 
