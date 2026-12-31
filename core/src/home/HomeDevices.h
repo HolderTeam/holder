@@ -46,6 +46,7 @@ void remember_this_device(const holder::model::Project& home, const std::string&
 struct ThisDevice {
   std::string name;
   std::string ssh_key;
+  bool operator==(const ThisDevice&) const = default;
 };
 void name_this_device(const std::filesystem::path& data_folder, const ThisDevice& device);
 

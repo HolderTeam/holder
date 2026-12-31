@@ -77,9 +77,12 @@ void finish_merging_home(
 
 void name_this_computer(const holder::platform::Db& db) {
   try {
-    const auto name = boost::asio::ip::host_name();
     // Without a network's part, such as ".local" on a Mac.
-    holder::home::name_this_device(db.path().parent_path(), {name.substr(0, name.find('.')), ""});
+    auto name = boost::asio::ip::host_name();
+    name = name.substr(0, name.find('.'));
+    // A Mac without a name of its own can be called by its address.
+    if (name.find_first_not_of("0123456789") == std::string::npos) name.clear();
+    holder::home::name_this_device(db.path().parent_path(), {name, ""});
   } catch (const std::exception& error) {
     spdlog::warn("Can't note what this computer is called: {}", error.what());
   }
