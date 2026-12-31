@@ -931,6 +931,10 @@ private void exercise_link_picker(bool allow) {
     collect_dropdowns(picker, dropdowns);
     var target = dropdowns[0];
     assert(target.selected == 0);
+    assert(target.enable_search && target.expression != null);
+    var filter = new Gtk.StringFilter(target.expression) { match_mode = target.search_match_mode, search = "rd 2" };
+    assert(!filter.match(target.model.get_item(1)));
+    assert(filter.match(target.model.get_item(2)));
     var source = (!) source_choice(picker, "Card 1");
     source.active = true;
     assert(!picker.get_response_enabled("ok"));

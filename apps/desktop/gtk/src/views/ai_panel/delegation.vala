@@ -176,7 +176,11 @@ internal class DelegationView : Gtk.Box {
                 list.append(caption("Link matching notes to"));
                 var options = new Gtk.StringList({ "Choose a destination…" });
                 foreach (var name in names) options.append(name);
-                destination = new Gtk.DropDown(options, null) { enable_search = true };
+                var title = new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string");
+                destination = new Gtk.DropDown(options, title) {
+                    enable_search = true,
+                    search_match_mode = Gtk.StringFilterMatchMode.SUBSTRING
+                };
                 list.append(destination);
                 search.placeholder_text = "Filter source notes";
                 list.append(search);
