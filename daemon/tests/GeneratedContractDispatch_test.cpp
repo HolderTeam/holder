@@ -657,6 +657,30 @@ Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
   return {};
 }
+Claim add_resource_attribution(
+    holder_context& context,
+    std::string,
+    std::string,
+    const NewResourceAttribution& attribution
+) {
+  REQUIRE(attribution.role == NewResourceAttributionRole::Creator);
+  REQUIRE(attribution.credit);
+  REQUIRE(attribution.credit->text == "A. Smith");
+  context.invoke("add_resource_attribution");
+  return {};
+}
+Page<Claim>
+list_resource_attributions(holder_context& context, std::string, std::string, std::optional<ListResourceAttributionsRole> role, std::int32_t, std::optional<std::string>) {
+  REQUIRE(role == ListResourceAttributionsRole::Sender);
+  context.invoke("list_resource_attributions");
+  return {};
+}
+Page<Claim>
+list_identity_attributions(holder_context& context, std::string, std::string, std::optional<ListIdentityAttributionsRole> role, std::int32_t, std::optional<std::string>) {
+  REQUIRE(role == ListIdentityAttributionsRole::DepictedPerson);
+  context.invoke("list_identity_attributions");
+  return {};
+}
 Claim withdraw_claim(holder_context& context, std::string, std::string) {
   context.invoke("withdraw_claim");
   return {};
@@ -766,6 +790,21 @@ TEST_CASE(
       {"list_claims",
        "GET",
        "/projects/a/claims?object_type=identity&object_id=i",
+       "",
+       identity_read},
+      {"add_resource_attribution",
+       "POST",
+       "/projects/a/resources/paper/attributions",
+       R"({"identity_id":"i","role":"creator","credit":{"field":"author","index":0,"text":"A. Smith"}})",
+       identity_write},
+      {"list_resource_attributions",
+       "GET",
+       "/projects/a/resources/letter/attributions?role=sender",
+       "",
+       identity_read},
+      {"list_identity_attributions",
+       "GET",
+       "/projects/a/identities/i/attributions?role=depicted_person",
        "",
        identity_read},
       {"withdraw_claim", "POST", "/projects/a/claims/c/withdraw", "", identity_write},

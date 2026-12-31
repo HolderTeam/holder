@@ -2,6 +2,85 @@ using GLib;
 
 namespace HolderLinuxTests {
 
+private class ProjectLanguageApi : Object, HolderLinux.IPrimaryTranslationApi, HolderLinux.IProjectLanguageApi {
+    public Gee.HashMap<string, string>? own = new Gee.HashMap<string, string>();
+    public bool fail;
+
+    public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
+        return new HolderLinux.PrimaryTranslationSettings("en", { "en", "fr" }, own);
+    }
+
+    public async HolderLinux.PrimaryTranslationSettings set_project_translation_language(
+        string project_id, string? language) throws Error {
+        Idle.add(set_project_translation_language.callback);
+        yield;
+        if (fail) throw new IOError.FAILED("disk full");
+        if (language == null) ((!) own).unset(project_id);
+        else ((!) own)[project_id] = (!) language;
+        return yield get_primary_translation_settings();
+    }
+
+    public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
+        assert_not_reached();
+    }
+
+    public async HolderLinux.AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
+        string project_id, string extraction_id) throws Error {
+        assert_not_reached();
+    }
+
+    public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
+        string project_id, string extraction_id, string language) throws Error {
+        assert_not_reached();
+    }
+}
+
+private void test_a_project_has_its_own_language() {
+    var api = new ProjectLanguageApi();
+    var overrides = new HolderLinux.OverridesSettings(overrides_test_settings(), overrides_test_project("a", "Notes"), api);
+    var looked_up = 0;
+    var problem = "";
+    overrides.language_changed.connect(() => { looked_up++; });
+    overrides.failed.connect((message) => { problem = message; });
+    var window = new Adw.Window() { content = overrides.page };
+    window.present();
+    av_settle();
+    assert(overrides.summary() == "None");
+    ((!) overrides_button(overrides.page, "Change a Setting…")).clicked();
+    var offered = (!) overrides_row((!) overrides.choosing, "Primary language");
+    assert(offered.subtitle == "Now: English");
+    offered.activated();
+    assert(wait_for_condition(() => overrides.summary() == "1 setting changed"));
+    assert(((!) api.own)["a"] == "fr" && looked_up == 1);
+    var row = (!) overrides_row(overrides.page, "Primary language");
+    assert(row.subtitle == "Everywhere else: English");
+    assert(((Gtk.DropDown) row.activatable_widget).selected == 1);
+
+    // One that can't be saved goes back, and says so.
+    api.fail = true;
+    ((Gtk.DropDown) row.activatable_widget).selected = 0;
+    assert(wait_for_condition(() => problem == "Couldn't change the language: disk full"));
+    row = (!) overrides_row(overrides.page, "Primary language");
+    assert(((Gtk.DropDown) row.activatable_widget).selected == 1 && looked_up == 1);
+
+    // It can be the same as everywhere else, and stays that when the other changes.
+    api.fail = false;
+    ((Gtk.DropDown) row.activatable_widget).selected = 0;
+    assert(wait_for_condition(() => ((!) api.own)["a"] == "en" && looked_up == 2));
+    ((!) overrides_button(overrides.page, "Reset")).clicked();
+    assert(wait_for_condition(() => overrides.summary() == "None" && ((!) api.own).is_empty));
+
+    // An older Holder can't do it, so it isn't offered.
+    api.own = null;
+    var older = new HolderLinux.OverridesSettings(overrides_test_settings(), overrides_test_project("a", "Notes"), api);
+    window.content = older.page;
+    av_settle();
+    ((!) overrides_button(older.page, "Change a Setting…")).clicked();
+    assert(overrides_row((!) older.choosing, "Primary language") == null);
+    window.destroy();
+    av_settle();
+}
+
 private Settings overrides_test_settings() {
     return new Settings.with_backend(HolderLinux.AppSettings.SCHEMA_ID, SettingsBackend.memory_settings_backend_new());
 }
@@ -163,6 +242,7 @@ public void register_overrides_settings_tests() {
     var prefix = "/app-views/overrides/";
     av_add_test(prefix + "store", test_a_project_keeps_its_own_choices);
     av_add_test(prefix + "page", test_only_what_differs_is_listed);
+    av_add_test(prefix + "language", test_a_project_has_its_own_language);
     av_add_test(prefix + "trimming", test_trimming_does_nothing_while_whitespace_is_preserved);
     av_add_test(prefix + "preferences", test_preferences_says_which_projects_differ);
 }

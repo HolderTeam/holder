@@ -1648,6 +1648,32 @@ template <> struct codec<holder::contract::ConflictCopyLinkTargetTargetType> {
   }
 };
 
+template <> struct codec<holder::contract::NewResourceAttributionRole> {
+  static json encode(holder::contract::NewResourceAttributionRole value) {
+    switch (value) {
+    case holder::contract::NewResourceAttributionRole::Creator:
+      return "creator";
+    case holder::contract::NewResourceAttributionRole::Sender:
+      return "sender";
+    case holder::contract::NewResourceAttributionRole::Recipient:
+      return "recipient";
+    case holder::contract::NewResourceAttributionRole::DepictedPerson:
+      return "depicted_person";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::NewResourceAttributionRole decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "creator") return holder::contract::NewResourceAttributionRole::Creator;
+    if (text == "sender") return holder::contract::NewResourceAttributionRole::Sender;
+    if (text == "recipient") return holder::contract::NewResourceAttributionRole::Recipient;
+    if (text == "depicted_person")
+      return holder::contract::NewResourceAttributionRole::DepictedPerson;
+    throw std::invalid_argument("must be one of creator, sender, recipient, depicted_person");
+  }
+};
+
 template <> struct codec<holder::contract::CoreVersion> {
   static json encode(const holder::contract::CoreVersion& value);
   static holder::contract::CoreVersion decode(const json& value);
@@ -2583,6 +2609,14 @@ template <> struct codec<holder::contract::PreferredName> {
 template <> struct codec<holder::contract::NewClaim> {
   static json encode(const holder::contract::NewClaim& value);
   static holder::contract::NewClaim decode(const json& value);
+};
+template <> struct codec<holder::contract::ResourceCredit> {
+  static json encode(const holder::contract::ResourceCredit& value);
+  static holder::contract::ResourceCredit decode(const json& value);
+};
+template <> struct codec<holder::contract::NewResourceAttribution> {
+  static json encode(const holder::contract::NewResourceAttribution& value);
+  static holder::contract::NewResourceAttribution decode(const json& value);
 };
 template <> struct codec<holder::contract::TermStatisticsRequest> {
   static json encode(const holder::contract::TermStatisticsRequest& value);
@@ -16827,6 +16861,128 @@ inline holder::contract::NewClaim codec<holder::contract::NewClaim>::decode(cons
     out.corrects = check_text(
         decode_field<std::string>(item, "corrects"),
         "corrects",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ResourceCredit>::encode(
+    const holder::contract::ResourceCredit& value
+) {
+  json result = json::object();
+  result["field"] = codec<std::string>::encode(value.field);
+  result["index"] = codec<std::int32_t>::encode(value.index);
+  result["text"] = codec<std::string>::encode(value.text);
+  return result;
+}
+inline holder::contract::ResourceCredit codec<holder::contract::ResourceCredit>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ResourceCredit object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "field" && it.key() != "index" && it.key() != "text")
+      throw std::invalid_argument("ResourceCredit has no field " + it.key());
+  holder::contract::ResourceCredit out;
+  if (value.contains("field") && !value.at("field").is_null()) {
+    const auto& item = value.at("field");
+    out.field = check_text(
+        decode_field<std::string>(item, "field"),
+        "field",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("field is required and must not be null");
+  }
+  if (value.contains("index") && !value.at("index").is_null()) {
+    const auto& item = value.at("index");
+    out.index = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "index"),
+        "index",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("index is required and must not be null");
+  }
+  if (value.contains("text") && !value.at("text").is_null()) {
+    const auto& item = value.at("text");
+    out.text = check_text(
+        decode_field<std::string>(item, "text"),
+        "text",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::NewResourceAttribution>::encode(
+    const holder::contract::NewResourceAttribution& value
+) {
+  json result = json::object();
+  result["identity_id"] = codec<std::string>::encode(value.identity_id);
+  result["role"] = codec<holder::contract::NewResourceAttributionRole>::encode(value.role);
+  result["credit"] = value.credit ? codec<holder::contract::ResourceCredit>::encode(*value.credit)
+                                  : json(nullptr);
+  result["source"] = value.source ? codec<holder::contract::ClaimReference>::encode(*value.source)
+                                  : json(nullptr);
+  result["asserted_by"] = value.asserted_by ? codec<std::string>::encode(*value.asserted_by)
+                                            : json(nullptr);
+  result["replaces"] = value.replaces ? codec<std::string>::encode(*value.replaces) : json(nullptr);
+  return result;
+}
+inline holder::contract::NewResourceAttribution codec<
+    holder::contract::NewResourceAttribution>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a NewResourceAttribution object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "identity_id" && it.key() != "role" && it.key() != "credit" &&
+        it.key() != "source" && it.key() != "asserted_by" && it.key() != "replaces")
+      throw std::invalid_argument("NewResourceAttribution has no field " + it.key());
+  holder::contract::NewResourceAttribution out;
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identity_id is required and must not be null");
+  }
+  if (value.contains("role") && !value.at("role").is_null()) {
+    const auto& item = value.at("role");
+    out.role = decode_field<holder::contract::NewResourceAttributionRole>(item, "role");
+  } else {
+    throw std::invalid_argument("role is required and must not be null");
+  }
+  if (value.contains("credit") && !value.at("credit").is_null()) {
+    const auto& item = value.at("credit");
+    out.credit = codec<holder::contract::ResourceCredit>::decode(item);
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ClaimReference>::decode(item);
+  }
+  if (value.contains("asserted_by") && !value.at("asserted_by").is_null()) {
+    const auto& item = value.at("asserted_by");
+    out.asserted_by = check_text(
+        decode_field<std::string>(item, "asserted_by"),
+        "asserted_by",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("replaces") && !value.at("replaces").is_null()) {
+    const auto& item = value.at("replaces");
+    out.replaces = check_text(
+        decode_field<std::string>(item, "replaces"),
+        "replaces",
         1,
         std::numeric_limits<std::size_t>::max()
     );

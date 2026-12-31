@@ -1005,6 +1005,30 @@ struct NewClaim {
                                        ///< remains available independently.
 };
 
+/// A specific entry in the Resource metadata the caller inspected.
+struct ResourceCredit {
+  std::string field; ///< The metadata name, such as author.
+  std::int32_t index{}; ///< Zero-based position in that field's ordered values.
+  std::string
+      text; ///< The exact spelling at this position. A change before saving causes a conflict.
+};
+
+/// This person's role on this Resource.
+enum class NewResourceAttributionRole { Creator, Sender, Recipient, DepictedPerson };
+
+/// An explicit match between a Resource and one person in this project.
+struct NewResourceAttribution {
+  std::string identity_id; ///< The person the caller has identified.
+  NewResourceAttributionRole role; ///< This person's role on this Resource.
+  std::optional<ResourceCredit>
+      credit; ///< Quote a metadata entry in a separate text claim cited by this attribution.
+  std::optional<ClaimReference>
+      source; ///< Supporting evidence. With a credit, the credit claim cites this source.
+  std::optional<std::string> asserted_by; ///< Who made this assertion, if known.
+  std::optional<std::string> replaces; ///< Withdraw this live attribution for the same Resource and
+                                       ///< role as part of saving its correction.
+};
+
 /// Terms to count across one project's cards, in one language.
 struct TermStatisticsRequest {
   std::string project_id; ///< The project whose cards to count.
@@ -4459,6 +4483,54 @@ Page<Claim> list_claims(
     ListClaimsObjectType object_type,
     std::string object_id,
     ListClaimsScope scope,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Record one person's role on a Resource without editing the Resource.
+/// Only link a person explicitly identified by the caller. A spelling alone cannot identify
+/// someone. A cited credit must match the current metadata. Open the returned source claim for its
+/// exact text. For disputed authorship add independent claims. Supply replaces only to correct a
+/// specific match. The new claim cites the withdrawn original in corrects. Use withdraw_claim to
+/// retract without replacing.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim add_resource_attribution(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    const NewResourceAttribution& attribution
+);
+
+enum class ListResourceAttributionsRole { Creator, Sender, Recipient, DepictedPerson };
+
+/// List active attributions on this Resource in claim ID order, one per assertion.
+/// Open each target Identity and follow source for evidence. Independent assertions may disagree.
+/// Read the Resource itself for the original credit order.
+/// @param role Only this role.
+/// @param cursor Continue for the same Resource and role.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_resource_attributions(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::optional<ListResourceAttributionsRole> role,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+enum class ListIdentityAttributionsRole { Creator, Sender, Recipient, DepictedPerson };
+
+/// List this person's active Resource attributions in claim ID order, one per assertion.
+/// Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+/// unavailable Resources are absent. Use list_claims for the full history.
+/// @param role Only this role.
+/// @param cursor Continue for the same person and role.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_identity_attributions(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    std::optional<ListIdentityAttributionsRole> role,
     std::int32_t limit,
     std::optional<std::string> cursor
 );

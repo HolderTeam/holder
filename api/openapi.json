@@ -16722,6 +16722,152 @@
         }
       }
     },
+    "/projects/{project_id}/identities/{identity_id}/attributions": {
+      "get": {
+        "summary": "List this person's active Resource attributions in claim ID order, one per assertion.",
+        "description": "Open the subject Resource for the work and follow source for evidence. Withdrawn claims and\nunavailable Resources are absent. Use list_claims for the full history.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ResourceRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this role.",
+              "title": "Role"
+            },
+            "description": "Only this role."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue for the same person and role.",
+              "title": "Cursor"
+            },
+            "description": "Continue for the same person and role."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/identities/{identity_id}/backlinks": {
       "get": {
         "summary": "List the cards that refer to a person in this project, newest link first.",
@@ -18684,6 +18830,256 @@
         }
       }
     },
+    "/projects/{project_id}/resources/{resource_id}/attributions": {
+      "get": {
+        "summary": "List active attributions on this Resource in claim ID order, one per assertion.",
+        "description": "Open each target Identity and follow source for evidence. Independent assertions may disagree.\nRead the Resource itself for the original credit order.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ResourceRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this role.",
+              "title": "Role"
+            },
+            "description": "Only this role."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue for the same Resource and role.",
+              "title": "Cursor"
+            },
+            "description": "Continue for the same Resource and role."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Record one person's role on a Resource without editing the Resource.",
+        "description": "Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.\nA cited credit must match the current metadata. Open the returned source claim for its exact text.\nFor disputed authorship add independent claims. Supply replaces only to correct a specific match.\nThe new claim cites the withdrawn original in corrects. Use withdraw_claim to retract without replacing.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewResourceAttribution"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/resources/{resource_id}/backlinks": {
       "get": {
         "summary": "List the links to a resource.",
@@ -19033,6 +19429,84 @@
           },
           "503": {
             "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/translation-language": {
+      "put": {
+        "summary": "Give a project its own Primary language on this device, or null to use the daemon's again.",
+        "description": "It must be one of the supported_languages. Nobody else in the project gets it.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTranslationLanguage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrimaryTranslationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
             "content": {
               "application/json": {
                 "schema": {
@@ -26849,7 +27323,7 @@
           "target_language": {
             "type": "string",
             "title": "Target Language",
-            "description": "The daemon's current Primary language."
+            "description": "The project's current Primary language."
           },
           "missing_packs": {
             "items": {
@@ -34754,6 +35228,70 @@
         "title": "NewResource",
         "description": "A resource to make."
       },
+      "NewResourceAttribution": {
+        "properties": {
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The person the caller has identified."
+          },
+          "role": {
+            "$ref": "#/components/schemas/ResourceRole",
+            "description": "This person's role on this Resource."
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceCredit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quote a metadata entry in a separate text claim cited by this attribution."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Supporting evidence. With a credit, the credit claim cites this source."
+          },
+          "asserted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made this assertion, if known."
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Withdraw this live attribution for the same Resource and role as part of saving its correction."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "identity_id",
+          "role"
+        ],
+        "title": "NewResourceAttribution",
+        "description": "An explicit match between a Resource and one person in this project."
+      },
       "NewStorageLocation": {
         "properties": {
           "location_id": {
@@ -35234,16 +35772,43 @@
             "type": "array",
             "title": "Supported Languages",
             "description": "Target language tags supported by the daemon's model catalog."
+          },
+          "project_languages": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTranslationTarget"
+            },
+            "type": "array",
+            "title": "Project Languages",
+            "description": "Projects with a Primary language of their own. Every other project uses `language`."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "language",
-          "supported_languages"
+          "supported_languages",
+          "project_languages"
         ],
         "title": "PrimaryTranslationSettings",
         "description": "The current target and the daemon's available target language choices."
+      },
+      "PrimaryTranslationSettingsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PrimaryTranslationSettings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "PrimaryTranslationSettingsResponse"
       },
       "PrivacyMode": {
         "type": "string",
@@ -35965,6 +36530,52 @@
           "data"
         ],
         "title": "ProjectStorageLocationResponse"
+      },
+      "ProjectTranslationLanguage": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The target language tag, or null to use the daemon's Primary language again."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "ProjectTranslationLanguage",
+        "description": "A project's own Primary language, kept on this device and never shared with the project."
+      },
+      "ProjectTranslationTarget": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "The project it applies to."
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "description": "The project's target language tag."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "language"
+        ],
+        "title": "ProjectTranslationTarget",
+        "description": "A project that has its own Primary language on this device."
       },
       "ProjectUpdate": {
         "properties": {
@@ -36795,6 +37406,39 @@
         "title": "ResourceAsset",
         "description": "A file that belongs to a resource."
       },
+      "ResourceCredit": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Field",
+            "description": "The metadata name, such as author."
+          },
+          "index": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Index",
+            "description": "Zero-based position in that field's ordered values."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text",
+            "description": "The exact spelling at this position. A change before saving causes a conflict."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "index",
+          "text"
+        ],
+        "title": "ResourceCredit",
+        "description": "A specific entry in the Resource metadata the caller inspected."
+      },
       "ResourceHistoryMetadata": {
         "properties": {
           "type": {
@@ -37074,6 +37718,15 @@
           "data"
         ],
         "title": "ResourceResponse"
+      },
+      "ResourceRole": {
+        "type": "string",
+        "enum": [
+          "creator",
+          "sender",
+          "recipient",
+          "depicted_person"
+        ]
       },
       "ResourceType": {
         "type": "string",

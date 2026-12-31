@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int64, Record, Timestamp
+from authoring import Field, Int32, Int64, Record, Timestamp
 
 from ..cards.models import CardId
 from ..projects.ids import ProjectId
@@ -206,6 +206,38 @@ class NewClaim(Record):
     """The evidence for this particular assertion, if known."""
     corrects: ClaimId | None = None
     """An earlier assertion about this subject and property. It remains available independently."""
+
+
+type ResourceRole = Literal["creator", "sender", "recipient", "depicted_person"]
+"""How a person is associated with a Resource."""
+
+
+class ResourceCredit(Record):
+    """A specific entry in the Resource metadata the caller inspected."""
+
+    field: Annotated[str, Field(min_length=1)]
+    """The metadata name, such as author."""
+    index: Annotated[Int32, Field(ge=0)]
+    """Zero-based position in that field's ordered values."""
+    text: Annotated[str, Field(min_length=1)]
+    """The exact spelling at this position. A change before saving causes a conflict."""
+
+
+class NewResourceAttribution(Record):
+    """An explicit match between a Resource and one person in this project."""
+
+    identity_id: IdentityId
+    """The person the caller has identified."""
+    role: ResourceRole
+    """This person's role on this Resource."""
+    credit: ResourceCredit | None = None
+    """Quote a metadata entry in a separate text claim cited by this attribution."""
+    source: ClaimReference | None = None
+    """Supporting evidence. With a credit, the credit claim cites this source."""
+    asserted_by: IdentityId | None = None
+    """Who made this assertion, if known."""
+    replaces: ClaimId | None = None
+    """Withdraw this live attribution for the same Resource and role as part of saving its correction."""
 
 
 class PreferredName(Record):

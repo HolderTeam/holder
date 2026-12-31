@@ -423,6 +423,7 @@ from .new_milestone import NewMilestone
 from .new_project import NewProject
 from .new_project_id_scheme import NewProjectIdScheme
 from .new_resource import NewResource
+from .new_resource_attribution import NewResourceAttribution
 from .new_storage_location import NewStorageLocation
 from .new_translation import NewTranslation
 from .ocr_pack import OcrPack
@@ -440,6 +441,7 @@ from .preferred_location_request import PreferredLocationRequest
 from .preferred_name import PreferredName
 from .primary_translation_language import PrimaryTranslationLanguage
 from .primary_translation_settings import PrimaryTranslationSettings
+from .primary_translation_settings_response import PrimaryTranslationSettingsResponse
 from .privacy_mode import PrivacyMode
 from .project import Project
 from .project_activity import ProjectActivity
@@ -465,6 +467,8 @@ from .project_settings_response import ProjectSettingsResponse
 from .project_settings_update import ProjectSettingsUpdate
 from .project_storage_location import ProjectStorageLocation
 from .project_storage_location_response import ProjectStorageLocationResponse
+from .project_translation_language import ProjectTranslationLanguage
+from .project_translation_target import ProjectTranslationTarget
 from .project_update import ProjectUpdate
 from .pull_changes import PullChanges
 from .pull_clash import PullClash
@@ -495,6 +499,7 @@ from .remote_test_result_response import RemoteTestResultResponse
 from .remote_test_result_status import RemoteTestResultStatus
 from .resource import Resource
 from .resource_asset import ResourceAsset
+from .resource_credit import ResourceCredit
 from .resource_history_metadata import ResourceHistoryMetadata
 from .resource_history_page import ResourceHistoryPage
 from .resource_history_page_response import ResourceHistoryPageResponse
@@ -508,6 +513,7 @@ from .resource_history_snapshot_response import ResourceHistorySnapshotResponse
 from .resource_list_response import ResourceListResponse
 from .resource_metadata import ResourceMetadata
 from .resource_response import ResourceResponse
+from .resource_role import ResourceRole
 from .resource_update import ResourceUpdate
 from .runner_capabilities_data import RunnerCapabilitiesData
 from .runner_capabilities_response import RunnerCapabilitiesResponse
@@ -986,6 +992,7 @@ __all__ = (
     "NewProject",
     "NewProjectIdScheme",
     "NewResource",
+    "NewResourceAttribution",
     "NewStorageLocation",
     "NewTranslation",
     "OcrPack",
@@ -1003,6 +1010,7 @@ __all__ = (
     "PreferredName",
     "PrimaryTranslationLanguage",
     "PrimaryTranslationSettings",
+    "PrimaryTranslationSettingsResponse",
     "PrivacyMode",
     "Project",
     "ProjectActivity",
@@ -1024,6 +1032,8 @@ __all__ = (
     "ProjectSettingsUpdate",
     "ProjectStorageLocation",
     "ProjectStorageLocationResponse",
+    "ProjectTranslationLanguage",
+    "ProjectTranslationTarget",
     "ProjectUpdate",
     "PullChanges",
     "PullClash",
@@ -1050,6 +1060,7 @@ __all__ = (
     "RemoteTestResultStatus",
     "Resource",
     "ResourceAsset",
+    "ResourceCredit",
     "ResourceHistoryMetadata",
     "ResourceHistoryPage",
     "ResourceHistoryPageResponse",
@@ -1061,6 +1072,7 @@ __all__ = (
     "ResourceListResponse",
     "ResourceMetadata",
     "ResourceResponse",
+    "ResourceRole",
     "ResourceUpdate",
     "RunnerCapabilitiesData",
     "RunnerCapabilitiesResponse",

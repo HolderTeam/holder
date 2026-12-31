@@ -80,7 +80,8 @@ that every switch in Preferences starts off.
 4. If people could want it differently in one project, let them override it: add
    it to `choices()` in `src/views/overrides_settings.vala` with the same title,
    call `add_overrides()` after its row in Preferences, and read it with
-   `ProjectOverrides.get_boolean()` wherever it is used. Only switches can be
-   overridden so far.
+   `ProjectOverrides.get_boolean()` wherever it is used. That is for
+   switches. The primary language is the one other setting so far: the daemon
+   keeps it, also for each project.
 5. Look at it, wide and narrow. Start the app without `GTK_THEME` set, as that
    variable turns off the app's normal styling.

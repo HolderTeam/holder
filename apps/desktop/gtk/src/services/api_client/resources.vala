@@ -38,7 +38,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         var root = yield client.request_json("GET", path, null, null);
         string? language = null;
         try {
-            language = (yield client.get_primary_translation_settings()).language;
+            language = (yield client.get_primary_translation_settings()).language_in(project_id);
         } catch (Error e) {
             debug("Could not read preferred PDF title language: %s", e.message);
         }

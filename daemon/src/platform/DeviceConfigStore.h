@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -27,6 +28,15 @@ std::optional<std::size_t> translation_gpu_attempt();
 void suspend_translation_gpu(std::size_t attempt);
 void set_translation_gpu_enabled(holder::platform::Db& db, bool enabled);
 std::string primary_translation_language();
+// The project's own, or else the daemon's.
+std::string primary_translation_language(const std::string& project_id);
+std::map<std::string, std::string> project_translation_languages();
+// Nothing for the daemon's again. True if this changed anything.
+bool set_project_translation_language(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::optional<std::string>& language
+);
 bool set_primary_translation_language(
     holder::platform::Db& db,
     std::string language,

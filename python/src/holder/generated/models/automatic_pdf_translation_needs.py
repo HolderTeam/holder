@@ -14,7 +14,7 @@ class AutomaticPdfTranslationNeeds:
     """Model requirements for the current PDF text and Primary language.
 
     Attributes:
-        target_language (str): The daemon's current Primary language.
+        target_language (str): The project's current Primary language.
         missing_packs (list[str]): Catalog IDs for required models that are not installed.
         unsupported_languages (list[str]): Identified source languages with no model for the target.
     """
