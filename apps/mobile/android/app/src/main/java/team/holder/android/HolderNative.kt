@@ -45,6 +45,7 @@ import team.holder.android.contract.ConflictCopy
 import team.holder.android.contract.ConflictException
 import team.holder.android.contract.DeleteProjectTrashItemType
 import team.holder.android.contract.EmptyTrashType
+import team.holder.android.contract.ListCardsCardType
 import team.holder.android.contract.ListCardsOrder
 import team.holder.android.contract.ListCardsParent
 import team.holder.android.contract.NewCard
@@ -1021,13 +1022,14 @@ object HolderNative {
         return result.distinctBy { it.cardId }
     }
 
-    /** Counts the live cards directly under [cardId]. */
+    /** Counts the live cards directly under [cardId], AI cards and threads included. */
     fun countCardChildren(projectId: String, cardId: String): Int = readLane.call { context ->
         val parent = ListCardsParent.CardId(cardId)
         var count = 0
         var cursor: String? = null
         do {
-            val page = Cards.listCards(context, projectId, parent, limit = 500, cursor = cursor)
+            val page = Cards.listCards(context, projectId, parent, limit = 500, cursor = cursor,
+                cardType = ListCardsCardType.ANY)
             count += page.items.size
             cursor = page.nextCursor
         } while (cursor != null)

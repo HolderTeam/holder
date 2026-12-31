@@ -70,17 +70,8 @@ list_card_reference_candidates(holder_context& context, const CardReferenceCandi
   context.invoke("list_card_reference_candidates");
   return {};
 }
-Page<CardListItem> list_cards(
-    holder_context& context,
-    std::string,
-    std::optional<ListCardsParent>,
-    std::optional<std::string>,
-    ListCardsOrder,
-    std::int32_t,
-    std::optional<std::string>,
-    bool,
-    bool
-) {
+Page<CardListItem>
+list_cards(holder_context& context, std::string, std::optional<ListCardsParent>, std::optional<std::string>, ListCardsOrder, std::int32_t, std::optional<std::string>, bool, bool, std::optional<ListCardsCardType>) {
   context.invoke("list_cards");
   return {};
 }

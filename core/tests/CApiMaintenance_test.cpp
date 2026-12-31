@@ -390,6 +390,7 @@ TEST_CASE("Generated API aliases preserve their documented behavior", "[capi][br
           nullptr,
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           host.arena.get(),
           &page,
           &host.error
@@ -472,6 +473,7 @@ TEST_CASE(
           nullptr,
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           host.arena.get(),
           &cards,
           &host.error
