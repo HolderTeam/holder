@@ -2653,6 +2653,7 @@ public class MainWindow : Adw.ApplicationWindow {
     // A card or the project's overview was loaded. That can be behind one of the project's places.
     internal void show_loaded_card() {
         page_shown = false;
+        if (!place_visit.is_of(controller.selected_project_id())) workspace.forget_waiting_place();
         if (workspace.card_in_view) {
             // The place is about the project, so another card leaves it open.
             var project_id = controller.selected_project_id();
