@@ -933,6 +933,65 @@ TEST_CASE("Encrypted recovery carries claims across capture batches", "[recovery
   CHECK(stored.find("Private name") == std::string::npos);
 }
 
+TEST_CASE(
+    "Recovery reconnects a corrected Resource attribution and its credit",
+    "[recovery][people]"
+) {
+  Host host;
+  const auto& id = host.project_id;
+  const auto alice = contract::create_identity(host.context, id).identity_id;
+  const auto namesake = contract::create_identity(host.context, id).identity_id;
+  const auto evidence = host.card("Title page");
+  contract::NewResource paper;
+  paper.type = "paper";
+  paper.label = "Catalogue";
+  paper.metadata.emplace()["author"] = {"B. Jones", "A. Smith"};
+  const auto resource = contract::create_resource(host.context, id, paper).resource_id;
+  contract::NewResourceAttribution match;
+  match.identity_id = namesake;
+  match.role = contract::NewResourceAttributionRole::Creator;
+  match.credit = contract::ResourceCredit{"author", 1, "A. Smith"};
+  match.source = contract::ClaimReference{contract::ClaimReferenceObjectType::Card, evidence};
+  const auto wrong = contract::add_resource_attribution(host.context, id, resource, match);
+  REQUIRE(wrong.source);
+  match.identity_id = alice;
+  match.replaces = wrong.claim_id;
+  match.credit.reset();
+  match.source = wrong.source;
+  const auto right = contract::add_resource_attribution(host.context, id, resource, match);
+
+  auto lines = host.lines(id, 1);
+  std::reverse(lines.begin(), lines.end());
+  const auto copy = host.restore(lines).project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto sources = holder::resource::ResourceRepo(host.db).list(copy);
+  REQUIRE(sources.size() == 1);
+  const auto& restored = sources.front();
+  CHECK(restored.resource_id != resource);
+  CHECK(restored.metadata == *paper.metadata);
+  const auto page =
+      contract::list_resource_attributions(host.context, copy, restored.resource_id, {}, 10, {});
+  REQUIRE(page.items.size() == 1);
+  const auto& assignment = page.items.front();
+  CHECK(assignment.claim_id != right.claim_id);
+  const auto person = std::get<contract::ClaimRelationship>(assignment.value).target.object_id;
+  CHECK(person != alice);
+  REQUIRE(records.get(copy, person));
+  REQUIRE(assignment.corrects);
+  CHECK(*assignment.corrects != wrong.claim_id);
+  const auto original = contract::get_claim(host.context, copy, *assignment.corrects);
+  CHECK(original.withdrawn);
+  REQUIRE(original.source);
+  REQUIRE(assignment.source);
+  CHECK(original.source->object_id == assignment.source->object_id);
+  CHECK(assignment.source->object_id != wrong.source->object_id);
+  const auto quote = contract::get_claim(host.context, copy, assignment.source->object_id);
+  CHECK(quote.subject.object_id == restored.resource_id);
+  CHECK(std::get<contract::ClaimText>(quote.value).text == "A. Smith");
+  REQUIRE(quote.source);
+  CHECK(quote.source->object_id == host.by_title(copy).at("Title page").card_id);
+}
+
 TEST_CASE("Disputed authorship keeps both claims and one shared source", "[recovery][people]") {
   Host host;
   const auto& id = host.project_id;

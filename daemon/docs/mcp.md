@@ -348,6 +348,12 @@ Use `list_identity_backlinks` to find the live cards that refer to a person.
 Group links by `kind` and use `get_card` with each `source_id` to read the notes.
 For example, a letter can have an `authored_by` link to Alice and an `about`
 link to Bob. Both people must belong to the selected project.
+Use `list_identity_attributions` with a confirmed person's ID to find their
+works, or `list_resource_attributions` to find people on a work. Filter by
+`creator`, `sender`, `recipient` or `depicted_person`. Each page holds at
+most 100 claims. Follow the subject with `get_resource` and check any
+cited claim with `get_claim`. Preserve disagreements between sources.
+
 Use `list_identity_milestones` with the chosen `identity_id` to find meetings
 and promises on live cards. For what Bob owes Alice, supply Bob's ID,
 `role=responsible`, Alice's `counterpart_id` and `outcome=outstanding`.
@@ -413,7 +419,12 @@ remove links within the selected project. The token can also create and edit
 resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
 card keeps those children in their new places. Write access also enables
-`create_identity`, `set_preferred_name`, `add_claim` and `withdraw_claim`.
+`create_identity`, `set_preferred_name`, `add_claim`, `withdraw_claim` and
+`add_resource_attribution`. Only attribute a work to a person the user has
+identified. A matching name alone is insufficient. To cite a credit, supply
+the exact field, zero-based index and text from `get_resource`. A correction
+with `replaces` withdraws the specified match. See the
+[credit example](../../core/docs/identities.md#who-is-credited-on-a-resource).
 
 Set `HOLDER_MCP_ALLOW_WRITES=full` to additionally allow subtree trashing,
 permanent removal of individual trashed cards, and restoring a card from a

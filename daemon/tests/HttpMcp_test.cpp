@@ -114,6 +114,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(tool_named("create_translation") == tools.end());
   CHECK(tool_named("create_identity") == tools.end());
   CHECK(tool_named("add_claim") == tools.end());
+  CHECK(tool_named("add_resource_attribution") == tools.end());
   CHECK(tool_named("withdraw_claim") == tools.end());
   CHECK(tool_named("set_preferred_name") == tools.end());
   CHECK(listed.at("ttlMs") == 0);

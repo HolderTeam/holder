@@ -343,6 +343,66 @@ establishes that two names refer to the same person.
   Pages read the current index. Restart the search after changes that could
   affect the order.
 
+## Who is credited on a Resource
+
+A paper lists `["A. Smith", "Bob Jones"]` under `author`. Another credits
+“Alice Smith”. Importing either list creates no people or matches. Once
+you know which Alice each paper credits, use her project ID for both.
+For the first paper, send this body to
+`POST /projects/{project_id}/resources/{resource_id}/attributions`,
+substituting the IDs of Alice and the card that identifies her.
+
+```json
+{
+  "identity_id": "alice-id",
+  "role": "creator",
+  "credit": {"field": "author", "index": 0, "text": "A. Smith"},
+  "source": {"object_type": "card", "object_id": "title-page-notes"}
+}
+```
+
+Add Bob separately with index 1 and his exact spelling. On a letter use
+`sender` for Alice and `recipient` for Bob. On a photograph someone can be
+both `creator` and `depicted_person`. Multiple claims can name the same
+person or disagree about authorship. Use `asserted_by` to record who
+made each assertion.
+
+Each match is a claim. The subject is the Resource, the property is the
+role, and `value.target` is the Identity. The optional `source` can cite a
+card, Resource, Identity or claim. When you also supply a credit, Holder
+checks the metadata field, zero-based position and exact spelling under
+the project lock. A mismatch returns a conflict without saving anything.
+The attribution then cites a text claim on the same Resource. Open it
+with `get_claim` to see the original spelling and its own source, here the
+title-page notes. Its property is `credit:0:author`, with the entire field
+name after the second colon. The position describes the entry when quoted.
+
+Use `list_identity_attributions` with Alice's ID and `role=creator` to find
+both papers. Use `list_resource_attributions` for the people on one work.
+Both include unwithdrawn relationships in the four roles, including those
+made with `add_claim`, while both endpoints are present. Each result is an
+assertion. Read `get_resource` for the current order of credits. The lists
+use ascending claim ID, default to 100 entries and accept a `limit` of
+1–1,000. Continue with `next_cursor` as `cursor` on the same project,
+endpoint and role.
+
+To correct a mistaken match, post the right person's ID and the same
+role with `replaces` set to the mistaken claim ID. To cite the same
+quotation, pass the original claim's `source` again. Holder withdraws the
+old match and adds the correction with `corrects` in one commit. Another
+attempt to replace an already withdrawn match returns a conflict. For an
+independent interpretation omit `replaces`. Use `withdraw_claim` to
+retract one match without a replacement. Its citation remains readable.
+
+Changing or restoring metadata leaves the claims and their quotations
+alone. Assigning a person leaves the metadata, Resource update time and
+file bytes alone. Deleting the Resource removes it from active lists and
+briefings. `list_claims` and `get_claim` retain the history. The Resource ID
+identifies the work, so restoring the same ID in the same project makes
+its live matches visible again. Give an unrelated import a fresh ID.
+Sync and rebuild use the existing claim files. Recovery rewrites the
+Resource, people, source and correction IDs together.
+
 ## Before I see Alice
 
 Use `get_identity_briefing` or
@@ -463,6 +523,9 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
 | `list_identity_backlinks` | GET /identities/{identity_id}/backlinks | Find cards referring to this person, newest link first. |
 | `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
+| `add_resource_attribution` | POST /resources/{resource_id}/attributions | Associate a person with a work or replace one match. |
+| `list_resource_attributions` | GET /resources/{resource_id}/attributions | Find the people on a work, optionally by role. |
+| `list_identity_attributions` | GET /identities/{identity_id}/attributions | Find a person's works, optionally by role. |
 | `add_claim` | POST /claims | Record a new claim. Use `corrects` for a correction to the same subject and property. |
 | `get_claim` | GET /claims/{claim_id} | Inspect a particular assertion, including its dates and evidence. |
 | `list_claims` | GET /claims | Supply `object_type` and `object_id`. The default scope is `about`. Use `incoming` for relationships to it or `relationships` for both directions. |

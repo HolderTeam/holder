@@ -11,6 +11,8 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
+#include "resource/ExtractionStore.h"
+#include "resource/TranslationStore.h"
 #include "text/Segment.h"
 #include "text/Tokenize.h"
 #include "text/Unicode.h"
@@ -308,12 +310,16 @@ void require_reference(Db& db, const std::string& project_id, const ClaimReferen
   else if (ref.object_type == "card")
     sql = "SELECT 1 FROM cards WHERE project_id=? AND card_id=? AND deleted_at IS NULL";
   else if (ref.object_type == "resource")
-    sql = "SELECT 1 FROM resources WHERE project_id=? AND resource_id=?";
+    sql = "SELECT 1 FROM resources WHERE project_id=? AND resource_id=? AND type NOT IN (?,?)";
   else
     throw std::invalid_argument("unknown claim reference type");
   Statement stmt(db, sql);
   stmt.bind(1, project_id);
   stmt.bind(2, ref.object_id);
+  if (ref.object_type == "resource") {
+    stmt.bind(3, resource::extraction_suppression_type);
+    stmt.bind(4, resource::translation_suppression_type);
+  }
   if (!stmt.next()) throw NotFound("claim reference not found in this project");
 }
 
@@ -326,6 +332,15 @@ std::string literal_phrase(std::string_view text) {
   }
   phrase += '"';
   return phrase;
+}
+
+void require_claim_references(Db& db, const Claim& claim) {
+  const auto& project = claim.project_id;
+  require_reference(db, project, claim.subject);
+  if (const auto* link = std::get_if<ClaimRelationship>(&claim.value))
+    require_reference(db, project, link->target);
+  if (claim.asserted_by) require_reference(db, project, {"identity", *claim.asserted_by});
+  if (claim.source) require_reference(db, project, *claim.source);
 }
 
 std::string all_words(std::string_view query) {
@@ -511,6 +526,7 @@ FROM claims a INDEXED BY idx_claims_target
 CROSS JOIN resources r ON r.project_id = a.project_id AND r.resource_id = a.subject_id
 WHERE a.project_id = ?1 AND a.target_type = 'identity' AND a.target_id = ?2
   AND a.subject_type = 'resource' AND r.updated_at BETWEEN ?3 AND ?4
+  AND r.type NOT IN ('extraction_suppression', 'translation_suppression')
   AND json_extract(a.record_json, '$.withdrawn') = 0
 ORDER BY r.updated_at DESC, r.resource_id, a.claim_id LIMIT ?5
 )sql",
@@ -804,11 +820,7 @@ Claim IdentityStore::add_claim(Claim claim) {
   const auto& project = claim.project_id;
   Access access(*this, project);
   claim.claim_id = generate_id(access.project.id_scheme);
-  require_reference(db_, project, claim.subject);
-  if (const auto* link = std::get_if<ClaimRelationship>(&claim.value))
-    require_reference(db_, project, link->target);
-  if (claim.asserted_by) require_reference(db_, project, {"identity", *claim.asserted_by});
-  if (claim.source) require_reference(db_, project, *claim.source);
+  require_claim_references(db_, claim);
   if (claim.corrects) {
     const auto original = claim_row(db_, project, *claim.corrects);
     if (!original) throw NotFound("claim to correct not found");
@@ -817,6 +829,95 @@ Claim IdentityStore::add_claim(Claim claim) {
   }
   save_locked(access, {}, {claim});
   return claim;
+}
+
+Claim IdentityStore::add_resource_attribution(
+    Claim claim,
+    const std::optional<ResourceCredit>& credit
+) {
+  const auto& project = claim.project_id;
+  Access access(*this, project);
+  const auto* link = std::get_if<ClaimRelationship>(&claim.value);
+  if (claim.subject.object_type != "resource" || !link || link->target.object_type != "identity")
+    throw std::invalid_argument("expected a Resource to person relationship");
+  require_claim_references(db_, claim);
+  std::vector<Claim> changes;
+  if (claim.corrects) {
+    auto old = claim_row(db_, project, *claim.corrects);
+    if (!old) throw NotFound("attribution to replace not found");
+    const auto* target = std::get_if<ClaimRelationship>(&old->value);
+    if (old->subject != claim.subject || old->property != claim.property || !target ||
+        target->target.object_type != "identity")
+      throw std::invalid_argument("expected an attribution for this Resource and role");
+    if (old->withdrawn) throw ConflictError("attribution has already been withdrawn");
+    old->withdrawn = true;
+    changes.push_back(std::move(*old));
+  }
+  if (credit) {
+    // The Resource's owner was checked above. Check the position and spelling while
+    // holding the same project lock as the write, even for two identical names.
+    Statement entry(
+        db_,
+        "SELECT value FROM resource_metadata WHERE resource_id=? AND property=? AND value_index=?"
+    );
+    entry.bind(1, claim.subject.object_id);
+    entry.bind(2, credit->field);
+    entry.bind(3, credit->index);
+    if (!entry.next() || entry.record() != credit->text)
+      throw ConflictError("the Resource credit no longer matches");
+    Claim quote;
+    quote.project_id = project;
+    quote.claim_id = generate_id(access.project.id_scheme);
+    quote.subject = claim.subject;
+    quote.property = "credit:" + std::to_string(credit->index) + ":" + credit->field;
+    quote.value = ClaimText{credit->text};
+    quote.recorded_at = claim.recorded_at;
+    quote.asserted_by = claim.asserted_by;
+    quote.source = claim.source;
+    claim.source = ClaimReference{"claim", quote.claim_id};
+    changes.push_back(std::move(quote));
+  }
+  claim.claim_id = generate_id(access.project.id_scheme);
+  changes.push_back(claim);
+  save_locked(access, {}, changes);
+  return claim;
+}
+
+std::vector<Claim> IdentityStore::attributions(
+    const std::string& project_id,
+    const ClaimReference& endpoint,
+    const std::optional<std::string>& role,
+    const std::string& after,
+    int limit
+) {
+  Access access(*this, project_id);
+  require_reference(db_, project_id, endpoint);
+  // Start with the requested endpoint's index. Filter both ends and the role before
+  // applying the limit so missing sources and other roles cannot consume a page.
+  const bool by_person = endpoint.object_type == "identity";
+  const std::string sql = std::string("SELECT a.record_json FROM claims a INDEXED BY ") +
+                          (by_person ? "idx_claims_target" : "idx_claims_subject") + R"sql(
+CROSS JOIN resources r ON r.project_id = a.project_id AND r.resource_id = a.subject_id
+CROSS JOIN identities i ON i.project_id = a.project_id AND i.identity_id = a.target_id
+WHERE a.project_id = ?1 AND a.subject_type = 'resource' AND a.target_type = 'identity'
+  AND r.type NOT IN (?5, ?6)
+  AND a.property IN ('creator', 'sender', 'recipient', 'depicted_person')
+  AND (?3 IS NULL OR a.property = ?3)
+  AND json_extract(a.record_json, '$.withdrawn') = 0 AND a.claim_id > ?4
+  AND )sql" + (by_person ? "a.target_id" : "a.subject_id") +
+                          " = ?2 ORDER BY a.claim_id LIMIT ?7";
+  Statement rows(db_, sql.c_str());
+  rows.bind(1, project_id);
+  rows.bind(2, endpoint.object_id);
+  if (role) rows.bind(3, *role);
+  rows.bind(4, after);
+  rows.bind(5, resource::extraction_suppression_type);
+  rows.bind(6, resource::translation_suppression_type);
+  rows.bind(7, limit);
+  std::vector<Claim> out;
+  while (rows.next())
+    out.push_back(stored_record(parse_claim, rows.record(), "claim index"));
+  return out;
 }
 
 Claim IdentityStore::withdraw(const std::string& project_id, const std::string& id) {

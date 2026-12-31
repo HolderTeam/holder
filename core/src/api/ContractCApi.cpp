@@ -1030,6 +1030,8 @@ contract::ClaimRelationship from_c(const holder_claim_relationship& value);
 contract::ClaimFrom from_c(const holder_claim_from& value);
 contract::ClaimUntil from_c(const holder_claim_until& value);
 contract::NewClaim from_c(const holder_new_claim& value);
+contract::ResourceCredit from_c(const holder_resource_credit& value);
+contract::NewResourceAttribution from_c(const holder_new_resource_attribution& value);
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value);
 contract::CardKeyphrasesRequest from_c(const holder_card_keyphrases_request& value);
 contract::SimilarCardsRequest from_c(const holder_similar_cards_request& value);
@@ -5581,6 +5583,52 @@ contract::NewClaim from_c(const holder_new_claim& value) {
   return out;
 }
 
+contract::ResourceCredit from_c(const holder_resource_credit& value) {
+  contract::ResourceCredit out;
+  out.field = text(value.field, "resource_credit.field", 1, SIZE_MAX);
+  out.index = in_range<std::int32_t>(
+      value.index,
+      "resource_credit.index",
+      0,
+      std::numeric_limits<std::int32_t>::max()
+  );
+  out.text = text(value.text, "resource_credit.text", 1, SIZE_MAX);
+  return out;
+}
+
+contract::NewResourceAttribution from_c(const holder_new_resource_attribution& value) {
+  contract::NewResourceAttribution out;
+  out.identity_id = text(value.identity_id, "new_resource_attribution.identity_id", 1, SIZE_MAX);
+  switch (value.role) {
+  case HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_CREATOR:
+    out.role = contract::NewResourceAttributionRole::Creator;
+    break;
+  case HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_SENDER:
+    out.role = contract::NewResourceAttributionRole::Sender;
+    break;
+  case HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_RECIPIENT:
+    out.role = contract::NewResourceAttributionRole::Recipient;
+    break;
+  case HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_DEPICTED_PERSON:
+    out.role = contract::NewResourceAttributionRole::DepictedPerson;
+    break;
+  default:
+    throw ArgumentError(
+        "new_resource_attribution.role is not a holder_new_resource_attribution_role value"
+    );
+  }
+  out.credit =
+      (value.credit ? std::optional<contract::ResourceCredit>(from_c(*value.credit)) : std::nullopt
+      );
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
+  out.asserted_by =
+      optional_text(value.asserted_by, "new_resource_attribution.asserted_by", 1, SIZE_MAX);
+  out.replaces = optional_text(value.replaces, "new_resource_attribution.replaces", 1, SIZE_MAX);
+  return out;
+}
+
 contract::TermStatisticsRequest from_c(const holder_term_statistics_request& value) {
   contract::TermStatisticsRequest out;
   out.project_id = text(value.project_id, "term_statistics_request.project_id", 1, SIZE_MAX);
@@ -9140,6 +9188,147 @@ int holder_list_claims(
             object_type_value,
             object_id_value,
             scope_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
+  });
+}
+
+int holder_add_resource_attribution(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const holder_new_resource_attribution* attribution,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto resource_id_value = text(resource_id, "resource_id", 4, SIZE_MAX);
+    require(attribution != nullptr, "attribution must not be null");
+    const auto attribution_value = from_c(*attribution);
+    auto* out = make<holder_claim>(arena);
+    *out = to_c(
+        arena,
+        contract::add_resource_attribution(
+            *context,
+            project_id_value,
+            resource_id_value,
+            attribution_value
+        )
+    );
+    *out_claim = out;
+  });
+}
+
+int holder_list_resource_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_list_resource_attributions_role role,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto resource_id_value = text(resource_id, "resource_id", 4, SIZE_MAX);
+    std::optional<contract::ListResourceAttributionsRole> role_value;
+    switch (role) {
+    case HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_NONE:
+      break;
+    case HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_CREATOR:
+      role_value = contract::ListResourceAttributionsRole::Creator;
+      break;
+    case HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_SENDER:
+      role_value = contract::ListResourceAttributionsRole::Sender;
+      break;
+    case HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_RECIPIENT:
+      role_value = contract::ListResourceAttributionsRole::Recipient;
+      break;
+    case HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_DEPICTED_PERSON:
+      role_value = contract::ListResourceAttributionsRole::DepictedPerson;
+      break;
+    default:
+      throw ArgumentError("role is not a holder_list_resource_attributions_role value");
+    }
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_resource_attributions(
+            *context,
+            project_id_value,
+            resource_id_value,
+            role_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
+  });
+}
+
+int holder_list_identity_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_attributions_role role,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    std::optional<contract::ListIdentityAttributionsRole> role_value;
+    switch (role) {
+    case HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_NONE:
+      break;
+    case HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_CREATOR:
+      role_value = contract::ListIdentityAttributionsRole::Creator;
+      break;
+    case HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_SENDER:
+      role_value = contract::ListIdentityAttributionsRole::Sender;
+      break;
+    case HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_RECIPIENT:
+      role_value = contract::ListIdentityAttributionsRole::Recipient;
+      break;
+    case HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_DEPICTED_PERSON:
+      role_value = contract::ListIdentityAttributionsRole::DepictedPerson;
+      break;
+    default:
+      throw ArgumentError("role is not a holder_list_identity_attributions_role value");
+    }
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_identity_attributions(
+            *context,
+            project_id_value,
+            identity_id_value,
+            role_value,
             limit_value,
             cursor_value
         )

@@ -20,6 +20,12 @@ struct NotFound : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+struct ResourceCredit {
+  std::string field;
+  int index;
+  std::string text;
+};
+
 struct SearchPosition {
   // Whole name, leading prefix and later word, repeated for spelling variants.
   static constexpr int first_variant = 3;
@@ -126,6 +132,19 @@ class IdentityStore {
   );
   // Assign an ID and check new references under the same project lock as the write.
   model::Claim add_claim(model::Claim claim);
+  // Check the credit against the locked Resource and commit the quotation, match and
+  // any withdrawal together. Generic add_claim never withdraws an earlier assertion.
+  model::Claim add_resource_attribution(
+      model::Claim claim,
+      const std::optional<ResourceCredit>& credit
+  );
+  std::vector<model::Claim> attributions(
+      const std::string& project_id,
+      const model::ClaimReference& endpoint,
+      const std::optional<std::string>& role,
+      const std::string& after,
+      int limit
+  );
   model::Claim withdraw(const std::string& project_id, const std::string& id);
   std::vector<model::Identity> list(
       const std::string& project_id,
