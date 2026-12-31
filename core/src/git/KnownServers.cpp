@@ -345,19 +345,15 @@ KeysToAskFor::KeysToAskFor(
   add_lines(file_, std::move(added));
 }
 
-KeysToAskFor::~KeysToAskFor() {
-  const std::scoped_lock lock(one_change_at_a_time());
-  try {
-    forget_asked_for(file_);
-  } catch (const std::exception& error) {
-    // They go the next time.
-    spdlog::warn("Couldn't clean the list of known servers: {}", error.what());
-  }
-}
+KeysToAskFor::~KeysToAskFor() { forget_keys_to_ask_for(file_); }
 
 void forget_keys_to_ask_for(const fs::path& file) {
   const std::scoped_lock lock(one_change_at_a_time());
-  forget_asked_for(file);
+  try {
+    forget_asked_for(file);
+  } catch (const std::exception& error) {
+    spdlog::warn("Couldn't clean the list of known servers: {}", error.what());
+  }
 }
 
 void forget_server_key(const fs::path& file, const ServerKey& server) {

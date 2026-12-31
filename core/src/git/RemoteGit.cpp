@@ -306,8 +306,6 @@ class Connection {
       return pushes ? git_remote_set_instance_pushurl(remote, address.c_str())
                     : git_remote_set_instance_url(remote, address.c_str());
     };
-    // It may have been one of these names, and then libgit2 asks only for that kind of key.
-    forget_keys_to_ask_for(known_servers_file());
     known_as_ = ssh_server(url);
     saw_key_ = false;
     int rc = GIT_ERROR;
@@ -510,6 +508,8 @@ int connect_remote(
   const char* used = push_url != nullptr ? push_url : git_remote_url(remote);
   // Connecting again can replace the remote's own copy.
   const std::string url = used == nullptr ? "" : used;
+  // One left by a crash would let another server in, or make libgit2 ask for the wrong kind.
+  if (ssh_server(url)) forget_keys_to_ask_for(known_servers_file());
   const auto connect = [&](bool has_failed) {
     return Connection::needs_another_name(url, has_failed)
                ? connection.connect_by_another_name(remote, direction, callbacks, url)

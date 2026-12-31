@@ -570,6 +570,26 @@ TEST_CASE("A key that was only asked for doesn't let another server in", "[git][
   if (kind == "rsa") CHECK(probed.server == ServerKey{"localhost", port, impostor.key()});
 }
 
+TEST_CASE("An address can't use a key that was only asked for", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  const Server server(root / "one", port);
+  REQUIRE(server.probe().server); // It's up.
+  const auto file = holder::git::known_servers_file();
+  const std::string name = "::ffff:7f00:1"; // 127.0.0.1, as Holder writes it to ask for a key.
+  const holder::git::KeysToAskFor left(file, "127.0.0.1", name, port, {server.key()});
+  const auto probed = server.probe("[" + name + "]");
+  INFO(probed.error_message);
+  if (probed.status == holder::git::RemoteProbeStatus::NetworkError)
+    SKIP("this system doesn't connect to IPv4 that way");
+  CHECK(probed.status == holder::git::RemoteProbeStatus::UnknownServer);
+  CHECK(read(file).empty());
+}
+
 TEST_CASE("A new device trusts a server's key only once it was shown", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
