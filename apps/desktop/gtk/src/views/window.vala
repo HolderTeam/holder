@@ -2793,29 +2793,29 @@ public class MainWindow : Adw.ApplicationWindow {
             : "Home hasn't been sent to its server yet, so this file can't bring anything back until it has.");
     }
 
-    // The file has keys and no cards, so it needs a copy of them to open: online, or one they made.
+    // The file has keys and no cards, so it needs a copy of them to open: on a server, or one they made.
     private void offer_file_without_server(Project home) {
-        var others_online = false;
+        var others_sync = false;
         for (uint i = 0; i < project_store.get_n_items(); i++) {
-            if (!((Project) project_store.get_item(i)).is_only_here) others_online = true;
+            if (!((Project) project_store.get_item(i)).is_only_here) others_sync = true;
         }
         var dialog = new Adw.AlertDialog(
-            others_online ? "Home Isn't Online Yet" : "Your Cards Aren't Online Yet",
-            others_online
+            others_sync ? "Home Isn't Synced Yet" : "Your Cards Aren't Synced Yet",
+            others_sync
                 ? "Home has the keys to your other projects. If you lose this computer without a copy of Home, a " +
-                  "recovery file can't open them.\n\nPut Home online too, or make your own copy of the whole Holder folder."
+                  "recovery file can't open them.\n\nSync Home too, or make your own copy of the whole Holder folder."
                 : "A recovery file has your keys, but not your cards. On its own it can't bring anything back." +
-                  "\n\nKeep copies online, or make your own copy of the whole Holder folder. The file then opens it."
+                  "\n\nSync your cards, or make your own copy of the whole Holder folder. The file then opens it."
         );
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("save", "Save File Anyway…");
-        dialog.add_response("online", "Keep Copies Online…");
-        dialog.set_response_appearance("online", Adw.ResponseAppearance.SUGGESTED);
-        dialog.set_default_response("online");
+        dialog.add_response("sync", "Set Up Syncing…");
+        dialog.set_response_appearance("sync", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("sync");
         dialog.set_close_response("cancel");
         var handlers = SignalScope.until_closed(dialog);
         handlers.add(dialog, dialog.response.connect((response) => {
-            if (response == "online") show_keep_safe();
+            if (response == "sync") show_keep_safe();
             else if (response == "save") request_save_recovery_file(home, false, "", true);
         }));
         dialog.present(this);
@@ -3029,30 +3029,29 @@ public class MainWindow : Adw.ApplicationWindow {
         for (uint i = 0; i < project_store.get_n_items(); i++) {
             var project = (Project) project_store.get_item(i);
             if (project.is_home && project.is_only_here) {
-                offer_home_online_for_phone();
+                offer_to_sync_home_for_phone();
                 return;
             }
         }
         var dialog = new AddDeviceDialog((!) api);
-        dialog.online_requested.connect(show_keep_safe);
+        dialog.sync_requested.connect(show_keep_safe);
         dialog.present(this);
         dialog.start.begin();
     }
 
-    private void offer_home_online_for_phone() {
+    private void offer_to_sync_home_for_phone() {
         var dialog = new Adw.AlertDialog(
-            "Home Isn't Online Yet",
-            "Your phone gets everything from the copy of Home that you keep on a server. Put Home online first, then " +
-            "add your phone."
+            "Home Isn't Synced Yet",
+            "Your phone gets everything from the server that Home syncs to. Set up syncing first, then add your phone."
         );
         dialog.add_response("cancel", "Cancel");
-        dialog.add_response("online", "Keep Copies Online…");
-        dialog.set_response_appearance("online", Adw.ResponseAppearance.SUGGESTED);
-        dialog.set_default_response("online");
+        dialog.add_response("sync", "Set Up Syncing…");
+        dialog.set_response_appearance("sync", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("sync");
         dialog.set_close_response("cancel");
         var handlers = SignalScope.until_closed(dialog);
         handlers.add(dialog, dialog.response.connect((response) => {
-            if (response == "online") show_keep_safe();
+            if (response == "sync") show_keep_safe();
         }));
         dialog.present(this);
     }
