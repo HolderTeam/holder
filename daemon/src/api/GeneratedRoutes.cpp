@@ -133,6 +133,7 @@ struct Context {
   auth::chadjeopardy::SessionManager* provider_sessions;
   github::GitHubSharing* github_sharing;
   holder::ai::NudgeWording* nudge_wording;
+  TagAssignments* tag_assignments;
   // The request's Host header: where the caller reached this daemon.
   std::optional<std::string> host;
   // The request's connection, for a route that streams as it runs.
@@ -265,7 +266,8 @@ bool dispatch_generated_routes(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    holder::ai::NudgeWording* nudge_wording
+    holder::ai::NudgeWording* nudge_wording,
+    TagAssignments* tag_assignments
 ) {
   const auto target = req.target();
   std::optional<support::RequestSocket> request_socket;
@@ -284,6 +286,7 @@ bool dispatch_generated_routes(
       provider_sessions,
       github_sharing,
       nudge_wording,
+      tag_assignments,
       req.count(http::field::host) > 0
           ? std::optional<std::string>(std::string(req[http::field::host]))
           : std::nullopt,

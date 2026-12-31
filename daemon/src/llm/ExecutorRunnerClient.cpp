@@ -76,14 +76,20 @@ bool ExecutorRunnerClient::stream_generate(
   });
 }
 
+std::optional<LocalModel> ExecutorRunnerClient::find_model(const std::string& name) {
+  // This only asks the server, so it needn't queue behind a chat stream either.
+  return inner_ ? inner_->find_model(name) : std::nullopt;
+}
+
 std::optional<std::string> ExecutorRunnerClient::generate_local_suggestion(
     const std::string& prompt,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
-    std::chrono::milliseconds timeout
+    std::chrono::milliseconds timeout,
+    std::string_view format
 ) {
   // An optional suggestion has its own deadline and must not queue behind a chat stream.
-  return inner_ ? inner_->generate_local_suggestion(prompt, stop, preferred_model, timeout)
+  return inner_ ? inner_->generate_local_suggestion(prompt, stop, preferred_model, timeout, format)
                 : std::nullopt;
 }
 

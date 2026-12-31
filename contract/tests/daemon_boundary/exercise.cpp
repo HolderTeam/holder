@@ -114,7 +114,7 @@ AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
   return {true, {}};
 }
 
-AiProjectAccessResponse set_ai_project_access(holder::platform::Db&, AiProjectAccessUpdate request) {
+AiProjectAccessResponse set_ai_project_access(holder::platform::Db&, TagAssignments*, AiProjectAccessUpdate request) {
   return {true, {request.project_id}};
 }
 
@@ -415,10 +415,71 @@ AiRunListResponse get_ai_runs(
   return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
 }
 
+AiTagPermissions preview_ai_tags(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiTagSelection
+) { return {true, {}}; }
+
+AiTagPermissions get_ai_tags(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiTagPermissions run_ai_tags(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiTagPermissions stop_ai_tags(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
+AiLinkPermissions preview_ai_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiLinkSelection
+) { return {true, {}}; }
+
+AiLinkPermissions get_ai_links(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiLinkPermissions run_ai_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiLinkPermissions stop_ai_links(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
+AiSummaryPermissions preview_ai_summaries(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiSummarySelection
+) { return {true, {}}; }
+
+AiSummaryPermissions get_ai_summaries(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiSummaryPermissions run_ai_summaries(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiSummaryPermissions stop_ai_summaries(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
 AiAssignmentPage get_ai_assignments(
-    holder::platform::Db&, std::string project_id, std::optional<std::string> cursor
+    holder::platform::Db&, TagAssignments*, std::string project_id, std::optional<std::string> cursor
 ) {
   return {true, {}, project_id + cursor.value_or("")};
+}
+
+AiAssignmentUndoResponse undo_ai_assignment(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    TagAssignments*, std::string, AiAssignmentUndoRequest
+) {
+  return {true, {}};
 }
 
 AiCardDecisionResponse decide_ai_plan(
@@ -758,6 +819,7 @@ int main() {
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
     holder::github::GitHubSharing* github_sharing = nullptr;
     holder::ai::NudgeWording* nudge_wording = nullptr;
+    holder::api::TagAssignments* tag_assignments = nullptr;
   } context;
   const auto github = [&](const char* method, const char* target, const char* body = "") {
     const auto answered = daemon_http::dispatch(method, target, body, context);

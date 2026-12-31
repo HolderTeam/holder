@@ -333,7 +333,8 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    holder::ai::NudgeWording* nudge_wording
+    holder::ai::NudgeWording* nudge_wording,
+    TagAssignments* tag_assignments
 )
     : socket_(std::move(socket)),
       db_(db),
@@ -349,7 +350,8 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
-      nudge_wording_(nudge_wording) {}
+      nudge_wording_(nudge_wording),
+      tag_assignments_(tag_assignments) {}
 
 Session::Session(
     PreparedRequest prepared,
@@ -366,7 +368,8 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    holder::ai::NudgeWording* nudge_wording
+    holder::ai::NudgeWording* nudge_wording,
+    TagAssignments* tag_assignments
 )
     : socket_(std::move(prepared.socket)),
       db_(db),
@@ -383,6 +386,7 @@ Session::Session(
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
       nudge_wording_(nudge_wording),
+      tag_assignments_(tag_assignments),
       req_(std::move(prepared.req)),
       request_started_(prepared.request_started),
       path_(std::move(prepared.path)),
@@ -523,7 +527,8 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  translation_jobs_,
                  provider_sessions_,
                  github_sharing_,
-                 nudge_wording_
+                 nudge_wording_,
+                 tag_assignments_
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated
     // route has checked is written here, on this request's socket.
@@ -624,7 +629,11 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                            !path.ends_with("/events");
   const bool is_conversation_route = path.starts_with("/ai/threads") ||
                                      path.starts_with("/ai/messages") || is_run_read;
-  const bool is_model_route = path == "/ai/runs" && !is_get_like;
+  const bool is_model_route = !is_get_like && (path == "/ai/runs" ||
+                                               ((path.starts_with("/ai/tag-assignments/") ||
+                                                 path.starts_with("/ai/link-assignments/") ||
+                                                 path.starts_with("/ai/summary-assignments/")) &&
+                                                path.ends_with("/run")));
   const bool is_extraction_preview = path.ends_with("/extractions/preview");
   const bool is_ocr_pack_route = path == "/ocr-packs" ||
                                  (path.starts_with("/ocr-packs/") && path.ends_with("/install"));

@@ -630,7 +630,7 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         body.end_object();
 
         // Attached files are fetched and stored again.
-        var root = yield client.request_slow_json(
+        var root = yield client.request_json_without_limit(
             "POST", card_path(project_id, card_id) + "/move-to-project", client.json_string_from_builder(body));
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for the moved card");
