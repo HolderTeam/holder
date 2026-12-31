@@ -22,7 +22,7 @@ public class WorkspacePane : Object {
     private Gtk.Label message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button message_debug_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box search_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Revealer find_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal Gtk.Revealer find_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box replace_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Entry find_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Entry replace_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -212,7 +212,7 @@ public class WorkspacePane : Object {
     }
 
     public void leave_place() {
-        waiting_place = null;
+        forget_waiting_place();
         if (open_place == null) {
             return;
         }
@@ -229,8 +229,8 @@ public class WorkspacePane : Object {
         if (fitted == WorkspaceLayout.place_and_card_fit(height)) return;
         // Showing or hiding the card needs another layout, which can't be asked for during this one.
         Idle.add(() => {
-            make_room_for_card();
             var before = card_in_view;
+            make_room_for_card();
             arrange_place();
             if (card_in_view != before) place_changed();
             return Source.REMOVE;
@@ -238,20 +238,24 @@ public class WorkspacePane : Object {
     }
 
     // Somebody may be writing in the card, so it's the place that goes when there's no room for both.
-    // It's back when there is.
+    // It only steps aside: it's back as it was when there is, and what is open below stays too.
     private void make_room_for_card() {
         if (WorkspaceLayout.place_and_card_fit(place_area_height)) {
-            var place = waiting_place; // its own copy, as showing it clears the other
-            if (place != null && open_place == null && place_pinned) show_place((!) place, true);
+            if (waiting_place != null && open_place == null && place_pinned) {
+                open_place = waiting_place;
+                waiting_place = null;
+            }
         } else if (card_in_view) {
-            var place = open_place;
-            leave_place();
-            waiting_place = place;
+            waiting_place = open_place;
+            open_place = null;
         }
     }
 
+    // Left for good, unlike one that waits for room.
     public void forget_waiting_place() {
+        if (waiting_place == null) return;
         waiting_place = null;
+        if (open_place == null) toolbox.show_place(null);
     }
 
     private void place_card() {

@@ -55,7 +55,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<string> internal_links_cache = new Gee.ArrayList<string>();
     private Gee.ArrayList<ConnectionsBoardNode> board_nodes = new Gee.ArrayList<ConnectionsBoardNode>();
     private Gee.ArrayList<ConnectionsBoardEdge> board_edges = new Gee.ArrayList<ConnectionsBoardEdge>();
-    private bool whole_project = false;
+    internal bool whole_project = false;
     private bool has_committed_board = false;
     private uint card_links_serial = 0;
     private uint card_links_idle_id = 0;

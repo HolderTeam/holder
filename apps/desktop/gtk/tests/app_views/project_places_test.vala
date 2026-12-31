@@ -217,7 +217,7 @@ private void test_a_low_window_shows_the_place_alone() {
 private void test_the_toolbox_leaves_the_card_being_written() {
     var f = new RecordingWorkspace();
     var w = f.workspace;
-    f.window.set_default_size(1000, 600);
+    f.window.set_default_size(1000, 700);
     f.window.present();
     w.place_pinned = true;
     w.show_place("history");
@@ -230,12 +230,42 @@ private void test_the_toolbox_leaves_the_card_being_written() {
     assert(wait_for_condition(() => w.card_in_view));
     assert(w.open_place == "history" && w.content_stack.get_visible());
 
+    // Nor what is open instead of the text, or the find bar.
+    w.show_find_replace_bar(false);
+    w.content_stack.set_visible_child_name("search");
+    w.set_toolbox_visible(true);
+    assert(wait_for_condition(() => w.open_place == null));
+    assert(w.content_stack.get_visible_child_name() == "search");
+    w.set_toolbox_visible(false);
+    assert(wait_for_condition(() => w.card_in_view));
+    assert(w.content_stack.get_visible_child_name() == "search");
+    assert(w.find_revealer.get_reveal_child());
+    w.show_editor_mode();
+
     // Chosen while there's no room, the place is what they want to see.
     w.set_toolbox_visible(true);
     assert(wait_for_condition(() => w.open_place == null));
     w.show_place("history");
     av_settle();
     assert(w.open_place == "history" && !w.card_in_view);
+
+    // Connections is still about the whole project afterwards.
+    w.set_toolbox_visible(false);
+    assert(wait_for_condition(() => w.card_in_view));
+    w.show_place("connections");
+    w.set_toolbox_visible(true);
+    assert(wait_for_condition(() => w.open_place == null));
+    w.set_toolbox_visible(false);
+    assert(wait_for_condition(() => w.open_place == "connections"));
+    assert(w.toolbox.connections_tool.whole_project);
+
+    w.set_card_details_visible(true);
+    w.show_version_mode();
+    w.set_toolbox_visible(true);
+    av_settle();
+    w.set_toolbox_visible(false);
+    av_settle();
+    assert(w.card_in_view && w.is_showing_version());
 
     // Left by hand, it doesn't come back.
     w.leave_place();
