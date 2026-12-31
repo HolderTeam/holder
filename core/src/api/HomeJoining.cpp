@@ -48,10 +48,7 @@ void check_home_can_go(holder_context& context, const std::string& address) {
     );
 }
 
-void stop(holder_context& context) {
-  context.home_joining.reset();
-  context.home_joining_code.clear();
-}
+void stop(holder_context& context) { context.home_joining.reset(); }
 
 } // namespace
 
@@ -65,11 +62,10 @@ HomeToJoin read_home_code(holder_context& context, std::string code) {
 
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name) {
   with_contract_errors([&] {
-    if (!context.home_joining || context.home_joining_code != code) {
+    if (!context.home_joining || !context.home_joining->is_for(code)) {
       auto joining = read(code);
       stop(context);
       context.home_joining = std::move(joining);
-      context.home_joining_code = code;
     }
     check_home_can_go(context, context.home_joining->home().address);
     // One from before Holder was stopped would only be in the way.

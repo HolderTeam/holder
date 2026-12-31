@@ -4,6 +4,7 @@
 
 #include <array>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 namespace holder::home {
@@ -12,6 +13,9 @@ namespace {
 constexpr const char* kExchanges = "refs/holder/join";
 constexpr const char* kRequest = "/request";
 constexpr long long kOldAfterSeconds = 60 * 60;
+// Of a code's ID of 16 bytes, the hash of a request, and the longest kind of message.
+constexpr std::size_t kLongestName = std::string_view("join/").size() + 22 + 1 + 32 +
+                                     std::string_view(kRequest).size();
 
 // Where one device's messages are. Named after its request, so no two devices share one.
 std::string place_of(const std::string& request) {
@@ -110,18 +114,27 @@ void DeviceMessages::remove_old(
   // As there can be more than one reading gives. Not for ever, if somebody keeps adding them.
   for (int i = 0; i < 100; ++i) {
     std::vector<std::string> old;
+    // What reading can't get past: something where the folder should be, and on Windows a name that
+    // makes a path too long.
+    for (auto& name : all.names())
+      if (name == "join" || (name.starts_with("join/") && name.size() > kLongestName))
+        old.push_back(std::move(name));
+    if (!old.empty()) {
+      all.remove(old);
+      continue;
+    }
     decltype(all.read_all()) found;
     try {
-      found = all.read_all();
+      found = all.read_all("join");
     } catch (const holder::git::TransferTooBigError&) {
       // No exchange needs that much, and it stops every one. So all of it goes.
       for (auto& name : all.names())
         found.emplace(std::move(name), std::nullopt);
     }
     for (const auto& [name, message] : found) {
-      if (name != "join" && !name.starts_with("join/")) continue;
+      if (!name.starts_with("join/")) continue;
       // One from the future was sent by a device whose clock is wrong.
-      if (name == "join" || !message || message->sent_at < now - kOldAfterSeconds ||
+      if (!message || message->sent_at < now - kOldAfterSeconds ||
           message->sent_at > now + kOldAfterSeconds)
         old.push_back(name);
     }

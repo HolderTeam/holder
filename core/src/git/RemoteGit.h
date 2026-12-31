@@ -46,6 +46,9 @@ struct RemoteAccess {
 
 // The most that is looked at under one name, as others may be able to add to them for ever.
 inline constexpr std::size_t kMostRefs = 1000;
+// For a fetch with a limit: a commit, a folder and a file for each.
+inline constexpr std::size_t kMostObjects = 3 * kMostRefs;
+inline constexpr std::size_t kLargestPiece = 256 * 1024;
 
 // Which repository and remote a transfer is for.
 struct RemoteTransfer {
@@ -58,7 +61,10 @@ struct RemoteTransfer {
   // leave out where to put it, and then it's only noted in FETCH_HEAD. So can one of everything
   // under a name, "refs/a/*", up to kMostRefs.
   std::vector<std::string> refspecs = {};
-  // Stops a fetch once the server has sent more than this. Without it there's no limit.
+  // Stops a fetch once the server has sent more than this. It's for small things from people who
+  // may mean harm, so it also stops at more than kMostObjects, or one that takes more than
+  // kLargestPiece to unpack, from a server: a few bytes can stand for a lot of work. Without it
+  // there's no limit.
   std::optional<std::size_t> most_bytes = std::nullopt;
 };
 

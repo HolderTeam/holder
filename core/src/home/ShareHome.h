@@ -87,6 +87,7 @@ class HomeJoining {
   // The person must agree to this before ask(). See DeviceJoining.
   const HomeToJoin& home() const { return joining_.home(); }
   const std::string& server() const { return joining_.server(); }
+  bool is_for(const std::string& code) const { return joining_.is_for(code); }
 
   // Trusts Home's SSH server if this device never had a key for it and the server proves to have
   // one that is in the code, and then asks to join. Waits for the network. Throws ConflictError for

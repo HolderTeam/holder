@@ -6,6 +6,7 @@
 #include "git/RemoteAddress.h"
 
 #include <git2.h>
+#include <git2/sys/alloc.h>
 #include <sodium.h>
 #if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
@@ -13,7 +14,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <set>
 #include <utility>
@@ -175,7 +178,8 @@ class Connection {
     callbacks.transfer_progress = [](const git_indexer_progress* so_far, void* self) {
       auto& connection = of(self);
       connection.too_big_ = connection.most_bytes_ &&
-                            so_far->received_bytes > *connection.most_bytes_;
+                            (so_far->received_bytes > *connection.most_bytes_ ||
+                             so_far->total_objects > kMostObjects);
       return connection.too_big_ ? static_cast<int>(GIT_EUSER) : connection.progress();
     };
     callbacks.pack_progress = [](int, std::uint32_t, std::uint32_t, void* self) {
@@ -627,6 +631,55 @@ Remote find_remote(git_repository* repo, const RemoteTransfer& transfer, int& rc
   return remote;
 }
 
+// Newer versions call it LIBGIT2_VERSION_MAJOR.
+#if defined(LIBGIT2_VER_MAJOR) &&                                                                  \
+    (LIBGIT2_VER_MAJOR < 1 || (LIBGIT2_VER_MAJOR == 1 && LIBGIT2_VER_MINOR < 7))
+#error "MemoryLimit needs libgit2 1.7 or later: before that, git_allocator had more functions."
+#endif
+
+// While this exists, libgit2 gets no piece of memory over [most] bytes on this thread, and what
+// needed one fails. A few bytes from a server can describe a huge object, as a difference from
+// another, and libgit2 has no limit of its own.
+class MemoryLimit {
+ public:
+  explicit MemoryLimit(std::optional<std::size_t> most) {
+    if (!most) return;
+    git_allocator limited{};
+    limited.gmalloc = [](std::size_t size, const char*, int) {
+      return allowed(size) ? std::malloc(size) : nullptr;
+    };
+    limited.grealloc = [](void* old, std::size_t size, const char*, int) {
+      return allowed(size) ? std::realloc(old, size) : nullptr;
+    };
+    limited.gfree = [](void* old) {
+      std::free(old);
+    };
+    // For good, as it's libgit2's usual one for every other thread and time.
+    static const int rc = git_libgit2_opts(GIT_OPT_SET_ALLOCATOR, &limited);
+    if (rc != 0) throw git_err("git_libgit2_opts failed", rc); // LCOV_EXCL_LINE
+    most_ = *most;
+    reached_ = false;
+  }
+  ~MemoryLimit() { most_ = 0; }
+  MemoryLimit(const MemoryLimit&) = delete;
+  MemoryLimit& operator=(const MemoryLimit&) = delete;
+
+  bool reached() const { return most_ != 0 && reached_; }
+
+ private:
+  static bool allowed(std::size_t size) {
+    if (most_ == 0 || size <= most_) return true;
+    reached_ = true;
+    return false;
+  }
+
+  static thread_local std::size_t most_; // 0 for no limit.
+  static thread_local bool reached_;
+};
+
+thread_local std::size_t MemoryLimit::most_ = 0;
+thread_local bool MemoryLimit::reached_ = false;
+
 class InProcessRemoteGit final : public RemoteGit {
  public:
   std::optional<std::string> fetch(const RemoteTransfer& transfer) override {
@@ -637,6 +690,15 @@ class InProcessRemoteGit final : public RemoteGit {
     const auto remote = find_remote(repo.get(), transfer, rc);
     if (rc != 0) throw git_err("git_remote_lookup failed", rc);
 
+    // From a folder on this computer, libgit2 packs the objects itself, a megabyte at a time.
+    std::error_code ignored;
+    const std::string from = git_remote_url(remote.get());
+    const bool is_folder =
+        from.starts_with("file://") ||
+        std::filesystem::exists(std::u8string(from.begin(), from.end()), ignored);
+    const MemoryLimit memory(
+        transfer.most_bytes && !is_folder ? std::optional(kLargestPiece) : transfer.most_bytes
+    );
     git_fetch_options options{};
     rc = git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
@@ -650,7 +712,7 @@ class InProcessRemoteGit final : public RemoteGit {
     } else if (rc == 0) {
       rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
     }
-    if (rc != 0 && connection.too_big()) throw TransferTooBigError();
+    if (rc != 0 && (connection.too_big() || memory.reached())) throw TransferTooBigError();
     if (rc != 0) throw git_err("git_remote_fetch failed", rc);
 
     // Only known while connected.

@@ -36,8 +36,8 @@ class JoinHomeScreenTest {
             JoinHomeContent(
                 step = step, hasCamera = hasCamera, cameraRefused = refused,
                 onBack = { calls += "back" }, onScan = { calls += "scan" }, onUseFile = { calls += "file" },
-                onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onSignIn = { calls += "sign in" },
-                onTryAgain = { calls += "again" }, onStartOver = { calls += "over" }, onOpenUrl = { calls += it },
+                onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onMyOwnCode = { calls += "own code" }, onSignIn = { calls += "sign in" },
+                onTryAgain = { calls += "again" }, onStartOver = { calls += "over" }, onGiveUp = { calls += "give up" }, onOpenUrl = { calls += it },
                 camera = { Text("a picture") },
             )
         }
@@ -55,7 +55,7 @@ class JoinHomeScreenTest {
         sees("That isn't a code")
         step = JoinHomeStep.IsItYours("github.com", "https://github.com/alice/home.git", "alice", 12)
         sees("The 12 cards in Home on this phone")
-        sees("in alice's account")
+        sees("It's alice/home on GitHub.")
         sees("https://github.com/alice/home.git")
         tap("Yes, It's Mine")
         step = JoinHomeStep.SignIn("alice")
@@ -67,9 +67,24 @@ class JoinHomeScreenTest {
         sees("Still trying: no network")
         step = JoinHomeStep.Joining(JoinState.Fetching())
         sees("You can leave this screen")
+        tap("Cancel")
+        step = JoinHomeStep.Joining(JoinState.Switching)
+        sees("Finishing")
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        step = JoinHomeStep.Joining(JoinState.Stopping)
+        sees("Stopping")
         step = JoinHomeStep.Joining(JoinState.Joined)
         tap("Done")
-        assertEquals(listOf("scan", "mine", "back"), calls)
+        assertEquals(listOf("scan", "mine", "give up", "back"), calls)
+    }
+
+    @Test
+    fun othersWhoCanUseItAreNamed() {
+        step = JoinHomeStep.NotOnlyYou("alices-club/home", listOf("bob", "carol"))
+        show()
+        sees("bob and carol can use alices-club/home")
+        tap("Yes, It's From My Computer")
+        assertEquals(listOf("own code"), calls)
     }
 
     @Test

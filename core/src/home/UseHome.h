@@ -47,8 +47,16 @@ void use_home(
 bool home_stays(holder::platform::Db& db);
 
 // In a project that this device joined as its person's Home, until use_home has made it so. It
-// never leaves the device.
+// never leaves the device. It holds kKeyCameAlong if the key came with the code for joining it.
 inline constexpr const char* kJoinedHomePath = ".git/holder-joined-home";
+inline constexpr const char* kKeyCameAlong = "key";
+
+// Whether the project's key came with the code for joining it, and it isn't this device's Home yet.
+// A code can come from anybody, and bring any key. So that one goes when the project is deleted, or
+// it would keep the real key out. A new code brings the real one back.
+bool key_came_along(const holder::model::Project& project);
+// The same, when the key hasn't opened anything either. Then another code can replace it.
+bool key_is_unproven(const holder::model::Project& project);
 
 // What Holder was stopped in the middle of, if anything: a Home that was taking in another, or one
 // this device joined, once it has its cards. Give it to use_home at startup, before anything reads

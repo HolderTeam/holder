@@ -4,7 +4,9 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.contract.ConflictException
@@ -22,10 +24,16 @@ sealed interface JoinState {
     data class ShowNumber(val number: String, val trouble: String? = null) : JoinState
     /** Home is here without its cards. From now on, it's finished even if the app is closed. */
     data class Fetching(val trouble: String? = null) : JoinState
+    /** The cards are here, and it becomes this phone's Home. That can't be stopped halfway. */
+    data object Switching : JoinState
+    /** The person cancelled, and Home and its key are being removed again. */
+    data object Stopping : JoinState
     data object Joined : JoinState
     /** The code was closed on the other device, or nobody typed the number in time. */
     data object TooLate : JoinState
     data class Failed(val reason: String) : JoinState
+    /** The person cancelled, but Home couldn't be removed, so Holder may still finish joining it. */
+    data class NotRemoved(val reason: String) : JoinState
 }
 
 /** What joining needs from [HolderNative]. Each waits, often for the network. */
@@ -62,9 +70,12 @@ private const val LOOK_EVERY_MS = 3_000L
 /** Milliseconds that also go on while the phone sleeps. */
 internal fun sinceBoot(): Long = android.os.SystemClock.elapsedRealtime()
 
+/** What the job is cancelled with when the person wants the Home gone again, not only to leave the screen. */
+class JoiningGivenUp : CancellationException("the person cancelled joining Home")
+
 /** Joins the Home that [code] leads to, which was scanned at [scannedAt]. Only after the person said that it is theirs, and signed in to
  * its server. Tries again after anything that can pass, such as a lost connection. Cancelling it
- * before Home is here forgets the attempt. */
+ * before Home is here forgets the attempt. After that it only does with [JoiningGivenUp]. */
 suspend fun joinMyHome(
     code: String,
     deviceName: String,
@@ -83,6 +94,7 @@ suspend fun joinMyHome(
                 withContext(Dispatchers.IO) { step() }?.let { return it }
                 report(trouble(null))
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive() // Once cancelled, it doesn't matter what went wrong.
                 if (!canPass(error)) throw error
                 report(trouble(reasonOf(error)))
             }
@@ -90,6 +102,11 @@ suspend fun joinMyHome(
         }
         report(JoinState.TooLate)
         return null
+    }
+
+    var arrived: String? = null
+    suspend fun removeAgain(): Throwable? = arrived?.let { home ->
+        withContext(NonCancellable + Dispatchers.IO) { runCatching { steps.remove(home) }.exceptionOrNull() }
     }
 
     try {
@@ -114,26 +131,33 @@ suspend fun joinMyHome(
             withContext(NonCancellable + Dispatchers.IO) { runCatching { steps.stop() } }
         }
 
+        arrived = home
         report(JoinState.Fetching())
         while (true) {
             try {
                 withContext(Dispatchers.IO) { steps.fetch(home) }
                 break
             } catch (error: Exception) {
-                if (!canPass(error)) throw error
+                currentCoroutineContext().ensureActive()
+                if (!canPass(error)) {
+                    if (error !is CancellationException && home !in before) removeAgain()
+                    throw error
+                }
                 report(JoinState.Fetching(reasonOf(error)))
             }
             pause(LOOK_EVERY_MS)
         }
+        report(JoinState.Switching)
         try {
             withContext(Dispatchers.IO) { steps.useAsHome(home) }
         } catch (error: ConflictException) {
             // Left as it was found: a second Home among the projects would only confuse.
-            if (home !in before) withContext(Dispatchers.IO) { runCatching { steps.remove(home) } }
+            if (home !in before) removeAgain()
             throw error
         }
         report(JoinState.Joined)
     } catch (error: Exception) {
+        if (error is JoiningGivenUp) (removeAgain() as? Exception)?.let { report(JoinState.NotRemoved(reasonOf(it))) }
         if (error is CancellationException) throw error
         report(JoinState.Failed(reasonOf(error)))
     }

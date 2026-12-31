@@ -25,6 +25,8 @@ void import_project_key(
     const std::string& project_key_id,
     const std::string& key
 );
+// Fine if there is none.
+void remove_project_key(const std::string& project_id, const std::string& project_key_id);
 
 struct RecoveryTokenMetadata {
   std::string project_id;
