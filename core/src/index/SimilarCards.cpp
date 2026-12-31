@@ -1,5 +1,6 @@
 #include "index/SimilarCards.h"
 
+#include "card/CardRepo.h"
 #include "platform/Tx.h"
 #include "platform/UserWork.h"
 #include "text/Keyphrases.h"
@@ -25,9 +26,10 @@ constexpr std::size_t kMaxShared = 5;
 
 class Statement {
  public:
-  Statement(sqlite3* db, const char* sql)
+  Statement(sqlite3* db, const std::string& sql)
       : db_(db) {
-    if (sqlite3_prepare_v2(db, sql, -1, &stmt_, nullptr) != SQLITE_OK) fail(); // LCOV_EXCL_LINE
+    if (sqlite3_prepare_v2(db, sql.c_str(), -1, &stmt_, nullptr) != SQLITE_OK)
+      fail(); // LCOV_EXCL_LINE
   }
   Statement(const Statement&) = delete;
   Statement& operator=(const Statement&) = delete;
@@ -140,6 +142,8 @@ std::string match_any(const std::vector<std::string>& words) {
   return out + ")";
 }
 
+// Only cards of the types the main views show: a reply repeats its prompt's words, so replies would
+// push out what the person wrote.
 std::vector<std::string> candidates(
     sqlite3* db,
     const CountedSet& set,
@@ -147,7 +151,12 @@ std::vector<std::string> candidates(
 ) {
   std::vector<std::string> out;
   if (query.words.empty()) {
-    Statement read(db, "SELECT card_id FROM term_set_cards WHERE set_id = ? ORDER BY card_id;");
+    Statement read(
+        db,
+        "SELECT t.card_id FROM term_set_cards t JOIN cards c ON c.card_id = t.card_id "
+        "WHERE t.set_id = ? AND " +
+            holder::card::listed_types("c.card_type") + " ORDER BY t.card_id;"
+    );
     read.bind(1, set.id);
     while (read.step())
       out.push_back(read.text(0));
@@ -155,11 +164,15 @@ std::vector<std::string> candidates(
   }
   Statement read(
       db,
-      "SELECT card_id FROM cards_fts WHERE cards_fts MATCH ? AND project_id = ? "
-      "ORDER BY rank LIMIT ?;"
+      "SELECT card_id FROM cards_fts WHERE cards_fts MATCH ? AND project_id = ? AND card_id IN "
+      "(SELECT card_id FROM cards WHERE project_id = ? AND " +
+          holder::card::listed_types("card_type") + ") ORDER BY rank LIMIT ?;"
   );
   // One more, as the card itself is usually the best match.
-  read.bind(1, match_any(query.words)).bind(2, query.project_id).bind(3, kCandidates + 1);
+  read.bind(1, match_any(query.words))
+      .bind(2, query.project_id)
+      .bind(3, query.project_id)
+      .bind(4, kCandidates + 1);
   while (read.step())
     out.push_back(read.text(0));
   return out;

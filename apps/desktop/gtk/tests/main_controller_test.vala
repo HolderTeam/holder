@@ -3149,6 +3149,41 @@ private void test_move_card_to_trash_subtree_passes_the_choice_on() {
     assert(api.last_delete_trash_subtree);
 }
 
+private int count_children_and_wait(HolderLinux.MainController controller) {
+    int count = -2;
+    controller.count_card_children.begin("c1", (source, result) => {
+        count = controller.count_card_children.end(result);
+    });
+    assert(wait_for_condition(() => count != -2));
+    return count;
+}
+
+private void test_count_card_children_asks_the_daemon_or_says_why_not() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+    string? details = null;
+    controller.error_reported.connect((title, text) => { details = text; });
+    assert(count_children_and_wait(controller) == -1);
+    assert(details == "Select a project first.");
+
+    reload_everything_and_wait(controller);
+    details = null;
+    api.card_children = 3;
+    assert(count_children_and_wait(controller) == 3);
+    assert(api.last_updated_card_id == "c1");
+    assert(details == null);
+    api.fail_count_children = true;
+    assert(count_children_and_wait(controller) == -1);
+    assert(details == "count failed");
+
+    var offline_harness = make_harness(api, new TestScheduler(), new FakeClock(), null, null, false);
+    var offline = offline_harness.controller;
+    offline.error_reported.connect((title, text) => { details = text; });
+    assert(count_children_and_wait(offline) == -1);
+    assert(details == "API client is not connected.");
+}
+
 private void test_move_card_to_trash_failure_emits_error() {
     var api = new MainControllerFakeApi();
     api.fail_delete_card = true;
@@ -3983,6 +4018,10 @@ int main(string[] args) {
     Test.add_func(
         "/main_controller/move_card_to_trash_subtree_passes_the_choice_on",
         test_move_card_to_trash_subtree_passes_the_choice_on
+    );
+    Test.add_func(
+        "/main_controller/count_card_children_asks_the_daemon_or_says_why_not",
+        test_count_card_children_asks_the_daemon_or_says_why_not
     );
     Test.add_func(
         "/main_controller/move_card_to_trash_failure_emits_error",

@@ -75,6 +75,31 @@ struct People {
 };
 
 TEST_CASE(
+    "Upgrading a v26 index finds existing Git author claims without rewriting them",
+    "[identities]"
+) {
+  People f;
+  f.records.save(f.id, {f.alice}, {f.name});
+  f.db.exec("DROP INDEX idx_claims_git_author; DROP INDEX idx_claims_git_listing;"
+            "UPDATE schema_version SET version = 26;");
+  // A previous reader could already have indexed the project's text claims.
+  Claim claim;
+  claim.project_id = f.id;
+  claim.subject = {"identity", f.alice.identity_id};
+  claim.property = "git_author";
+  claim.value = ClaimText{"Amélie <work@example.org>"};
+  const auto saved = f.records.add_claim(claim);
+  const auto head = f.head();
+  REQUIRE(platform::Migrations::migrate_to_latest(f.db));
+  CHECK_FALSE(platform::Migrations::migrate_to_latest(f.db));
+  const auto match = f.records.resolve_git_author(f.id, "Amélie", "work@example.org", 42);
+  CHECK(match.identity_id == f.alice.identity_id);
+  CHECK(match.claim_ids == std::vector<std::string>{saved.claim_id});
+  CHECK(f.records.git_author_claims(f.id, {}, "", 10) == std::vector<Claim>{saved});
+  CHECK(f.head() == head);
+}
+
+TEST_CASE(
     "A checkout reconstructs identities, aliases, evidence and competing claims",
     "[identities]"
 ) {

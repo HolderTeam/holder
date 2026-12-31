@@ -35,6 +35,17 @@ struct PersonGroup {
   std::map<std::pair<std::string, std::string>, MatchEvidence> matches;
 };
 
+struct HistoryError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+struct GitAuthorMatch {
+  enum class Reason { Exact, Competing, NoClaim, Fallback, Invalid };
+  Reason reason = Reason::NoClaim;
+  std::optional<std::string> identity_id;
+  std::vector<std::string> claim_ids;
+};
+
 struct ResourceCredit {
   std::string field;
   int index;
@@ -147,6 +158,23 @@ class IdentityStore {
   );
   // Assign an ID and check new references under the same project lock as the write.
   model::Claim add_claim(model::Claim claim);
+  git::GitHistoryPage git_authors(
+      const std::string& project_id,
+      const std::optional<std::string>& after,
+      int limit
+  );
+  std::vector<model::Claim> git_author_claims(
+      const std::string& project_id,
+      const std::optional<std::string>& identity_id,
+      const std::string& after,
+      int limit
+  );
+  GitAuthorMatch resolve_git_author(
+      const std::string& project_id,
+      const std::string& name,
+      const std::string& email,
+      std::int64_t authored_at
+  );
   PersonGroup group(const std::string& project_id, const std::string& identity_id);
   // Check the credit against the locked Resource and commit the quotation, match and
   // any withdrawal together. Generic add_claim never withdraws an earlier assertion.

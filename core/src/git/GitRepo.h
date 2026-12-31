@@ -18,6 +18,8 @@ namespace holder::git {
 
 class RevisionReferenceResolver;
 
+enum class HistoryDetail { Full, AuthorOnly };
+
 struct GitHistoryCommit {
   std::string oid;
   std::vector<std::string> parent_oids;
@@ -280,10 +282,12 @@ class GitRepo {
   // Return all commits reachable from HEAD, newest first. Each item includes
   // its changed paths against its first parent. Pagination and scan bounds have
   // the same semantics as history_for_paths().
+  // AuthorOnly skips messages, parents and tree diffs when reviewing author observations.
   GitHistoryPage history_all(
       std::size_t limit,
       const std::optional<std::string>& cursor_oid,
-      std::size_t max_scanned_commits = 10'000
+      std::size_t max_scanned_commits = 10'000,
+      HistoryDetail detail = HistoryDetail::Full
   );
 
   // Return the commit's parents in Git order. The first item is the first

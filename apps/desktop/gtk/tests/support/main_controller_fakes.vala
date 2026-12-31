@@ -1359,6 +1359,16 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_move_updated_at = updated_at;
     }
 
+    public int card_children = 0;
+    public bool fail_count_children = false;
+
+    public async int count_card_children(string project_id, string card_id) throws Error {
+        if (fail_count_children) throw new IOError.FAILED("count failed");
+        last_card_project_id = project_id;
+        last_updated_card_id = card_id;
+        return card_children;
+    }
+
     public async void delete_card(string project_id, string card_id, bool trash_subtree = false) throws Error {
         if (fail_delete_card) {
             throw new IOError.FAILED("delete card failed");

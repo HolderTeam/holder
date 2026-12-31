@@ -352,6 +352,38 @@ const ClaimText* match_decision(const Claim& claim) {
   return choice;
 }
 
+// A human-readable, unambiguous key in the existing text claim format. Do not
+// case-fold, normalise or split a no-reply address to match a different author.
+bool author_part(std::string_view part) {
+  return !text::trim_whitespace(part).empty() &&
+         part.find_first_of("<>\r\n\0", 0, 5) == std::string_view::npos;
+}
+
+bool fallback_address(std::string_view email) {
+  return text::caseless_key(text::trim_whitespace(email)) == "holder@localhost";
+}
+
+bool is_git_author(const Claim& claim) {
+  const auto* value = std::get_if<ClaimText>(&claim.value);
+  if (claim.property != "git_author" || claim.subject.object_type != "identity" || !value)
+    return false;
+  std::string_view key = value->text;
+  const auto split = key.find(" <");
+  if (split == std::string_view::npos || !key.ends_with('>')) return false;
+  const auto email = key.substr(split + 2, key.size() - split - 3);
+  return author_part(key.substr(0, split)) && author_part(email) && !fallback_address(email);
+}
+
+bool applies_at(const Claim& claim, std::int64_t when) {
+  if (!claim.validity) return true;
+  if (const auto* from = std::get_if<ClaimFrom>(&*claim.validity)) {
+    // The manifest rejects non-positive durations and overflowing exclusive ends.
+    return when >= from->valid_from &&
+           (!from->duration_seconds || when < from->valid_from + *from->duration_seconds);
+  }
+  return when < std::get<ClaimUntil>(*claim.validity).valid_until;
+}
+
 void check_match(Db& db, const Claim& claim) {
   if (claim.property == "same_person_as" && !match_target(claim))
     throw std::invalid_argument("a match requires two different people and no dates or correction");
@@ -857,6 +889,8 @@ Claim IdentityStore::add_claim(Claim claim) {
   claim.claim_id = generate_id(access.project.id_scheme);
   require_claim_references(db_, claim);
   check_match(db_, claim);
+  if (claim.property == "git_author" && !is_git_author(claim))
+    throw std::invalid_argument("expected a non-fallback Git author Name <email> on a person");
   if (claim.corrects) {
     const auto original = claim_row(db_, project, *claim.corrects);
     if (!original) throw NotFound("claim to correct not found");
@@ -865,6 +899,90 @@ Claim IdentityStore::add_claim(Claim claim) {
   }
   save_locked(access, {}, {claim});
   return claim;
+}
+
+git::GitHistoryPage IdentityStore::git_authors(
+    const std::string& project_id,
+    const std::optional<std::string>& after,
+    int limit
+) {
+  Access access(*this, project_id);
+  try {
+    git::GitRepo repo;
+    repo.open_existing(access.project.root_path);
+    const auto count = static_cast<std::size_t>(limit);
+    return repo.history_all(count, after, count + 1, git::HistoryDetail::AuthorOnly);
+  } catch (const std::invalid_argument&) {
+    throw;
+  } catch (const std::exception&) {
+    throw HistoryError("could not read project Git authors");
+  }
+}
+
+std::vector<Claim> IdentityStore::git_author_claims(
+    const std::string& project_id,
+    const std::optional<std::string>& identity_id,
+    const std::string& after,
+    int limit
+) {
+  Access access(*this, project_id);
+  if (identity_id) require_reference(db_, project_id, {"identity", *identity_id});
+  Statement rows(db_, R"sql(
+SELECT c.record_json FROM claims c INDEXED BY idx_claims_git_listing
+CROSS JOIN identities i ON i.project_id = c.project_id AND i.identity_id = c.subject_id
+WHERE c.project_id = ?1 AND c.subject_type = 'identity' AND c.property = 'git_author'
+  AND c.claim_id > ?2 AND (?3 IS NULL OR c.subject_id = ?3)
+  AND json_extract(c.record_json, '$.withdrawn') = 0
+ORDER BY c.claim_id
+)sql");
+  rows.bind(1, project_id);
+  rows.bind(2, after);
+  if (identity_id) rows.bind(3, *identity_id);
+  std::vector<Claim> result;
+  while (result.size() < static_cast<std::size_t>(limit) && rows.next()) {
+    auto claim = stored_record(parse_claim, rows.record(), "Git author index");
+    if (is_git_author(claim)) result.push_back(std::move(claim));
+  }
+  return result;
+}
+
+GitAuthorMatch IdentityStore::resolve_git_author(
+    const std::string& project_id,
+    const std::string& name,
+    const std::string& email,
+    std::int64_t authored_at
+) {
+  Access access(*this, project_id);
+  using Reason = GitAuthorMatch::Reason;
+  if (fallback_address(email)) return {Reason::Fallback, {}, {}};
+  if (!author_part(name) || !author_part(email)) return {Reason::Invalid, {}, {}};
+  const auto key = name + " <" + email + ">";
+  Statement rows(db_, R"sql(
+SELECT c.record_json FROM claims c INDEXED BY idx_claims_git_author
+CROSS JOIN identities i ON i.project_id = c.project_id AND i.identity_id = c.subject_id
+WHERE c.project_id = ?1 AND c.subject_type = 'identity' AND c.property = 'git_author'
+  AND json_extract(c.record_json, '$.value.text') = ?2
+ORDER BY c.claim_id
+)sql");
+  rows.bind(1, project_id);
+  rows.bind(2, key);
+  GitAuthorMatch result;
+  while (rows.next()) {
+    const auto claim = stored_record(parse_claim, rows.record(), "Git author index");
+    // Check the original bytes too. Some SQLite versions truncate JSON strings at a NUL.
+    const auto* value = std::get_if<ClaimText>(&claim.value);
+    if (claim.withdrawn || !value || value->text != key || !applies_at(claim, authored_at))
+      continue;
+    result.claim_ids.push_back(claim.claim_id);
+    if (result.reason == Reason::NoClaim) {
+      result.identity_id = claim.subject.object_id;
+      result.reason = Reason::Exact;
+    } else if (result.identity_id != claim.subject.object_id) {
+      result.identity_id.reset();
+      result.reason = Reason::Competing;
+    }
+  }
+  return result;
 }
 
 PersonGroup IdentityStore::group(const std::string& project_id, const std::string& identity_id) {

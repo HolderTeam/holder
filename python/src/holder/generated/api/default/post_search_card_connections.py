@@ -84,7 +84,8 @@ def sync_detailed(
 
      Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
     scheme, run as a project tag's words or another live card's title does, next to each
-    other within a sentence. A tag's words are its last part, split at - and _; a title has
+    other within a sentence. AI cards and threads are not suggested as links. A tag's words are its last
+    part, split at - and _; a title has
     at most eight words. Words within the card's own tags are left out, as are tags it
     carries, itself, and cards it already links to. A title of one word matches only as
     written, ignoring case. Exact matches come first, then those whose words are rarer across
@@ -128,7 +129,8 @@ def sync(
 
      Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
     scheme, run as a project tag's words or another live card's title does, next to each
-    other within a sentence. A tag's words are its last part, split at - and _; a title has
+    other within a sentence. AI cards and threads are not suggested as links. A tag's words are its last
+    part, split at - and _; a title has
     at most eight words. Words within the card's own tags are left out, as are tags it
     carries, itself, and cards it already links to. A title of one word matches only as
     written, ignoring case. Exact matches come first, then those whose words are rarer across
@@ -167,7 +169,8 @@ async def asyncio_detailed(
 
      Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
     scheme, run as a project tag's words or another live card's title does, next to each
-    other within a sentence. A tag's words are its last part, split at - and _; a title has
+    other within a sentence. AI cards and threads are not suggested as links. A tag's words are its last
+    part, split at - and _; a title has
     at most eight words. Words within the card's own tags are left out, as are tags it
     carries, itself, and cards it already links to. A title of one word matches only as
     written, ignoring case. Exact matches come first, then those whose words are rarer across
@@ -209,7 +212,8 @@ async def asyncio(
 
      Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
     scheme, run as a project tag's words or another live card's title does, next to each
-    other within a sentence. A tag's words are its last part, split at - and _; a title has
+    other within a sentence. AI cards and threads are not suggested as links. A tag's words are its last
+    part, split at - and _; a title has
     at most eight words. Words within the card's own tags are left out, as are tags it
     carries, itself, and cards it already links to. A title of one word matches only as
     written, ignoring case. Exact matches come first, then those whose words are rarer across

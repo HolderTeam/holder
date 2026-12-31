@@ -100,6 +100,7 @@ def sync_detailed(
      Names must contain a non-whitespace character. Holder keeps the original spelling.
     References must be in this project. A correction cites the original without withdrawing it.
     Record independent accounts separately, even when they agree.
+    Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
     Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
     These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
 
@@ -139,6 +140,7 @@ def sync(
      Names must contain a non-whitespace character. Holder keeps the original spelling.
     References must be in this project. A correction cites the original without withdrawing it.
     Record independent accounts separately, even when they agree.
+    Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
     Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
     These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
 
@@ -173,6 +175,7 @@ async def asyncio_detailed(
      Names must contain a non-whitespace character. Holder keeps the original spelling.
     References must be in this project. A correction cites the original without withdrawing it.
     Record independent accounts separately, even when they agree.
+    Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
     Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
     These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
 
@@ -210,6 +213,7 @@ async def asyncio(
      Names must contain a non-whitespace character. Holder keeps the original spelling.
     References must be in this project. A correction cites the original without withdrawing it.
     Record independent accounts separately, even when they agree.
+    Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
     Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
     These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
 

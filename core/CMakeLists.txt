@@ -227,6 +227,7 @@ set(HOLDER_CORE_SOURCES
   src/card/TagRepo.cpp
   src/git/EcdsaDerSigningCredentialProvider.cpp
   src/git/CommitAuthor.cpp
+  src/git/CommitText.cpp
   src/git/GitHubAccount.cpp
   src/git/GitLocks.cpp
   src/git/InterruptedPull.cpp
@@ -332,6 +333,10 @@ elseif(APPLE)
   list(APPEND HOLDER_CORE_SOURCES src/platform/time_zone/TimeZonesCoreFoundation.cpp)
 else()
   list(APPEND HOLDER_CORE_SOURCES src/platform/time_zone/TimeZonesChrono.cpp)
+endif()
+if(MSVC)
+  # A debug build of it has more sections than an object file holds without this.
+  set_property(SOURCE src/api/ContractCApi.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 add_library(holder STATIC ${HOLDER_CORE_SOURCES})
 add_library(Holder::Core ALIAS holder)
