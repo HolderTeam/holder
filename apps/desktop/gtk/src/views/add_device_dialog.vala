@@ -3,6 +3,8 @@ namespace HolderLinux {
 // What Desktop says about adding a phone to the person's Home.
 public class AddDeviceText : Object {
     public const string TITLE = "Add Your Phone";
+    public const string ROW = "Add your phone";
+    public const string ROW_HELP = "Scan a code with your phone, and the projects you sync appear there.";
     public const string STARTING = "Making a code…";
     public const string SCAN =
         "On your phone, open Holder, choose “I already use Holder” and scan this code. It works once, for ten minutes, " +
@@ -12,6 +14,11 @@ public class AddDeviceText : Object {
     public const string NOT_A_NUMBER = "Type the six digits your phone is showing.";
     public const string SENDING = "Adding it…";
     public const string LOST = "Holder stopped while this was going on. Nothing more was sent. Start again for a new code.";
+
+    // Off until the fixes for the security review have been checked (#1014). The daemon has the same switch.
+    public static bool offered() {
+        return Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE") == "1";
+    }
 
     public static string name_or_default(string device_name) {
         return device_name != "" ? "“%s”".printf(device_name) : "Your phone";

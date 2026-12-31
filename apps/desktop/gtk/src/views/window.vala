@@ -2818,6 +2818,13 @@ public class MainWindow : Adw.ApplicationWindow {
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
+        Adw.PreferencesGroup[] sync_groups = { safe_group };
+        if (AddDeviceText.offered()) {
+            var devices = new DevicesGroup();
+            devices.add_phone_requested.connect(show_add_device);
+            sync_groups += devices;
+        }
+        sync_groups += new ProjectSyncGroup(sync_overview);
         var dialog = window_actions_adapter.show_preferences(
             editor_buffer,
             editor_view,
@@ -2825,7 +2832,7 @@ public class MainWindow : Adw.ApplicationWindow {
             settings,
             editor_font_style,
             workspace.languages.page,
-            { safe_group, new ProjectSyncGroup(sync_overview) },
+            sync_groups,
             listed_projects()
         );
         dialog.privacy_page.add(ai_panel.assignments.permissions());
