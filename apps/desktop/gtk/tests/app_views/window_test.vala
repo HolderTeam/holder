@@ -3847,7 +3847,7 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     f.destroy();
 }
 
-private void test_a_phone_is_added_once_home_is_online() {
+private void test_a_phone_is_added_once_home_syncs() {
     var f = new WindowFixture();
     var api = new FakeHomeInvitationApi();
     f.api = api;
@@ -3858,8 +3858,8 @@ private void test_a_phone_is_added_once_home_is_online() {
     av_settle();
     f.window.activate_action("add-device", null);
     var asking = f.wait_for_dialog();
-    assert(asking.heading == "Home Isn't Online Yet");
-    av_answer(asking, "online");
+    assert(asking.heading == "Home Isn't Synced Yet");
+    av_answer(asking, "sync");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
     assert(wait_for_condition(() => {
         // libadwaita 1.5 ignores this while the dialog is still opening.
@@ -3887,8 +3887,8 @@ private void test_a_phone_is_added_once_home_is_online() {
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
     dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
     api.becomes("sent", "Pixel");
-    assert(wait_for_condition(() => dialog.online_btn.visible));
-    dialog.online_btn.clicked();
+    assert(wait_for_condition(() => dialog.sync_btn.visible));
+    dialog.sync_btn.clicked();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
     ((!) f.window.get_visible_dialog()).force_close();
     f.destroy();
@@ -3902,12 +3902,12 @@ private void test_the_recovery_file_is_always_homes() {
     f.controller().reload_everything.begin();
     av_settle();
     assert(f.controller().get_current_project().project_id != "h1");
-    // With nothing online, it says what the file needs, and leads to the setup.
+    // With nothing synced, it says what the file needs, and leads to the setup.
     f.window.activate_action("save-recovery-file", null);
     var asking = f.wait_for_dialog();
     // The other project is on a server, but Home has its key.
-    assert(asking.heading == "Home Isn't Online Yet");
-    av_answer(asking, "online");
+    assert(asking.heading == "Home Isn't Synced Yet");
+    av_answer(asking, "sync");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
     ((!) f.window.get_visible_dialog()).force_close();
     assert(f.api.last_exported_project_id != "h1");
@@ -3917,7 +3917,7 @@ private void test_the_recovery_file_is_always_homes() {
     f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
     f.window.activate_action("save-recovery-file", null);
     asking = f.wait_for_dialog();
-    assert(asking.heading == "Your Cards Aren't Online Yet");
+    assert(asking.heading == "Your Cards Aren't Synced Yet");
     av_answer(asking, "save");
     f.enter_pin("four unrelated words", asking);
     assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
@@ -4452,7 +4452,7 @@ internal void register_window_tests() {
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
-    av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_is_online);
+    av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_syncs);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);
     av_add_test("/app_views/window/use_my_home_let_in", test_a_recovery_file_helps_a_new_computer_in);
     av_add_test("/app_views/window/use_my_home_offer", test_my_home_is_offered_only_while_nothing_was_made);
