@@ -33,7 +33,7 @@ import team.holder.android.git.github.GitHubBackfill
  * The one-time offer itself -- see GITHUB_INTEGRATION_ANDROID_PLAN.md's "Future work:
  * back-filling pre-existing local-only projects" for the full design, including why the
  * copy says "safe and synced," never "backup." [projects] is always non-empty (the caller
- * only shows this dialog when [GitHubBackfill.checkAndMarkOfferedOnce] returned something).
+ * only shows this dialog when [GitHubBackfill.projectsToOfferOnce] returned something).
  * [onFinished] is called once, whether she declined outright or the sync run completed
  * (successfully or partially) -- the caller's cue to dismiss and, if it cares, refresh its
  * own project list. [oneTime] is false when the person asked for it, as from the end of a guided

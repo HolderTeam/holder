@@ -82,7 +82,7 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
     var githubRun by remember { mutableStateOf(0) }
     var githubError by remember { mutableStateOf<String?>(null) }
     // Non-null only while the one-time "sync your existing projects?" offer is showing --
-    // see GitHubBackfill.checkAndMarkOfferedOnce, called below every time this screen learns
+    // see GitHubBackfill.projectsToOfferOnce, called below every time this screen learns
     // status is Connected. Idempotent (no-ops after the first real time), so it's safe to
     // call from every one of those places rather than needing one single canonical trigger.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
@@ -91,7 +91,7 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
 
     suspend fun maybeOfferBackfill(status: GitHubStatus) {
         if (status is GitHubStatus.Connected) {
-            GitHubBackfill.checkAndMarkOfferedOnce(context).let { eligible ->
+            GitHubBackfill.projectsToOfferOnce(context).let { eligible ->
                 if (eligible.isNotEmpty()) backfillCandidates = eligible
             }
         }
@@ -276,7 +276,10 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
             backfillCandidates?.let { candidates ->
                 GitHubBackfillDialog(
                     projects = candidates,
-                    onFinished = { backfillCandidates = null },
+                    onFinished = {
+                        backfillCandidates = null
+                        scope.launch { GitHubBackfill.markOffered(context) }
+                    },
                 )
             }
         }
