@@ -164,7 +164,8 @@ TEST_CASE("The contract's operations run on a host's database, indexer and Git",
       10,
       std::nullopt,
       false,
-      false
+      false,
+      std::nullopt
   );
   REQUIRE(page.items.size() == 1);
 }
@@ -254,6 +255,7 @@ TEST_CASE(
             nullptr,
             true,
             false,
+            HOLDER_LIST_CARDS_CARD_TYPE_NONE,
             arena,
             &page,
             &error
@@ -272,6 +274,7 @@ TEST_CASE(
             nullptr,
             false,
             false,
+            HOLDER_LIST_CARDS_CARD_TYPE_NONE,
             arena,
             &page,
             &error

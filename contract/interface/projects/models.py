@@ -49,9 +49,9 @@ class ProjectListItem(Project):
     """A project in a listing."""
 
     card_count: Int32 | MISSING = MISSING
-    """The project's live cards; present when asked for."""
+    """The project's live cards, without AI cards and threads; present when asked for."""
     root_card_count: Int32 | MISSING = MISSING
-    """The project's live root cards; present when asked for."""
+    """The project's live root cards, without AI cards and threads; present when asked for."""
 
 
 class ProjectCardActivity(Record):
@@ -60,7 +60,7 @@ class ProjectCardActivity(Record):
     project_id: ProjectId
     """The project's ID."""
     card_count: Int32
-    """The project's live cards."""
+    """The project's live cards, without AI cards and threads."""
     last_card_change_at: Timestamp | MISSING = MISSING
     """When a card in the project last changed, moving one to the trash included; absent when it has no cards."""
 

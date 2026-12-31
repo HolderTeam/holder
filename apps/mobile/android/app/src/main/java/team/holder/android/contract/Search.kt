@@ -26,6 +26,8 @@ data class SearchCard(
     val snippet: String,
     /** The FTS relevance score; lower scores rank first. */
     val rank: Double,
+    /** What kind of card this is, as on the card: null for a plain card. */
+    val cardType: String? = null,
 )
 
 /** An AI message matching a full-text query. */
