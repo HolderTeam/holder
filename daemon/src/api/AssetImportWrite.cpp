@@ -15,6 +15,7 @@
 
 #include <filesystem>
 #include <mutex>
+#include <system_error>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -132,7 +133,8 @@ AssetImportJob queue_asset_import(
       std::u8string(body.source_path.begin(), body.source_path.end())
   );
   request.now = support::now_epoch_seconds();
-  if (!std::filesystem::is_regular_file(request.source_file))
+  std::error_code error;
+  if (!std::filesystem::is_regular_file(request.source_file, error))
     throw std::invalid_argument("asset source must be a readable regular file");
   const auto location = holder::resource::LocationRepo(db).get(request.location_id);
   if (!location || location->project_id != request.project_id) throw AssetImportLocationNotFound{};

@@ -7,6 +7,7 @@
 #include "ai/TitleText.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
+#include "card/CardTypes.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 
@@ -208,6 +209,13 @@ std::optional<std::string> load_card_body(
   return holder::core::parse_card_file(plain).body;
 }
 
+// Suggestions come from what the person wrote, not from earlier replies.
+void keep_listed(std::vector<holder::model::Card>& cards) {
+  std::erase_if(cards, [](const holder::model::Card& card) {
+    return !holder::card::has_trait(card.card_type, holder::card::CardTrait::Listed);
+  });
+}
+
 std::vector<std::string> sibling_card_titles(
     holder::platform::Db& db,
     const std::string& project_id,
@@ -225,6 +233,7 @@ std::vector<std::string> sibling_card_titles(
   } else {
     siblings = card_repo.list_roots(project_id);
   }
+  keep_listed(siblings);
 
   std::vector<std::string> titles;
   for (const auto& sibling : siblings) {
@@ -271,6 +280,7 @@ std::vector<holder::model::Card> sibling_cards(
   } else {
     siblings = card_repo.list_roots(project_id);
   }
+  keep_listed(siblings);
 
   siblings.erase(
       std::remove_if(
@@ -332,6 +342,7 @@ std::vector<std::string> recent_project_card_excerpts(
 ) {
   holder::card::CardRepo card_repo(db);
   auto cards = card_repo.list_all(project_id);
+  keep_listed(cards);
   std::sort(
       cards.begin(),
       cards.end(),

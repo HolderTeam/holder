@@ -516,6 +516,7 @@ TEST_CASE(
               nullptr,
               false,
               false,
+              HOLDER_LIST_CARDS_CARD_TYPE_NONE,
               arena,
               &page,
               &list_error
@@ -544,6 +545,7 @@ TEST_CASE(
           nullptr,
           false,
           false,
+          HOLDER_LIST_CARDS_CARD_TYPE_NONE,
           setup_arena,
           &page,
           &error

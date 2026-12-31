@@ -11907,13 +11907,16 @@ inline json codec<holder::contract::SearchCard>::encode(const holder::contract::
   result["created_at"] = codec<long long>::encode(value.created_at);
   result["snippet"] = codec<std::string>::encode(value.snippet);
   result["rank"] = codec<double>::encode(value.rank);
+  result["card_type"] = value.card_type ? codec<std::string>::encode(*value.card_type)
+                                        : json(nullptr);
   return result;
 }
 inline holder::contract::SearchCard codec<holder::contract::SearchCard>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a SearchCard object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "card_id" && it.key() != "title" && it.key() != "updated_at" &&
-        it.key() != "created_at" && it.key() != "snippet" && it.key() != "rank")
+        it.key() != "created_at" && it.key() != "snippet" && it.key() != "rank" &&
+        it.key() != "card_type")
       throw std::invalid_argument("SearchCard has no field " + it.key());
   holder::contract::SearchCard out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -11966,6 +11969,17 @@ inline holder::contract::SearchCard codec<holder::contract::SearchCard>::decode(
     out.rank = decode_field<double>(item, "rank");
   } else {
     throw std::invalid_argument("rank is required and must not be null");
+  }
+  if (value.contains("card_type") && !value.at("card_type").is_null()) {
+    const auto& item = value.at("card_type");
+    out.card_type = check_text(
+        decode_field<std::string>(item, "card_type"),
+        "card_type",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("card_type")) {
+    throw std::invalid_argument("card_type is required");
   }
   return out;
 }

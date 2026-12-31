@@ -1274,7 +1274,7 @@ TEST_CASE("CardStore complete pages read encrypted authoritative content", "[car
   );
   // A failed content read must neither delete metadata nor advance the caller's
   // cursor; the same page works once its authoritative file is available again.
-  CHECK(holder::card::CardRepo(db).count_all_not_deleted(project.project_id) == 2);
+  CHECK(holder::card::CardRepo(db).count_listed(project.project_id) == 2);
   CHECK(
       store.list_complete_page(project.project_id, std::nullopt, 1).cards[0].text.content ==
       "first secret body"

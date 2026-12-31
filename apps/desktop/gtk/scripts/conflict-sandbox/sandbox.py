@@ -635,6 +635,8 @@ def desktop_env(desktop: Path) -> dict[str, str]:
             env["GSETTINGS_SCHEMA_DIR"] = str(data) + (os.pathsep + existing if existing else "")
             break
     env["GSETTINGS_BACKEND"] = "keyfile"
+    # Otherwise a Holder that's already open would come up instead, with the person's own notes.
+    env["HOLDER_DESKTOP_APPLICATION_ID"] = "team.holder.Holder.Sandbox"
     return env
 
 
