@@ -19,7 +19,8 @@ class CardMove:
     Attributes:
         intent (CardMoveIntent): into makes the card target_card_id's last child; before and after place it beside
             target_card_id, as its
-            sibling; left and right swap it with its previous or next sibling; to_start and to_end make it the first or
+            sibling; left and right move it past its previous or next sibling, and past any the main lists leave out, or
+            for an AI card or thread any of another type; to_start and to_end make it the first or
             last of its siblings; up_level makes it its grandparent's last child.
         target_card_id (str | Unset):
         parent_card_id (None | str | Unset): For left, right, to_start and to_end: the parent among whose children to

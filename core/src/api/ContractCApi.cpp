@@ -912,6 +912,38 @@ holder_claim_until_kind to_c_enum(contract::ClaimUntilKind value) {
   // LCOV_EXCL_STOP
 }
 
+holder_git_author_resolution_state to_c_enum(contract::GitAuthorResolutionState value) {
+  switch (value) {
+  case contract::GitAuthorResolutionState::Resolved:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_STATE_RESOLVED;
+  case contract::GitAuthorResolutionState::Ambiguous:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_STATE_AMBIGUOUS;
+  case contract::GitAuthorResolutionState::Unknown:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_STATE_UNKNOWN;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::GitAuthorResolutionState value");
+  // LCOV_EXCL_STOP
+}
+
+holder_git_author_resolution_reason to_c_enum(contract::GitAuthorResolutionReason value) {
+  switch (value) {
+  case contract::GitAuthorResolutionReason::ExactAuthor:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_REASON_EXACT_AUTHOR;
+  case contract::GitAuthorResolutionReason::CompetingIdentities:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_REASON_COMPETING_IDENTITIES;
+  case contract::GitAuthorResolutionReason::NoMatchingClaim:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_REASON_NO_MATCHING_CLAIM;
+  case contract::GitAuthorResolutionReason::HolderFallback:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_REASON_HOLDER_FALLBACK;
+  case contract::GitAuthorResolutionReason::InvalidAuthor:
+    return HOLDER_GIT_AUTHOR_RESOLUTION_REASON_INVALID_AUTHOR;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::GitAuthorResolutionReason value");
+  // LCOV_EXCL_STOP
+}
+
 holder_identity_match_state to_c_enum(contract::IdentityMatchState value) {
   switch (value) {
   case contract::IdentityMatchState::Proposed:
@@ -1049,6 +1081,7 @@ contract::ClaimRelationship from_c(const holder_claim_relationship& value);
 contract::ClaimFrom from_c(const holder_claim_from& value);
 contract::ClaimUntil from_c(const holder_claim_until& value);
 contract::NewClaim from_c(const holder_new_claim& value);
+contract::GitAuthorConfirmation from_c(const holder_git_author_confirmation& value);
 contract::IdentityMatchProposal from_c(const holder_identity_match_proposal& value);
 contract::IdentityMatchReview from_c(const holder_identity_match_review& value);
 contract::ResourceCredit from_c(const holder_resource_credit& value);
@@ -1537,6 +1570,19 @@ holder_claim_until to_c(holder_arena* arena, const contract::ClaimUntil& value);
 holder_claim to_c(holder_arena* arena, const contract::Claim& value);
 holder_claim_list to_c_list(holder_arena* arena, const std::vector<contract::Claim>& values);
 holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim>& value);
+holder_git_author_observation to_c(
+    holder_arena* arena,
+    const contract::GitAuthorObservation& value
+);
+holder_git_author_observation_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitAuthorObservation>& values
+);
+holder_git_author_observation_page to_c(
+    holder_arena* arena,
+    const contract::Page<contract::GitAuthorObservation>& value
+);
+holder_git_author_resolution to_c(holder_arena* arena, const contract::GitAuthorResolution& value);
 holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value);
 holder_identity_match_list to_c_list(
     holder_arena* arena,
@@ -1605,6 +1651,11 @@ holder_suggested_link_list to_c_list(
     const std::vector<contract::SuggestedLink>& values
 );
 holder_card_connections to_c(holder_arena* arena, const contract::CardConnections& value);
+holder_home_device to_c(holder_arena* arena, const contract::HomeDevice& value);
+holder_home_device_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::HomeDevice>& values
+);
 holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value);
 holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value);
 
@@ -3791,6 +3842,47 @@ holder_claim_page to_c(holder_arena* arena, const contract::Page<contract::Claim
   return out;
 }
 
+holder_git_author_observation to_c(
+    holder_arena* arena,
+    const contract::GitAuthorObservation& value
+) {
+  holder_git_author_observation out{};
+  out.oid = copy(arena, value.oid);
+  out.name = copy(arena, value.name);
+  out.email = copy(arena, value.email);
+  out.authored_at = value.authored_at;
+  return out;
+}
+
+holder_git_author_observation_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitAuthorObservation>& values
+) {
+  auto* items = make<holder_git_author_observation>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_git_author_observation_page to_c(
+    holder_arena* arena,
+    const contract::Page<contract::GitAuthorObservation>& value
+) {
+  holder_git_author_observation_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_git_author_resolution to_c(holder_arena* arena, const contract::GitAuthorResolution& value) {
+  holder_git_author_resolution out{};
+  out.state = to_c_enum(value.state);
+  out.identity_id = copy_text(arena, value.identity_id);
+  out.reason = to_c_enum(value.reason);
+  out.claim_ids = copy_strings(arena, value.claim_ids);
+  return out;
+}
+
 holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value) {
   holder_identity_match out{};
   out.first_id = copy(arena, value.first_id);
@@ -4123,6 +4215,27 @@ holder_card_connections to_c(holder_arena* arena, const contract::CardConnection
   out.tags = to_c_list(arena, value.tags);
   out.links = to_c_list(arena, value.links);
   return out;
+}
+
+holder_home_device to_c(holder_arena* arena, const contract::HomeDevice& value) {
+  holder_home_device out{};
+  out.device_id = copy(arena, value.device_id);
+  out.name = copy(arena, value.name);
+  out.added_at = value.added_at;
+  out.joined_at = copy_value<int64_t>(arena, value.joined_at);
+  out.ssh_key = copy_text(arena, value.ssh_key);
+  out.this_device = value.this_device;
+  return out;
+}
+
+holder_home_device_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::HomeDevice>& values
+) {
+  auto* items = make<holder_home_device>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
 }
 
 holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value) {
@@ -5703,6 +5816,22 @@ contract::NewClaim from_c(const holder_new_claim& value) {
       (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
       );
   out.corrects = optional_text(value.corrects, "new_claim.corrects", 1, SIZE_MAX);
+  return out;
+}
+
+contract::GitAuthorConfirmation from_c(const holder_git_author_confirmation& value) {
+  contract::GitAuthorConfirmation out;
+  out.identity_id = text(value.identity_id, "git_author_confirmation.identity_id", 1, SIZE_MAX);
+  out.name = text(value.name, "git_author_confirmation.name", 1, SIZE_MAX);
+  out.email = text(value.email, "git_author_confirmation.email", 1, SIZE_MAX);
+  out.validity =
+      (value.validity ? std::optional<contract::ClaimValidity>(from_c(*value.validity))
+                      : std::nullopt);
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
+  out.asserted_by =
+      optional_text(value.asserted_by, "git_author_confirmation.asserted_by", 1, SIZE_MAX);
   return out;
 }
 
@@ -9378,6 +9507,121 @@ int holder_list_claims(
   });
 }
 
+int holder_list_git_authors(
+    holder_context* context,
+    const char* project_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_git_author_observation_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 200) : std::int32_t{50});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_git_author_observation_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_git_authors(*context, project_id_value, limit_value, cursor_value)
+    );
+    *out_page = out;
+  });
+}
+
+int holder_confirm_git_author(
+    holder_context* context,
+    const char* project_id,
+    const holder_git_author_confirmation* confirmation,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_claim != nullptr, "out_claim must not be null");
+    *out_claim = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(confirmation != nullptr, "confirmation must not be null");
+    const auto confirmation_value = from_c(*confirmation);
+    auto* out = make<holder_claim>(arena);
+    *out =
+        to_c(arena, contract::confirm_git_author(*context, project_id_value, confirmation_value));
+    *out_claim = out;
+  });
+}
+
+int holder_list_git_author_claims(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = optional_text(identity_id, "identity_id", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_git_author_claims(
+            *context,
+            project_id_value,
+            identity_id_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
+  });
+}
+
+int holder_resolve_git_author(
+    holder_context* context,
+    const char* project_id,
+    const char* name,
+    const char* email,
+    int64_t authored_at,
+    holder_arena* arena,
+    const holder_git_author_resolution** out_git_author_resolution,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_git_author_resolution != nullptr, "out_git_author_resolution must not be null");
+    *out_git_author_resolution = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto name_value = text(name, "name", 0, SIZE_MAX);
+    const auto email_value = text(email, "email", 0, SIZE_MAX);
+    const auto authored_at_value = authored_at;
+    auto* out = make<holder_git_author_resolution>(arena);
+    *out = to_c(
+        arena,
+        contract::resolve_git_author(
+            *context,
+            project_id_value,
+            name_value,
+            email_value,
+            authored_at_value
+        )
+    );
+    *out_git_author_resolution = out;
+  });
+}
+
 int holder_propose_identity_match(
     holder_context* context,
     const char* project_id,
@@ -10008,6 +10252,54 @@ int holder_suggest_card_connections(
     auto* out = make<holder_card_connections>(arena);
     *out = to_c(arena, contract::suggest_card_connections(*context, request_value));
     *out_card_connections = out;
+  });
+}
+
+int holder_list_home_devices(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_device_list != nullptr, "out_home_device_list must not be null");
+    *out_home_device_list = nullptr;
+    auto* out = make<holder_home_device_list>(arena);
+    *out = to_c_list(arena, contract::list_home_devices(*context));
+    *out_home_device_list = out;
+  });
+}
+
+int holder_remove_home_device(
+    holder_context* context,
+    const char* device_id,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_device_list != nullptr, "out_home_device_list must not be null");
+    *out_home_device_list = nullptr;
+    const auto device_id_value = text(device_id, "device_id", 1, SIZE_MAX);
+    auto* out = make<holder_home_device_list>(arena);
+    *out = to_c_list(arena, contract::remove_home_device(*context, device_id_value));
+    *out_home_device_list = out;
+  });
+}
+
+int holder_name_this_device(
+    holder_context* context,
+    const char* name,
+    const char* ssh_key,
+    holder_error** out_error
+) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    const auto name_value = text(name, "name", 0, SIZE_MAX);
+    const auto ssh_key_value = optional_text(ssh_key, "ssh_key", 0, SIZE_MAX);
+    contract::name_this_device(*context, name_value, ssh_key_value);
   });
 }
 

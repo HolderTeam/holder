@@ -47,7 +47,7 @@ enum class CardReferenceCandidatesRequestMatchKind(val value: String) {
     TITLE_IGNORING_CASE("title_ignoring_case"),
 }
 
-/** into makes the card target_card_id's last child; before and after place it beside target_card_id, as its sibling; left and right swap it with its previous or next sibling; to_start and to_end make it the first or last of its siblings; up_level makes it its grandparent's last child. */
+/** into makes the card target_card_id's last child; before and after place it beside target_card_id, as its sibling; left and right move it past its previous or next sibling, and past any the main lists leave out, or for an AI card or thread any of another type; to_start and to_end make it the first or last of its siblings; up_level makes it its grandparent's last child. */
 enum class CardMoveIntent(val value: String) {
     INTO("into"),
     BEFORE("before"),
@@ -353,7 +353,7 @@ data class CardVersionToKeep(
 
 /** Where to move a card, relative to another card or among its siblings. */
 data class CardMove(
-    /** into makes the card target_card_id's last child; before and after place it beside target_card_id, as its sibling; left and right swap it with its previous or next sibling; to_start and to_end make it the first or last of its siblings; up_level makes it its grandparent's last child. */
+    /** into makes the card target_card_id's last child; before and after place it beside target_card_id, as its sibling; left and right move it past its previous or next sibling, and past any the main lists leave out, or for an AI card or thread any of another type; to_start and to_end make it the first or last of its siblings; up_level makes it its grandparent's last child. */
     val intent: CardMoveIntent,
     /** The card to move into, before or after; required for those intents, and ignored by the others. */
     val targetCardId: String? = null,

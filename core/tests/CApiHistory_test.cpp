@@ -1,3 +1,4 @@
+#include "api/Contract.h"
 #include "capi/Context.h"
 #include "card/CardPaths.h"
 #include "card/CardRepo.h"
@@ -8,6 +9,7 @@
 
 #include <holder/holder_api.h>
 
+#include <algorithm>
 #include <fstream>
 #include <memory>
 #include <set>
@@ -875,4 +877,98 @@ TEST_CASE(
       }
     }
   }
+}
+
+TEST_CASE("Old commits that aren't UTF-8 don't stop history or authors", "[history][git]") {
+  namespace contract = holder::contract;
+  HistoryFixture f;
+  auto& context = *f.context;
+  const auto root = holder::project::ProjectRepo(context.db).get(f.project)->root_path;
+  const auto path = holder::card::CardRepo(context.db).get(f.card)->rel_path;
+
+  git_repository* raw_repo = nullptr;
+  REQUIRE(git_repository_open(&raw_repo, root.c_str()) == 0);
+  const std::unique_ptr<git_repository, decltype(&git_repository_free)> repo(
+      raw_repo,
+      git_repository_free
+  );
+  git_object* raw_head = nullptr;
+  REQUIRE(git_revparse_single(&raw_head, repo.get(), "HEAD") == 0);
+  const std::unique_ptr<git_object, decltype(&git_object_free)> head(raw_head, git_object_free);
+  auto* parent = reinterpret_cast<git_commit*>(head.get());
+  git_tree* raw_tree = nullptr;
+  REQUIRE(git_commit_tree(&raw_tree, parent) == 0);
+  const std::unique_ptr<git_tree, decltype(&git_tree_free)> tree(raw_tree, git_tree_free);
+
+  // An index in memory only, as not every file system takes such a name.
+  git_index* raw_index = nullptr;
+  REQUIRE(git_index_new(&raw_index) == 0);
+  const std::unique_ptr<git_index, decltype(&git_index_free)> index(raw_index, git_index_free);
+  REQUIRE(git_index_read_tree(index.get(), tree.get()) == 0);
+  git_index_entry entry = *git_index_get_bypath(index.get(), path.c_str(), 0);
+  entry.path = "caf\xE9.txt";
+  REQUIRE(git_index_add(index.get(), &entry) == 0);
+  const std::string text = "---\ncard_id: " + f.card + "\ntitle: Older\n---\nOlder\n";
+  REQUIRE(git_blob_create_from_buffer(&entry.id, repo.get(), text.data(), text.size()) == 0);
+  entry.path = path.c_str();
+  REQUIRE(git_index_add(index.get(), &entry) == 0);
+  git_oid changed{};
+  REQUIRE(git_index_write_tree_to(&changed, index.get(), repo.get()) == 0);
+  git_tree* raw_changed = nullptr;
+  REQUIRE(git_tree_lookup(&raw_changed, repo.get(), &changed) == 0);
+  const std::unique_ptr<git_tree, decltype(&git_tree_free)> next(raw_changed, git_tree_free);
+
+  git_signature* raw_author = nullptr;
+  REQUIRE(git_signature_new(&raw_author, "Am\xE9lie", "am\xE9lie@example.org", 42, 0) == 0);
+  const std::unique_ptr<git_signature, decltype(&git_signature_free)> author(
+      raw_author,
+      git_signature_free
+  );
+  git_oid oid{};
+  const git_commit* parents[] = {parent};
+  REQUIRE(
+      git_commit_create(
+          &oid,
+          repo.get(),
+          "HEAD",
+          author.get(),
+          author.get(),
+          "ISO-8859-1",
+          "Mis \xE0 jour",
+          next.get(),
+          1,
+          parents
+      ) == 0
+  );
+
+  const auto authors = contract::list_git_authors(context, f.project, 1, {});
+  REQUIRE(authors.items.size() == 1);
+  CHECK(authors.items.front().name == "Amélie");
+  CHECK(authors.items.front().email == "amélie@example.org");
+  CHECK(authors.items.front().authored_at == 42);
+  // Older commits can be reached past it.
+  REQUIRE(authors.next_cursor);
+  CHECK_FALSE(contract::list_git_authors(context, f.project, 1, authors.next_cursor).items.empty());
+
+  // The name as it was listed can be confirmed and then matches.
+  const auto amelie = contract::create_identity(context, f.project).identity_id;
+  const auto& seen = authors.items.front();
+  contract::confirm_git_author(context, f.project, {amelie, seen.name, seen.email, {}, {}, {}});
+  const auto match = contract::resolve_git_author(context, f.project, seen.name, seen.email, 42);
+  CHECK(match.identity_id == amelie);
+
+  const auto project = contract::list_project_history(context, f.project, 50, {}, {});
+  const auto activity = std::ranges::find(project.activities, seen.oid, [](const auto& item) {
+    return item.oid;
+  });
+  REQUIRE(activity != project.activities.end());
+  CHECK(activity->author.name == "Amélie");
+  CHECK(activity->message == "Mis à jour");
+  CHECK(std::ranges::any_of(activity->affected_objects, [](const auto& object) {
+    return std::ranges::count(object.paths, "café.txt") == 1;
+  }));
+
+  const auto card = contract::list_card_history(context, f.project, f.card, 50, {});
+  REQUIRE_FALSE(card.entries.empty());
+  CHECK(card.entries.front().author.name == "Amélie");
 }

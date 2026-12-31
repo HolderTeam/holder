@@ -1,6 +1,22 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+/** A device that uses the person's Home. */
+data class HomeDevice(
+    /** Its ID in Home. */
+    val deviceId: String,
+    /** What it calls itself. It can be empty. */
+    val name: String,
+    /** When it was added, in seconds since the Unix epoch. */
+    val addedAt: Long,
+    /** When it first had Home's cards; null for one that never finished, which may still be able to open Home. */
+    val joinedAt: Long? = null,
+    /** The fingerprint of its own SSH key, as in SHA256:…, to find it by on a Git server; null when it has none. */
+    val sshKey: String? = null,
+    /** Whether it's the one asked. */
+    val thisDevice: Boolean,
+)
+
 /** Where a scanned code would have this device join a Home. */
 data class HomeToJoin(
     /** Home's Git address. */
@@ -24,6 +40,36 @@ object Home {
     init {
         System.loadLibrary("holder_jni")
     }
+
+    /**
+     * List the devices that use the person's Home, oldest first.
+     * Each lists itself when Home syncs, so there are none before that, or without a Home. Those that were taken off
+     * the list aren't here.
+     */
+    external fun listHomeDevices(
+        contextHandle: Long,
+    ): List<HomeDevice>
+
+    /**
+     * Take a device off the list, on all of the person's devices once Home has synced. Returns those that are left.
+     * That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person has to block
+     * it on the Git server. The device this is asked on is a Conflict.
+     */
+    external fun removeHomeDevice(
+        contextHandle: Long,
+        deviceId: String,
+    ): List<HomeDevice>
+
+    /**
+     * Say what this device calls itself, for the list of devices in Home.
+     * Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the fingerprint of
+     * the device's own SSH key, if it has one.
+     */
+    external fun nameThisDevice(
+        contextHandle: Long,
+        name: String,
+        sshKey: String? = null,
+    )
 
     /**
      * Read where a code scanned from another device leads, without the network.

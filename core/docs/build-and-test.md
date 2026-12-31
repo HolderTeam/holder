@@ -51,7 +51,7 @@ The `[stress]` cases exercise truncated and mutated manifests and replace storag
 
 Run the same filter against `build-san/tests/holder_core_tests` after an ASan/UBSan build. The ThreadSanitizer suite includes these cases too.
 
-`./make.sh coverage` uses GCC/gcov, lcov, genhtml and Python 3. Install gcovr for the optional JSON report. The script runs the coverage filter's unit tests before building. The [coverage audit](coverage-audit.md) records the GCC counter filtering rules, the failure-injection tests and their platform requirements, and the remaining exclusions. The filter implementation is in [coverage_filters.py](../scripts/coverage_filters.py).
+`./make.sh coverage` uses GCC/gcov, lcov, genhtml and Python 3. Install gcovr 7.2 or later for the optional JSON report; 7.0, which Ubuntu 24.04 has, fails on files with 10,000 lines or more. The script runs the coverage filter's unit tests before building. The [coverage audit](coverage-audit.md) records the GCC counter filtering rules, the failure-injection tests and their platform requirements, and the remaining exclusions. The filter implementation is in [coverage_filters.py](../scripts/coverage_filters.py).
 
 ## Troubleshooting
 

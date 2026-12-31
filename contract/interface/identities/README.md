@@ -143,6 +143,15 @@ IDs and evidence, and use `withdraw_claim` to undo a decision or retire
 a proposal. Both original IDs remain usable throughout. See the
 [examples of chains, cycles and conflicting decisions](../../../core/docs/identities.md#when-two-records-describe-one-person).
 
+## Git author evidence
+
+Review commit IDs and original author fields with `list_git_authors`.
+Use `confirm_git_author` for an explicit association, `list_git_author_claims`
+to inspect them and `withdraw_claim` to retract one. Pass the exact name,
+email and author time to `resolve_git_author`. Read the
+[matching and time rules](../../../core/docs/identities.md#who-wrote-a-git-commit)
+before interpreting ambiguous results or citing external accounts.
+
 ## Resource credits
 
 Use `add_resource_attribution` for an explicit match between a person and a

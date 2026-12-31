@@ -208,6 +208,49 @@ class NewClaim(Record):
     """An earlier assertion about this subject and property. It remains available independently."""
 
 
+class GitAuthorObservation(Record):
+    """The original Git author on one commit reachable from this project's HEAD."""
+
+    oid: str
+    """Full commit ID for checking the evidence."""
+    name: str
+    """Name from the author field, preserving the recorded spelling."""
+    email: str
+    """Address from the author field. A no-reply address does not establish a service login."""
+    authored_at: Timestamp
+    """Author time in Unix seconds. Use this time when resolving this observation."""
+
+
+class GitAuthorConfirmation(Record):
+    """One explicit association for an exact Git author name and address in this project."""
+
+    identity_id: IdentityId
+    """The person the user identified."""
+    name: Annotated[str, Field(min_length=1)]
+    """Author name exactly as recorded."""
+    email: Annotated[str, Field(min_length=1)]
+    """Author address exactly as recorded. The Holder fallback is reserved."""
+    validity: ClaimValidity | None = None
+    """Optional period of authorship. A start is inclusive and an end exclusive."""
+    source: ClaimReference | None = None
+    """Optional supporting evidence, such as a card or an independently verified account claim."""
+    asserted_by: IdentityId | None = None
+    """Who confirmed this association, if known."""
+
+
+class GitAuthorResolution(Record):
+    """Which project person, if any, the evidence identifies at the given author time."""
+
+    state: Literal["resolved", "ambiguous", "unknown"]
+    """Resolved only for exactly one distinct Identity with applicable claims."""
+    identity_id: IdentityId | None
+    """That Identity's ID, or null for ambiguous and unknown authors."""
+    reason: Literal["exact_author", "competing_identities", "no_matching_claim", "holder_fallback", "invalid_author"]
+    """Why this author was resolved or left unresolved."""
+    claim_ids: list[str]
+    """All applicable claims in ID order. Open each with get_claim to inspect its subject, source and dates."""
+
+
 class IdentityMatchProposal(Record):
     """Ask whether two existing records in this project describe the same person."""
 

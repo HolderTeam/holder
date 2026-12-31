@@ -700,8 +700,9 @@ typedef struct holder_card_version_to_keep {
 } holder_card_version_to_keep;
 
 /* into makes the card target_card_id's last child; before and after place it beside target_card_id,
- * as its sibling; left and right swap it with its previous or next sibling; to_start and to_end
- * make it the first or last of its siblings; up_level makes it its grandparent's last child. */
+ * as its sibling; left and right move it past its previous or next sibling, and past any the main
+ * lists leave out, or for an AI card or thread any of another type; to_start and to_end make it the
+ * first or last of its siblings; up_level makes it its grandparent's last child. */
 typedef enum holder_card_move_intent {
   HOLDER_CARD_MOVE_INTENT_INTO = 1,
   HOLDER_CARD_MOVE_INTENT_BEFORE = 2,
@@ -719,9 +720,10 @@ typedef enum holder_card_move_intent {
 typedef struct holder_card_move {
   holder_card_move_intent
       intent; /* into makes the card target_card_id's last child; before and after place it beside
-                 target_card_id, as its sibling; left and right swap it with its previous or next
-                 sibling; to_start and to_end make it the first or last of its siblings; up_level
-                 makes it its grandparent's last child. */
+                 target_card_id, as its sibling; left and right move it past its previous or next
+                 sibling, and past any the main lists leave out, or for an AI card or thread any of
+                 another type; to_start and to_end make it the first or last of its siblings;
+                 up_level makes it its grandparent's last child. */
   const char* target_card_id; /* The card to move into, before or after; required for those intents,
                                  and ignored by the others. NULL when absent. */
   holder_string_change
@@ -1454,6 +1456,18 @@ typedef struct holder_new_claim {
   const char* corrects; /* An earlier assertion about this subject and property. It remains
                            available independently. May be NULL. */
 } holder_new_claim;
+
+/* One explicit association for an exact Git author name and address in this project. */
+typedef struct holder_git_author_confirmation {
+  const char* identity_id; /* The person the user identified. */
+  const char* name; /* Author name exactly as recorded. */
+  const char* email; /* Author address exactly as recorded. The Holder fallback is reserved. */
+  const holder_claim_validity* validity; /* Optional period of authorship. A start is inclusive and
+                                            an end exclusive. May be NULL. */
+  const holder_claim_reference* source; /* Optional supporting evidence, such as a card or an
+                                           independently verified account claim. May be NULL. */
+  const char* asserted_by; /* Who confirmed this association, if known. May be NULL. */
+} holder_git_author_confirmation;
 
 /* Ask whether two existing records in this project describe the same person. */
 typedef struct holder_identity_match_proposal {
@@ -3604,6 +3618,58 @@ typedef struct holder_claim_page {
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_claim_page;
 
+/* The original Git author on one commit reachable from this project's HEAD. */
+typedef struct holder_git_author_observation {
+  const char* oid; /* Full commit ID for checking the evidence. */
+  const char* name; /* Name from the author field, preserving the recorded spelling. */
+  const char* email; /* Address from the author field. A no-reply address does not establish a
+                        service login. */
+  int64_t
+      authored_at; /* Author time in Unix seconds. Use this time when resolving this observation. */
+} holder_git_author_observation;
+
+typedef struct holder_git_author_observation_list {
+  const holder_git_author_observation* items;
+  size_t count;
+} holder_git_author_observation_list;
+
+/* One page of a listing. */
+typedef struct holder_git_author_observation_page {
+  holder_git_author_observation_list items; /* The page's items. */
+  const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
+} holder_git_author_observation_page;
+
+/* Resolved only for exactly one distinct Identity with applicable claims. */
+typedef enum holder_git_author_resolution_state {
+  HOLDER_GIT_AUTHOR_RESOLUTION_STATE_RESOLVED = 1,
+  HOLDER_GIT_AUTHOR_RESOLUTION_STATE_AMBIGUOUS = 2,
+  HOLDER_GIT_AUTHOR_RESOLUTION_STATE_UNKNOWN = 3,
+  HOLDER_GIT_AUTHOR_RESOLUTION_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_git_author_resolution_state;
+
+/* Why this author was resolved or left unresolved. */
+typedef enum holder_git_author_resolution_reason {
+  HOLDER_GIT_AUTHOR_RESOLUTION_REASON_EXACT_AUTHOR = 1,
+  HOLDER_GIT_AUTHOR_RESOLUTION_REASON_COMPETING_IDENTITIES = 2,
+  HOLDER_GIT_AUTHOR_RESOLUTION_REASON_NO_MATCHING_CLAIM = 3,
+  HOLDER_GIT_AUTHOR_RESOLUTION_REASON_HOLDER_FALLBACK = 4,
+  HOLDER_GIT_AUTHOR_RESOLUTION_REASON_INVALID_AUTHOR = 5,
+  HOLDER_GIT_AUTHOR_RESOLUTION_REASON_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_git_author_resolution_reason;
+
+/* Which project person, if any, the evidence identifies at the given author time. */
+typedef struct holder_git_author_resolution {
+  holder_git_author_resolution_state
+      state; /* Resolved only for exactly one distinct Identity with applicable claims. */
+  const char*
+      identity_id; /* That Identity's ID, or null for ambiguous and unknown authors. May be NULL. */
+  holder_git_author_resolution_reason reason; /* Why this author was resolved or left unresolved. */
+  holder_string_list claim_ids; /* All applicable claims in ID order. Open each with get_claim to
+                                   inspect its subject, source and dates. */
+} holder_git_author_resolution;
+
 /* Only a confirmed pair connects records. Active confirmations and declines together mean disputed.
  */
 typedef enum holder_identity_match_state {
@@ -3946,6 +4012,23 @@ typedef struct holder_card_connections {
                carry, then the rest it mentions. */
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
+
+/* A device that uses the person's Home. */
+typedef struct holder_home_device {
+  const char* device_id; /* Its ID in Home. */
+  const char* name; /* What it calls itself. It can be empty. */
+  int64_t added_at; /* When it was added, in seconds since the Unix epoch. */
+  const int64_t* joined_at; /* When it first had Home's cards; null for one that never finished,
+                               which may still be able to open Home. May be NULL. */
+  const char* ssh_key; /* The fingerprint of its own SSH key, as in SHA256:…, to find it by on a Git
+                          server; null when it has none. May be NULL. */
+  bool this_device; /* Whether it's the one asked. */
+} holder_home_device;
+
+typedef struct holder_home_device_list {
+  const holder_home_device* items;
+  size_t count;
+} holder_home_device_list;
 
 /* Where a scanned code would have this device join a Home. */
 typedef struct holder_home_to_join {
@@ -6335,6 +6418,7 @@ int holder_set_preferred_name(
  * Names must contain a non-whitespace character. Holder keeps the original spelling.
  * References must be in this project. A correction cites the original without withdrawing it.
  * Record independent accounts separately, even when they agree.
+ * Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
  * Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
  * These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
@@ -6397,6 +6481,77 @@ int holder_list_claims(
     const char* cursor,
     holder_arena* arena,
     const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* Review recorded Git authors, one observation per commit, newest first in project history order.
+ * Repeated authors retain their individual commit IDs and author times. No host lookup is made.
+ * limit: NULL for 50.
+ * cursor: Continue the same project's commit walk. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_list_git_authors(
+    holder_context* context,
+    const char* project_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_git_author_observation_page** out_page,
+    holder_error** out_error
+);
+
+/* Record the user's explicit Git author association. This creates a git_author text claim on the
+ * person. Use the exact name and email from list_git_authors. Both must be nonblank with no angle
+ * brackets or line breaks. Never infer consent or account ownership from an address. Use
+ * withdraw_claim to undo. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_confirm_git_author(
+    holder_context* context,
+    const char* project_id,
+    const holder_git_author_confirmation* confirmation,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Inspect unwithdrawn Git author associations in claim ID order, including past and future periods.
+ * identity_id: Only this person's associations. May be NULL.
+ * limit: NULL for 100.
+ * cursor: Continue the same listing. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_git_author_claims(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* Resolve the exact author pair at the commit's author time using only explicit project claims.
+ * Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
+ * Contact details, host logins, the current remote and same-person links never assign commits.
+ * name: Exact Git author name.
+ * email: Exact Git author email.
+ * authored_at: Author time in Unix seconds.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_resolve_git_author(
+    holder_context* context,
+    const char* project_id,
+    const char* name,
+    const char* email,
+    int64_t authored_at,
+    holder_arena* arena,
+    const holder_git_author_resolution** out_git_author_resolution,
     holder_error** out_error
 );
 
@@ -6758,7 +6913,8 @@ int holder_get_card_keyphrases(
  * them, words rarer in the project weighing more. Tags listed in a card's front matter don't
  * count. Every card returned shares a telling word with this one, but they are not promised
  * to be the most similar in the project: in a large one, a closer card may be missed. How
- * cards are found may change between versions. A missing or trashed card is not found.
+ * cards are found may change between versions. AI cards and threads are not returned, as in the
+ * main lists, but this card may be one. A missing or trashed card is not found.
  * Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_find_similar_cards(
@@ -6772,11 +6928,11 @@ int holder_find_similar_cards(
 /* Suggest tags and links for a card from its project's own tags and card titles.
  * Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
  * scheme, run as a project tag's words or another live card's title does, next to each
- * other within a sentence. A tag's words are its last part, split at - and _; a title has
- * at most eight words. Words within the card's own tags are left out, as are tags it
- * carries, itself, and cards it already links to. A title of one word matches only as
- * written, ignoring case. Exact matches come first, then those whose words are rarer across
- * the project, by term statistics, and that occur more often and earlier, the title
+ * other within a sentence. AI cards and threads are not suggested as links. A tag's words are its
+ * last part, split at - and _; a title has at most eight words. Words within the card's own tags
+ * are left out, as are tags it carries, itself, and cards it already links to. A title of one word
+ * matches only as written, ignoring case. Exact matches come first, then those whose words are
+ * rarer across the project, by term statistics, and that occur more often and earlier, the title
  * counting three times.
  *
  * Tags that similar cards carry are suggested too, whether or not the card mentions them.
@@ -6790,6 +6946,44 @@ int holder_suggest_card_connections(
     const holder_card_connections_request* request,
     holder_arena* arena,
     const holder_card_connections** out_card_connections,
+    holder_error** out_error
+);
+
+/* List the devices that use the person's Home, oldest first.
+ * Each lists itself when Home syncs, so there are none before that, or without a Home. Those that
+ * were taken off the list aren't here. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_list_home_devices(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+);
+
+/* Take a device off the list, on all of the person's devices once Home has synced. Returns those
+ * that are left. That doesn't lock it out, and it keeps what it has. To keep a lost one from
+ * getting more, the person has to block it on the Git server. The device this is asked on is a
+ * Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_remove_home_device(
+    holder_context* context,
+    const char* device_id,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+);
+
+/* Say what this device calls itself, for the list of devices in Home.
+ * Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the
+ * fingerprint of the device's own SSH key, if it has one. ssh_key: May be NULL.
+ */
+int holder_name_this_device(
+    holder_context* context,
+    const char* name,
+    const char* ssh_key,
     holder_error** out_error
 );
 

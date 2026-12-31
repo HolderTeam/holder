@@ -2827,13 +2827,24 @@ public class MainWindow : Adw.ApplicationWindow {
         set_status(help.status_text);
     }
 
+    // While the daemon is asked, so that pressing Delete twice asks the person once.
+    private bool counting_children = false;
+
     internal void confirm_move_card_to_trash(string card_id) {
-        if (WindowPresenter.is_blank(card_id)) {
+        if (WindowPresenter.is_blank(card_id) || counting_children) {
             return;
         }
+        confirm_move_card_and_children_to_trash.begin(card_id);
+    }
 
+    private async void confirm_move_card_and_children_to_trash(string card_id) {
         var title_text = WindowPresenter.card_title_for_id(card_store, card_id);
-        var child_count = WindowPresenter.child_count_for_id(card_store, card_id);
+        counting_children = true;
+        var child_count = yield controller.count_card_children(card_id);
+        counting_children = false;
+        if (child_count < 0) {
+            return;
+        }
         if (child_count == 0) {
             card_action_dialog_adapter.confirm_move_to_trash(title_text, () => {
                 controller.move_card_to_trash.begin(card_id);

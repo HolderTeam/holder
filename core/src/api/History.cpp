@@ -4,6 +4,7 @@
 
 #include "capi/Context.h"
 #include "git/CommitAuthor.h"
+#include "git/CommitText.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "git/RevisionReferenceResolver.h"
@@ -146,8 +147,9 @@ ProjectHistoryPage read(
     for (const auto& object : activity.affected_objects) {
       HistoryAffectedObject affected{to_contract(object.kind), {}, {}};
       for (const auto& path : object.items) {
-        affected.paths.push_back(path.path);
-        affected.items.push_back({path.path, path.title, path.detail});
+        const auto name = holder::git::readable_text(path.path);
+        affected.paths.push_back(name);
+        affected.items.push_back({name, path.title, path.detail});
       }
       item.affected_objects.push_back(std::move(affected));
     }

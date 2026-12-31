@@ -744,6 +744,173 @@ def test_project_scope_and_invalid_edits(transport, call):
     assert call("list_claims", **ref(local))["items"] == []
 
 
+def test_git_author_observations(transport, call):
+    project = call("get_project")
+    other = transport.create_project("Another history")
+
+    def git(*args, **env):
+        return subprocess.run(["git", "-C", project["root_path"], *args], env={**os.environ, **env},
+                              text=True, check=True, capture_output=True).stdout.strip()
+
+    observed = []
+    for index, email in enumerate(("2+bob@users.noreply.github.com", "new@example.org", "new@example.org")):
+        # Deliberately different commit and author details and non-monotonic author times.
+        when = 1700000000 - index
+        git("commit", "--allow-empty", "--no-gpg-sign", "-m", "Observation",
+            GIT_AUTHOR_NAME="Bob Jones", GIT_AUTHOR_EMAIL=email, GIT_AUTHOR_DATE=f"{when} +0130",
+            GIT_COMMITTER_NAME="Importer", GIT_COMMITTER_EMAIL="service@example.org")
+        observed.insert(0, {"oid": git("rev-parse", "HEAD"), "name": "Bob Jones", "email": email, "authored_at": when})
+    first = call("list_git_authors", limit=2)
+    assert first["items"] == observed[:2] and first["next_cursor"]
+    second = call("list_git_authors", limit=2, cursor=first["next_cursor"])
+    assert second["items"][0] == observed[2]
+    refused("InvalidArgument", transport.call, "list_git_authors", project_id=other, cursor=first["next_cursor"])
+    refused("InvalidArgument", call, "list_git_authors", cursor="broken")
+    refused("InvalidArgument", call, "list_git_authors", limit=0)
+    refused("InvalidArgument", call, "list_git_authors", limit=201)
+    assert git("rev-parse", "HEAD") == observed[0]["oid"]
+    bob = call("create_identity")["identity_id"]
+    for row in (observed[0], observed[2]):
+        call("confirm_git_author", confirmation={"identity_id": bob, "name": row["name"], "email": row["email"]})
+    for row in observed:
+        assert call("resolve_git_author", name=row["name"], email=row["email"],
+                    authored_at=row["authored_at"])["identity_id"] == bob
+        assert git("show", "-s", "--format=%an <%ae>", row["oid"]) == f"{row['name']} <{row['email']}>"
+
+
+def test_a_git_author_that_is_not_utf8(transport, call):
+    root = call("get_project")["root_path"]
+
+    def git(*args, data=None):
+        return subprocess.run(["git", "-C", root, *args], input=data, check=True, capture_output=True).stdout.strip()
+
+    parent = git("rev-parse", "HEAD")
+    who = "Amélie <am@example.org> 1700000000 +0000".encode("latin-1")
+    commit = (b"tree " + git("rev-parse", "HEAD^{tree}") + b"\nparent " + parent + b"\nauthor " + who +
+              b"\ncommitter " + who + b"\nencoding ISO-8859-1\n\nMis \xe0 jour\n")
+    oid = git("hash-object", "-t", "commit", "-w", "--stdin", data=commit)
+    git("update-ref", "HEAD", oid.decode())
+    first = call("list_git_authors", limit=1)
+    assert first["items"] == [{"oid": oid.decode(), "name": "Amélie", "email": "am@example.org",
+                               "authored_at": 1700000000}]
+    # It doesn't hide the commits before it.
+    assert call("list_git_authors", limit=1, cursor=first["next_cursor"])["items"][0]["oid"] == parent.decode()
+    activity = call("list_project_history")["activities"][0]
+    assert (activity["author"]["name"], activity["message"].strip()) == ("Amélie", "Mis à jour")
+
+
+def test_git_author_associations(call, transport):
+    bob, other = (named(call, "Bob") for _ in range(2))
+    person, stranger = bob["identity_id"], other["identity_id"]
+    project = bob["project_id"]
+    elsewhere = transport.create_project("Another project")
+    foreign = transport.call("create_identity", project_id=elsewhere)["identity_id"]
+    first = {"name": "Bob Jones", "email": "2+bob@users.noreply.github.com"}
+    later = {"name": "Bob", "email": "work@example.org"}
+    saved = []
+    for who, service, host, kind, identifier in (
+        (bob, "github", "github.com", "id", "2"), (bob, "github", "github.com", "login", "bob"),
+        (other, "gitlab", "git.example.org", "login", "bob"),
+        (other, "gitlab", "elsewhere.example.org", "id", "2"),
+    ):
+        account = {"kind": "account", "service": service, "host": host,
+                   "identifier_type": kind, "identifier": identifier}
+        claim = call("add_claim", claim={"subject": ref(who), "property": "account", "value": account})
+        assert claim["value"] == account
+        saved.append(claim)
+    call("add_claim", claim={**name(other, first["email"]), "property": "email"})
+    call("add_claim", claim={**name(bob, later["email"]), "property": "email"})
+
+    def resolve(author):
+        return call("resolve_git_author", **author, authored_at=42)
+
+    unknown = {"state": "unknown", "identity_id": None, "reason": "no_matching_claim", "claim_ids": []}
+    assert resolve(first) == resolve(later) == unknown
+    source = {"object_type": "claim", "object_id": saved[0]["claim_id"]}
+    github = call("confirm_git_author", confirmation={
+        **first, "identity_id": person, "source": source, "asserted_by": stranger})
+    assert github["subject"] == ref(bob) and github["property"] == "git_author"
+    assert github["source"] == source and github["asserted_by"] == stranger
+    assert github["value"] == {"kind": "text", "text": "Bob Jones <2+bob@users.noreply.github.com>"}
+    assert resolve(later) == unknown
+    work = call("confirm_git_author", confirmation={**later, "identity_id": person})
+    for author, claim in ((first, github), (later, work)):
+        assert resolve(author) == {"state": "resolved", "identity_id": person, "reason": "exact_author",
+                                   "claim_ids": [claim["claim_id"]]}
+    assert resolve({**first, "name": "BOB JONES"}) == unknown
+    assert resolve({**first, "email": first["email"].upper()}) == unknown
+    assert resolve({**first, "email": "2-bob@users.noreply.gitlab.com"}) == unknown
+    assert transport.call("resolve_git_author", project_id=elsewhere, **first, authored_at=42) == unknown
+    for fields in ({"identity_id": foreign}, {"asserted_by": foreign},
+                   {"source": {"object_type": "identity", "object_id": foreign}}):
+        refused("NotFound", call, "confirm_git_author", confirmation={**first, "identity_id": person, **fields})
+    page = call("list_git_author_claims", identity_id=person, limit=1)
+    cursor = page["next_cursor"]
+    assert cursor
+    refused("InvalidArgument", call, "list_git_author_claims", cursor=cursor)
+    refused("InvalidArgument", call, "list_git_author_claims", identity_id=stranger, cursor=cursor)
+    refused("NotFound", call, "list_git_author_claims", identity_id=foreign)
+    end = call("list_git_author_claims", identity_id=person, cursor=cursor, limit=1)
+    assert end["next_cursor"] is None
+    assert page["items"] + end["items"] == sorted([github, work], key=lambda row: row["claim_id"])
+    call("withdraw_claim", claim_id=github["claim_id"])
+    transport.call("rebuild_project", request={"project_id": project})
+    assert resolve(first) == unknown
+    assert resolve(later)["identity_id"] == person
+    assert call("list_git_author_claims") == {"items": [work], "next_cursor": None}
+    assert call("get_claim", claim_id=github["claim_id"]) == {**github, "withdrawn": True}
+    for claim in saved:
+        assert call("get_claim", claim_id=claim["claim_id"]) == claim
+
+
+def test_git_author_periods_and_disputes(call):
+    a, b = (call("create_identity")["identity_id"] for _ in range(2))
+    pair = {"name": "Editor", "email": "team@example.org"}
+
+    def confirm(identity, validity):
+        saved = call("confirm_git_author", confirmation={**pair, "identity_id": identity, "validity": validity})
+        assert saved["validity"] == validity
+        return saved["claim_id"]
+
+    def resolve(when):
+        return call("resolve_git_author", **pair, authored_at=when)
+
+    past = confirm(a, {"kind": "until", "valid_until": 10})
+    current = confirm(b, {"kind": "from", "valid_from": 10, "duration_seconds": None})
+    assert resolve(9)["identity_id"] == a
+    assert resolve(10)["identity_id"] == b
+    extra = confirm(a, {"kind": "from", "valid_from": 8, "duration_seconds": 4})
+    assert resolve(7)["claim_ids"] == [past]
+    assert resolve(8) == {"state": "resolved", "reason": "exact_author", "identity_id": a,
+                          "claim_ids": sorted([past, extra])}
+    assert resolve(10) == resolve(11) == {"state": "ambiguous", "reason": "competing_identities",
+                                         "identity_id": None, "claim_ids": sorted([extra, current])}
+    assert resolve(12)["claim_ids"] == [current]
+    # A grouping decision cannot settle an authorship dispute.
+    proposal = call("propose_identity_match", identity_id=a, proposal={"other_id": b})
+    call("decide_identity_match", claim_id=proposal["claim_id"], review={"decision": "confirm"})
+    assert call("get_identity_group", identity_id=a)["identity_ids"] == sorted([a, b])
+    assert resolve(10)["state"] == "ambiguous"
+    call("withdraw_claim", claim_id=extra)
+    assert resolve(10)["identity_id"] == b
+    assert resolve(9)["identity_id"] == a
+
+
+def test_git_author_fallback_and_malformed_claims(call):
+    bob = call("create_identity")
+    for author, reason in (({"name": "Holder", "email": "holder@localhost"}, "holder_fallback"),
+                           ({"name": "Bob", "email": "HOLDER@localhost"}, "holder_fallback"),
+                           ({"name": " ", "email": "a@example.org"}, "invalid_author"),
+                           ({"name": "A <B>", "email": "a@example.org"}, "invalid_author"),
+                           ({"name": "A", "email": "bad\nemail"}, "invalid_author")):
+        refused("InvalidArgument", call, "confirm_git_author", confirmation={**author, "identity_id": bob["identity_id"]})
+        assert call("resolve_git_author", **author, authored_at=1) == {
+            "state": "unknown", "reason": reason, "identity_id": None, "claim_ids": []}
+    for text in ("Holder <holder@localhost>", "just@example.org", "Name <>"):
+        refused("InvalidArgument", call, "add_claim", claim={**name(bob, text), "property": "git_author"})
+    assert call("list_git_author_claims")["items"] == []
+
+
 def test_identity_group_is_reversible(call, transport):
     first, second, third = (named(call, spelling) for spelling in ("Alice", "A. Smith", "Alice"))
     a, b, c = (person["identity_id"] for person in (first, second, third))
@@ -1092,6 +1259,10 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
+                           ("list_git_authors", {}), ("list_git_author_claims", {}),
+                           ("confirm_git_author", {"confirmation": {"identity_id": alice["identity_id"],
+                                                                    "name": "A", "email": "a@example.org"}}),
+                           ("resolve_git_author", {"name": "Holder", "email": "holder@localhost", "authored_at": 0}),
                            ("get_identity_group", {"identity_id": alice["identity_id"]}),
                            ("propose_identity_match", {"identity_id": alice["identity_id"], "proposal": {"other_id": "b"}}),
                            ("decide_identity_match", {"claim_id": saved["claim_id"], "review": {"decision": "confirm"}}),
