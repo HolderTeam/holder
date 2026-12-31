@@ -23,6 +23,7 @@ fun githubErrorMessage(error: GitHubError): String = when (error) {
         GitHubError.ConnectInterrupted.Reason.RequestsBusy -> "GitHub is busy with another request -- try again"
         GitHubError.ConnectInterrupted.Reason.CredentialChanging ->
             "GitHub sign-in changed while it was being checked -- try again"
+        GitHubError.ConnectInterrupted.Reason.TookTooLong -> "Signing in to GitHub took too long, so it didn't count. Try again."
     }
     is GitHubError.Unexpected -> if (error.httpStatus != null) {
         "GitHub request failed (HTTP ${error.httpStatus})"

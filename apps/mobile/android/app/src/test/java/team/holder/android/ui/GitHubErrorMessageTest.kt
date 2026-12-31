@@ -21,6 +21,10 @@ class GitHubErrorMessageTest {
             "GitHub sign-in changed while it was being checked -- try again",
             githubErrorMessage(GitHubError.ConnectInterrupted(GitHubError.ConnectInterrupted.Reason.CredentialChanging)),
         )
+        assertEquals(
+            "Signing in to GitHub took too long, so it didn't count. Try again.",
+            githubErrorMessage(GitHubError.ConnectInterrupted(GitHubError.ConnectInterrupted.Reason.TookTooLong)),
+        )
     }
 
     @Test
