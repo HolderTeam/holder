@@ -28,4 +28,4 @@ Please describe your changes here.
 
 If your change affects what people see in an app, a screenshot or two helps a lot, but a fix is welcome without one. Drag them into this description, or see [how to attach them with GitHub CLI](https://github.com/HolderTeam/holder/blob/main/apps/README.md#screenshot-and-video-evidence). They're public, so check that nothing private is showing.
 
-Otherwise, delete this section.
+No screenshots? Just delete this section.
