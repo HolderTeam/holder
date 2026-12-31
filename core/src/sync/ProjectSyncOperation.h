@@ -6,6 +6,7 @@
 #include "model/ProjectSyncState.h"
 #include "platform/Db.h"
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -52,6 +53,10 @@ struct ProjectSyncRequest {
   std::string branch;
   bool set_upstream = true;
   long long now = 0;
+  // Called with the project's ID once a Home that is taking in this device's own has been fetched
+  // (home/FollowHome.h), without any lock held. It calls use_home, and the project then syncs
+  // again. Without it, that waits for the next start.
+  std::function<void(const std::string& project_id)> finish_home = {};
 };
 
 struct ProjectSyncResult {

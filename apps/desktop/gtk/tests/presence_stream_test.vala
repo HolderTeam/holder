@@ -265,6 +265,8 @@ private void test_passes_on_project_changes_only() {
     var f = new Fixture();
     string[] changed = {};
     string[] revisions = {};
+    string[] removed = {};
+    f.presence.project_removed.connect((project_id) => { removed += project_id; });
     f.presence.project_changed.connect((project_id, git_revision) => {
         changed += project_id;
         revisions += git_revision ?? "(none)";
@@ -279,13 +281,15 @@ private void test_passes_on_project_changes_only() {
         "event: project.changed\ndata: not json\n\n" +
         "event: project.changed\ndata: [1]\n\n" +
         "event: project.changed\ndata: {\"project_id\":null}\n\n" +
-        "event: project.changed\ndata: {\"project_id\":\"p4\"}\n\n");
+        "event: project.changed\ndata: {\"project_id\":\"p5\",\"deleted\":true}\n\n" +
+        "event: project.changed\ndata: {\"project_id\":\"p4\",\"deleted\":false}\n\n");
 
     f.presence.start();
 
     assert(wait_for_condition(() => f.scheduler.pending_one_shots() == 1));
     assert(changed.length == 2 && changed[0] == "p1" && changed[1] == "p4");
     assert(revisions[0] == "abc" && revisions[1] == "(none)");
+    assert(removed.length == 1 && removed[0] == "p5");
     assert(count_lines(f.log, "PRESENCE ignored an unreadable project event") == 1);
     f.presence.stop();
 }

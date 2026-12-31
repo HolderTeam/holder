@@ -16,6 +16,8 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "git/InterruptedPull.h"
+#include "git/RemoteGit.h"
+#include "home/FollowHome.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/MergeHome.h"
@@ -40,7 +42,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -169,16 +173,56 @@ struct Device {
     });
   }
 
+  holder::sync::ProjectSyncResult try_sync(const std::string& project_id) {
+    return use([&] {
+      return holder::sync::run_project_sync(
+          db,
+          &fts,
+          git,
+          project_id,
+          {.pull = true,
+           .push = true,
+           .branch = "",
+           .now = 6,
+           .finish_home =
+               [&](const std::string& id) {
+                 contract::use_project_as_home(context, id);
+               }}
+      );
+    });
+  }
+
   void sync(const std::string& project_id) {
+    const auto result = try_sync(project_id);
+    INFO(result.pull.error_message.value_or("") + result.push.error_message.value_or(""));
+    REQUIRE(result.succeeded());
+  }
+
+  void write_text(
+      const std::string& project_id,
+      const std::string& card_id,
+      const std::string& text
+  ) {
     use([&] {
-      REQUIRE(holder::sync::run_project_sync(
-                  db,
-                  &fts,
-                  git,
-                  project_id,
-                  {.pull = true, .push = true, .branch = "", .now = 6}
-      )
-                  .succeeded());
+      contract::CardUpdate update;
+      update.content = text;
+      update.base_revision = contract::get_card(context, project_id, card_id).revision;
+      contract::update_card(context, project_id, card_id, update);
+    });
+  }
+
+  void rename(const std::string& project_id, const std::string& card_id, const std::string& title) {
+    use([&] {
+      contract::CardUpdate update;
+      update.title = title;
+      update.base_revision = contract::get_card(context, project_id, card_id).revision;
+      contract::update_card(context, project_id, card_id, update);
+    });
+  }
+
+  contract::Card card(const std::string& project_id, const std::string& card_id) {
+    return use([&] {
+      return contract::get_card(context, project_id, card_id);
     });
   }
 
@@ -480,10 +524,10 @@ TEST_CASE("A Home that can't be moved is left alone", "[contract][projects][home
   SECTION("Something Holder doesn't know was put in it") {
     std::ofstream(fs::path(own.root_path) / "notes.txt") << "mine";
   }
-  SECTION("It syncs") {
+  SECTION("Its server can't be reached, so its other devices couldn't follow") {
     phone.use([&] {
       contract::ProjectUpdate update;
-      update.git_remote_url = world.server("phone-home");
+      update.git_remote_url = (world.dir / "nowhere.git").string();
       contract::update_project(phone.context, phone.first_home, update);
     });
   }
@@ -1426,4 +1470,562 @@ TEST_CASE(
     CHECK(into[0].target_id == new_under);
     CHECK(contract::get_resource(phone.context, own, resource).assets.size() == 1);
   });
+}
+
+namespace {
+
+// Somebody keeps writing while this waits for the network.
+struct SlowNetwork : holder::git::RemoteGit {
+  std::shared_ptr<holder::git::RemoteGit> real = holder::git::in_process_remote_git();
+  std::function<void()> after_push;
+
+  std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
+    return real->fetch(transfer);
+  }
+  std::vector<std::string> list(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& prefix
+  ) override {
+    return real->list(transfer, prefix);
+  }
+  holder::git::PushResult push(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& branch
+  ) override {
+    auto result = real->push(transfer, branch);
+    after_push();
+    return result;
+  }
+  holder::git::RemoteProbeResult probe(
+      const std::string& url,
+      const holder::git::RemoteAccess& access
+  ) override {
+    return real->probe(url, access);
+  }
+};
+
+// The laptop has one Home. The phone and the tablet share another, also on a server, with cards.
+struct TwoSyncedHomes : World {
+  Device tablet{dir / "tablet"};
+  std::string kept;
+  std::string other;
+  std::string shopping;
+  std::string milk;
+
+  TwoSyncedHomes() {
+    laptop.write(laptop.first_home, "Laptop's card");
+    kept = synced_home();
+    other = phone.first_home;
+    phone.use([&] {
+      contract::ProjectUpdate update;
+      update.git_remote_url = server("phone-home");
+      contract::update_project(phone.context, other, update);
+    });
+    shopping = phone.write(other, "Shopping").card_id;
+    milk = phone.write(other, "Milk").card_id;
+    phone.write_text(other, shopping, "eggs\n\nflour\n\nbread\n");
+    phone.sync(other);
+    tablet.open(phone.file_of(other));
+    tablet.sync(other);
+    tablet.use_as_home(other);
+    REQUIRE(tablet.is_home(other));
+    REQUIRE_FALSE(tablet.stored(tablet.first_home));
+  }
+
+  std::string tablets_late_card(Device& device) {
+    for (const auto& card : holder::card::CardRepo(device.db).list_all(kept))
+      if (card.title == "Tablet's late card") return card.card_id;
+    return {};
+  }
+
+  void phone_uses_kept() {
+    phone.open(laptop.file_of(kept));
+    phone.sync(kept);
+    phone.use_as_home(kept);
+    phone.sync(kept);
+  }
+
+  // Until nobody has anything left to send.
+  void everybody_syncs() {
+    for (int round = 0; round < 3; ++round)
+      for (auto* device : {&phone, &tablet, &laptop})
+        for (const auto& id : {other, kept})
+          if (device->stored(id)) device->sync(id);
+  }
+
+  void check_one_home(const std::string& id, const std::vector<std::string>& titles) {
+    for (auto* device : {&laptop, &phone, &tablet}) {
+      INFO(device->root.string());
+      CHECK(device->is_home(id));
+      CHECK_FALSE(device->stored(id == kept ? other : kept));
+      CHECK(device->titles(id) == titles);
+    }
+  }
+};
+
+} // namespace
+
+TEST_CASE("A Home that syncs isn't merged before its other devices are told", "[use-home]") {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  phone.use([&] {
+    CHECK_THROWS_AS(
+        holder::home::use_home(phone.db, &phone.fts, phone.git, world.kept, {}, 8),
+        holder::model::ConflictError
+    );
+  });
+  CHECK(phone.is_home(world.other));
+  CHECK(phone.stored(world.other));
+  // The usual way tells them.
+  phone.use_as_home(world.kept);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
+}
+
+TEST_CASE(
+    "A Home that syncs becomes part of another, and its other devices follow",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  const auto photos = tablet.make("Photos", world.server("photos"));
+  tablet.sync(photos.project_id);
+  world.phone_uses_kept();
+  CHECK(phone.is_home(world.kept));
+  CHECK_FALSE(phone.stored(world.other));
+
+  SECTION("With nothing new on them") {
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
+  }
+  SECTION("With changes they hadn't sent, while the kept Home changed too") {
+    laptop.sync(world.kept);
+    laptop.rename(world.kept, world.shopping, "Groceries");
+    laptop.write_text(world.kept, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    laptop.sync(world.kept);
+    tablet.write_text(world.other, world.shopping, "eggs\n\nflour\n\nrye bread\n");
+    tablet.write(world.other, "Tablet's card");
+    tablet.use([&] {
+      contract::trash_card(
+          tablet.context,
+          world.other,
+          world.milk,
+          contract::TrashCardChildren::Promote
+      );
+    });
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Groceries", "Laptop's card", "Tablet's card", "Welcome to Holder"}
+    );
+    for (auto* device : {&laptop, &phone, &tablet}) {
+      CHECK(
+          device->card(world.kept, world.shopping).content ==
+          "eggs from the farm\n\nflour\n\nrye bread\n"
+      );
+      CHECK(holder::card::CardRepo(device->db).get(world.milk)->deleted_at);
+    }
+  }
+  SECTION("With files in the kept Home's folder that Holder didn't put there") {
+    tablet.sync(world.other);
+    const auto root = fs::path(tablet.stored(world.kept)->root_path);
+    std::ofstream(root / ".DS_Store") << "Finder";
+    laptop.sync(world.kept);
+    laptop.rename(world.kept, world.shopping, "Groceries");
+    laptop.sync(world.kept);
+    tablet.write_text(world.other, world.shopping, "from the tablet");
+    // One of her own is named, and left alone.
+    const auto notes = root / "notes.txt";
+    std::ofstream(notes) << "mine";
+    const auto stopped = tablet.try_sync(world.other);
+    INFO(stopped.pull.error_message.value_or("") + stopped.push.error_message.value_or(""));
+    CHECK(tablet.is_home(world.other));
+    CHECK(holder::core::RealFs().read_file(notes) == "mine");
+    const auto again = tablet.try_sync(world.kept);
+    CHECK_FALSE(again.succeeded());
+    CHECK(again.pull.error_message.value_or("").find("notes.txt") != std::string::npos);
+    fs::remove(notes);
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Groceries", "Laptop's card", "Milk", "Welcome to Holder"});
+    CHECK(laptop.card(world.kept, world.shopping).content == "from the tablet");
+    CHECK(fs::exists(root / ".DS_Store"));
+  }
+  SECTION("With a change that can't be combined, which keeps both") {
+    laptop.sync(world.kept);
+    laptop.write_text(world.kept, world.shopping, "from the laptop");
+    laptop.sync(world.kept);
+    tablet.write_text(world.other, world.shopping, "from the tablet");
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Laptop's card", "Milk", "Shopping", "Shopping (conflicted copy)", "Welcome to Holder"}
+    );
+  }
+  SECTION("With a card they had deleted for good") {
+    tablet.use([&] {
+      contract::trash_card(
+          tablet.context,
+          world.other,
+          world.milk,
+          contract::TrashCardChildren::Promote
+      );
+      contract::empty_trash(tablet.context, world.other, contract::EmptyTrashType::Card);
+    });
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Laptop's card", "Shopping", "Welcome to Holder"});
+  }
+  SECTION("Though the kept Home was opened from its file there first") {
+    tablet.write(world.other, "Tablet's card");
+    tablet.open(laptop.file_of(world.kept));
+    const auto early = tablet.try_sync(world.kept);
+    CHECK_FALSE(early.succeeded());
+    CHECK(early.pull.error_message->find("the Home on this device") != std::string::npos);
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Laptop's card", "Milk", "Shopping", "Tablet's card", "Welcome to Holder"}
+    );
+  }
+  SECTION("Though it can't finish at first") {
+    laptop.sync(world.kept);
+    laptop.rename(world.kept, world.shopping, "Groceries");
+    laptop.sync(world.kept);
+    tablet.write_text(world.other, world.shopping, "from the tablet");
+    tablet.sync(world.other);
+    tablet.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    CHECK_FALSE(tablet.try_sync(world.kept).succeeded());
+    CHECK(tablet.is_home(world.other));
+    CHECK(tablet.titles(world.other).size() == 3);
+    // Written while it is stuck.
+    tablet.write(world.other, "Tablet's card");
+    tablet.db.exec("DROP TRIGGER stuck;");
+    SECTION("until its next sync") {}
+    SECTION("as it was stopped before the copies were saved in Git") {
+      const auto root = tablet.stored(world.kept)->root_path;
+      holder::git::GitRepo repo;
+      repo.open_existing(root);
+      const auto before = *repo.current_blob_revision(
+          ".holder/home/taken-in/" + world.other + ".json"
+      );
+      REQUIRE(repo.head_oid() != before);
+      git_repository* opened = nullptr;
+      REQUIRE(git_repository_open(&opened, root.c_str()) == 0);
+      git_object* commit = nullptr;
+      REQUIRE(git_revparse_single(&commit, opened, before.c_str()) == 0);
+      REQUIRE(git_reset(opened, commit, GIT_RESET_MIXED, nullptr) == 0);
+      git_object_free(commit);
+      git_repository_free(opened);
+      REQUIRE_FALSE(repo.uncommitted_files().empty());
+    }
+    SECTION("until the next start") {
+      tablet.use([&] {
+        contract::ensure_home_project(tablet.context);
+      });
+      CHECK(tablet.is_home(world.kept));
+    }
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Groceries", "Laptop's card", "Milk", "Tablet's card", "Welcome to Holder"}
+    );
+    CHECK(tablet.card(world.kept, world.shopping).content == "from the tablet");
+  }
+  // The other projects came along, also those only the tablet had listed.
+  for (auto* device : {&laptop, &phone, &tablet})
+    CHECK(device->stored(photos.project_id));
+}
+
+TEST_CASE(
+    "A card saved while Homes become one doesn't leave the other devices behind",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  phone.use([&] {
+    CHECK(holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7));
+  });
+  tablet.write_text(world.other, world.shopping, "eggs\n\nflour\n\nrye bread\n");
+
+  SECTION("Just after the other devices were told") {
+    phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    // It would name a commit that nobody else can get.
+    phone.use([&] {
+      CHECK_THROWS_AS(
+          holder::home::use_home(phone.db, &phone.fts, phone.git, world.kept, {}, 8),
+          holder::home::NotSentYet
+      );
+    });
+    CHECK(phone.is_home(world.other));
+    phone.use_as_home(world.kept);
+  }
+  SECTION("After it was stopped, while another device sent something too") {
+    phone.sync(world.other);
+    tablet.write(world.other, "Tablet's late card");
+    tablet.sync(world.other);
+    phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    phone.use_as_home(world.kept);
+    CHECK(phone.is_home(world.kept));
+    CHECK(phone.titles(world.kept).size() == 6);
+    phone.use([&] {
+      contract::trash_card(
+          phone.context,
+          world.kept,
+          world.tablets_late_card(phone),
+          contract::TrashCardChildren::Promote
+      );
+    });
+  }
+  SECTION("After it was stopped, and its old Home synced") {
+    phone.sync(world.other);
+    phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    // Its old Home is sent on the way.
+    phone.sync(world.kept);
+    CHECK(phone.is_home(world.kept));
+  }
+  SECTION("On a device that does the merging itself") {
+    phone.rename(world.other, world.shopping, "Groceries");
+    phone.write(world.other, "Late card");
+    phone.sync(world.other);
+    tablet.sync(world.other);
+    tablet.write(world.other, "Tablet's late card");
+    tablet.sync(world.kept);
+    CHECK(tablet.is_home(world.kept));
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Groceries",
+         "Laptop's card",
+         "Late card",
+         "Milk",
+         "Tablet's late card",
+         "Welcome to Holder"}
+    );
+    return;
+  }
+  world.everybody_syncs();
+  world.check_one_home(
+      world.kept,
+      {"Groceries", "Laptop's card", "Late card", "Milk", "Welcome to Holder"}
+  );
+  for (auto* device : {&world.laptop, &phone, &tablet})
+    CHECK(
+        device->card(world.kept, world.shopping).content ==
+        "eggs from the farm\n\nflour\n\nrye bread\n"
+    );
+}
+
+TEST_CASE(
+    "Two devices that each merge the same Homes don't double the cards",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.use([&] {
+    contract::trash_card(
+        phone.context,
+        world.other,
+        world.milk,
+        contract::TrashCardChildren::Promote
+    );
+  });
+  phone.sync(world.other);
+  tablet.sync(world.other);
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  // The phone goes offline before the Home that is kept is sent.
+  phone.use([&] {
+    holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7);
+    holder::home::use_home(phone.db, &phone.fts, phone.git, world.kept, {}, 8);
+  });
+  tablet.sync(world.other);
+  tablet.sync(world.kept);
+  CHECK(tablet.is_home(world.kept));
+  SECTION("With nothing else changed") {
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Laptop's card", "Shopping", "Welcome to Holder"});
+  }
+  SECTION("With one changed on the phone since, which is the only one there twice") {
+    phone.rename(world.kept, world.shopping, "Groceries");
+    world.everybody_syncs();
+    world.check_one_home(
+        world.kept,
+        {"Groceries (conflicted copy)", "Laptop's card", "Shopping", "Welcome to Holder"}
+    );
+  }
+  for (auto* device : {&world.laptop, &phone, &tablet})
+    device->use([&] {
+      CHECK(holder::card::CardRepo(device->db).list_all(world.kept).size() <= 5);
+    });
+}
+
+TEST_CASE(
+    "Two devices that each chose the other's Home end up with the same one",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  phone.open(laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  laptop.open(phone.file_of(world.other));
+  laptop.sync(world.other);
+  // The phone is stopped once its Home's other devices have been told, so neither hears of the
+  // other's choice in time.
+  phone.use([&] {
+    holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7);
+  });
+  fs::rename(world.dir / "server/phone-home.git", world.dir / "server/away.git");
+  CHECK_THROWS_AS(laptop.use_as_home(world.other), contract::Conflict);
+  CHECK(laptop.is_home(world.kept));
+  fs::rename(world.dir / "server/away.git", world.dir / "server/phone-home.git");
+  CHECK_THROWS_AS(laptop.use_as_home(world.other), contract::Conflict);
+  CHECK(laptop.is_home(world.kept));
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
+}
+
+TEST_CASE(
+    "Homes that became part of each other settle on one of them",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  phone.open(laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  laptop.open(phone.file_of(world.other));
+  laptop.sync(world.other);
+  // Both at once: each has merged before it has seen what the other did.
+  const auto copy = [&](const char* from, const char* to) {
+    fs::remove_all(world.dir / "server" / to);
+    fs::copy(world.dir / "server" / from, world.dir / "server" / to, fs::copy_options::recursive);
+  };
+  copy("home.git", "home-before");
+  copy("phone-home.git", "phone-before");
+  phone.use_as_home(world.kept);
+  const auto told = world.dir / "server/phone-home.git";
+  fs::rename(told, world.dir / "server/phone-told");
+  fs::rename(world.dir / "server/home.git", world.dir / "server/home-told");
+  copy("phone-before", "phone-home.git");
+  copy("home-before", "home.git");
+  laptop.use_as_home(world.other);
+  CHECK(phone.is_home(world.kept));
+  CHECK(laptop.is_home(world.other));
+  // The phone's old Home was told first, and the laptop's note is on top of the server's copy.
+  phone.sync(world.kept);
+  fs::remove_all(told);
+  fs::rename(world.dir / "server/phone-told", told);
+  laptop.sync(world.other);
+  world.everybody_syncs();
+  world.check_one_home(
+      std::min(world.kept, world.other),
+      {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"}
+  );
+}
+
+TEST_CASE(
+    "What is saved while a Home moves reaches the other devices",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.open(laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  tablet.write(world.other, "Tablet's card");
+  std::vector<std::string>
+      expected{"Laptop's card", "Milk", "Shopping", "Tablet's card", "Welcome to Holder"};
+  const auto tell = [&] {
+    phone.use([&] {
+      CHECK(holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7));
+    });
+  };
+
+  SECTION("While the network is slow") {
+    const auto network = std::make_shared<SlowNetwork>();
+    holder::git::RealGitOps git;
+    git.set_remote_git(network);
+    holder_context busy{phone.db, phone.fts, &git};
+    busy.registry_path = phone.context.registry_path;
+    busy.projects_root = phone.context.projects_root;
+    busy.data_dir = phone.context.data_dir;
+    int written = 0;
+    network->after_push = [&] {
+      if (written == 4 || !phone.stored(world.other)) return;
+      const auto title = "Late " + std::to_string(++written);
+      phone.write(world.other, title);
+      expected.push_back(title);
+    };
+    phone.use([&] {
+      contract::use_project_as_home(busy, world.kept);
+    });
+    CHECK(written == 4);
+  }
+  SECTION("When the server had the note already") {
+    tell();
+    phone.write(world.other, "Late");
+    expected.emplace_back("Late");
+    // A new start doesn't wait for the network, so this has to come later.
+    phone.sync(world.other);
+    phone.write(world.other, "Later");
+    expected.emplace_back("Later");
+    phone.use([&] {
+      contract::ensure_home_project(phone.context);
+    });
+    CHECK(phone.is_home(world.other));
+  }
+  SECTION("When it was stopped halfway") {
+    tell();
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    CHECK_THROWS(phone.use_as_home(world.kept));
+    phone.write(world.other, "Late");
+    expected.emplace_back("Late");
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  std::ranges::sort(expected);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, expected);
+}
+
+TEST_CASE(
+    "A Home with a file that isn't saved in Git stays until it is",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  const fs::path root = phone.stored(world.other)->root_path;
+  const auto card = root / phone.card(world.other, world.milk).rel_path;
+  const auto before = holder::core::RealFs().read_file(card);
+  std::ofstream(card, std::ios::app) << "\n";
+  CHECK_THROWS_AS(phone.use_as_home(world.kept), contract::Conflict);
+  CHECK(phone.is_home(world.other));
+  // No other device was told to leave.
+  world.tablet.sync(world.other);
+  CHECK(world.tablet.is_home(world.other));
+  CHECK_FALSE(world.tablet.stored(world.kept));
+  std::ofstream(card, std::ios::binary | std::ios::trunc) << before;
+  phone.use_as_home(world.kept);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
 }
