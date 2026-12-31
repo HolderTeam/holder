@@ -261,13 +261,6 @@ private void test_the_toolbox_leaves_the_card_being_written() {
     assert(wait_for_condition(() => w.open_place == "connections"));
     assert(w.toolbox.connections_tool.whole_project);
 
-    w.set_card_details_visible(true);
-    w.show_version_mode();
-    w.set_toolbox_visible(true);
-    assert(wait_for_condition(() => w.open_place == null));
-    w.set_toolbox_visible(false);
-    assert(wait_for_condition(() => w.card_in_view && w.is_showing_version()));
-
     // Searching or opening a card meanwhile doesn't lose it.
     w.set_toolbox_visible(true);
     w.show_editor_mode();
@@ -276,6 +269,14 @@ private void test_the_toolbox_leaves_the_card_being_written() {
     w.show_editor_mode();
     w.set_toolbox_visible(false);
     assert(wait_for_condition(() => w.open_place == "connections" && w.card_in_view));
+
+    w.set_card_details_visible(true);
+    w.show_version_mode();
+    w.set_toolbox_visible(true);
+    assert(wait_for_condition(() => w.open_place == null));
+    w.set_toolbox_visible(false);
+    assert(wait_for_condition(() => w.card_in_view));
+    assert(w.is_showing_version());
 
     // Left by hand, it doesn't come back.
     w.leave_place();
