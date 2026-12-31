@@ -33,7 +33,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                         string request_body,
                                                         ApiRequestDiagnostic? diagnostic = null) throws Error {
         return yield request_object(transport, base_url, auth_token, method, path,
-                                    request_body, null, true, diagnostic, true);
+                                    request_body, null, true, diagnostic, false, true);
     }
 
     internal static async Json.Object request_json_unwrapped(IApiHttpTransport transport,
@@ -57,7 +57,8 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                     HashTable<string, string>? query,
                                                     bool wrapped,
                                                     ApiRequestDiagnostic? diagnostic,
-                                                    bool ocr_preview) throws Error {
+                                                    bool ocr_preview,
+                                                    bool takes_its_time = false) throws Error {
         var url = build_url(base_url, path, query);
         var message = new Soup.Message(method, url);
         message.request_headers.append("Authorization", "Bearer %s".printf(auth_token));
@@ -73,6 +74,8 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         try {
             if (ocr_preview) {
                 response = yield transport.send_and_read_ocr_preview(message);
+            } else if (takes_its_time) {
+                response = yield transport.send_and_read_without_limit(message);
             } else {
                 response = yield transport.send_and_read(message);
             }

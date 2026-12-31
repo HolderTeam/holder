@@ -59,6 +59,7 @@ internal class CardActionDialogAdapter : Object {
     public void choose_project_to_move_to(string card_title,
                                           int child_count,
                                           bool may_be_shared,
+                                          bool is_encrypted,
                                           Gee.List<Project> projects,
                                           owned CardProjectChosen on_chosen) {
         var dialog = new Adw.AlertDialog(
@@ -74,7 +75,11 @@ internal class CardActionDialogAdapter : Object {
             return;
         }
         string[] names = {};
-        foreach (var project in projects) names += project.label;
+        foreach (var project in projects) {
+            names += is_encrypted && project.privacy_mode != "encrypted_git"
+                ? "%s · Not encrypted".printf(project.label)
+                : project.label;
+        }
         var choice = new Gtk.DropDown.from_strings(names);
         choice.set_enable_search(projects.size > 10);
         choice.update_property(Gtk.AccessibleProperty.LABEL, "Project", -1);

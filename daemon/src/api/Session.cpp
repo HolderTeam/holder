@@ -587,11 +587,12 @@ void Session::write_prepared_response(
 
 Session::RequestLane Session::classify_request_lane(const Request& req, const std::string& path) {
   // Initial route-to-lane mapping:
-  // - save: card writes except link graph mutations
+  // - save: card writes except link graph mutations and moves to another project
   // - sync: pulls, pushes, syncs and recovering a project, which other people on it wait for
   // - model: AI runs
   // - background: nudges and other AI and GitHub routes, links/backlinks refresh work, and remote
-  // tests
+  // tests; and moving cards to another project, which copies their files first, for minutes if
+  // they are large. Core locks both projects only once it has the copies.
   // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
   //   count a project's terms
   // - foreground: everything else, AI conversations and the state of a run included
@@ -603,6 +604,7 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                                (path.starts_with("/projects/") &&
                                 (path.ends_with("/github") ||
                                  path.find("/github/") != std::string::npos));
+  const bool is_project_move = is_card_route && path.ends_with("/move-to-project");
   const bool is_link_route = path.find("/links") != std::string::npos ||
                              path.find("/backlinks") != std::string::npos;
   static constexpr std::array<std::string_view, 4> sync{
@@ -644,13 +646,13 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
       (path.ends_with("/cards") || path.ends_with("/edit") || path.ends_with("/connections") ||
        path.ends_with("/plan")))
     return RequestLane::Save;
-  if (is_card_route && !is_get_like && !is_link_route) {
+  if (is_card_route && !is_get_like && !is_link_route && !is_project_move) {
     return RequestLane::Save;
   }
   if (is_sync_route) return RequestLane::Sync;
   if (is_model_route) return RequestLane::Model;
   if (is_conversation_route) return RequestLane::Foreground;
-  if (is_ai_route || is_github_route || is_link_route || is_remote_test_route ||
+  if (is_ai_route || is_github_route || is_link_route || is_project_move || is_remote_test_route ||
       is_extraction_preview || is_ocr_pack_route) {
     return RequestLane::Background;
   }

@@ -2673,6 +2673,7 @@ public class MainWindow : Adw.ApplicationWindow {
             WindowPresenter.card_title_for_id(card_store, card_id),
             WindowPresenter.child_count_for_id(card_store, card_id),
             ((!) current).can_be_shared && !((!) current).is_only_here,
+            ((!) current).privacy_mode == "encrypted_git",
             others,
             (target) => { controller.move_card_to_project.begin(card_id, target); }
         );

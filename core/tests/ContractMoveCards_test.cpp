@@ -380,6 +380,28 @@ TEST_CASE("A move that can't finish takes its copies back", "[move-cards]") {
   CHECK(host.live(host.shared) == 1);
 }
 
+TEST_CASE("A move to a project that can't be written to leaves nothing there", "[move-cards]") {
+  Host host;
+  const auto card = host.card(host.home, "Eggs", "Six");
+  const bool with_file = GENERATE(false, true);
+  CAPTURE(with_file);
+  if (with_file) {
+    host.attach(host.home, card, host.location(host.home));
+    host.location(host.shared);
+  }
+  const auto before = host.head(host.shared);
+  const auto lock = host.root(host.shared) / ".git" / "index.lock";
+  std::ofstream(lock) << "";
+  CHECK_THROWS(host.move(card));
+  CHECK(host.live(host.home) == 1);
+  CHECK(host.live(host.shared) == 0);
+  CHECK(holder::resource::ResourceRepo(host.db).list(host.shared).empty());
+  fs::remove(lock);
+  CHECK(host.head(host.shared) == before);
+  host.move(card);
+  CHECK(host.live(host.shared) == 1);
+}
+
 TEST_CASE("What a newer Holder keeps with a card moves too", "[move-cards]") {
   Host host(false);
   const auto card = host.card(host.home, "Eggs", "Six");

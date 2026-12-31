@@ -44,6 +44,10 @@ internal fun movedToProjectMessage(cardTitle: String, projectName: String, peopl
     }
 }
 
+/** Whether a card moved there would no longer be encrypted. */
+internal fun leavesEncryption(from: HolderProject?, to: HolderProject): Boolean =
+    from?.privacyMode == "encrypted_git" && to.privacyMode != "encrypted_git"
+
 @Composable
 internal fun MoveToProjectDialog(
     projectId: String,
@@ -115,6 +119,9 @@ internal fun MoveToProjectDialog(
                                 items(others, key = { it.projectId }) { project ->
                                     ListItem(
                                         content = { Text(project.name) },
+                                        supportingContent = if (leavesEncryption(here, project)) {
+                                            { Text("Not encrypted") }
+                                        } else null,
                                         trailingContent = {
                                             Icon(
                                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,

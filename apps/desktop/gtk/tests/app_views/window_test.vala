@@ -2870,7 +2870,7 @@ private void test_a_card_moves_to_another_project() {
     av_answer(alone, "cancel");
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
 
-    f.api.home_project = new HolderLinux.Project("p2", "Shopping", "encrypted_git", "/tmp/p2", 1, 1);
+    f.api.home_project = new HolderLinux.Project("p2", "Shopping", "plain", "/tmp/p2", 1, 1);
     f.controller().reload_everything_with_selection.begin("p1", "c1");
     assert(wait_for_condition(() => f.shows_text("Shopping")));
     f.open_card("c1");
@@ -2885,6 +2885,8 @@ private void test_a_card_moves_to_another_project() {
         assert(((Gtk.StringObject) choice.get_model().get_item(i)).get_string() != "Project 1");
     }
     assert(choice.get_model().get_n_items() == 1);
+    // The project it is in is encrypted.
+    assert(((Gtk.StringObject) choice.get_model().get_item(0)).get_string() == "Shopping · Not encrypted");
     av_answer(dialog, "move");
     assert(wait_for_condition(() => f.api.last_moved_to == "p1/c1 to p2"));
     assert(wait_for_condition(() => f.debug_contains("Links to 2 people stayed behind.")));
