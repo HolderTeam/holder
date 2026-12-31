@@ -29,6 +29,21 @@ public class KeepSafeText : Object {
             "pretending to be it. Ask whoever runs it whether its key changed.").printf(host);
     }
 
+    // GitHub shows a repository's web address first. Its SSH one works with a sign-in too. Others are left as they are.
+    public static string ssh_address(string typed) {
+        var address = typed.strip();
+        MatchInfo found;
+        try {
+            var web = new Regex("^https?://(?:www\\.)?github\\.com/([^/?#]+)/([^/?#]+?)(?:\\.git)?/?$", RegexCompileFlags.CASELESS);
+            if (web.match(address, 0, out found)) {
+                return "git@github.com:%s/%s.git".printf((!) found.fetch(1), (!) found.fetch(2));
+            }
+        } catch (RegexError e) {
+            assert_not_reached();
+        }
+        return address;
+    }
+
     public static bool is_web_address(string address) {
         var lower = address.down();
         return lower.has_prefix("http://") || lower.has_prefix("https://");

@@ -415,7 +415,7 @@ public class KeepSafeDialog : Adw.Dialog {
     private void use_addresses() {
         string host, port;
         foreach (var row in address_rows) {
-            var address = row.text.strip();
+            var address = KeepSafeText.ssh_address(row.text);
             if (address != "" && !ServerIdentity.parse_address(address, out host, out port)) {
                 address_note.label = KeepSafeText.is_web_address(address) ? KeepSafeText.WEB_ADDRESS
                     : "“%s” doesn't look like a repository's address. It should be like git@example.com:alice/notes.git."
@@ -424,7 +424,7 @@ public class KeepSafeDialog : Adw.Dialog {
                 return;
             }
         }
-        foreach (var row in address_rows) row.item.address = row.text.strip();
+        foreach (var row in address_rows) row.item.address = KeepSafeText.ssh_address(row.text);
         setup.by_hand = true;
         pages.replace({ build_run() });
         setup.run.begin();

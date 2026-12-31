@@ -116,6 +116,13 @@ private void test_a_refresh_leaves_what_is_the_same() {
 private void test_changing_the_server() {
     var project = ps_synced();
     var f = ps_open(project);
+    foreach (var web in new string[] { " https://github.com/alice/notes ", "https://GitHub.com/alice/notes.git", "http://www.github.com/alice/notes/" }) {
+        assert(HolderLinux.KeepSafeText.ssh_address(web) == "git@github.com:alice/notes.git");
+    }
+    foreach (var kept in new string[] { "https://github.com/alice", "https://github.com.example.com/alice/notes",
+                                        "https://gitlab.com/alice/notes", "git@example.com:alice/notes.git" }) {
+        assert(HolderLinux.KeepSafeText.ssh_address(kept) == kept);
+    }
     var server = new PretendGitServer();
     f.api.server = server;
     f.sync.change_server();
@@ -125,7 +132,7 @@ private void test_changing_the_server() {
     dialog.connect_project.begin();
     assert(dialog.note.label.contains("web address"));
 
-    dialog.address_entry.text = "git@github.com:alice/notes.git";
+    dialog.address_entry.text = "https://github.com/alice/notes";
     dialog.connect_project.begin();
     assert(wait_for_condition(() => dialog.note.label == "That's the address it has now."));
 

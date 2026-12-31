@@ -26,6 +26,8 @@ You can choose the repository for one project. In its **Project Settings…**, u
 2. Press **Copy** beside this computer's key and add the key to your account there. If there is no key yet, press **Make a Key** first.
 3. Enter the repository's SSH address, such as `git@example.com:alice/notes.git`, and press **Connect**.
 
+For a repository on GitHub you can paste its web address too. If you've signed in to GitHub, it doesn't need the key.
+
 After a change, the copy on the old server stays there, but isn't kept up to date any more.
 
 The first time this device connects to a server, Holder shows you the server's key. Check it against what the server's own page or its owner says before you trust it. If a server's key later changes, Holder doesn't connect: ask whoever runs it.

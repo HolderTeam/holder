@@ -30,7 +30,7 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
-    private GuidedSetup guided_setup = new GuidedSetup();
+    internal GuidedSetup guided_setup = new GuidedSetup();
     private bool guided_setup_was_running = false;
     private SyncOverview sync_overview;
     private NewProjectSync new_project_sync;
@@ -2997,6 +2997,11 @@ public class MainWindow : Adw.ApplicationWindow {
             });
         }
         dialog.show_category(category);
+        // The guided setup opens on top, and can give the project its server.
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(guided_setup, guided_setup.project_connected.connect((connected_id) => {
+            if (connected_id == project_id) sync.refresh.begin();
+        }));
         dialog.present(this);
         return dialog;
     }

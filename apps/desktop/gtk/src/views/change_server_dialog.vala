@@ -29,7 +29,8 @@ public class ChangeServerDialog : Adw.Dialog {
 
         var let_in = new Adw.PreferencesGroup() {
             title = "1. Let This Computer In",
-            description = "Add this public key to your account on the server. You only do it once."
+            description = "Add this public key to your account on the server. You only do it once. A repository on GitHub " +
+                "doesn't need it if you've signed in to GitHub."
         };
         key_row = new ServerKeyRow(access, launcher, clipboard, false);
         key_row.said.connect(say);
@@ -127,7 +128,7 @@ public class ChangeServerDialog : Adw.Dialog {
 
     internal async void connect_project() {
         if (!connect_btn.sensitive) return;
-        var address = address_entry.text.strip();
+        var address = KeepSafeText.ssh_address(address_entry.text);
         if (KeepSafeText.is_web_address(address)) {
             say(KeepSafeText.WEB_ADDRESS);
             return;

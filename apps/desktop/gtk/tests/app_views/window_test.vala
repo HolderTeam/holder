@@ -2920,8 +2920,10 @@ private void test_the_sync_page_and_the_window() {
     var settings = (!) f.window.show_project_settings("p1", "sync");
     assert(settings.sync.summary() == "Only on this device");
     f.api.project_git_remote_url = "git@github.com:alice/notes.git";
-    settings.sync.refresh.begin();
+    // The guided setup, opened from there, is one way to get it.
+    f.window.guided_setup.project_connected("p1");
     assert(wait_for_condition(() => project.git_remote_url == "git@github.com:alice/notes.git"));
+    assert(wait_for_condition(() => settings.sync.summary() == "GitHub"));
 
     // What happened there is in the project's history like anything else.
     var activity = "";
