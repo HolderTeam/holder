@@ -60,7 +60,9 @@ struct File {
 } // namespace
 
 TEST_CASE("Passwords that look the same are the same", "[privacy][password]") {
-  for (const auto& example : vectors().at("same")) {
+  // Named, as the loop would otherwise read from a file that has already been freed.
+  const auto all = vectors();
+  for (const auto& example : all.at("same")) {
     const auto typed = example.at("typed").get<std::string>();
     const auto normalized = example.at("normalized").get<std::string>();
     CAPTURE(typed);
@@ -70,7 +72,8 @@ TEST_CASE("Passwords that look the same are the same", "[privacy][password]") {
 }
 
 TEST_CASE("A password with nothing in it is refused", "[privacy][password]") {
-  for (const auto& typed : vectors().at("refused"))
+  const auto all = vectors();
+  for (const auto& typed : all.at("refused"))
     CHECK_THROWS_AS(normalize_password(typed.get<std::string>()), std::invalid_argument);
 }
 
