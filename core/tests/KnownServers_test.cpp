@@ -477,7 +477,7 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   CHECK(changed.server == ServerKey{host, port, after.key()});
 }
 
-TEST_CASE("A new device trusts whichever key of a server the code has", "[git][ssh-trust]") {
+TEST_CASE("A new device trusts a server's key only once it was shown", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
   if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
@@ -498,12 +498,17 @@ TEST_CASE("A new device trusts whichever key of a server the code has", "[git][s
   const auto known = [&] {
     return holder::git::known_keys(holder::git::known_servers_file(), "127.0.0.1", port);
   };
-  SECTION("either of them, and only that one") {
-    const auto key = server.key(GENERATE(std::size_t{0}, std::size_t{1}));
-    CAPTURE(key, shown.server->key);
+  const bool shows_first = shown.server->key == server.key(0);
+  SECTION("the one it shows, and only that one") {
+    const auto key = shown.server->key;
     // Nobody can sign in to it, so that's as far as it goes.
     CHECK_THROWS_AS(join({kOther, key}), std::runtime_error);
     CHECK(known() == std::vector{key});
+  }
+  SECTION("not its other one, which it had no chance to prove") {
+    const auto key = server.key(shows_first ? 1 : 0);
+    CHECK_THROWS_AS(join({key}), holder::model::ConflictError);
+    CHECK(known().empty());
   }
   SECTION("neither") {
     CHECK_THROWS_AS(join({kOther}), holder::model::ConflictError);

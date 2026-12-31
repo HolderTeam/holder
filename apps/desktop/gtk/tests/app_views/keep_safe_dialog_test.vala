@@ -375,7 +375,7 @@ private void test_homes_last_sync_can_be_what_fails() {
     f.api.shelf.remove_at(2);
     f.dialog.force_close();
     f.open();
-    f.expect("All your projects have a copy online.");
+    f.expect("All your projects have a copy on a server.");
     f.to_projects();
     f.dialog.start_btn.clicked();
     f.finish();

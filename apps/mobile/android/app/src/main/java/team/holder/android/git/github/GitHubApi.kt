@@ -267,6 +267,20 @@ internal object GitHubApi {
         }
     }
 
+    /** `GET /users/{login}`: whether the account is an organisation. One that GitHub doesn't know isn't. */
+    fun isOrganisation(client: OkHttpClient, accessToken: String, login: String): GitHubResult<Boolean> =
+        runCatching {
+            client.newCall(authedRequest(accessToken, "$API_BASE/users/$login").build()).execute().use { response ->
+                isOrganisationFrom(response.code, response.body.string())
+            }
+        }.getOrElse { networkFailure(it) }
+
+    internal fun isOrganisationFrom(httpStatus: Int, body: String): GitHubResult<Boolean> = when {
+        httpStatus == 404 -> GitHubResult.Success(false)
+        httpStatus !in 200..299 -> mapGenericError(httpStatus, body)
+        else -> GitHubResult.Success(JSONObject(body).optString("type") == "Organization")
+    }
+
     /** `PUT /repos/{owner}/{repo}/collaborators/{login}` with push access. GitHub also changes
      * an existing collaborator's role with this, so it's only for someone who can't push yet. */
     fun inviteCollaborator(client: OkHttpClient, accessToken: String, owner: String, repo: String, login: String): GitHubResult<InviteResponse> =

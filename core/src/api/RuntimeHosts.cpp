@@ -287,9 +287,8 @@ void holder::capi::settle_project_list(const holder_context& context) {
   holder::home::settle_project_list(context.db, git, holder::contract::now_epoch_seconds());
 }
 
-void holder::capi::set_git_credentials(
-    const holder_context& context,
-    holder::git::RealGitOps& git
+std::shared_ptr<holder::git::GitCredentialProvider> holder::capi::git_credentials(
+    const holder_context& context
 ) {
   auto credentials = context.credential_provider;
   if (auto account = holder::contract::git_sign_in()) {
@@ -297,7 +296,15 @@ void holder::capi::set_git_credentials(
       credentials = std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();
     credentials = holder::git::github_credentials(std::move(account), std::move(credentials));
   }
-  if (credentials) git.set_credential_provider(std::move(credentials));
+  return credentials;
+}
+
+void holder::capi::set_git_credentials(
+    const holder_context& context,
+    holder::git::RealGitOps& git
+) {
+  if (auto credentials = git_credentials(context))
+    git.set_credential_provider(std::move(credentials));
 }
 
 void holder::capi::clear_storage_providers() {

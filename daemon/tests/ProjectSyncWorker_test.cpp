@@ -865,6 +865,9 @@ TEST_CASE("A sync ended by closing Holder isn't a failure to wait after", "[sync
     holder::git::PushResult push(const holder::git::RemoteTransfer&, const std::string&) override {
       throw holder::git::TransferStoppedError();
     }
+    std::vector<std::string> list(const holder::git::RemoteTransfer&, const std::string&) override {
+      throw holder::git::TransferStoppedError();
+    }
     holder::git::RemoteProbeResult probe(const std::string&, const holder::git::RemoteAccess&)
         override {
       return {};

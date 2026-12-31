@@ -1,0 +1,60 @@
+"""Adding one of the person's devices to Home: from the device that has it, and on the new one."""
+
+from typing import Literal
+
+from authoring import Int64, Record
+
+from ..projects.models import Project
+
+type HomeInvitationStatus = Literal[
+    "starting", "waiting_for_device", "waiting_for_number", "sending", "sent",
+    "cancelled", "expired", "wrong_numbers", "two_devices", "failed",
+]
+"""How adding a device stands: there's no code yet; a code is there to scan; a device has asked, and shows the number
+to type here; the number is being checked and what opens Home sent; or that device has it. The others end it without
+giving a device anything: cancelled here, too late, too many wrong numbers, two devices with the same code, or
+failed."""
+
+
+class HomeInvitation(Record):
+    """An attempt to add a device to Home."""
+
+    invitation_id: str
+    """The attempt's ID."""
+    status: HomeInvitationStatus
+    """How it stands."""
+    code: str | None
+    """What the QR code says; null before there is one, and once it can't be used. Whoever has it can ask to join."""
+    device_name: str | None
+    """What the device that asked calls itself, which can be anything; null when it hasn't said."""
+    wrong_number: bool
+    """Whether the last number typed was wrong."""
+    expires_at: Int64 | None
+    """When the code stops working, in seconds since the Unix epoch; null before there is one."""
+    message: str | None
+    """What failed, or what is in the way while Holder keeps trying; null otherwise."""
+
+
+class HomeInvitationNumber(Record):
+    """The number the new device shows."""
+
+    number: str
+    """Its six digits, and nothing else."""
+
+
+class HomeToJoin(Record):
+    """Where a scanned code would have this device join a Home."""
+
+    address: str
+    """Home's Git address."""
+    server: str
+    """The server in that address, with any port. Show it by itself: the rest can be made to look like another's."""
+
+
+class HomeJoinProgress(Record):
+    """How joining a Home stands. With neither, the other device hasn't answered yet."""
+
+    number: str | None
+    """Six digits to show, for the person to type on the other device; null until it has answered."""
+    project: Project | None
+    """Home, once the number was typed. Its cards come with its first sync."""
