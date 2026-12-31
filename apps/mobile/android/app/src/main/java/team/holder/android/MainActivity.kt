@@ -135,6 +135,7 @@ import team.holder.android.ui.screens.TranslationLanguagesScreen
 import team.holder.android.ui.screens.TrashScreen
 import team.holder.android.ui.screens.editWithAttachmentText
 import team.holder.android.ui.screens.rememberProjectLoad
+import team.holder.android.ui.screens.YourDevicesScreen
 import team.holder.android.ui.theme.HolderTheme
 
 private const val KEY_AUTH_TAB_OUTSTANDING_ATTEMPT_ID = "authTabOutstandingAttemptId"
@@ -997,7 +998,11 @@ private fun HolderNavHost(
                     navController.navigate("recover-project")
                 },
                 onUseMyHomeClick = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onDevicesClick = { navController.navigate("settings/devices") },
             )
+        }
+        composable("settings/devices") {
+            YourDevicesScreen(onBack = { navController.popBackStack() })
         }
         composable("settings/appearance") {
             AppearanceSettingsScreen(onBack = { navController.popBackStack() })

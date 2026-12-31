@@ -438,6 +438,14 @@ private void test_devices_can_be_taken_off_the_list() {
     var group = new HolderLinux.DevicesGroup(api, f.overview, false);
     av_settle();
     assert(av_find_label(group, "alice-laptop") == null);
+    // Without this one, another alone shows that it's missing.
+    var this_one = api.devices.remove_at(0);
+    api.devices.add(new HolderLinux.HomeDevice("d9", "alice-desktop", 1));
+    f.overview.changed();
+    av_settle();
+    assert(av_find_label(group, "alice-desktop") != null);
+    api.devices.clear();
+    api.devices.add(this_one);
     api.devices.add(new HolderLinux.HomeDevice("d2", "Pixel <3", 1798700000, true, "SHA256:abc"));
     api.devices.add(new HolderLinux.HomeDevice("d3", " ", 1798700001, false));
     f.overview.changed();
@@ -459,6 +467,7 @@ private void test_devices_can_be_taken_off_the_list() {
     assert(how.contains("On git.example.com, delete its key (below) from your account."));
     assert(HolderLinux.DevicesText.how_to_remove(api.devices[2], f.overview.projects()).contains("delete the key it uses"));
 
+    assert(how.has_suffix("any other server that the lost device's projects use."));
     var nowhere = new Gee.ArrayList<HolderLinux.Project>();
     assert(HolderLinux.DevicesText.how_to_remove(api.devices[1], nowhere).has_suffix("doesn't lock it out."));
 

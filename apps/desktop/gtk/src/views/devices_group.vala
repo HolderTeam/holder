@@ -13,7 +13,7 @@ public class DevicesText : Object {
     }
 
     // Taking it off the list does none of this, so it comes first. Which servers have something of
-    // the person's comes from the projects that sync.
+    // the person's comes from the projects that sync here, and the lost device can have others.
     public static string how_to_remove(HomeDevice device, Gee.List<Project> projects) {
         var steps = "";
         var said = new Gee.HashSet<string>();
@@ -29,7 +29,8 @@ public class DevicesText : Object {
                     place, device.ssh_key != "" ? "its key (below)" : "the key it uses");
         }
         var keeps = "It keeps the cards it already has, and removing it here doesn't lock it out.";
-        return steps == "" ? keeps : keeps + " If you've lost it, also stop it from getting new cards:" + steps;
+        return steps == "" ? keeps : keeps + " If you've lost it, also stop it from getting new cards:" + steps +
+            "\n\nDo the same on any other server that the lost device's projects use.";
     }
 
     public const string GITHUB = "GitHub";
@@ -51,6 +52,7 @@ public class DevicesGroup : Adw.PreferencesGroup {
             subtitle = DevicesText.about(device);
             if (device.this_device) return;
             var remove_btn = new Gtk.Button.with_label("Remove…") { valign = Gtk.Align.CENTER };
+            remove_btn.update_property(Gtk.AccessibleProperty.LABEL, "Remove %s".printf(DevicesText.called(device)), -1);
             remove_btn.clicked.connect(() => { remove_requested(); });
             add_suffix(remove_btn);
         }
@@ -114,9 +116,12 @@ public class DevicesGroup : Adw.PreferencesGroup {
         reading = false;
     }
 
-    // Above the rest, once there's another one than this.
+    // Above the rest, once there's another one than this: also when this one was taken off.
     private void show_devices(Gee.List<HomeDevice> all) {
-        var devices = all.size > 1 ? all : new Gee.ArrayList<HomeDevice>();
+        Gee.List<HomeDevice> devices = new Gee.ArrayList<HomeDevice>();
+        foreach (var device in all) {
+            if (!device.this_device) devices = all;
+        }
         var same = devices.size == rows.size;
         for (var i = 0; same && i < rows.size; i++) same = rows[i].device.same_as(devices[i]);
         if (same) return;
