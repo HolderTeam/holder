@@ -53,9 +53,11 @@ def stated_in_words(case) -> bool:
     method, path = case.operation.method.upper(), case.operation.path
     if (case.query or {}).get("role") in ("participant", "responsible", "promised_to"):
         query.discard("counterpart_id")
-    return any(positive_acceptance_limits(ROUTES[method, path], path, query,
-                                          set(case.path_parameters or {}),
-                                          set(case.body) if isinstance(case.body, dict) else set()))
+    params = case.path_parameters or {}
+    body = set(case.body) if isinstance(case.body, dict) else set()
+    if "other_id" in body and case.body["other_id"] != params.get("identity_id"):
+        body.discard("other_id")
+    return any(positive_acceptance_limits(ROUTES[method, path], path, query, set(params), body))
 
 
 def invalid_mutation_not_observed(case) -> bool:
@@ -120,6 +122,14 @@ def test_counterpart_needs_a_specific_milestone_role():
     for role in ("participant", "responsible", "promised_to"):
         case.query["role"] = role
         assert not stated_in_words(case)
+
+
+def test_only_self_matches_need_a_cross_field_exception():
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/matches"]["POST"],
+                           query={}, path_parameters={"identity_id": "a"}, body={"other_id": "a"})
+    assert stated_in_words(case)
+    case.body["other_id"] = "b"
+    assert not stated_in_words(case)
 
 
 def test_briefing_scope_accounts_for_bounds_even_without_a_viewer():

@@ -4937,6 +4937,148 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "set_preferred_name");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/matches$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    std::string identity_id{};
+    holder::contract::IdentityMatchProposal proposal{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      identity_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "identity_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      proposal = contract_json::decode<holder::contract::IdentityMatchProposal>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "propose_identity_match");
+    }
+    try {
+      auto result = holder::contract::propose_identity_match(
+          context,
+          std::move(project_id),
+          std::move(identity_id),
+          proposal
+      );
+      return success(200, contract_json::encode(result), "propose_identity_match");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "propose_identity_match");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "propose_identity_match");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "propose_identity_match");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "propose_identity_match");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "propose_identity_match");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "propose_identity_match");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "propose_identity_match");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "propose_identity_match");
+    }
+  }
+  if (static const std::regex route("^/projects/([^/]+)/claims/([^/]+)/decision$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    std::string claim_id{};
+    holder::contract::IdentityMatchReview review{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      claim_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "claim_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      review = contract_json::decode<holder::contract::IdentityMatchReview>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "decide_identity_match");
+    }
+    try {
+      auto result = holder::contract::decide_identity_match(
+          context,
+          std::move(project_id),
+          std::move(claim_id),
+          review
+      );
+      return success(200, contract_json::encode(result), "decide_identity_match");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "decide_identity_match");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "decide_identity_match");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "decide_identity_match");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "decide_identity_match");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "decide_identity_match");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "decide_identity_match");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "decide_identity_match");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "decide_identity_match");
+    }
+  }
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/group$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    std::string identity_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      identity_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "identity_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_identity_group");
+    }
+    try {
+      auto result = holder::contract::get_identity_group(
+          context,
+          std::move(project_id),
+          std::move(identity_id)
+      );
+      return success(200, contract_json::encode(result), "get_identity_group");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "get_identity_group");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "get_identity_group");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "get_identity_group");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "get_identity_group");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "get_identity_group");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_identity_group");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "get_identity_group");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/resources/([^/]+)/attributions$");
       method == "POST" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -6079,6 +6221,15 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/preferred\\-name$");
       std::regex_match(route_path, route))
     return {"PUT"};
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/matches$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/projects/([^/]+)/claims/([^/]+)/decision$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/group$");
+      std::regex_match(route_path, route))
+    return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/resources/([^/]+)/attributions$");
       std::regex_match(route_path, route))
     return {"GET", "POST"};

@@ -6282,7 +6282,11 @@ paths:
 
         References must be in this project. A correction cites the original without withdrawing it.
 
-        Record independent accounts separately, even when they agree.'
+        Record independent accounts separately, even when they agree.
+
+        Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+
+        These two properties require undated claims without corrects. Withdraw a mistaken one by ID.'
       parameters:
       - name: project_id
         in: path
@@ -6381,6 +6385,74 @@ paths:
             its repository, or one stopped before it finished and left them behind. The change is not
             saved. Trying again works once the other program is done; if none is running, clear_git_locks
             removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/claims/{claim_id}/decision:
+    post:
+      summary: Record an explicit confirmation or decline of a live same_person_as proposal.
+      description: 'Never infer a decision from a name, email address or account. Conflicting decisions
+        stay disputed.
+
+        Use withdraw_claim on a decision to undo it or on its proposal to retire all its decisions.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: claim_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ClaimId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityMatchReview'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClaimResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them. The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -8937,6 +9009,136 @@ paths:
             its repository, or one stopped before it finished and left them behind. The change is not
             saved. Trying again works once the other program is done; if none is running, clear_git_locks
             removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/identities/{identity_id}/group:
+    get:
+      summary: Find the records currently treated as one person and the evidence for each link.
+      description: 'Follow confirmed pairs in either direction, including chains and cycles. A decline
+        blocks that direct
+
+        pair, even with a confirmation. Other confirmed paths can still connect its endpoints.
+
+        Use get_claim to inspect sources. Read each member separately for its original cards and commitments.
+
+        Grouping changes no IDs, private choices, attribution or permissions.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: identity_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/IdentityId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IdentityGroupResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/identities/{identity_id}/matches:
+    post:
+      summary: Propose that two project records describe one person. This records a same_person_as claim.
+      description: A proposal alone never joins the records. Keep the returned claim_id to confirm, decline
+        or withdraw it.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: identity_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/IdentityId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IdentityMatchProposal'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ClaimResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them. The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -16633,7 +16835,109 @@ components:
       required: [card_id, title, excerpt, roles, role_count, phrase_match]
       title: IdentityCardMatch
       description: One matching live card explicitly linked to this person.
+    IdentityGroup:
+      properties:
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The project that owns all the
+            records and evidence.}
+        identity_id: {$ref: '#/components/schemas/IdentityId', description: The starting record.}
+        identity_ids:
+          items: {type: string}
+          type: array
+          title: Identity Ids
+          description: The starting record and everyone reachable through confirmed pairs, once each in
+            ID order.
+        matches:
+          items: {$ref: '#/components/schemas/IdentityMatch'}
+          type: array
+          title: Matches
+          description: All pairs touching these records, including unresolved proposals, ordered by first
+            and second ID.
+      additionalProperties: false
+      type: object
+      required: [project_id, identity_id, identity_ids, matches]
+      title: IdentityGroup
+      description: The records connected by confirmed matches in one project snapshot.
+    IdentityGroupResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/IdentityGroup'}
+      type: object
+      required: [ok, data]
+      title: IdentityGroupResponse
     IdentityId: {type: string, minLength: 1}
+    IdentityMatch:
+      properties:
+        first_id: {$ref: '#/components/schemas/IdentityId', description: The smaller Identity ID in lexical
+            order.}
+        second_id: {$ref: '#/components/schemas/IdentityId', description: The other Identity ID.}
+        state:
+          type: string
+          enum: [proposed, confirmed, declined, disputed]
+          title: State
+          description: Only a confirmed pair connects records. Active confirmations and declines together
+            mean disputed.
+        proposal_ids:
+          items: {type: string}
+          type: array
+          title: Proposal Ids
+          description: Unwithdrawn same_person_as claims in either direction, by ID.
+        confirmation_ids:
+          items: {type: string}
+          type: array
+          title: Confirmation Ids
+          description: Live confirmations of those proposals, by ID. Each decision's subject identifies
+            its proposal.
+        decline_ids:
+          items: {type: string}
+          type: array
+          title: Decline Ids
+          description: Live declines of those proposals, by ID.
+      additionalProperties: false
+      type: object
+      required: [first_id, second_id, state, proposal_ids, confirmation_ids, decline_ids]
+      title: IdentityMatch
+      description: Live evidence for one unordered pair. Open each claim ID with get_claim.
+    IdentityMatchProposal:
+      properties:
+        other_id: {$ref: '#/components/schemas/IdentityId', description: 'The second Identity, distinct
+            from the first.'}
+        source:
+          anyOf:
+          - {$ref: '#/components/schemas/ClaimReference'}
+          - {type: 'null'}
+          description: Evidence for the proposal, such as a card or a letter.
+        asserted_by:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: Who proposed the match, if known.
+      additionalProperties: false
+      type: object
+      required: [other_id]
+      title: IdentityMatchProposal
+      description: Ask whether two existing records in this project describe the same person.
+    IdentityMatchReview:
+      properties:
+        decision:
+          type: string
+          enum: [confirm, decline]
+          title: Decision
+          description: Confirm or decline the proposed association.
+        source:
+          anyOf:
+          - {$ref: '#/components/schemas/ClaimReference'}
+          - {type: 'null'}
+          description: Evidence for this decision.
+        asserted_by:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: Who made this decision, if known.
+      additionalProperties: false
+      type: object
+      required: [decision]
+      title: IdentityMatchReview
+      description: One independent decision about a particular proposal.
     IdentityNameMatch:
       properties:
         claim_id: {$ref: '#/components/schemas/ClaimId', description: Open this claim to see the evidence

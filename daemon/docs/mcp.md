@@ -348,6 +348,14 @@ Use `list_identity_backlinks` to find the live cards that refer to a person.
 Group links by `kind` and use `get_card` with each `source_id` to read the notes.
 For example, a letter can have an `authored_by` link to Alice and an `about`
 link to Bob. Both people must belong to the selected project.
+Use `get_identity_group` to find which project records are currently
+treated as the same person. Follow only `identity_ids` for membership.
+The `matches` list also explains proposed, declined and disputed pairs.
+Open proposal and decision IDs with `get_claim` before reporting why
+records were linked. Keep the original ID when citing each source.
+The group read returns all links together. For an unusually large group
+that exceeds the MCP result limit, use the project HTTP endpoint.
+
 Use `list_identity_attributions` with a confirmed person's ID to find their
 works, or `list_resource_attributions` to find people on a work. Filter by
 `creator`, `sender`, `recipient` or `depicted_person`. Each page holds at
@@ -419,8 +427,14 @@ remove links within the selected project. The token can also create and edit
 resource metadata, attach or detach resources, and move a card to Trash or
 restore it. Trashing one card promotes its live children, and restoring the
 card keeps those children in their new places. Write access also enables
-`create_identity`, `set_preferred_name`, `add_claim`, `withdraw_claim` and
-`add_resource_attribution`. Only attribute a work to a person the user has
+`create_identity`, `set_preferred_name`, `add_claim`, `withdraw_claim`,
+`propose_identity_match`, `decide_identity_match` and `add_resource_attribution`.
+Only confirm a match the user has explicitly identified. Send the
+proposal's claim ID and `review.decision` set to `confirm` or `decline`.
+Use `withdraw_claim` on the decision or proposal to undo it. See the
+[group rules](../../core/docs/identities.md#when-two-records-describe-one-person).
+
+Only attribute a work to a person the user has
 identified. A matching name alone is insufficient. To cite a credit, supply
 the exact field, zero-based index and text from `get_resource`. A correction
 with `replaces` withdraws the specified match. See the

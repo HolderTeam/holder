@@ -933,6 +933,59 @@ TEST_CASE("Encrypted recovery carries claims across capture batches", "[recovery
   CHECK(stored.find("Private name") == std::string::npos);
 }
 
+TEST_CASE("Recovery reconnects a match to its proposal and evidence", "[recovery][people]") {
+  Host host;
+  const auto& id = host.project_id;
+  const auto a = contract::create_identity(host.context, id).identity_id;
+  const auto b = contract::create_identity(host.context, id).identity_id;
+  const auto note = host.card("Evidence");
+  const contract::ClaimReference source{contract::ClaimReferenceObjectType::Card, note};
+  const auto proposal = contract::propose_identity_match(host.context, id, a, {b, source, a});
+  const auto decision = contract::decide_identity_match(
+      host.context,
+      id,
+      proposal.claim_id,
+      {contract::IdentityMatchReviewDecision::Confirm, source, b}
+  );
+
+  auto lines = host.lines(id, 1);
+  std::reverse(lines.begin(), lines.end());
+  const auto copy = host.restore(lines).project_id;
+  holder::identity::IdentityStore records(host.db, &host.git);
+  const auto people = records.list(copy, {}, "", 10);
+  REQUIRE(people.size() == 2);
+  const auto group = contract::get_identity_group(host.context, copy, people.front().identity_id);
+  CHECK(
+      group.identity_ids ==
+      std::vector<std::string>{people.front().identity_id, people.back().identity_id}
+  );
+  REQUIRE(group.matches.size() == 1);
+  const auto& match = group.matches.front();
+  REQUIRE(match.proposal_ids.size() == 1);
+  REQUIRE(match.confirmation_ids.size() == 1);
+  const auto proposed = contract::get_claim(host.context, copy, match.proposal_ids.front());
+  const auto confirmed = contract::get_claim(host.context, copy, match.confirmation_ids.front());
+  CHECK(proposed.claim_id != proposal.claim_id);
+  CHECK(confirmed.claim_id != decision.claim_id);
+  CHECK(confirmed.subject.object_id == proposed.claim_id);
+  CHECK(proposed.subject.object_id != a);
+  CHECK(proposed.asserted_by == proposed.subject.object_id);
+  CHECK(
+      confirmed.asserted_by ==
+      std::get<contract::ClaimRelationship>(proposed.value).target.object_id
+  );
+  REQUIRE(confirmed.source);
+  REQUIRE(proposed.source);
+  CHECK(confirmed.source->object_id == proposed.source->object_id);
+  CHECK(proposed.source->object_id == host.by_title(copy).at("Evidence").card_id);
+  contract::withdraw_claim(host.context, copy, confirmed.claim_id);
+  CHECK(
+      contract::get_identity_group(host.context, copy, people.front().identity_id)
+          .identity_ids.size() == 1
+  );
+  CHECK(contract::get_identity_group(host.context, id, a).identity_ids.size() == 2);
+}
+
 TEST_CASE(
     "Recovery reconnects a corrected Resource attribution and its credit",
     "[recovery][people]"

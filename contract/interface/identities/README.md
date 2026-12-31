@@ -134,6 +134,15 @@ With `role=participant`, both people must be participants. Use
 See the [query examples](../../../core/docs/identities.md#look-up-a-persons-milestones)
 for the difference between a recorded meeting and a planned date.
 
+## Two records for the same person
+
+`propose_identity_match` creates a `same_person_as` relationship. A
+`decide_identity_match` call records an independent confirmation or
+decline about that proposal. Inspect `get_identity_group` for connected
+IDs and evidence, and use `withdraw_claim` to undo a decision or retire
+a proposal. Both original IDs remain usable throughout. See the
+[examples of chains, cycles and conflicting decisions](../../../core/docs/identities.md#when-two-records-describe-one-person).
+
 ## Resource credits
 
 Use `add_resource_attribution` for an explicit match between a person and a

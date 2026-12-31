@@ -1441,6 +1441,29 @@ typedef struct holder_new_claim {
                            available independently. May be NULL. */
 } holder_new_claim;
 
+/* Ask whether two existing records in this project describe the same person. */
+typedef struct holder_identity_match_proposal {
+  const char* other_id; /* The second Identity, distinct from the first. */
+  const holder_claim_reference*
+      source; /* Evidence for the proposal, such as a card or a letter. May be NULL. */
+  const char* asserted_by; /* Who proposed the match, if known. May be NULL. */
+} holder_identity_match_proposal;
+
+/* Confirm or decline the proposed association. */
+typedef enum holder_identity_match_review_decision {
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_CONFIRM = 1,
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_DECLINE = 2,
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_identity_match_review_decision;
+
+/* One independent decision about a particular proposal. */
+typedef struct holder_identity_match_review {
+  holder_identity_match_review_decision decision; /* Confirm or decline the proposed association. */
+  const holder_claim_reference* source; /* Evidence for this decision. May be NULL. */
+  const char* asserted_by; /* Who made this decision, if known. May be NULL. */
+} holder_identity_match_review;
+
 /* A specific entry in the Resource metadata the caller inspected. */
 typedef struct holder_resource_credit {
   const char* field; /* The metadata name, such as author. */
@@ -3532,6 +3555,45 @@ typedef struct holder_claim_page {
   holder_claim_list items; /* The page's items. */
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_claim_page;
+
+/* Only a confirmed pair connects records. Active confirmations and declines together mean disputed.
+ */
+typedef enum holder_identity_match_state {
+  HOLDER_IDENTITY_MATCH_STATE_PROPOSED = 1,
+  HOLDER_IDENTITY_MATCH_STATE_CONFIRMED = 2,
+  HOLDER_IDENTITY_MATCH_STATE_DECLINED = 3,
+  HOLDER_IDENTITY_MATCH_STATE_DISPUTED = 4,
+  HOLDER_IDENTITY_MATCH_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_identity_match_state;
+
+/* Live evidence for one unordered pair. Open each claim ID with get_claim. */
+typedef struct holder_identity_match {
+  const char* first_id; /* The smaller Identity ID in lexical order. */
+  const char* second_id; /* The other Identity ID. */
+  holder_identity_match_state state; /* Only a confirmed pair connects records. Active confirmations
+                                        and declines together mean disputed. */
+  holder_string_list
+      proposal_ids; /* Unwithdrawn same_person_as claims in either direction, by ID. */
+  holder_string_list confirmation_ids; /* Live confirmations of those proposals, by ID. Each
+                                          decision's subject identifies its proposal. */
+  holder_string_list decline_ids; /* Live declines of those proposals, by ID. */
+} holder_identity_match;
+
+typedef struct holder_identity_match_list {
+  const holder_identity_match* items;
+  size_t count;
+} holder_identity_match_list;
+
+/* The records connected by confirmed matches in one project snapshot. */
+typedef struct holder_identity_group {
+  const char* project_id; /* The project that owns all the records and evidence. */
+  const char* identity_id; /* The starting record. */
+  holder_string_list identity_ids; /* The starting record and everyone reachable through confirmed
+                                      pairs, once each in ID order. */
+  holder_identity_match_list matches; /* All pairs touching these records, including unresolved
+                                         proposals, ordered by first and second ID. */
+} holder_identity_group;
 
 /* The kind of item. */
 typedef enum holder_trash_item_type {
@@ -6173,6 +6235,8 @@ int holder_set_preferred_name(
  * Names must contain a non-whitespace character. Holder keeps the original spelling.
  * References must be in this project. A correction cites the original without withdrawing it.
  * Record independent accounts separately, even when they agree.
+ * Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+ * These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
  */
@@ -6233,6 +6297,56 @@ int holder_list_claims(
     const char* cursor,
     holder_arena* arena,
     const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* Propose that two project records describe one person. This records a same_person_as claim.
+ * A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or
+ * withdraw it. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_propose_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const holder_identity_match_proposal* proposal,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Record an explicit confirmation or decline of a live same_person_as proposal.
+ * Never infer a decision from a name, email address or account. Conflicting decisions stay
+ * disputed. Use withdraw_claim on a decision to undo it or on its proposal to retire all its
+ * decisions. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_decide_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    const holder_identity_match_review* review,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Find the records currently treated as one person and the evidence for each link.
+ * Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that
+ * direct pair, even with a confirmation. Other confirmed paths can still connect its endpoints. Use
+ * get_claim to inspect sources. Read each member separately for its original cards and commitments.
+ * Grouping changes no IDs, private choices, attribution or permissions.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_identity_group(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_arena* arena,
+    const holder_identity_group** out_identity_group,
     holder_error** out_error
 );
 

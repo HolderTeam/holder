@@ -214,6 +214,55 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
 }
 
 TEST_CASE(
+    "Opposite decisions on two devices leave a disputed match after sync",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto a = laptop.people.create(id, 1).identity_id;
+  const auto b = laptop.people.create(id, 2).identity_id;
+  const auto proposal = contract::propose_identity_match(here, id, a, {b, {}, a});
+  devices.share();
+
+  using Decision = contract::IdentityMatchReviewDecision;
+  using State = contract::IdentityMatchState;
+  const auto yes =
+      contract::decide_identity_match(here, id, proposal.claim_id, {Decision::Confirm, {}, a});
+  const auto no =
+      contract::decide_identity_match(there, id, proposal.claim_id, {Decision::Decline, {}, b});
+  REQUIRE(contract::get_identity_group(here, id, a).identity_ids.size() == 2);
+  REQUIRE(contract::get_identity_group(there, id, a).identity_ids.size() == 1);
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* context : {&here, &there}) {
+    const auto group = contract::get_identity_group(*context, id, b);
+    CHECK(group.identity_ids == std::vector<std::string>{b});
+    REQUIRE(group.matches.size() == 1);
+    const auto& pair = group.matches.front();
+    CHECK(pair.state == State::Disputed);
+    CHECK(pair.proposal_ids == std::vector<std::string>{proposal.claim_id});
+    CHECK(pair.confirmation_ids == std::vector<std::string>{yes.claim_id});
+    CHECK(pair.decline_ids == std::vector<std::string>{no.claim_id});
+    CHECK(contract::get_claim(*context, id, no.claim_id).asserted_by == b);
+  }
+
+  contract::withdraw_claim(here, id, no.claim_id);
+  devices.share();
+  REQUIRE(contract::get_identity_group(there, id, b).identity_ids.size() == 2);
+  contract::withdraw_claim(here, id, proposal.claim_id);
+  devices.converge();
+  const auto split = contract::get_identity_group(there, id, b);
+  CHECK(split.identity_ids == std::vector<std::string>{b});
+  CHECK(split.matches.empty());
+  CHECK(contract::get_claim(there, id, yes.claim_id).asserted_by == a);
+}
+
+TEST_CASE(
     "Resource credits and their corrections follow a project across devices",
     "[sync][identities]"
 ) {

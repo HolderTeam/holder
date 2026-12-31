@@ -18,7 +18,10 @@ from .models import (
     Claim,
     ClaimId,
     Identity,
+    IdentityGroup,
     IdentityId,
+    IdentityMatchProposal,
+    IdentityMatchReview,
     IdentitySearchHit,
     MyIdentity,
     MyIdentityChoice,
@@ -168,6 +171,8 @@ def register(contract: Contract) -> None:
         Names must contain a non-whitespace character. Holder keeps the original spelling.
         References must be in this project. A correction cites the original without withdrawing it.
         Record independent accounts separately, even when they agree.
+        Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+        These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
         """
 
     @contract.route("GET", "/projects/{project_id}/claims/{claim_id}", authority=ProjectAuthority("read"),
@@ -190,6 +195,48 @@ def register(contract: Contract) -> None:
 
         Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
         A relationship to the same object appears once.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/identities/{identity_id}/matches",
+                    authority=ProjectAuthority("write"), mcp=McpTool(receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def propose_identity_match(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        proposal: Annotated[IdentityMatchProposal, Body()],
+    ) -> Claim:
+        """Propose that two project records describe one person. This records a same_person_as claim.
+
+        A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or withdraw it.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/claims/{claim_id}/decision",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def decide_identity_match(
+        project_id: Annotated[ProjectId, Path()],
+        claim_id: Annotated[ClaimId, Path()],
+        review: Annotated[IdentityMatchReview, Body()],
+    ) -> Claim:
+        """Record an explicit confirmation or decline of a live same_person_as proposal.
+
+        Never infer a decision from a name, email address or account. Conflicting decisions stay disputed.
+        Use withdraw_claim on a decision to undo it or on its proposal to retire all its decisions.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/group",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_identity_group(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+    ) -> IdentityGroup:
+        """Find the records currently treated as one person and the evidence for each link.
+
+        Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that direct
+        pair, even with a confirmation. Other confirmed paths can still connect its endpoints.
+        Use get_claim to inspect sources. Read each member separately for its original cards and commitments.
+        Grouping changes no IDs, private choices, attribution or permissions.
         """
 
     @contract.route("POST", "/projects/{project_id}/resources/{resource_id}/attributions",

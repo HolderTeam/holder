@@ -1139,6 +1139,31 @@ template <> struct codec<holder::contract::ClaimUntilKind> {
   }
 };
 
+template <> struct codec<holder::contract::IdentityMatchState> {
+  static json encode(holder::contract::IdentityMatchState value) {
+    switch (value) {
+    case holder::contract::IdentityMatchState::Proposed:
+      return "proposed";
+    case holder::contract::IdentityMatchState::Confirmed:
+      return "confirmed";
+    case holder::contract::IdentityMatchState::Declined:
+      return "declined";
+    case holder::contract::IdentityMatchState::Disputed:
+      return "disputed";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::IdentityMatchState decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "proposed") return holder::contract::IdentityMatchState::Proposed;
+    if (text == "confirmed") return holder::contract::IdentityMatchState::Confirmed;
+    if (text == "declined") return holder::contract::IdentityMatchState::Declined;
+    if (text == "disputed") return holder::contract::IdentityMatchState::Disputed;
+    throw std::invalid_argument("must be one of proposed, confirmed, declined, disputed");
+  }
+};
+
 template <> struct codec<holder::contract::TrashItemType> {
   static json encode(holder::contract::TrashItemType value) {
     switch (value) {
@@ -1645,6 +1670,25 @@ template <> struct codec<holder::contract::ConflictCopyLinkTargetTargetType> {
     if (text == "resource") return holder::contract::ConflictCopyLinkTargetTargetType::Resource;
     if (text == "identity") return holder::contract::ConflictCopyLinkTargetTargetType::Identity;
     throw std::invalid_argument("must be one of card, ai_message, ai_thread, resource, identity");
+  }
+};
+
+template <> struct codec<holder::contract::IdentityMatchReviewDecision> {
+  static json encode(holder::contract::IdentityMatchReviewDecision value) {
+    switch (value) {
+    case holder::contract::IdentityMatchReviewDecision::Confirm:
+      return "confirm";
+    case holder::contract::IdentityMatchReviewDecision::Decline:
+      return "decline";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::IdentityMatchReviewDecision decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "confirm") return holder::contract::IdentityMatchReviewDecision::Confirm;
+    if (text == "decline") return holder::contract::IdentityMatchReviewDecision::Decline;
+    throw std::invalid_argument("must be one of confirm, decline");
   }
 };
 
@@ -2258,6 +2302,14 @@ template <> struct codec<holder::contract::Page<holder::contract::Claim>> {
   static json encode(const holder::contract::Page<holder::contract::Claim>& value);
   static holder::contract::Page<holder::contract::Claim> decode(const json& value);
 };
+template <> struct codec<holder::contract::IdentityMatch> {
+  static json encode(const holder::contract::IdentityMatch& value);
+  static holder::contract::IdentityMatch decode(const json& value);
+};
+template <> struct codec<holder::contract::IdentityGroup> {
+  static json encode(const holder::contract::IdentityGroup& value);
+  static holder::contract::IdentityGroup decode(const json& value);
+};
 template <> struct codec<holder::contract::TrashItem> {
   static json encode(const holder::contract::TrashItem& value);
   static holder::contract::TrashItem decode(const json& value);
@@ -2589,6 +2641,14 @@ template <> struct codec<holder::contract::PreferredName> {
 template <> struct codec<holder::contract::NewClaim> {
   static json encode(const holder::contract::NewClaim& value);
   static holder::contract::NewClaim decode(const json& value);
+};
+template <> struct codec<holder::contract::IdentityMatchProposal> {
+  static json encode(const holder::contract::IdentityMatchProposal& value);
+  static holder::contract::IdentityMatchProposal decode(const json& value);
+};
+template <> struct codec<holder::contract::IdentityMatchReview> {
+  static json encode(const holder::contract::IdentityMatchReview& value);
+  static holder::contract::IdentityMatchReview decode(const json& value);
 };
 template <> struct codec<holder::contract::ResourceCredit> {
   static json encode(const holder::contract::ResourceCredit& value);
@@ -12111,6 +12171,144 @@ inline holder::contract::Page<holder::contract::Claim> codec<
   return out;
 }
 
+inline json codec<holder::contract::IdentityMatch>::encode(
+    const holder::contract::IdentityMatch& value
+) {
+  json result = json::object();
+  result["first_id"] = codec<std::string>::encode(value.first_id);
+  result["second_id"] = codec<std::string>::encode(value.second_id);
+  result["state"] = codec<holder::contract::IdentityMatchState>::encode(value.state);
+  result["proposal_ids"] = codec<std::vector<std::string>>::encode(value.proposal_ids);
+  result["confirmation_ids"] = codec<std::vector<std::string>>::encode(value.confirmation_ids);
+  result["decline_ids"] = codec<std::vector<std::string>>::encode(value.decline_ids);
+  return result;
+}
+inline holder::contract::IdentityMatch codec<holder::contract::IdentityMatch>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityMatch object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "first_id" && it.key() != "second_id" && it.key() != "state" &&
+        it.key() != "proposal_ids" && it.key() != "confirmation_ids" && it.key() != "decline_ids")
+      throw std::invalid_argument("IdentityMatch has no field " + it.key());
+  holder::contract::IdentityMatch out;
+  if (value.contains("first_id") && !value.at("first_id").is_null()) {
+    const auto& item = value.at("first_id");
+    out.first_id = check_text(
+        decode_field<std::string>(item, "first_id"),
+        "first_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("first_id is required and must not be null");
+  }
+  if (value.contains("second_id") && !value.at("second_id").is_null()) {
+    const auto& item = value.at("second_id");
+    out.second_id = check_text(
+        decode_field<std::string>(item, "second_id"),
+        "second_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("second_id is required and must not be null");
+  }
+  if (value.contains("state") && !value.at("state").is_null()) {
+    const auto& item = value.at("state");
+    out.state = decode_field<holder::contract::IdentityMatchState>(item, "state");
+  } else {
+    throw std::invalid_argument("state is required and must not be null");
+  }
+  if (value.contains("proposal_ids") && !value.at("proposal_ids").is_null()) {
+    const auto& item = value.at("proposal_ids");
+    out.proposal_ids = check_text_items(
+        decode_field<std::vector<std::string>>(item, "proposal_ids"),
+        "proposal_ids"
+    );
+  } else {
+    throw std::invalid_argument("proposal_ids is required and must not be null");
+  }
+  if (value.contains("confirmation_ids") && !value.at("confirmation_ids").is_null()) {
+    const auto& item = value.at("confirmation_ids");
+    out.confirmation_ids = check_text_items(
+        decode_field<std::vector<std::string>>(item, "confirmation_ids"),
+        "confirmation_ids"
+    );
+  } else {
+    throw std::invalid_argument("confirmation_ids is required and must not be null");
+  }
+  if (value.contains("decline_ids") && !value.at("decline_ids").is_null()) {
+    const auto& item = value.at("decline_ids");
+    out.decline_ids = check_text_items(
+        decode_field<std::vector<std::string>>(item, "decline_ids"),
+        "decline_ids"
+    );
+  } else {
+    throw std::invalid_argument("decline_ids is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentityGroup>::encode(
+    const holder::contract::IdentityGroup& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["identity_id"] = codec<std::string>::encode(value.identity_id);
+  result["identity_ids"] = codec<std::vector<std::string>>::encode(value.identity_ids);
+  result["matches"] = codec<std::vector<holder::contract::IdentityMatch>>::encode(value.matches);
+  return result;
+}
+inline holder::contract::IdentityGroup codec<holder::contract::IdentityGroup>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityGroup object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "identity_ids" &&
+        it.key() != "matches")
+      throw std::invalid_argument("IdentityGroup has no field " + it.key());
+  holder::contract::IdentityGroup out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("identity_id is required and must not be null");
+  }
+  if (value.contains("identity_ids") && !value.at("identity_ids").is_null()) {
+    const auto& item = value.at("identity_ids");
+    out.identity_ids = check_text_items(
+        decode_field<std::vector<std::string>>(item, "identity_ids"),
+        "identity_ids"
+    );
+  } else {
+    throw std::invalid_argument("identity_ids is required and must not be null");
+  }
+  if (value.contains("matches") && !value.at("matches").is_null()) {
+    const auto& item = value.at("matches");
+    out.matches = decode_field<std::vector<holder::contract::IdentityMatch>>(item, "matches");
+  } else {
+    throw std::invalid_argument("matches is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::TrashItem>::encode(const holder::contract::TrashItem& value) {
   json result = json::object();
   result["type"] = codec<holder::contract::TrashItemType>::encode(value.type);
@@ -16610,6 +16808,92 @@ inline holder::contract::NewClaim codec<holder::contract::NewClaim>::decode(cons
     out.corrects = check_text(
         decode_field<std::string>(item, "corrects"),
         "corrects",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentityMatchProposal>::encode(
+    const holder::contract::IdentityMatchProposal& value
+) {
+  json result = json::object();
+  result["other_id"] = codec<std::string>::encode(value.other_id);
+  result["source"] = value.source ? codec<holder::contract::ClaimReference>::encode(*value.source)
+                                  : json(nullptr);
+  result["asserted_by"] = value.asserted_by ? codec<std::string>::encode(*value.asserted_by)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::IdentityMatchProposal codec<
+    holder::contract::IdentityMatchProposal>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityMatchProposal object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "other_id" && it.key() != "source" && it.key() != "asserted_by")
+      throw std::invalid_argument("IdentityMatchProposal has no field " + it.key());
+  holder::contract::IdentityMatchProposal out;
+  if (value.contains("other_id") && !value.at("other_id").is_null()) {
+    const auto& item = value.at("other_id");
+    out.other_id = check_text(
+        decode_field<std::string>(item, "other_id"),
+        "other_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("other_id is required and must not be null");
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ClaimReference>::decode(item);
+  }
+  if (value.contains("asserted_by") && !value.at("asserted_by").is_null()) {
+    const auto& item = value.at("asserted_by");
+    out.asserted_by = check_text(
+        decode_field<std::string>(item, "asserted_by"),
+        "asserted_by",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return out;
+}
+
+inline json codec<holder::contract::IdentityMatchReview>::encode(
+    const holder::contract::IdentityMatchReview& value
+) {
+  json result = json::object();
+  result["decision"] = codec<holder::contract::IdentityMatchReviewDecision>::encode(value.decision);
+  result["source"] = value.source ? codec<holder::contract::ClaimReference>::encode(*value.source)
+                                  : json(nullptr);
+  result["asserted_by"] = value.asserted_by ? codec<std::string>::encode(*value.asserted_by)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::IdentityMatchReview codec<holder::contract::IdentityMatchReview>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a IdentityMatchReview object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "decision" && it.key() != "source" && it.key() != "asserted_by")
+      throw std::invalid_argument("IdentityMatchReview has no field " + it.key());
+  holder::contract::IdentityMatchReview out;
+  if (value.contains("decision") && !value.at("decision").is_null()) {
+    const auto& item = value.at("decision");
+    out.decision = decode_field<holder::contract::IdentityMatchReviewDecision>(item, "decision");
+  } else {
+    throw std::invalid_argument("decision is required and must not be null");
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ClaimReference>::decode(item);
+  }
+  if (value.contains("asserted_by") && !value.at("asserted_by").is_null()) {
+    const auto& item = value.at("asserted_by");
+    out.asserted_by = check_text(
+        decode_field<std::string>(item, "asserted_by"),
+        "asserted_by",
         1,
         std::numeric_limits<std::size_t>::max()
     );
