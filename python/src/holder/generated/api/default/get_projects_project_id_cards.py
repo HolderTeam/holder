@@ -8,6 +8,9 @@ from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.card_list_item_page_response import CardListItemPageResponse
 from ...models.error_response import ErrorResponse
+from ...models.get_projects_project_id_cards_card_type_type_0 import (
+    GetProjectsProjectIdCardsCardTypeType0,
+)
 from ...models.get_projects_project_id_cards_order import GetProjectsProjectIdCardsOrder
 from ...types import UNSET, Response, Unset
 
@@ -23,6 +26,7 @@ def _get_kwargs(
     cursor: None | str | Unset = UNSET,
     include_content: bool | Unset = False,
     include_child_count: bool | Unset = False,
+    card_type: GetProjectsProjectIdCardsCardTypeType0 | None | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -59,6 +63,15 @@ def _get_kwargs(
     params["include_content"] = include_content
 
     params["include_child_count"] = include_child_count
+
+    json_card_type: None | str | Unset
+    if isinstance(card_type, Unset):
+        json_card_type = UNSET
+    elif isinstance(card_type, GetProjectsProjectIdCardsCardTypeType0):
+        json_card_type = card_type.value
+    else:
+        json_card_type = card_type
+    params["card_type"] = json_card_type
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -140,10 +153,15 @@ def sync_detailed(
     cursor: None | str | Unset = UNSET,
     include_content: bool | Unset = False,
     include_child_count: bool | Unset = False,
+    card_type: GetProjectsProjectIdCardsCardTypeType0 | None | Unset = UNSET,
 ) -> Response[CardListItemPageResponse | ErrorResponse]:
     """Page through a project's live cards.
 
-     Tag result views use updated_desc, which puts the latest card update first and breaks ties by
+     By default this is what the main views show: plain cards, and with tag also the AI cards and threads
+    someone
+    gave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.
+
+    Tag result views use updated_desc, which puts the latest card update first and breaks ties by
     descending card ID.
     Rebuilding the projection from the same card files preserves this order.
 
@@ -163,8 +181,11 @@ def sync_detailed(
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
         include_content (bool | Unset): Include each card's body. Default: False.
-        include_child_count (bool | Unset): Include each card's count of live children. Default:
-            False.
+        include_child_count (bool | Unset): Include each card's count of live children: those the
+            main views show, or every one when card_type is given. Default: False.
+        card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
+            main views show; any selects every card, including types this Holder doesn't know; ai and
+            thread select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -183,6 +204,7 @@ def sync_detailed(
         cursor=cursor,
         include_content=include_content,
         include_child_count=include_child_count,
+        card_type=card_type,
     )
 
     response = client.get_httpx_client().request(
@@ -204,10 +226,15 @@ def sync(
     cursor: None | str | Unset = UNSET,
     include_content: bool | Unset = False,
     include_child_count: bool | Unset = False,
+    card_type: GetProjectsProjectIdCardsCardTypeType0 | None | Unset = UNSET,
 ) -> CardListItemPageResponse | ErrorResponse | None:
     """Page through a project's live cards.
 
-     Tag result views use updated_desc, which puts the latest card update first and breaks ties by
+     By default this is what the main views show: plain cards, and with tag also the AI cards and threads
+    someone
+    gave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.
+
+    Tag result views use updated_desc, which puts the latest card update first and breaks ties by
     descending card ID.
     Rebuilding the projection from the same card files preserves this order.
 
@@ -227,8 +254,11 @@ def sync(
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
         include_content (bool | Unset): Include each card's body. Default: False.
-        include_child_count (bool | Unset): Include each card's count of live children. Default:
-            False.
+        include_child_count (bool | Unset): Include each card's count of live children: those the
+            main views show, or every one when card_type is given. Default: False.
+        card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
+            main views show; any selects every card, including types this Holder doesn't know; ai and
+            thread select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -248,6 +278,7 @@ def sync(
         cursor=cursor,
         include_content=include_content,
         include_child_count=include_child_count,
+        card_type=card_type,
     ).parsed
 
 
@@ -263,10 +294,15 @@ async def asyncio_detailed(
     cursor: None | str | Unset = UNSET,
     include_content: bool | Unset = False,
     include_child_count: bool | Unset = False,
+    card_type: GetProjectsProjectIdCardsCardTypeType0 | None | Unset = UNSET,
 ) -> Response[CardListItemPageResponse | ErrorResponse]:
     """Page through a project's live cards.
 
-     Tag result views use updated_desc, which puts the latest card update first and breaks ties by
+     By default this is what the main views show: plain cards, and with tag also the AI cards and threads
+    someone
+    gave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.
+
+    Tag result views use updated_desc, which puts the latest card update first and breaks ties by
     descending card ID.
     Rebuilding the projection from the same card files preserves this order.
 
@@ -286,8 +322,11 @@ async def asyncio_detailed(
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
         include_content (bool | Unset): Include each card's body. Default: False.
-        include_child_count (bool | Unset): Include each card's count of live children. Default:
-            False.
+        include_child_count (bool | Unset): Include each card's count of live children: those the
+            main views show, or every one when card_type is given. Default: False.
+        card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
+            main views show; any selects every card, including types this Holder doesn't know; ai and
+            thread select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -306,6 +345,7 @@ async def asyncio_detailed(
         cursor=cursor,
         include_content=include_content,
         include_child_count=include_child_count,
+        card_type=card_type,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -325,10 +365,15 @@ async def asyncio(
     cursor: None | str | Unset = UNSET,
     include_content: bool | Unset = False,
     include_child_count: bool | Unset = False,
+    card_type: GetProjectsProjectIdCardsCardTypeType0 | None | Unset = UNSET,
 ) -> CardListItemPageResponse | ErrorResponse | None:
     """Page through a project's live cards.
 
-     Tag result views use updated_desc, which puts the latest card update first and breaks ties by
+     By default this is what the main views show: plain cards, and with tag also the AI cards and threads
+    someone
+    gave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.
+
+    Tag result views use updated_desc, which puts the latest card update first and breaks ties by
     descending card ID.
     Rebuilding the projection from the same card files preserves this order.
 
@@ -348,8 +393,11 @@ async def asyncio(
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
         include_content (bool | Unset): Include each card's body. Default: False.
-        include_child_count (bool | Unset): Include each card's count of live children. Default:
-            False.
+        include_child_count (bool | Unset): Include each card's count of live children: those the
+            main views show, or every one when card_type is given. Default: False.
+        card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
+            main views show; any selects every card, including types this Holder doesn't know; ai and
+            thread select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -370,5 +418,6 @@ async def asyncio(
             cursor=cursor,
             include_content=include_content,
             include_child_count=include_child_count,
+            card_type=card_type,
         )
     ).parsed

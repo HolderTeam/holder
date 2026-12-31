@@ -94,9 +94,9 @@ data class CalendarMilestone(
 data class Calendar(
     /** The milestones with a date in the window, as a day in its days or an instant in its instants, each once, by when they were made and then by ID. */
     val milestones: List<CalendarMilestone>,
-    /** The live cards made in the window, by when they were made and then by ID. */
+    /** The live cards made in the window, without AI cards and threads, by when they were made and then by ID. */
     val createdCards: List<CardMetadata>,
-    /** The live cards last changed in the window, other than by being made, by when and then by ID. */
+    /** The live cards last changed in the window, other than by being made, without AI cards and threads, by when and then by ID. */
     val updatedCards: List<CardMetadata>,
 )
 

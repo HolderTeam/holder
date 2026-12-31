@@ -437,7 +437,9 @@ private class WindowFixture : Object {
 
     public static Adw.Application app() {
         if (shared_app == null) {
-            shared_app = new Adw.Application("team.holder.Holder.AppViewTests", ApplicationFlags.NON_UNIQUE);
+            shared_app = new HolderLinux.App() {
+                application_id = "team.holder.Holder.AppViewTests", flags = ApplicationFlags.NON_UNIQUE
+            };
             try {
                 ((!) shared_app).register(null);
             } catch (Error e) {
@@ -3009,9 +3011,13 @@ private void test_the_window_works_without_saved_settings() {
     f.without_settings = true;
     f.open_loaded();
 
-    // Nothing is saved, and closing still says goodbye.
+    // Nothing is saved, and closing still says goodbye. The app hears of it first, so that it no longer
+    // answers a Holder that is started meanwhile.
+    int leaves_at_closing = -1;
+    var closing = ((HolderLinux.App) WindowFixture.app()).closing.connect(() => leaves_at_closing = f.presence.leaves);
     assert(!f.window.on_window_close_requested());
-    assert(f.presence.leaves == 1);
+    WindowFixture.app().disconnect(closing);
+    assert(leaves_at_closing == 0 && f.presence.leaves == 1);
     f.destroy();
 }
 
