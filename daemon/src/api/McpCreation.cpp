@@ -138,6 +138,39 @@ void Creation::checkpoint(const json& receipt) {
   update.step(SQLITE_DONE);
 }
 
+const char* Creation::assignment_tool(const json& receipt) {
+  if (receipt.contains("summary_parent")) return "delegate_summaries";
+  if (receipt.contains("link_target")) return "delegate_links";
+  return receipt.contains("delegation") ? "delegate_tags" : "plan";
+}
+
+Creation::Creation(
+    const std::filesystem::path& ledger,
+    const std::string& project,
+    const std::string& id
+) {
+  if (!std::filesystem::exists(ledger)) throw std::invalid_argument("Assignment unavailable.");
+  db_.open(ledger, holder::platform::DbOpen::ExistingOnly);
+  db_.exec("PRAGMA synchronous = FULL");
+  Statement lookup(
+      db_.handle(),
+      "SELECT c.key, c.receipt FROM assignments a JOIN creations c ON c.key=a.creation "
+      "WHERE a.project=? AND a.id=?"
+  );
+  lookup.bind(1, project);
+  lookup.bind(2, id);
+  if (!lookup.found()) throw std::invalid_argument("Assignment unavailable.");
+  const auto receipt = json::parse(lookup.text(1).value_or(""), nullptr, false);
+  if (!receipt.is_object() || receipt.value("project_id", "") != project ||
+      receipt.value("assignment_id", "") != id)
+    throw std::invalid_argument("Assignment record unavailable.");
+  key_ = lookup.text(0).value();
+  const auto* tool = assignment_tool(receipt);
+  if (key_ != digest(json::array({"holder", project, tool, receipt.at("run_id")})))
+    throw std::invalid_argument("Assignment record unavailable.");
+  previous_ = json{{"receipt", receipt}};
+}
+
 void Creation::start_assignment(
     const std::string& project,
     const std::string& id,
