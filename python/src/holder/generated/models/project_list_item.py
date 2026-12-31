@@ -31,8 +31,9 @@ class ProjectListItem:
             device may have none.
         can_be_shared (bool): False for a Home, this device's or one that another device made: every way of sharing it
             is refused.
-        card_count (int | Unset): The project's live cards; present when asked for.
-        root_card_count (int | Unset): The project's live root cards; present when asked for.
+        card_count (int | Unset): The project's live cards, without AI cards and threads; present when asked for.
+        root_card_count (int | Unset): The project's live root cards, without AI cards and threads; present when asked
+            for.
     """
 
     project_id: str

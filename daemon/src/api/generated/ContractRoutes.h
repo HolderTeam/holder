@@ -1259,11 +1259,19 @@ inline std::optional<response> dispatch(
     std::optional<std::string> cursor{};
     bool include_content{};
     bool include_child_count{};
+    std::optional<holder::contract::ListCardsCardType> card_type{};
     try {
       const auto query_values = decode_query(query_string);
       check_query_names(
           query_values,
-          {"parent", "tag", "order", "limit", "cursor", "include_content", "include_child_count"}
+          {"parent",
+           "tag",
+           "order",
+           "limit",
+           "cursor",
+           "include_content",
+           "include_child_count",
+           "card_type"}
       );
       project_id = contract_json::check_text(
           decode_uri_component(match[1].str(), false),
@@ -1337,6 +1345,18 @@ inline std::optional<response> dispatch(
       } else {
         include_child_count = false;
       }
+      const auto query_card_type = query_values.find("card_type");
+      if (query_card_type != query_values.end()) {
+        const auto& text = query_card_type->second;
+        if (text == "any")
+          card_type = holder::contract::ListCardsCardType::Any;
+        else if (text == "ai")
+          card_type = holder::contract::ListCardsCardType::Ai;
+        else if (text == "thread")
+          card_type = holder::contract::ListCardsCardType::Thread;
+        else
+          throw std::invalid_argument("card_type must be one of any, ai, thread");
+      }
     } catch (const std::invalid_argument& error) {
       return failure(400, "invalid_argument", error.what(), "list_cards");
     }
@@ -1350,7 +1370,8 @@ inline std::optional<response> dispatch(
           limit,
           std::move(cursor),
           include_content,
-          include_child_count
+          include_child_count,
+          card_type
       );
       return success(200, contract_json::encode(result), "list_cards");
     } catch (const holder::contract::NotFound& error) {

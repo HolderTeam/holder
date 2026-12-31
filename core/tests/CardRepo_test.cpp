@@ -143,7 +143,7 @@ TEST_CASE(
   const auto next = repo.list_collection_page("proj-1", query, 1);
   REQUIRE(next.size() == 1);
   CHECK(next[0].card_id == "card-b");
-  CHECK(repo.count_all_not_deleted("proj-1") == 2);
+  CHECK(repo.count_listed("proj-1") == 2);
 }
 
 TEST_CASE(
@@ -358,7 +358,7 @@ TEST_CASE("Collection roots match existing roots and totals", "[cardrepo][collec
   const auto roots = repo.list_collection_page("p", query, 10);
   REQUIRE(roots.size() == 1);
   CHECK(roots.front().card_id == "root");
-  CHECK(repo.count_roots_not_deleted("p") == static_cast<int>(roots.size()));
+  CHECK(repo.count_listed_roots("p") == static_cast<int>(roots.size()));
   query.parent = holder::card::CardPageAll{};
   CHECK(repo.list_collection_page("p", query, 10).size() == 2);
 }
@@ -642,8 +642,8 @@ TEST_CASE("CardRepo counts children and handles deleted_at on create", "[cardrep
   child_deleted.deleted_at = 99; // exercises bind_int64_optional(value.has_value())
   repo.create(child_deleted);
 
-  REQUIRE(repo.count_all_not_deleted("proj-1") == 2);
-  REQUIRE(repo.count_roots_not_deleted("proj-1") == 1);
+  REQUIRE(repo.count_listed("proj-1") == 2);
+  REQUIRE(repo.count_listed_roots("proj-1") == 1);
   REQUIRE(repo.count_children_not_deleted("proj-1", parent.card_id) == 1);
 
   repo.restore("child-2", 100);
@@ -655,7 +655,7 @@ TEST_CASE("CardRepo counts children and handles deleted_at on create", "[cardrep
 
   repo.remove("child-2");
   REQUIRE_FALSE(repo.get("child-2").has_value());
-  REQUIRE(repo.count_all_not_deleted("proj-1") == 2);
+  REQUIRE(repo.count_listed("proj-1") == 2);
 }
 
 TEST_CASE("CardRepo throws sqlite error when DB handle is invalid", "[cardrepo]") {
@@ -769,11 +769,11 @@ TEST_CASE("CardRepo methods throw sqlite errors when DB is closed", "[cardrepo]"
       Catch::Matchers::ContainsSubstring("prepare list all cards failed: unknown sqlite error")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_all_not_deleted("proj-1"),
+      repo.count_listed("proj-1"),
       Catch::Matchers::ContainsSubstring("prepare count all cards failed: unknown sqlite error")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_roots_not_deleted("proj-1"),
+      repo.count_listed_roots("proj-1"),
       Catch::Matchers::ContainsSubstring("prepare count root cards failed: unknown sqlite error")
   );
   REQUIRE_THROWS_WITH(
@@ -879,11 +879,11 @@ TEST_CASE("CardRepo read/count queries throw on interrupted sqlite step", "[card
       Catch::Matchers::ContainsSubstring("list all cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_all_not_deleted("proj-1"),
+      repo.count_listed("proj-1"),
       Catch::Matchers::ContainsSubstring("count all cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_roots_not_deleted("proj-1"),
+      repo.count_listed_roots("proj-1"),
       Catch::Matchers::ContainsSubstring("count root cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
@@ -969,11 +969,11 @@ TEST_CASE("CardRepo list/count/next_sort throw on interrupted step under load", 
       Catch::Matchers::ContainsSubstring("list all cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_all_not_deleted("proj-1"),
+      repo.count_listed("proj-1"),
       Catch::Matchers::ContainsSubstring("count all cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_roots_not_deleted("proj-1"),
+      repo.count_listed_roots("proj-1"),
       Catch::Matchers::ContainsSubstring("count root cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
@@ -1112,11 +1112,11 @@ TEST_CASE("CardRepo read/count queries throw when sqlite step hits locked databa
       Catch::Matchers::ContainsSubstring("list all cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_all_not_deleted("proj-1"),
+      repo.count_listed("proj-1"),
       Catch::Matchers::ContainsSubstring("count all cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(
-      repo.count_roots_not_deleted("proj-1"),
+      repo.count_listed_roots("proj-1"),
       Catch::Matchers::ContainsSubstring("count root cards failed: interrupted")
   );
   REQUIRE_THROWS_WITH(

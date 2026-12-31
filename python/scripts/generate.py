@@ -299,14 +299,21 @@ def build_card_move_body(move: CardMoveRecord) -> CardMoveBody:
             imports.append(
                 enum_import(endpoint.query_parameters, operation, "order", spec["order_values"], "CardPageOrder")
             )
+            imports.append(
+                enum_import(
+                    endpoint.query_parameters, operation, "card_type", spec["card_type_values"], "CardPageType"
+                )
+            )
             parameters = (
                 "*, parent: str | None = None, tag: str | None = None, "
                 f'order: str = {json.dumps(spec["order_default"])}, limit: int = {spec["limit"]}, '
-                "cursor: str | None = None, include_content: bool = False, include_child_count: bool = False"
+                "cursor: str | None = None, include_content: bool = False, include_child_count: bool = False, "
+                "card_type: str | None = None"
             )
             arguments = (
                 "parent=parent, tag=tag, order=CardPageOrder(order), limit=limit, cursor=cursor, "
-                "include_content=include_content, include_child_count=include_child_count"
+                "include_content=include_content, include_child_count=include_child_count, "
+                "card_type=None if card_type is None else CardPageType(card_type)"
             )
         elif role == "card_trash":
             imports.append(

@@ -3678,6 +3678,7 @@ holder_search_card to_c(holder_arena* arena, const contract::SearchCard& value) 
   out.created_at = value.created_at;
   out.snippet = copy(arena, value.snippet);
   out.rank = value.rank;
+  out.card_type = copy_text(arena, value.card_type);
   return out;
 }
 
@@ -6036,6 +6037,7 @@ int holder_list_cards(
     const char* cursor,
     bool include_content,
     bool include_child_count,
+    holder_list_cards_card_type card_type,
     holder_arena* arena,
     const holder_card_list_item_page** out_page,
     holder_error** out_error
@@ -6087,6 +6089,22 @@ int holder_list_cards(
     const auto cursor_value = optional_text(cursor, "cursor", 1, 8192);
     const auto include_content_value = include_content;
     const auto include_child_count_value = include_child_count;
+    std::optional<contract::ListCardsCardType> card_type_value;
+    switch (card_type) {
+    case HOLDER_LIST_CARDS_CARD_TYPE_NONE:
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_ANY:
+      card_type_value = contract::ListCardsCardType::Any;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_AI:
+      card_type_value = contract::ListCardsCardType::Ai;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_THREAD:
+      card_type_value = contract::ListCardsCardType::Thread;
+      break;
+    default:
+      throw ArgumentError("card_type is not a holder_list_cards_card_type value");
+    }
     auto* out = make<holder_card_list_item_page>(arena);
     *out = to_c(
         arena,
@@ -6099,7 +6117,8 @@ int holder_list_cards(
             limit_value,
             cursor_value,
             include_content_value,
-            include_child_count_value
+            include_child_count_value,
+            card_type_value
         )
     );
     *out_page = out;
