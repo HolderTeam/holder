@@ -2968,8 +2968,6 @@ public class MainWindow : Adw.ApplicationWindow {
         return projects;
     }
 
-    // From Preferences, and back to the same page there afterwards. It's opened anew, as the project
-    // may have other overrides by then.
     private void close_preferences() {
         for (uint i = 0; i < dialogs.get_n_items(); i++) {
             var open = dialogs.get_item(i) as PreferencesDialog;
@@ -2980,7 +2978,8 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
-    // Closing the project's settings leads back.
+    // From Preferences, and back to the same page there afterwards. It's opened anew, as the project
+    // may have other overrides by then.
     private void leave_preferences_for_project(string project_id, string page) {
         var open = get_visible_dialog() as PreferencesDialog;
         var category = open == null ? "editor" : ((!) open).shown_category();
