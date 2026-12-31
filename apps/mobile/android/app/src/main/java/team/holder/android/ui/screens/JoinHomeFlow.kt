@@ -1,0 +1,158 @@
+package team.holder.android.ui.screens
+
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import team.holder.android.contract.HomeToJoin
+import team.holder.android.contract.InvalidArgumentException
+import team.holder.android.git.github.JoinOutcome
+import team.holder.android.git.github.parseGitHubOwnerRepo
+import team.holder.android.sync.JoinState
+import team.holder.android.sync.sinceBoot
+
+/** What the screen for joining Home from another device shows. */
+sealed interface JoinHomeStep {
+    data object Start : JoinHomeStep
+    /** [hint] is about what the camera saw last. */
+    data class Scanning(val hint: String? = null) : JoinHomeStep
+    /** Where the code leads. [owner] is the GitHub account, or null for another server. [cards] are in this
+     * phone's Home, and would move; null when they can't be counted. */
+    data class IsItYours(val server: String, val address: String, val owner: String?, val cards: Int?) : JoinHomeStep
+    data class SignIn(val owner: String, val error: String? = null) : JoinHomeStep
+    data class Checking(val what: String) : JoinHomeStep
+    /** GitHub has to be changed first, at [url] if that's known. */
+    data class NotAllowed(val reason: String, val url: String? = null) : JoinHomeStep
+    data class Joining(val state: JoinState) : JoinHomeStep
+    data class Stopped(val reason: String) : JoinHomeStep
+}
+
+/** What GitHub says about this phone and Home's repository. */
+sealed interface HomeAccess {
+    data object Ready : HomeAccess
+    data class SignedOut(val error: String? = null) : HomeAccess
+    data class Refused(val reason: String, val url: String? = null) : HomeAccess
+}
+
+/** Why the account signed in can't join a Home in [owner]'s repository; null when it can. */
+internal fun homeRefusedText(owner: String, repo: String, login: String?, outcome: JoinOutcome): String? = when {
+    outcome == JoinOutcome.Joined || outcome == JoinOutcome.AlreadyIn -> null
+    login.equals(owner, ignoreCase = true) ->
+        "Holder isn't allowed to use $owner/$repo yet. Open GitHub and add it to the repositories Holder may use."
+    else -> "You're signed in to GitHub as ${login ?: "another account"}, but this Home is in $owner's account. " +
+        "Sign in as $owner in Settings, under Sync, and then scan the code again."
+}
+
+/** The steps from the code to this phone's Home, without the screen. All of it on one thread. */
+class JoinHomeFlow(
+    private val scope: CoroutineScope,
+    private val read: (code: String) -> HomeToJoin,
+    private val access: suspend (owner: String, repo: String, signIn: Boolean) -> HomeAccess,
+    private val join: suspend (code: String, scannedAt: Long, report: (JoinState) -> Unit) -> Unit,
+    private val homeCards: () -> Int?,
+    /** Keeps the code while Android may close the app, as during the sign-in in a browser. */
+    private val keep: (code: String?, scannedAt: Long) -> Unit = { _, _ -> },
+    private val now: () -> Long = ::sinceBoot,
+) {
+    private val steps = MutableStateFlow<JoinHomeStep>(JoinHomeStep.Start)
+    val step: StateFlow<JoinHomeStep> = steps.asStateFlow()
+
+    private var code = ""
+    private var scannedAt = 0L
+    private var notOne = ""
+    private var home: HomeToJoin? = null
+    private var work: Job? = null
+
+    fun scan() {
+        stop()
+        notOne = ""
+        steps.value = JoinHomeStep.Scanning()
+    }
+
+    /** The camera gives the same code many times. */
+    fun scanned(text: String) {
+        if (steps.value !is JoinHomeStep.Scanning || work?.isActive == true || text == notOne) return
+        open(text, now())
+    }
+
+    fun open(text: String, at: Long) = doing {
+        try {
+            val found = withContext(Dispatchers.IO) { read(text) }
+            home = found
+            code = text
+            scannedAt = at
+            keep(text, at)
+            val cards = withContext(Dispatchers.IO) { runCatching { homeCards() }.getOrNull() }
+            steps.value =
+                JoinHomeStep.IsItYours(found.server, found.address, parseGitHubOwnerRepo(found.address)?.first, cards)
+        } catch (_: InvalidArgumentException) {
+            notOne = text
+            steps.value = JoinHomeStep.Scanning("That isn't a code from Holder. On your computer, choose Add Your Phone.")
+        }
+    }
+
+    /** The person said that the Home is theirs. */
+    fun itsMine() = goOn(signIn = false)
+
+    fun signIn() = goOn(signIn = true)
+
+    fun tryAgain() = goOn(signIn = false)
+
+    private fun goOn(signIn: Boolean) = doing {
+        val found = home ?: return@doing
+        val (owner, repo) = parseGitHubOwnerRepo(found.address) ?: run {
+            steps.value = JoinHomeStep.Stopped(
+                "Holder can't yet use a code for a Home on ${found.server}. Use a recovery file instead.",
+            )
+            return@doing
+        }
+        steps.value = JoinHomeStep.Checking(if (signIn) "Signing in to GitHub…" else "Checking GitHub…")
+        when (val can = access(owner, repo, signIn)) {
+            is HomeAccess.SignedOut -> steps.value = JoinHomeStep.SignIn(owner, can.error)
+            is HomeAccess.Refused -> steps.value = JoinHomeStep.NotAllowed(can.reason, can.url)
+            HomeAccess.Ready -> {
+                keep(null, 0) // Asking twice with one code would look like two devices.
+                join(code, scannedAt) { steps.value = JoinHomeStep.Joining(it) }
+            }
+        }
+    }
+
+    fun failed(reason: String) {
+        stop()
+        steps.value = JoinHomeStep.Stopped(reason)
+    }
+
+    fun startOver() {
+        stop()
+        steps.value = JoinHomeStep.Start
+    }
+
+    private fun stop() {
+        work?.cancel()
+        work = null
+        code = ""
+        home = null
+        keep(null, 0)
+    }
+
+    private fun doing(block: suspend () -> Unit) {
+        work?.cancel()
+        work = scope.launch {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                steps.value = JoinHomeStep.Stopped(
+                    error.message?.removePrefix("conflict: ")?.replaceFirstChar { it.uppercase() }
+                        ?: error::class.java.simpleName,
+                )
+            }
+        }
+    }
+}

@@ -91,6 +91,7 @@ import team.holder.android.sync.EXTRA_PROJECT_ID
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.ProjectPickerDialog
+import team.holder.android.ui.screens.JoinHomeScreen
 import team.holder.android.ui.screens.AboutSettingsScreen
 import team.holder.android.ui.screens.AddConnectionScreen
 import team.holder.android.ui.screens.AddMilestoneScreen
@@ -974,7 +975,7 @@ private fun HolderNavHost(
                     openedRecoveryToken = null
                     navController.navigate("recover-project")
                 },
-                onUseMyHomeClick = { navController.navigate("use-my-home") },
+                onUseMyHomeClick = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
                 onSettingsClick = { navController.navigate("settings") },
                 onSearchClick = { navController.navigate("search") },
             )
@@ -995,7 +996,7 @@ private fun HolderNavHost(
                     openedRecoveryToken = null
                     navController.navigate("recover-project")
                 },
-                onUseMyHomeClick = { navController.navigate("use-my-home") },
+                onUseMyHomeClick = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
             )
         }
         composable("settings/appearance") {
@@ -1042,6 +1043,13 @@ private fun HolderNavHost(
         }
         composable("restore-backup") {
             RestoreBackupScreen(onBack = { navController.popBackStack() })
+        }
+        composable("join-home") {
+            JoinHomeScreen(
+                onBack = { navController.popBackStack() },
+                onUseFile = { navController.navigate("use-my-home") },
+                browserLauncher = githubBrowserLauncher,
+            )
         }
         composable("use-my-home") {
             RecoverProjectScreen(

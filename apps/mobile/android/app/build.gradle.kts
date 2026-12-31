@@ -47,6 +47,10 @@ if (holderGitHubMock.isNotEmpty() && !Regex("http://(127\\.0\\.0\\.1|localhost):
     throw GradleException("holder.githubMock must be http://127.0.0.1:<port> or http://localhost:<port>")
 }
 
+// Debug builds only: joining Home by a code from the person's computer. Off until a person who knows
+// cryptography has checked it (#1014). The camera permission is in the debug manifest until then.
+val holderUnreviewedAddDevice = findProperty("holder.unreviewedAddDevice") == "true"
+
 val androidSdkDir = System.getenv("ANDROID_HOME")
     ?: System.getenv("ANDROID_SDK_ROOT")
     ?: localProperties.getProperty("sdk.dir")
@@ -136,6 +140,7 @@ android {
             // holder-github-service's production deployment.
             manifestPlaceholders["oauthHost"] = "auth.holder.ws"
             buildConfigField("String", "GITHUB_MOCK_URL", "\"\"")
+            buildConfigField("boolean", "UNREVIEWED_ADD_DEVICE", "false")
         }
         debug {
             signingConfig = signingConfigs.getByName("debug")
@@ -146,6 +151,7 @@ android {
             // Points GitHub sign-in, the relay and the GitHub API at the local mock when
             // -Pholder.githubMock is set; see GitHubEnvironment.kt. Release builds never can.
             buildConfigField("String", "GITHUB_MOCK_URL", "\"$holderGitHubMock\"")
+            buildConfigField("boolean", "UNREVIEWED_ADD_DEVICE", "$holderUnreviewedAddDevice")
             // Distinct applicationId so a locally-built debug APK installs alongside a real
             // release install rather than overwriting it -- Android sandboxes app data per
             // applicationId, so this gets the debug build a fully separate data directory,
@@ -315,6 +321,11 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.mlkit.language.id)
     implementation(libs.mlkit.translate)
+    // Reads a QR code on the phone, without Google's services.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.compose)
+    implementation(libs.zxing.core)
     implementation(libs.androidx.glance.appwidget)
     testImplementation(libs.junit)
     // The real org.json, not the android.jar compile-time stub every other JVM unit test
