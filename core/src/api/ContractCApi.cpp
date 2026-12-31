@@ -218,6 +218,12 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE, e.what());
   } catch (const contract::RebuildFailed& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_REBUILD_FAILED, e.what());
+  } catch (const contract::RecoveryTokenFromAnotherVersion& e) {
+    return contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION,
+        e.what()
+    );
   } catch (const contract::RecoveryTokenInvalid& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_RECOVERY_TOKEN_INVALID, e.what());
   } catch (const contract::NotTrashed& e) {
@@ -1320,6 +1326,7 @@ holder_recovery_snapshot_page to_c(
     holder_arena* arena,
     const contract::RecoverySnapshotPage& value
 );
+holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value);
 holder_project_recovery_token_export_result to_c(
     holder_arena* arena,
     const contract::ProjectRecoveryTokenExportResult& value
@@ -2823,6 +2830,12 @@ holder_recovery_snapshot_page to_c(
   out.cards = to_c_list(arena, value.cards);
   out.lines = copy_strings(arena, value.lines);
   out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value) {
+  holder_generated_password out{};
+  out.password = copy(arena, value.password);
   return out;
 }
 
@@ -7818,6 +7831,20 @@ int holder_restore_recovery_snapshot_file(
         )
     );
     *out_project = out;
+  });
+}
+
+int holder_generate_password(
+    holder_arena* arena,
+    const holder_generated_password** out_generated_password,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_generated_password != nullptr, "out_generated_password must not be null");
+    *out_generated_password = nullptr;
+    auto* out = make<holder_generated_password>(arena);
+    *out = to_c(arena, contract::generate_password());
+    *out_generated_password = out;
   });
 }
 

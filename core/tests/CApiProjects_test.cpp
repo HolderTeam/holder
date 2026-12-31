@@ -249,7 +249,7 @@ TEST_CASE(
       HOLDER_OK
   );
   REQUIRE(safety->check.ok);
-  holder_recovery_token_export_request export_request{"1234"};
+  holder_recovery_token_export_request export_request{"velvet badger lantern"};
   const holder_project_recovery_token_export_result* exported = nullptr;
   REQUIRE(
       holder_export_project_recovery_token(
@@ -273,7 +273,7 @@ TEST_CASE(
   holder_error_destroy(f.error);
   f.error = nullptr;
 
-  holder_recovery_token_import_request valid{"1234", token.c_str()};
+  holder_recovery_token_import_request valid{"velvet badger lantern", token.c_str()};
   REQUIRE(
       holder_import_recovery_token_global(f.context, &valid, f.arena, &imported, &f.error) ==
       HOLDER_OK
@@ -462,7 +462,7 @@ TEST_CASE(
       {}
   );
 
-  const holder_recovery_token_export_request export_request{"1234"};
+  const holder_recovery_token_export_request export_request{"velvet badger lantern"};
   const holder_project_recovery_token_export_result* exported = nullptr;
   CHECK(
       holder_export_project_recovery_token(

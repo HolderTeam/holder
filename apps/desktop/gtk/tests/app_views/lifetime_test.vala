@@ -59,7 +59,11 @@ private void test_project_settings_are_freed() {
     var project = SharingFixture.project("p1", "Notes", "plain", null);
     var sharing = new HolderLinux.SharingSettings(api, project);
     lt_check("ProjectSettingsDialog", new HolderLinux.ProjectSettingsDialog(project, (owned) sharing));
-    lt_check("InviteDialog", new HolderLinux.InviteDialog(new HolderLinux.ProjectInvite(api, project),
+    var encrypted = SharingFixture.project("p2", "Diary", "encrypted_git", null);
+    lt_check("RecoveryFileDialog", new HolderLinux.RecoveryFileDialog(
+        new HolderLinux.RecoveryController(new RecoveryFileContext()), project, "", new SharingFilePicker(),
+        new SharingClipboard()));
+    lt_check("InviteDialog", new HolderLinux.InviteDialog(new HolderLinux.ProjectInvite(api, encrypted),
                                                           new HolderLinux.GitHubAccountBox()));
 }
 

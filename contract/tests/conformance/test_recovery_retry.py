@@ -27,10 +27,10 @@ def test_recovery_can_pull_after_daemon_restart():
                         git_remote_url=str(remote))
         project = f"/projects/{original['project_id']}"
         card = call("POST", f"{project}/cards", 201, title="Recovered", content="Remote body")
-        token = call("POST", f"{project}/recovery-token/export", pin="1234")["recovery_token"]
+        token = call("POST", f"{project}/recovery-token/export", pin="velvet badger lantern")["recovery_token"]
         call("DELETE", project)
 
-        imported = call("POST", "/recovery-token/import", 201, pin="1234", recovery_token=token)
+        imported = call("POST", "/recovery-token/import", 201, pin="velvet badger lantern", recovery_token=token)
         assert imported["pull_status"] == "failed"
         pending = Path(call("GET", project)["root_path"])
         assert not (pending / ".holder/project.json").exists()
