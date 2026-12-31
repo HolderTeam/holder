@@ -3527,13 +3527,21 @@ private void test_the_shell_gets_its_own_keys() {
     f.open_loaded();
     f.open_card("c1");
     var app = WindowFixture.app();
+    // Their own keys here: on a Mac they are other ones.
+    var actions = new string[] {"app.quit", "win.refresh", "win.save", "win.new-card", "win.find-replace"};
+    var before = new Gee.HashMap<string, string>();
+    foreach (var action in actions) {
+        before[action] = string.joinv(" ", app.get_accels_for_action(action));
+        app.set_accels_for_action(action, {"<Control>j", "<Control>k"});
+    }
+    var print_before = app.get_accels_for_action("win.print");
+    var terminal_before = app.get_accels_for_action("win.toggle-terminal");
     app.set_accels_for_action("win.print", {"<Meta>p", "<Control>p"});
-    var find = app.get_accels_for_action("win.find-replace");
-    assert(find.length > 0 && app.get_accels_for_action("app.quit").length == 1);
+    app.set_accels_for_action("win.toggle-terminal", {"<Control>grave"});
 
     f.window.workspace_for_tests.toggle_terminal();
     assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
-    foreach (var action in new string[] {"app.quit", "win.refresh", "win.save", "win.new-card", "win.find-replace"}) {
+    foreach (var action in actions) {
         assert(app.get_accels_for_action(action).length == 0);
     }
     // The keys of a Mac stay, and the way out.
@@ -3541,9 +3549,15 @@ private void test_the_shell_gets_its_own_keys() {
     assert(app.get_accels_for_action("win.toggle-terminal").length == 1);
 
     f.window.workspace_for_tests.toggle_terminal();
-    assert(app.get_accels_for_action("win.find-replace").length == find.length);
-    assert(app.get_accels_for_action("app.quit").length == 1 && app.get_accels_for_action("win.print").length == 2);
-    app.set_accels_for_action("win.print", {"<Control>p"});
+    foreach (var action in actions) {
+        assert(app.get_accels_for_action(action).length == 2);
+        string[] old = {};
+        if (before[action] != "") old = before[action].split(" ");
+        app.set_accels_for_action(action, old);
+    }
+    assert(app.get_accels_for_action("win.print").length == 2);
+    app.set_accels_for_action("win.print", print_before);
+    app.set_accels_for_action("win.toggle-terminal", terminal_before);
     f.destroy();
 }
 
@@ -3589,6 +3603,34 @@ private void test_a_shell_that_ends_leaves_the_cursor_where_it_is() {
         assert(wait_for_condition(() => f.window.get_focus() == workspace.editor_view));
         f.destroy();
     }
+}
+#endif
+
+#if HOLDER_TERMINAL_VTE
+private void test_a_shell_that_ends_leaves_the_tab_on_show() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    var panel = workspace.toolbox.terminal_panel;
+    workspace.toggle_terminal();
+    av_button_with_tooltip(panel.widget, "New Terminal").clicked();
+    av_button_with_tooltip(panel.widget, "New Terminal").clicked();
+    Vte.Terminal[] shells = {};
+    foreach (var widget in av_descendants(panel.widget)) {
+        if (widget is Vte.Terminal) shells += (Vte.Terminal) widget;
+    }
+    assert(shells.length == 3);
+    assert(wait_for_condition(() => f.window.get_focus() == shells[2] && shells[2].get_mapped()));
+
+    // One in the background: the third stays on show, with the cursor in it.
+    shells[0].child_exited(0);
+    av_settle();
+    assert(shells[2].get_mapped() && f.window.get_focus() == shells[2]);
+    // The one on show hands both on.
+    shells[2].child_exited(0);
+    assert(wait_for_condition(() => shells[1].get_mapped() && f.window.get_focus() == shells[1]));
+    f.destroy();
 }
 #endif
 
@@ -5044,6 +5086,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);
 #if HOLDER_TERMINAL_VTE
     av_add_test("/app_views/window/shell_keys", test_the_shell_gets_its_own_keys);
+    av_add_test("/app_views/window/shell_tab", test_a_shell_that_ends_leaves_the_tab_on_show);
     av_add_test("/app_views/window/shell_ends", test_a_shell_that_ends_leaves_the_cursor_where_it_is);
 #endif
     av_add_test("/app_views/window/terminal", test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back);

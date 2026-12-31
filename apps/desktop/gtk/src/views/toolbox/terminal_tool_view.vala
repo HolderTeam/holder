@@ -113,7 +113,9 @@ public class TerminalToolView : Object {
     }
 
     private void on_child_exited(Vte.Terminal terminal, int status) {
-        close_terminal_page(terminal, terminal.has_focus);
+        // Not has_focus, which is false while another program's window is in front.
+        var root = terminal.get_root();
+        close_terminal_page(terminal, root != null && ((!) root).get_focus() == terminal);
     }
 
     private void configure_terminal_interactions(Vte.Terminal terminal) {
@@ -238,6 +240,7 @@ public class TerminalToolView : Object {
             return;
         }
 
+        var on_show = terminal_notebook.get_current_page() == page_index;
         terminal_notebook.remove_page(page_index);
         debug_log_requested("Terminal tab closed");
 
@@ -246,7 +249,7 @@ public class TerminalToolView : Object {
         if (next < 0) {
             last_closed(take_cursor);
         } else {
-            terminal_notebook.set_current_page(next);
+            if (on_show) terminal_notebook.set_current_page(next);
             if (take_cursor) focus_terminal();
         }
     }
