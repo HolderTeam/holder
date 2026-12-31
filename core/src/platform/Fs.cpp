@@ -5,8 +5,33 @@
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+#include <thread>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace holder::core {
+
+std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to) {
+  std::error_code ec;
+  std::filesystem::rename(from, to, ec);
+#ifdef _WIN32
+  const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  std::error_code ignored;
+  while ((ec.value() == ERROR_SHARING_VIOLATION || ec.value() == ERROR_ACCESS_DENIED) &&
+         !std::filesystem::is_directory(to, ignored) &&
+         std::chrono::steady_clock::now() < give_up) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    std::filesystem::rename(from, to, ec);
+  }
+#endif
+  if (ec) {
+    std::error_code left;
+    std::filesystem::remove(from, left);
+  }
+  return ec;
+}
 
 bool RealFs::exists(const std::filesystem::path& path) const {
   return std::filesystem::exists(path);

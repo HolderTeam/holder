@@ -1,4 +1,5 @@
 #include "project/ProjectRegistry.h"
+#include "platform/Fs.h"
 #include "project/ProjectManifest.h"
 
 #include <nlohmann/json.hpp>
@@ -135,17 +136,9 @@ void save_registry(const std::filesystem::path& path, const RegistryState& state
   }
   restrict_file(temporary);
 
-  std::error_code ec;
-  std::filesystem::rename(temporary, path, ec);
-#ifdef _WIN32
-  if (ec && std::filesystem::exists(path)) {
-    std::filesystem::remove(path, ec);
-    if (!ec) std::filesystem::rename(temporary, path, ec);
-  }
-#endif
+  const auto ec = holder::core::replace_file(temporary, path);
   // LCOV_EXCL_START: requires atomic rename syscall fault injection.
   if (ec) {
-    std::filesystem::remove(temporary);
     throw std::runtime_error("failed to replace project registry: " + ec.message());
   }
   // LCOV_EXCL_STOP
