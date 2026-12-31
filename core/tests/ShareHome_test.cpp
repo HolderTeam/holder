@@ -1,6 +1,7 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -19,6 +20,7 @@
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/UseHome.h"
+#include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
@@ -56,6 +58,7 @@ class Network : public holder::git::RemoteGit {
   bool off = false;
   bool cant_push = false;
   bool cant_send_home = false;
+  std::string refuses; // What the server says to a push.
   std::vector<std::string> server_keys{kServerKey};
   std::shared_ptr<holder::git::GitCredentialProvider> used;
   int probes = 0;
@@ -84,6 +87,11 @@ class Network : public holder::git::RemoteGit {
     });
     if (off || cant_push || (cant_send_home && sends_home)) throw std::runtime_error("no network");
     used = transfer.access.credentials;
+    if (!refuses.empty()) {
+      holder::git::PushResult out;
+      out.error_message = refuses;
+      return out;
+    }
     return git_->push(transfer, branch);
   }
   holder::git::RemoteProbeResult probe(const std::string&, const holder::git::RemoteAccess&)
@@ -118,6 +126,13 @@ class Network : public holder::git::RemoteGit {
                                  : holder::git::RemoteProbeStatus::ServerChanged;
     }
     return out;
+  }
+  std::optional<std::string> key_like(const std::string&, int, const std::vector<std::string>& keys)
+      override {
+    for (const auto& own : server_keys)
+      for (const auto& key : keys)
+        if (own.substr(0, own.find(' ')) == key.substr(0, key.find(' '))) return own;
+    return std::nullopt;
   }
 
  private:
@@ -549,7 +564,18 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     CHECK(world.check(*invitation) == Step::WaitingForDevice);
   }
   SECTION("another kind of key, which the other device can't vouch for") {
+    world.network->server_keys = {kEcdsaKey};
+    CHECK_THROWS_AS(world.ask(joining), holder::model::ConflictError);
+    CHECK(known().empty());
+  }
+  SECTION("it shows this device another kind of key first") {
     world.network->server_keys = {kEcdsaKey, kServerKey};
+    world.ask(joining);
+    CHECK(known() == std::vector<std::string>{kServerKey});
+    CHECK(world.check(*invitation) == Step::WaitingForDevice);
+  }
+  SECTION("another server's, behind another kind of key") {
+    world.network->server_keys = {kEcdsaKey, other};
     CHECK_THROWS_AS(world.ask(joining), holder::model::ConflictError);
     CHECK(known().empty());
   }
@@ -575,6 +601,39 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     CHECK(world.network->probes == 0);
     CHECK(known() == std::vector{other});
   }
+}
+
+TEST_CASE("The server has to let a new device in first", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  // What Forgejo 11 and libgit2 say, and GitLab and GitHub.
+  const auto [said, means] = GENERATE(table<std::string, std::string>({
+      {"Failed to authenticate SSH session: Username/PublicKey combination invalid", "know"},
+      {"Forgejo: User: 2:bob with Key: 2:phone is not authorized to write to alice/home.", "change"
+      },
+      {"Forgejo: Deploy Key: 3:ro is not authorized to write to alice/home.", "change"},
+      {"ERROR: This deploy key does not have write access to this project.", "change"},
+      {"ERROR: Permission to alice/home.git denied to bob.", "change"},
+      {"ERROR: The key you are authenticating with has been marked as read only.", "change"},
+      {"Forgejo: Cannot find repository alice/home", "no such repository"},
+      {"Forgejo: Push to create is not enabled for users.", "no such repository"},
+  }));
+  INFO(said);
+  world.network->refuses = said;
+  CHECK_THROWS_MATCHES(
+      world.ask(joining),
+      holder::model::AccessDeniedError,
+      Catch::Matchers::MessageMatches(Catch::Matchers::ContainsSubstring(means))
+  );
+  world.network->refuses = "failed to connect to git.example.com: Connection refused";
+  CHECK_THROWS_WITH(world.ask(joining), Catch::Matchers::ContainsSubstring("Connection refused"));
+  // The person let it in, and the same code goes on.
+  world.network->refuses.clear();
+  world.ask(joining);
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
+  world.meet(*invitation, joining);
 }
 
 TEST_CASE("No code brings a key for GitHub", "[home][share-home]") {

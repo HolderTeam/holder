@@ -54,6 +54,29 @@ void trust_new_server(
     const std::vector<std::string>& keys
 );
 
+// While it lives, libgit2 finds these keys for [name], another spelling of the server's [own_name],
+// and so asks the server for one of their kinds. Nothing trusts them, not ssh either: the other
+// functions here pass over them. Any left by a crash go before the next connection.
+class KeysToAskFor {
+ public:
+  KeysToAskFor(
+      std::filesystem::path file,
+      const std::string& own_name,
+      const std::string& name,
+      int port,
+      const std::vector<std::string>& keys
+  );
+  ~KeysToAskFor();
+  KeysToAskFor(const KeysToAskFor&) = delete;
+  KeysToAskFor& operator=(const KeysToAskFor&) = delete;
+
+ private:
+  std::filesystem::path file_;
+};
+
+// Takes out what a crash left of KeysToAskFor. If it can't, that's only logged.
+void forget_keys_to_ask_for(const std::filesystem::path& file);
+
 // Takes this very key for the server out of [file] again.
 void forget_server_key(const std::filesystem::path& file, const ServerKey& server);
 

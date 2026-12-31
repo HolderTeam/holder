@@ -26,6 +26,7 @@ import team.holder.android.sync.JoiningGivenUp
 class JoinHomeFlowTest {
     private val asked = mutableListOf<Boolean>()
     private val joins = mutableListOf<String>()
+    private val refusals = mutableListOf<String>()
     private var kept: String? = null
     private val everKept = mutableListOf<String>()
     private var reads = 0
@@ -43,8 +44,13 @@ class JoinHomeFlowTest {
             }
         },
         access = { _, _, signIn -> asked += signIn; access },
-        join = { code, _, _, report -> joins += code; report(JoinState.ShowNumber("123456")); awaitCancellation() },
+        join = { code, _, _, report ->
+            joins += code
+            val no = refusals.removeFirstOrNull()
+            if (no != null) report(JoinState.NotLetIn(no)) else { report(JoinState.ShowNumber("123456")); awaitCancellation() }
+        },
         homeCards = { 3 },
+        key = { "a key" },
         keep = { code, _ -> kept = code; code?.let { everKept += it } },
         now = { 0 },
     )
@@ -104,6 +110,7 @@ class JoinHomeFlowTest {
                 }
             },
             homeCards = { null },
+            key = { "a key" },
             now = { 0 },
         )
         flow.open("good", 0)
@@ -136,6 +143,7 @@ class JoinHomeFlowTest {
                 }
             },
             homeCards = { null },
+            key = { "a key" },
             now = { 0 },
         )
         flow.open("good", 0)
@@ -166,6 +174,7 @@ class JoinHomeFlowTest {
                 }
             },
             homeCards = { null },
+            key = { "a key" },
             now = { 0 },
         )
         flow.open("one", 0)
@@ -198,6 +207,7 @@ class JoinHomeFlowTest {
                 report(JoinState.Joined)
             },
             homeCards = { null },
+            key = { "a key" },
             now = { 0 },
         )
         flow.open("good", 0)
@@ -225,6 +235,7 @@ class JoinHomeFlowTest {
                 report(JoinState.Joined)
             },
             homeCards = { null },
+            key = { "a key" },
             now = { 0 },
         )
         flow.open("good", 0)
@@ -287,7 +298,7 @@ class JoinHomeFlowTest {
     }
 
     @Test
-    fun `a Home on another server isn't joined yet`() = test {
+    fun `a Home on another server isn't joined over https yet`() = test {
         address = "https://git.example.com/home.git"
         val flow = flow()
         flow.open("good", 0)
@@ -340,5 +351,37 @@ class JoinHomeFlowTest {
         assertTrue("isn't allowed" in own.reason && own.url == "https://settings")
         val club = access("alices-club", "alice", Repository(RepositoryAccess.Read, organisation = true)) as HomeAccess.Refused
         assertTrue("alice can't change alices-club/home" in club.reason)
+    }
+
+    @Test
+    fun `a server of their own gets the phone's key first`() = test {
+        address = "ssh://git@git.example.com/alice/home.git"
+        refusals += listOf("the Git server doesn't know this device yet", "still not")
+        val flow = flow()
+        flow.keyIsThere() // Nothing to add yet.
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours> { it.owner == null }
+        assertTrue(joins.isEmpty())
+        flow.itsMine()
+        val first = JoinHomeStep.AddKey("git@git.example.com", "a key", "The Git server doesn't know this device yet.", tried = false)
+        assertEquals(first, flow.reach<JoinHomeStep.AddKey>())
+        assertEquals("good", kept) // The person goes to another app now.
+        flow.keyIsThere()
+        assertEquals(first.copy(reason = "Still not.", tried = true), flow.reach<JoinHomeStep.AddKey> { it.tried })
+        flow.keyIsThere()
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        assertNull(kept)
+        assertEquals(listOf("good", "good", "good"), joins)
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `GitHub saying no doesn't ask for a key`() = test {
+        refusals += "the Git server let this device in, but not to change this repository"
+        val flow = flow()
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        assertEquals("The Git server let this device in, but not to change this repository.", flow.reach<JoinHomeStep.NotAllowed>().reason)
     }
 }

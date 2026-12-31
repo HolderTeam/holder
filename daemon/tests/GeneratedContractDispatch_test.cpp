@@ -652,6 +652,30 @@ Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
   return {};
 }
+Claim propose_identity_match(
+    holder_context& context,
+    std::string,
+    std::string,
+    const IdentityMatchProposal& proposal
+) {
+  REQUIRE(proposal.other_id == "other");
+  context.invoke("propose_identity_match");
+  return {};
+}
+Claim decide_identity_match(
+    holder_context& context,
+    std::string,
+    std::string,
+    const IdentityMatchReview& review
+) {
+  REQUIRE(review.decision == IdentityMatchReviewDecision::Decline);
+  context.invoke("decide_identity_match");
+  return {};
+}
+IdentityGroup get_identity_group(holder_context& context, std::string, std::string) {
+  context.invoke("get_identity_group");
+  return {};
+}
 Claim add_resource_attribution(
     holder_context& context,
     std::string,
@@ -787,6 +811,17 @@ TEST_CASE(
        "/projects/a/claims?object_type=identity&object_id=i",
        "",
        identity_read},
+      {"propose_identity_match",
+       "POST",
+       "/projects/a/identities/i/matches",
+       R"({"other_id":"other"})",
+       identity_write},
+      {"decide_identity_match",
+       "POST",
+       "/projects/a/claims/c/decision",
+       R"({"decision":"decline"})",
+       identity_write},
+      {"get_identity_group", "GET", "/projects/a/identities/i/group", "", identity_read},
       {"add_resource_attribution",
        "POST",
        "/projects/a/resources/paper/attributions",

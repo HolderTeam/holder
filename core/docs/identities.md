@@ -343,6 +343,79 @@ establishes that two names refer to the same person.
   Pages read the current index. Restart the search after changes that could
   affect the order.
 
+## When two records describe one person
+
+A laptop has an Identity for “Alice Smith” from a conference. A phone has
+one for “A. Smith” from a letter. Both records are now in the same project.
+The names, a shared address and even matching service accounts leave the
+two IDs separate. You can check the evidence before deciding whether the
+records belong together.
+
+1. Call `propose_identity_match` on the laptop record with the phone
+   record's ID as `other_id`. Cite the letter as `source` and supply
+   `asserted_by` if you know who made the suggestion.
+2. Read `get_identity_group` from either record. The pair is `proposed`.
+   Open the claim in `proposal_ids` with `get_claim` to check its source.
+   Only the starting ID appears in `identity_ids` at this point.
+3. Call `decide_identity_match` on the proposal's claim ID. Send
+   `{"decision": "confirm"}` or `{"decision": "decline"}`. This creates a
+   separate claim with its own ID, optional source and optional author.
+4. Read the group again. For a confirmed match, use each ID in
+   `identity_ids` to look up its own cards, works, meetings or promises.
+   Keep the member ID with the evidence. Existing single-person operations
+   still read exactly the record you request.
+
+Group membership is a project read. It leaves both records intact and
+does not change anyone's preferred name, private choice, Git authorship or
+permissions. Reading the group from any member returns the same members
+and evidence. Only the starting `identity_id` changes.
+
+### How Holder decides which links to follow
+
+A proposal is an undated `same_person_as` claim between two distinct
+Identities. A decision is an undated `same_person_decision` text claim
+whose subject is that proposal. Its value is `confirm` or `decline`.
+Use `withdraw_claim` to undo either one. The two properties use these
+same rules through `add_claim`. Neither accepts `corrects` or a validity
+period. Both people must still exist in the project for the link to count.
+
+Holder collects live proposals in both directions for each unordered
+pair, then combines the live decisions on those proposals. A decision
+cannot outlive its proposal in this view. All the claims remain available
+for inspection by ID, even after withdrawal.
+
+| Live decisions across the pair | State | Follow the link |
+| --- | --- | --- |
+| None | `proposed` | No |
+| Only confirmations | `confirmed` | Yes |
+| Only declines | `declined` | No |
+| Both | `disputed` | No |
+
+The group includes all records reachable through confirmed links, once
+each. `matches` includes every pair touching a member, so you can also see
+proposals and disputes at the edge of the group. Check `identity_ids` for
+membership. A person's mere presence in `matches` is insufficient.
+Member IDs and the claim IDs in each list are sorted lexically. Pairs
+appear once, ordered by their smaller ID then their larger ID.
+
+For example, confirm A–B and B–C and all three are connected. Withdraw
+A–B and A stands alone while B and C stay connected. If C–A was also
+confirmed, A can still reach B through C. A decline blocks the direct link
+only. Check other confirmed paths before concluding that two records
+are separate.
+
+If a laptop confirms a proposal while a phone declines it, sync keeps
+both decisions. The pair is disputed regardless of the devices' clocks or
+the order of arrival. Follow `confirmation_ids` and `decline_ids` to see
+who said what about which proposal. Withdraw a mistaken decision by ID to
+let the remaining evidence take effect. Withdrawing the last proposal for
+a pair removes that pair from the view.
+
+Core reads one project snapshot and follows the existing subject and target
+indexes from each member. It stores no merged record or group ID. Rebuild
+and recovery use the ordinary claim files. Recovery remaps the people, the
+proposal referenced by each decision, its source and its author together.
+
 ## Who is credited on a Resource
 
 A paper lists `["A. Smith", "Bob Jones"]` under `author`. Another credits
@@ -523,6 +596,9 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
 | `list_identity_backlinks` | GET /identities/{identity_id}/backlinks | Find cards referring to this person, newest link first. |
 | `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
+| `propose_identity_match` | POST /identities/{identity_id}/matches | Suggest a second record for this person. |
+| `decide_identity_match` | POST /claims/{claim_id}/decision | Confirm or decline the proposal. |
+| `get_identity_group` | GET /identities/{identity_id}/group | Find the connected records and the evidence for each link. |
 | `add_resource_attribution` | POST /resources/{resource_id}/attributions | Associate a person with a work or replace one match. |
 | `list_resource_attributions` | GET /resources/{resource_id}/attributions | Find the people on a work, optionally by role. |
 | `list_identity_attributions` | GET /identities/{identity_id}/attributions | Find a person's works, optionally by role. |

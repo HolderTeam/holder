@@ -10,6 +10,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import team.holder.android.contract.AccessDeniedException
 import team.holder.android.contract.ConflictException
 import team.holder.android.contract.DataCorruptedException
 import team.holder.android.contract.HomeJoinProgress
@@ -79,6 +80,13 @@ class JoinMyHomeTest {
             ),
             join(steps),
         )
+    }
+
+    @Test
+    fun `a server that doesn't let this phone in isn't asked again and again`() = runBlocking<Unit> {
+        val steps = Steps(asks = listOf(AccessDeniedException("the Git server doesn't know this device yet")))
+        assertEquals(listOf(JoinState.Asking(), JoinState.NotLetIn("the Git server doesn't know this device yet")), join(steps))
+        assertEquals(listOf("ask", "stop"), steps.calls)
     }
 
     @Test

@@ -850,6 +850,9 @@ Identity set_preferred_name(holder_context&, std::string, std::string, const Pre
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+Claim propose_identity_match(holder_context&, std::string, std::string, const IdentityMatchProposal&) { return {}; }
+Claim decide_identity_match(holder_context&, std::string, std::string, const IdentityMatchReview&) { return {}; }
+IdentityGroup get_identity_group(holder_context&, std::string, std::string) { return {}; }
 Claim add_resource_attribution(holder_context&, std::string, std::string, const NewResourceAttribution&) { return {}; }
 Page<Claim> list_resource_attributions(holder_context&, std::string, std::string,
                                         std::optional<ListResourceAttributionsRole>, std::int32_t,

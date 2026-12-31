@@ -80,6 +80,11 @@ NATIVE = {
                "Keep the corrected match and exact Resource credit through plain and encrypted sync and rebuild")
         for name in ("add_resource_attribution", "list_identity_attributions", "list_resource_attributions")
     },
+    **{
+        name: ("C", "core/tests/IdentitySync_test.cpp",
+               "Keep contradictory match decisions on two devices through plain and encrypted sync and rebuild")
+        for name in ("propose_identity_match", "decide_identity_match", "get_identity_group")
+    },
     "get_identity_briefing": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Find an open promise in the recipient's briefing after plain and encrypted sync and rebuild",
@@ -577,6 +582,15 @@ SCENARIOS = (
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),
+    ("test_people", "test_identity_group_is_reversible[{transport}]",
+     "Keep original references through a chain, cycle, withdrawal and rebuild", ("C", "HTTP"),
+     ("propose_identity_match", "decide_identity_match", "get_identity_group", "withdraw_claim")),
+    ("test_people", "test_identity_group_disagreements[{transport}]",
+     "Keep evidence for reversed proposals and conflicting decisions", ("C", "HTTP"),
+     ("propose_identity_match", "decide_identity_match", "get_identity_group", "withdraw_claim")),
+    ("test_people", "test_identity_group_scope[{transport}]",
+     "Reject self-matches, foreign evidence and decisions about unrelated claims", ("C", "HTTP"),
+     ("propose_identity_match", "decide_identity_match", "get_identity_group", "add_claim")),
     ("test_people", "test_resource_attributions_and_corrections[{transport}]",
      "Check both directions, disputed authorship, atomic replacement, metadata restore and removal", ("C", "HTTP"),
      ("add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
@@ -593,6 +607,7 @@ SCENARIOS = (
      "Missing project key bars cached reads and writes", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
       "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim",
+      "propose_identity_match", "decide_identity_match", "get_identity_group",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),

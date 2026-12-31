@@ -90,6 +90,14 @@ class RemoteGit {
 
   // Whether [url] answers, and has any branches.
   virtual RemoteProbeResult probe(const std::string& url, const RemoteAccess& access) = 0;
+
+  // The key an SSH server shows when asked for one of the same kinds as [keys]. Nothing when it has
+  // none of them, or can't be asked. Goes no further, and trusts nothing.
+  virtual std::optional<std::string> key_like(
+      const std::string& host,
+      int port,
+      const std::vector<std::string>& keys
+  );
 };
 
 // Uses libgit2 in this process, on the calling thread.

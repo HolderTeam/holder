@@ -17,6 +17,10 @@ class Conflict(HolderError):
     """The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose."""
 
 
+class AccessDenied(HolderError):
+    """The Git server answered, but doesn't let this device do it: it doesn't know the device's key or sign-in, only lets it read, or shows it no such repository. Trying again helps only once that is changed on the server."""
+
+
 class KeyringUnavailable(HolderError):
     """The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none."""
 
