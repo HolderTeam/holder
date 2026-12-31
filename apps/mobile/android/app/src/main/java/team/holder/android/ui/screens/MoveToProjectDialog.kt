@@ -3,12 +3,15 @@ package team.holder.android.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -110,13 +113,18 @@ internal fun MoveToProjectDialog(
                             }
                             LazyColumn(Modifier.heightIn(max = 320.dp).padding(top = 8.dp)) {
                                 items(others, key = { it.projectId }) { project ->
-                                    Text(
-                                        project.name,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable(enabled = !moving) { move(project) }
-                                            .padding(vertical = 14.dp),
+                                    ListItem(
+                                        content = { Text(project.name) },
+                                        trailingContent = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        modifier = Modifier.clickable(
+                                            enabled = !moving,
+                                            onClickLabel = "Move to ${project.name}",
+                                        ) { move(project) },
                                     )
                                 }
                             }
