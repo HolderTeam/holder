@@ -86,7 +86,8 @@ def sync_detailed(
     them, words rarer in the project weighing more. Tags listed in a card's front matter don't
     count. Every card returned shares a telling word with this one, but they are not promised
     to be the most similar in the project: in a large one, a closer card may be missed. How
-    cards are found may change between versions. A missing or trashed card is not found.
+    cards are found may change between versions. AI cards and threads are not returned, as in the
+    main lists, but this card may be one. A missing or trashed card is not found.
 
     Args:
         body (SimilarCardsRequest): A card to find similar cards to, within its project.
@@ -121,7 +122,8 @@ def sync(
     them, words rarer in the project weighing more. Tags listed in a card's front matter don't
     count. Every card returned shares a telling word with this one, but they are not promised
     to be the most similar in the project: in a large one, a closer card may be missed. How
-    cards are found may change between versions. A missing or trashed card is not found.
+    cards are found may change between versions. AI cards and threads are not returned, as in the
+    main lists, but this card may be one. A missing or trashed card is not found.
 
     Args:
         body (SimilarCardsRequest): A card to find similar cards to, within its project.
@@ -151,7 +153,8 @@ async def asyncio_detailed(
     them, words rarer in the project weighing more. Tags listed in a card's front matter don't
     count. Every card returned shares a telling word with this one, but they are not promised
     to be the most similar in the project: in a large one, a closer card may be missed. How
-    cards are found may change between versions. A missing or trashed card is not found.
+    cards are found may change between versions. AI cards and threads are not returned, as in the
+    main lists, but this card may be one. A missing or trashed card is not found.
 
     Args:
         body (SimilarCardsRequest): A card to find similar cards to, within its project.
@@ -184,7 +187,8 @@ async def asyncio(
     them, words rarer in the project weighing more. Tags listed in a card's front matter don't
     count. Every card returned shares a telling word with this one, but they are not promised
     to be the most similar in the project: in a large one, a closer card may be missed. How
-    cards are found may change between versions. A missing or trashed card is not found.
+    cards are found may change between versions. AI cards and threads are not returned, as in the
+    main lists, but this card may be one. A missing or trashed card is not found.
 
     Args:
         body (SimilarCardsRequest): A card to find similar cards to, within its project.

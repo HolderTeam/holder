@@ -448,7 +448,6 @@ public interface IHolderApi : Object {
                                                                          Json.Object facts,
                                                                          string? basis_fingerprint = null,
                                                                          string? basis_commit = null) throws Error;
-    public abstract async Gee.ArrayList<GitProviderCatalogEntry> list_git_provider_catalog() throws Error;
     public abstract async void set_project_git_remote(string project_id,
                                                       string? git_remote_url) throws Error;
     public abstract async GitTestRemoteResult test_project_git_remote(string project_id,
@@ -474,7 +473,8 @@ public interface IHolderApi : Object {
     public abstract async string create_card(string project_id,
                                              string title,
                                              string content,
-                                             string? parent_card_id = null) throws Error;
+                                             string? parent_card_id = null,
+                                             bool written_by_ai = false) throws Error;
     // Saves new text written from base_revision. Changes made since are merged, so the card returned can
     // hold more than was sent; ApiError.CONFLICT when they clash. A null title stays as it is.
     public abstract async CardDetail update_card(string project_id,
@@ -502,6 +502,8 @@ public interface IHolderApi : Object {
                                                     string? parent_card_id,
                                                     double sort_key,
                                                     int64 updated_at) throws Error;
+    // Its live children, AI cards and threads included, which the lists leave out.
+    public abstract async int count_card_children(string project_id, string card_id) throws Error;
     // trash_subtree sends every live descendant to Trash too; otherwise children move up a level.
     public abstract async void delete_card(string project_id, string card_id, bool trash_subtree = false) throws Error;
     public abstract async CardMoveResult move_card(string project_id,

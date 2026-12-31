@@ -399,6 +399,7 @@ struct NewCard {
   std::optional<long long> created_at; ///< When the card was created, for imports; omit for now.
   std::optional<long long>
       updated_at; ///< When the card was last changed, for imports; omit to use created_at.
+  bool written_by_ai = false; ///< Credit an assistant for this card's initial text.
 };
 
 /// Changes to a card. Each field left out keeps its value.
@@ -424,18 +425,20 @@ struct CardVersionToKeep {
 };
 
 /// into makes the card target_card_id's last child; before and after place it beside
-/// target_card_id, as its sibling; left and right swap it with its previous or next sibling;
-/// to_start and to_end make it the first or last of its siblings; up_level makes it its
-/// grandparent's last child.
+/// target_card_id, as its sibling; left and right move it past its previous or next sibling, and
+/// past any the main lists leave out, or for an AI card or thread any of another type; to_start and
+/// to_end make it the first or last of its siblings; up_level makes it its grandparent's last
+/// child.
 enum class CardMoveIntent { Into, Before, After, Left, Right, ToStart, ToEnd, UpLevel };
 
 /// Where to move a card, relative to another card or among its siblings.
 struct CardMove {
   CardMoveIntent
       intent; ///< into makes the card target_card_id's last child; before and after place it beside
-              ///< target_card_id, as its sibling; left and right swap it with its previous or next
-              ///< sibling; to_start and to_end make it the first or last of its siblings; up_level
-              ///< makes it its grandparent's last child.
+              ///< target_card_id, as its sibling; left and right move it past its previous or next
+              ///< sibling, and past any the main lists leave out, or for an AI card or thread any
+              ///< of another type; to_start and to_end make it the first or last of its siblings;
+              ///< up_level makes it its grandparent's last child.
   std::optional<std::string> target_card_id; ///< The card to move into, before or after; required
                                              ///< for those intents, and ignored by the others.
   Change<std::string> parent_card_id; ///< For left, right, to_start and to_end: the parent among
@@ -1342,6 +1345,8 @@ struct Card : CardMetadata {
                                            ///< the content stays until the content is edited.
   std::optional<CardPrompt> prompted; ///< The prompt behind the card's content; null for a card
                                       ///< with none, such as a plain one.
+  bool written_by_ai{}; ///< Whether the title and body still match text credited to an assistant.
+                        ///< An attribution, never a permission.
 };
 
 /// Whether this step names the project or a card.
@@ -1908,6 +1913,7 @@ struct RecoverySnapshotCard {
   std::vector<RecoverySnapshotResource> resources; ///< The resources the card links to.
   std::vector<RecoverySnapshotLocation>
       locations; ///< The storage locations those resources' assets are placed in.
+  bool written_by_ai{}; ///< Whether the saved title and body are credited to an assistant.
 };
 
 /// One page of a project's recovery snapshot.
@@ -4772,18 +4778,19 @@ CardKeyphrases get_card_keyphrases(holder_context& context, const CardKeyphrases
 /// them, words rarer in the project weighing more. Tags listed in a card's front matter don't
 /// count. Every card returned shares a telling word with this one, but they are not promised
 /// to be the most similar in the project: in a large one, a closer card may be missed. How
-/// cards are found may change between versions. A missing or trashed card is not found.
+/// cards are found may change between versions. AI cards and threads are not returned, as in the
+/// main lists, but this card may be one. A missing or trashed card is not found.
 /// @throws NotFound
 SimilarCards find_similar_cards(holder_context& context, const SimilarCardsRequest& request);
 
 /// Suggest tags and links for a card from its project's own tags and card titles.
 /// Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
 /// scheme, run as a project tag's words or another live card's title does, next to each
-/// other within a sentence. A tag's words are its last part, split at - and _; a title has
-/// at most eight words. Words within the card's own tags are left out, as are tags it
-/// carries, itself, and cards it already links to. A title of one word matches only as
-/// written, ignoring case. Exact matches come first, then those whose words are rarer across
-/// the project, by term statistics, and that occur more often and earlier, the title
+/// other within a sentence. AI cards and threads are not suggested as links. A tag's words are its
+/// last part, split at - and _; a title has at most eight words. Words within the card's own tags
+/// are left out, as are tags it carries, itself, and cards it already links to. A title of one word
+/// matches only as written, ignoring case. Exact matches come first, then those whose words are
+/// rarer across the project, by term statistics, and that occur more often and earlier, the title
 /// counting three times.
 ///
 /// Tags that similar cards carry are suggested too, whether or not the card mentions them.

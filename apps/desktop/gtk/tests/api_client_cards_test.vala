@@ -32,7 +32,7 @@ private void test_list_cards_and_context_and_get_card() {
     );
     transport.enqueue_read(
         200,
-        "{\"ok\":true,\"data\":{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"Card One\",\"content\":\"Hello\",\"updated_at\":10}}"
+        "{\"ok\":true,\"data\":{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"Card One\",\"content\":\"Hello\",\"updated_at\":10,\"written_by_ai\":true}}"
     );
     var client = make_client(transport);
 
@@ -74,6 +74,7 @@ private void test_list_cards_and_context_and_get_card() {
     assert(transport.last_uri.contains("/projects/p1/cards/c1"));
     assert(card.card_id == "c1");
     assert(card.content == "Hello");
+    assert(card.written_by_ai);
 }
 
 private void test_tree_listing_follows_cursor() {
@@ -288,7 +289,7 @@ private void test_create_update_position_and_move_card_success() {
 
     bool done_create = false;
     string created = "";
-    client.create_card.begin("p1", "Title", "Body", "parent-1", (obj, res) => {
+    client.create_card.begin("p1", "Title", "Body", "parent-1", true, (obj, res) => {
         try { created = client.create_card.end(res); } catch (Error e) { created = ""; }
         done_create = true;
     });
@@ -441,6 +442,24 @@ private void test_card_context_follows_cursor() {
     assert(ctx != null && ctx.cards.size == 2);
     assert(ctx.cards[0].card_id == "c1");
     assert(ctx.cards[1].card_id == "c2");
+    assert(transport.last_uri.contains("cursor=page%20two"));
+}
+
+private void test_count_card_children_counts_every_type_and_page() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"items\":[{},{}],\"next_cursor\":\"page two\"}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"items\":[{}],\"next_cursor\":null}}");
+    var client = make_client(transport);
+
+    int count = -1;
+    client.count_card_children.begin("p 1", "c1", (obj, res) => {
+        try { count = client.count_card_children.end(res); } catch (Error e) { count = -2; }
+    });
+    assert(wait_for_condition(() => count != -1));
+    assert(count == 3);
+    assert(transport.last_uri.contains("/projects/p%201/cards?"));
+    assert(transport.last_uri.contains("parent=c1"));
+    assert(transport.last_uri.contains("card_type=any"));
     assert(transport.last_uri.contains("cursor=page%20two"));
 }
 
@@ -1042,6 +1061,7 @@ public static int main(string[] args) {
                   test_list_link_kinds_reads_the_catalog);
     Test.add_func("/api_client_cards/card_context_follows_cursor", test_card_context_follows_cursor);
     Test.add_func("/api_client_cards/cards_with_tag_follows_cursor", test_cards_with_tag_follows_cursor);
+    Test.add_func("/api_client_cards/count_card_children_counts_every_type_and_page", test_count_card_children_counts_every_type_and_page);
     Test.add_func("/api_client_cards/calendar_and_milestone_endpoints",
                   test_calendar_and_milestone_endpoints);
     Test.add_func("/api_client_cards/tag-assignment", test_tag_assignment_endpoints);

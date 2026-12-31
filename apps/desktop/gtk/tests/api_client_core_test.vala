@@ -192,19 +192,6 @@ private void test_core_domain_methods_smoke_delegation() {
     });
     assert(wait_for_condition(() => done_ai));
     assert(ai_status != null);
-
-    bool done_git = false;
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>? git_providers = null;
-    client.list_git_provider_catalog.begin((obj, res) => {
-        try {
-            git_providers = client.list_git_provider_catalog.end(res);
-        } catch (Error e) {
-            git_providers = null;
-        }
-        done_git = true;
-    });
-    assert(wait_for_condition(() => done_git));
-    assert(git_providers != null);
 }
 
 private void test_core_git_mutation_methods_delegate() {

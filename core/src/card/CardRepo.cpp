@@ -13,9 +13,7 @@
 #include <utility>
 
 namespace holder::card {
-namespace {
 
-// The condition for the types the main views show. The names are the contract's own.
 std::string listed_types(const std::string& column) {
   std::string named;
   bool plain = false;
@@ -30,6 +28,8 @@ std::string listed_types(const std::string& column) {
   if (!named.empty()) out += (plain ? " OR " : "") + column + " IN (" + named + ")";
   return "(" + out + ")";
 }
+
+namespace {
 
 void throw_sqlite(sqlite3* db, const std::string& what) {
   const char* msg = db ? sqlite3_errmsg(db) : "unknown sqlite error";

@@ -670,6 +670,8 @@ typedef struct holder_new_card {
       created_at; /* When the card was created, for imports; omit for now. NULL when absent. */
   const int64_t* updated_at; /* When the card was last changed, for imports; omit to use created_at.
                                 NULL when absent. */
+  const bool* written_by_ai; /* Credit an assistant for this card's initial text. NULL for the
+                                default, false. */
 } holder_new_card;
 
 /* Changes to a card. Each field left out keeps its value. */
@@ -698,8 +700,9 @@ typedef struct holder_card_version_to_keep {
 } holder_card_version_to_keep;
 
 /* into makes the card target_card_id's last child; before and after place it beside target_card_id,
- * as its sibling; left and right swap it with its previous or next sibling; to_start and to_end
- * make it the first or last of its siblings; up_level makes it its grandparent's last child. */
+ * as its sibling; left and right move it past its previous or next sibling, and past any the main
+ * lists leave out, or for an AI card or thread any of another type; to_start and to_end make it the
+ * first or last of its siblings; up_level makes it its grandparent's last child. */
 typedef enum holder_card_move_intent {
   HOLDER_CARD_MOVE_INTENT_INTO = 1,
   HOLDER_CARD_MOVE_INTENT_BEFORE = 2,
@@ -717,9 +720,10 @@ typedef enum holder_card_move_intent {
 typedef struct holder_card_move {
   holder_card_move_intent
       intent; /* into makes the card target_card_id's last child; before and after place it beside
-                 target_card_id, as its sibling; left and right swap it with its previous or next
-                 sibling; to_start and to_end make it the first or last of its siblings; up_level
-                 makes it its grandparent's last child. */
+                 target_card_id, as its sibling; left and right move it past its previous or next
+                 sibling, and past any the main lists leave out, or for an AI card or thread any of
+                 another type; to_start and to_end make it the first or last of its siblings;
+                 up_level makes it its grandparent's last child. */
   const char* target_card_id; /* The card to move into, before or after; required for those intents,
                                  and ignored by the others. NULL when absent. */
   holder_string_change
@@ -1841,6 +1845,8 @@ typedef struct holder_card {
                          content. A tag written in the content stays until the content is edited. */
   const holder_card_prompt* prompted; /* The prompt behind the card's content; null for a card with
                                          none, such as a plain one. May be NULL. */
+  bool written_by_ai; /* Whether the title and body still match text credited to an assistant. An
+                         attribution, never a permission. */
 } holder_card;
 
 /* Everything about a card except its content. */
@@ -2703,6 +2709,7 @@ typedef struct holder_recovery_snapshot_card {
   holder_recovery_snapshot_resource_list resources; /* The resources the card links to. */
   holder_recovery_snapshot_location_list
       locations; /* The storage locations those resources' assets are placed in. */
+  bool written_by_ai; /* Whether the saved title and body are credited to an assistant. */
 } holder_recovery_snapshot_card;
 
 typedef struct holder_recovery_snapshot_card_list {
@@ -6773,7 +6780,8 @@ int holder_get_card_keyphrases(
  * them, words rarer in the project weighing more. Tags listed in a card's front matter don't
  * count. Every card returned shares a telling word with this one, but they are not promised
  * to be the most similar in the project: in a large one, a closer card may be missed. How
- * cards are found may change between versions. A missing or trashed card is not found.
+ * cards are found may change between versions. AI cards and threads are not returned, as in the
+ * main lists, but this card may be one. A missing or trashed card is not found.
  * Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_find_similar_cards(
@@ -6787,11 +6795,11 @@ int holder_find_similar_cards(
 /* Suggest tags and links for a card from its project's own tags and card titles.
  * Reads the card as get_card_keyphrases does and finds where its words, by tokenize's stems
  * scheme, run as a project tag's words or another live card's title does, next to each
- * other within a sentence. A tag's words are its last part, split at - and _; a title has
- * at most eight words. Words within the card's own tags are left out, as are tags it
- * carries, itself, and cards it already links to. A title of one word matches only as
- * written, ignoring case. Exact matches come first, then those whose words are rarer across
- * the project, by term statistics, and that occur more often and earlier, the title
+ * other within a sentence. AI cards and threads are not suggested as links. A tag's words are its
+ * last part, split at - and _; a title has at most eight words. Words within the card's own tags
+ * are left out, as are tags it carries, itself, and cards it already links to. A title of one word
+ * matches only as written, ignoring case. Exact matches come first, then those whose words are
+ * rarer across the project, by term statistics, and that occur more often and earlier, the title
  * counting three times.
  *
  * Tags that similar cards carry are suggested too, whether or not the card mentions them.

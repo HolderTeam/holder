@@ -66,7 +66,7 @@ private class ToolboxFixture : Object {
         });
         t.history_card_open_requested.connect((id) => { events.add("history_card_open_requested|" + id); });
         t.history_ai_thread_open_requested.connect((id) => { events.add("history_ai_thread_open_requested|" + id); });
-        t.save_recovery_file_requested.connect(() => { events.add("save_recovery_file_requested"); });
+        t.storage_requested.connect((project_id) => { events.add("storage_requested|" + project_id); });
         t.terminal_copy_to_card_requested.connect((text) => { events.add("terminal_copy_to_card_requested|" + text); });
         t.activity_requested.connect((kind, message, project_id, card_id, details) => {
             events.add("activity_requested|%s|%s|%s|%s".printf(kind, message, project_id ?? "-", card_id ?? "-"));
@@ -168,6 +168,7 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.resources_tool.toast_requested("resources toast");
     t.resources_tool.asset_preview_requested(resource, asset);
     t.resources_tool.card_open_requested("c4");
+    t.resources_tool.storage_requested("p1");
     t.resources_tool.resource_references_requested(resource);
     t.resources_tool.project_resources_loaded("p1", resources);
     t.resources_tool.activity_requested("resource", "Added Boiler", "p1", "r1", null);
@@ -181,10 +182,6 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.project_history_tool.project_history_ai_thread_open_requested("t1");
     t.terminal_tool.toast_requested("terminal toast");
     t.terminal_tool.copy_to_card_requested("$ make");
-    t.git_sync_tool.error_reported("Git failed", "why");
-    t.git_sync_tool.toast_requested("git toast");
-    t.git_sync_tool.activity_requested("git", "Pushed", "p1", null, null);
-    t.git_sync_tool.save_recovery_file_requested();
     t.trash_tool.error_reported("Trash failed", "why");
     t.trash_tool.toast_requested("trash toast");
     t.trash_tool.activity_requested("trash", "Emptied", "p1", null, null);
@@ -206,6 +203,7 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
         "toast_requested|resources toast",
         "asset_preview_requested|r1|a1",
         "resources_card_open_requested|c4",
+        "storage_requested|p1",
         "resource_references_requested|r1",
         "project_resources_loaded|p1|1",
         "activity_requested|resource|Added Boiler|p1|r1",
@@ -219,10 +217,6 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
         "history_ai_thread_open_requested|t1",
         "toast_requested|terminal toast",
         "terminal_copy_to_card_requested|$ make",
-        "error_reported|Git failed|why",
-        "toast_requested|git toast",
-        "activity_requested|git|Pushed|p1|-",
-        "save_recovery_file_requested",
         "error_reported|Trash failed|why",
         "toast_requested|trash toast",
         "activity_requested|trash|Emptied|p1|-",
@@ -283,7 +277,7 @@ private void test_the_api_and_context_reach_the_tools() {
 private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
     var f = new ToolboxFixture();
     f.bind_context();
-    f.toolbox.show_tool("git");
+    f.toolbox.show_tool("terminals");
 
     assert(f.breadcrumb("Project 1") == null);
 
@@ -292,7 +286,7 @@ private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
     var project = f.breadcrumb("Project 1");
     assert(project != null);
     ((!) project).clicked();
-    assert(f.saw("breadcrumb_navigation_requested|git|1|p1|c2"));
+    assert(f.saw("breadcrumb_navigation_requested|terminals|1|p1|c2"));
 
     // A change to the card list rebuilds them too.
     f.card_store.append(new HolderLinux.CardSummary("c3", "p1", "Card 3", "c3.md", 4096.0, null, 22, 22));
@@ -329,7 +323,7 @@ private void test_showing_tools_and_places() {
     f.toolbox.bind_flowboard_controller(flowboard);
 
     f.toolbox.show_tool("");
-    assert(f.toolbox.is_showing_tool("git"));
+    assert(f.toolbox.is_showing_tool("terminals"));
     f.toolbox.show_tag("boiler");
     assert(f.toolbox.card_details.page_name() == "tags");
     f.toolbox.show_place("milestones");
@@ -339,7 +333,6 @@ private void test_showing_tools_and_places() {
     f.card_selection.set_selected(0);
     f.toolbox.refresh_history("p1", "c1");
     f.toolbox.refresh_history("p1", "another-card");
-    f.toolbox.git_sync_tool.repository_history_changed("p1");
     f.toolbox.set_connections_internal_links(new Gee.ArrayList<string>());
     f.destroy();
 }
@@ -379,10 +372,10 @@ private void test_an_unbound_toolbox_asks_with_no_selection() {
     f.toolbox.request_flowboard_child_or_current_level_card();
     assert(f.events.size == 0);
 
-    var crumb = f.breadcrumb("Git Sync");
+    var crumb = f.breadcrumb("Terminals");
     assert(crumb != null);
     ((!) crumb).clicked();
-    assert(f.saw("breadcrumb_navigation_requested|git|0|-|-"));
+    assert(f.saw("breadcrumb_navigation_requested|terminals|0|-|-"));
     f.destroy();
 }
 

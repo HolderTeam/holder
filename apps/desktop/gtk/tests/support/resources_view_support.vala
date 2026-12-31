@@ -147,7 +147,6 @@ public class ResourcesViewHarness : Object {
     public HolderLinux.ResourcesToolView view;
     public RvFakeUriLauncher launcher = new RvFakeUriLauncher();
     public RvFakeFilePicker picker = new RvFakeFilePicker();
-    public TestScheduler scheduler = new TestScheduler();
     public Adw.Window window = new Adw.Window();
     public Gtk.SingleSelection? projects = null;
     public Gee.ArrayList<string> toasts = new Gee.ArrayList<string>();
@@ -160,10 +159,10 @@ public class ResourcesViewHarness : Object {
     // Every activity the view asked to log, as "kind|message|project_id|resource_id".
     public Gee.ArrayList<string> activities = new Gee.ArrayList<string>();
 
-    // The view gets fakes for everything it would otherwise hand to the desktop: the browser, the
-    // 1 s polling timer and the file chooser.
+    // The view gets fakes for what it would otherwise hand to the desktop: the browser and the
+    // file chooser.
     public ResourcesViewHarness(bool with_project = true, bool attach_window = true) {
-        view = new HolderLinux.ResourcesToolView(launcher, scheduler, picker);
+        view = new HolderLinux.ResourcesToolView(launcher, picker);
         view.toast_requested.connect((message) => { toasts.add(message); });
         view.error_reported.connect((title, details) => { errors.add("%s|%s".printf(title, details)); });
         view.asset_preview_requested.connect((resource, asset) => {
@@ -190,8 +189,8 @@ public class ResourcesViewHarness : Object {
         return wait_for_condition(() => rv_item_count(view) == count);
     }
 
-    public bool wait_for_locations_refresh() {
-        return wait_for_condition(() => api.storage.list_calls > 0);
+    public bool wait_for_first_list() {
+        return wait_for_condition(() => api.list_resources_calls > 0);
     }
 
     public bool wait_for_toast(string message) {

@@ -415,7 +415,7 @@ public class KeepSafeDialog : Adw.Dialog {
     private void use_addresses() {
         string host, port;
         foreach (var row in address_rows) {
-            var address = row.text.strip();
+            var address = KeepSafeText.ssh_address(row.text);
             if (address != "" && !ServerIdentity.parse_address(address, out host, out port)) {
                 address_note.label = KeepSafeText.is_web_address(address) ? KeepSafeText.WEB_ADDRESS
                     : "“%s” doesn't look like a repository's address. It should be like git@example.com:alice/notes.git."
@@ -424,7 +424,7 @@ public class KeepSafeDialog : Adw.Dialog {
                 return;
             }
         }
-        foreach (var row in address_rows) row.item.address = row.text.strip();
+        foreach (var row in address_rows) row.item.address = KeepSafeText.ssh_address(row.text);
         setup.by_hand = true;
         pages.replace({ build_run() });
         setup.run.begin();
@@ -657,7 +657,7 @@ public class KeepSafeDialog : Adw.Dialog {
         } else if (setup.home_is_safe) {
             title = "Your cards are synced, but you have no recovery file.";
             details = "If this is your only device and you lose it, you lose your cards. You can save one " +
-                "at any time: Save Recovery File… is in the ☰ menu.";
+                "at any time in Preferences, under Sync.";
         } else {
             title = "Home isn't synced yet.";
             details = "It holds the keys to your other projects, so don't rely on the copies until it is. Come back " +

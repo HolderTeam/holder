@@ -220,7 +220,7 @@ private void test_each_reason_says_what_to_do() {
     assert(HolderLinux.MissingProjectsText.why(removed).contains("nothing to bring back"));
     assert(HolderLinux.MissingProjectsText.why(damaged).contains("newer version"));
     assert(HolderLinux.MissingProjectsText.name(damaged) == "A project whose name can't be read");
-    assert(HolderLinux.MissingProjectsText.why(elsewhere).contains("Open Git Sync there"));
+    assert(HolderLinux.MissingProjectsText.why(elsewhere).contains("choose Sync and keep it safe"));
     foreach (var project in new HolderLinux.MissingProject[] { removed, damaged, elsewhere }) {
         assert(HolderLinux.MissingProjectsText.action(project) == "");
     }
@@ -233,7 +233,7 @@ private void test_each_reason_says_what_to_do() {
     assert(!HolderLinux.MissingProjectsText.can_be_removed(waiting));
     assert(HolderLinux.MissingProjectsText.action_for_removed(unopened) == "Bring Back");
     assert(HolderLinux.MissingProjectsText.action_for_removed(elsewhere) == "");
-    assert(HolderLinux.MissingProjectsText.why_removed(elsewhere).contains("Open Git Sync there"));
+    assert(HolderLinux.MissingProjectsText.why_removed(elsewhere) == HolderLinux.MissingProjectsText.why(elsewhere));
 
     // The project list stays quiet about what the person did, or what is still on its way.
     var missing = new Gee.ArrayList<HolderLinux.MissingProject>();

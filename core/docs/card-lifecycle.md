@@ -1,5 +1,23 @@
 # Card lifecycle
 
+## Assistant attribution
+
+A card can carry an optional `ai_text_blob` field in its front matter. Its
+value for assistant-written text is the Git blob ID of the title length in decimal UTF-8 bytes,
+a colon, the title and the body, with CRLF converted to LF before counting
+and hashing. Holder checks the ID when it reads the card, including after
+sync or an edit in another program. A missing or mismatched ID leaves the
+card unlabelled. For an assistant's edit to a person's text, an `edit-` prefix
+limits the credit to History. The field records attribution and grants no
+permissions.
+
+Holder removes the field on a human change to either part of the text.
+A move, a tag or a link leaves it intact. Recovery snapshots carry the
+matching flag and restore it with the card's text. History uses the original
+Git save to show attribution even after a subsequent edit. In encrypted
+projects, History reads the marker from the decrypted version so that
+Git commit messages reveal no new information about assistant use.
+
 ## Trash and restore
 
 `CardStore::trash` and the generated `holder_trash_card` operation move the card's immediate live children into its former sibling position, retaining their order and descendants. Trashed children stay in Trash. Core only adjusts nearby sort keys when the insertion needs more space.

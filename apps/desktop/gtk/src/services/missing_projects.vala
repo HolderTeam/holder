@@ -64,8 +64,8 @@ public interface IHomeInvitationApi : Object {
 public class UseMyHomeText : Object {
     public const string TITLE = "Import My Existing Data";
     public const string HELP =
-        "On your other device, make sure Home syncs. Then choose Save Recovery File… in the ☰ menu, choose a " +
-        "password and save the file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
+        "On your other device, make sure Home syncs. Then open Preferences there, choose Sync and save a " +
+        "recovery file. Bring that file here and choose it.\n\nOnly use one you made yourself: it becomes this " +
         "device's Home, and anything you've written in the Home here moves into it.";
     public const string DONE = "Your Home is here. Your other projects are on their way.";
     // Core says why, and names the file when one is in the way.
@@ -79,7 +79,7 @@ public class UseMyHomeText : Object {
         "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +
         "syncing for Home, then save a new recovery file and choose that one here.";
 
-    // Beside the projects it is offered only while nothing was made here. The menu always has it.
+    // Beside the projects it is offered only while nothing was made here. Preferences always has it.
     // One card is the welcome card; none may only mean they haven't loaded yet.
     public static bool offered(ListModel projects, uint home_cards) {
         if (projects.get_n_items() != 1 || home_cards != 1) return false;

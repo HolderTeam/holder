@@ -197,12 +197,17 @@ class Card(
     content stays until the content is edited."""
     prompted: CardPrompt | None
     """The prompt behind the card's content; null for a card with none, such as a plain one."""
+    written_by_ai: Annotated[
+        bool,
+        ResourceField(create=Input(default=False, doc="Credit an assistant for this card's initial text.")),
+    ]
+    """Whether the title and body still match text credited to an assistant. An attribution, never a permission."""
 
 
 NewCard = Card.create_record(
     "NewCard",
     doc="A card to create.",
-    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at"),
+    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at", "written_by_ai"),
 )
 
 
@@ -249,7 +254,8 @@ class CardMove(Record):
 
     intent: Literal["into", "before", "after", "left", "right", "to_start", "to_end", "up_level"]
     """into makes the card target_card_id's last child; before and after place it beside target_card_id, as its
-    sibling; left and right swap it with its previous or next sibling; to_start and to_end make it the first or
+    sibling; left and right move it past its previous or next sibling, and past any the main lists leave out, or
+    for an AI card or thread any of another type; to_start and to_end make it the first or
     last of its siblings; up_level makes it its grandparent's last child."""
     target_card_id: CardId | MISSING = MISSING
     """The card to move into, before or after; required for those intents, and ignored by the others."""

@@ -143,7 +143,7 @@ private void test_missing_preferred_location_asks_for_one() {
     fixture.api.preferred_location_id = null;
     var result = fixture.run();
     assert(result.outcome == HolderLinux.AssetImportOutcome.NEEDS_LOCATION);
-    assert(result.toast_message == "Add and choose a preferred Storage Location first.");
+    assert(result.toast_message == "First choose where files are kept: Project Settings, Storage.");
     assert(fixture.api.start_calls == 0);
     assert(fixture.statuses.size == 0);
 }

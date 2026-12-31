@@ -65,7 +65,8 @@ internal class CardsController : Object {
                 project_id,
                 title,
                 content,
-                parent_card_id
+                parent_card_id,
+                from_message_id != null
             );
             var toast = success_toast;
             if (from_message_id != null) {
@@ -197,6 +198,25 @@ internal class CardsController : Object {
             );
             owner.error_reported("Move card failed", e.message);
             owner.reload_selected_project_cards_data.begin();
+        }
+    }
+
+    // How many cards are directly under one, for asking what should happen to them; -1 if that can't
+    // be told, which has then been reported.
+    public async int count_card_children(string card_id) {
+        if (owner.api == null) {
+            owner.error_reported("Move to trash unavailable", "API client is not connected.");
+            return -1;
+        }
+        if (owner.current_project == null) {
+            owner.error_reported("Move to trash failed", "Select a project first.");
+            return -1;
+        }
+        try {
+            return yield owner.api.count_card_children(owner.current_project.project_id, card_id);
+        } catch (Error e) {
+            owner.error_reported("Move to trash failed", e.message);
+            return -1;
         }
     }
 

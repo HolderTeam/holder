@@ -910,6 +910,7 @@ struct AiPlanChange {
   std::string value{};
   std::string target_id{};
   std::string target_revision{};
+  bool edited_by_user{false};
 };
 
 struct AiPlanDecision {
@@ -957,11 +958,13 @@ struct AiCardEditDecision {
   std::string base_revision{};
   std::string before{};
   std::string after{};
+  bool edited_by_user{false};
 };
 
 struct AiCardDraft {
   std::string title{};
   std::string content{};
+  bool edited_by_user{false};
 };
 
 struct AiCardDecision {

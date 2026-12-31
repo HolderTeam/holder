@@ -2,12 +2,14 @@
 // these cover what it can't reach, such as a large project.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
 
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "platform/UserWork.h"
@@ -53,6 +55,18 @@ struct Fixture {
     card.content = content;
     return contract::create_card(context, project, card).card_id;
   }
+
+  std::string reply(const std::string& title, const std::string& content) {
+    holder::model::Card card;
+    card.card_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa" + std::to_string(replies++);
+    card.project_id = project_id;
+    card.title = title;
+    card.card_type = "ai";
+    card.created_at = card.updated_at = 1;
+    holder::card::CardStore(db, &fts).create(card, content);
+    return card.card_id;
+  }
+  int replies = 0;
 
   // Enough cards for the search index to be used, straight into the database.
   void fill(const std::string& body, int cards = 1100) {
@@ -162,6 +176,25 @@ TEST_CASE("A copy of a card scores 1", "[similar]") {
   REQUIRE(found.cards.size() == 1);
   CHECK(found.cards[0].score > 0.999999);
   CHECK(found.cards[0].score <= 1.0);
+}
+
+TEST_CASE("AI cards aren't offered as similar cards, but can have some", "[similar]") {
+  Fixture f;
+  const auto card = f.create("Quokka notes", "The quokka lives on Rottnest island.");
+  f.create("Island trip", "We saw a quokka on the island.");
+  const auto reply = f.reply("Quokka notes", "The quokka lives on Rottnest island.");
+  f.create("Quartz", "Quartz is a hard mineral.");
+  // Replies alone would fill what the search index gives.
+  const bool large = GENERATE(false, true);
+  if (large) {
+    f.fill("The quokka lives on Rottnest island.");
+    f.db.exec("UPDATE cards SET card_type = 'ai' WHERE card_id LIKE 'filler-%';");
+  }
+  const auto found = f.find(card);
+  REQUIRE(found.complete);
+  CHECK((found.counted_cards > 1000) == large);
+  CHECK(titles(found) == std::vector<std::string>{"Island trip"});
+  CHECK(titles(f.find(reply)) == std::vector<std::string>{"Quokka notes", "Island trip"});
 }
 
 TEST_CASE("Similar cards are found in a large project", "[similar]") {

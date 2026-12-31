@@ -34,23 +34,18 @@ public class ServerIdentity : Object {
         return !host.has_prefix("-");
     }
 
-    // The best key in what ssh-keyscan printed, or null if there is none.
-    public static ServerIdentity? from_scan(string host, string output) {
-        foreach (var type in new string[] { "ssh-ed25519", "ecdsa-sha2-nistp256", "ssh-rsa" }) {
-            foreach (var line in output.split("\n")) {
-                var parts = line.strip().split(" ");
-                if (line.has_prefix("#") || parts.length != 3 || parts[1] != type) continue;
-                var key = Base64.decode(parts[2]);
-                if (key.length == 0) continue;
-                var sum = new Checksum(ChecksumType.SHA256);
-                sum.update(key, key.length);
-                var digest = new uint8[32];
-                size_t length = 32;
-                sum.get_digest(digest, ref length);
-                return new ServerIdentity(host, line.strip(), "SHA256:" + Base64.encode(digest).replace("=", ""));
-            }
-        }
-        return null;
+    // From a key as its type and base64. Null when it's something else.
+    public static ServerIdentity? from_key(string host, string port, string key) {
+        var parts = key.split(" ");
+        var bytes = parts.length == 2 ? Base64.decode(parts[1]) : new uint8[0];
+        if (bytes.length == 0) return null;
+        var sum = new Checksum(ChecksumType.SHA256);
+        sum.update(bytes, bytes.length);
+        var digest = new uint8[32];
+        size_t length = 32;
+        sum.get_digest(digest, ref length);
+        return new ServerIdentity(host, "%s %s".printf(KnownServers.name_of(host, port), key),
+                                  "SHA256:" + Base64.encode(digest).replace("=", ""));
     }
 }
 
@@ -59,18 +54,15 @@ public class KnownServers : Object {
         return Path.build_filename(home, ".ssh", "known_hosts");
     }
 
-    // Whether this device already knows the server by some key.
-    public static async bool knows(GitSyncController controller, string home, string host, string port) {
-        var name = port == "22" ? host : "[%s]:%s".printf(host, port);
-        var found = yield controller.run_command({ "ssh-keygen", "-F", name, "-f", path_in(home) });
-        return found.exit_code == 0 && found.output != "";
+    // As the known_hosts file has it.
+    public static string name_of(string host, string port) {
+        return port == "22" ? host : "[%s]:%s".printf(host, port);
     }
 
-    public static async ServerIdentity? ask(GitSyncController controller, string host, string port) {
-        var scan = yield controller.run_command({
-            "ssh-keyscan", "-T", "10", "-p", port, "-t", "ed25519,ecdsa,rsa", host
-        });
-        return ServerIdentity.from_scan(host, scan.output);
+    // Whether this device already knows the server by some key.
+    public static async bool knows(GitSyncController controller, string home, string host, string port) {
+        var found = yield controller.run_command({ "ssh-keygen", "-F", name_of(host, port), "-f", path_in(home) });
+        return found.exit_code == 0 && found.output != "";
     }
 
     public static void trust(string home, ServerIdentity identity) throws Error {

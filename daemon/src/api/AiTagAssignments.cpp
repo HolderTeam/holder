@@ -604,7 +604,7 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
         advance(job, item, exists ? "existing" : "review");
         continue;
       }
-      summary = contract::NewCard{title, "", parent, key, {}, {}};
+      summary = contract::NewCard{title, "", parent, key, {}, {}, true};
     }
     if (answer) {
       accept_answer(job, *answer);

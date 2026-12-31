@@ -205,6 +205,8 @@ class AiPlanChange(Record):
     """Full ID for an existing destination outside the plan. Empty otherwise."""
     target_revision: str
     """Reviewed revision of that destination. Empty otherwise."""
+    edited_by_user: bool = False
+    """The reviewer changed the proposed title or body before saving."""
 
 
 class AiPlanDecision(Record):
@@ -275,6 +277,8 @@ class AiCardEditDecision(Record):
     """The complete original body at base_revision. Repeat on retry and undo."""
     after: str
     """The complete reviewed replacement body. Repeat on retry and undo."""
+    edited_by_user: bool = False
+    """The reviewer changed the suggested replacement before saving."""
 
 
 class AiCardDraft(Record):
@@ -284,6 +288,8 @@ class AiCardDraft(Record):
     """A nonblank single line of up to 512 UTF-8 bytes."""
     content: str
     """The reviewed Markdown body, up to 32 KiB."""
+    edited_by_user: bool = False
+    """The reviewer changed the proposed title or body before saving."""
 
 
 class AiCardDecision(Record):

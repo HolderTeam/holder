@@ -534,7 +534,8 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
                                            string project_id,
                                            string title,
                                            string content,
-                                           string? parent_card_id = null) throws Error {
+                                           string? parent_card_id = null,
+                                           bool written_by_ai = false) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("title");
@@ -545,6 +546,7 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
             body.set_member_name("parent_card_id");
             body.add_string_value(parent_card_id);
         }
+        if (written_by_ai) body.set_member_name("written_by_ai").add_boolean_value(true);
         body.end_object();
 
         var root = yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact
@@ -691,6 +693,27 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
             client.json_string_from_builder(body),
             null
         );
+    }
+
+    public static async int count_card_children(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact
+                                                string project_id,
+                                                string card_id) throws Error {
+        var path = "/projects/%s/cards".printf(Uri.escape_string(project_id));
+        var query = new HashTable<string, string>(str_hash, str_equal);
+        query.insert("parent", card_id);
+        query.insert("card_type", "any");
+        query.insert("limit", "500");
+        int count = 0;
+        do {
+            var root = yield client.request_json("GET", path, null, query);
+            if (!root.has_member("data")) throw new ApiError.PROTOCOL("Missing cards data");
+            var page = root.get_object_member("data");
+            count += (int) page.get_array_member("items").get_length();
+            var cursor = ApiParsersCommon.nullable_string_member_or_null(page, "next_cursor");
+            if (cursor == null) break;
+            query.insert("cursor", (!) cursor);
+        } while (true);
+        return count;
     }
 
     internal static string delete_card_path(string project_id, string card_id, bool trash_subtree) {
