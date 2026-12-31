@@ -481,6 +481,19 @@ public class MainController : Object, IAiRunContext {
         );
     }
 
+    // Shows text that isn't a card's, such as help, where a card may be open. That card is closed
+    // first, or the text would be saved as the card's. Save before this: a card with text that
+    // isn't saved stays open.
+    public bool show_page(string text) {
+        if (has_unsaved_editor_changes()) {
+            toast_requested("This card isn't saved yet, so it stays open.");
+            return false;
+        }
+        current_card = null;
+        set_editor_view_state(text, false);
+        return true;
+    }
+
     internal void set_editor_view_state(string text, bool editable) {
         editor_save_controller.set_editor_view_state(text, editable);
     }

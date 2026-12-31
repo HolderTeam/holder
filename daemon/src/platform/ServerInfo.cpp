@@ -3,9 +3,11 @@
 #include <nlohmann/json.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <random>
 #include <stdexcept>
+#include <thread>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -71,6 +73,15 @@ void write_owner_only_file(const std::filesystem::path& path, const std::string&
 #endif
 }
 
+std::error_code replace_file(const std::filesystem::path& from, const std::filesystem::path& to) {
+  std::error_code ec;
+  std::filesystem::rename(from, to, ec);
+  if (!ec) return ec;
+  std::filesystem::remove(to, ec);
+  std::filesystem::rename(from, to, ec);
+  return ec;
+}
+
 } // namespace
 
 int current_pid() {
@@ -113,16 +124,25 @@ void write_server_info(const std::filesystem::path& path, const ServerInfo& info
   const auto tmp_path = path.string() + ".tmp" + unique_temp_suffix();
   write_owner_only_file(tmp_path, j.dump(2) + "\n");
 
-  std::error_code ec;
-  std::filesystem::rename(tmp_path, path, ec);
+  auto ec = replace_file(tmp_path, path);
+#ifdef _WIN32
+  // Windows won't replace a file while another program reads it, as holderctl does while it waits
+  // for the daemon to start.
+  const auto give_up = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+  std::error_code ignored;
+  while ((ec.value() == ERROR_SHARING_VIOLATION || ec.value() == ERROR_ACCESS_DENIED) &&
+         !std::filesystem::is_directory(path, ignored) &&
+         std::chrono::steady_clock::now() < give_up) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    ec = replace_file(tmp_path, path);
+  }
+#endif
   if (ec) {
-    std::filesystem::remove(path, ec);
-    std::filesystem::rename(tmp_path, path, ec);
-    if (ec) {
-      throw std::runtime_error(
-          "Failed to write server info: " + path.string() + " (" + ec.message() + ")"
-      );
-    }
+    std::error_code left;
+    std::filesystem::remove(tmp_path, left); // It has the token in it.
+    throw std::runtime_error(
+        "Failed to write server info: " + path.string() + " (" + ec.message() + ")"
+    );
   }
 }
 
