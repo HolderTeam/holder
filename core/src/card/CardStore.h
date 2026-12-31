@@ -104,6 +104,8 @@ struct BatchCardInput {
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
   std::vector<std::string> tags; // As in the card's front matter: normalized, each once.
+  std::optional<std::string> card_type = std::nullopt;
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
 };
 
 struct BatchCardPlacement {
