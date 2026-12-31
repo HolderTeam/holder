@@ -80,8 +80,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientProjectsEndpoints.import_recovery_token(this, pin, recovery_token); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
-    public async Gee.ArrayList<MissingProject> list_missing_projects() throws Error {
-        return yield ApiClientMissingProjectsEndpoints.list(this);
+    public async Gee.ArrayList<MissingProject> list_missing_projects(bool removed = false) throws Error {
+        return yield ApiClientMissingProjectsEndpoints.list(this, removed);
+    }
+
+    public async void remove_missing_project(string project_id) throws Error {
+        yield ApiClientMissingProjectsEndpoints.remove_from_list(this, project_id);
     }
 
     public async void open_missing_project(string project_id) throws Error {

@@ -199,6 +199,10 @@ NATIVE = {
         "C", "core/tests/ContractMissingProjects_test.cpp",
         "A project taken off this device can be brought back with its cards",
     ),
+    "remove_missing_project": (
+        "C", "core/tests/ContractMissingProjects_test.cpp",
+        "A project the person is finished with can be removed from their list",
+    ),
     "open_missing_project": (
         "C", "core/tests/ContractMissingProjects_test.cpp",
         "A project taken off this device can be brought back with its cards",
@@ -440,6 +444,7 @@ OTHER_TRANSPORT_GAPS = {
     "list_missing_projects": "List a removed project through live HTTP conformance.",
     "get_project_settings": "Read the default settings through live HTTP conformance.",
     "update_project_settings": "Turn card titles in Git's history on and off through live HTTP conformance.",
+    "remove_missing_project": "Remove a removed project from the list through live HTTP conformance.",
     "open_missing_project": "Bring a removed project back through live HTTP conformance.",
     "use_project_as_home": "Refuse a project that isn't a Home through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",

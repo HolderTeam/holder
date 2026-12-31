@@ -152,8 +152,13 @@ public class ApiClientProjectsEndpoints : Object { // LCOV_EXCL_BR_LINE: declara
 }
 
 public class ApiClientMissingProjectsEndpoints : Object {
-    public static async Gee.ArrayList<MissingProject> list(ApiClient client) throws Error {
-        var root = yield client.request_json("GET", "/missing-projects", null, null);
+    public static async Gee.ArrayList<MissingProject> list(ApiClient client, bool removed) throws Error {
+        HashTable<string, string>? query = null;
+        if (removed) {
+            query = new HashTable<string, string>(str_hash, str_equal);
+            ((!) query).insert("removed", "true");
+        }
+        var root = yield client.request_json("GET", "/missing-projects", null, query);
         if (!root.has_member("data") || root.get_member("data").get_node_type() != Json.NodeType.ARRAY) {
             throw new ApiError.PROTOCOL("Missing data for the projects that aren't on this device");
         }
@@ -174,6 +179,11 @@ public class ApiClientMissingProjectsEndpoints : Object {
     public static async void open(ApiClient client, string project_id) throws Error {
         yield client.request_json(
             "POST", "/missing-projects/%s/open".printf(Uri.escape_string(project_id)), null, null);
+    }
+
+    public static async void remove_from_list(ApiClient client, string project_id) throws Error {
+        yield client.request_json(
+            "POST", "/missing-projects/%s/remove".printf(Uri.escape_string(project_id)), null, null);
     }
 
     public static async void use_as_home(ApiClient client, string project_id) throws Error {

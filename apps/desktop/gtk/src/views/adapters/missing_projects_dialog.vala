@@ -45,6 +45,28 @@ public class MissingProjectsText : Object {
         if (!project.can_be_opened) return "";
         return project.reason == "removed_here" ? "Bring Back" : "Try Again";
     }
+
+    // The same two for one the person removed from their list.
+    public static string why_removed(MissingProject project) {
+        return project.can_be_opened ? "You removed it from your list." : why(project);
+    }
+
+    public static string action_for_removed(MissingProject project) {
+        return project.can_be_opened ? "Bring Back" : "";
+    }
+
+    // One that is only waiting for its cards is on this device, and an unreadable one can't be changed.
+    public static bool can_be_removed(MissingProject project) {
+        return project.reason != "not_fetched" && project.name != "";
+    }
+
+    public static string remove_question(MissingProject project) {
+        return "Remove “%s” from your projects?".printf(project.name);
+    }
+
+    public const string REMOVE_HELP =
+        "None of your devices will list it any more. A device that has its cards keeps them, and a copy on a server " +
+        "isn't deleted.\n\nYou can bring it back later, under Removed Projects.";
 }
 
 // The person's projects that aren't on this device, why, and a way to bring back those that can be.
@@ -55,10 +77,13 @@ internal class MissingProjectsDialog : Adw.Dialog {
     private Gtk.Box content;
     private Gtk.Label status;
     private bool working = false;
+    private bool showing_removed = false;
 
     // A project was opened or fetched here. [show] is false while it has no cards to show, or when the
     // person has gone on to something else.
     public signal void project_arrived(string project_id, bool show);
+    // One was removed from the person's list.
+    public signal void list_changed();
 
     public MissingProjectsDialog(IHolderApi api, IMissingProjectsApi missing_api,
                                  uint retry_ms = SharedProjectSync.RETRY_MS) {
@@ -88,34 +113,49 @@ internal class MissingProjectsDialog : Adw.Dialog {
 
     public async void refresh() {
         try {
-            show_projects(yield missing_api.list_missing_projects());
+            var missing = yield missing_api.list_missing_projects();
+            show_projects(missing, yield missing_api.list_missing_projects(true));
         } catch (Error e) {
             say("Couldn't look for your projects: %s".printf(e.message));
         }
     }
 
-    private void show_projects(Gee.ArrayList<MissingProject> missing) {
+    private void show_projects(Gee.ArrayList<MissingProject> missing, Gee.ArrayList<MissingProject> removed) {
         for (var child = content.get_first_child(); child != null; child = content.get_first_child()) {
             content.remove((!) child);
         }
         if (missing.is_empty) {
             content.append(new Gtk.Label(MissingProjectsText.NONE) { wrap = true, xalign = 0.0f });
-            return;
+        } else {
+            var list = boxed_list();
+            foreach (var project in missing) {
+                list.append(row_for(project, false));
+            }
+            content.append(list);
         }
-        var list = new Gtk.ListBox() { selection_mode = Gtk.SelectionMode.NONE };
-        list.add_css_class("boxed-list");
-        foreach (var project in missing) {
-            list.append(row_for(project));
+        if (removed.is_empty) return;
+        var those_removed = new Adw.ExpanderRow() { title = "Removed Projects", expanded = showing_removed };
+        those_removed.notify["expanded"].connect(() => { showing_removed = those_removed.expanded; });
+        foreach (var project in removed) {
+            those_removed.add_row(row_for(project, true));
         }
-        content.append(list);
+        var removed_list = boxed_list();
+        removed_list.append(those_removed);
+        content.append(removed_list);
     }
 
-    private Gtk.Widget row_for(MissingProject project) {
+    private static Gtk.ListBox boxed_list() {
+        var list = new Gtk.ListBox() { selection_mode = Gtk.SelectionMode.NONE };
+        list.add_css_class("boxed-list");
+        return list;
+    }
+
+    private Gtk.Widget row_for(MissingProject project, bool removed) {
         // Names and Git's errors are shown as they are, not as markup.
         var row = new Adw.ActionRow() { use_markup = false };
         row.set_title(MissingProjectsText.name(project));
-        row.set_subtitle(MissingProjectsText.why(project));
-        var action = MissingProjectsText.action(project);
+        row.set_subtitle(removed ? MissingProjectsText.why_removed(project) : MissingProjectsText.why(project));
+        var action = removed ? MissingProjectsText.action_for_removed(project) : MissingProjectsText.action(project);
         if (action != "") {
             var button = new Gtk.Button.with_label(action) { valign = Gtk.Align.CENTER };
             var project_id = project.project_id;
@@ -123,7 +163,47 @@ internal class MissingProjectsDialog : Adw.Dialog {
             button.clicked.connect(() => { bring_here.begin(project_id, opens); });
             row.add_suffix(button);
         }
+        if (!removed && MissingProjectsText.can_be_removed(project)) {
+            var remove = new Gtk.Button.from_icon_name("user-trash-symbolic") {
+                valign = Gtk.Align.CENTER, tooltip_text = "Remove from My Projects…"
+            };
+            remove.add_css_class("flat");
+            remove.update_property(Gtk.AccessibleProperty.LABEL, "Remove %s from My Projects".printf(project.name), -1);
+            remove.clicked.connect(() => { ask_to_remove(project); });
+            row.add_suffix(remove);
+        }
         return row;
+    }
+
+    private void ask_to_remove(MissingProject project) {
+        var question = new Adw.AlertDialog(
+            MissingProjectsText.remove_question(project), MissingProjectsText.REMOVE_HELP);
+        question.add_response("cancel", "Cancel");
+        question.add_response("remove", "Remove");
+        question.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE);
+        question.set_default_response("cancel");
+        question.set_close_response("cancel");
+        question.response.connect((response) => {
+            if (response == "remove") remove_from_list.begin(project.project_id);
+        });
+        question.present(this);
+    }
+
+    private async void remove_from_list(string project_id) {
+        if (working) return;
+        working = true;
+        content.set_sensitive(false);
+        var problem = "";
+        try {
+            yield missing_api.remove_missing_project(project_id);
+            list_changed();
+        } catch (Error e) {
+            problem = "Couldn't remove it from your projects: %s".printf(e.message);
+        }
+        working = false;
+        content.set_sensitive(true);
+        say(problem);
+        yield refresh();
     }
 
     private async void bring_here(string project_id, bool opens) {

@@ -328,19 +328,23 @@ MissingProjectReason reason_of(holder::home::MissingReason reason) {
   return MissingProjectReason::CannotOpen;
 }
 
+MissingProject to_missing_project(holder::home::MissingProject project) {
+  return {
+      std::move(project.project_id),
+      std::move(project.name),
+      reason_of(project.reason),
+      project.can_be_opened,
+      std::move(project.error)
+  };
+}
+
 } // namespace
 
-std::vector<MissingProject> list_missing_projects(holder_context& context) {
+std::vector<MissingProject> list_missing_projects(holder_context& context, bool removed) {
   return with_contract_errors([&] {
     std::vector<MissingProject> out;
-    for (auto& project : holder::home::missing_projects(context.db, kept_folders(context)))
-      out.push_back(
-          {std::move(project.project_id),
-           std::move(project.name),
-           reason_of(project.reason),
-           project.can_be_opened,
-           std::move(project.error)}
-      );
+    for (auto& project : holder::home::missing_projects(context.db, kept_folders(context), removed))
+      out.push_back(to_missing_project(std::move(project)));
     return out;
   });
 }
@@ -362,6 +366,22 @@ Project open_missing_project(holder_context& context, std::string project_id) {
     if (!context.registry_path.empty())
       holder::core::ProjectRegistry(context.registry_path).restore(*opened);
     return to_project(*opened);
+  });
+}
+
+MissingProject remove_missing_project(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    std::optional<holder::git::RealGitOps> own_git;
+    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+    auto project = holder::home::remove_missing_project(
+        context.db,
+        git,
+        project_id,
+        kept_folders(context),
+        now_epoch_seconds()
+    );
+    if (!project) throw NotFound("project isn't in Home's list: " + project_id);
+    return to_missing_project(std::move(*project));
   });
 }
 

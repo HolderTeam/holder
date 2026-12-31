@@ -2532,6 +2532,7 @@ public class MainWindow : Adw.ApplicationWindow {
             else refresh_project_list.begin();
             refresh_missing_projects.begin();
         });
+        dialog.list_changed.connect(() => { refresh_missing_projects.begin(); });
         dialog.refresh.begin();
         dialog.present(this);
     }

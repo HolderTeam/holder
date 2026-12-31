@@ -7415,6 +7415,7 @@ int holder_list_project_activity(
 
 int holder_list_missing_projects(
     holder_context* context,
+    bool removed,
     holder_arena* arena,
     const holder_missing_project_list** out_missing_project_list,
     holder_error** out_error
@@ -7423,8 +7424,9 @@ int holder_list_missing_projects(
     require(context != nullptr, "context must not be null");
     require(out_missing_project_list != nullptr, "out_missing_project_list must not be null");
     *out_missing_project_list = nullptr;
+    const auto removed_value = removed;
     auto* out = make<holder_missing_project_list>(arena);
-    *out = to_c_list(arena, contract::list_missing_projects(*context));
+    *out = to_c_list(arena, contract::list_missing_projects(*context, removed_value));
     *out_missing_project_list = out;
   });
 }
@@ -7444,6 +7446,24 @@ int holder_open_missing_project(
     auto* out = make<holder_project>(arena);
     *out = to_c(arena, contract::open_missing_project(*context, project_id_value));
     *out_project = out;
+  });
+}
+
+int holder_remove_missing_project(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_missing_project** out_missing_project,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_missing_project != nullptr, "out_missing_project must not be null");
+    *out_missing_project = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    auto* out = make<holder_missing_project>(arena);
+    *out = to_c(arena, contract::remove_missing_project(*context, project_id_value));
+    *out_missing_project = out;
   });
 }
 

@@ -454,7 +454,12 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
   return out;
 }
 
-std::vector<MissingProject> list_missing_projects(holder_context&) { return {}; }
+std::vector<MissingProject> list_missing_projects(holder_context&, bool) { return {}; }
+
+MissingProject remove_missing_project(holder_context& context, std::string project_id) {
+  auto project = get_project(context, std::move(project_id));
+  return {project.project_id, project.name, MissingProjectReason::RemovedHere, true, std::nullopt};
+}
 
 Project open_missing_project(holder_context& context, std::string project_id) {
   return get_project(context, std::move(project_id));

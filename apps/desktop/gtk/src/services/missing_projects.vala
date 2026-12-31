@@ -23,7 +23,10 @@ public class MissingProject : Object {
 }
 
 public interface IMissingProjectsApi : Object {
-    public abstract async Gee.ArrayList<MissingProject> list_missing_projects() throws Error;
+    // With [removed], those the person removed from their list instead.
+    public abstract async Gee.ArrayList<MissingProject> list_missing_projects(bool removed = false) throws Error;
+    // Removes one from the person's list on all their devices. Opening it brings it back.
+    public abstract async void remove_missing_project(string project_id) throws Error;
     public abstract async void open_missing_project(string project_id) throws Error;
     // Makes the Home its person already has this device's Home too, with what this device's own
     // holds. ApiError.CONFLICT when that can't be moved.

@@ -91,7 +91,9 @@ def sync_detailed(
     included.
     Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One
     that is here
-    already, that only another device has, or whose record can't be used, is a Conflict.
+    already, that only another device has, or whose record can't be used, is a Conflict. One that was
+    removed from
+    the list is in it again.
 
     Args:
         project_id (str):
@@ -126,7 +128,9 @@ def sync(
     included.
     Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One
     that is here
-    already, that only another device has, or whose record can't be used, is a Conflict.
+    already, that only another device has, or whose record can't be used, is a Conflict. One that was
+    removed from
+    the list is in it again.
 
     Args:
         project_id (str):
@@ -156,7 +160,9 @@ async def asyncio_detailed(
     included.
     Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One
     that is here
-    already, that only another device has, or whose record can't be used, is a Conflict.
+    already, that only another device has, or whose record can't be used, is a Conflict. One that was
+    removed from
+    the list is in it again.
 
     Args:
         project_id (str):
@@ -189,7 +195,9 @@ async def asyncio(
     included.
     Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One
     that is here
-    already, that only another device has, or whose record can't be used, is a Conflict.
+    already, that only another device has, or whose record can't be used, is a Conflict. One that was
+    removed from
+    the list is in it again.
 
     Args:
         project_id (str):
