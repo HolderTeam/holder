@@ -391,7 +391,8 @@ list_ocr_packs install_ocr_pack
 list_translation_packs install_translation_pack
 """,
     "Exercise target persistence and model requirements with the daemon's native PDF pipeline.": """
-get_primary_translation_language set_primary_translation_language get_automatic_pdf_translation_needs
+get_primary_translation_language set_primary_translation_language set_project_translation_language
+get_automatic_pdf_translation_needs
 """,
     "Exercise PDF rerun and review decisions through the running daemon.": """
 preview_pdf_extraction save_pdf_extraction_preview discard_pdf_extraction_preview
@@ -655,6 +656,10 @@ SCENARIOS = (
     ("test_extractions", "test_automatic_pdf_translation_preserves_target_pages_and_changes_primary",
      "Preserve target-language pages and report the models needed by the new Primary language after restart",
      ("HTTP",), ("get_primary_translation_language", "set_primary_translation_language",
+                 "get_automatic_pdf_translation_needs")),
+    ("test_extractions", "test_a_project_has_its_own_primary_language",
+     "Give one project its own Primary language, keep it after restart, and go back to the daemon's",
+     ("HTTP",), ("get_primary_translation_language", "set_project_translation_language",
                  "get_automatic_pdf_translation_needs")),
     ("test_extractions", "test_translation_gpu_preference_defaults_to_cpu_and_survives_restart",
      "Persist the device GPU translation preference with CPU as the default",

@@ -53,7 +53,7 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "The project must have a saved extraction with translatable text and both languages must contain text."
     if operation in {"install_translation_pack", "install_ocr_pack"}:
         yield "The ID must be in the daemon's configured model catalog."
-    if operation == "set_primary_translation_language" and "language" in body:
+    if operation in {"set_primary_translation_language", "set_project_translation_language"} and "language" in body:
         yield "The language must be among the supported targets returned by the daemon."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."

@@ -5686,6 +5686,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/translation\\-packs/([^/]+)/install$");
       std::regex_match(route_path, route))
     return {"POST"};
+  if (static const std::regex route("^/projects/([^/]+)/translation\\-language$");
+      std::regex_match(route_path, route))
+    return {"PUT"};
   if (static const std::regex route("^/projects/([^/]+)/translation\\-previews$");
       std::regex_match(route_path, route))
     return {"POST"};

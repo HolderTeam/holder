@@ -313,7 +313,10 @@ private enum TranslationLookupDisconnect { NONE, SETTINGS, REQUIREMENTS, REFRESH
 
 private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.IPrimaryTranslationApi {
     public int primary_lookups;
+    public int other_lookups;
     public int needs_lookups;
+    // The open project's own language, when it has one. Everywhere else it's English.
+    public string? project_language = null;
     public TranslationLookupDisconnect disconnect_on_request = TranslationLookupDisconnect.NONE;
 
     private void disconnect_once(TranslationLookupDisconnect request) throws Error {
@@ -324,7 +327,10 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
 
     public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
         disconnect_once(TranslationLookupDisconnect.SETTINGS);
-        return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
+        if (project_language == null) return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
+        var own = new Gee.HashMap<string, string>();
+        own["p1"] = (!) project_language;
+        return new HolderLinux.PrimaryTranslationSettings("en", { "en", "fr" }, own);
     }
 
     public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
@@ -342,7 +348,12 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
     public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
         string project_id, string extraction_id, string language
     ) throws Error {
-        assert(language == "en");
+        if (project_language != null && language != project_language) {
+            // The one look at what else there is: nothing is saved in another language here.
+            other_lookups++;
+            return new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
+        }
+        assert(language == (project_language ?? "en"));
         primary_lookups++;
         if (primary_lookups == 2) disconnect_once(TranslationLookupDisconnect.REFRESH);
         return yield list_pdf_translations(project_id, extraction_id);
@@ -1527,10 +1538,13 @@ private void test_translate_saved_pdf_text() {
 }
 
 private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false,
-    TranslationLookupDisconnect disconnect = TranslationLookupDisconnect.NONE) {
+    TranslationLookupDisconnect disconnect = TranslationLookupDisconnect.NONE, string? project_language = null) {
     var f = new WindowFixture();
     f.advance_to_slow_pdf_polling = slow_polling;
     var api = new WindowAutomaticTranslationApi();
+    api.project_language = project_language;
+    var code = project_language ?? "en";
+    var language = HolderLinux.PrimaryTranslationSettings.name_of(code);
     prepare_pdf_search(api);
     f.api = api;
     f.open_loaded();
@@ -1568,19 +1582,21 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     var payload = new Json.Object();
     payload.set_object_member("provenance", provenance);
     payload.set_array_member("pages", pages);
-    payload.set_string_member("target_language", "en");
+    payload.set_string_member("target_language", code);
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
     assert(api.needs_lookups == initial_needs_lookups + (change_settings ? 1 : 0));
     assert(api.disconnect_on_request == TranslationLookupDisconnect.NONE);
+    assert(api.other_lookups == (project_language == null ? 0 : 1));
     assert(read.get_mapped() && f.preview_state() == "pdf");
-    assert(read.label == "English Translation");
+    assert(read.label == "%s Translation".printf(language));
     assert(read.get_prev_sibling() == preview_button(pane, "Text"));
     assert(f.shows_label("Page 2 of 11"));
     assert(api.translation_reads == 0);
     read.clicked();
-    assert(wait_for_condition(() => f.shows_label("Saved English translation · Review unchanged page 2")));
+    assert(wait_for_condition(() => f.shows_label(
+        "Saved %s translation · Review unchanged page 2".printf(language))));
     assert(f.preview_state() == "pdf-text" && f.shows_label("Page 2 of 2"));
     assert(!f.shows_label("Preserve headings in the English translation"));
     f.destroy();
@@ -4519,6 +4535,8 @@ internal void register_window_tests() {
                 () => test_open_pdf_waits_for_automatic_translation(true));
     av_add_test("/app_views/document_window/automatic_translation_slow_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false, true));
+    av_add_test("/app_views/document_window/automatic_translation_in_the_projects_language",
+                () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.NONE, "fr"));
     av_add_test("/app_views/document_window/automatic_translation_retries_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REFRESH));
     av_add_test("/app_views/document_window/automatic_translation_retries_settings_after_disconnect",

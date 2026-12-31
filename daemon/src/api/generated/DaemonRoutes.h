@@ -3286,6 +3286,36 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/translation\\-language$");
+      method == "PUT" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_request = daemon_json::decode<holder::api::ProjectTranslationLanguage>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::set_project_translation_language(
+          context.db,
+          context.translation_jobs,
+          std::move(arg_project_id),
+          std::move(arg_request)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::TranslationPreviewNotFound& error) {
+      return failure(404, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/extractions/([^/]+)/translation\\-needs$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     try {

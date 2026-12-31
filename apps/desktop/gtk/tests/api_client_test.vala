@@ -23,6 +23,47 @@ private void test_seed_primary_translation_language_accepts_raw_settings() {
     assert(transport.last_uri.has_suffix("/translation/primary-language"));
 }
 
+private void test_a_project_gets_its_own_language() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"language\":\"en\",\"supported_languages\":[\"en\",\"fr\"]," +
+        "\"project_languages\":[{\"project_id\":\"p/1\",\"language\":\"fr\"}]}}");
+    // From before projects could have their own.
+    transport.enqueue_read(200, "{\"language\":\"en\",\"supported_languages\":[\"en\",\"fr\"]}");
+    transport.enqueue_read(200, "{\"ok\":true}");
+    var client = make_client(transport);
+    HolderLinux.PrimaryTranslationSettings? own = null;
+    HolderLinux.PrimaryTranslationSettings? old = null;
+    var refused = false;
+    client.set_project_translation_language.begin("p/1", "fr", (obj, res) => {
+        try {
+            own = client.set_project_translation_language.end(res);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => own != null));
+    assert(transport.last_method == "PUT");
+    assert(transport.last_uri.has_suffix("/projects/p%2F1/translation-language"));
+    assert(((!) own).language_in("p/1") == "fr" && ((!) own).language_in("p2") == "en");
+    client.get_primary_translation_settings.begin((obj, res) => {
+        try {
+            old = client.get_primary_translation_settings.end(res);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => old != null));
+    assert(((!) old).project_languages == null && ((!) old).language_in("p/1") == "en");
+    client.set_project_translation_language.begin("p/1", null, (obj, res) => {
+        try {
+            client.set_project_translation_language.end(res);
+        } catch (Error e) {
+            refused = e is HolderLinux.ApiError.PARSE;
+        }
+    });
+    assert(wait_for_condition(() => refused));
+}
+
 private void test_health_check_success() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
@@ -3082,6 +3123,7 @@ private void test_default_api_factory_create_returns_api_client() {
 int main(string[] args) {
     Test.init(ref args);
 
+    Test.add_func("/api_client/project_language", test_a_project_gets_its_own_language);
     Test.add_func("/api_client/health_check_success", test_health_check_success);
     Test.add_func("/api_client/get_health_info_parses_data", test_get_health_info_parses_data);
     Test.add_func("/api_client/list_projects_parses_data", test_list_projects_parses_data);

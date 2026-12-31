@@ -67,10 +67,11 @@ private class GermanLanguageApi : Object, HolderLinux.ILanguagePackApi {
 
 private class PrimaryLanguageApi : GermanLanguageApi, HolderLinux.IPrimaryTranslationApi, HolderLinux.ITranslationGpuApi {
     public string primary = "en";
+    public Gee.HashMap<string, string> own = new Gee.HashMap<string, string>();
     public int writes;
 
     public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
-        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"});
+        return new HolderLinux.PrimaryTranslationSettings(primary, {"en", "fr"}, own);
     }
 
     public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
@@ -176,6 +177,32 @@ private void test_primary_language_loads_and_saves() {
     row.selected = 0;
     assert(wait_for_condition(() => message != null));
     assert("disk full" in message && row.selected == 1 && api.primary == "fr");
+    view.set_active(false);
+}
+
+private void test_projects_with_their_own_language_are_listed() {
+    var api = new PrimaryLanguageApi();
+    api.own["a"] = "fr";
+    api.own["gone"] = "fr";
+    var view = open_view(api);
+    HolderLinux.Project[] projects = {
+        new HolderLinux.Project("a", "Fish & Chips", "encrypted_git", "/tmp/a", 1, 1),
+        new HolderLinux.Project("b", "Other", "encrypted_git", "/tmp/b", 1, 1)
+    };
+    view.show_projects(projects);
+    var row = wait_for_row(view, "Translation", "Fish & Chips: French");
+    var asked = "";
+    view.overrides_requested.connect((project_id) => { asked = project_id; });
+    row.activated();
+    assert(asked == "a");
+    var listed = 0;
+    foreach (var widget in descendants(view.page)) if (widget is HolderLinux.ProjectOverrideRow) listed++;
+    assert(listed == 1);
+
+    // It's gone once the project uses the primary language again.
+    api.own.unset("a");
+    view.refresh();
+    assert(wait_for_condition(() => find_row(view.page, "Fish & Chips: French") == null));
     view.set_active(false);
 }
 
@@ -386,6 +413,7 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/languages-settings/projects", test_projects_with_their_own_language_are_listed);
     Test.add_func("/languages-settings/primary", test_primary_language_loads_and_saves);
     Test.add_func("/languages-settings/locale-primary", () => {
         string[] supported = { "en", "fr" };

@@ -776,7 +776,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             return;
         }
         try {
-            var language = yield CardSuggestionsPresenter.primary_language(current_api);
+            var language = yield CardSuggestionsPresenter.primary_language(current_api, project_id);
             var found = yield CardSuggestionsPresenter.suggest(
                 suggestions, project_id, card_id, language, ASKED_MENTIONS, () => serial == mentions_serial
             );
