@@ -182,8 +182,12 @@ void write_record(
   require_writable_home(home);
   if (!body.contains("version")) body["version"] = 1;
   holder::core::require_no_link_below(home.root_path, path);
-  if (const auto raw = read(fs::path(home.root_path) / path); raw && decode(home, *raw) == body)
-    return;
+  if (const auto raw = read(fs::path(home.root_path) / path); raw && decode(home, *raw) == body) {
+    // Stopped after writing it, Holder may not have saved it in Git.
+    holder::git::GitRepo repo;
+    repo.open_existing(home.root_path);
+    if (repo.path_is_clean(path)) return;
+  }
   const auto bytes = encode(home, body);
   git.open_for_writing(home.root_path);
   git.write_file(path, bytes);

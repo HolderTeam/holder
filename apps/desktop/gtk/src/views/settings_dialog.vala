@@ -11,6 +11,8 @@ public class SettingsDialog : Adw.Dialog {
             title = page.title;
             subtitle = summary;
             activatable = true;
+            // A page can turn out to have nothing for this project.
+            page.bind_property("visible", this, "visible", BindingFlags.SYNC_CREATE);
             var icon = new Gtk.Image.from_icon_name(page.icon_name);
             icon.accessible_role = Gtk.AccessibleRole.PRESENTATION;
             add_prefix(icon);
@@ -113,6 +115,13 @@ public class SettingsDialog : Adw.Dialog {
         }
     }
 
+    public void set_summary(string name, string summary) {
+        for (int i = 0; categories.get_row_at_index(i) != null; i++) {
+            var row = (CategoryRow) categories.get_row_at_index(i);
+            if (row.page.name == name) row.subtitle = summary;
+        }
+    }
+
     public string shown_category() {
         return pages.visible_child_name;
     }
@@ -172,6 +181,7 @@ public class SettingsDialog : Adw.Dialog {
         if (wanted == "") return;
         for (int i = 0; categories.get_row_at_index(i) != null; i++) {
             var category = (CategoryRow) categories.get_row_at_index(i);
+            if (!category.visible) continue;
             // The name of a category finds everything in it.
             find_settings(category, category.page, "", category.title.casefold().contains(wanted) ? "" : wanted);
         }

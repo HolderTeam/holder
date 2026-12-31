@@ -4,6 +4,7 @@
 
 #include "api/Contract.h"
 #include "api/HttpServer.h"
+#include "app/Bootstrap.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "card/MilestoneRepo.h"
@@ -17,6 +18,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
+#include "project/ProjectStore.h"
 
 #include <boost/process/v2/process.hpp>
 #include <boost/system/error_code.hpp>
@@ -25,9 +27,11 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -457,6 +461,74 @@ TEST_CASE("CLI upgrade reads who a milestone is about and its outcome", "[cli][m
   REQUIRE(now.size() == 1);
   CHECK(now[0].outcome == "completed");
   CHECK(now[0].people == milestone.people);
+}
+
+TEST_CASE("CLI upgrade reads a project's cards again once its key is back", "[cli][migrations]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto xdg_root = dir / "xdg";
+  const auto keys = xdg_root / "keystore";
+  std::filesystem::create_directories(xdg_root);
+  holder::test::EnvGuard data_env("XDG_DATA_HOME", (xdg_root / "data").string());
+  holder::test::EnvGuard config_env("XDG_CONFIG_HOME", (xdg_root / "config").string());
+  holder::test::EnvGuard cache_env("XDG_CACHE_HOME", (xdg_root / "cache").string());
+  holder::test::EnvGuard keystore_env("HOLDER_TEST_KEYSTORE_DIR", keys.string());
+  CwdGuard cwd(std::filesystem::path(__FILE__).parent_path().parent_path());
+  const std::string cmd = "\"" + std::string(HOLDER_BIN_PATH) + "\" --reindex";
+  REQUIRE(run_command(cmd) == 0);
+
+  const auto db_path = xdg_root / "data" / "holder" / "server" / "holder.db";
+  holder::model::Project home;
+  holder::model::Project project;
+  {
+    holder::platform::Db db;
+    db.open(db_path);
+    home = holder::project::ProjectRepo(db).list().at(0);
+    holder::model::Project input;
+    input.name = "Encrypted";
+    input.created_at = input.updated_at = 10;
+    project = holder::project::ProjectStore(db).create(
+        input,
+        holder::app::generate_uuid_v4,
+        std::filesystem::path(home.root_path).parent_path()
+    );
+    holder::index::FtsIndexer fts(db);
+    holder::card::CardStore store(db, &fts);
+    for (int reply = 0; reply < 2; ++reply) {
+      holder::model::Card card;
+      card.card_id = holder::app::generate_uuid_v4();
+      card.project_id = project.project_id;
+      card.title = "Soup";
+      card.card_type = "ai";
+      card.created_at = card.updated_at = 20;
+      store.create(card, "Try #lentils");
+    }
+    // As an older Holder leaves it, which synced the cards but has nowhere to keep their type.
+    db.exec("UPDATE cards SET card_type = NULL;");
+    db.exec("UPDATE schema_version SET version = 22;");
+  }
+  const auto types = [&] {
+    holder::platform::Db db;
+    db.open(db_path);
+    std::vector<std::optional<std::string>> out;
+    for (const auto& card : holder::card::CardRepo(db).list_all(project.project_id))
+      out.push_back(card.card_type);
+    return out;
+  };
+  const auto key = keys / (*project.project_key_id + ".key");
+  std::filesystem::rename(key, dir / "taken.key");
+
+  // The upgrade itself, and a start after it.
+  for (int start = 0; start < 2; ++start) {
+    REQUIRE(run_command(cmd) == 0);
+    CHECK(holder::project::is_unread(project.root_path));
+    CHECK_FALSE(holder::project::is_unread(home.root_path));
+    CHECK(types() == std::vector<std::optional<std::string>>(2));
+  }
+
+  std::filesystem::rename(dir / "taken.key", key);
+  REQUIRE(run_command(cmd) == 0);
+  CHECK_FALSE(holder::project::is_unread(project.root_path));
+  CHECK(types() == std::vector<std::optional<std::string>>(2, "ai"));
 }
 
 TEST_CASE("CLI startup recovers projects from the durable registry", "[cli][recovery]") {

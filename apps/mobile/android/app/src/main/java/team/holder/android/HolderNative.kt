@@ -896,8 +896,17 @@ object HolderNative {
         fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })
 
     /** Makes the Home its person already has this phone's Home too. See UseMyHome.kt. */
-    fun useProjectAsHome(projectId: String): HolderProject =
-        fromContractProject(saveLane.call { Projects.useProjectAsHome(it, projectId) }).also { rememberHome() }
+    fun useProjectAsHome(projectId: String): HolderProject {
+        // It syncs both Homes, so not on the save lane. The lane has one SSH key at a time: two Homes
+        // that each need their own can't become one here yet. Signed in to GitHub, they can.
+        val home = backgroundLane.call {
+            selectGitSignerForProject(it, projectId)
+            Projects.useProjectAsHome(it, projectId)
+        }
+        rememberHome()
+        onLocalChange?.invoke()
+        return fromContractProject(home)
+    }
 
     /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
     fun finishJoiningHome() {

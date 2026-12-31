@@ -2590,6 +2590,10 @@ typedef struct holder_recovery_snapshot_card {
   const char* content; /* The card's body. */
   holder_string_list tags; /* The tags kept with the card, normalized. Tags written in its content
                               are not listed. */
+  const char* card_type; /* What kind of card this is, such as ai or thread; null for a plain card.
+                            Snapshots before version 5 hold only plain cards. May be NULL. */
+  const holder_card_prompt* prompted; /* What an AI card was asked and how that ended; null for
+                                         other cards. May be NULL. */
   const char* parent_card_id; /* The card's parent; null for a root card. Restore keeps a parent it
                                  also restores, and otherwise makes the card a root. May be NULL. */
   double sort_key; /* The card's place among its siblings; lower comes first. */
@@ -5101,9 +5105,13 @@ int holder_open_missing_project(
  * follow from its list.
  *
  * The Home this device made when it first started goes. Anything the person put in it moves into
- * the other first, and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder
- * doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
- * A project that isn't a Home is InvalidArgument.
+ * the other first, and keeps its IDs. If that Home has files Holder doesn't know, that is a
+ * Conflict and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a
+ * Home is InvalidArgument.
+ *
+ * If the Home this device made syncs, the person's other devices have it too. Both Homes sync
+ * first, which uses the network, and it is a Conflict if they can't. The other devices then follow
+ * at their next sync, and bring what they hadn't sent. That Home's repository stays on its server.
  *
  * If the key of the Home this device made is gone, what this device's database can still tell
  * moves: cards, conversations, people, and what is known about attachments. The attachments
