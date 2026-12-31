@@ -166,8 +166,9 @@ struct Review {
     step.result.title = current->title;
     revisions[id] = current->revision;
     const auto path = holder::core::card_rel_path(id);
-    if (repo.blob_oid_at(result.head_oid, path) != current->revision || !repo.path_is_clean(path))
-      return "changed";
+    // Git compares the file, as line endings on disk can differ from its own. Then what Git has is
+    // also what the card says now.
+    if (!repo.blob_oid_at(result.head_oid, path) || !repo.path_is_clean(path)) return "changed";
     const auto parents = repo.commit_parent_oids(oid);
     if (parents.size() != 1 || repo.blob_oid_at(oid, path) != item.value("revision", ""))
       return "unavailable";
@@ -180,7 +181,8 @@ struct Review {
       const auto before = history::read_saved_card(repo, project, id, parents.front());
       if (step.kind == "edit") {
         if (before.body == after.body) return "unavailable";
-        if (current->content != after.body) return "changed";
+        if (history::read_saved_card(repo, project, id, result.head_oid).body != after.body)
+          return "changed";
         step.original_body = before.body;
       } else if (step.kind == "tag") {
         for (const auto& tag : after.tags) {

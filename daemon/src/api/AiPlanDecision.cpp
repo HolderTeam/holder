@@ -5,9 +5,11 @@
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
+#include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/TagExtractor.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "history/CardHistory.h"
 #include "identity/Uuid.h"
@@ -340,6 +342,25 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
   }
 }
 
+// The version Git has of a card whose file it takes for unchanged, or nothing. It's not always the
+// file's own: Git for Windows gives the files it writes Windows line endings.
+std::string version_in_git(
+    holder_context& core,
+    const std::string& project_id,
+    const std::string& card_id
+) {
+  try {
+    holder::git::GitRepo repo;
+    repo.open_existing(holder::project::ProjectRepo(core.db).get(project_id).value().root_path);
+    const auto path = holder::core::card_rel_path(card_id);
+    const auto head = repo.head_oid();
+    if (!head || !repo.path_is_clean(path)) return {};
+    return repo.blob_oid_at(*head, path).value_or("");
+  } catch (const std::exception&) {
+    return {}; // The save can't be undone from History then.
+  }
+}
+
 } // namespace
 
 std::string review::record_plan_save(
@@ -355,9 +376,21 @@ std::string review::record_plan_save(
       *core.git,
       plan_commit_message(item.at("kind").get<std::string>(), undo)
   );
+  const auto project = receipt.at("project_id").get<std::string>();
+  const bool changes_card = !undo && item.at("kind") != "create";
+  const auto before = changes_card
+                          ? version_in_git(core, project, item.at("card_id").get<std::string>())
+                          : std::string();
   try {
     auto outcome = write();
-    if (!save.oid.empty()) item[key] = save.oid;
+    if (!save.oid.empty()) {
+      item[key] = save.oid;
+      // Undo from History compares these with Git. A change that somebody hadn't saved in Git
+      // before this leaves the first one empty, as it's now part of this save.
+      if (changes_card) item["before_revision"] = before;
+      if (!undo)
+        item["revision"] = version_in_git(core, project, item.at("card_id").get<std::string>());
+    }
     return outcome;
   } catch (...) {
     // Git can succeed before the database commit fails. Keep the ID for
