@@ -2,7 +2,22 @@
 
 #include "api/AiRuns.h"
 
+#include <functional>
+
+namespace holder::api::mcp {
+class Creation;
+}
+
 namespace holder::api::review {
+
+std::string record_plan_save(
+    holder_context& core,
+    mcp::Creation& approval,
+    const nlohmann::json& receipt,
+    nlohmann::json& item,
+    bool undo,
+    const std::function<std::string()>& write
+);
 
 std::string local_approver();
 std::string reviewed_assistant(

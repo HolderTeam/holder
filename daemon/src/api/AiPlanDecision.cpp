@@ -1,12 +1,15 @@
 #include "api/AiCardReview.h"
 
 #include "ai/TitleText.h"
+#include "api/AiTagAssignments.h"
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
+#include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/TagExtractor.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "history/CardHistory.h"
 #include "identity/Uuid.h"
@@ -183,9 +186,9 @@ bool apply_plan(
     if (row.kind != "create") item["before_revision"] = cards.at(row.source).at("revision");
     approval.checkpoint(receipt);
     try {
-      holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(row.kind, false));
-      item["status"] = apply_row(core, request.project_id, row, cards, item);
-      if (!save.oid.empty()) item["commit_oid"] = save.oid;
+      item["status"] = review::record_plan_save(core, approval, receipt, item, false, [&] {
+        return apply_row(core, request.project_id, row, cards, item);
+      });
     } catch (const contract::RepositoryLocked&) {
       // Core confirmed it wrote nothing. Only this slot can be retried.
       items.erase(items.end() - 1);
@@ -281,9 +284,9 @@ void undo_plan(
     approval.checkpoint(receipt);
     try {
       const auto& row = request.changes.at(i - 1);
-      holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(row.kind, true));
-      item["undo"] = undo_row(core, request, row, receipt.at("cards"), item);
-      if (!save.oid.empty()) item["undo_oid"] = save.oid;
+      item["undo"] = review::record_plan_save(core, approval, receipt, item, true, [&] {
+        return undo_row(core, request, row, receipt.at("cards"), item);
+      });
     } catch (const contract::RepositoryLocked&) {
       item["undo"] = "locked";
     } catch (const contract::Error&) {
@@ -321,7 +324,8 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
       }
       const auto& item = items.at(i);
       if (item.at("kind") != kind) return missing;
-      const bool pending = receipt.contains("undo_at") && confirmed(item);
+      const bool pending = receipt.contains("undo_at") && !receipt.contains("history_undo") &&
+                           confirmed(item);
       result.changes.push_back(
           {kind,
            item.at("card_id").get<std::string>(),
@@ -331,6 +335,8 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
            item.value("undo", pending ? "undo_pending" : ""),
            item.value("undo_oid", "")}
       );
+      if (item.contains("source_id"))
+        result.changes.back().source_id = item.at("source_id").get<std::string>();
     }
     return result;
   } catch (const json::exception&) {
@@ -338,10 +344,71 @@ AiAssignment history_entry(const std::string& project, const std::string& id, co
   }
 }
 
+// The version Git has of a card whose file it takes for unchanged, or nothing. It's not always the
+// file's own: Git for Windows gives the files it writes Windows line endings.
+std::string version_in_git(
+    holder_context& core,
+    const std::string& project_id,
+    const std::string& card_id
+) {
+  try {
+    holder::git::GitRepo repo;
+    repo.open_existing(holder::project::ProjectRepo(core.db).get(project_id).value().root_path);
+    const auto path = holder::core::card_rel_path(card_id);
+    const auto head = repo.head_oid();
+    if (!head || !repo.path_is_clean(path)) return {};
+    return repo.blob_oid_at(*head, path).value_or("");
+  } catch (const std::exception&) {
+    return {}; // The save can't be undone from History then.
+  }
+}
+
 } // namespace
+
+std::string review::record_plan_save(
+    holder_context& core,
+    mcp::Creation& approval,
+    const json& receipt,
+    json& item,
+    bool undo,
+    const std::function<std::string()>& write
+) {
+  const auto* key = undo ? "undo_oid" : "commit_oid";
+  holder::git::GitOps::CommitRecord save(
+      *core.git,
+      plan_commit_message(item.at("kind").get<std::string>(), undo)
+  );
+  const auto project = receipt.at("project_id").get<std::string>();
+  const bool changes_card = !undo && item.at("kind") != "create";
+  const auto before = changes_card
+                          ? version_in_git(core, project, item.at("card_id").get<std::string>())
+                          : std::string();
+  try {
+    auto outcome = write();
+    if (!save.oid.empty()) {
+      item[key] = save.oid;
+      // Undo from History compares these with Git. A change that somebody hadn't saved in Git
+      // before this leaves the first one empty, as it's now part of this save.
+      if (changes_card) item["before_revision"] = before;
+      if (!undo)
+        item["revision"] = version_in_git(core, project, item.at("card_id").get<std::string>());
+    }
+    return outcome;
+  } catch (...) {
+    // Git can succeed before the database commit fails. Keep the ID for
+    // investigation even if Core compensated the write. The pre-write
+    // "uncertain" status remains authoritative and prevents replay.
+    if (!save.oid.empty()) {
+      item[key] = save.oid;
+      approval.checkpoint(receipt);
+    }
+    throw;
+  }
+}
 
 AiAssignmentPage get_ai_assignments(
     holder::platform::Db& db,
+    TagAssignments* tag_assignments,
     std::string project_id,
     std::optional<std::string> cursor
 ) {
@@ -355,7 +422,18 @@ AiAssignmentPage get_ai_assignments(
       page.next_cursor = page.data.back().assignment_id;
       break;
     }
-    page.data.push_back(history_entry(project_id, id, receipt));
+    auto entry = history_entry(project_id, id, receipt);
+    if (receipt.is_object() && receipt.contains("delegation")) {
+      entry.delegation_status = receipt.value("delegation", "interrupted");
+      if ((entry.delegation_status == "running" || entry.delegation_status == "locked") &&
+          (!tag_assignments || !tag_assignments->active(id)))
+        entry.delegation_status = "interrupted";
+      if (entry.delegation_status == "interrupted") {
+        for (auto& change : entry.changes)
+          if (change.status == "awaiting_model") change.status = "discarded";
+      }
+    }
+    page.data.push_back(std::move(entry));
   }
   return page;
 }
@@ -404,6 +482,10 @@ AiCardDecisionResponse decide_ai_plan(
   json receipt;
   if (approval.previous()) {
     receipt = approval.previous()->at("receipt");
+    // A partial undo can leave a mix of old and newer versions. The original
+    // review no longer describes the selection that is safe to reverse.
+    if (receipt.contains("history_undo"))
+      throw std::invalid_argument("Continue undoing this assignment in project History.");
   } else {
     if (!fresh) return {true, std::vector<AiCardOutcome>(request.changes.size(), {"", "stale"})};
     for (const auto& row : request.changes) {

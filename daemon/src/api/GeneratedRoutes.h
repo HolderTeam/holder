@@ -49,6 +49,7 @@ class EventService;
 namespace holder::api {
 
 class TranslationPreviewJobs;
+class TagAssignments;
 
 using GeneratedRequest = boost::beast::http::request<boost::beast::http::string_body>;
 using GeneratedResponse = boost::beast::http::response<boost::beast::http::string_body>;
@@ -79,7 +80,8 @@ bool dispatch_generated_routes(
     auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
     github::GitHubSharing* github_sharing = nullptr,
     home::DeviceInvitations* device_invitations = nullptr,
-    holder::ai::NudgeWording* nudge_wording = nullptr
+    holder::ai::NudgeWording* nudge_wording = nullptr,
+    TagAssignments* tag_assignments = nullptr
 );
 
 } // namespace holder::api

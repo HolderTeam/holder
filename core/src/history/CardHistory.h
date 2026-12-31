@@ -10,7 +10,20 @@
 #include <string>
 #include <vector>
 
+namespace holder::core {
+struct ParsedCardFile;
+}
+
 namespace holder::history {
+
+// The same validated, decrypted snapshot that History compares, including
+// stored links and tags. Throws if the card is absent or unreadable.
+holder::core::ParsedCardFile read_saved_card(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const std::string& card_id,
+    const std::string& oid
+);
 
 // Fixed descriptions, deliberately distinct from older messages ending in
 // a private card name. Only the local approval record identifies the assignment.

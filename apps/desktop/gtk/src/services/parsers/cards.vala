@@ -64,6 +64,71 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new CardReferenceCandidate(card_id, card.get_string_member_with_default("title", ""));
     }
 
+    public static AssignmentUndo parse_assignment_undo(Json.Object root) throws Error {
+        var data = root.get_object_member("data");
+        if (data == null || !data.has_member("changes") || !data.has_member("preview"))
+            throw new ApiError.PROTOCOL("Missing undo result");
+        AssignmentUndoChange[] changes = {};
+        var items = data.get_array_member("changes");
+        for (uint i = 0; i < items.get_length(); i++) {
+            var item = items.get_object_element(i);
+            changes += new AssignmentUndoChange(
+                item.get_string_member("commit_oid"), item.get_string_member("status"),
+                item.get_string_member("title"), item.get_string_member("value"),
+                item.get_string_member_with_default("target_title", "")
+            );
+        }
+        return new AssignmentUndo(data.get_string_member("preview"), data.get_string_member("head_oid"), changes);
+    }
+
+    public static AssignmentPermission? parse_assignment_permission(Json.Object root, bool optional = false,
+                                                                   AssignmentKind kind = AssignmentKind.TAGS) throws Error {
+        var rows = root.get_array_member("data");
+        if (optional && rows != null && rows.get_length() == 0) return null;
+        if (rows == null || rows.get_length() != 1) throw new ApiError.PROTOCOL("Missing assignment");
+        var row = rows.get_object_element(0);
+        var grant = new AssignmentPermission();
+        grant.kind = kind;
+        grant.assignment_id = row.get_string_member("assignment_id");
+        grant.project_id = row.get_string_member("project_id");
+        grant.project_name = row.get_string_member("project_name");
+        grant.runner_id = row.get_string_member("runner_id");
+        grant.model = row.get_string_member("model");
+        grant.account = row.get_string_member("account");
+        grant.status = row.get_string_member("status");
+        grant.confirmation = row.get_string_member("confirmation");
+        grant.expires_at = row.get_int_member("expires_at");
+        grant.max_calls = (int) row.get_int_member("max_calls");
+        grant.max_changes = (int) row.get_int_member("max_changes");
+        grant.calls = (int) row.get_int_member("calls");
+        grant.changed = (int) row.get_int_member("changed");
+        grant.processed = (int) row.get_int_member("processed");
+        var cards = row.get_array_member("card_ids");
+        string[] ids = {};
+        for (uint i = 0; i < cards.get_length(); i++) ids += cards.get_string_element(i);
+        grant.card_ids = ids;
+        if (kind != AssignmentKind.TAGS) {
+            bool summary = grant.summaries();
+            grant.target_id = ApiParsersCommon.string_member_or_empty(row, summary ? "parent_id" : "target_id");
+            grant.target_title = ApiParsersCommon.string_member_or_empty(row, summary ? "parent_title" : "target_title");
+            var titles = row.has_member("source_titles") ? row.get_array_member("source_titles") : null;
+            if (grant.target_id == "" || grant.target_title.strip() == "" || titles == null ||
+                titles.get_length() != ids.length || ids.length == 0 || ids.length > (summary ? 8 : 16) ||
+                (summary && (grant.max_calls != ids.length || grant.max_changes != ids.length)) ||
+                grant.target_id in ids)
+                throw new ApiError.PROTOCOL("Invalid assignment destination or limits");
+            string[] sources = {};
+            for (uint i = 0; i < titles.get_length(); i++) sources += titles.get_string_element(i);
+            grant.source_titles = sources;
+            return grant;
+        }
+        var tags = row.get_array_member("tags");
+        string[] names = {};
+        for (uint i = 0; i < tags.get_length(); i++) names += tags.get_string_element(i);
+        grant.tags = names;
+        return grant;
+    }
+
     public static AssignmentPage parse_assignment_page(Json.Object root) throws Error {
         if (!root.has_member("data") || !root.has_member("next_cursor"))
             throw new ApiError.PROTOCOL("Missing assignment history");
@@ -79,13 +144,14 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                     item.get_string_member("kind"), item.get_string_member("card_id"),
                     item.get_string_member("target_id"), item.get_string_member("status"),
                     item.get_string_member("commit_oid"), item.get_string_member("undo_status"),
-                    item.get_string_member("undo_oid")
+                    item.get_string_member("undo_oid"), ApiParsersCommon.string_member_or_empty(item, "source_id")
                 );
             }
             entries += new AssistantAssignment(
                 entry.get_string_member("assignment_id"), entry.get_string_member("assistant"),
                 entry.get_string_member("approved_by"), entry.get_int_member("approved_at"), changes
             );
+            entries[entries.length - 1].delegation_status = entry.get_string_member_with_default("delegation_status", "");
         }
         return new AssignmentPage(entries, root.get_string_member("next_cursor"));
     }
