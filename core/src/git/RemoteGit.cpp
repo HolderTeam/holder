@@ -177,7 +177,8 @@ class Connection {
     callbacks.transfer_progress = [](const git_indexer_progress* so_far, void* self) {
       auto& connection = of(self);
       connection.too_big_ = connection.most_bytes_ &&
-                            so_far->received_bytes > *connection.most_bytes_;
+                            (so_far->received_bytes > *connection.most_bytes_ ||
+                             so_far->total_objects > kMostObjects);
       return connection.too_big_ ? static_cast<int>(GIT_EUSER) : connection.progress();
     };
     callbacks.pack_progress = [](int, std::uint32_t, std::uint32_t, void* self) {
@@ -629,6 +630,12 @@ Remote find_remote(git_repository* repo, const RemoteTransfer& transfer, int& rc
   return remote;
 }
 
+// Newer versions call it LIBGIT2_VERSION_MAJOR.
+#if defined(LIBGIT2_VER_MAJOR) &&                                                                  \
+    (LIBGIT2_VER_MAJOR < 1 || (LIBGIT2_VER_MAJOR == 1 && LIBGIT2_VER_MINOR < 7))
+#error "MemoryLimit needs libgit2 1.7 or later: before that, git_allocator had more functions."
+#endif
+
 // While this exists, libgit2 gets no piece of memory over [most] bytes on this thread, and what
 // needed one fails. A few bytes from a server can describe a huge object, as a difference from
 // another, and libgit2 has no limit of its own.
@@ -682,7 +689,13 @@ class InProcessRemoteGit final : public RemoteGit {
     const auto remote = find_remote(repo.get(), transfer, rc);
     if (rc != 0) throw git_err("git_remote_lookup failed", rc);
 
-    const MemoryLimit memory(transfer.most_bytes);
+    // From a folder on this computer, libgit2 packs the objects itself, a megabyte at a time.
+    std::error_code ignored;
+    const std::string from = git_remote_url(remote.get());
+    const bool is_folder = from.starts_with("file://") || std::filesystem::exists(from, ignored);
+    const MemoryLimit memory(
+        transfer.most_bytes && !is_folder ? std::optional(kLargestPiece) : transfer.most_bytes
+    );
     git_fetch_options options{};
     rc = git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE

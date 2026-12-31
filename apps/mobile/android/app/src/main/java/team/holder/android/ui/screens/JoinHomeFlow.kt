@@ -169,8 +169,8 @@ class JoinHomeFlow(
         }
     }
 
-    /** The person made the Home themselves, though others can use its repository. */
-    fun iMadeIt() {
+    /** The code is from the person's own computer, though others can use Home's repository. */
+    fun itsMyOwnCode() {
         if (steps.value is JoinHomeStep.NotOnlyYou) doing { joinNow() }
     }
 
@@ -186,7 +186,8 @@ class JoinHomeFlow(
         joining.cancel(JoiningGivenUp())
         work = scope.launch {
             joining.join()
-            steps.value = JoinHomeStep.Start
+            // Unless it says that it couldn't.
+            if ((steps.value as? JoinHomeStep.Joining)?.state is JoinState.Stopping) steps.value = JoinHomeStep.Start
         }
     }
 

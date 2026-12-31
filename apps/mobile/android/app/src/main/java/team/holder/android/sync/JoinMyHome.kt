@@ -22,12 +22,16 @@ sealed interface JoinState {
     data class ShowNumber(val number: String, val trouble: String? = null) : JoinState
     /** Home is here without its cards. From now on, it's finished even if the app is closed. */
     data class Fetching(val trouble: String? = null) : JoinState
+    /** The cards are here, and it becomes this phone's Home. That can't be stopped halfway. */
+    data object Switching : JoinState
     /** The person cancelled, and Home and its key are being removed again. */
     data object Stopping : JoinState
     data object Joined : JoinState
     /** The code was closed on the other device, or nobody typed the number in time. */
     data object TooLate : JoinState
     data class Failed(val reason: String) : JoinState
+    /** The person cancelled, but Home couldn't be removed, so Holder may still finish joining it. */
+    data class NotRemoved(val reason: String) : JoinState
 }
 
 /** What joining needs from [HolderNative]. Each waits, often for the network. */
@@ -98,8 +102,8 @@ suspend fun joinMyHome(
     }
 
     var arrived: String? = null
-    suspend fun removeAgain() = arrived?.let { home ->
-        withContext(NonCancellable + Dispatchers.IO) { runCatching { steps.remove(home) } }
+    suspend fun removeAgain(): Throwable? = arrived?.let { home ->
+        withContext(NonCancellable + Dispatchers.IO) { runCatching { steps.remove(home) }.exceptionOrNull() }
     }
 
     try {
@@ -139,6 +143,7 @@ suspend fun joinMyHome(
             }
             pause(LOOK_EVERY_MS)
         }
+        report(JoinState.Switching)
         try {
             withContext(Dispatchers.IO) { steps.useAsHome(home) }
         } catch (error: ConflictException) {
@@ -148,7 +153,7 @@ suspend fun joinMyHome(
         }
         report(JoinState.Joined)
     } catch (error: Exception) {
-        if (error is JoiningGivenUp) removeAgain()
+        if (error is JoiningGivenUp) (removeAgain() as? Exception)?.let { report(JoinState.NotRemoved(reasonOf(it))) }
         if (error is CancellationException) throw error
         report(JoinState.Failed(reasonOf(error)))
     }

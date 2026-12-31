@@ -930,7 +930,7 @@ TEST_CASE("A stranger's code doesn't keep the real one out", "[home][share-home]
     REQUIRE(join());
     CHECK(key_of(phone) == real);
   }
-  SECTION("but a key that has opened Home stays") {
+  SECTION("but no code replaces a key that has opened Home") {
     const auto joined = join().value();
     phone.sync(home.project_id);
     CHECK_FALSE(holder::home::key_is_unproven(joined));
@@ -939,8 +939,22 @@ TEST_CASE("A stranger's code doesn't keep the real one out", "[home][share-home]
     stranger.send(joining, sent);
     CHECK_THROWS_AS(world.receive(joining), holder::model::ConflictError);
     CHECK(key_of(phone) == real);
-    remove();
-    CHECK(key_of(phone) == real);
+    // A stranger's key can open cards of the stranger's own, so it goes too. A new code brings it
+    // back.
+    SECTION("until the person gives up joining") {
+      remove();
+      CHECK_THROWS_AS(key_of(phone), holder::privacy::PrivacyError);
+      REQUIRE(join());
+      CHECK(key_of(phone) == real);
+    }
+    SECTION("and it stays with this device's Home") {
+      phone.use([&] {
+        contract::ensure_home_project(phone.context);
+      });
+      REQUIRE(phone.home().project_id == home.project_id);
+      CHECK_THROWS_AS(remove(), contract::Conflict);
+      CHECK(key_of(phone) == real);
+    }
   }
 }
 

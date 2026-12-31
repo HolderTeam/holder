@@ -36,7 +36,7 @@ class JoinHomeScreenTest {
             JoinHomeContent(
                 step = step, hasCamera = hasCamera, cameraRefused = refused,
                 onBack = { calls += "back" }, onScan = { calls += "scan" }, onUseFile = { calls += "file" },
-                onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onIMadeIt = { calls += "made" }, onSignIn = { calls += "sign in" },
+                onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onMyOwnCode = { calls += "own code" }, onSignIn = { calls += "sign in" },
                 onTryAgain = { calls += "again" }, onStartOver = { calls += "over" }, onGiveUp = { calls += "give up" }, onOpenUrl = { calls += it },
                 camera = { Text("a picture") },
             )
@@ -68,6 +68,9 @@ class JoinHomeScreenTest {
         step = JoinHomeStep.Joining(JoinState.Fetching())
         sees("You can leave this screen")
         tap("Cancel")
+        step = JoinHomeStep.Joining(JoinState.Switching)
+        sees("Finishing")
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
         step = JoinHomeStep.Joining(JoinState.Stopping)
         sees("Stopping")
         step = JoinHomeStep.Joining(JoinState.Joined)
@@ -80,8 +83,8 @@ class JoinHomeScreenTest {
         step = JoinHomeStep.NotOnlyYou("alices-club/home", listOf("bob", "carol"))
         show()
         sees("bob and carol can use alices-club/home")
-        tap("Yes, I Made It")
-        assertEquals(listOf("made"), calls)
+        tap("Yes, It's From My Computer")
+        assertEquals(listOf("own code"), calls)
     }
 
     @Test

@@ -73,14 +73,14 @@ class JoinHomeFlowTest {
     @Test
     fun `others who can use the repository are named before anything is asked for`() = test {
         val flow = flow()
-        flow.iMadeIt()
+        flow.itsMyOwnCode()
         flow.open("good", 0)
         flow.reach<JoinHomeStep.IsItYours>()
         access = HomeAccess.Ready(listOf("bob"))
         flow.itsMine()
         assertEquals(JoinHomeStep.NotOnlyYou("alice/home", listOf("bob")), flow.reach<JoinHomeStep.NotOnlyYou>())
         assertTrue(joins.isEmpty())
-        flow.iMadeIt()
+        flow.itsMyOwnCode()
         flow.reach<JoinHomeStep.Joining>()
         assertEquals(listOf("good"), joins)
     }
@@ -117,6 +117,31 @@ class JoinHomeFlowTest {
         removed.complete(Unit)
         flow.reach<JoinHomeStep.Start>()
         assertTrue(why is JoiningGivenUp)
+    }
+
+    @Test
+    fun `a late cancel doesn't stop the phone from taking on Home`() = test {
+        val switched = CompletableDeferred<Unit>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { _, _, report ->
+                report(JoinState.Switching)
+                switched.await()
+                report(JoinState.Joined)
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining>()
+        flow.giveUp()
+        assertEquals(JoinHomeStep.Joining(JoinState.Switching), flow.step.value)
+        switched.complete(Unit)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.Joined }
     }
 
     @Test

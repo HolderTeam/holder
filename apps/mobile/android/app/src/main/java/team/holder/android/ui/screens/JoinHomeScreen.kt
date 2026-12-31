@@ -108,7 +108,8 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
 
     override fun onCleared() {
         // The rest needs no screen.
-        if ((flow.step.value as? JoinHomeStep.Joining)?.state is JoinState.Fetching) GitSyncScheduler.enqueueSoon(getApplication())
+        val state = (flow.step.value as? JoinHomeStep.Joining)?.state
+        if (state is JoinState.Fetching || state is JoinState.Switching) GitSyncScheduler.enqueueSoon(getApplication())
     }
 
     private suspend fun access(owner: String, repo: String, signIn: Boolean): HomeAccess {
@@ -226,7 +227,7 @@ fun JoinHomeScreen(
             )
         },
         onItsMine = model.flow::itsMine,
-        onIMadeIt = model.flow::iMadeIt,
+        onMyOwnCode = model.flow::itsMyOwnCode,
         onSignIn = model.flow::signIn,
         onTryAgain = model.flow::tryAgain,
         onStartOver = model.flow::startOver,
@@ -254,7 +255,7 @@ internal fun JoinHomeContent(
     onUseFile: () -> Unit,
     onAppSettings: () -> Unit,
     onItsMine: () -> Unit,
-    onIMadeIt: () -> Unit,
+    onMyOwnCode: () -> Unit,
     onSignIn: () -> Unit,
     onTryAgain: () -> Unit,
     onStartOver: () -> Unit,
@@ -328,10 +329,10 @@ internal fun JoinHomeContent(
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
                 is JoinHomeStep.NotOnlyYou -> {
-                    Title("Did you make this Home yourself?")
+                    Title("Is this code from your own computer?")
                     Text("${named(step.others)} can use ${step.repository} on GitHub too.")
-                    Text("If one of them gave you this code, stop here. What's in Home on this phone and the keys of your projects would go to them.")
-                    Button(onClick = onIMadeIt) { Text("Yes, I Made It") }
+                    Text("If somebody else gave you the code, stop here. Your cards and the keys of your projects would go to them.")
+                    Button(onClick = onMyOwnCode) { Text("Yes, It's From My Computer") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
                 is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver, onGiveUp)
@@ -371,6 +372,7 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
             Text("You can leave this screen. Holder finishes by itself.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onGiveUp) { Text("Cancel") }
         }
+        JoinState.Switching -> Busy("Your cards are here. Finishing…")
         JoinState.Stopping -> Busy("Stopping…")
         JoinState.Joined -> {
             Title("Your Home is here")
@@ -380,6 +382,11 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
         JoinState.TooLate -> {
             Trouble("The code has run out. Make a new one on your computer.")
             Button(onClick = onScan) { Text("Scan Again") }
+        }
+        is JoinState.NotRemoved -> {
+            Trouble("That Home couldn't be removed again: ${state.reason}")
+            Text("Delete it in your list of projects, or Holder may still finish joining it.")
+            Button(onClick = onDone) { Text("Done") }
         }
         is JoinState.Failed -> {
             Trouble("This phone couldn't join your Home: ${state.reason}")

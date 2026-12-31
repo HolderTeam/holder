@@ -294,12 +294,16 @@ bool home_stays(holder::platform::Db& db) {
          !key_is_gone(*home);
 }
 
-bool key_is_unproven(const Project& project) {
-  const fs::path root = project.root_path;
-  std::ifstream note(root / kJoinedHomePath, std::ios::binary);
+bool key_came_along(const Project& project) {
+  std::ifstream note(fs::path(project.root_path) / kJoinedHomePath, std::ios::binary);
   std::string what;
   std::getline(note, what);
-  return what == kKeyCameAlong && fs::exists(root / holder::project::kPendingRecoveryPath);
+  return what == kKeyCameAlong;
+}
+
+bool key_is_unproven(const Project& project) {
+  return key_came_along(project) &&
+         fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
 }
 
 std::optional<std::string> home_to_finish(holder::platform::Db& db) {

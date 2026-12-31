@@ -40,7 +40,8 @@ class JoinMyHomeTest {
         override fun projectIds() = here
         override fun fetch(projectId: String) { next("fetch", fetches)?.let { throw it } }
         override fun useAsHome(projectId: String) { calls += "use $projectId"; use?.let { throw it } }
-        override fun remove(projectId: String) { calls += "remove $projectId" }
+        var remove: Exception? = null
+        override fun remove(projectId: String) { calls += "remove $projectId"; remove?.let { throw it } }
     }
 
     private var clock = 0L
@@ -55,7 +56,7 @@ class JoinMyHomeTest {
     fun `Home becomes this phone's once the number was typed`() = runBlocking<Unit> {
         val steps = Steps(checks = listOf(HomeJoinProgress(), answered, answered, joined))
         assertEquals(
-            listOf(JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Fetching(), JoinState.Joined),
+            listOf(JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Fetching(), JoinState.Switching, JoinState.Joined),
             join(steps),
         )
         assertEquals("use home", steps.calls.last())
@@ -70,7 +71,7 @@ class JoinMyHomeTest {
             listOf(
                 JoinState.Asking(), JoinState.Asking("no network"), JoinState.Waiting(), JoinState.ShowNumber("123456"),
                 JoinState.ShowNumber("123456", "no network"), JoinState.Fetching(), JoinState.Fetching("no network"),
-                JoinState.Joined,
+                JoinState.Switching, JoinState.Joined,
             ),
             join(steps),
         )
@@ -128,6 +129,18 @@ class JoinMyHomeTest {
             }
             assertEquals(why is JoiningGivenUp, "remove home" in steps.calls)
         }
+    }
+
+    @Test
+    fun `a Home that can't be removed again is told`() {
+        val steps = Steps(fetches = listOf(IOException("no network"))).apply { remove = IOException("no keyring") }
+        val seen = mutableListOf<JoinState>()
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                joinMyHome("code", "Pixel", 0, steps, { clock }, { if ("fetch" in steps.calls) throw JoiningGivenUp() }) { seen += it }
+            }
+        }
+        assertEquals(JoinState.NotRemoved("no keyring"), seen.last())
     }
 
     @Test
