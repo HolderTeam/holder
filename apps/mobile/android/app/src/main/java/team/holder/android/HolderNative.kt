@@ -781,6 +781,33 @@ object HolderNative {
         // Opening isn't a change unless it made Home: every sync worker run opens Holder.
         val home = saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
         if (home.project != null) onLocalChange?.invoke()
+        rememberHome()
+    }
+
+    /** The projects that have been this phone's Home, in the order they were. Written at each start, so
+     * that it's there before one goes. */
+    private val homes: File? get() = dataDir?.resolve("homes-of-this-phone")
+
+    private fun homesSoFar(): List<String> =
+        homes?.takeIf { it.isFile }?.let { file -> runCatching { file.readLines() }.getOrNull() }.orEmpty().filter { it.isNotBlank() }
+
+    @Synchronized
+    private fun rememberHome() {
+        runCatching {
+            val home = listProjects().firstOrNull { it.isHome }?.projectId ?: return
+            if (home !in homesSoFar()) homes?.appendText("$home\n")
+        }
+    }
+
+    /** Where to save a card written for [projectId]: that project, or this phone's Home if it was the
+     * Home before and has become part of this one. An editor can be open meanwhile, or have left a
+     * recovery copy. */
+    fun projectToSaveIn(projectId: String): String {
+        val past = homesSoFar()
+        if (past.size < 2 || projectId !in past) return projectId
+        val projects = listProjects()
+        if (projects.any { it.projectId == projectId }) return projectId
+        return projects.firstOrNull { it.isHome }?.projectId ?: projectId
     }
 
     /**
@@ -869,11 +896,12 @@ object HolderNative {
 
     /** Makes the Home its person already has this phone's Home too. See UseMyHome.kt. */
     fun useProjectAsHome(projectId: String): HolderProject =
-        fromContractProject(saveLane.call { Projects.useProjectAsHome(it, projectId) })
+        fromContractProject(saveLane.call { Projects.useProjectAsHome(it, projectId) }).also { rememberHome() }
 
     /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
     fun finishJoiningHome() {
         saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
+        rememberHome()
     }
 
     // Joining the Home of the person's other device. All on the background lane: the attempt is its
