@@ -281,6 +281,7 @@ class Attachments {
   ) {
     const holder::resource::SelectedAsset selected{from_.project_id, asset};
     const auto location = destination(selected);
+    const bool is_new = new_location_ && location.location_id == new_location_->location_id;
     std::string problem = "it isn't stored anywhere";
     for (const auto& placement : asset.placements) {
       const auto source = selected.find_location(context_.db, placement);
@@ -288,7 +289,7 @@ class Attachments {
       try {
         // The one it comes from first, so that a problem there is what the person is told.
         const auto from_provider = open(*source, nullptr);
-        const auto provider = open(location, new_location_ ? &*source : nullptr);
+        const auto provider = open(location, is_new ? &*source : nullptr);
         auto copied = holder::resource::AssetImportService(
                           context_.db,
                           context_.host_storage.open
@@ -330,26 +331,37 @@ class Attachments {
 
   // Where the other project keeps its files.
   holder::model::Location destination(const holder::resource::SelectedAsset& selected) {
-    if (location_) return *location_;
     const holder::resource::LocationRepo locations(context_.db);
     if (location_id_) {
-      location_ = locations.get(*location_id_);
-      if (!location_ || location_->project_id != to_.project_id)
+      const auto chosen = locations.get(*location_id_);
+      if (!chosen || chosen->project_id != to_.project_id)
         throw NotFound("storage location not found in project: " + *location_id_);
-      return *location_;
+      return *chosen;
     }
-    const auto all = locations.list(to_.project_id);
-    if (all.size() > 1)
-      throw Conflict("the other project keeps files in several places, so say which one to use");
-    if (all.size() == 1) return *(location_ = all.front());
     // A file that is only on this device can stay so. One that other devices can fetch would
-    // quietly be out of their reach.
+    // quietly be out of their reach there.
     const bool only_here =
         !selected.asset.placements.empty() &&
         std::ranges::all_of(selected.asset.placements, [&](const auto& placement) {
           const auto location = selected.find_location(context_.db, placement);
           return location && location->provider == "local_directory";
         });
+    if (const auto known = locations_.find(only_here); known != locations_.end())
+      return known->second;
+    auto all = locations.list(to_.project_id);
+    const bool has_some = !all.empty();
+    if (!only_here)
+      std::erase_if(all, [](const auto& location) {
+        return location.provider == "local_directory";
+      });
+    if (all.size() > 1)
+      throw Conflict("the other project keeps files in several places, so say which one to use");
+    if (all.size() == 1) return locations_.emplace(only_here, all.front()).first->second;
+    if (has_some)
+      throw Conflict(
+          "the other project keeps files only on this device, where your other devices couldn't "
+          "fetch this card's, so choose another place first"
+      );
     if (!only_here)
       throw Conflict("the other project has nowhere to keep attached files, so choose that first");
     const auto now = now_epoch_seconds();
@@ -362,14 +374,14 @@ class Attachments {
         now,
         now
     };
-    return *(location_ = new_location_);
+    return locations_.emplace(only_here, *new_location_).first->second;
   }
 
   holder_context& context_;
   const Project& from_;
   const Project& to_;
   std::optional<std::string> location_id_;
-  std::optional<holder::model::Location> location_;
+  std::map<bool, holder::model::Location> locations_; // By whether the file is only here.
   std::optional<holder::model::Location> new_location_;
   std::set<std::string> seen_;
   std::map<std::string, std::string> ids_;

@@ -2885,6 +2885,8 @@ private void test_a_card_moves_to_another_project() {
         assert(((Gtk.StringObject) choice.get_model().get_item(i)).get_string() != "Project 1");
     }
     assert(choice.get_model().get_n_items() == 1);
+    // The search box, which comes with many projects, needs to know what to search.
+    assert(choice.get_expression() != null);
     // The project it is in is encrypted.
     assert(((Gtk.StringObject) choice.get_model().get_item(0)).get_string() == "Shopping · Not encrypted");
     av_answer(dialog, "move");

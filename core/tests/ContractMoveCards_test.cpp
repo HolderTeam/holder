@@ -2,6 +2,7 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -15,6 +16,7 @@
 #include "git/GitRepo.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
+#include "resource/LocationRepo.h"
 #include "resource/ResourceRepo.h"
 
 #include <algorithm>
@@ -115,9 +117,14 @@ struct Host {
     return contract::create_storage_location(context, location).location_id;
   }
 
-  std::string attach(const std::string& in, const std::string& card, const std::string& place) {
-    const auto path = dir / "beach.jpg";
-    std::ofstream(path, std::ios::binary) << "jpeg bytes";
+  std::string attach(
+      const std::string& in,
+      const std::string& card,
+      const std::string& place,
+      const std::string& name = "beach.jpg"
+  ) {
+    const auto path = dir / name;
+    std::ofstream(path, std::ios::binary) << "bytes of " << name;
     return contract::import_asset_file(context, {in, card, place, path.string()}).resource_id;
   }
 
@@ -309,10 +316,39 @@ TEST_CASE("Attached files move with their card", "[move-cards][assets]") {
   if (chosen) CHECK(file.placements.at(0).location_id == *chosen);
   const auto out = (host.dir / "out.jpg").string();
   contract::retrieve_asset_file(host.context, copy.resource_id, file.asset_id, std::nullopt, out);
-  CHECK(read(out) == "jpeg bytes");
+  CHECK(read(out) == "bytes of beach.jpg");
   // The original still has its own, in case it is restored.
   CHECK(holder::resource::ResourceRepo(host.db).get_bundle(resource));
   CHECK(fs::is_empty(host.context.data_dir / "server" / "asset-staging"));
+}
+
+TEST_CASE("A file from the cloud never ends up on this device only", "[move-cards][assets]") {
+  Host host;
+  const auto card = host.card(host.home, "Beach");
+  std::vector<std::pair<std::string, std::string>> files; // The resource and its place.
+  for (const auto* name : {"one.jpg", "two.jpg"}) {
+    const auto place = host.location(host.home, name);
+    files.emplace_back(host.attach(host.home, card, place, name), place);
+  }
+  // They are copied in the order of their IDs, and either may be the one from the cloud.
+  std::ranges::sort(files);
+  const auto from_cloud = GENERATE(std::size_t{0}, std::size_t{1});
+  host.db.exec(
+      "UPDATE locations SET provider = 'google-drive' WHERE location_id = '" +
+      files[from_cloud].second + "';"
+  );
+  std::string why = "nowhere to keep attached files";
+  std::size_t places = 0;
+  SECTION("when the other project has no place") {}
+  SECTION("when its only place is on this device") {
+    host.location(host.shared);
+    why = "only on this device";
+    places = 1;
+  }
+  CHECK_THROWS_WITH(host.move(card), Catch::Matchers::ContainsSubstring(why));
+  CHECK(host.live(host.home) == 1);
+  CHECK(host.live(host.shared) == 0);
+  CHECK(holder::resource::LocationRepo(host.db).list(host.shared).size() == places);
 }
 
 TEST_CASE("Nothing moves when it can't all move", "[move-cards]") {
