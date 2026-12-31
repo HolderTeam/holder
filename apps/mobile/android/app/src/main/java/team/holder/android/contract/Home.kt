@@ -51,14 +51,14 @@ object Home {
     ): List<HomeDevice>
 
     /**
-     * Take a device off the list, on all of the person's devices once Home has synced.
+     * Take a device off the list, on all of the person's devices once Home has synced. Returns those that are left.
      * That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person has to block
      * it on the Git server. The device this is asked on is a Conflict.
      */
     external fun removeHomeDevice(
         contextHandle: Long,
         deviceId: String,
-    )
+    ): List<HomeDevice>
 
     /**
      * Say what this device calls itself, for the list of devices in Home.

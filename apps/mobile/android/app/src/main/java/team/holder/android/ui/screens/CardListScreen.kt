@@ -144,6 +144,7 @@ fun CardListScreen(
     var searchState by remember(projectId) { mutableStateOf<LoadState<List<HolderSearchResult>>?>(null) }
     var cardPendingDelete by remember { mutableStateOf<HolderCard?>(null) }
     var cardPendingMoveInto by remember { mutableStateOf<HolderCard?>(null) }
+    var cardPendingMoveToProject by remember { mutableStateOf<HolderCard?>(null) }
     var menuOpenFor by remember { mutableStateOf<String?>(null) }
     // Guards a Board move against double-taps before recomposition dismisses the action.
     var isSubmitting by remember { mutableStateOf(false) }
@@ -535,6 +536,10 @@ fun CardListScreen(
                             menuOpenFor = null
                             cardPendingDelete = it
                         },
+                        onMoveToProjectRequested = {
+                            menuOpenFor = null
+                            cardPendingMoveToProject = it
+                        },
                         onCreateChildCardRequested = {
                             menuOpenFor = null
                             onCreateChildCard(it)
@@ -578,6 +583,19 @@ fun CardListScreen(
             onDismiss = { cardPendingDelete = null },
             onTrashed = {
                 cardPendingDelete = null
+                scope.launch { refresh() }
+            },
+        )
+    }
+
+    cardPendingMoveToProject?.let { card ->
+        MoveToProjectDialog(
+            projectId = projectId,
+            cardId = card.cardId,
+            cardTitle = card.title,
+            onDismiss = { cardPendingMoveToProject = null },
+            onMoved = {
+                cardPendingMoveToProject = null
                 scope.launch { refresh() }
             },
         )
@@ -658,6 +676,7 @@ private fun CardListBody(
     onLongClick: (String) -> Unit,
     onDismissMenu: () -> Unit,
     onDeleteRequested: (HolderCard) -> Unit,
+    onMoveToProjectRequested: (HolderCard) -> Unit,
     onCreateChildCardRequested: (HolderCard) -> Unit,
     onMoveIntoRequested: (HolderCard) -> Unit,
     boardViewEnabled: Boolean,
@@ -876,6 +895,10 @@ private fun CardListBody(
                                     )
                                     HorizontalDivider()
                                 }
+                                DropdownMenuItem(
+                                    text = { Text("Move to another project…") },
+                                    onClick = { onMoveToProjectRequested(card) },
+                                )
                                 DropdownMenuItem(
                                     text = { Text("Delete") },
                                     onClick = { onDeleteRequested(card) },

@@ -219,6 +219,41 @@ private void test_keep_both_card_versions() {
     }
 }
 
+private void test_move_card_to_project() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card\":{\"card_id\":\"new\"},"
+        + "\"moved\":[{\"old_card_id\":\"c1\",\"new_card_id\":\"new\"},{\"old_card_id\":\"c2\",\"new_card_id\":\"n2\"}],"
+        + "\"people_left_behind\":[\"ann\"],\"text_links_left_behind\":2}}");
+    transport.enqueue_read(409, "{\"ok\":false,\"error\":{\"code\":\"conflict\",\"message\":\"no file\"}}");
+    transport.enqueue_read(200, "{\"ok\":true}");
+    var client = make_client(transport);
+    for (int i = 0; i < 3; i++) {
+        bool done = false;
+        HolderLinux.CardsMoved? moved = null;
+        Error? failure = null;
+        client.move_card_to_project.begin("p1", "c1", "p2", (obj, res) => {
+            try { moved = client.move_card_to_project.end(res); } catch (Error e) { failure = e; }
+            done = true;
+        });
+        assert(wait_for_condition(() => done));
+        assert(transport.last_method == "POST");
+        assert(transport.last_uri.has_suffix("/projects/p1/cards/c1/move-to-project"));
+        if (i == 0) {
+            assert(((!) moved).new_card_id == "new");
+            assert(((!) moved).card_count == 2);
+            assert(((!) moved).people_left_behind == 1);
+            assert(((!) moved).describe("Plan", "Shopping")
+                   == "Moved \"Plan\" to Shopping. A link to 1 person stayed behind. 2 [[links]] in the text no longer work.");
+            assert(new HolderLinux.CardsMoved("new", 1, 0, 0).describe("Plan", "Shopping")
+                   == "Moved \"Plan\" to Shopping.");
+            assert(new HolderLinux.CardsMoved("new", 1, 0, 1).describe("Plan", "Shopping")
+                   == "Moved \"Plan\" to Shopping. 1 [[link]] in the text no longer works.");
+        } else {
+            assert(i == 1 ? failure is HolderLinux.ApiError.CONFLICT : failure is HolderLinux.ApiError.PROTOCOL);
+        }
+    }
+}
+
 private void test_merge_text() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"text\":\"both\"}}");
@@ -995,6 +1030,7 @@ public static int main(string[] args) {
     Test.add_func("/api_client_cards/create_link_missing_data_and_move_missing_data_are_protocol_errors",
                   test_create_link_missing_data_and_move_missing_data_are_protocol_errors);
     Test.add_func("/api_client_cards/keep_both_card_versions", test_keep_both_card_versions);
+    Test.add_func("/api_client_cards/move_card_to_project", test_move_card_to_project);
     Test.add_func("/api_client_cards/merge_text", test_merge_text);
     Test.add_func("/api_client_cards/create_update_position_and_move_card_success",
                   test_create_update_position_and_move_card_success);

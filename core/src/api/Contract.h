@@ -443,6 +443,14 @@ struct CardMove {
                                       ///< for its current parent. Ignored by the other intents.
 };
 
+/// The project a card moves to, and where that project keeps the files attached to it.
+struct CardMoveToProject {
+  std::string project_id; ///< The project to move the card to.
+  std::optional<std::string>
+      location_id; ///< The storage location, in that project, for the attached files. May be left
+                   ///< out when it has only one, or when nothing is attached.
+};
+
 /// What the link points at.
 enum class NewLinkTargetType { Card, AiMessage, AiThread, Resource, Identity };
 
@@ -1407,6 +1415,27 @@ struct KeptCardVersions {
   Card card; ///< The card, with the new text.
   std::optional<Card> copy_card; ///< A new card holding the version that was replaced; null when
                                  ///< the new text is what the card already had.
+};
+
+/// The ID a card had, and the one it has in its new project.
+struct MovedCard {
+  std::string old_card_id; ///< The card's ID in the project it came from, where it is in the trash.
+  std::string new_card_id; ///< The card's ID in the project it moved to.
+};
+
+/// A card in its new project, with what came along and what didn't.
+struct CardsMoved {
+  Card card; ///< The card, in the project it moved to.
+  std::vector<MovedCard>
+      moved; ///< The card and every card below it, parents before their children.
+  std::vector<std::string>
+      people_left_behind; ///< The IDs of people the cards were linked to, or who are credited on
+                          ///< their attached files. They are only known in the project the cards
+                          ///< came from, so those links stayed there.
+  std::int32_t text_links_left_behind{
+  }; ///< How many [[links]] in cards' text no longer find their card, because it is now in another
+     ///< project than the text, or because the other project had a card with that title already.
+     ///< The text is as it was.
 };
 
 /// A tag and how many of a project's live cards carry it.
@@ -3329,6 +3358,30 @@ Card move_card(
     const CardMove& move
 );
 
+/// Move a card, and the cards below it, to another project.
+/// They go to the end of that project's top level, with their text, tags, milestones and attached
+/// files. Each gets a new ID, and its history there starts now. The originals go to the trash of
+/// the project they came from, whose history still has them, so anyone who shares that project can
+/// still read them.
+///
+/// Links between these cards and others keep working, in both directions. [[Links]] in the text
+/// only do so between cards that move together, as they can't lead to another project. Links to
+/// people and to conversations with the Assistant stay behind, and so does text read from an
+/// attached file, which can be read again.
+///
+/// Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
+/// project has nowhere to keep it or several places and location_id doesn't say which, or when a
+/// conversation with the Assistant is among the cards. Moving a card to the project it is in is an
+/// InvalidMove.
+/// @throws NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted,
+/// RepositoryLocked
+CardsMoved move_card_to_project(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id,
+    const CardMoveToProject& destination
+);
+
 /// Tag a card.
 /// The tag is kept with the card, apart from its content, which is not changed. A card that already
 /// carries the tag, kept with it or written in its content, is left as it is. A card in the trash
@@ -4750,11 +4803,12 @@ CardConnections suggest_card_connections(
 /// @throws KeyringUnavailable, KeyMissing, DataCorrupted
 std::vector<HomeDevice> list_home_devices(holder_context& context);
 
-/// Take a device off the list, on all of the person's devices once Home has synced.
-/// That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the
-/// person has to block it on the Git server. The device this is asked on is a Conflict.
+/// Take a device off the list, on all of the person's devices once Home has synced. Returns those
+/// that are left. That doesn't lock it out, and it keeps what it has. To keep a lost one from
+/// getting more, the person has to block it on the Git server. The device this is asked on is a
+/// Conflict.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
-void remove_home_device(holder_context& context, std::string device_id);
+std::vector<HomeDevice> remove_home_device(holder_context& context, std::string device_id);
 
 /// Say what this device calls itself, for the list of devices in Home.
 /// Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the

@@ -1,31 +1,35 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 from typing_extensions import Self
 
-T = TypeVar("T", bound="NoneTypeResponse")
+if TYPE_CHECKING:
+    from ..models.cards_moved import CardsMoved
+
+
+T = TypeVar("T", bound="CardsMovedResponse")
 
 
 @_attrs_define
-class NoneTypeResponse:
+class CardsMovedResponse:
     """
     Attributes:
         ok (bool):
-        data (None):
+        data (CardsMoved): A card in its new project, with what came along and what didn't.
     """
 
     ok: bool
-    data: None
+    data: CardsMoved
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         ok = self.ok
 
-        data = self.data
+        data = self.data.to_dict()
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -40,18 +44,20 @@ class NoneTypeResponse:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.cards_moved import CardsMoved
+
         d = dict(src_dict)
         ok = d.pop("ok")
 
-        data = d.pop("data")
+        data = CardsMoved.from_dict(d.pop("data"))
 
-        none_type_response = cls(
+        cards_moved_response = cls(
             ok=ok,
             data=data,
         )
 
-        none_type_response.additional_properties = d
-        return none_type_response
+        cards_moved_response.additional_properties = d
+        return cards_moved_response
 
     @property
     def additional_keys(self) -> list[str]:

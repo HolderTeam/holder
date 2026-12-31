@@ -2,6 +2,12 @@ namespace HolderLinux {
 
 public interface IApiHttpTransport : Object {
     public abstract async ApiHttpBytesResponse send_and_read(Soup.Message message) throws Error;
+    // For work that can take any time, such as copying large files. The daemon is on this computer, so
+    // if it stops, that is noticed at once.
+    public virtual async ApiHttpBytesResponse send_and_read_without_limit(Soup.Message message) throws Error {
+        return yield send_and_read(message);
+    }
+
     public virtual async ApiHttpBytesResponse send_and_read_ocr_preview(Soup.Message message) throws Error {
         return yield send_and_read(message);
     }
@@ -57,6 +63,11 @@ public class SoupApiHttpTransport : Object, IApiHttpTransport {
 
     public async ApiHttpBytesResponse send_and_read(Soup.Message message) throws Error {
         var body = yield session.send_and_read_async(message, Priority.DEFAULT, null);
+        return new ApiHttpBytesResponse(message.get_status(), body);
+    }
+
+    public async ApiHttpBytesResponse send_and_read_without_limit(Soup.Message message) throws Error {
+        var body = yield streaming_session.send_and_read_async(message, Priority.DEFAULT, null);
         return new ApiHttpBytesResponse(message.get_status(), body);
     }
 

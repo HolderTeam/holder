@@ -188,6 +188,16 @@ Card move_card(holder_context& context, std::string project_id, std::string card
   return card;
 }
 
+CardsMoved move_card_to_project(
+    holder_context& context, std::string project_id, std::string card_id, const CardMoveToProject& destination
+) {
+  auto card = live_card(context, project_id, card_id);
+  if (destination.project_id == project_id) throw InvalidMove("the card is in that project already");
+  card.project_id = destination.project_id;
+  card.card_id = "moved-" + card_id;
+  return {card, {{card_id, card.card_id}}, {"person"}};
+}
+
 
 Card add_card_tag(holder_context& context, std::string project_id, std::string card_id, std::string tag) {
   if (tag.front() == '#') throw InvalidArgument("not a tag: " + tag);
@@ -493,7 +503,7 @@ HomeProject ensure_home_project(holder_context& context) {
 
 std::vector<HomeDevice> list_home_devices(holder_context&) { return {}; }
 
-void remove_home_device(holder_context&, std::string) {}
+std::vector<HomeDevice> remove_home_device(holder_context&, std::string) { return {}; }
 
 void name_this_device(holder_context&, std::string, std::optional<std::string>) {}
 

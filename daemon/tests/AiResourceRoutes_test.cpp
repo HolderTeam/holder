@@ -622,6 +622,77 @@ TEST_CASE("While stopping, a refused file doesn't stop the others", "[resources]
   CHECK(completed == jobs.size() - 1);
 }
 
+TEST_CASE("A card moves to another project with a file in its own folder", "[resources][routes]") {
+  LocationRouteFixture f;
+  // The list of projects is kept there.
+  holder::test::EnvGuard data("XDG_DATA_HOME", (f.root / "data").string());
+  holder::test::EnvGuard config("XDG_CONFIG_HOME", (f.root / "config").string());
+  holder::git::RealGitOps git;
+  const auto post = [&](const std::string& path, const nlohmann::json& body) {
+    return f.call(http::verb::post, path, body, "project", true, {}, &git);
+  };
+  const auto made = [&](const std::string& path, const nlohmann::json& body) {
+    const auto response = post(path, body);
+    INFO(response.body());
+    REQUIRE(http::to_status_class(response.result()) == http::status_class::successful);
+    return nlohmann::json::parse(response.body())["data"];
+  };
+  const auto project = [&](const std::string& name) {
+    return made(
+               "/projects",
+               {{"name", name}, {"privacy_mode", "plain"}, {"root_path", (f.root / name).string()}}
+    )["project_id"]
+        .get<std::string>();
+  };
+  const auto home = project("mine");
+  const auto shared = project("shared");
+  const std::string card = made("/projects/" + home + "/cards", {{"title", "Holiday"}})["card_id"];
+  const std::string location = made(
+      "/locations",
+      {{"project_id", home}, {"name", "Photos"}, {"provider", "local_directory"}}
+  )["location_id"];
+  holder::resource::LocationBindingStore bindings(*f.secrets);
+  const auto photos = (f.root / "photos").string();
+  bindings.bind(home, location, {1, "local_directory", {{"root_path", photos}}}, "Photos", 1);
+  const auto source = f.root / "beach.jpg";
+  std::ofstream(source, std::ios::binary) << "jpeg bytes";
+  (void)made(
+      "/imports",
+      {{"project_id", home},
+       {"card_id", card},
+       {"location_id", location},
+       {"source_path", source.string()}}
+  );
+  holder::api::wait_for_asset_import_jobs();
+  const auto move = "/projects/" + home + "/cards/" + card + "/move-to-project";
+
+  SECTION("into the same folder") {
+    const auto moved = made(move, {{"project_id", shared}});
+    CHECK(moved["card"]["title"] == "Holiday");
+    CHECK(moved["people_left_behind"].empty());
+    const auto locations = holder::resource::LocationRepo(f.db).list(shared);
+    REQUIRE(locations.size() == 1);
+    const auto binding = bindings.get(shared, locations.front().location_id);
+    REQUIRE(binding.has_value());
+    CHECK(binding->values.at("root_path") == photos);
+    const auto resources = holder::resource::ResourceRepo(f.db).list(shared);
+    REQUIRE(resources.size() == 1);
+    const auto bundle = holder::resource::ResourceRepo(f.db).get_bundle(
+        resources.front().resource_id
+    );
+    CHECK(std::filesystem::exists(
+        std::filesystem::path(photos) / bundle->assets.at(0).placements.at(0).object_key
+    ));
+  }
+  SECTION("not from a device that isn't set up for it") {
+    bindings.unbind(home, location);
+    const auto refused = post(move, {{"project_id", shared}});
+    CHECK(refused.result() == http::status::conflict);
+    CHECK(refused.body().find("Photos") != std::string::npos);
+    CHECK(holder::resource::ResourceRepo(f.db).list(shared).empty());
+  }
+}
+
 TEST_CASE("Polling an unknown asset import job is not found", "[resources][routes]") {
   LocationRouteFixture f;
   const auto missing = f.poll_import("missing");

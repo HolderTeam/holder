@@ -9,6 +9,7 @@
 #include "platform/ProfileLock.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -19,8 +20,14 @@ class RealGitOps;
 namespace holder::home {
 class HomeJoining;
 }
+namespace holder::model {
+struct Location;
+}
 namespace holder::privacy {
 class SecretStore;
+}
+namespace holder::resource {
+class StorageProvider;
 }
 
 // The services operations run with. holder_context_open makes a context that owns its database
@@ -69,6 +76,20 @@ struct holder_context {
   std::shared_ptr<holder::git::GitCredentialProvider> credential_provider; // nullable
   // A host can supply its device keyring for location binding metadata.
   holder::privacy::SecretStore* secret_store = nullptr;
+
+  // For a host that keeps each location's sign-in or folder itself, instead of registering a
+  // provider for each kind (holder::capi::storage_provider).
+  struct HostStorage {
+    // Opens a location. One that is just being made has the location whose place it shares.
+    std::function<std::shared_ptr<holder::resource::StorageProvider>(
+        const holder::model::Location& location,
+        const holder::model::Location* same_place_as
+    )>
+        open;
+    std::filesystem::path staging_root;
+  };
+  HostStorage host_storage;
+
   // While this device is joining a Home (api/HomeJoining.cpp).
   std::shared_ptr<holder::home::HomeJoining> home_joining;
 };

@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.contract.Cards
+import team.holder.android.contract.ConflictException
 import team.holder.android.contract.NewCard
 import team.holder.android.contract.Milestones
 import team.holder.android.contract.MilestoneDate
@@ -288,6 +289,46 @@ class HolderNativeIntegrationTest {
         HolderNative.retrieveAsset(imported.resourceId, imported.assetId, placement.placementId,
                                    destination.absolutePath)
         assertEquals(source.readText(), destination.readText())
+    }
+
+    @Test
+    fun aCardMovesToAnotherProjectWithItsFileFromTheCloud() {
+        initialize()
+        val now = System.currentTimeMillis() / 1000
+        val from = HolderNative.createProject("Garden")
+        val to = HolderNative.createProject("Shopping")
+        val card = HolderNative.createCard(from.projectId, "Tomatoes", "Body")
+        val locationId = UUID.randomUUID().toString()
+        HolderNative.createLocation(locationId, from.projectId, "Drive", "google-drive", emptyMap(), now)
+        val objects = mutableMapOf<String, ByteArray>()
+        StorageHosts.registerStorageProvider(RegisterStorageProviderKind.GOOGLE_DRIVE, object : StorageProvider {
+            override fun put(objectKey: String, stagedFilePath: String, storedSize: Long, storedSha256: String) {
+                objects[objectKey] = File(stagedFilePath).readBytes()
+            }
+            override fun get(objectKey: String, destinationFilePath: String) {
+                File(destinationFilePath).writeBytes(objects.getValue(objectKey))
+            }
+            override fun exists(objectKey: String): Boolean = objects.containsKey(objectKey)
+            override fun remove(objectKey: String) { objects.remove(objectKey) }
+        })
+        val source = File(dataDir, "photo.txt").apply { writeText("a photo") }
+        HolderNative.importAsset(from.projectId, card.cardId, locationId, source.absolutePath)
+
+        // Nowhere to keep it there yet, so nothing moves.
+        assertThrows(ConflictException::class.java) {
+            HolderNative.moveCardToProject(from.projectId, card.cardId, to.projectId)
+        }
+        assertEquals(emptyList<HolderCard>(), HolderNative.listCards(to.projectId))
+
+        HolderNative.createLocation(UUID.randomUUID().toString(), to.projectId, "Drive", "google-drive", emptyMap(), now)
+        val moved = HolderNative.moveCardToProject(from.projectId, card.cardId, to.projectId)
+        assertEquals(moved.card.cardId, HolderNative.listCards(to.projectId).single().cardId)
+        val resource = HolderNative.listResources(to.projectId).single()
+        val asset = HolderNative.getResource(to.projectId, resource.resourceId).assets.single()
+        val back = File(dataDir, "back.txt")
+        HolderNative.retrieveAsset(resource.resourceId, asset.assetId, asset.placements.single().placementId,
+                                   back.absolutePath)
+        assertEquals("a photo", back.readText())
     }
 
     @Test

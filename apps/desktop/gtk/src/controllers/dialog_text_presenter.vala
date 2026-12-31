@@ -27,6 +27,16 @@ internal class DialogTextPresenter : Object { // LCOV_EXCL_LINE: declaration-onl
                 + "Trash tool, one at a time.").printf(card_title, children);
     }
 
+    public static string move_to_project_body(string card_title, int child_count, bool may_be_shared) {
+        var text = child_count == 0
+            ? "Where should \"%s\" go?".printf(card_title)
+            : "Where should \"%s\" and the cards inside it go?".printf(card_title);
+        if (may_be_shared) {
+            text += "\n\nAnyone who shares this project can still find it in the project’s history.";
+        }
+        return text;
+    }
+
     public static string create_linked_card_body(string target) {
         return "No card matches [[%s]] in this project.".printf(target);
     }

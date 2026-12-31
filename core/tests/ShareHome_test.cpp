@@ -462,8 +462,8 @@ TEST_CASE(
     });
   };
   const auto remove = [](Device& device, const std::string& id) {
-    device.use([&] {
-      contract::remove_home_device(device.context, id);
+    return device.use([&] {
+      return contract::remove_home_device(device.context, id);
     });
   };
   const auto latest = [](Device& device) {
@@ -516,7 +516,7 @@ TEST_CASE(
   // Off the list, and it stays off when the phone syncs again.
   CHECK_THROWS_AS(remove(phone, pixel.device_id), contract::Conflict);
   CHECK_THROWS_AS(remove(laptop, holder::identity::uuid_v4()), contract::NotFound);
-  remove(laptop, pixel.device_id);
+  CHECK(remove(laptop, pixel.device_id).size() == 1);
   CHECK(listed(laptop).size() == 1);
   CHECK_THROWS_AS(remove(laptop, pixel.device_id), contract::NotFound);
   laptop.sync(home.project_id);

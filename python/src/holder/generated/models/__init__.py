@@ -179,6 +179,7 @@ from .card_metadata import CardMetadata
 from .card_metadata_response import CardMetadataResponse
 from .card_move import CardMove
 from .card_move_intent import CardMoveIntent
+from .card_move_to_project import CardMoveToProject
 from .card_neighbours import CardNeighbours
 from .card_neighbours_response import CardNeighboursResponse
 from .card_prompt import CardPrompt
@@ -198,6 +199,8 @@ from .card_response import CardResponse
 from .card_summary import CardSummary
 from .card_update import CardUpdate
 from .card_version_to_keep import CardVersionToKeep
+from .cards_moved import CardsMoved
+from .cards_moved_response import CardsMovedResponse
 from .caste_info import CasteInfo
 from .caste_info_name import CasteInfoName
 from .caste_recommended_model import CasteRecommendedModel
@@ -418,6 +421,7 @@ from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
 from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
+from .moved_card import MovedCard
 from .my_identity import MyIdentity
 from .my_identity_choice import MyIdentityChoice
 from .my_identity_response import MyIdentityResponse
@@ -431,7 +435,6 @@ from .new_resource import NewResource
 from .new_resource_attribution import NewResourceAttribution
 from .new_storage_location import NewStorageLocation
 from .new_translation import NewTranslation
-from .none_type_response import NoneTypeResponse
 from .ocr_pack import OcrPack
 from .ocr_pack_catalog import OcrPackCatalog
 from .ocr_pack_catalog_response import OcrPackCatalogResponse
@@ -774,6 +777,7 @@ __all__ = (
     "CardMetadataResponse",
     "CardMove",
     "CardMoveIntent",
+    "CardMoveToProject",
     "CardNeighbours",
     "CardNeighboursResponse",
     "CardPrompt",
@@ -791,6 +795,8 @@ __all__ = (
     "CardSummary",
     "CardUpdate",
     "CardVersionToKeep",
+    "CardsMoved",
+    "CardsMovedResponse",
     "CasteInfo",
     "CasteInfoName",
     "CasteRecommendedModel",
@@ -993,6 +999,7 @@ __all__ = (
     "MissingProject",
     "MissingProjectListResponse",
     "MissingProjectReason",
+    "MovedCard",
     "MyIdentity",
     "MyIdentityChoice",
     "MyIdentityResponse",
@@ -1006,7 +1013,6 @@ __all__ = (
     "NewResourceAttribution",
     "NewStorageLocation",
     "NewTranslation",
-    "NoneTypeResponse",
     "OcrPack",
     "OcrPackCatalog",
     "OcrPackCatalogResponse",

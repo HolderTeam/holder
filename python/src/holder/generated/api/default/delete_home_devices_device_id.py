@@ -7,7 +7,7 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.error_response import ErrorResponse
-from ...models.none_type_response import NoneTypeResponse
+from ...models.home_device_list_response import HomeDeviceListResponse
 from ...types import Response
 
 
@@ -27,9 +27,9 @@ def _get_kwargs(
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> ErrorResponse | NoneTypeResponse | None:
+) -> ErrorResponse | HomeDeviceListResponse | None:
     if response.status_code == 200:
-        response_200 = NoneTypeResponse.from_dict(response.json())
+        response_200 = HomeDeviceListResponse.from_dict(response.json())
 
         return response_200
 
@@ -71,7 +71,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[ErrorResponse | NoneTypeResponse]:
+) -> Response[ErrorResponse | HomeDeviceListResponse]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -84,8 +84,9 @@ def sync_detailed(
     device_id: str,
     *,
     client: AuthenticatedClient | Client,
-) -> Response[ErrorResponse | NoneTypeResponse]:
-    """Take a device off the list, on all of the person's devices once Home has synced.
+) -> Response[ErrorResponse | HomeDeviceListResponse]:
+    """Take a device off the list, on all of the person's devices once Home has synced. Returns those that
+    are left.
 
      That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person
     has to block
@@ -99,7 +100,7 @@ def sync_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ErrorResponse | NoneTypeResponse]
+        Response[ErrorResponse | HomeDeviceListResponse]
     """
 
     kwargs = _get_kwargs(
@@ -117,8 +118,9 @@ def sync(
     device_id: str,
     *,
     client: AuthenticatedClient | Client,
-) -> ErrorResponse | NoneTypeResponse | None:
-    """Take a device off the list, on all of the person's devices once Home has synced.
+) -> ErrorResponse | HomeDeviceListResponse | None:
+    """Take a device off the list, on all of the person's devices once Home has synced. Returns those that
+    are left.
 
      That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person
     has to block
@@ -132,7 +134,7 @@ def sync(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ErrorResponse | NoneTypeResponse
+        ErrorResponse | HomeDeviceListResponse
     """
 
     return sync_detailed(
@@ -145,8 +147,9 @@ async def asyncio_detailed(
     device_id: str,
     *,
     client: AuthenticatedClient | Client,
-) -> Response[ErrorResponse | NoneTypeResponse]:
-    """Take a device off the list, on all of the person's devices once Home has synced.
+) -> Response[ErrorResponse | HomeDeviceListResponse]:
+    """Take a device off the list, on all of the person's devices once Home has synced. Returns those that
+    are left.
 
      That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person
     has to block
@@ -160,7 +163,7 @@ async def asyncio_detailed(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[ErrorResponse | NoneTypeResponse]
+        Response[ErrorResponse | HomeDeviceListResponse]
     """
 
     kwargs = _get_kwargs(
@@ -176,8 +179,9 @@ async def asyncio(
     device_id: str,
     *,
     client: AuthenticatedClient | Client,
-) -> ErrorResponse | NoneTypeResponse | None:
-    """Take a device off the list, on all of the person's devices once Home has synced.
+) -> ErrorResponse | HomeDeviceListResponse | None:
+    """Take a device off the list, on all of the person's devices once Home has synced. Returns those that
+    are left.
 
      That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person
     has to block
@@ -191,7 +195,7 @@ async def asyncio(
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        ErrorResponse | NoneTypeResponse
+        ErrorResponse | HomeDeviceListResponse
     """
 
     return (

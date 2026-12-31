@@ -22,8 +22,8 @@ def register(contract: Contract) -> None:
 
     @contract.route("DELETE", "/home/devices/{device_id}",
                     errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
-    def remove_home_device(device_id: Annotated[str, Path(min_length=1)]) -> None:
-        """Take a device off the list, on all of the person's devices once Home has synced.
+    def remove_home_device(device_id: Annotated[str, Path(min_length=1)]) -> list[HomeDevice]:
+        """Take a device off the list, on all of the person's devices once Home has synced. Returns those that are left.
 
         That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person has to block
         it on the Git server. The device this is asked on is a Conflict.
