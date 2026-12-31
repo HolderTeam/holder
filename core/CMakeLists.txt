@@ -272,6 +272,8 @@ set(HOLDER_CORE_SOURCES
   src/platform/UserWork.cpp
   src/platform/time_zone/TimeZones.cpp
   src/privacy/CryptoService.cpp
+  src/privacy/Password.cpp
+  src/privacy/PasswordWords.cpp
   src/privacy/PlatformKeyring.cpp
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp

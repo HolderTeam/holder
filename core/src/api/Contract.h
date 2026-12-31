@@ -137,7 +137,13 @@ struct RebuildFailed : Error {
   using Error::Error;
 };
 
-/// The recovery token or its PIN is invalid, or the token belongs to another project.
+/// The recovery token was made by an older or newer Holder. The message says which, and what to do,
+/// for the user.
+struct RecoveryTokenFromAnotherVersion : Error {
+  using Error::Error;
+};
+
+/// The recovery token or its password is invalid, or the token belongs to another project.
 struct RecoveryTokenInvalid : Error {
   using Error::Error;
 };
@@ -717,10 +723,11 @@ struct RecoverySnapshotRestore {
 /// owner keeps, to open the project again on a device of their own.
 enum class RecoveryTokenExportRequestPurpose { Share, Recover };
 
-/// PIN used to wrap the project key, and who the file is for.
+/// Password for the file, and who the file is for.
 struct RecoveryTokenExportRequest {
-  std::string pin; ///< User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
-                   ///< for a plain project, whose file holds no key.
+  std::string pin; ///< Password that will open the file, as typed: Core ignores spaces, invisible
+                   ///< characters and the case of A to Z. At least 12 characters without those.
+                   ///< Ignored, and may be empty, for a plain project, whose file holds no key.
   RecoveryTokenExportRequestPurpose purpose =
       RecoveryTokenExportRequestPurpose::Share; ///< Share for a file someone else will open, which
                                                 ///< a Home never has: a Conflict. Recover for one
@@ -728,10 +735,11 @@ struct RecoveryTokenExportRequest {
                                                 ///< device of their own.
 };
 
-/// PIN and recovery key message to restore.
+/// Password and recovery key message to restore.
 struct RecoveryTokenImportRequest {
-  std::string pin; ///< PIN the key was wrapped with. Ignored, and may be empty, for a plain
-                   ///< project, whose file holds no key.
+  std::string
+      pin; ///< Password the file was made with, as typed; Core ignores the same differences as when
+           ///< exporting. Ignored, and may be empty, for a plain project, whose file holds no key.
   std::string recovery_token; ///< A Holder Message (.holder) of type recovery.key.
 };
 
@@ -1828,6 +1836,12 @@ struct RecoverySnapshotPage {
                                   ///< those without a card preview.
   std::optional<std::string>
       next_cursor; ///< Pass back to read the next page; null on the last page.
+};
+
+/// A password Core made up.
+struct GeneratedPassword {
+  std::string password; ///< Six ordinary words in lower case, with a space between each. Nothing
+                        ///< keeps a copy, so show it to the user.
 };
 
 /// A portable encrypted project key.
@@ -3821,11 +3835,17 @@ Project restore_recovery_snapshot_file(
     std::optional<std::string> asset_directory
 );
 
-/// Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote
+/// Make up a password for a recovery file or an invitation.
+/// Six words chosen at random, which is too many to guess and few enough to write down. Each call
+/// gives another. It is not logged or stored.
+GeneratedPassword generate_password();
+
+/// Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
 /// travels without any user or password in it. A plain project's token holds no key and needs no
-/// PIN: it names the project and its Git remote, so another device with access to that remote can
-/// add the project. A plain project without a remote is InvalidArgument, as is an encrypted project
-/// with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
+/// password: it names the project and its Git remote, so another device with access to that remote
+/// can add the project. A plain project without a remote is InvalidArgument, as is an encrypted
+/// project with a password under 12 characters. A Home can only be exported to recover it:
+/// otherwise it is a Conflict.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
 ProjectRecoveryTokenExportResult export_project_recovery_token(
     holder_context& context,
@@ -3835,7 +3855,8 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
 
 /// Restore an encrypted project's key from a token for that project. A plain project's token holds
 /// no key, so it's RecoveryTokenInvalid.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
+/// @throws NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+/// DataCorrupted, RepositoryLocked
 ProjectRecoveryTokenImportResult import_project_recovery_token(
     holder_context& context,
     std::string project_id,
@@ -3846,9 +3867,10 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 /// If the token names a Git remote, configure it and attempt a pull. A project this device already
 /// has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
 /// reported in the result. Returns 201 when the project was created, otherwise 200. A plain
-/// project's token needs no PIN; one for a project this device holds in the other privacy mode is
-/// RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
+/// project's token needs no password; one for a project this device holds in the other privacy mode
+/// is RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
+/// @throws NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+/// DataCorrupted, RepositoryLocked
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request

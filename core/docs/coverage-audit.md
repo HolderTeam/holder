@@ -149,7 +149,7 @@ exclusion permission:
 | History output enums | `History.cpp:52,64,194` | Exhaustive private output mappings. Invalid persisted/input values must be tested at their validation boundaries rather than fabricated internal values. |
 | Project-history privacy | `History.cpp:145–147` | Current optional metadata enrichment catches privacy failures before this outer translator. Preserve the fallback. Card-history key failures are reachable and already tested. |
 | Recovery output enums | `RecoverySnapshots.cpp:56,72,87,102` | Private serializers receive validated values. Invalid persisted snapshots are rejected earlier. |
-| Recovery crypto | `RecoveryTokens.cpp:37–39` | Crypto initialization/internal dependency failure and final fallback. Bad PIN, envelope and key cases already exercise normal validation. Do not hide the crypto failure solely because libsodium lacks an allocator seam. |
+| Recovery crypto | `RecoveryTokens.cpp:37–39` | Crypto initialization/internal dependency failure and final fallback. Bad password, envelope and key cases already exercise normal validation. Do not hide the crypto failure solely because libsodium lacks an allocator seam. |
 | Rebuild size | `Rebuild.cpp:36` | The private response-count overflow guard requires more than INT32_MAX durable objects. Keep this resource boundary visible until a useful bounded test seam is justified. |
 | Placement key space | `CardHierarchy.cpp:83` | A fully widened placement with no endpoints uses integer-spaced keys. Exhaustion requires an impractically large collection. Neighbor exhaustion and widening are tested. |
 | Legacy milestone | `CardStore.cpp:807` | An existing end value without a legacy epoch conflicts with earlier front-matter date validation. Keep the defensive guard. |
@@ -345,7 +345,7 @@ Three test cases (86 assertions across their sections) cover:
   Git HEAD stay unchanged; the existing token is still readable. A healthy export
   works after injection is disabled.
 - Existing-project and global token import translate an initialization failure to
-  `HOLDER_ERROR_RECOVERY_TOKEN_INVALID`, matching the current recovery policy.
+  `HOLDER_ERROR_DATA_CORRUPTED`, as the file and its password may be fine.
   Neither the existing project/key nor an empty target is changed. Retrying with
   the same valid token and healthy dependency succeeds and restores the same key.
 

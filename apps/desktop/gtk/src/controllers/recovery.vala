@@ -1,12 +1,20 @@
 namespace HolderLinux {
 
-public class RecoveryController : Object {
+public class RecoveryController : Object, IPasswordMaker {
     private IRecoveryContext context;
     private IRecoveryService service;
 
     public RecoveryController(IRecoveryContext context, IRecoveryService? service = null) {
         this.context = context;
         this.service = service ?? new RecoveryService();
+    }
+
+    public async string make_password() throws Error {
+        var api = context.get_api_client();
+        if (api == null) {
+            throw new IOError.FAILED("API client not connected.");
+        }
+        return yield ((!) api).generate_password();
     }
 
     public async string export_recovery_token(string project_id, string pin) throws Error {

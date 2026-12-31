@@ -16,12 +16,12 @@ T = TypeVar("T", bound="RecoveryTokenExportRequest")
 
 @_attrs_define
 class RecoveryTokenExportRequest:
-    """PIN used to wrap the project key, and who the file is for.
+    """Password for the file, and who the file is for.
 
     Attributes:
-        pin (str): User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project,
-            whose file holds
-            no key.
+        pin (str): Password that will open the file, as typed: Core ignores spaces, invisible characters and the case of
+            A to Z. At
+            least 12 characters without those. Ignored, and may be empty, for a plain project, whose file holds no key.
         purpose (RecoveryTokenExportRequestPurpose | Unset): Share for a file someone else will open, which a Home never
             has: a Conflict. Recover for one its owner keeps, to
             open the project again on a device of their own. Default: RecoveryTokenExportRequestPurpose.SHARE.
