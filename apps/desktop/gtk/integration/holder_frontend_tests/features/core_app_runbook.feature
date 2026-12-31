@@ -144,7 +144,7 @@ Feature: Core app run book
     When I open the toolbox panel
     Then I should see toolbox content "Flowboard"
     When I switch to toolbox tool "Connections"
-    Then I should see toolbox content "Add graph connection"
+    Then I should see toolbox content "Add Link…"
     When I switch to toolbox tool "Resources"
     Then I should see toolbox content "No resources in this project."
     When I switch to toolbox tool "Terminals"

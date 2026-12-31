@@ -1058,8 +1058,8 @@ public class AssetPreviewPane : Object {
             max_children_per_line = 3
         };
         actions.set_margin_bottom(10);
-        actions.set_margin_start(10);
-        actions.set_margin_end(10);
+        actions.set_margin_start(4);
+        actions.set_margin_end(4);
         var attach = new Gtk.Button.with_label("Attach File…");
         attach.clicked.connect(() => attach_requested());
         actions.append(new Gtk.FlowBoxChild() { child = attach, focusable = false });

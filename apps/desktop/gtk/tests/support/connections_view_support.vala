@@ -411,7 +411,7 @@ public class ConnectionsViewHarness : Object {
         assert(actions != null);
         foreach (var widget in cv_descendants((!) actions)) {
             var button = widget as Gtk.Button;
-            if (button != null && ((!) button).get_tooltip_text() == "Add graph connection") {
+            if (button != null && ((!) button).get_tooltip_text() == "Add Link…") {
                 return (!) button;
             }
         }

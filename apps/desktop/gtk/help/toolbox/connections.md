@@ -13,13 +13,14 @@ Connections help you think in connected ideas, not just isolated cards.
 
 ## See how your ideas relate to others at a glace
 
-Connections shows cards in their immediate intellectual neighbourhood.
+A card has links: to other cards, from them, and in its text. **Card Details**, beside the card, lists
+them. Connections is the project's map of all those links, so a link added in one place shows in both.
 
   - Click a card in the left explorer sidebar to centre the graph on that card.
   - Arrows show the direction of the connection.
-  - Card Details, beside the card, lists the current card's links. Its **Show in Graph** opens this graph.
+  - **Show in Graph** in Card Details opens this graph.
   - Click any card in the graph to jump to it.
   - Click a project card to open that project overview.
-  - Use the + button, or **Add Link…** in Card Details, to add an explicit graph connection (depends_on, blocks, etc) between cards.
+  - Use **Add Link…**, the + button here, to link two cards and say how they relate (depends on, blocks, etc). Card Details has it too.
   - Hierarchical connections (parent/child, next/previous) are made in the flowboard and shown automatically.
   - Internal [[wiki-style]] links are shown when they resolve to cards in the same project.

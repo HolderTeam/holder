@@ -566,13 +566,13 @@ class LinuxDogtailDriver(FrontendDriver):
             interval=0.2,
         )
         self._click_named_control("Add Link…")
-        dialog = self._wait_for(lambda: self._find_dialog("Add Graph Connection"), timeout=10.0)
+        dialog = self._wait_for(lambda: self._find_visible_named(self._current_app(), "Add Link"), timeout=10.0)
         self._select_dropdown_option(dialog, "Target card", target_title)
         self._select_dropdown_option(dialog, "Kind", "Related to")
         add = self._wait_for(lambda: self._find_sensitive_named(dialog, "Add"), timeout=10.0)
         self._click_node(add)
         self._wait_for(
-            lambda: True if self._find_dialog("Add Graph Connection") is None else None,
+            lambda: True if self._find_visible_named(self._current_app(), "Add Link") is None else None,
             timeout=10.0,
             interval=0.2,
         )

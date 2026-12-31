@@ -20,7 +20,7 @@ public class ConnectionsAddLinkRequest : Object {
 }
 
 public class ConnectionsAddLinkPresenter { // LCOV_EXCL_LINE: declaration-only coverage artifact
-    // Turns the Add Graph Connection dialog state into a request. The kind dropdown lists
+    // Turns the Add Link dialog state into a request. The kind dropdown lists
     // available_kinds followed by a trailing "custom" entry.
     public static ConnectionsAddLinkRequest? resolve(Gee.List<string> target_ids,
                                                      uint target_index,

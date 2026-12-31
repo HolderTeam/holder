@@ -244,8 +244,8 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         content_shell.append(graph_scroller);
 
         connections_add_graph_link_btn = new Gtk.Button.from_icon_name("list-add-symbolic");
-        connections_add_graph_link_btn.set_tooltip_text("Add graph connection");
-        connections_add_graph_link_btn.update_property(Gtk.AccessibleProperty.LABEL, "Add graph connection", -1);
+        connections_add_graph_link_btn.set_tooltip_text("Add Link…");
+        connections_add_graph_link_btn.update_property(Gtk.AccessibleProperty.LABEL, "Add Link…", -1);
         connections_add_graph_link_btn.set_sensitive(false);
         connections_add_graph_link_btn.clicked.connect(() => {
             open_add_graph_link_dialog();
@@ -489,7 +489,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             return;
         }
 
-        var dialog = new Adw.AlertDialog("Add Graph Connection", "Create an explicit card-to-card connection.");
+        var dialog = new Adw.AlertDialog("Add Link", "Link this card to another one.");
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("add", "Add");
         dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED);
