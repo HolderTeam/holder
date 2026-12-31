@@ -1,11 +1,15 @@
+#include "api/Contract.h"
+#include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "index/FtsIndexer.h"
 #include "model/Project.h"
 #include "privacy/CryptoService.h"
 #include "privacy/PlatformKeyring.h"
 #include "privacy/ProjectPrivacy.h"
 #include "privacy/SecretStore.h"
 #include "project/ProjectRepo.h"
+#include "sync/ProjectSyncOperation.h"
 
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
@@ -883,6 +887,71 @@ TEST_CASE("a ProjectKeyScope asks the keyring once per key until it closes", "[p
     CHECK(decrypt_project_blob("proj-scope", "key-scope", blob) == "card text");
   }
   CHECK(counted_lookups == 3);
+}
+
+namespace {
+std::string synced_project_key;
+
+holder::privacy::PlatformKeyringLookupResult
+counted_synced_key_lookup(const holder::privacy::PlatformKeyringSecretRef&) {
+  ++counted_lookups;
+  if (counted_lookup_fails)
+    return {.secret = std::nullopt, .error_message = std::string("keyring locked")};
+  return {.secret = synced_project_key, .error_message = std::nullopt};
+}
+} // namespace
+
+TEST_CASE("A sync asks the keyring for the project's key once", "[privacy][sync]") {
+  // The daemon syncs in the background without any API call around it.
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  holder::git::RealGitOps git;
+  holder_context context{db, fts, &git};
+  context.data_dir = dir / "data";
+  context.projects_root = dir / "projects";
+  holder::contract::NewProject request;
+  request.name = "Garden";
+  request.privacy_mode = holder::contract::NewProjectPrivacyMode::EncryptedGit;
+  const auto project_id = holder::contract::create_project(context, request).project_id;
+  for (const auto* title : {"Apples", "Pears", "Plums"}) {
+    holder::contract::NewCard card;
+    card.title = title;
+    holder::contract::create_card(context, project_id, card);
+  }
+  const auto server = (dir / "server.git").string();
+  git_repository* repo = nullptr;
+  REQUIRE(git_repository_init(&repo, server.c_str(), 1) == 0);
+  git_repository_free(repo);
+  holder::contract::ProjectUpdate update;
+  update.git_remote_url = server;
+  holder::contract::update_project(context, project_id, update);
+
+  const auto project = holder::project::ProjectRepo(db).get(project_id);
+  synced_project_key = holder::privacy::key_to_base64(
+      holder::privacy::load_project_key_bytes(project_id, project->project_key_id.value())
+  );
+  EnvUnsetGuard unset_test_keystore("HOLDER_TEST_KEYSTORE_DIR");
+  PlatformKeyringLookupHookGuard hook_guard(&counted_synced_key_lookup);
+  counted_lookup_fails = false;
+  const auto sync = [&] {
+    counted_lookups = 0;
+    return holder::sync::run_project_sync(
+        db,
+        &fts,
+        git,
+        project_id,
+        {.pull = true, .push = true, .branch = "", .now = 100}
+    );
+  };
+  CHECK(sync().succeeded());
+  CHECK(counted_lookups == 1);
+  // The key isn't kept for the next sync, so a keyring locked since then is noticed.
+  CHECK(sync().succeeded());
+  CHECK(counted_lookups == 1);
+  counted_lookup_fails = true;
+  CHECK_FALSE(sync().succeeded());
+  CHECK(counted_lookups > 0);
 }
 #endif
 

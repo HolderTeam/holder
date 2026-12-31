@@ -13,6 +13,7 @@
 #include "home/MergeHome.h"
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
+#include "privacy/ProjectKeyScope.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
@@ -119,6 +120,9 @@ ProjectSyncResult sync_once(
   if (!request.pull && !request.push) {
     throw std::invalid_argument("project sync must request pull, push, or both");
   }
+  // Every card is read, so ask the keyring for the project's key once, not once per file. The
+  // API's callers hold a scope already; the daemon's background syncs don't.
+  const holder::privacy::ProjectKeyScope project_keys;
 
   holder::project::ProjectRepo projects(db);
   const auto initial = projects.get(project_id);
