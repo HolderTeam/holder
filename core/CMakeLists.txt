@@ -332,6 +332,10 @@ elseif(APPLE)
 else()
   list(APPEND HOLDER_CORE_SOURCES src/platform/time_zone/TimeZonesChrono.cpp)
 endif()
+if(MSVC)
+  # A debug build of it has more sections than an object file holds without this.
+  set_property(SOURCE src/api/ContractCApi.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+endif()
 add_library(holder STATIC ${HOLDER_CORE_SOURCES})
 add_library(Holder::Core ALIAS holder)
 set_target_properties(holder PROPERTIES
