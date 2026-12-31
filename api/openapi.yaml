@@ -4629,8 +4629,14 @@ paths:
   /projects/{project_id}/cards:
     get:
       summary: Page through a project's live cards.
-      description: 'Tag result views use updated_desc, which puts the latest card update first and breaks
-        ties by descending card ID.
+      description: 'By default this is what the main views show: plain cards, and with tag also the AI
+        cards and threads someone
+
+        gave that tag. Pass card_type for the others, such as a conversation''s cards with its ID as parent.
+
+
+        Tag result views use updated_desc, which puts the latest card update first and breaks ties by
+        descending card ID.
 
         Rebuilding the projection from the same card files preserves this order.
 
@@ -4703,9 +4709,23 @@ paths:
       - name: include_child_count
         in: query
         required: false
-        schema: {type: boolean, description: Include each card's count of live children., default: false,
-          title: Include Child Count}
-        description: Include each card's count of live children.
+        schema: {type: boolean, description: 'Include each card''s count of live children: those the main
+            views show, or every one when card_type is given.', default: false, title: Include Child Count}
+        description: 'Include each card''s count of live children: those the main views show, or every
+          one when card_type is given.'
+      - name: card_type
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - enum: [any, ai, thread]
+            type: string
+          - {type: 'null'}
+          description: Omit for the cards the main views show; any selects every card, including types
+            this Holder doesn't know; ai and thread select only that type.
+          title: Card Type
+        description: Omit for the cards the main views show; any selects every card, including types this
+          Holder doesn't know; ai and thread select only that type.
       responses:
         '200':
           description: Successful Response
@@ -5847,8 +5867,11 @@ paths:
     get:
       summary: 'Read the cards around a live card: edited just before and after it, and beside it among
         its siblings.'
-      description: 'Lets a client offer next and previous cards without listing the project. A missing
-        or trashed card is not
+      description: 'Lets a client offer next and previous cards without listing the project. For a card
+        the main views show, these
+
+        are other cards they show; for an AI card or a thread, others of its type. A missing or trashed
+        card is not
 
         found.'
       parameters:
@@ -13491,13 +13514,16 @@ components:
           items: {$ref: '#/components/schemas/CardMetadata'}
           type: array
           title: Created Cards
-          description: The live cards made in the window, by when they were made and then by ID.
+          description: The live cards made in the window, without AI cards and threads, by when they were
+            made and then by ID.
         updated_cards:
           items: {$ref: '#/components/schemas/CardMetadata'}
           type: array
           title: Updated Cards
-          description: The live cards last changed in the window, other than by being made, by when and
-            then by ID.
+          description: 'The live cards last changed in the window, other than by being made, without AI
+            cards and threads, by when and
+
+            then by ID.'
       additionalProperties: false
       type: object
       required: [milestones, created_cards, updated_cards]
@@ -17212,7 +17238,7 @@ components:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project's ID.}
         card_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Card
-            Count, description: The project's live cards.}
+            Count, description: 'The project''s live cards, without AI cards and threads.'}
         last_card_change_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808,
           format: int64, title: Last Card Change At, description: 'When a card in the project last changed,
             moving one to the trash included; absent when it has no cards.'}
@@ -17319,9 +17345,11 @@ components:
         can_be_shared: {type: boolean, title: Can Be Shared, description: 'False for a Home, this device''s
             or one that another device made: every way of sharing it is refused.'}
         card_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Card
-            Count, description: The project's live cards; present when asked for.}
+            Count, description: 'The project''s live cards, without AI cards and threads; present when
+            asked for.'}
         root_card_count: {type: integer, maximum: 2147483647, minimum: -2147483648, format: int32, title: Root
-            Card Count, description: The project's live root cards; present when asked for.}
+            Card Count, description: 'The project''s live root cards, without AI cards and threads; present
+            when asked for.'}
       additionalProperties: false
       type: object
       required: [project_id, name, root_path, git_remote_url, git_provider, privacy_mode, project_key_id,
@@ -18109,9 +18137,15 @@ components:
         snippet: {type: string, title: Snippet, description: A highlighted excerpt from the match.}
         rank: {type: number, format: double, title: Rank, description: The FTS relevance score; lower
             scores rank first.}
+        card_type:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Card Type
+          description: 'What kind of card this is, as on the card: null for a plain card.'
       additionalProperties: false
       type: object
-      required: [card_id, title, updated_at, created_at, snippet, rank]
+      required: [card_id, title, updated_at, created_at, snippet, rank, card_type]
       title: SearchCard
       description: A card matching a full-text query.
     SearchCardListResponse:

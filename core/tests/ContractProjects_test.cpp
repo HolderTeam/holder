@@ -325,7 +325,8 @@ TEST_CASE(
       10,
       std::nullopt,
       true,
-      false
+      false,
+      std::nullopt
   );
   REQUIRE(cards.items.size() == 1);
   REQUIRE(cards.items[0].title == "Welcome to Holder");

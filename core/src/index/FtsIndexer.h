@@ -79,6 +79,7 @@ class FtsIndexer {
     long long created_at = 0;
     std::string snippet;
     double rank = 0.0;
+    std::optional<std::string> card_type = std::nullopt; // For a card that isn't a plain one.
     std::optional<PdfPage> pdf_page;
   };
 

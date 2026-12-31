@@ -10,6 +10,7 @@ from ._workspace_contract import Resource as ResourceRecord
 from .exceptions import ProtocolError
 
 type _CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"]
+type _CardType = Literal["any", "ai", "thread"] | None
 
 
 class TagMembership(TypedDict):
@@ -85,10 +86,13 @@ def iter_card_records(
     parent: str | None = None,
     tag: str | None = None,
     order: _CardOrder = "card_id_asc",
+    card_type: _CardType = None,
 ) -> Iterator[CardListItem]:
     """Yield detached live card records from a project, in card ID order by default.
 
     Pass ``parent="roots"`` for root cards or a parent card ID for its children.
+    By default these are the cards the main views show; pass ``card_type="any"`` for
+    AI cards and threads as well, or ``"ai"`` or ``"thread"`` for only those.
     Parent and tag filters combine. Keep the session open while iterating.
     Each page reads current data, so edits can appear in the export.
     """
@@ -99,6 +103,7 @@ def iter_card_records(
         parent=parent,
         tag=tag,
         order=order,
+        card_type=card_type,
     )
 
 
@@ -111,6 +116,7 @@ def iter_card_batches(
     parent: str | None = None,
     tag: str | None = None,
     order: _CardOrder = "card_id_asc",
+    card_type: _CardType = None,
 ) -> Iterator[list[CardListItem]]:
     """Yield detached batches of live cards with the same filters as iter_card_records.
 
@@ -131,6 +137,7 @@ def iter_card_batches(
         parent=parent,
         tag=tag,
         order=order,
+        card_type=card_type,
         limit=page_size,
     )
     if batch_size == page_size:
@@ -158,6 +165,7 @@ def _iter_card_records(
     parent: str | None,
     tag: str | None,
     order: _CardOrder,
+    card_type: _CardType,
     limit: int = 200,
 ) -> Iterator[CardListItem]:
     cursor = None
@@ -170,6 +178,7 @@ def _iter_card_records(
             parent=parent,
             tag=tag,
             order=order,
+            card_type=card_type,
             limit=limit,
         )
         items, cursor = page["items"], page["next_cursor"]
@@ -188,7 +197,9 @@ def _export_project_records(
     project = session.get_project(project_id)
     cards = session.card_operations
     card_records = list(
-        iter_card_records(cards, project_id, include_content=include_content)
+        iter_card_records(
+            cards, project_id, include_content=include_content, card_type="any"
+        )
     )
     links: list[Link] = []
     milestones: list[Milestone] = []
