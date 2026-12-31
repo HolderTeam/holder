@@ -109,7 +109,7 @@ class DeviceInvitations::Attempt {
         db,
         git,
         std::move(access),
-        options_.folder / progress().id,
+        options_.folder / progress().id.substr(0, 8), // Short, for Windows' limit on paths.
         expires_at - kCodeLastsSeconds
     );
     {
