@@ -11996,7 +11996,8 @@ paths:
 
         scheme, run as a project tag''s words or another live card''s title does, next to each
 
-        other within a sentence. A tag''s words are its last part, split at - and _; a title has
+        other within a sentence. AI cards and threads are not suggested as links. A tag''s words are its
+        last part, split at - and _; a title has
 
         at most eight words. Words within the card''s own tags are left out, as are tags it
 
@@ -12327,7 +12328,9 @@ paths:
 
         to be the most similar in the project: in a large one, a closer card may be missed. How
 
-        cards are found may change between versions. A missing or trashed card is not found.'
+        cards are found may change between versions. AI cards and threads are not returned, as in the
+
+        main lists, but this card may be one. A missing or trashed card is not found.'
       requestBody:
         content:
           application/json:
@@ -16038,8 +16041,10 @@ components:
           description: 'into makes the card target_card_id''s last child; before and after place it beside
             target_card_id, as its
 
-            sibling; left and right swap it with its previous or next sibling; to_start and to_end make
-            it the first or
+            sibling; left and right move it past its previous or next sibling, and past any the main lists
+            leave out, or
+
+            for an AI card or thread any of another type; to_start and to_end make it the first or
 
             last of its siblings; up_level makes it its grandparent''s last child.'
         target_card_id: {$ref: '#/components/schemas/CardId', description: 'The card to move into, before

@@ -4028,12 +4028,14 @@ private void test_a_card_with_children_asks_what_to_trash() {
     var f = new WindowFixture();
     f.open_loaded();
     var w = f.window;
-    w.card_store_for_tests.append(
-        new HolderLinux.CardSummary("c1-child", "p1", "Child", "c1-child.md", 2.0, "c1", 30, 30)
-    );
+    // Children the sidebar doesn't show, such as AI cards, count too.
+    f.api.card_children = 2;
 
+    // Asked again before the count is back, it still asks once.
+    w.confirm_move_card_to_trash("c1");
     w.confirm_move_card_to_trash("c1");
     var dialog = f.wait_for_dialog();
+    assert(((Adw.AlertDialog) dialog).body.contains("Its 2 child cards"));
     av_answer(dialog, "subtree");
     assert(wait_for_condition(() => f.api.delete_card_calls == 1));
     f.destroy();

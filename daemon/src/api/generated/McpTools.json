@@ -5378,7 +5378,7 @@
     },
     {
       "name": "find_similar_cards",
-      "description": "Find cards similar to a card among its project's cards.\n\nCompares the words and numbers in cards' titles and bodies, as get_term_statistics counts\nthem, words rarer in the project weighing more. Tags listed in a card's front matter don't\ncount. Every card returned shares a telling word with this one, but they are not promised\nto be the most similar in the project: in a large one, a closer card may be missed. How\ncards are found may change between versions. A missing or trashed card is not found.\n\nFinds similar cards, not necessarily the closest ones.",
+      "description": "Find cards similar to a card among its project's cards.\n\nCompares the words and numbers in cards' titles and bodies, as get_term_statistics counts\nthem, words rarer in the project weighing more. Tags listed in a card's front matter don't\ncount. Every card returned shares a telling word with this one, but they are not promised\nto be the most similar in the project: in a large one, a closer card may be missed. How\ncards are found may change between versions. AI cards and threads are not returned, as in the\nmain lists, but this card may be one. A missing or trashed card is not found.\n\nFinds similar cards, not necessarily the closest ones.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -15620,7 +15620,7 @@
                   "up_level"
                 ],
                 "title": "Intent",
-                "description": "into makes the card target_card_id's last child; before and after place it beside target_card_id, as its\nsibling; left and right swap it with its previous or next sibling; to_start and to_end make it the first or\nlast of its siblings; up_level makes it its grandparent's last child."
+                "description": "into makes the card target_card_id's last child; before and after place it beside target_card_id, as its\nsibling; left and right move it past its previous or next sibling, and past any the main lists leave out, or\nfor an AI card or thread any of another type; to_start and to_end make it the first or\nlast of its siblings; up_level makes it its grandparent's last child."
               },
               "target_card_id": {
                 "$ref": "#/$defs/CardId",
@@ -18974,7 +18974,7 @@
     },
     {
       "name": "suggest_card_connections",
-      "description": "Suggest tags and links for a card from its project's own tags and card titles.\n\nReads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times.\n\nTags that similar cards carry are suggested too, whether or not the card mentions them.\nOf the ten cards find_similar_cards gives, at least two must carry the tag, and theirs\nmust be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are\ncounted. A missing or trashed card is not found.\n\nAccept a suggestion with add_card_tag, or add_card_link with if_absent.",
+      "description": "Suggest tags and links for a card from its project's own tags and card titles.\n\nReads the card as get_card_keyphrases does and finds where its words, by tokenize's stems\nscheme, run as a project tag's words or another live card's title does, next to each\nother within a sentence. AI cards and threads are not suggested as links. A tag's words are its last part, split at - and _; a title has\nat most eight words. Words within the card's own tags are left out, as are tags it\ncarries, itself, and cards it already links to. A title of one word matches only as\nwritten, ignoring case. Exact matches come first, then those whose words are rarer across\nthe project, by term statistics, and that occur more often and earlier, the title\ncounting three times.\n\nTags that similar cards carry are suggested too, whether or not the card mentions them.\nOf the ten cards find_similar_cards gives, at least two must carry the tag, and theirs\nmust be at least 30% of the ten's scores added up, or 40% when fewer than 1,000 cards are\ncounted. A missing or trashed card is not found.\n\nAccept a suggestion with add_card_tag, or add_card_link with if_absent.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
