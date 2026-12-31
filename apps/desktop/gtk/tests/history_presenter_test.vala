@@ -55,6 +55,8 @@ private void test_undo_names_targets_and_explains_history_limits() {
     assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result).contains("outside the current"));
     result.status = "history_limit";
     assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result).contains("Too many later saves"));
+    entry.delegation_status = "running";
+    assert(HolderLinux.ProjectHistoryPresenter.assignment_summary(entry).has_prefix("Linking notes · "));
 }
 
 private void test_delegated_summary_keeps_uncertainty_visible() {

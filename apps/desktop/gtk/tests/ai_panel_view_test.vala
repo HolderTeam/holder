@@ -916,7 +916,7 @@ private Gtk.CheckButton? source_choice(Gtk.Widget widget, string title) {
     return null;
 }
 
-private void test_link_picker_binds_destination() {
+private void exercise_link_picker(bool allow) {
     var api = new TagAssignmentApi() { include_card2 = true };
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
@@ -947,9 +947,13 @@ private void test_link_picker_binds_destination() {
     assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("“Plants” · c2"));
     assert(find_label_with_prefix(confirm, "“Peas” · c1") != null);
     assert(api.launches == 0 && !panel.cloud_notice_seen);
-    confirm.response("cancel");
+    confirm.response(allow ? "ok" : "cancel");
     settle();
-    assert(api.launches == 0 && !panel.cloud_notice_seen);
+    assert(api.launches == (allow ? 1 : 0) && panel.cloud_notice_seen == allow);
+    if (allow) {
+        assert(api.grant.links() && api.grant.target_id == "c2");
+        assert(api.grant.card_ids.length == 1 && api.grant.card_ids[0] == "c1");
+    }
     window.destroy();
 }
 
@@ -2036,7 +2040,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/tag-picker", test_tag_picker_requires_confirmation);
-    Test.add_func("/holder/ai-panel/link-picker", test_link_picker_binds_destination);
+    Test.add_func("/holder/ai-panel/link-picker-confirm", () => { exercise_link_picker(true); });
+    Test.add_func("/holder/ai-panel/link-picker-cancel", () => { exercise_link_picker(false); });
     Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);

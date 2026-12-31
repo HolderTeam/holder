@@ -621,9 +621,9 @@ public class AssignmentPermission : Object {
         return status == "running" || status == "locked";
     }
 
-    public static string outcome(string state) {
+    public static string outcome(string state, bool links) {
         switch (state) {
-            case "running": return "Tagging notes";
+            case "running": return links ? "Linking notes" : "Tagging notes";
             case "completed": return "Completed";
             case "stopped": return "Stopped";
             case "revoked": return "Permission revoked";

@@ -71,14 +71,14 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         if (reversed > 0) result += " · %d undone".printf(reversed);
         if (entry.delegation_status != "") {
             bool links = entry.changes[0].kind == "link";
-            if (links) result = "Links · " + result;
+            if (links && entry.delegation_status != "running") result = "Links · " + result;
             if (existing > 0) result += links ? " · %d already linked".printf(existing)
                                              : " · %d already tagged".printf(existing);
             int remaining = entry.changes.length - saved - existing;
             if (remaining > 0 && entry.delegation_status != "running" && entry.delegation_status != "locked")
                 result += " · %d left for review".printf(remaining);
             if (attention) result += " · Needs attention";
-            return AssignmentPermission.outcome(entry.delegation_status) + " · " + result;
+            return AssignmentPermission.outcome(entry.delegation_status, links) + " · " + result;
         }
         if (attention) result += " · Needs attention";
         return count + " · " + result;

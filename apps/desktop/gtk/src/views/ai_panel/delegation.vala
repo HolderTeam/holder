@@ -72,7 +72,7 @@ internal class DelegationView : Gtk.Box {
         visible = grant != null;
         if (grant != null) {
             progress.label = "%s · %s · %d of %d checked · %d saved · %d calls".printf(
-                grant.project_name, AssignmentPermission.outcome(grant.status), grant.processed,
+                grant.project_name, AssignmentPermission.outcome(grant.status, grant.links()), grant.processed,
                 grant.card_ids.length, grant.changed, grant.calls);
             if (grant.links()) progress.label += "\nLinks to “" + grant.target_title + "”";
             if (!grant.active()) progress.label += "\nInspect changes and undo in History → Assistant assignments.";

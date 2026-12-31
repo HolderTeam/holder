@@ -241,8 +241,9 @@ revoke. A duplicate confirmation cannot repeat a call or save.
 ### Delegate links to one destination
 
 Choose an assistant and select **Delegate links…**. Pick one destination
-and 1–16 other saved plain notes in this project. For example, choose
-**Allotment planting plan** as the destination and select notes about
+and 1–16 other saved plain notes in this project. The destination needs
+a title of up to 512 bytes. For example, choose **Allotment planting
+plan** as the destination and select notes about
 seeds and planting dates as sources. Check the direction of the links,
 the titles and the card IDs, especially when two notes share a name.
 Only **Allow once and start** authorizes the assignment. Use **Plan
@@ -262,9 +263,10 @@ a paused save resumes.
 - Holder asks for a brief description of the connection and a decision.
   It discards the description. Only an explicit match can add a link.
   A model can still miss useful links or link unrelated notes.
-- The same limits and controls as delegated tags apply. Up to 12 links,
-  one model call per selected source, ten minutes including pauses, and
-  one active assignment across both types. Use **Stop** or **Revoke**
+- Holder allows one active assignment across tags and links. It can add
+  up to 12 links in ten minutes including pauses, with one model call per
+  selected source. A source over 4,096 bytes for title and body together
+  is left for review without a model call. Use **Stop** or **Revoke**
   to end permission. Already saved changes can sync.
 - The authenticated daemon uses `POST /ai/link-assignments/preview`,
   `POST /ai/link-assignments/{assignment_id}/run`,
