@@ -165,10 +165,10 @@ internal class MissingProjectsDialog : Adw.Dialog {
         }
         if (!removed && MissingProjectsText.can_be_removed(project)) {
             var remove = new Gtk.Button.from_icon_name("user-trash-symbolic") {
-                valign = Gtk.Align.CENTER, tooltip_text = "Remove from My Projects…"
+                valign = Gtk.Align.CENTER, tooltip_text = "Remove from your projects…"
             };
             remove.add_css_class("flat");
-            remove.update_property(Gtk.AccessibleProperty.LABEL, "Remove %s from My Projects".printf(project.name), -1);
+            remove.update_property(Gtk.AccessibleProperty.LABEL, "Remove %s from your projects".printf(project.name), -1);
             remove.clicked.connect(() => { ask_to_remove(project); });
             row.add_suffix(remove);
         }

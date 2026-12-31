@@ -88,7 +88,9 @@ private class MissingProjectsFixture : Object {
 
     public Adw.AlertDialog question() {
         assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
-        return (Adw.AlertDialog) (!) window.get_visible_dialog();
+        var dialog = (Adw.AlertDialog) (!) window.get_visible_dialog();
+        wait_for_dialog_open_frames(dialog);
+        return dialog;
     }
 
     public bool question_gone() {
@@ -128,17 +130,17 @@ private void test_a_finished_project_can_be_removed_and_brought_back() {
 
     // It asks first, and says when it can't.
     f.api.remove_failure = "Home is locked";
-    av_button_with_tooltip(f.dialog, "Remove from My Projects…").clicked();
+    av_button_with_tooltip(f.dialog, "Remove from your projects…").clicked();
     av_answer(f.question(), "cancel");
     assert(f.question_gone());
     assert(f.api.off_the_list.is_empty && !f.shows("Couldn't remove it from your projects: Home is locked"));
-    av_button_with_tooltip(f.dialog, "Remove from My Projects…").clicked();
+    av_button_with_tooltip(f.dialog, "Remove from your projects…").clicked();
     av_answer(f.question(), "remove");
     assert(wait_for_condition(() => f.shows("Couldn't remove it from your projects: Home is locked")));
     assert(f.question_gone() && changes == 0);
 
     f.api.remove_failure = null;
-    av_button_with_tooltip(f.dialog, "Remove from My Projects…").clicked();
+    av_button_with_tooltip(f.dialog, "Remove from your projects…").clicked();
     av_answer(f.question(), "remove");
     assert(wait_for_condition(() => changes == 1 && f.shows("Removed Projects")));
     assert(f.shows(HolderLinux.MissingProjectsText.NONE));
