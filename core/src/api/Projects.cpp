@@ -8,6 +8,7 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "git/GitOps.h"
+#include "history/FirstPush.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
@@ -23,6 +24,7 @@
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
+#include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
 
@@ -129,8 +131,8 @@ std::vector<ProjectListItem> list(
   for (auto i = start; i < end; ++i) {
     ProjectListItem item{to_project(projects[i]), std::nullopt, std::nullopt};
     if (include_card_counts) {
-      item.card_count = cards.count_all_not_deleted(projects[i].project_id);
-      item.root_card_count = cards.count_roots_not_deleted(projects[i].project_id);
+      item.card_count = cards.count_listed(projects[i].project_id);
+      item.root_card_count = cards.count_listed_roots(projects[i].project_id);
     }
     out.push_back(std::move(item));
   }
@@ -179,6 +181,8 @@ Project update(
     const ProjectUpdate& request
 ) {
   auto project = find(context, project_id);
+  // Its name isn't known until it has been read.
+  holder::sync::read_unread_project(context.db, &context.fts, project);
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git != nullptr ? *context.git : own_git.emplace();
   auto operation = git.lock_operation(project.root_path);
@@ -197,6 +201,8 @@ Project update(
   const auto now = now_epoch_seconds();
   git.open_for_writing(project.root_path);
   if (remote != project.git_remote_url) {
+    // Removing it removes what shows that this project was ever pushed.
+    if (project.privacy_mode == "encrypted_git") holder::history::may_be_shared(project.root_path);
     // The remote is stored only once Git has it.
     if (remote) {
       try {
@@ -422,7 +428,7 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
     for (const auto& project : holder::project::ProjectRepo(context.db).list())
       out.push_back(
           {project.project_id,
-           cards.count_all_not_deleted(project.project_id),
+           cards.count_listed(project.project_id),
            cards.last_change_at(project.project_id)}
       );
     return out;

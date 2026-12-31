@@ -1062,8 +1062,7 @@ TEST_CASE("Listener stop drops queued background work and returns promptly", "[l
 
   const auto dir = make_temp_dir();
   const auto db_path = dir / "holder.db";
-  holder::platform::Db db;
-  db.open(db_path);
+  auto db = open_db_with_schema(db_path);
   std::promise<void> foreground_started;
   auto foreground_entered = foreground_started.get_future();
   std::latch foreground_gate{1};

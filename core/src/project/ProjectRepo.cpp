@@ -330,6 +330,30 @@ void ProjectRepo::update_id_scheme(
   }
 }
 
+void ProjectRepo::update_times(
+    const std::string& project_id,
+    long long created_at,
+    long long updated_at
+) {
+  static constexpr const char* SQL =
+      "UPDATE projects SET created_at = ?, updated_at = ? WHERE project_id = ?;";
+
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
+    throw_sqlite(db_.handle(), "prepare update project times failed"); // LCOV_EXCL_LINE
+  }
+
+  bind_int64(stmt, 1, created_at);
+  bind_int64(stmt, 2, updated_at);
+  bind_text(stmt, 3, project_id);
+
+  const int rc = sqlite3_step(stmt);
+  sqlite3_finalize(stmt);
+  if (rc != SQLITE_DONE) {
+    throw_sqlite(db_.handle(), "update project times failed"); // LCOV_EXCL_LINE
+  }
+}
+
 void ProjectRepo::touch_updated(const std::string& project_id, long long updated_at) {
   static constexpr const char* SQL = "UPDATE projects SET updated_at = ? WHERE project_id = ?;";
 

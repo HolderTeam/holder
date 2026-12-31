@@ -88,7 +88,6 @@ internal interface IToolboxEventSink : Object {
     public abstract void confirm_move_card_to_trash(string card_id);
     public abstract void reload_card_after_history_restore(string card_id);
     public abstract void select_ai_thread_from_history(string thread_id);
-    public abstract void send_current_card_as_email();
     public abstract void save_home_recovery_file();
     public abstract void append_text_to_current_card(string text);
     public abstract void log_activity(string kind,
@@ -124,7 +123,6 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void history_restore_succeeded(string card_id);
     public abstract signal void history_card_open_requested(string card_id);
     public abstract signal void history_ai_thread_open_requested(string thread_id);
-    public abstract signal void send_card_as_email_requested();
     public abstract signal void save_recovery_file_requested();
     public abstract signal void terminal_copy_to_card_requested(string text);
     public abstract signal void activity_requested(string kind,
@@ -155,6 +153,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_toggle_toolbox_requested();
     public abstract void on_find_replace_requested();
     public abstract void on_print_requested();
+    public abstract void on_email_card_requested();
     public abstract void on_show_local_info_requested();
     public abstract void on_show_preferences_requested();
     public abstract void on_show_about_requested();
@@ -336,7 +335,6 @@ public class ToolboxPane : Object {
     public signal void history_restore_succeeded(string _project_id, string card_id);
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
-    public signal void send_card_as_email_requested();
     public signal void save_recovery_file_requested();
     public signal void terminal_copy_to_card_requested(string text);
     public signal void activity_requested(string kind, string message, string? project_id, string? card_id, ActivityDetails? details);
@@ -1344,9 +1342,6 @@ private void test_toolbox_event_sink_forwards_every_event() {
     assert(mw.select_ai_thread_from_history_calls == 1);
     assert(mw.last_select_ai_thread_from_history_thread_id == "t1");
 
-    sink.send_current_card_as_email();
-    assert(mw.send_current_card_as_email_calls == 1);
-
     sink.save_home_recovery_file();
     assert(mw.save_home_recovery_file_calls == 1);
 
@@ -1467,11 +1462,6 @@ private void test_toolbox_event_source_forwards_every_signal() {
     toolbox.history_ai_thread_open_requested("t1");
     assert(history_thread_open == "t1");
 
-    int send_email_calls = 0;
-    src.send_card_as_email_requested.connect(() => { send_email_calls++; });
-    toolbox.send_card_as_email_requested();
-    assert(send_email_calls == 1);
-
     int save_recovery_calls = 0;
     src.save_recovery_file_requested.connect(() => { save_recovery_calls++; });
     toolbox.save_recovery_file_requested();
@@ -1537,6 +1527,8 @@ private void test_window_action_sink_forwards_every_action() {
     sink.on_find_replace_requested();
     assert(mw.handle_find_replace_action_calls == 1);
 
+    sink.on_email_card_requested();
+    assert(mw.send_current_card_as_email_calls == 1);
     sink.on_print_requested();
     assert(mw.handle_print_action_calls == 1);
 

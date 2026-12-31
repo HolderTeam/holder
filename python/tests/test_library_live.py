@@ -720,13 +720,16 @@ def test_milestone_people_in_a_private_copy(daemon, tmp_path):
     ):
         milestones = session.projects.get(project_id).cards.get(card_id).milestones
         recipient = MilestonePerson(alice, "promised_to")
-        assert milestones.create(people=[recipient]).people == (recipient,)
+        shared = milestones.create(people=[recipient], outcome="skipped")
+        assert shared.people == (recipient,) and shared.outcome == "skipped"
+        assert shared.update(outcome="completed").outcome == "completed"
         session.download_recovery_bundle(project_id, archive)
         copy = workspace.restore_recovery_bundle(archive, name="Offline")
         cards = workspace.card_operations
         (card,) = cards.list_cards(copy.id)["items"]
         local = card["card_id"]
         (promise,) = cards.list_card_milestones(copy.id, local)
+        assert promise["resolution"] == {"outcome": "completed"}
         (person,) = promise["people"]
         assert person["identity_id"] != alice and person["role"] == "promised_to"
         revised = {**person, "role": "responsible"}
@@ -734,10 +737,26 @@ def test_milestone_people_in_a_private_copy(daemon, tmp_path):
             copy.id, local, promise["milestone_id"], {"people": [revised]}
         )
         assert updated["people"] == [revised] and updated["dates"] == []
+        assert updated["resolution"] == promise["resolution"]
+        reopened = cards.update_card_milestone(
+            copy.id,
+            local,
+            promise["milestone_id"],
+            {"resolution": {"outcome": "outstanding"}},
+        )
+        assert reopened["resolution"]["outcome"] == "outstanding"
+        assert reopened["people"] == [revised]
         meeting = cards.add_card_milestone(
-            copy.id, local, {"dates": [], "people": [{**person, "role": "participant"}]}
+            copy.id,
+            local,
+            {
+                "dates": [],
+                "people": [{**person, "role": "participant"}],
+                "resolution": {"outcome": "cancelled"},
+            },
         )
         assert meeting["people"] == [{**person, "role": "participant"}]
+        assert meeting["resolution"] == {"outcome": "cancelled"}
         cleared = cards.update_card_milestone(
             copy.id, local, meeting["milestone_id"], {"people": []}
         )
@@ -2330,7 +2349,7 @@ def test_shared_card_operations(shared_card_session):
             {"dates": [
                 {"role": "due", "date": day},
                 {"role": "review", "datetime": "2026-03-29T22:59:59Z"},
-            ]},
+            ], "resolution": {"outcome": "completed"}},
         )
         outside = cards.add_card_milestone(
             project_id, updated["card_id"],

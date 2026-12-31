@@ -60,6 +60,7 @@ def test_dataframes_keep_typed_columns_and_detach_dates_and_people(records):
             "card_id": "card",
             "milestone_id": "milestone",
             "people": [{"identity_id": "alice", "role": "participant"}],
+            "resolution": {"outcome": "completed"},
             "dates": [{"role": "due", "date": "2026-11-30"}],
             "kind": None,
             "description": "Read paper",
@@ -68,6 +69,8 @@ def test_dataframes_keep_typed_columns_and_detach_dates_and_people(records):
         }
     )
     frame = to_dataframes(records)["milestones"]
+    frame.loc[0, "resolution"]["outcome"] = "skipped"
+    assert records["milestones"][0]["resolution"]["outcome"] == "completed"
     frame.loc[0, "people"][0]["role"] = "responsible"
     assert records["milestones"][0]["people"][0]["role"] == "participant"
     dates = frame.loc[0, "dates"]

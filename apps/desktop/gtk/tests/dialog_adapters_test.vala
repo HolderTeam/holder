@@ -75,11 +75,6 @@ private class FakeRecoveryDialogOps : Object, HolderLinux.IRecoveryDialogOps {
         return "Fake import summary for %s".printf(result.project_id);
     }
 
-    public void save_payload_to_path(string? path, string payload) {
-        if (path == null || path.strip().length == 0) {
-            errors.add("Couldn't save the recovery file|Please choose a local filesystem path.");
-        }
-    }
 }
 
 // Answers the chooser questions: `choice` is what the user "picked", `cancel` dismisses the chooser,
@@ -432,31 +427,32 @@ private string[] label_texts(Gtk.Widget content) {
     return texts;
 }
 
-private void test_pin_dialog_shows_a_note_only_when_given() {
+private void test_pin_dialog_asks_for_nothing_else() {
     var plain = new RecoveryFixture();
     plain.adapter.request_pin("Unlock", "Enter it.", (pin) => {});
     var plain_labels = label_texts((!) plain.host.wait_for_dialog().get_extra_child());
     assert(plain_labels.length == 1 && plain_labels[0] == "Password");
-
-    var f = new RecoveryFixture();
-    f.adapter.request_pin("Export", "Set one.", (pin) => {}, "Note: longer is better.");
-    var labels = label_texts((!) f.host.wait_for_dialog().get_extra_child());
-    assert(labels.length == 2 && labels[1] == "Note: longer is better.");
 }
 
-private void test_pin_dialog_hands_over_the_trimmed_pin_only_on_continue() {
+private void test_pin_dialog_hands_over_the_pin_as_typed_only_on_continue() {
     var f = new RecoveryFixture();
     string? accepted = null;
     f.adapter.request_pin("Export", "Choose a PIN.", (pin) => { accepted = pin; });
     var dialog = f.host.wait_for_dialog();
-    entry_in(dialog).set_text("  1234 ");
+    var entry = entry_in(dialog);
+    entry.set_text("  1234 ");
+    assert(!entry.get_visibility());
+    entry.icon_press(Gtk.EntryIconPosition.SECONDARY);
+    assert(entry.get_visibility());
+    entry.icon_press(Gtk.EntryIconPosition.SECONDARY);
+    assert(!entry.get_visibility());
 
     dialog.response("cancel");
     assert(accepted == null);
     assert(f.toasts.size == 0);
 
     dialog.response("continue");
-    assert(accepted == "1234");
+    assert(accepted == "  1234 ");
 }
 
 private void test_pin_dialog_refuses_a_blank_pin_even_if_the_response_is_forced() {
@@ -558,63 +554,6 @@ private void test_importing_reports_an_unreadable_key_and_a_non_local_file() {
     f.host.assert_no_new_dialog();
 }
 
-private void test_saving_a_key_asks_the_chooser_for_the_default_name_and_hands_over_the_path() {
-    var f = new RecoveryFixture();
-    var path = Path.build_filename(Environment.get_tmp_dir(), "team-recovery.holder");
-    f.picker.choice = File.new_for_path(path);
-    bool called = false;
-    string? saved = null;
-
-    f.adapter.open_save_dialog("team-recovery.holder", (p) => { called = true; saved = p; });
-
-    assert(f.picker.requests.size == 1 && f.picker.requests[0] == "save|Save Recovery File|team-recovery.holder");
-    assert(wait_for_condition(() => called));
-    assert(saved == f.picker.choice.get_path());
-}
-
-private void test_saving_to_a_non_local_location_is_reported_instead_of_ignored() {
-    var f = new RecoveryFixture();
-    f.picker.choice = File.new_for_uri("https://example.test/remote.holder");
-    bool called = false;
-    string? saved = "unset";
-
-    // The window hands whatever it gets to RecoveryUiController.save_payload_to_path.
-    f.adapter.open_save_dialog("team-recovery.holder", (p) => {
-        called = true;
-        saved = p;
-        f.ui.save_payload_to_path(p, "payload");
-    });
-
-    assert(wait_for_condition(() => called));
-    assert(saved == null);
-    assert(f.ui_errors.size == 1);
-    assert(f.ui_errors[0] == "Couldn't save the recovery file|Please choose a local filesystem path.");
-}
-
-private void test_saving_does_nothing_when_dismissed_and_reports_a_chooser_failure() {
-    var f = new RecoveryFixture();
-    bool called = false;
-
-    f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
-    assert(f.picker.requests.size == 1);
-    settle();
-    assert(!called);
-
-    f.picker.cancel = true;
-    f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
-    assert(f.picker.requests.size == 2);
-    settle();
-    assert(!called);
-    assert(f.adapter_errors.size == 0);
-
-    f.picker.cancel = false;
-    f.picker.error = "disk not mounted";
-    f.adapter.open_save_dialog("x.holder", (p) => { called = true; });
-    assert(wait_for_condition(() => f.adapter_errors.size == 1));
-    assert(!called);
-    assert(f.adapter_errors[0] == "Couldn't save the recovery file|disk not mounted");
-}
-
 // --- print adapter -------------------------------------------------------------------------
 
 private class FakePrintService : HolderLinux.PrintService {
@@ -711,17 +650,14 @@ public static int main(string[] args) {
 
     var recovery = "/holder/dialog-adapters/recovery/";
     Test.add_func(recovery + "pin-gating", test_pin_dialog_only_enables_continue_for_a_non_blank_pin);
-    Test.add_func(recovery + "pin-continue", test_pin_dialog_hands_over_the_trimmed_pin_only_on_continue);
-    Test.add_func(recovery + "pin-note", test_pin_dialog_shows_a_note_only_when_given);
+    Test.add_func(recovery + "pin-continue", test_pin_dialog_hands_over_the_pin_as_typed_only_on_continue);
+    Test.add_func(recovery + "pin-only", test_pin_dialog_asks_for_nothing_else);
     Test.add_func(recovery + "pin-forced-blank", test_pin_dialog_refuses_a_blank_pin_even_if_the_response_is_forced);
     Test.add_func(recovery + "summary", test_import_summary_dialog_shows_the_controllers_summary);
     Test.add_func(recovery + "import", test_importing_a_key_asks_for_its_pin_and_hands_over_the_payload);
     Test.add_func(recovery + "import-nothing", test_importing_does_nothing_when_no_file_is_chosen_or_the_chooser_is_dismissed);
     Test.add_func(recovery + "import-chooser-failure", test_importing_reports_a_chooser_failure);
     Test.add_func(recovery + "import-bad-file", test_importing_reports_an_unreadable_key_and_a_non_local_file);
-    Test.add_func(recovery + "save", test_saving_a_key_asks_the_chooser_for_the_default_name_and_hands_over_the_path);
-    Test.add_func(recovery + "save-non-local", test_saving_to_a_non_local_location_is_reported_instead_of_ignored);
-    Test.add_func(recovery + "save-dismissed", test_saving_does_nothing_when_dismissed_and_reports_a_chooser_failure);
 
     var print = "/holder/dialog-adapters/print/";
     Test.add_func(print + "nothing", test_printing_nothing_is_a_toast_not_an_error);

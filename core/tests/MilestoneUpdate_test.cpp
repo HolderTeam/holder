@@ -346,6 +346,7 @@ TEST_CASE(
   holder::card::MilestoneUpdate update;
   update.has_kind = true;
   update.kind = "Renewal";
+  update.outcome = "completed";
   const auto result =
       store.update_milestone(project.project_id, card.card_id, original.milestone_id, update, 30);
   REQUIRE(result.has_value());
@@ -369,6 +370,8 @@ TEST_CASE(
   CHECK(projected[0].kind == std::optional<std::string>("Renewal"));
   CHECK(projected[1].milestone_id == second.milestone_id);
   CHECK(projected[1].kind == second.kind);
+  CHECK(projected[0].outcome == "completed");
+  CHECK(projected[1].outcome == "outstanding");
 
   const auto parsed = holder::core::parse_card_file(read_file(
       std::filesystem::path(project.root_path) / holder::core::card_rel_path(card.card_id)
@@ -393,6 +396,17 @@ TEST_CASE(
   CHECK(rebuilt[0].updated_at == 30);
   CHECK(rebuilt[0].kind == std::optional<std::string>("Renewal"));
   CHECK(rebuilt[0].description == original.description);
+  CHECK(rebuilt[0].outcome == "completed");
+
+  holder::card::MilestoneUpdate reopen;
+  reopen.outcome = "outstanding";
+  const auto reopened =
+      store.update_milestone(project.project_id, card.card_id, original.milestone_id, reopen, 50);
+  REQUIRE(reopened);
+  CHECK(reopened->outcome == "outstanding");
+  CHECK(reopened->updated_at == 50);
+  CHECK(reopened->dates == original.dates);
+  CHECK_FALSE(milestones.has_resolutions(project.project_id));
 }
 
 TEST_CASE(
@@ -506,4 +520,53 @@ TEST_CASE(
                       70
                   )
                   .has_value());
+}
+
+TEST_CASE(
+    "A milestone from a newer version doesn't stop a project, and can be edited",
+    "[milestones]"
+) {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts(db);
+  const auto project = create_project(db, "project", dir / "project");
+  holder::card::CardStore store(db, &fts);
+  const std::string card_id = "11111111-1111-4111-8111-111111111111";
+  const auto card = create_card(store, project.project_id, card_id);
+  store.add_milestone(milestone_for(project.project_id, card_id, "first"), 20);
+
+  const auto path = std::filesystem::path(project.root_path) / card.rel_path;
+  auto text = read_file(path);
+  const std::string id = "milestone_id: first\n";
+  const auto at = text.find(id);
+  REQUIRE(at != std::string::npos);
+  text.insert(
+      at + id.size(),
+      "    outcome: delegated\n"
+      "    people: [{identity_id: aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa, role: helper}]\n"
+  );
+  std::ofstream(path, std::ios::binary) << text;
+
+  holder::store::Rebuilder(db, &fts).rebuild_project(project);
+  const auto shown = [&] {
+    return holder::card::MilestoneRepo(db).list_for_card(project.project_id, card_id).at(0);
+  };
+  CHECK(shown().outcome == "outstanding");
+  CHECK(shown().people.empty());
+
+  holder::card::MilestoneUpdate update;
+  update.has_description = true;
+  update.description = "Edited";
+  REQUIRE(store.update_milestone(project.project_id, card_id, "first", update, 30));
+  store.update_content(card_id, "New text", std::nullopt, 40);
+  CHECK(shown().description == "Edited");
+  CHECK(read_file(path).find("outcome: delegated") != std::string::npos);
+  CHECK(read_file(path).find("role: helper") != std::string::npos);
+
+  holder::card::MilestoneUpdate close;
+  close.outcome = "completed";
+  REQUIRE(store.update_milestone(project.project_id, card_id, "first", close, 50));
+  CHECK(shown().outcome == "completed");
+  CHECK(read_file(path).find("delegated") == std::string::npos);
+  CHECK(read_file(path).find("role: helper") != std::string::npos);
 }

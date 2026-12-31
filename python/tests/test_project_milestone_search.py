@@ -17,6 +17,7 @@ def row(identity=FIRST_ID, *, dates=None, description="Release"):
     return {
         "milestone_id": identity,
         "people": [],
+        "resolution": {"outcome": "outstanding"},
         "project_id": "p-0",
         "card_id": "c-0000",
         "dates": dates

@@ -8,12 +8,14 @@
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "message/HolderMessage.h"
+#include "privacy/Password.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
+#include "sync/UnreadProject.h"
 
 #include <nlohmann/json.hpp>
 
@@ -21,6 +23,7 @@
 #include <cctype>
 #include <fstream>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -40,7 +43,17 @@ std::string unwrap_recovery_key(const std::string& text) {
     const auto envelope = holder::message::read(text);
     if (envelope.type != holder::message::kRecoveryKey)
       throw RecoveryTokenInvalid("that file isn't a recovery key");
-    return envelope.payload.dump();
+    const auto& payload = envelope.payload;
+    if (payload.is_object() && !payload.contains("plain_project")) {
+      const auto version = payload.value("version", nlohmann::json());
+      if (version.is_number_integer() && version != holder::privacy::kRecoveryTokenVersion)
+        throw RecoveryTokenFromAnotherVersion(
+            version < holder::privacy::kRecoveryTokenVersion
+                ? "This file was made by an older Holder and can't be opened any more. Make a new one."
+                : "This file was made by a newer Holder. Update Holder to open it."
+        );
+    }
+    return payload.dump();
   } catch (const holder::message::MessageInvalid& error) {
     throw RecoveryTokenInvalid(std::string("that file isn't a recovery key: ") + error.what());
   }
@@ -55,15 +68,32 @@ std::string wrap_recovery_key(const std::string& token) {
   return holder::message::write(std::move(envelope));
 }
 
+void require_strong_enough(const std::string& typed) {
+  std::string password;
+  try {
+    password = holder::privacy::normalize_password(typed);
+  } catch (const std::invalid_argument& error) {
+    throw InvalidArgument(error.what());
+  }
+  if (holder::privacy::password_characters(password) < holder::privacy::kMinPasswordCharacters)
+    throw InvalidArgument(
+        "the password needs at least " + std::to_string(holder::privacy::kMinPasswordCharacters) +
+        " characters, not counting spaces"
+    );
+}
+
 template <class Body> decltype(auto) with_recovery_errors(Body&& body) {
   try {
     return with_contract_errors(std::forward<Body>(body));
   } catch (const holder::privacy::PrivacyError& error) {
     using Code = holder::privacy::PrivacyErrorCode;
     if (error.code() == Code::RecoveryTokenInvalid)
-      throw RecoveryTokenInvalid("invalid recovery token or PIN");
+      throw RecoveryTokenInvalid("invalid recovery token or password");
     if (error.code() == Code::PrivacyCryptoFailed)
-      throw DataCorrupted("recovery token cryptography failed");
+      throw DataCorrupted(
+          "recovery token cryptography failed: this device may be short of memory, so close some "
+          "apps and try again"
+      );
     throw; // LCOV_EXCL_LINE - with_contract_errors maps the other six declared privacy error codes.
   }
 }
@@ -75,8 +105,10 @@ RecoveryTokenGlobalImportResult import_global(
   auto request = message;
   request.recovery_token = unwrap_recovery_key(message.recovery_token);
   const auto plain = holder::privacy::inspect_plain_project_token(request.recovery_token);
-  const auto metadata =
-      plain ? *plain : holder::privacy::inspect_recovery_token(request.pin, request.recovery_token);
+  const auto opened =
+      plain ? holder::privacy::OpenedRecoveryToken{*plain, ""}
+            : holder::privacy::open_recovery_token(request.pin, request.recovery_token);
+  const auto& metadata = opened.metadata;
   holder::project::ProjectRepo repo(context.db);
   const auto now = now_epoch_seconds();
   auto project = repo.get(metadata.project_id);
@@ -119,13 +151,8 @@ RecoveryTokenGlobalImportResult import_global(
       if (!project->git_remote_url || project->git_remote_url->empty())
         repo.update_git_remote(metadata.project_id, *metadata.git_remote_url, now);
     } else {
-      holder::privacy::import_recovery_token(
-          repo,
-          metadata.project_id,
-          request.pin,
-          request.recovery_token,
-          now
-      );
+      holder::privacy::store_recovery_token(repo, metadata.project_id, opened, now);
+      holder::sync::read_unread_projects(context.db, &context.fts);
     }
 
     // The remote step runs only for a token that names one, and uses the project's own remote:
@@ -208,7 +235,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
         holder::home::is_any_home(project))
       throw Conflict(std::string(HOME_IS_PRIVATE));
     if (project.privacy_mode != "encrypted_git") {
-      // Nothing secret to protect, so no PIN; without a remote there'd be nothing to fetch.
+      // Nothing secret to protect, so no password; without a remote there'd be nothing to fetch.
       if (!project.git_remote_url || project.git_remote_url->empty())
         throw InvalidArgument("set this project's remote before sharing it");
       return ProjectRecoveryTokenExportResult{
@@ -223,7 +250,7 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
       };
     }
     if (!project.project_key_id) throw InvalidArgument("project has no key material configured");
-    if (request.pin.empty()) throw InvalidArgument("an encrypted project's file needs a PIN");
+    require_strong_enough(request.pin);
     auto token = holder::privacy::export_recovery_token(
         project_id,
         *project.project_key_id,
@@ -258,6 +285,7 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
         token,
         now_epoch_seconds()
     );
+    holder::sync::read_unread_projects(context.db, &context.fts);
     return ProjectRecoveryTokenImportResult{std::move(project_id)};
   });
 }
@@ -272,5 +300,7 @@ RecoveryTokenGlobalImportResult import_recovery_token_global(
     return result;
   });
 }
+
+GeneratedPassword generate_password() { return {holder::privacy::generate_password()}; }
 
 } // namespace holder::contract

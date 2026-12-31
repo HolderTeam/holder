@@ -222,7 +222,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             case "account": case "approve": case "automatic-approval": case "check": case "contributors":
             case "decline": case "device-access": case "device-requests": case "devices": case "github": case "invitations":
             case "join": case "repository": case "share-file": case "sign-in":
-            case "sync-status": case "tags": case "test": case "test-remote": case "trash":
+            case "generate": case "passwords": case "sync-status": case "tags": case "test": case "test-remote": case "trash":
                 result.append("/" + part);
                 break;
             default:

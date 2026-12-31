@@ -7,6 +7,7 @@
 #include "identity/Uuid.h"
 #include "platform/Paths.h"
 #include "platform/ServerInfo.h"
+#include "privacy/CryptoService.h"
 #include "privacy/ProjectPrivacy.h"
 
 #include <algorithm>
@@ -462,7 +463,10 @@ TEST_CASE("Home isn't shared over GitHub", "[github][http][home]") {
   const std::string github = "/projects/shared/github";
   for (const auto& [path, body] :
        {std::pair{github + "/invitations", json{{"login", "carol"}}},
-        std::pair{github + "/share-file", json{{"pin", "1234"}, {"invitation_id", nullptr}}}}) {
+        std::pair{
+            github + "/share-file",
+            json{{"pin", "velvet badger lantern"}, {"invitation_id", nullptr}}
+        }}) {
     const auto refused = f.call(http::verb::post, path, body, http::status::conflict);
     CHECK(refused["code"] == "home_is_private");
     CHECK(refused["message"] == std::string(contract::HOME_IS_PRIVATE));
@@ -660,6 +664,32 @@ TEST_CASE("Someone joins a project they were invited to", "[github][http]") {
   f.fake.outsider = true;
   f.fake.my_invitations = {invitation(41, "alice/notes", false)};
   CHECK(outcome() == "not_invited");
+}
+
+TEST_CASE("An encrypted project's file still opens with an invitation in it", "[github][http]") {
+  Fixture f;
+  holder::project::ProjectRepo projects(f.db);
+  holder::privacy::import_project_key(
+      "shared",
+      "key",
+      holder::privacy::key_to_base64(holder::privacy::generate_random_key())
+  );
+  projects.update_privacy_mode("shared", "encrypted_git", 1);
+  projects.update_project_key_id("shared", "key", 1);
+  const auto file = f.call(
+                         http::verb::post,
+                         "/projects/shared/github/share-file",
+                         {{"pin", "velvet badger lantern"}, {"invitation_id", 40}}
+  )
+                        .at("file")
+                        .get<std::string>();
+  CHECK(has(file, "github_invitation_id"));
+  const auto opened = f.call(
+      http::verb::post,
+      "/projects/shared/recovery-token/import",
+      {{"pin", "Velvet Badger Lantern"}, {"recovery_token", file}}
+  );
+  CHECK(opened.at("project_id") == "shared");
 }
 
 TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {

@@ -78,6 +78,7 @@ void save(holder_context& context, const holder::model::Location& location) {
 
 StorageLocationList list_storage_locations(holder_context& context, std::string project_id) {
   return with_contract_errors([&] {
+    require_read(context, project_id);
     const auto bindings = binding_store(context);
     StorageLocationList out{{}, bindings ? bindings->preferred(project_id) : std::nullopt};
     for (const auto& location : holder::resource::LocationRepo(context.db).list(project_id))

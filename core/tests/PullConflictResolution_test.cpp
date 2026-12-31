@@ -995,6 +995,8 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
   contract::add_card_link(context, project_id, parent_copy->card_id, see_child);
   const auto author = contract::create_identity(context, project_id);
   contract::MilestoneUpdate promise;
+  promise.resolution = contract::MilestoneResolution{contract::MilestoneResolutionOutcome::Completed
+  };
   promise.people = std::vector<contract::MilestonePerson>{
       {author.identity_id, contract::MilestonePersonRole::Responsible}
   };
@@ -1129,6 +1131,7 @@ TEST_CASE("resolve_pull_conflicts preserves links and parents between copied car
       contract::list_card_milestones(context, project_id, parent.card_id);
   CHECK(std::ranges::any_of(original_milestones, [&](const auto& milestone) {
     return milestone.description == "Only on the copy" && milestone.people.size() == 1 &&
+           milestone.resolution.outcome == contract::MilestoneResolutionOutcome::Completed &&
            milestone.people.front().identity_id == author.identity_id &&
            milestone.people.front().role == contract::MilestonePersonRole::Responsible;
   }));

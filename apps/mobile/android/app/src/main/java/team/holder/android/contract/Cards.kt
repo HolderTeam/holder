@@ -9,6 +9,12 @@ enum class ListCardsOrder(val value: String) {
     TITLE_ASC("title_asc"),
 }
 
+enum class ListCardsCardType(val value: String) {
+    ANY("any"),
+    AI("ai"),
+    THREAD("thread"),
+}
+
 enum class TrashCardChildren(val value: String) {
     PROMOTE("promote"),
     TRASH_SUBTREE("trash_subtree"),
@@ -387,7 +393,8 @@ object Cards {
 
     /**
      * Read the cards around a live card: edited just before and after it, and beside it among its siblings.
-     * Lets a client offer next and previous cards without listing the project. A missing or trashed card is not
+     * Lets a client offer next and previous cards without listing the project. For a card the main views show, these
+     * are other cards they show; for an AI card or a thread, others of its type. A missing or trashed card is not
      * found.
      */
     external fun getCardNeighbours(
@@ -410,6 +417,9 @@ object Cards {
 
     /**
      * Page through a project's live cards.
+     * By default this is what the main views show: plain cards, and with tag also the AI cards and threads someone
+     * gave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.
+     *
      * Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.
      * Rebuilding the projection from the same card files preserves this order.
      *
@@ -425,6 +435,7 @@ object Cards {
         cursor: String? = null,
         includeContent: Boolean = false,
         includeChildCount: Boolean = false,
+        cardType: ListCardsCardType? = null,
     ): Page<CardListItem>
 
     /**

@@ -13,6 +13,7 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
+#include "card/MilestoneRepo.h"
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "core/ConcurrencyProfilePolicy.h"
@@ -46,6 +47,7 @@
 #include "project/Rebuilder.h"
 #include "project/StartupRecovery.h"
 #include "sync/ProjectSyncWorker.h"
+#include "sync/UnreadProject.h"
 #include "text/IcuTextSegmenter.h"
 #include "translation/NativeTranslationPacks.h"
 
@@ -54,6 +56,7 @@
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -118,6 +121,22 @@ std::filesystem::path find_schema_sql() {
   ); // LCOV_EXCL_LINE
 } // LCOV_EXCL_LINE: schema lookup cleanup after the covered startup validation throw.
 
+// Whether the database says something else about a card's milestones than its file does.
+bool milestones_differ(
+    const std::vector<holder::model::Milestone>& in_file,
+    const std::vector<holder::model::Milestone>& in_database
+) {
+  return std::ranges::any_of(in_file, [&](const auto& milestone) {
+    const auto found = std::ranges::find(
+        in_database,
+        milestone.milestone_id,
+        &holder::model::Milestone::milestone_id
+    );
+    return found == in_database.end() || found->outcome != milestone.outcome ||
+           found->people != milestone.people;
+  });
+}
+
 // Reads what a schema change added from the cards' files.
 void backfill_cards(
     holder::platform::Db& db,
@@ -127,11 +146,12 @@ void backfill_cards(
   holder::project::ProjectRepo project_repo(db);
   holder::card::CardRepo card_repo(db);
   holder::card::TagRepo tag_repo(db);
+  holder::card::MilestoneRepo milestone_repo(db);
   std::size_t indexed_cards = 0;
   std::size_t indexed_tags = 0;
 
   for (const auto& project : project_repo.list()) {
-    bool other_types = false;
+    bool out_of_date = false;
     for (const auto& card : card_repo.list_all(project.project_id)) {
       try {
         const auto text = card_store.get_text(card);
@@ -141,8 +161,13 @@ void backfill_cards(
           continue;
         }
         // LCOV_EXCL_STOP
-        if (text->card_type != card.card_type) other_types = true;
+        if (text->card_type != card.card_type) out_of_date = true;
         if (card.deleted_at) continue;
+        if (milestones_differ(
+                text->milestones,
+                milestone_repo.list_for_card(project.project_id, card.card_id)
+            ))
+          out_of_date = true;
         const auto tags = holder::core::card_tags(text->card_type, text->tags, text->content);
         tag_repo.set_tags_for_card(project.project_id, card.card_id, tags, card.updated_at);
         ++indexed_cards;
@@ -153,13 +178,14 @@ void backfill_cards(
       }
       // LCOV_EXCL_STOP
     }
-    if (!other_types) continue;
-    // A newer Holder synced cards of a type that the older one here had nowhere to keep.
+    if (!out_of_date) continue;
+    // A newer Holder synced card types, or people and outcomes of milestones, that the older one
+    // here had nowhere to keep.
     try {
       holder::store::Rebuilder(db, &fts).rebuild_project(project);
       // LCOV_EXCL_START: a project that can't be rebuilt is logged so startup can continue.
     } catch (const std::exception& ex) {
-      spdlog::warn("Skipping card types for project {}: {}", project.project_id, ex.what());
+      spdlog::warn("Can't rebuild project {} after the update: {}", project.project_id, ex.what());
     }
     // LCOV_EXCL_STOP
   }
@@ -358,8 +384,9 @@ int run_daemon(int argc, char* argv[]) {
     throw std::runtime_error("database I/O failure: " + startup_health.detail);
   }
   // LCOV_EXCL_STOP
-  if (startup_health.health == holder::core::DatabaseHealth::Missing ||
-      startup_health.health == holder::core::DatabaseHealth::Corrupt) {
+  const bool rebuilt = startup_health.health == holder::core::DatabaseHealth::Missing ||
+                       startup_health.health == holder::core::DatabaseHealth::Corrupt;
+  if (rebuilt) {
     spdlog::warn(
         "Database health is {}; rebuilding the local projection before startup.",
         startup_health.health == holder::core::DatabaseHealth::Missing ? "missing" : "corrupt"
@@ -383,10 +410,15 @@ int run_daemon(int argc, char* argv[]) {
   holder::index::FtsIndexer fts(db);
 
   holder::project::ProjectRepo project_repo(db);
+  const auto unread_projects = holder::app::unread_projects(db);
+  // A rebuild has just tried them, and each try can ask the person to unlock the keyring.
+  if (!rebuilt) holder::sync::read_unread_projects(db, &fts);
   holder::app::recover_existing_projects(db, &fts, paths, !database_existed);
   holder::ai::recover_ai_provider_credentials_from_secret_store(db, *secret_store);
   holder::app::finish_merging_home(db, fts, paths, *secret_store);
   holder::app::bootstrap_default_home_project(db, &fts);
+  // Home may have brought back a key too.
+  holder::app::restore_ai_state_of_projects_read(db, unread_projects);
   holder::app::backfill_project_manifests(db);
   const auto thread_manifests_added = holder::ai::backfill_ai_thread_manifests(db);
   // LCOV_EXCL_START: logging-only startup branch; backfill behavior is tested at its owner.

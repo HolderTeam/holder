@@ -218,6 +218,12 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE, e.what());
   } catch (const contract::RebuildFailed& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_REBUILD_FAILED, e.what());
+  } catch (const contract::RecoveryTokenFromAnotherVersion& e) {
+    return contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION,
+        e.what()
+    );
   } catch (const contract::RecoveryTokenInvalid& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_RECOVERY_TOKEN_INVALID, e.what());
   } catch (const contract::NotTrashed& e) {
@@ -462,6 +468,22 @@ holder_milestone_person_role to_c_enum(contract::MilestonePersonRole value) {
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::MilestonePersonRole value");
+  // LCOV_EXCL_STOP
+}
+
+holder_milestone_resolution_outcome to_c_enum(contract::MilestoneResolutionOutcome value) {
+  switch (value) {
+  case contract::MilestoneResolutionOutcome::Outstanding:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING;
+  case contract::MilestoneResolutionOutcome::Completed:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED;
+  case contract::MilestoneResolutionOutcome::Cancelled:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED;
+  case contract::MilestoneResolutionOutcome::Skipped:
+    return HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MilestoneResolutionOutcome value");
   // LCOV_EXCL_STOP
 }
 
@@ -953,6 +975,7 @@ contract::CardMove from_c(const holder_card_move& value);
 contract::NewLink from_c(const holder_new_link& value);
 contract::MilestoneDate from_c(const holder_milestone_date& value);
 contract::MilestonePerson from_c(const holder_milestone_person& value);
+contract::MilestoneResolution from_c(const holder_milestone_resolution& value);
 contract::NewMilestone from_c(const holder_new_milestone& value);
 contract::MilestoneUpdate from_c(const holder_milestone_update& value);
 contract::AssetImportRequest from_c(const holder_asset_import_request& value);
@@ -1119,6 +1142,7 @@ holder_milestone_person_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::MilestonePerson>& values
 );
+holder_milestone_resolution to_c(holder_arena* arena, const contract::MilestoneResolution& value);
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value);
 holder_milestone_list to_c_list(
     holder_arena* arena,
@@ -1302,6 +1326,7 @@ holder_recovery_snapshot_page to_c(
     holder_arena* arena,
     const contract::RecoverySnapshotPage& value
 );
+holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value);
 holder_project_recovery_token_export_result to_c(
     holder_arena* arena,
     const contract::ProjectRecoveryTokenExportResult& value
@@ -2028,6 +2053,12 @@ holder_milestone_person_list to_c_list(
   return {items, values.size()};
 }
 
+holder_milestone_resolution to_c(holder_arena*, const contract::MilestoneResolution& value) {
+  holder_milestone_resolution out{};
+  out.outcome = to_c_enum(value.outcome);
+  return out;
+}
+
 holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   holder_milestone out{};
   out.milestone_id = copy(arena, value.milestone_id);
@@ -2039,6 +2070,7 @@ holder_milestone to_c(holder_arena* arena, const contract::Milestone& value) {
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.people = to_c_list(arena, value.people);
+  out.resolution = to_c(arena, value.resolution);
   return out;
 }
 
@@ -2063,6 +2095,7 @@ holder_calendar_milestone to_c(holder_arena* arena, const contract::CalendarMile
   out.created_at = value.created_at;
   out.updated_at = value.updated_at;
   out.people = to_c_list(arena, value.people);
+  out.resolution = to_c(arena, value.resolution);
   out.card_title = copy(arena, value.card_title);
   return out;
 }
@@ -2640,6 +2673,7 @@ holder_recovery_snapshot_milestone to_c(
   out.kind = copy_text(arena, value.kind);
   out.description = copy_text(arena, value.description);
   out.people = to_c_list(arena, value.people);
+  out.resolution = to_c(arena, value.resolution);
   return out;
 }
 
@@ -2794,6 +2828,12 @@ holder_recovery_snapshot_page to_c(
   out.cards = to_c_list(arena, value.cards);
   out.lines = copy_strings(arena, value.lines);
   out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value) {
+  holder_generated_password out{};
+  out.password = copy(arena, value.password);
   return out;
 }
 
@@ -3651,6 +3691,7 @@ holder_search_card to_c(holder_arena* arena, const contract::SearchCard& value) 
   out.created_at = value.created_at;
   out.snippet = copy(arena, value.snippet);
   out.rank = value.rank;
+  out.card_type = copy_text(arena, value.card_type);
   return out;
 }
 
@@ -4581,6 +4622,29 @@ std::vector<contract::MilestonePerson> from_c_list(
   return out;
 }
 
+contract::MilestoneResolution from_c(const holder_milestone_resolution& value) {
+  contract::MilestoneResolution out;
+  switch (value.outcome) {
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_OUTSTANDING:
+    out.outcome = contract::MilestoneResolutionOutcome::Outstanding;
+    break;
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_COMPLETED:
+    out.outcome = contract::MilestoneResolutionOutcome::Completed;
+    break;
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_CANCELLED:
+    out.outcome = contract::MilestoneResolutionOutcome::Cancelled;
+    break;
+  case HOLDER_MILESTONE_RESOLUTION_OUTCOME_SKIPPED:
+    out.outcome = contract::MilestoneResolutionOutcome::Skipped;
+    break;
+  default:
+    throw ArgumentError(
+        "milestone_resolution.outcome is not a holder_milestone_resolution_outcome value"
+    );
+  }
+  return out;
+}
+
 contract::NewMilestone from_c(const holder_new_milestone& value) {
   contract::NewMilestone out;
   out.dates = from_c_list(value.dates, "new_milestone.dates");
@@ -4591,6 +4655,9 @@ contract::NewMilestone from_c(const holder_new_milestone& value) {
                           from_c_list(*value.people, "new_milestone.people")
                       )
                     : std::nullopt);
+  out.resolution =
+      (value.resolution ? std::optional<contract::MilestoneResolution>(from_c(*value.resolution))
+                        : std::nullopt);
   return out;
 }
 
@@ -4608,6 +4675,9 @@ contract::MilestoneUpdate from_c(const holder_milestone_update& value) {
                           from_c_list(*value.people, "milestone_update.people")
                       )
                     : std::nullopt);
+  out.resolution =
+      (value.resolution ? std::optional<contract::MilestoneResolution>(from_c(*value.resolution))
+                        : std::nullopt);
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body and return remain measured.
 
@@ -5980,6 +6050,7 @@ int holder_list_cards(
     const char* cursor,
     bool include_content,
     bool include_child_count,
+    holder_list_cards_card_type card_type,
     holder_arena* arena,
     const holder_card_list_item_page** out_page,
     holder_error** out_error
@@ -6031,6 +6102,22 @@ int holder_list_cards(
     const auto cursor_value = optional_text(cursor, "cursor", 1, 8192);
     const auto include_content_value = include_content;
     const auto include_child_count_value = include_child_count;
+    std::optional<contract::ListCardsCardType> card_type_value;
+    switch (card_type) {
+    case HOLDER_LIST_CARDS_CARD_TYPE_NONE:
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_ANY:
+      card_type_value = contract::ListCardsCardType::Any;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_AI:
+      card_type_value = contract::ListCardsCardType::Ai;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_THREAD:
+      card_type_value = contract::ListCardsCardType::Thread;
+      break;
+    default:
+      throw ArgumentError("card_type is not a holder_list_cards_card_type value");
+    }
     auto* out = make<holder_card_list_item_page>(arena);
     *out = to_c(
         arena,
@@ -6043,7 +6130,8 @@ int holder_list_cards(
             limit_value,
             cursor_value,
             include_content_value,
-            include_child_count_value
+            include_child_count_value,
+            card_type_value
         )
     );
     *out_page = out;
@@ -7725,6 +7813,20 @@ int holder_restore_recovery_snapshot_file(
         )
     );
     *out_project = out;
+  });
+}
+
+int holder_generate_password(
+    holder_arena* arena,
+    const holder_generated_password** out_generated_password,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_generated_password != nullptr, "out_generated_password must not be null");
+    *out_generated_password = nullptr;
+    auto* out = make<holder_generated_password>(arena);
+    *out = to_c(arena, contract::generate_password());
+    *out_generated_password = out;
   });
 }
 

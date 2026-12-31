@@ -3,23 +3,6 @@ namespace HolderLinux {
 // What Desktop says about sharing over GitHub. The words match Holder on Android, so that someone
 // following instructions from a person on the other finds the same things.
 public class GitHubSharingText : Object {
-    public const string NO_REMOTE =
-        "This project is only on this device. Share it to work on it with someone.";
-    public const string HOME_IS_PRIVATE =
-        "Home is private to you, so it can't be shared. To share cards, make a project for them.";
-    private const string ANOTHER_HOST = "To use another Git host, set the project up in Git Sync first.";
-
-    // For a project that has no repository yet.
-    public static string share_first_time(bool signed_in, bool encrypted) {
-        var privacy = encrypted
-            ? "GitHub can see the project's name, but not what's in it." : "This project isn't encrypted, so GitHub can read it.";
-        return (signed_in
-            ? "Type the GitHub username of the person to share this project with. Holder keeps a private copy on your " +
-              "GitHub account, which only the people you invite can open. %s"
-            : "Share this project through GitHub: sign in, and Holder keeps a private copy on your account, which " +
-              "only the people you invite can open. %s").printf(privacy) + "\n" + ANOTHER_HOST;
-    }
-
     // What someone has to do on GitHub before a repository can be used.
     public static string setup_needed(GitHubSetupResult result) {
         if (result.outcome == "repository_public") {
@@ -33,48 +16,6 @@ public class GitHubSharingText : Object {
               "Only select repositories and pick any one: Holder adds those it makes."
             : ("Holder isn't allowed to use %s yet. Open GitHub, add it to the selected repositories, then Save. " +
               "Holder carries on by itself.").printf(result.repository);
-    }
-
-    // Who can invite, and what someone who can't is still able to do.
-    public static string share_explanation(GitHubProjectSharing sharing) {
-        if (sharing.repository == "") {
-            return "Send this project to someone who can already reach its repository. They open the file in Holder.";
-        }
-        switch (sharing.access) {
-        case "admin":
-            return "Invite a contributor by GitHub username. Contributors can read, write and delete cards and " +
-                "other project data. Only you can invite or remove contributors.";
-        case "":
-            return "Sign in to GitHub to invite someone from Holder. You can still send this project to someone " +
-                "who can already push to it.";
-        case "not_visible":
-            return ("GitHub doesn't show %s to this account. If it's yours, install Holder's GitHub App on it. " +
-                "You can still send this project to someone who can already push to it.").printf(sharing.repository);
-        case "unknown":
-            return "Couldn't check what this account can do with %s. You can still send this project to someone who can already push to it."
-                .printf(sharing.repository);
-        default:
-            return "Only the repository's owner can invite someone. You can send this project to someone who can already push to it.";
-        }
-    }
-
-    public static string contributors_explanation(GitHubProjectSharing sharing) {
-        if (sharing.repository == "") {
-            return "This project isn't on GitHub, so its contributors are managed where it's hosted.";
-        }
-        switch (sharing.access) {
-        case "admin":
-            return "";
-        case "":
-            return "Sign in to GitHub to see who can work on this project.";
-        case "not_visible":
-            return "GitHub doesn't show %s to this account. If it's yours, install Holder's GitHub App on it."
-                .printf(sharing.repository);
-        case "unknown":
-            return "Couldn't check what this account can do with %s. Try again.".printf(sharing.repository);
-        default:
-            return "Only the owner of %s can manage its contributors.".printf(sharing.repository);
-        }
     }
 
     public static bool can_push(string access) {
@@ -110,9 +51,9 @@ public class GitHubSharingText : Object {
         case "already_invited":
             return "%s already has an invitation.".printf(login);
         case "already_contributor":
-            return "%s can already push.".printf(login);
+            return "%s is already in this project.".printf(login);
         case "granted_push":
-            return "%s can now push.".printf(login);
+            return "%s can now change this project.".printf(login);
         default:
             return "";
         }
@@ -183,7 +124,7 @@ public class GitHubSharingText : Object {
         case "cancelled":
             return "Cancelled %s's invitation.".printf(login);
         case "accepted_first":
-            return "%s had already accepted, so they're now a contributor. Remove them if you meant to.".printf(login);
+            return "%s had already accepted, so they're in the project now. Remove them if you meant to.".printf(login);
         case "still_there":
             return "%s's invitation is still open. Try again.".printf(login);
         default:
@@ -200,7 +141,7 @@ public class GitHubSharingText : Object {
         case "is_yourself":
             return "You can't remove yourself here.";
         case "still_there":
-            return "%s is still a contributor. Try again.".printf(login);
+            return "%s is still in the project. Try again.".printf(login);
         case "access_elsewhere":
             return ("Removed %s as a collaborator, but they still have access through an organization, so their " +
                 "devices were left as they are.").printf(login);
@@ -210,7 +151,7 @@ public class GitHubSharingText : Object {
         var lead = result.account_gone
             ? "%s's GitHub account no longer exists".printf(login) : "Removed %s".printf(login);
         if (result.devices_left > 0) {
-            return "%s, but %s of theirs can still sync. Remove them again below.".printf(
+            return "%s, but %s of theirs can still sync. Remove them again.".printf(
                 lead, devices(result.devices_left));
         }
         if (!result.devices_checked) {
@@ -225,7 +166,7 @@ public class GitHubSharingText : Object {
     }
 
     public static string still_syncing(GitHubLeftoverPerson person) {
-        return "No longer a contributor, but %s can still sync".printf(devices(person.devices));
+        return "No longer invited, but %s can still sync".printf(devices(person.devices));
     }
 
     private static string devices(int count) {

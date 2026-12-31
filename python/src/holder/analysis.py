@@ -54,7 +54,7 @@ def _frame(
             frame[column] = frame[column].astype("float64")
         elif column == "child_count":
             frame[column] = frame[column].astype("Int64")
-        elif column in {"dates", "people", "metadata", "assets"}:
+        elif column in {"dates", "people", "resolution", "metadata", "assets"}:
             frame[column] = frame[column].astype("object")
         else:
             frame[column] = frame[column].astype("string")
