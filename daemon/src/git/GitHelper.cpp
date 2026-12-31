@@ -169,6 +169,14 @@ json run(const json& request, Parent& parent) {
     transfer.refspecs.emplace_back(refspec.begin(), refspec.end());
   if (request.contains("expected_url"))
     transfer.expected_url = request["expected_url"].get<std::string>();
+  if (request.contains("most_bytes"))
+    transfer.most_bytes = request["most_bytes"].get<std::size_t>();
+  if (operation == "list") {
+    auto names = json::array();
+    for (const auto& name : git->list(transfer, request.at("prefix").get<std::string>()))
+      names.push_back(std::vector<unsigned char>(name.begin(), name.end()));
+    return {{"names", std::move(names)}};
+  }
   if (operation == "fetch") {
     const auto branch = git->fetch(transfer);
     return branch ? json{{"branch", *branch}} : json::object();
@@ -207,6 +215,8 @@ int run_git_helper() {
     parent.tell({{"result", run(request, parent)}});
   } catch (const RemoteChangedError& error) {
     parent.tell(failure("remote_changed", error.what()));
+  } catch (const TransferTooBigError& error) {
+    parent.tell(failure("too_big", error.what()));
   } catch (const holder::model::GitLockedError& error) {
     // Holder's own error adds these words around the detail again.
     const std::string words = holder::model::GitLockedError("").what();

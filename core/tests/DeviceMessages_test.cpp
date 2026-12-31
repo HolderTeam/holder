@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <random>
 
 namespace fs = std::filesystem;
 using holder::git::GitRepo;
@@ -23,7 +24,7 @@ using holder::git::RefMessages;
 using holder::home::DeviceInvitation;
 using holder::home::DeviceJoining;
 using holder::home::DeviceMessages;
-using Answer = DeviceMessages::Answer;
+using Kind = DeviceMessages::Kind;
 
 namespace {
 
@@ -73,6 +74,13 @@ struct Server {
     git_repository_free(opened);
     return out;
   }
+  std::vector<std::string> asked(const std::string& id) {
+    std::vector<std::string> out;
+    for (auto& [request, value] : messages(id).asked())
+      out.push_back(std::move(request));
+    std::ranges::sort(out);
+    return out;
+  }
   bool has_messages() const {
     return std::ranges::any_of(refs(root / "server"), [](const std::string& ref) {
       return ref.starts_with("refs/holder/");
@@ -88,30 +96,37 @@ TEST_CASE("Two devices exchange Home's key through its repository", "[home][add-
   DeviceJoining phone(laptop.code());
   auto from_laptop = server.messages(laptop.id());
   auto from_phone = server.messages(phone.id());
-  CHECK(from_laptop.requests().empty());
+  CHECK(from_laptop.asked().empty());
 
   const auto request = phone.request("Alice's Pixel");
   from_phone.ask(request, kNow);
   from_phone.ask(request, kNow + 1); // As when the first try seemed to fail.
-  CHECK_FALSE(from_phone.answer_to(request, Answer::Number));
+  CHECK_FALSE(from_phone.answers_to(request).answer);
 
-  const auto requests = from_laptop.requests();
-  REQUIRE(requests == std::vector{request});
+  auto asked = from_laptop.asked();
+  REQUIRE(asked.size() == 1);
+  CHECK(asked[0].request == request);
+  CHECK_FALSE(asked[0].value);
   std::string answer;
-  REQUIRE(laptop.receive_request(requests[0], answer, kNow) == DeviceInvitation::Request::Answered);
-  from_laptop.answer(request, Answer::Number, answer, kNow);
-  const auto number = phone.receive_number(from_phone.answer_to(request, Answer::Number).value());
-  REQUIRE(number);
-  CHECK_FALSE(from_phone.answer_to(request, Answer::Home));
+  REQUIRE(laptop.receive_request(request, answer, kNow) == DeviceInvitation::Request::Answered);
+  from_laptop.send(request, Kind::Answer, answer, kNow);
+  const auto value = phone.receive_answer(from_phone.answers_to(request).answer.value());
+  REQUIRE(value);
+  from_phone.send(request, Kind::Value, *value, kNow);
+  asked = from_laptop.asked();
+  REQUIRE(asked.size() == 1);
+  REQUIRE(
+      laptop.receive_value(asked[0].value.value(), kNow) == DeviceInvitation::Request::Answered
+  );
+  CHECK_FALSE(from_phone.answers_to(request).home);
 
   std::string opens_home;
   REQUIRE(
-      laptop.confirm(*number, "what opens Home", opens_home, kNow) == DeviceInvitation::Typed::Right
+      laptop.confirm(phone.number(), "what opens Home", opens_home, kNow) ==
+      DeviceInvitation::Typed::Right
   );
-  from_laptop.answer(request, Answer::Home, opens_home, kNow);
-  CHECK(
-      phone.receive_home(from_phone.answer_to(request, Answer::Home).value()) == "what opens Home"
-  );
+  from_laptop.send(request, Kind::Home, opens_home, kNow);
+  CHECK(phone.receive_home(from_phone.answers_to(request).home.value()) == "what opens Home");
 
   // Another device that syncs Home meanwhile gets none of it.
   server.repo.fetch_remote("origin", server.address);
@@ -122,7 +137,7 @@ TEST_CASE("Two devices exchange Home's key through its repository", "[home][add-
   from_phone.remove();
   CHECK_FALSE(server.has_messages());
   from_laptop.remove(); // The other side may do it as well.
-  CHECK(from_laptop.requests().empty());
+  CHECK(from_laptop.asked().empty());
   CHECK(server.refs(server.root / "server") == std::vector<std::string>{"refs/heads/main"});
 }
 
@@ -134,16 +149,14 @@ TEST_CASE("Every device that asks is seen", "[home][add-device]") {
   one.ask("first", kNow);
   two.ask("second", kNow);
   server.messages("y").ask("for another code", kNow);
-  auto requests = laptop.requests();
-  std::ranges::sort(requests);
-  CHECK(requests == std::vector<std::string>{"first", "second"});
+  CHECK(server.asked("x") == std::vector<std::string>{"first", "second"});
 
   // Each gets its own answer.
-  laptop.answer("first", Answer::Number, "for the first", kNow);
-  CHECK(one.answer_to("first", Answer::Number) == "for the first");
-  CHECK_FALSE(two.answer_to("second", Answer::Number));
+  laptop.send("first", Kind::Answer, "for the first", kNow);
+  CHECK(one.answers_to("first").answer == "for the first");
+  CHECK_FALSE(two.answers_to("second").answer);
   laptop.remove();
-  CHECK(server.messages("y").requests().size() == 1);
+  CHECK(server.asked("y").size() == 1);
 }
 
 TEST_CASE("What somebody else leaves there is passed over, and removed", "[home][add-device]") {
@@ -164,7 +177,7 @@ TEST_CASE("What somebody else leaves there is passed over, and removed", "[home]
       std::invalid_argument
   );
 
-  CHECK(laptop.requests() == std::vector<std::string>{"a request"});
+  CHECK(server.asked("x") == std::vector<std::string>{"a request"});
   laptop.remove();
   CHECK_FALSE(server.has_messages());
 }
@@ -195,7 +208,7 @@ TEST_CASE("Names that differ only in case are kept apart", "[home][add-device]")
       << commit << " " << prefix << place << (GENERATE(true, false) ? "/request" : "") << "\n"
       << sent << " " << *request << "\n";
 
-  CHECK(messages.requests() == std::vector<std::string>{"a request"});
+  CHECK(server.asked("x") == std::vector<std::string>{"a request"});
   messages.remove();
   CHECK_FALSE(server.has_messages());
 }
@@ -206,9 +219,9 @@ TEST_CASE("Old exchanges are cleared, and none in use", "[home][add-device]") {
   server.messages("wrong").ask("from a wrong clock", kNow + 86'400);
   server.messages("new").ask("from now", kNow - 60);
   DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
-  CHECK(server.messages("old").requests().empty());
-  CHECK(server.messages("wrong").requests().empty());
-  CHECK(server.messages("new").requests().size() == 1);
+  CHECK(server.asked("old").empty());
+  CHECK(server.asked("wrong").empty());
+  CHECK(server.asked("new").size() == 1);
 }
 
 TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]") {
@@ -233,7 +246,24 @@ TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]
     for (int i = 0; i < 1100; ++i)
       many.push_back("HEAD:refs/holder/join/x/" + std::to_string(i));
     server.push(many);
-    CHECK_THROWS_AS(server.messages("x").requests(), std::runtime_error);
+    CHECK_THROWS_AS(server.asked("x"), std::runtime_error);
+    if (GENERATE(true, false))
+      server.messages("x").remove();
+    else
+      DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+    CHECK_FALSE(server.has_messages());
+  }
+  SECTION("more than is brought at once, which can't be made smaller to send") {
+    std::string noise(RefMessages::kMostBytes + 1024 * 1024, '\0');
+    std::mt19937 random; // NOLINT(cert-msc32-c,cert-msc51-cpp)
+    std::ranges::generate(noise, [&] {
+      return static_cast<char>(random());
+    });
+    server.repo.write_file("message", noise);
+    server.repo.stage_path("message");
+    server.repo.commit("Noise");
+    server.push({"HEAD:refs/holder/join/x/noise"});
+    CHECK_THROWS_AS(server.asked("x"), holder::git::TransferTooBigError);
     if (GENERATE(true, false))
       server.messages("x").remove();
     else
@@ -242,7 +272,7 @@ TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]
   }
   auto messages = server.messages("x");
   messages.ask("a request", kNow);
-  CHECK(messages.requests().size() == 1);
+  CHECK(server.asked("x").size() == 1);
 }
 
 TEST_CASE("Messages say when they couldn't be sent, and leave no folder", "[home][add-device]") {
@@ -263,7 +293,7 @@ TEST_CASE("Messages say when they couldn't be sent, and leave no folder", "[home
   }
   DeviceMessages nowhere(folder, (server.root / "nowhere").string(), "x", {});
   CHECK_THROWS_AS(nowhere.ask("a request", kNow), std::runtime_error);
-  CHECK_THROWS_AS(nowhere.requests(), std::runtime_error);
+  CHECK_THROWS_AS(nowhere.asked(), std::runtime_error);
 }
 
 namespace {
@@ -277,6 +307,12 @@ class FailingFetches : public holder::git::RemoteGit {
   std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
     if (failures-- > 0) throw std::runtime_error(error);
     return git_->fetch(transfer);
+  }
+  std::vector<std::string> list(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& prefix
+  ) override {
+    return git_->list(transfer, prefix);
   }
   holder::git::PushResult push(
       const holder::git::RemoteTransfer& transfer,

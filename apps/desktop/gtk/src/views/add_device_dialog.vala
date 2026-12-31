@@ -51,7 +51,7 @@ public class AddDeviceText : Object {
             return ("%s can open your Home now. Keep Holder open on it while your projects arrive.")
                 .printf(name_or_default(state.device_name));
         case "cancelled":
-            return "This was stopped. Nothing was added.";
+            return state.message != "" ? state.message : "This was stopped. Nothing was added.";
         case "expired":
             return "The code ran out, so nothing was added. Start again for a new one.";
         case "wrong_numbers":
@@ -70,8 +70,8 @@ public class AddDeviceText : Object {
 // Shows a code for the person's phone to scan, and takes the number that the phone shows. The daemon
 // does the rest. Closing it ends the code.
 //
-// Nothing may show this yet, except to work on it: a person who knows cryptography first has to check
-// the exchange behind it (#1014).
+// Nothing may show this yet, except to work on it: the fixes for the security review on #1014 first have
+// to be checked.
 internal class AddDeviceDialog : Adw.Dialog {
     public const uint POLL_MS = 1000;
 
