@@ -570,6 +570,9 @@ int run_daemon(int argc, char* argv[]) {
       },
       [&server] {
         return server.open_stream_count() > 0;
+      },
+      [&paths, &secret_store](auto& home_db, auto& home_fts, auto& git, const auto& home) {
+        holder::app::merge_into_home(home_db, home_fts, git, paths, *secret_store, home);
       }
   );
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE

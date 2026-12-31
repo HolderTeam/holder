@@ -3,6 +3,11 @@
 from .ai_assignment import AiAssignment
 from .ai_assignment_change import AiAssignmentChange
 from .ai_assignment_page import AiAssignmentPage
+from .ai_assignment_undo import AiAssignmentUndo
+from .ai_assignment_undo_change import AiAssignmentUndoChange
+from .ai_assignment_undo_request import AiAssignmentUndoRequest
+from .ai_assignment_undo_request_action import AiAssignmentUndoRequestAction
+from .ai_assignment_undo_response import AiAssignmentUndoResponse
 from .ai_card_decision import AiCardDecision
 from .ai_card_decision_action import AiCardDecisionAction
 from .ai_card_decision_response import AiCardDecisionResponse
@@ -14,6 +19,9 @@ from .ai_connection_addition import AiConnectionAddition
 from .ai_connection_addition_kind import AiConnectionAdditionKind
 from .ai_connection_decision import AiConnectionDecision
 from .ai_connection_decision_action import AiConnectionDecisionAction
+from .ai_link_permission import AiLinkPermission
+from .ai_link_permissions import AiLinkPermissions
+from .ai_link_selection import AiLinkSelection
 from .ai_local_model_config_data import AiLocalModelConfigData
 from .ai_local_model_config_response import AiLocalModelConfigResponse
 from .ai_local_model_config_update_request import AiLocalModelConfigUpdateRequest
@@ -99,6 +107,14 @@ from .ai_runner_update_request import AiRunnerUpdateRequest
 from .ai_status_data import AiStatusData
 from .ai_status_response import AiStatusResponse
 from .ai_stream_resync_data import AiStreamResyncData
+from .ai_summary_permission import AiSummaryPermission
+from .ai_summary_permissions import AiSummaryPermissions
+from .ai_summary_selection import AiSummarySelection
+from .ai_tag_confirmation import AiTagConfirmation
+from .ai_tag_permission import AiTagPermission
+from .ai_tag_permissions import AiTagPermissions
+from .ai_tag_selection import AiTagSelection
+from .ai_tag_stop import AiTagStop
 from .ai_thread import AiThread
 from .ai_thread_create_request import AiThreadCreateRequest
 from .ai_thread_create_response import AiThreadCreateResponse
@@ -559,6 +575,11 @@ __all__ = (
     "AiAssignment",
     "AiAssignmentChange",
     "AiAssignmentPage",
+    "AiAssignmentUndo",
+    "AiAssignmentUndoChange",
+    "AiAssignmentUndoRequest",
+    "AiAssignmentUndoRequestAction",
+    "AiAssignmentUndoResponse",
     "AiCardDecision",
     "AiCardDecisionAction",
     "AiCardDecisionResponse",
@@ -570,6 +591,9 @@ __all__ = (
     "AiConnectionAdditionKind",
     "AiConnectionDecision",
     "AiConnectionDecisionAction",
+    "AiLinkPermission",
+    "AiLinkPermissions",
+    "AiLinkSelection",
     "AiLocalModelConfigData",
     "AiLocalModelConfigResponse",
     "AiLocalModelConfigUpdateRequest",
@@ -651,6 +675,14 @@ __all__ = (
     "AiStatusData",
     "AiStatusResponse",
     "AiStreamResyncData",
+    "AiSummaryPermission",
+    "AiSummaryPermissions",
+    "AiSummarySelection",
+    "AiTagConfirmation",
+    "AiTagPermission",
+    "AiTagPermissions",
+    "AiTagSelection",
+    "AiTagStop",
     "AiThread",
     "AiThreadCreateRequest",
     "AiThreadCreateResponse",

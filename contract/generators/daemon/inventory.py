@@ -26,8 +26,6 @@ def generate_inventory(contract: ContractView) -> str:
         "`ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. "
         "Runtime authentication and connection ownership remain outside generated dispatch."),
         "",
-        f"{len(complete)} complete daemon-only HTTP boundaries.",
-        "",
         "## Complete boundaries",
         "",
         ("Public record fields, handler parameter declarations, route/parameter validation, success encoding "

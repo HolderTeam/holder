@@ -14,6 +14,8 @@ foreach(
         "A pull with Windows line endings that stops anywhere loses nothing"
         "A push after a pull that stopped sends nothing unsettled"
         "A card saved after a pull that stopped is kept"
+        "A Home that syncs becomes part of another, and its other devices follow"
+        "A card saved while Homes become one doesn't leave the other devices behind"
 )
   list(FIND holder_core_tests_TESTS "${slow_test}" slow_test_index)
   if(NOT slow_test_index EQUAL -1)
