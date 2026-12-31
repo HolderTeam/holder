@@ -319,6 +319,16 @@ private void test_tidying_and_spell_checking_reach_the_editor() {
     f.destroy();
 }
 
+// The nth divided area around a widget, counting outwards.
+private Gtk.Paned av_ancestor_paned(Gtk.Widget widget, int nth) {
+    for (var at = widget.get_parent(); at != null; at = ((!) at).get_parent()) {
+        if (at is Gtk.Paned && --nth == 0) {
+            return (Gtk.Paned) (!) at;
+        }
+    }
+    assert_not_reached();
+}
+
 private void test_panels_open_at_their_remembered_widths() {
     var f = new RecordingWorkspace();
     // Opened before the window has a size, each panel waits for one, then gives up.
@@ -343,7 +353,7 @@ private void test_panels_open_at_their_remembered_widths() {
     ai_split.set_position(ai_split.get_width() - 450);
     assert(f.workspace.get_ai_panel_width_for_persist() == 450);
     f.workspace.set_ai_panel_visible(false);
-    var asset_split = (Gtk.Paned) (!) ((!) f.workspace.asset_preview.widget.get_parent()).get_parent();
+    var asset_split = av_ancestor_paned(f.workspace.asset_preview.widget, 2);
     // With the Intelligence panel closed, the asset split takes the whole width on the next layout.
     assert(wait_for_condition(() => asset_split.get_width() == ai_split.get_width()));
 
@@ -387,7 +397,7 @@ private void test_card_details_open_beside_the_card() {
     f.toggle("Card Details: links, tags and history").set_active(true);
     assert(w.is_card_details_visible() && details.widget.get_visible());
     av_settle();
-    var split = (Gtk.Paned) (!) ((!) details.widget.get_parent()).get_parent();
+    var split = av_ancestor_paned(details.widget, 2);
     assert(wait_for_condition(() => split.get_width() - split.get_position() == 400));
     split.set_position(split.get_width() - 420);
     assert(w.get_card_details_width_for_persist() == 420);
@@ -427,7 +437,7 @@ private void test_card_details_preview_and_intelligence_fit_together() {
     scroller.set_child(f.toast_overlay);
     f.window.set_content(scroller);
     f.present();
-    var panels = (Gtk.Paned) (!) w.asset_preview.widget.get_parent();
+    var panels = av_ancestor_paned(w.asset_preview.widget, 1);
     var card_split = (Gtk.Paned) (!) panels.get_parent();
     w.set_card_details_visible(true);
     w.set_asset_preview_visible(true);

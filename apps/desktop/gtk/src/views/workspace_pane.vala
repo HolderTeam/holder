@@ -810,8 +810,8 @@ public class WorkspacePane : Object {
             asset_preview_toggle_btn.set_active(false);
         });
         card_panels = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        card_panels.set_start_child(asset_preview.widget);
-        card_panels.set_end_child(toolbox.card_details.widget);
+        card_panels.set_start_child(new PanelHolder(asset_preview.widget));
+        card_panels.set_end_child(new PanelHolder(toolbox.card_details.widget));
         // GTK then leaves the divider where arrange_panels put it.
         card_panels.set_resize_start_child(false);
         card_panels.set_resize_end_child(true);
@@ -844,7 +844,7 @@ public class WorkspacePane : Object {
         });
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
         ai_split.set_start_child(card_split);
-        ai_split.set_end_child(ai_panel.widget);
+        ai_split.set_end_child(new PanelHolder(ai_panel.widget));
         ai_split.set_resize_start_child(false);
         ai_split.set_resize_end_child(true);
         ai_split.set_shrink_start_child(false);
