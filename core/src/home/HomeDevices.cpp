@@ -140,6 +140,7 @@ bool remove_home_device(
     const std::string& id,
     long long now
 ) {
+  if (!holder::identity::is_valid_uuid(id)) return false;
   auto operation = git.lock_operation(home.root_path);
   auto record = get_home_record(home, kDeviceRecords, id);
   if (!record || record->contains(kRemovedAt)) return false;
