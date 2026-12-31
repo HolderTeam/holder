@@ -250,7 +250,7 @@ internal class SharingFixture : Object {
     public void open(HolderLinux.Project project) {
         sharing = new HolderLinux.SharingSettings(api, project, new HolderLinux.GitHubAccountBox(launcher, 1),
                                                   picker, clipboard, launcher, 1, 1);
-        dialog = new HolderLinux.ProjectSettingsDialog(project, sharing);
+        dialog = new HolderLinux.ProjectSettingsDialog(api, project, sharing, null);
         sharing.said.connect((message) => { toasts.add(message); });
         dialog.present(window);
         assert(wait_for_condition(() => dialog.get_mapped()));
