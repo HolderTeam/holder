@@ -19,6 +19,7 @@ public class AppSettings : Object {
     public const string KEY_SAFETY_LINE_DISMISSED = "safety-line-dismissed";
     public const string KEY_NEW_PROJECTS_STAY_HERE = "new-projects-stay-here";
     public const string KEY_NEW_PROJECTS_WAITING = "new-projects-waiting";
+    public const string KEY_PROJECT_OVERRIDES = ProjectOverrides.KEY;
     public const string KEY_WINDOW_WIDTH = "window-width";
     public const string KEY_WINDOW_HEIGHT = "window-height";
     public const string KEY_WINDOW_MAXIMIZED = "window-maximized";

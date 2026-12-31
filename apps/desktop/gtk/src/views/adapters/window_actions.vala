@@ -13,7 +13,8 @@ internal class WindowActionsAdapter : Object {
                                               Settings? settings,
                                               EditorFontStyle editor_font_style,
                                               Adw.PreferencesPage? languages = null,
-                                              Adw.PreferencesGroup[] sync_groups = {}) {
+                                              Adw.PreferencesGroup[] sync_groups = {},
+                                              Project[] projects = {}) {
         var dialog = new PreferencesDialog(
             editor_buffer,
             editor_view,
@@ -22,7 +23,8 @@ internal class WindowActionsAdapter : Object {
             editor_font_style,
             null,
             languages,
-            sync_groups
+            sync_groups,
+            projects
         );
         dialog.present(parent);
         return dialog;

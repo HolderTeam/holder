@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-// Whether Git's own history of an encrypted project includes card titles. Off unless its people
+// Project Settings → Privacy: whether Git's own history of an encrypted project includes card titles. Off unless its people
 // turned it on. A project that isn't encrypted always has them, so it doesn't show this.
 public class CardTitlesSection : Object {
     public const string TITLE = "Include card titles in Git history";
@@ -15,29 +15,32 @@ public class CardTitlesSection : Object {
     private string saving = ""; // The project whose choice is on its way.
 
     internal Adw.SwitchRow row;
-    public Gtk.Widget widget { get; private set; }
+    public Adw.PreferencesPage page { get; private set; }
 
     public signal void error_reported(string title, string details);
 
     public CardTitlesSection() {
         row = new Adw.SwitchRow() { title = TITLE, subtitle = HELP };
         row.notify["active"].connect(() => { if (!showing) save.begin(); });
-        var list = new Gtk.ListBox() { selection_mode = Gtk.SelectionMode.NONE, visible = false };
-        list.add_css_class("boxed-list");
-        list.append(row);
-        widget = list;
+        var group = new Adw.PreferencesGroup();
+        group.add(row);
+        page = new Adw.PreferencesPage() {
+            name = "privacy", title = "Privacy", icon_name = "channel-secure-symbolic", visible = false,
+            description = "These are part of the project, so they're the same for everybody in it."
+        };
+        page.add(group);
     }
 
     public void set_api_client(IHolderApi? client) {
         api = client as IProjectSettingsApi;
         project = null;
-        widget.set_visible(false);
+        page.set_visible(false);
     }
 
     // Follows the project shown, which is read again as it syncs: a sync can bring another choice.
     public void set_project(Project? shown) {
         if (project == null || shown == null || ((!) project).project_id != ((!) shown).project_id)
-            widget.set_visible(false);
+            page.set_visible(false);
         project = shown;
         refresh.begin();
     }
@@ -47,7 +50,7 @@ public class CardTitlesSection : Object {
         if (project != null && saving == ((!) project).project_id) return;
         var current = ++generation;
         if (api == null || project == null || ((!) project).privacy_mode != "encrypted_git") {
-            widget.set_visible(false);
+            page.set_visible(false);
             return;
         }
         try {
@@ -55,7 +58,7 @@ public class CardTitlesSection : Object {
             if (current == generation) show(included);
         } catch (Error e) {
             // It has no settings before its first sync. The project's status says what is wrong otherwise.
-            if (current == generation) widget.set_visible(false);
+            if (current == generation) page.set_visible(false);
         }
     }
 
@@ -64,7 +67,7 @@ public class CardTitlesSection : Object {
         row.set_active(included);
         showing = false;
         row.set_sensitive(true);
-        widget.set_visible(true);
+        page.set_visible(true);
     }
 
     private async void save() {

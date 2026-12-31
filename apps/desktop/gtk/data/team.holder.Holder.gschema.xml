@@ -95,6 +95,14 @@
         the two versions of each clash follow one another.
       </description>
     </key>
+    <key name="project-overrides" type="a{sa{sv}}">
+      <default>{}</default>
+      <summary>Settings that differ in one project</summary>
+      <description>
+        For each project ID, the settings above that somebody chose differently for that project,
+        under the same names.
+      </description>
+    </key>
     <key name="window-width" type="i">
       <default>1200</default>
       <summary>Window width in pixels</summary>
