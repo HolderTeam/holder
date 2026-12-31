@@ -38,7 +38,8 @@ def entry():
         "last_oid": NEW,
         "parent_oids": [OLD],
         "visible_parent_oids": [],
-        "author": {"name": "Ada", "email": "ada@example.test", "username": None},
+        "author": {"name": "Ada", "email": "ada@example.test", "username": None,
+                   "attribution": {"state": "mixed", "identity_id": None, "display_name": None}},
         "started_at": 100,
         "ended_at": 110,
         "kind": "updated",
@@ -52,6 +53,7 @@ def entry():
                 "authored_at": 100,
                 "committed_at": 100,
                 "message": "First save",
+                "attribution": {"state": "resolved", "identity_id": "i", "display_name": "Ada Lovelace"},
             },
             {
                 "oid": NEW,
@@ -59,6 +61,7 @@ def entry():
                 "authored_at": 110,
                 "committed_at": 110,
                 "message": "Second save",
+                "attribution": {"state": "unknown", "identity_id": None, "display_name": None},
             },
         ],
     }
@@ -72,6 +75,9 @@ def test_project_activity_filter_details_pagination_and_cache():
             return ok(project_payload())
         requests.append(request)
         cursor = request.url.params.get("cursor")
+        author = {"name": "Ada", "email": "ada@example.test", "username": None}
+        if cursor:
+            author["attribution"] = {"state": "resolved", "identity_id": "i", "display_name": "Ada Lovelace"}
         return ok(
             {
                 "head_oid": NEW,
@@ -79,7 +85,7 @@ def test_project_activity_filter_details_pagination_and_cache():
                     {
                         "oid": NEW if cursor is None else OLD,
                         "parent_oids": [OLD],
-                        "author": {"name": "Ada", "email": "ada@example.test", "username": None},
+                        "author": author,
                         "authored_at": 90,
                         "committed_at": 100,
                         "message": "Attach notes",
@@ -109,9 +115,12 @@ def test_project_activity_filter_details_pagination_and_cache():
         first, second = list(activity)
         assert isinstance(first, ProjectActivity)
         assert first.revision == NEW
+        assert first.attribution is None  # Older servers omit attribution.
         assert first.when.year == 1970
         assert first.affected_objects[0].items[0].detail == "Milestone: Review"
         assert second.revision == OLD
+        assert second.author == "Ada"
+        assert second.attribution.display_name == "Ada Lovelace"
         assert len(list(activity)) == 2
         assert len(requests) == 2
         assert requests[0].url.params["kind"] == "card"
@@ -155,6 +164,10 @@ def test_card_history_grouped_change_exact_saves_and_comparison():
         change = history[0]
         assert isinstance(change, CardChange)
         assert change.commit_count == 2
+        assert change.author == "Ada"
+        assert change.attribution.state == "mixed"
+        assert change.saves[0].attribution.display_name == "Ada Lovelace"
+        assert change.saves[1].attribution.state == "unknown"
         assert [save.revision for save in change.saves] == [MID, NEW]
         saved = change.saves[0].version()
         assert isinstance(saved, CardVersion)

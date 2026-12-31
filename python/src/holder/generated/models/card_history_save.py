@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.history_attribution import HistoryAttribution
+
 
 T = TypeVar("T", bound="CardHistorySave")
 
@@ -20,6 +26,8 @@ class CardHistorySave:
         committed_at (int): When the commit was committed.
         message (str): The commit message. Where Git's history has only the ID of a card, file or storage location, this
             has its name.
+        attribution (HistoryAttribution | Unset): The project's current interpretation of a Git author. It confers no
+            access or proof of authorship.
     """
 
     oid: str
@@ -27,6 +35,7 @@ class CardHistorySave:
     authored_at: int
     committed_at: int
     message: str
+    attribution: HistoryAttribution | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         oid = self.oid
@@ -39,6 +48,10 @@ class CardHistorySave:
 
         message = self.message
 
+        attribution: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.attribution, Unset):
+            attribution = self.attribution.to_dict()
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -50,11 +63,15 @@ class CardHistorySave:
                 "message": message,
             }
         )
+        if attribution is not UNSET:
+            field_dict["attribution"] = attribution
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.history_attribution import HistoryAttribution
+
         d = dict(src_dict)
         oid = d.pop("oid")
 
@@ -66,12 +83,20 @@ class CardHistorySave:
 
         message = d.pop("message")
 
+        _attribution = d.pop("attribution", UNSET)
+        attribution: HistoryAttribution | Unset
+        if isinstance(_attribution, Unset):
+            attribution = UNSET
+        else:
+            attribution = HistoryAttribution.from_dict(_attribution)
+
         card_history_save = cls(
             oid=oid,
             parent_oids=parent_oids,
             authored_at=authored_at,
             committed_at=committed_at,
             message=message,
+            attribution=attribution,
         )
 
         return card_history_save

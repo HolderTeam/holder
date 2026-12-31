@@ -384,6 +384,7 @@ ProjectHistoryPage ProjectHistoryService::list(
           commit.changed_paths
       );
       auto titled_activity = activity;
+      titled_activity.missing_author_name = commit.author_name.empty();
       resolve_display_metadata(repo, project, titled_activity);
       if (!project_history_activity_matches(titled_activity, kind_filter)) continue;
       titled_activity.message =

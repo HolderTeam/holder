@@ -814,6 +814,22 @@ holder_remote_test_result_status to_c_enum(contract::RemoteTestResultStatus valu
   // LCOV_EXCL_STOP
 }
 
+holder_history_attribution_state to_c_enum(contract::HistoryAttributionState value) {
+  switch (value) {
+  case contract::HistoryAttributionState::Resolved:
+    return HOLDER_HISTORY_ATTRIBUTION_STATE_RESOLVED;
+  case contract::HistoryAttributionState::Ambiguous:
+    return HOLDER_HISTORY_ATTRIBUTION_STATE_AMBIGUOUS;
+  case contract::HistoryAttributionState::Unknown:
+    return HOLDER_HISTORY_ATTRIBUTION_STATE_UNKNOWN;
+  case contract::HistoryAttributionState::Mixed:
+    return HOLDER_HISTORY_ATTRIBUTION_STATE_MIXED;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::HistoryAttributionState value");
+  // LCOV_EXCL_STOP
+}
+
 holder_history_affected_object_kind to_c_enum(contract::HistoryAffectedObjectKind value) {
   switch (value) {
   case contract::HistoryAffectedObjectKind::Card:
@@ -1464,6 +1480,7 @@ holder_due_sync_result to_c(holder_arena* arena, const contract::DueSyncResult& 
 holder_cleared_git_locks to_c(holder_arena* arena, const contract::ClearedGitLocks& value);
 holder_git_server_key to_c(holder_arena* arena, const contract::GitServerKey& value);
 holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestResult& value);
+holder_history_attribution to_c(holder_arena* arena, const contract::HistoryAttribution& value);
 holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& value);
 holder_history_affected_path to_c(holder_arena* arena, const contract::HistoryAffectedPath& value);
 holder_history_affected_path_list to_c_list(
@@ -3337,11 +3354,23 @@ holder_remote_test_result to_c(holder_arena* arena, const contract::RemoteTestRe
   return out;
 }
 
+holder_history_attribution to_c(holder_arena* arena, const contract::HistoryAttribution& value) {
+  holder_history_attribution out{};
+  out.state = to_c_enum(value.state);
+  out.identity_id = copy_text(arena, value.identity_id);
+  out.display_name = copy_text(arena, value.display_name);
+  return out;
+}
+
 holder_history_author to_c(holder_arena* arena, const contract::HistoryAuthor& value) {
   holder_history_author out{};
   out.name = copy(arena, value.name);
   out.email = copy(arena, value.email);
   out.username = copy_text(arena, value.username);
+  out.attribution =
+      copy_optional<holder_history_attribution>(arena, value.attribution, [&](const auto& item) {
+        return to_c(arena, item);
+      });
   return out;
 }
 
@@ -3423,6 +3452,10 @@ holder_card_history_save to_c(holder_arena* arena, const contract::CardHistorySa
   out.authored_at = value.authored_at;
   out.committed_at = value.committed_at;
   out.message = copy(arena, value.message);
+  out.attribution =
+      copy_optional<holder_history_attribution>(arena, value.attribution, [&](const auto& item) {
+        return to_c(arena, item);
+      });
   return out;
 }
 
@@ -3552,6 +3585,7 @@ holder_resource_history_revision to_c(
   out.author = to_c(arena, value.author);
   out.committed_at = value.committed_at;
   out.message = copy(arena, value.message);
+  out.authored_at = copy_value<int64_t>(arena, value.authored_at);
   return out;
 }
 

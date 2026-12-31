@@ -15,6 +15,14 @@ enum class CompareCardHistoryMode(val value: String) {
     CHANGE("change"),
 }
 
+/** One matching person, competing people, no match, or different answers among grouped card saves. */
+enum class HistoryAttributionState(val value: String) {
+    RESOLVED("resolved"),
+    AMBIGUOUS("ambiguous"),
+    UNKNOWN("unknown"),
+    MIXED("mixed"),
+}
+
 /** What kind of object these paths belong to. */
 enum class HistoryAffectedObjectKind(val value: String) {
     CARD("card"),
@@ -25,14 +33,26 @@ enum class HistoryAffectedObjectKind(val value: String) {
     UNKNOWN("unknown"),
 }
 
+/** The project's current interpretation of a Git author. It confers no access or proof of authorship. */
+data class HistoryAttribution(
+    /** One matching person, competing people, no match, or different answers among grouped card saves. */
+    val state: HistoryAttributionState,
+    /** The project Identity for a resolved author, otherwise null. */
+    val identityId: String? = null,
+    /** The resolved person's current live preferred name, or null if none is selected. */
+    val displayName: String? = null,
+)
+
 /** The author recorded on a Git commit. */
 data class HistoryAuthor(
     /** The author's name. */
     val name: String,
     /** The author's email address. */
     val email: String,
-    /** Their username on the service the project syncs with, when the address is one it gives accounts to stand for them, as GitHub and GitLab do; null otherwise. */
+    /** A username suggested by a recognised no-reply address, or null. This does not establish account ownership. */
     val username: String? = null,
+    /** Explicit project matches for the original name and email at author time. Absent on older servers and when the evidence is unavailable. For mixed autosaves inspect each save's attribution. */
+    val attribution: HistoryAttribution? = null,
 )
 
 /** A changed path with any display details found in its historical version. */
@@ -99,6 +119,8 @@ data class CardHistorySave(
     val committedAt: Long,
     /** The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name. */
     val message: String,
+    /** The entry's recorded author resolved at this save's own authored_at, when evidence is available. */
+    val attribution: HistoryAttribution? = null,
 )
 
 /** One displayed card change, possibly grouping adjacent autosaves. */
@@ -225,6 +247,8 @@ data class ResourceHistoryRevision(
     val committedAt: Long,
     /** The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name. */
     val message: String,
+    /** Git author time used for attribution. Older servers return committed_at only. */
+    val authoredAt: Long? = null,
 )
 
 /** A page of resource metadata revisions, newest first. */

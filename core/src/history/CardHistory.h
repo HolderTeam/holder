@@ -44,6 +44,7 @@ struct CardHistorySave {
   long long authored_at = 0;
   long long committed_at = 0;
   std::string message;
+  bool missing_author_name = false;
 };
 
 struct CardHistoryEntry {

@@ -1487,6 +1487,8 @@ def test_resource_metadata_history_on_both_backends(shared_card_session):
         resource.update(label="Revised guide", metadata={"topic": ["Birds"]})
         latest, first = resource.history
         assert first["oid"] == original
+        assert first["author"]["attribution"]["state"] == "unknown"
+        assert isinstance(first["authored_at"], int)
         assert latest["oid"] == holder.list_resource_history(project.id, resource.id)["head_oid"]
         assert resource.history.version(original)["snapshot"] == {
             "type": "book", "label": "Field guide", "metadata": {"author": ["A", "B"]},
@@ -1697,6 +1699,7 @@ def test_shared_project_history(shared_card_session):
         (activity,) = latest["activities"]
         assert activity["oid"] == latest["head_oid"]
         assert activity["author"]["name"]
+        assert activity["author"]["attribution"] == {"state": "unknown", "identity_id": None, "display_name": None}
         assert activity["message"] == "Update card After edit"
         assert not activity["is_merge"]
         assert not latest["scan_limited"]
@@ -1743,6 +1746,8 @@ def test_shared_card_history(shared_card_session):
         assert edited["saves"][-1]["oid"] == edited["last_oid"]
         assert edited["saves"][-1]["parent_oids"] == edited["parent_oids"]
         assert edited["author"]["name"]
+        assert edited["author"]["attribution"]["state"] == "unknown"
+        assert edited["saves"][-1]["attribution"] == edited["author"]["attribution"]
         assert edited["commit_count"] == 1
         assert not edited["is_merge"]
         assert not first["scan_limited"]

@@ -355,6 +355,8 @@ from .hierarchy_repair_request import HierarchyRepairRequest
 from .hierarchy_repair_response import HierarchyRepairResponse
 from .history_affected_object import HistoryAffectedObject
 from .history_affected_path import HistoryAffectedPath
+from .history_attribution import HistoryAttribution
+from .history_attribution_state import HistoryAttributionState
 from .history_author import HistoryAuthor
 from .history_object_kind import HistoryObjectKind
 from .holder_message_file import HolderMessageFile
@@ -942,6 +944,8 @@ __all__ = (
     "HierarchyRepairResponse",
     "HistoryAffectedObject",
     "HistoryAffectedPath",
+    "HistoryAttribution",
+    "HistoryAttributionState",
     "HistoryAuthor",
     "HistoryObjectKind",
     "HolderMessageFile",
