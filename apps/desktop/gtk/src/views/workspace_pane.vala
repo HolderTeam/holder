@@ -289,12 +289,12 @@ public class WorkspacePane : Object {
 
     // The card, and only the card unless both are in view.
     public void show_editor_mode() {
-        if (!card_in_view) leave_place();
+        if (open_place != null && !card_in_view) leave_place();
         content_stack.set_visible_child_name("editor");
     }
 
     public void show_search_mode() {
-        if (!card_in_view) leave_place();
+        if (open_place != null && !card_in_view) leave_place();
         content_stack.set_visible_child_name("search");
     }
 

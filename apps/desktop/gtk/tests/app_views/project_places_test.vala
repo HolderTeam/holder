@@ -267,6 +267,15 @@ private void test_the_toolbox_leaves_the_card_being_written() {
     av_settle();
     assert(w.card_in_view && w.is_showing_version());
 
+    // Searching or opening a card meanwhile doesn't lose it.
+    w.set_toolbox_visible(true);
+    w.show_editor_mode();
+    assert(wait_for_condition(() => w.open_place == null));
+    w.show_search_mode();
+    w.show_editor_mode();
+    w.set_toolbox_visible(false);
+    assert(wait_for_condition(() => w.open_place == "connections" && w.card_in_view));
+
     // Left by hand, it doesn't come back.
     w.leave_place();
     w.set_toolbox_visible(false);
