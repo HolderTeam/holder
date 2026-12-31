@@ -16,6 +16,7 @@ public class FlowboardToolView : Object, IToolShellAdapter {
 
     public signal void card_open_requested(string card_id);
     public signal void card_move_to_trash_requested(string card_id);
+    public signal void card_move_to_project_requested(string card_id);
     public signal void move_intent_requested(string card_id,
                                              string project_id,
                                              string intent,
@@ -64,6 +65,9 @@ public class FlowboardToolView : Object, IToolShellAdapter {
         }));
         pane_handlers.add(flowboard.card_move_to_trash_requested.connect((card_id) => {
             card_move_to_trash_requested(card_id);
+        }));
+        pane_handlers.add(flowboard.card_move_to_project_requested.connect((card_id) => {
+            card_move_to_project_requested(card_id);
         }));
         pane_handlers.add(flowboard.card_move_up_level_requested.connect((card_id) => {
             controller.move_card_up_level_from_context_menu(card_id);

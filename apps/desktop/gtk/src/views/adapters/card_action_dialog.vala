@@ -3,6 +3,7 @@ namespace HolderLinux {
 public delegate void CardActionConfirmed();
 // trash_subtree: the user chose to send the card's descendants to Trash too.
 public delegate void CardTrashConfirmed(bool trash_subtree);
+public delegate void CardProjectChosen(Project project);
 
 internal class CardActionDialogAdapter : Object {
     private Gtk.Window parent; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -51,6 +52,38 @@ internal class CardActionDialogAdapter : Object {
             } else if (response == "subtree") {
                 on_confirmed(true);
             }
+        });
+        dialog.present(parent);
+    }
+
+    public void choose_project_to_move_to(string card_title,
+                                          int child_count,
+                                          bool may_be_shared,
+                                          Gee.List<Project> projects,
+                                          owned CardProjectChosen on_chosen) {
+        var dialog = new Adw.AlertDialog(
+            "Move to Another Project",
+            projects.is_empty
+                ? "There is no other project here yet. Make one first."
+                : DialogTextPresenter.move_to_project_body(card_title, child_count, may_be_shared)
+        );
+        dialog.add_response("cancel", projects.is_empty ? "Close" : "Cancel");
+        dialog.set_close_response("cancel");
+        if (projects.is_empty) {
+            dialog.present(parent);
+            return;
+        }
+        string[] names = {};
+        foreach (var project in projects) names += project.label;
+        var choice = new Gtk.DropDown.from_strings(names);
+        choice.set_enable_search(projects.size > 10);
+        choice.update_property(Gtk.AccessibleProperty.LABEL, "Project", -1);
+        dialog.set_extra_child(choice);
+        dialog.add_response("move", "Move");
+        dialog.set_response_appearance("move", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("move");
+        dialog.response.connect((response) => {
+            if (response == "move") on_chosen(projects[(int) choice.get_selected()]);
         });
         dialog.present(parent);
     }

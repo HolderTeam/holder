@@ -415,6 +415,8 @@ public class MainWindow : Adw.ApplicationWindow {
         sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
         sidebar.project_settings_requested.connect(show_project_settings);
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
+        sidebar.card_move_to_project_requested.connect(choose_project_for_card);
+        toolbox.flowboard_card_move_to_project_requested.connect(choose_project_for_card);
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -2655,6 +2657,23 @@ public class MainWindow : Adw.ApplicationWindow {
         card_action_dialog_adapter.confirm_move_to_trash_with_children(title_text, child_count, (trash_subtree) => {
             controller.move_card_to_trash.begin(card_id, trash_subtree);
         });
+    }
+
+    private void choose_project_for_card(string card_id) {
+        var current = project_selection.get_selected_item() as Project;
+        if (current == null || WindowPresenter.is_blank(card_id)) return;
+        var others = new Gee.ArrayList<Project>();
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (project.project_id != ((!) current).project_id) others.add(project);
+        }
+        card_action_dialog_adapter.choose_project_to_move_to(
+            WindowPresenter.card_title_for_id(card_store, card_id),
+            WindowPresenter.child_count_for_id(card_store, card_id),
+            ((!) current).can_be_shared && !((!) current).is_only_here,
+            others,
+            (target) => { controller.move_card_to_project.begin(card_id, target); }
+        );
     }
 
     internal void reload_card_after_history_restore(string card_id) {

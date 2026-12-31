@@ -1,6 +1,8 @@
 package team.holder.android
 
 import android.content.Context
+import team.holder.android.contract.CardMoveToProject
+import team.holder.android.contract.CardsMoved
 import team.holder.android.contract.Card
 import team.holder.android.contract.CardConnections
 import team.holder.android.contract.CardConnectionsRequest
@@ -1174,6 +1176,10 @@ object HolderNative {
         val card = saveLane.call { Cards.moveCard(it, projectId, cardId, move) }
         return HolderCardMoveResult(cardId = card.cardId, parentCardId = card.parentCardId, sortKey = card.sortKey)
     }
+
+    /** Moves a card, with the cards below it, to another project, where each gets a new ID. */
+    fun moveCardToProject(projectId: String, cardId: String, targetProjectId: String): CardsMoved =
+        saveLane.call { Cards.moveCardToProject(it, projectId, cardId, CardMoveToProject(targetProjectId)) }
 
     /** Soft-deletes (trashes) a card; it stops appearing in listCards until restored or purged. */
     fun deleteCard(

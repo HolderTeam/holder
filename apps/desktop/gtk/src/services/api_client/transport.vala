@@ -25,6 +25,17 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                     null, query, true, diagnostic, true);
     }
 
+    internal static async Json.Object request_slow_json(IApiHttpTransport transport,
+                                                        string base_url,
+                                                        string auth_token,
+                                                        string method,
+                                                        string path,
+                                                        string request_body,
+                                                        ApiRequestDiagnostic? diagnostic = null) throws Error {
+        return yield request_object(transport, base_url, auth_token, method, path,
+                                    request_body, null, true, diagnostic, true);
+    }
+
     internal static async Json.Object request_json_unwrapped(IApiHttpTransport transport,
                                                              string base_url,
                                                              string auth_token,

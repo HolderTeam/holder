@@ -456,6 +456,11 @@ public interface IHolderApi : Object {
                                                                    string replaced_revision,
                                                                    string? title,
                                                                    string content) throws Error;
+    // Moves a card, with the cards below it, to another project. ApiError.CONFLICT, with nothing moved,
+    // when it can't all go.
+    public abstract async CardsMoved move_card_to_project(string project_id,
+                                                          string card_id,
+                                                          string target_project_id) throws Error;
     // Two changes to one text, merged line by line; null when they clash.
     public abstract async string? merge_text(string base_text, string mine, string theirs) throws Error;
     public abstract async void update_card_position(string project_id,

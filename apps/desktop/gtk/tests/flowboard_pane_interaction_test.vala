@@ -350,7 +350,7 @@ private void fpi_test_right_clicking_a_card_opens_its_menu() {
     var popover = fv_popover(row);
     assert(popover != null);
     assert(fv_join(fv_button_labels((!) popover), ",") ==
-           "Open,Create Child Card,Move Up a Level,Move to Trash,Move Left,Move Right,Move to Start,Move to End");
+           "Open,Create Child Card,Move Up a Level,Move to Another Project…,Move to Trash,Move Left,Move Right,Move to Start,Move to End");
 
     foreach (var label in new string[] { "Open", "Create Child Card", "Move Up a Level", "Move to Trash",
                                          "Move Left", "Move Right", "Move to Start", "Move to End" }) {

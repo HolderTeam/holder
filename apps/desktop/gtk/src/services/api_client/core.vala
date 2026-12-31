@@ -303,6 +303,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             this, project_id, card_id, replaced_revision, title, content);
     }
 
+    public async CardsMoved move_card_to_project(string project_id,
+                                                 string card_id,
+                                                 string target_project_id) throws Error {
+        return yield ApiClientCardsEndpoints.move_card_to_project(this, project_id, card_id, target_project_id);
+    }
+
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
         return yield ApiClientCardsEndpoints.merge_text(this, base_text, mine, theirs);
     }
@@ -996,6 +1002,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             if (project_id != null && !path.has_suffix("/git/clear-locks")) repository_locked(project_id);
             throw e;
         }
+    }
+
+    // For work that can take minutes, such as copying large files.
+    internal async Json.Object request_slow_json(string method, string path, string request_body) throws Error {
+        return yield ApiClientTransport.request_slow_json(
+            transport, base_url, auth_token, method, path, request_body, (line) => { request_failed(line); });
     }
 
     internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {
