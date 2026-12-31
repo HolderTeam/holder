@@ -8,6 +8,7 @@ public class ChangeServerDialog : Adw.Dialog {
     private ServerAccess access;
     private bool working = false;
     private ServerKeyRow key_row;
+    private Gtk.ScrolledWindow scroll;
     internal Adw.EntryRow address_entry { get; private set; }
     internal Gtk.Label note { get; private set; }
     internal Gtk.Button trust_btn { get; private set; }
@@ -65,22 +66,41 @@ public class ChangeServerDialog : Adw.Dialog {
             box.append(old);
         }
         box.append(connect_btn);
-        var view = new Adw.ToolbarView() {
-            content = new Gtk.ScrolledWindow() {
-                child = box, hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true
-            }
+        scroll = new Gtk.ScrolledWindow() {
+            child = box, hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true
         };
+        var view = new Adw.ToolbarView() { content = scroll };
         view.add_top_bar(new Adw.HeaderBar());
         child = view;
         render();
     }
 
     private void render() {
+        // Closing it wouldn't stop what it's doing.
+        can_close = !working;
         key_row.render();
         note.visible = note.label != "";
+        var asked = trust_btn.visible;
         trust_btn.visible = access.stranger != null && !working;
+        if (trust_btn.visible && !asked) show_question();
         address_entry.sensitive = !working;
         connect_btn.sensitive = !working && access.stranger == null && address_entry.text.strip() != "";
+    }
+
+    // In a low window the question appears below the edge. Not by focusing it: Enter shouldn't trust a server.
+    private void show_question() {
+        int frames = 0;
+        scroll.add_tick_callback((widget, clock) => {
+            // It has its place after the first frame.
+            if (++frames < 2) return Source.CONTINUE;
+            Graphene.Rect bounds;
+            if (trust_btn.compute_bounds((!) scroll.child, out bounds)) {
+                var bottom = bounds.origin.y + bounds.size.height + 12;
+                var shown = scroll.vadjustment;
+                if (bottom > shown.value + shown.page_size) shown.value = bottom - shown.page_size;
+            }
+            return Source.REMOVE;
+        });
     }
 
     private void say(string text) {

@@ -201,7 +201,7 @@ private class ChangeServerFixture : Object {
     public string? ended = null;
     private Adw.Window window = new Adw.Window();
 
-    public ChangeServerFixture() {
+    public ChangeServerFixture(int height = 700) {
         var project = ps_synced();
         api.shelf = new Gee.ArrayList<HolderLinux.Project>();
         api.shelf.add(project);
@@ -210,7 +210,7 @@ private class ChangeServerFixture : Object {
             new HolderLinux.ServerAccess(controller, home_folder), new SharingLauncher(), new SharingClipboard());
         dialog.connected.connect((pulled, problem) => { ended = problem; });
         window.set_content(new Gtk.Box(Gtk.Orientation.VERTICAL, 0));
-        window.set_default_size(800, 700);
+        window.set_default_size(800, height);
         window.present();
         dialog.present(window);
         dialog.address_entry.text = PS_ADDRESS;
@@ -288,6 +288,25 @@ private void test_a_new_server_is_trusted_only_when_asked() {
     assert(c.read("known_hosts") == "old.example ssh-rsa AAAA\n" + GS_STRANGER + "\n");
 }
 
+private void test_the_question_is_in_sight_in_a_low_window() {
+    var c = new ChangeServerFixture(420);
+    c.answers("unknown_server");
+    c.commands.scan = GS_STRANGER;
+    assert(wait_for_condition(() => c.dialog.get_mapped()));
+    c.try_to_connect();
+    // Closing it now would look like stopping it.
+    assert(!c.dialog.can_close);
+    c.expect("SHA256:");
+    assert(c.dialog.can_close);
+    var scroll = (!) c.dialog.trust_btn.get_ancestor(typeof(Gtk.ScrolledWindow));
+    assert(wait_for_condition(() => {
+        Graphene.Rect bounds;
+        return c.dialog.trust_btn.compute_bounds(scroll, out bounds) && bounds.size.height > 0 &&
+            bounds.origin.y >= 0 && bounds.origin.y + bounds.size.height <= scroll.get_height() &&
+            ((Gtk.ScrolledWindow) scroll).vadjustment.value > 0;
+    }));
+}
+
 private void test_a_changed_server_is_never_trusted_here() {
     var c = new ChangeServerFixture();
     c.answers("unknown_server");
@@ -335,6 +354,7 @@ internal void register_project_sync_tests() {
     av_add_test("/app_views/project_sync/addresses", test_addresses_name_their_server);
     av_add_test("/app_views/project_sync/why_not", test_why_a_server_refused_is_said_plainly);
     av_add_test("/app_views/project_sync/trust", test_a_new_server_is_trusted_only_when_asked);
+    av_add_test("/app_views/project_sync/question_in_sight", test_the_question_is_in_sight_in_a_low_window);
     av_add_test("/app_views/project_sync/changed_server", test_a_changed_server_is_never_trusted_here);
     av_add_test("/app_views/project_sync/private_key", test_a_private_key_is_never_written_over);
 }
