@@ -1416,10 +1416,11 @@ struct Calendar {
   std::vector<CalendarMilestone>
       milestones; ///< The milestones with a date in the window, as a day in its days or an instant
                   ///< in its instants, each once, by when they were made and then by ID.
+  std::vector<CardMetadata> created_cards; ///< The live cards made in the window, without AI cards
+                                           ///< and threads, by when they were made and then by ID.
   std::vector<CardMetadata>
-      created_cards; ///< The live cards made in the window, by when they were made and then by ID.
-  std::vector<CardMetadata> updated_cards; ///< The live cards last changed in the window, other
-                                           ///< than by being made, by when and then by ID.
+      updated_cards; ///< The live cards last changed in the window, other than by being made,
+                     ///< without AI cards and threads, by when and then by ID.
 };
 
 /// What importing a local file made or reused.
@@ -1614,15 +1615,16 @@ struct HomeProject {
 
 /// A project in a listing.
 struct ProjectListItem : Project {
-  std::optional<std::int32_t> card_count; ///< The project's live cards; present when asked for.
-  std::optional<std::int32_t>
-      root_card_count; ///< The project's live root cards; present when asked for.
+  std::optional<std::int32_t> card_count; ///< The project's live cards, without AI cards and
+                                          ///< threads; present when asked for.
+  std::optional<std::int32_t> root_card_count; ///< The project's live root cards, without AI cards
+                                               ///< and threads; present when asked for.
 };
 
 /// How much a project holds and when it last changed, for showing projects in a list.
 struct ProjectCardActivity {
   std::string project_id; ///< The project's ID.
-  std::int32_t card_count{}; ///< The project's live cards.
+  std::int32_t card_count{}; ///< The project's live cards, without AI cards and threads.
   std::optional<long long>
       last_card_change_at; ///< When a card in the project last changed, moving one to the trash
                            ///< included; absent when it has no cards.
@@ -2488,6 +2490,8 @@ struct SearchCard {
   long long created_at{}; ///< When the card was created.
   std::string snippet; ///< A highlighted excerpt from the match.
   double rank{}; ///< The FTS relevance score; lower scores rank first.
+  std::optional<std::string>
+      card_type; ///< What kind of card this is, as on the card: null for a plain card.
 };
 
 /// An AI message matching a full-text query.
@@ -3005,8 +3009,9 @@ std::vector<CardBreadcrumb> get_card_breadcrumbs(
 );
 
 /// Read the cards around a live card: edited just before and after it, and beside it among its
-/// siblings. Lets a client offer next and previous cards without listing the project. A missing or
-/// trashed card is not found.
+/// siblings. Lets a client offer next and previous cards without listing the project. For a card
+/// the main views show, these are other cards they show; for an AI card or a thread, others of its
+/// type. A missing or trashed card is not found.
 /// @throws NotFound
 CardNeighbours get_card_neighbours(
     holder_context& context,
@@ -3031,8 +3036,13 @@ CardReferenceCandidatePage list_card_reference_candidates(
 struct ListCardsParentRoots {};
 using ListCardsParent = std::variant<ListCardsParentRoots, std::string>;
 enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, TitleAsc };
+enum class ListCardsCardType { Any, Ai, Thread };
 
 /// Page through a project's live cards.
+/// By default this is what the main views show: plain cards, and with tag also the AI cards and
+/// threads someone gave that tag. Pass card_type for the others, such as a conversation's cards
+/// with its ID as parent.
+///
 /// Tag result views use updated_desc, which puts the latest card update first and breaks ties by
 /// descending card ID. Rebuilding the projection from the same card files preserves this order.
 ///
@@ -3046,7 +3056,10 @@ enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, Tit
 /// @param limit At most 1000 when include_content is true.
 /// @param cursor The previous page's next_cursor. Keep the project, filters and order unchanged.
 /// @param include_content Include each card's body.
-/// @param include_child_count Include each card's count of live children.
+/// @param include_child_count Include each card's count of live children: those the main views
+/// show, or every one when card_type is given.
+/// @param card_type Omit for the cards the main views show; any selects every card, including types
+/// this Holder doesn't know; ai and thread select only that type.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<CardListItem> list_cards(
     holder_context& context,
@@ -3057,7 +3070,8 @@ Page<CardListItem> list_cards(
     std::int32_t limit,
     std::optional<std::string> cursor,
     bool include_content,
-    bool include_child_count
+    bool include_child_count,
+    std::optional<ListCardsCardType> card_type
 );
 
 /// Create a card.

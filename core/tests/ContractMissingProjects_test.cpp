@@ -70,7 +70,8 @@ struct Host {
                                 10,
                                 std::nullopt,
                                 false,
-                                false
+                                false,
+                                std::nullopt
          )
                                 .items)
       out.push_back(card.title);

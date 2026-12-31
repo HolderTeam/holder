@@ -259,6 +259,9 @@ from .get_projects_order_type_0 import GetProjectsOrderType0
 from .get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope,
 )
+from .get_projects_project_id_cards_card_type_type_0 import (
+    GetProjectsProjectIdCardsCardTypeType0,
+)
 from .get_projects_project_id_cards_order import GetProjectsProjectIdCardsOrder
 from .get_projects_project_id_claims_object_type import (
     GetProjectsProjectIdClaimsObjectType,
@@ -791,6 +794,7 @@ __all__ = (
     "GetPingResponse200",
     "GetProjectsOrderType0",
     "GetProjectsProjectIdCardsCardIdBacklinksScope",
+    "GetProjectsProjectIdCardsCardTypeType0",
     "GetProjectsProjectIdCardsOrder",
     "GetProjectsProjectIdClaimsObjectType",
     "GetProjectsProjectIdClaimsScope",
