@@ -20,6 +20,10 @@
 
 - [ ] I updated relevant documentation where needed.
 
+### Review & Integration
+
+- [ ] I agree that AI coding agents may review, test and help improve my contribution in preparation for human review and merging. I will retain full credit for my contribution.
+
 ## Description
 
 Please describe your changes here.
