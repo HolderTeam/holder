@@ -198,12 +198,20 @@ fun JoinHomeScreen(
     var toOffer by remember { mutableStateOf(emptyList<HolderProject>()) }
     LaunchedEffect(joined) {
         if (!joined) return@LaunchedEffect
-        // Before the sync, which can take long enough for the person to have left.
-        toOffer = GitHubBackfill.toOfferAfterJoiningHome(context)
+        // Beside the sync: neither waits for the other, and both can be slow.
+        launch { toOffer = GitHubBackfill.toOfferIfConnected(context) }
         val projects = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrDefault(emptyList())
         syncNow(projects, localNetwork)
     }
-    if (toOffer.isNotEmpty()) GitHubBackfillDialog(projects = toOffer, onFinished = { toOffer = emptyList() })
+    if (toOffer.isNotEmpty()) {
+        GitHubBackfillDialog(
+            projects = toOffer,
+            onFinished = {
+                toOffer = emptyList()
+                scope.launch { GitHubBackfill.markOffered(context) }
+            },
+        )
+    }
 
     // The person looks from one screen to the other, and types on neither for a while.
     val view = LocalView.current
