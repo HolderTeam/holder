@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -17,6 +18,11 @@ name = Path(sys.argv[0]).name
 args = sys.argv[1:]
 if name == "git":
     sys.exit(1)
+if name == "curl":
+    with open(os.environ["MAKE_TEST_LOG"], "a") as log:
+        log.write(json.dumps([name, *args]) + "\\n")
+    Path(args[args.index("-o") + 1]).write_bytes(Path(os.environ["MAKE_TEST_ARCHIVE"]).read_bytes())
+    sys.exit(0)
 if name == "uname":
     print("MINGW64_NT" if os.environ.get("MAKE_TEST_WINDOWS") else "Linux")
     sys.exit(0)
@@ -48,6 +54,9 @@ class MakeTest(unittest.TestCase):
         caste = self.repo / "submodules/caste"
         caste.mkdir(parents=True)
         (caste / "CMakeLists.txt").write_text("# ready")
+        header = self.repo / "submodules/jwt-cpp/include/jwt-cpp/jwt.h"
+        header.parent.mkdir(parents=True)
+        header.write_text("// ready")
         self.core = self.root / "holder" / "core"
         self.core.mkdir()
         (self.core / "CMakeLists.txt").write_text("# core fixture")
@@ -56,7 +65,7 @@ class MakeTest(unittest.TestCase):
         command = f"#!{sys.executable}\n" + FAKE_COMMAND
         self.command_file = self.root / "command.py"
         self.command_file.write_text(command)
-        for name in ("git", "uname", "cmake", "ctest", "valgrind", "lcov",
+        for name in ("git", "uname", "curl", "cmake", "ctest", "valgrind", "lcov",
                      "genhtml", "gcovr", "clang-tidy-18", "run-clang-tidy-18"):
             path = commands / name
             path.write_text(command)
@@ -96,6 +105,24 @@ class MakeTest(unittest.TestCase):
         self.assertIn("-DHOLDER_CORE_SDK=", configure)
         self.assertIn("-DCMAKE_BUILD_TYPE=RelWithDebInfo", configure)
         self.assertEqual(self.calls()[1][-1], "2")
+
+    def test_a_source_archive_downloads_jwt_cpp_once_at_the_submodules_commit(self):
+        directory = self.repo / "submodules/jwt-cpp"
+        archive = self.root / "jwt-cpp.tar.gz"
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(directory, arcname="jwt-cpp-commit")
+        shutil.rmtree(directory)
+        for _ in range(2):
+            self.require_success(self.run_make("build", MAKE_TEST_ARCHIVE=str(archive)))
+        self.assertTrue((directory / "include/jwt-cpp/jwt.h").is_file())
+        downloads = [call for call in self.calls() if call[0] == "curl"]
+        self.assertEqual(len(downloads), 1)
+        self.assertRegex(downloads[0][2], "^https://github.com/Thalhammer/jwt-cpp/archive/[0-9a-f]{40}[.]tar[.]gz$")
+
+    def test_the_debian_source_packages_own_jwt_cpp_is_not_downloaded_again(self):
+        shutil.move(self.repo / "submodules/jwt-cpp", self.repo / "vendor/jwt-cpp")
+        self.require_success(self.run_make("build"))
+        self.assertNotIn("curl", [call[0] for call in self.calls()])
 
     def test_explicit_sdk_source_and_system_modes_replace_the_default(self):
         for environment, expected in (

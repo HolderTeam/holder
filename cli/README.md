@@ -33,6 +33,20 @@ Lookup progress goes to stderr and the answer to stdout. Use `--json` for
 all events on stdout. See [local MCP and project privacy](../daemon/docs/mcp.md)
 for dedicated grants and the setting that blocks cloud AI for a project.
 
+## AI providers
+
+```sh
+holderctl ai provider login chadjeopardy  # use a ChatGPT plan; signs in with the browser
+holderctl ai provider set-key <provider>  # use an API key instead, or as well
+holderctl ai provider status <provider>   # which of them is ready
+holderctl ai provider remove-key <provider>
+holderctl ai provider logout chadjeopardy
+```
+
+`set-key` asks for the key without showing it, or reads it from standard input, for example from a password
+manager. A run uses the plan or the key, whichever `ai run --auth plan|api_key` names, and never falls back
+to the other. The sign-in and keys belong to the daemon, so the desktop app has the same ones.
+
 ## Card hierarchy
 
 ```sh

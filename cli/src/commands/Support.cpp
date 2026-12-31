@@ -16,6 +16,7 @@
 #include <shellapi.h>
 #include <windows.h>
 #else
+#include <termios.h>
 #include <unistd.h>
 #endif
 
@@ -227,6 +228,58 @@ std::string read_stdin_all() {
   std::ostringstream buffer;
   buffer << std::cin.rdbuf();
   return buffer.str();
+}
+
+namespace {
+
+// Stops a terminal showing what is typed while one of these exists. Does nothing for a pipe or
+// file.
+class HiddenInput {
+ public:
+#if defined(_WIN32)
+  HiddenInput()
+      : input_(GetStdHandle(STD_INPUT_HANDLE)),
+        terminal_(GetConsoleMode(input_, &mode_) != 0) {
+    if (terminal_) SetConsoleMode(input_, mode_ & ~static_cast<DWORD>(ENABLE_ECHO_INPUT));
+  }
+  ~HiddenInput() {
+    if (terminal_) SetConsoleMode(input_, mode_);
+  }
+#else
+  HiddenInput()
+      : terminal_(tcgetattr(STDIN_FILENO, &mode_) == 0) {
+    if (!terminal_) return;
+    auto hidden = mode_;
+    hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+    tcsetattr(STDIN_FILENO, TCSAFLUSH, &hidden);
+  }
+  ~HiddenInput() {
+    if (terminal_) tcsetattr(STDIN_FILENO, TCSAFLUSH, &mode_);
+  }
+#endif
+  HiddenInput(const HiddenInput&) = delete;
+  HiddenInput& operator=(const HiddenInput&) = delete;
+  bool terminal() const { return terminal_; }
+
+ private:
+#if defined(_WIN32)
+  HANDLE input_;
+  DWORD mode_ = 0;
+#else
+  termios mode_{};
+#endif
+  bool terminal_;
+};
+
+} // namespace
+
+std::string read_secret(const std::string& prompt) {
+  const HiddenInput hidden;
+  if (hidden.terminal()) std::cerr << prompt << std::flush;
+  std::string line;
+  std::getline(std::cin, line);
+  if (hidden.terminal()) std::cerr << '\n';
+  return trim_ascii_whitespace(line);
 }
 
 std::string trim_ascii_whitespace(const std::string& value) {
@@ -599,13 +652,16 @@ nlohmann::json card_api_request(
   return response.payload;
 }
 
-nlohmann::json list_project_cards_payload(const holder::core::Paths& paths,
-                                          const std::string& target,
-                                          std::size_t max_items) {
+nlohmann::json list_project_cards_payload(
+    const holder::core::Paths& paths,
+    const std::string& target,
+    std::size_t max_items
+) {
   nlohmann::json result = {{"ok", true}, {"data", nlohmann::json::array()}};
   std::string cursor;
   do {
-    const auto page_target = target + (cursor.empty() ? "" : "&cursor=" + url_encode_component(cursor));
+    const auto page_target = target +
+                             (cursor.empty() ? "" : "&cursor=" + url_encode_component(cursor));
     const auto payload = card_api_request(paths, boost::beast::http::verb::get, page_target);
     const auto& page = payload.at("data");
     for (const auto& item : page.at("items")) {

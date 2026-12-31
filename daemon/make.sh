@@ -6,6 +6,9 @@ BUILD_TYPE="${2:-RelWithDebInfo}"
 CASTE_DIR="submodules/caste"
 CASTE_COMMIT="f0728b046df27b9f8ff965a3fd4a5b94bcb65057"
 CASTE_ARCHIVE_URL="https://github.com/zeth/caste/archive/${CASTE_COMMIT}.tar.gz"
+JWT_CPP_DIR="submodules/jwt-cpp"
+JWT_CPP_COMMIT="f573f993c9a85cd919a430a5a7a2b7bbb9036a93"
+JWT_CPP_ARCHIVE_URL="https://github.com/Thalhammer/jwt-cpp/archive/${JWT_CPP_COMMIT}.tar.gz"
 CCACHE_BIN=""
 CCACHE_STATE="unchecked"
 CORE_CMAKE_ARGS=()
@@ -257,31 +260,46 @@ case "${MODE}" in
     ;;
 esac
 
-download_caste_archive() {
+# Unpacks a dependency pinned above into its submodule's folder.
+download_archive() {
+  local name="$1" url="$2" directory="$3"
   local tmp_dir archive_path
+  echo "No git metadata detected. Downloading pinned ${name} dependency..." >&2
   tmp_dir="$(mktemp -d)"
-  archive_path="${tmp_dir}/caste.tar.gz"
+  archive_path="${tmp_dir}/${name}.tar.gz"
 
   if command -v curl >/dev/null 2>&1; then
-    curl -fsSL "${CASTE_ARCHIVE_URL}" -o "${archive_path}"
+    curl -fsSL "${url}" -o "${archive_path}"
   elif command -v wget >/dev/null 2>&1; then
-    wget -q -O "${archive_path}" "${CASTE_ARCHIVE_URL}"
+    wget -q -O "${archive_path}" "${url}"
   else
-    echo "Missing dependency: curl or wget is required to download caste." >&2
+    echo "Missing dependency: curl or wget is required to download ${name}." >&2
     echo "Install curl/wget, or clone with git so submodules can be initialized." >&2
     rm -rf "${tmp_dir}"
     exit 1
   fi
 
-  rm -rf "${CASTE_DIR}"
-  mkdir -p "${CASTE_DIR}"
-  tar -xzf "${archive_path}" --strip-components=1 -C "${CASTE_DIR}"
+  rm -rf "${directory}"
+  mkdir -p "${directory}"
+  tar -xzf "${archive_path}" --strip-components=1 -C "${directory}"
   rm -rf "${tmp_dir}"
+}
+
+# A source archive doesn't say which commits the submodules are at, so they are repeated above.
+check_pinned_commit() {
+  local variable="$1" directory="$2" submodule
+  submodule="$(git ls-files --stage -- "${directory}" | cut -d ' ' -f 2)"
+  if [ -n "${submodule}" ] && [ "${submodule}" != "${!variable}" ]; then
+    echo "Set ${variable} in daemon/make.sh to ${submodule}, the commit of ${directory}." >&2
+    exit 1
+  fi
 }
 
 is_git_repo=false
 if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
   is_git_repo=true
+  check_pinned_commit CASTE_COMMIT "${CASTE_DIR}"
+  check_pinned_commit JWT_CPP_COMMIT "${JWT_CPP_DIR}"
 fi
 
 # Formatting reads only the daemon's own sources, so it needs no dependencies.
@@ -299,8 +317,13 @@ format | format-check) ;;
       exit 1
     fi
 
-    echo "No git metadata detected. Downloading pinned caste dependency..." >&2
-    download_caste_archive
+    download_archive caste "${CASTE_ARCHIVE_URL}" "${CASTE_DIR}"
+  fi
+
+  # The Debian source package carries its own copy in vendor/.
+  if [ "${is_git_repo}" = "false" ] && [ ! -f vendor/jwt-cpp/include/jwt-cpp/jwt.h ] &&
+    [ ! -f "${JWT_CPP_DIR}/include/jwt-cpp/jwt.h" ]; then
+    download_archive jwt-cpp "${JWT_CPP_ARCHIVE_URL}" "${JWT_CPP_DIR}"
   fi
 
   if [ ! -f "${CASTE_DIR}/CMakeLists.txt" ]; then
