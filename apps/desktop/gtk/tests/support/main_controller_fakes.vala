@@ -234,6 +234,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string last_created_project_name = "";
     public string last_created_title = "";
     public string last_created_content = "";
+    public bool last_created_by_ai = false;
     public string? last_created_parent_card_id = null;
     public string last_updated_title = "";
     public string last_updated_content = "";
@@ -1232,6 +1233,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_created_project_id = project_id;
         last_created_title = title;
         last_created_content = content;
+        last_created_by_ai = written_by_ai;
         last_created_parent_card_id = parent_card_id;
         if (slow_create_card) {
             var loop = new MainLoop();

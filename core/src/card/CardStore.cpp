@@ -698,6 +698,7 @@ CardStore::KeptBoth CardStore::keep_both(
   target.card.title = new_title;
   target.card.updated_at = now;
   target.body = content;
+  holder::core::set_ai_credit(target, false);
   std::vector<CardChange> others;
   for (const auto& placed : append_card_placement(card_repo_, copy.card)) {
     if (placed.card_id == card_id) {
@@ -748,6 +749,7 @@ void CardStore::save_conflict_resolution(
   target.card.title = title;
   target.card.updated_at = updated_at;
   target.body = content;
+  holder::core::set_ai_credit(target, false);
   target.links = link_repo_.list_outgoing(project_id, card_id);
   apply_card_changes(
       project,
@@ -780,6 +782,7 @@ void CardStore::separate_conflict_copy(
   target.card = *card;
   target.card.title = title;
   target.card.updated_at = updated_at;
+  if (title != card->title) holder::core::set_ai_credit(target, false);
   target.links = link_repo_.list_outgoing(project_id, copy_id);
   std::erase_if(target.links, [](const auto& link) {
     return link.kind == holder::model::kConflictCopyLinkKind;

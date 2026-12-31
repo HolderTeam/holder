@@ -2215,6 +2215,27 @@ struct TagFixture {
 
 } // namespace
 
+TEST_CASE(
+    "A human conflict resolution removes the AI marker from the saved text",
+    "[cardstore][ai-credit]"
+) {
+  TagFixture f("Before");
+  REQUIRE(f.store.save_text("proj-1", kTagged, {{}, "Assistant draft", {}, 2, true}));
+  const auto card = f.store.get(kTagged);
+  const auto draft = f.store.get_text(*card);
+  REQUIRE(draft->written_by_ai);
+  SECTION("keep both") {
+    REQUIRE(f.store.keep_both("proj-1", kTagged, draft->revision, {}, "Mine", 3).copy_id);
+  }
+  SECTION("save a resolution") {
+    f.store.save_conflict_resolution("proj-1", kTagged, card->title, "Mine", 3);
+  }
+  CHECK(f.content() == "Mine");
+  CHECK(
+      read_file(f.dir / "project_repo" / card->rel_path).find("ai_text_blob:") == std::string::npos
+  );
+}
+
 TEST_CASE("CardStore keeps added tags in the front matter, not the text", "[cardstore][tags]") {
   using holder::card::TagResult;
   TagFixture f("Mentions #prose here.\n\n#work");
