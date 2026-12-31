@@ -14,13 +14,13 @@
 #include <git2.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <random>
-#include <stop_token>
 #include <thread>
 
 #ifndef _WIN32
@@ -460,21 +460,31 @@ TEST_CASE("Messages can be removed while another device looks", "[home][add-devi
     remove.push_back(":" + ref);
   }
   std::string error;
-  std::jthread looks([&](const std::stop_token& stop) {
+  std::atomic<bool> done = false;
+  std::thread looks([&] {
     holder::git::RefMessages all(server.folder(), server.address, "refs/holder", {});
     try {
-      while (!stop.stop_requested())
+      while (!done)
         all.names();
     } catch (const std::exception& e) {
       error = e.what();
     }
   });
-  for (int i = 0; i < 10; ++i) {
-    server.push(add);
-    server.push(remove);
+  {
+    // Also if a push fails. Not std::jthread, which a Mac's library doesn't have for this yet.
+    struct Ends {
+      std::thread& thread;
+      std::atomic<bool>& done;
+      ~Ends() {
+        done = true;
+        thread.join();
+      }
+    } const ends{looks, done};
+    for (int i = 0; i < 10; ++i) {
+      server.push(add);
+      server.push(remove);
+    }
   }
-  looks.request_stop();
-  looks.join();
   CHECK(error == "");
 }
 
