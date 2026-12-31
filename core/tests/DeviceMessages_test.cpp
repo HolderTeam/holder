@@ -303,6 +303,8 @@ class FailingFetches : public holder::git::RemoteGit {
  public:
   int failures = 0;
   std::string error;
+  // How many commits the repository that pushed last had.
+  int commits_at_push = -1;
 
   std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
     if (failures-- > 0) throw std::runtime_error(error);
@@ -318,6 +320,7 @@ class FailingFetches : public holder::git::RemoteGit {
       const holder::git::RemoteTransfer& transfer,
       const std::string& branch
   ) override {
+    commits_at_push = commits_in(transfer.git_directory);
     return git_->push(transfer, branch);
   }
   holder::git::RemoteProbeResult probe(
@@ -328,6 +331,28 @@ class FailingFetches : public holder::git::RemoteGit {
   }
 
  private:
+  static int commits_in(const std::string& git_directory) {
+    git_odb* objects = nullptr;
+    REQUIRE(
+        git_odb_open(&objects, (fs::path(git_directory) / "objects").generic_string().c_str()) == 0
+    );
+    std::pair<git_odb*, int> found{objects, 0};
+    git_odb_foreach(
+        objects,
+        [](const git_oid* id, void* data) {
+          auto& [from, count] = *static_cast<std::pair<git_odb*, int>*>(data);
+          std::size_t size = 0;
+          git_object_t type{};
+          if (git_odb_read_header(&size, &type, from, id) == 0 && type == GIT_OBJECT_COMMIT)
+            ++count;
+          return 0;
+        },
+        &found
+    );
+    git_odb_free(objects);
+    return found.second;
+  }
+
   std::shared_ptr<holder::git::RemoteGit> git_ = holder::git::in_process_remote_git();
 };
 
@@ -349,4 +374,22 @@ TEST_CASE("A message removed while others are read doesn't stop it", "[home][add
   git->error = "failed to connect to git.example.com: timed out";
   git->failures = 1;
   CHECK_THROWS(messages.read());
+}
+
+TEST_CASE("Messages are removed without loading them", "[home][add-device]") {
+  Server server;
+  const auto git = std::make_shared<FailingFetches>();
+  const holder::git::RemoteGitScope scope(git);
+  // libgit2 loads a commit it has when it removes what leads to it, even one of a gigabyte.
+  auto messages = server.messages("x");
+  messages.ask("a request", kNow);
+  CHECK(git->commits_at_push == 1);
+  if (GENERATE(true, false)) {
+    REQUIRE(messages.asked().size() == 1);
+    messages.remove();
+  } else {
+    DeviceMessages::remove_old(server.folder(), server.address, {}, kNow + 86400);
+  }
+  CHECK(git->commits_at_push == 0);
+  CHECK_FALSE(server.has_messages());
 }
