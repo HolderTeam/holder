@@ -14,11 +14,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <mutex>
 #include <set>
+#include <thread>
 #include <utility>
 
 namespace holder::git {
@@ -502,6 +504,15 @@ int connect_remote(
                : connect_either_way(remote, direction, callbacks, connection.credentials());
   };
   int rc = connect(false);
+  // libgit2 lists a folder's refs and then looks each one up. One removed meanwhile stops it.
+  const auto lost_a_ref = [] {
+    const auto* error = git_error_last();
+    return error != nullptr && error->klass == GIT_ERROR_REFERENCE;
+  };
+  for (int i = 0; i < 20 && rc != 0 && lost_a_ref(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    rc = connect(false);
+  }
   if (rc == 0) return 0;
   if (connection.saw_no_key(url.c_str())) {
     // A connection that was only cut works the second time.

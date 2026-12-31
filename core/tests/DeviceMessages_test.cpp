@@ -20,6 +20,7 @@
 #include <fstream>
 #include <functional>
 #include <random>
+#include <stop_token>
 #include <thread>
 
 #ifndef _WIN32
@@ -447,6 +448,34 @@ TEST_CASE(
   CHECK(server.asked("a-code-has-22-letters_").size() == 1);
   // Somebody else's.
   CHECK(server.refs(server.root / "server").size() == 3);
+}
+
+TEST_CASE("Messages can be removed while another device looks", "[home][add-device]") {
+  Server server;
+  constexpr int kMany = 100;
+  std::vector<std::string> add, remove;
+  for (int i = 0; i < kMany; ++i) {
+    const auto ref = "refs/holder/join/x/" + std::to_string(i);
+    add.push_back("HEAD:" + ref);
+    remove.push_back(":" + ref);
+  }
+  std::string error;
+  std::jthread looks([&](const std::stop_token& stop) {
+    holder::git::RefMessages all(server.folder(), server.address, "refs/holder", {});
+    try {
+      while (!stop.stop_requested())
+        all.names();
+    } catch (const std::exception& e) {
+      error = e.what();
+    }
+  });
+  for (int i = 0; i < 10; ++i) {
+    server.push(add);
+    server.push(remove);
+  }
+  looks.request_stop();
+  looks.join();
+  CHECK(error == "");
 }
 
 #ifndef _WIN32
