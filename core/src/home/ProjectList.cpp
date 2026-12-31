@@ -57,6 +57,7 @@ constexpr const char* kSeenServers = "servers";
 // the server there or true. What is there may not be anywhere else, so it goes once a device has
 // brought it to the listed address.
 constexpr const char* kAddressField = "address:";
+constexpr const char* kNotFound = "not_found";
 // In what was seen, beside the projects: when this device last asked such an address.
 constexpr const char* kAsked = "asked";
 constexpr long long kAskAgain = 24 * 60 * 60;
@@ -131,15 +132,28 @@ std::optional<std::vector<std::string>> keys_here(const json& server) {
   }
 }
 
+void mark_not_found(json& noted) {
+  if (!noted.is_object()) noted = json::object();
+  noted[kNotFound] = true;
+}
+
+// Whether a device took the address off the list because it couldn't find it.
+bool was_not_found(const json& record, const std::string& address) {
+  const auto noted = record.value(kAddressField + address, json());
+  return noted.is_object() && noted.contains(kNotFound);
+}
+
 void note_address(json& record, const std::string& address, const json& from) {
+  const bool not_found = was_not_found(record, address);
   const auto server = server_at(address);
   auto& noted = record[kAddressField + address];
   noted = true;
-  if (!server) return;
-  if (auto keys = keys_for(from, *server); !keys.empty()) {
-    noted = *server;
-    noted["keys"] = std::move(keys);
-  }
+  if (server)
+    if (auto keys = keys_for(from, *server); !keys.empty()) {
+      noted = *server;
+      noted["keys"] = std::move(keys);
+    }
+  if (not_found) mark_not_found(noted);
 }
 
 // Adds what only another Home's record of the project says. Returns whether there was anything.
@@ -420,7 +434,8 @@ class ProjectList {
     read_seen();
     follow(project, other.address);
     settle_address(project, other.address, [&](json& record) {
-      if (has_everything)
+      // Some device may only see that one, so what it adds there is fetched now and then.
+      if (has_everything && !was_not_found(record, other.here))
         record.erase(kAddressField + other.here);
       else
         note_address(record, other.here, record);
@@ -429,8 +444,13 @@ class ProjectList {
 
   void list_here(const Project& project, const OtherAddress& other) {
     read_seen();
+    // Another device can't find this one. Each may be allowed to see only its own, and would list
+    // that for ever, so the list stays as it is.
+    const auto record = readable_record(project.project_id);
+    if (record && was_not_found(*record, other.here)) return;
     settle_address(project, other.here, [&](json& record) {
       note_address(record, other.address, record);
+      mark_not_found(record[kAddressField + other.address]);
       record.erase(kAddressField + other.here);
       record["git_remote_url"] = other.here;
       (void)list_server(other.here, true, record);

@@ -790,7 +790,72 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
     laptop.now += 2 * 24 * 60 * 60;
     laptop.sync(id);
     CHECK(address(laptop) == two);
-    CHECK_FALSE(noted(laptop, one));
+    // The phone couldn't find it, and may not be the only one.
+    CHECK(noted(laptop, one));
+  }
+
+  SECTION("Each device can only find its own") {
+    laptop.sync(home_id);
+    phone.sync(home_id);
+    auto record = phone.listed(id);
+    record["git_remote_url"] = one;
+    phone.put(id, record);
+    forget_what_was_seen(phone);
+    phone.sync(home_id);
+    const auto home_commit = [&] {
+      holder::git::GitRepo repo;
+      repo.open_existing(laptop.home().root_path);
+      return repo.head_oid();
+    };
+    std::optional<std::string> settled;
+    for (int round = 0; round < 6; ++round) {
+      for (auto* device : {&phone, &laptop}) {
+        const auto& hidden = device == &phone ? one : two;
+        device->now += 5 * 60;
+        gone(hidden);
+        device->sync(home_id);
+        // One that has just followed the list finds its own again.
+        device->sync(id);
+        device->sync(home_id);
+        fs::rename(hidden + ".gone", hidden);
+      }
+      if (round == 2) settled = home_commit();
+    }
+    CHECK(home_commit() == settled);
+    CHECK(address(phone) == two);
+    CHECK(address(laptop) == one);
+
+    // A device that can see both brings the cards together, also those that are added later.
+    Device both(dir, "both");
+    phone.write_card(*phone.repo().get(id), "Later");
+    phone.sync(id);
+    auto shared_home = laptop.home();
+    both.use([&] {
+      holder::privacy::import_project_key(home_id, *shared_home.project_key_id, laptop.use([&] {
+        return holder::privacy::export_project_key(home_id, *shared_home.project_key_id);
+      }));
+    });
+    shared_home.root_path = (both.root / "projects" / "home").string();
+    both.use([&] {
+      both.git.open_or_init(shared_home.root_path);
+      std::ofstream(fs::path(shared_home.root_path) / holder::project::kPendingRecoveryPath)
+          .close();
+      both.repo().create(shared_home);
+    });
+    both.sync(home_id);
+    both.use([&] {
+      home::make_home(both.git, shared_home);
+    });
+    both.settle();
+    both.now = laptop.now;
+    both.sync(id);
+    both.sync(id);
+    laptop.sync(id);
+    phone.sync(id);
+    const std::vector<std::string> with_later{"Both", "Laptop", "Later", "Phone"};
+    CHECK(titles(both) == with_later);
+    CHECK(titles(laptop) == with_later);
+    CHECK(titles(phone) == with_later);
   }
 
   SECTION("The other one is gone") {

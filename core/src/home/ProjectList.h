@@ -121,7 +121,8 @@ bool use_listed_address(
     bool has_everything,
     long long now
 );
-// Lists the one it has instead, so the other devices follow. The listed one stays noted.
+// Lists the one it has instead, so the other devices follow. The listed one, which this device
+// can't find, stays noted. Does nothing when another device couldn't find the one it has.
 bool list_address_here(
     holder::platform::Db& db,
     holder::git::GitOps& git,
