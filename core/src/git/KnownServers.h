@@ -72,6 +72,7 @@ class KeysToAskFor {
 
  private:
   std::filesystem::path file_;
+  std::vector<std::string> lines_;
 };
 
 // Takes out what a crash left of KeysToAskFor. If it can't, that's only logged.
