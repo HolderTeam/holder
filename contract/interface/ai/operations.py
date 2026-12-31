@@ -10,6 +10,8 @@ from authoring.routes import ErrorResponse, ResourceOperation
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from .models import (
     AiAssignmentPage,
+    AiAssignmentUndoRequest,
+    AiAssignmentUndoResponse,
     AiCardDecision,
     AiCardDecisionResponse,
     AiCardEditDecision,
@@ -362,6 +364,18 @@ def register(contract: Contract) -> None:
         Read each available save with compare_card_history in change mode. A missing or
         inaccessible save must not be replaced by the latest version. No provider request
         is made. This operation is not offered to assistants or external MCP clients."""
+
+
+    @contract.route("POST", "/ai/assignments/{assignment_id}/undo", core=False, raw_media_type="application/json")
+    def undo_ai_assignment(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiAssignmentUndoRequest, Body()],
+    ) -> AiAssignmentUndoResponse:
+        """Preview or undo confirmed saves from a local Assistant assignment.
+
+        Confirm the same selection and explicitly identify any creations to move to Trash.
+        Recheck dependencies and later edits before writing new Git saves. Refresh a stale
+        preview before trying again. No model, conversation or external MCP access is used."""
 
 
     @contract.route("POST", "/ai/runs/{run_id}/plan", core=False, raw_media_type="application/json")

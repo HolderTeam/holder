@@ -590,6 +590,18 @@ private void test_assignment_history_endpoint() {
     var change = entry.changes[0];
     assert(change.card_id == "start" && change.target_id == "end");
     assert(change.commit_oid == "first" && change.undo_oid == "second" && change.undo_status == "undone");
+    transport.enqueue_read(200, """{"ok":true,"data":{"preview":"checked","head_oid":"new",
+        "changes":[{"commit_oid":"first","status":"ready","title":"Notes","value":"end"}]}}""");
+    HolderLinux.AssignmentUndo? preview = null;
+    done = false;
+    client.undo_assignment.begin("project one", "this one", {"first"}, "", {}, (obj, res) => {
+        try { preview = client.undo_assignment.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_method == "POST" && transport.last_uri.contains("/ai/assignments/this%20one/undo"));
+    assert(preview != null && preview.preview == "checked" && preview.head_oid == "new");
+    assert(preview.changes[0].title == "Notes" && preview.changes[0].value == "end");
 }
 
 private void test_card_history_endpoints() {

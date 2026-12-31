@@ -92,12 +92,40 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             case "uncertain": return "Save unconfirmed — check history";
             case "not_attempted": return "Not attempted";
             case "undo_pending": return "Undo pending";
+            case "dependent": return "Undo the related tags and links first";
+            case "unavailable": return "Original save unavailable";
+            case "not_selected": return "Kept by choice";
+            case "stale": return "History changed. Preview again.";
             case "kept": return "Kept to protect later work";
             case "changed":
             case "target_changed": return "Skipped because the card changed";
             case "missing": return "Card unavailable";
             default: return "Not saved";
         }
+    }
+
+    public static string undo_description(AssistantAssignment entry, AssignmentChange change,
+                                          AssignmentUndoChange result) {
+        var title = result.title == "" ? change.card_id : result.title;
+        var label = title + " · ";
+        if (result.status == "ready") {
+            switch (change.kind) {
+                case "tag": return label + "Remove #" + result.value;
+                case "link": return label + "Remove link to " + result.value;
+                default: return label + "Restore the previous text";
+            }
+        }
+        if (result.status == "trash") return "Move “%s” to Trash".printf(title);
+        if (result.status == "dependent") {
+            var text = label + assignment_outcome(result.status);
+            foreach (var other in entry.changes) {
+                if (!other.saved() || other.undo_status == "undone" || other.kind == "create") continue;
+                if (other.card_id == change.card_id || other.target_id == change.card_id)
+                    text += "\n" + assignment_operation(other.kind) + " · " + HistoryPresenter.short_oid(other.commit_oid);
+            }
+            return text;
+        }
+        return label + assignment_operation(change.kind) + " · " + assignment_outcome(result.status);
     }
 
     public static string assignment_diff(CardHistoryComparison comparison) {
