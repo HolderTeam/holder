@@ -2590,6 +2590,10 @@ typedef struct holder_recovery_snapshot_card {
   const char* content; /* The card's body. */
   holder_string_list tags; /* The tags kept with the card, normalized. Tags written in its content
                               are not listed. */
+  const char* card_type; /* What kind of card this is, such as ai or thread; null for a plain card.
+                            Snapshots before version 5 hold only plain cards. May be NULL. */
+  const holder_card_prompt* prompted; /* What an AI card was asked and how that ended; null for
+                                         other cards. May be NULL. */
   const char* parent_card_id; /* The card's parent; null for a root card. Restore keeps a parent it
                                  also restores, and otherwise makes the card a root. May be NULL. */
   double sort_key; /* The card's place among its siblings; lower comes first. */
