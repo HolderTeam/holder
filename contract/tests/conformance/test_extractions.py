@@ -277,7 +277,7 @@ def test_holderctl_primary_translation_language():
         target = "fr" if "fr" in supported else "en"
         written = run("primary-language", "--json", target, "--if-unset")
         assert written.returncode == 0, written.stderr
-        expected = {"language": target, "supported_languages": supported}
+        expected = {"language": target, "supported_languages": supported, "project_languages": []}
         assert json.loads(written.stdout) == expected
         assert daemon.request("GET", "/translation/primary-language") == (200, expected)
 
@@ -287,7 +287,7 @@ def test_holderctl_primary_translation_language():
         daemon.restart()
         assert json.loads(run("primary-language", "--json").stdout) == expected
 
-        english = {"language": "en", "supported_languages": supported}
+        english = {"language": "en", "supported_languages": supported, "project_languages": []}
         assert json.loads(run("primary-language", "en", "--json").stdout) == english
         daemon.restart()
         assert json.loads(run("primary-language", target, "--if-unset", "--json").stdout) == english
