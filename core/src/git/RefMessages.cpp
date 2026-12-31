@@ -76,6 +76,7 @@ RefMessages::RefMessages(
     RemoteAccess access
 )
     : folder_(std::move(folder)),
+      address_(address),
       prefix_(std::move(prefix)),
       access_(std::move(access)),
       remote_git_(default_remote_git()) {
@@ -248,7 +249,10 @@ void RefMessages::remove(const std::vector<std::string>& names) {
   std::vector<std::string> refspecs;
   for (const auto& name : names)
     refspecs.push_back(":" + prefix_ + "/" + name);
-  const auto pushed = remote_git_->push(transfer(std::move(refspecs)), "");
+  // From a repository without them: libgit2 loads the commits it has of what it removes, however
+  // big.
+  const RefMessages empty(folder_ / "removing", address_, prefix_, access_);
+  const auto pushed = remote_git_->push(empty.transfer(std::move(refspecs)), "");
   if (pushed.status == PushStatus::Pushed || pushed.status == PushStatus::UpToDate) return;
   // Servers differ in what they say about one that isn't there.
   const auto left = this->names();

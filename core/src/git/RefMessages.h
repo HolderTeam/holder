@@ -62,6 +62,7 @@ class RefMessages {
   RemoteTransfer transfer(std::vector<std::string> refspecs) const;
 
   std::filesystem::path folder_;
+  std::string address_;
   std::string prefix_;
   RemoteAccess access_;
   std::shared_ptr<RemoteGit> remote_git_;
