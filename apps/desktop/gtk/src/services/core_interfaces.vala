@@ -592,7 +592,21 @@ public interface IHistoryApi : Object {
                                                     string oid) throws Error;
 }
 
+public interface IDelegationApi : Object {
+    public abstract async AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
+                                                     string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
+                                                               string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission preview_summaries(string project_id, string[] cards, string parent_id,
+                                                                   string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission? assignment_permission() throws Error;
+    public abstract async AssignmentPermission run_assignment(AssignmentPermission grant) throws Error;
+    public abstract async AssignmentPermission stop_assignment(AssignmentPermission grant, bool revoke) throws Error;
+}
+
 public interface IAssignmentHistoryApi : Object {
+    public abstract async AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                          string[] saves, string preview, string[] trash) throws Error;
     public abstract async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error;
 }
 

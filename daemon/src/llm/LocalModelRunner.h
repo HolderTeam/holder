@@ -36,11 +36,13 @@ class LocalModelRunner {
   PullJob start_pull(const std::string& model);
   std::optional<PullJob> get_pull(const std::string& job_id) const;
   std::vector<PullJob> list_pulls() const;
+  std::optional<LocalModel> find_model(const std::string& name);
   std::optional<std::string> generate_local_suggestion(
       const std::string& prompt,
       const std::atomic<bool>& stop,
       std::optional<std::string_view> preferred_model = std::nullopt,
-      std::chrono::milliseconds timeout = std::chrono::seconds(5)
+      std::chrono::milliseconds timeout = std::chrono::seconds(5),
+      std::string_view format = {}
   );
   bool stream_generate(
       const std::string& model,

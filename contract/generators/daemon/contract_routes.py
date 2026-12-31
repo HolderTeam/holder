@@ -167,13 +167,13 @@ def query_lines(contract: ContractView, route: HttpRoute, argument: HttpArgument
     return lines
 
 
-def operation_lines(contract: ContractView, route: HttpRoute, index: int,
-                    statuses: dict[str, int]) -> list[str]:
+def operation_lines(contract: ContractView, route: HttpRoute, statuses: dict[str, int]) -> list[str]:
     op, binding = route.operation, route.binding
     name = op.name
     pattern, captures = route_pattern(binding.path)
-    lines = [f"    static const std::regex route_{index}({json.dumps(pattern)});",
-             f'    if (method == "{binding.method}" && std::regex_match(route_path, match, route_{index})) {{']
+    # Not numbered: a number would change with every route added before it, and clash when merging.
+    lines = [f"    if (static const std::regex route({json.dumps(pattern)});",
+             f'        method == "{binding.method}" && std::regex_match(route_path, match, route)) {{']
     declarations, decodes, arguments = [], [], []
     names = ", ".join(json.dumps(n) for n in binding.query)
     if binding.query:
@@ -284,9 +284,8 @@ def generate_routes(contract: ContractView, codec_header: str) -> str:
                   "        std::string_view(path).substr(query_start + 1);"]
     lines += ["    std::smatch match;", "    (void)body;", "    (void)context;"]
     # Routes are tried from the most specific: a literal segment before a parameter.
-    ordered = sorted(enumerate(bindings), key=lambda pair: route_priority(pair[1].binding))
-    for index, route in ordered:
-        lines += operation_lines(typed, route, index, statuses)
+    for route in sorted(bindings, key=lambda route: route_priority(route.binding)):
+        lines += operation_lines(typed, route, statuses)
     lines += ["    return std::nullopt;", "}", "",
               "// The methods dispatch answers on this path, for a 405's Allow header.",
               "inline std::set<std::string_view> allowed_methods(const std::string& path) {",
@@ -298,17 +297,17 @@ def generate_routes(contract: ContractView, codec_header: str) -> str:
         if pattern not in patterns:
             patterns[pattern] = (binding.path, set())
         patterns[pattern][1].add(binding.method)
-    for position, (pattern, (_, methods)) in enumerate(
-            sorted(patterns.items(), key=lambda item: tuple(kind for kind, _ in route_segments(item[1][0])))):
+    for pattern, (_, methods) in sorted(
+            patterns.items(), key=lambda item: tuple(kind for kind, _ in route_segments(item[1][0]))):
         listed = ", ".join(json.dumps(m) for m in sorted(methods))
-        lines += [f"    static const std::regex path_{position}({json.dumps(pattern)});",
-                  f"    if (std::regex_match(route_path, path_{position})) return {{{listed}}};"]
+        lines += [f"    if (static const std::regex route({json.dumps(pattern)});",
+                  f"        std::regex_match(route_path, route)) return {{{listed}}};"]
     lines += ["    return methods;", "}",
               "// Public routes do not require the daemon's bearer token.",
               "inline bool is_public(const std::string& method, const std::string& path) {",
               "    const auto route_path = path.substr(0, path.find('?'));"]
-    for position, binding in enumerate(b for b in all_bindings if b.public):
-        lines += [f'    static const std::regex public_{position}({json.dumps(route_pattern(binding.path)[0])});',
-                  f'    if (method == "{binding.method}" && std::regex_match(route_path, public_{position})) return true;']
+    for binding in (b for b in all_bindings if b.public):
+        lines += [f'    if (static const std::regex route({json.dumps(route_pattern(binding.path)[0])});',
+                  f'        method == "{binding.method}" && std::regex_match(route_path, route)) return true;']
     lines += ["    return false;", "}", f"}}  // namespace {NAMESPACE}", ""]
     return "\n".join(lines)
