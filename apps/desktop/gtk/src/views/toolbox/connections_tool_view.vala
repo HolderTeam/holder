@@ -14,12 +14,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     );
 
     private Gtk.Box connections_actions_bar; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Paned connections_main_pane; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Overlay connections_board_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.DrawingArea connections_board_canvas; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Fixed connections_board_nodes_layer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label connections_board_empty_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.ToggleButton connections_relations_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow connections_relations_scroller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box connections_relations_column; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label connections_relations_title_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -39,6 +37,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private const int ASKED_MENTIONS = 50;
     private string? shown_mentions = null; // What the rows show. LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button connections_add_graph_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button add_link_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button show_in_graph_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private bool graph_visible = false;
+    private bool links_visible = false;
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GLib.ListStore? card_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? card_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -53,8 +55,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<string> internal_links_cache = new Gee.ArrayList<string>();
     private Gee.ArrayList<ConnectionsBoardNode> board_nodes = new Gee.ArrayList<ConnectionsBoardNode>();
     private Gee.ArrayList<ConnectionsBoardEdge> board_edges = new Gee.ArrayList<ConnectionsBoardEdge>();
-    private bool relations_default_split_applied = false;
-    private uint relations_default_split_idle_id = 0;
     private bool show_projects_root = false;
     private bool has_committed_board = false;
 
@@ -84,7 +84,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         );
     }
 
+    // The graph.
     public Gtk.Widget widget { get; private set; }
+    // The open card's links, for Card Details.
+    public Gtk.Widget links_widget { get; private set; }
     public string tool_id {
         owned get { return "connections"; }
     }
@@ -99,6 +102,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     public signal void projects_root_requested();
     public signal void card_open_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
+    public signal void graph_requested();
 
     public ConnectionsToolView(IScheduler? scheduler = null) {
         this.scheduler = scheduler ?? new MainLoopScheduler();
@@ -138,12 +142,14 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     public void set_tool_visible(bool visible) {
-        refresh_planner.set_tool_visible(visible);
-        // The split needs the pane's width, which it has only once the tool is shown. Polling from
-        // construction would wake the app every 30 ms for as long as the tool stays unopened.
-        if (visible) {
-            queue_apply_default_relations_split();
-        }
+        graph_visible = visible;
+        refresh_planner.set_tool_visible(graph_visible || links_visible);
+    }
+
+    // Both show the same links, so they are read when either is on show.
+    public void set_links_visible(bool visible) {
+        links_visible = visible;
+        refresh_planner.set_tool_visible(graph_visible || links_visible);
     }
 
     public void set_settings(Settings? settings) {
@@ -224,15 +230,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         content_shell.set_hexpand(true);
         root.append(content_shell);
 
-        connections_main_pane = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        connections_main_pane.set_hexpand(true);
-        connections_main_pane.set_vexpand(true);
-        connections_main_pane.set_resize_start_child(true);
-        connections_main_pane.set_shrink_start_child(true);
-        connections_main_pane.set_resize_end_child(false);
-        connections_main_pane.set_shrink_end_child(false);
-        content_shell.append(connections_main_pane);
-
         var graph_column = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
         graph_column.set_margin_top(6);
         graph_column.set_margin_bottom(6);
@@ -244,27 +241,16 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         graph_scroller.set_hexpand(true);
         graph_scroller.set_vexpand(true);
         graph_scroller.set_child(graph_column);
-        connections_main_pane.set_start_child(graph_scroller);
+        content_shell.append(graph_scroller);
 
         connections_add_graph_link_btn = new Gtk.Button.from_icon_name("list-add-symbolic");
-        connections_add_graph_link_btn.set_tooltip_text("Add graph connection");
-        connections_add_graph_link_btn.update_property(Gtk.AccessibleProperty.LABEL, "Add graph connection", -1);
+        connections_add_graph_link_btn.set_tooltip_text("Add Link…");
+        connections_add_graph_link_btn.update_property(Gtk.AccessibleProperty.LABEL, "Add Link…", -1);
         connections_add_graph_link_btn.set_sensitive(false);
         connections_add_graph_link_btn.clicked.connect(() => {
             open_add_graph_link_dialog();
         });
-        connections_relations_toggle_btn = new Gtk.ToggleButton();
-        connections_relations_toggle_btn.add_css_class("flat");
-        connections_relations_toggle_btn.set_icon_name("sidebar-show-right-symbolic");
-        connections_relations_toggle_btn.set_tooltip_text("Toggle relations panel");
-        connections_relations_toggle_btn.update_property(Gtk.AccessibleProperty.LABEL, "Toggle relations panel", -1);
-        connections_relations_toggle_btn.set_active(true);
-        connections_relations_toggle_btn.toggled.connect(() => {
-            bool visible = connections_relations_toggle_btn.get_active();
-            connections_relations_scroller.set_visible(visible);
-        });
         connections_actions_bar.append(connections_add_graph_link_btn);
-        connections_actions_bar.append(connections_relations_toggle_btn);
         connections_board_overlay = new Gtk.Overlay();
         connections_board_overlay.add_css_class("connections-board-surface");
         connections_board_overlay.set_hexpand(true);
@@ -296,6 +282,13 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_board_overlay.add_overlay(connections_board_empty_label);
         graph_column.append(connections_board_overlay);
 
+        links_widget = build_links();
+        refresh_connections_structure();
+        set_graph_empty_state("Select a card to view graph links.");
+        return root;
+    }
+
+    private Gtk.Widget build_links() {
         connections_relations_column = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         connections_relations_column.set_margin_top(8);
         connections_relations_column.set_margin_bottom(8);
@@ -316,7 +309,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_column.append(connections_relations_structure_label);
 
         connections_relations_outgoing_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var outgoing_title = new Gtk.Label("Outgoing") { xalign = 0.0f };
+        var outgoing_title = new Gtk.Label("Links to") { xalign = 0.0f };
         outgoing_title.add_css_class("heading");
         connections_relations_outgoing_section.append(outgoing_title);
         connections_relations_outgoing_label = new Gtk.Label("") { xalign = 0.0f };
@@ -330,7 +323,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_column.append(connections_relations_outgoing_section);
 
         connections_relations_backlinks_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var incoming_title = new Gtk.Label("Incoming") { xalign = 0.0f };
+        var incoming_title = new Gtk.Label("Linked from") { xalign = 0.0f };
         incoming_title.add_css_class("heading");
         connections_relations_backlinks_section.append(incoming_title);
         connections_relations_backlinks_label = new Gtk.Label("") { xalign = 0.0f };
@@ -344,7 +337,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_relations_column.append(connections_relations_backlinks_section);
 
         connections_relations_internal_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-        var internal_title = new Gtk.Label("Internal") { xalign = 0.0f };
+        var internal_title = new Gtk.Label("In the text") { xalign = 0.0f };
         internal_title.add_css_class("heading");
         connections_relations_internal_section.append(internal_title);
         connections_relations_internal_label = new Gtk.Label("") { xalign = 0.0f };
@@ -377,42 +370,23 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_mentions_section.set_visible(false);
         connections_relations_column.append(connections_mentions_section);
 
+        var buttons = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        buttons.set_margin_top(6);
+        add_link_btn = new Gtk.Button.with_label("Add Link…");
+        add_link_btn.set_sensitive(false);
+        add_link_btn.clicked.connect(() => { open_add_graph_link_dialog(); });
+        buttons.append(add_link_btn);
+        show_in_graph_btn = new Gtk.Button.with_label("Show in Graph");
+        show_in_graph_btn.clicked.connect(() => { graph_requested(); });
+        buttons.append(show_in_graph_btn);
+        connections_relations_column.append(buttons);
+
         connections_relations_scroller = new Gtk.ScrolledWindow();
         connections_relations_scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
-        connections_relations_scroller.set_min_content_width(320);
-        connections_relations_scroller.set_size_request(320, -1);
-        connections_relations_scroller.set_hexpand(false);
         connections_relations_scroller.set_vexpand(true);
-        connections_relations_scroller.update_property(Gtk.AccessibleProperty.LABEL, "Relations panel", -1);
+        connections_relations_scroller.update_property(Gtk.AccessibleProperty.LABEL, "Links", -1);
         connections_relations_scroller.set_child(connections_relations_column);
-        connections_main_pane.set_end_child(connections_relations_scroller);
-
-        refresh_connections_structure();
-        set_graph_empty_state("Select a card to view graph links.");
-        return root;
-    }
-
-    private bool apply_default_relations_split() {
-        if (relations_default_split_applied || connections_main_pane == null) {
-            return Source.REMOVE; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the callback is removed once applied and the pane is built before it is queued
-        }
-        int total_width = connections_main_pane.get_width();
-        if (total_width <= 0) {
-            return Source.CONTINUE;
-        }
-        connections_main_pane.set_position(ConnectionsBoardPresenter.default_relations_split_position(total_width));
-        relations_default_split_applied = true;
-        relations_default_split_idle_id = 0;
-        return Source.REMOVE;
-    }
-
-    private void queue_apply_default_relations_split() {
-        if (relations_default_split_applied || relations_default_split_idle_id != 0) {
-            return;
-        }
-        relations_default_split_idle_id = scheduler.schedule_repeating(30, () => {
-            return apply_default_relations_split();
-        });
+        return connections_relations_scroller;
     }
 
     public void set_internal_links(Gee.ArrayList<string> link_targets) {
@@ -482,9 +456,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         var selected_card = card_selection != null
             ? card_selection.get_selected_item() as CardSummary
             : null;
-        connections_add_graph_link_btn.set_sensitive(board_presenter.add_link_enabled(
+        var enabled = board_presenter.add_link_enabled(
             show_projects_root, api != null, selected_card, snapshot_cards()
-        ));
+        );
+        connections_add_graph_link_btn.set_sensitive(enabled);
+        add_link_btn.set_sensitive(enabled);
     }
 
     private void open_add_graph_link_dialog() {
@@ -507,12 +483,13 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             return;
         }
 
-        var root = widget.get_root() as Gtk.Window;
+        // Asked for beside the card or in the graph: whichever is on show knows the window.
+        var root = (links_widget.get_root() ?? widget.get_root()) as Gtk.Window;
         if (root == null) {
             return;
         }
 
-        var dialog = new Adw.AlertDialog("Add Graph Connection", "Create an explicit card-to-card connection.");
+        var dialog = new Adw.AlertDialog("Add Link", "Link this card to another one.");
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("add", "Add");
         dialog.set_response_appearance("add", Adw.ResponseAppearance.SUGGESTED);
@@ -1219,6 +1196,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
 .connections-board-node {
   min-height: 76px;
+}
+
+.card-details-tabs > button {
+  min-width: 0;
 }
 """);
         gtk_style_context_add_provider_for_display(

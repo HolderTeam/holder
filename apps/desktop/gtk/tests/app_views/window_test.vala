@@ -834,6 +834,31 @@ private void test_a_recovery_draft_can_be_restored_or_discarded() {
     f.destroy();
 }
 
+private void test_a_picked_version_stays_open_until_another_card_opens() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    // Comparing right after an edit: the save finishes while the version is open.
+    set_editor_text(f, "# Card 1\n\nEdited");
+    workspace.toolbox.history_tool.version_opened();
+    assert(workspace.is_showing_version());
+    save_from_window(f);
+    av_settle();
+    assert(!f.controller().has_unsaved_editor_changes());
+    assert(workspace.is_showing_version());
+
+    f.window.set_ai_thread_title("Planning");
+    f.window.update_window_title("Renamed");
+    f.window.set_search_summary_text("2 results");
+    assert(workspace.is_showing_version());
+
+    f.open_card("c2");
+    assert(!workspace.is_showing_version());
+    f.destroy();
+}
+
 private void test_the_workspace_panels_follow_their_toggles() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -1231,7 +1256,10 @@ private void test_attach_file_takes_over_pdf_search_preview() {
     api.picked_path = null;
     f.picker.chosen = File.new_for_path(window_write_png());
     var resource_lists = api.list_resources_calls;
-    preview_button(workspace.asset_preview, "Attach File…").clicked();
+    var attach = preview_button(workspace.asset_preview, "Attach File…");
+    // As a cell it would say the button's name twice.
+    assert(attach.get_parent().get_accessible_role() == Gtk.AccessibleRole.GROUP);
+    attach.clicked();
     assert(wait_for_condition(() => f.has_toast("Asset imported and attached to this Card.") &&
         api.list_resources_calls > resource_lists));
     assert(api.imports == 1);
@@ -4501,7 +4529,18 @@ private void test_help_and_local_info_leave_the_open_card_alone() {
     f.destroy();
 }
 
+// The Assistant's assignments are in the project's history, not in a card's.
+private void test_undoing_an_assignment_refreshes_the_cards() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var lists = f.api.list_cards_calls;
+    f.window.workspace_for_tests.toolbox.project_history_tool.assignment_undone("p1");
+    assert(wait_for_condition(() => f.api.list_cards_calls > lists));
+    f.destroy();
+}
+
 internal void register_window_tests() {
+    av_add_test("/app_views/window/assignment_undone", test_undoing_an_assignment_refreshes_the_cards);
     av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
@@ -4513,6 +4552,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/clashing_save", test_a_clashing_save_offers_to_compare_both_versions);
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
+    av_add_test("/app_views/window/picked_version", test_a_picked_version_stays_open_until_another_card_opens);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/document_window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
     av_add_test("/app_views/document_window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);

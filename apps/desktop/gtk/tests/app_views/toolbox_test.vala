@@ -178,8 +178,8 @@ private void test_the_toolbox_passes_each_tools_requests_on() {
     t.history_tool.error_reported("History failed", "why");
     t.history_tool.copy_as_card_requested("Old title", "Old text");
     t.history_tool.restore_succeeded("p1", "c1");
-    t.history_tool.project_history_card_open_requested("c6");
-    t.history_tool.project_history_ai_thread_open_requested("t1");
+    t.project_history_tool.project_history_card_open_requested("c6");
+    t.project_history_tool.project_history_ai_thread_open_requested("t1");
     t.terminal_tool.toast_requested("terminal toast");
     t.terminal_tool.copy_to_card_requested("$ make");
     t.git_sync_tool.error_reported("Git failed", "why");
@@ -258,7 +258,7 @@ private void test_tool_debug_lines_reach_the_debug_tool() {
 private void test_a_history_resource_opens_the_resources_tool() {
     var f = new ToolboxFixture();
 
-    f.toolbox.history_tool.project_history_resource_open_requested("r1");
+    f.toolbox.project_history_tool.project_history_resource_open_requested("r1");
 
     assert(f.toolbox.is_showing_tool("resources"));
     f.destroy();
@@ -336,7 +336,7 @@ private void test_showing_tools_and_roots() {
     f.toolbox.show_flowboard_projects_root();
     assert(flowboard.is_showing_projects_root());
     f.toolbox.show_tag("boiler");
-    assert(f.toolbox.is_showing_tool("tags"));
+    assert(f.toolbox.card_details.page_name() == "tags");
     f.toolbox.show_tool("milestones");
     f.toolbox.refresh_milestones();
     f.toolbox.show_tool("history");

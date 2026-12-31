@@ -149,6 +149,18 @@ class FrontendDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def open_card_details(self, page: str) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def pick_saved_version(self, position: int) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def go_back_to_the_card(self) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
     def switch_toolbox_tool(self, tool_name: str) -> None:
         raise NotImplementedError
 

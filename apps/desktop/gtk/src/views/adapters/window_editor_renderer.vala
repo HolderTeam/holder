@@ -35,6 +35,7 @@ internal class WindowEditorRenderer : Object {
     public void apply() {
         apply_content();
         apply_chrome();
+        apply_mode();
     }
 
     public void set_editor_state(string text, bool editable) {
@@ -42,6 +43,7 @@ internal class WindowEditorRenderer : Object {
         state.editable = editable;
         apply_content();
         apply_chrome();
+        apply_mode();
     }
 
     // As set_editor_state for the text being edited, leaving the cursor where it is.
@@ -78,12 +80,12 @@ internal class WindowEditorRenderer : Object {
 
     public void show_editor_mode() {
         state.show_search = false;
-        apply_chrome();
+        apply_mode();
     }
 
     public void show_search_mode() {
         state.show_search = true;
-        apply_chrome();
+        apply_mode();
     }
 
     private void apply_content() {
@@ -102,7 +104,10 @@ internal class WindowEditorRenderer : Object {
         window.set_title(state.window_title);
         search_summary_label.set_text(state.search_summary);
         ai_panel.set_thread_title(state.ai_thread_title);
+    }
 
+    // Not for a changed title or save state: a saved version may be open where the card was.
+    private void apply_mode() {
         if (state.show_search) {
             workspace.show_search_mode();
         } else {

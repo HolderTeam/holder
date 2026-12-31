@@ -87,8 +87,8 @@ private void test_the_dialog_offers_the_other_cards_and_the_default_kinds() {
 
     var dialog = cvd_open_dialog(h);
 
-    assert(cv_eq(dialog.get_heading(), "Add Graph Connection"));
-    assert(cv_eq(dialog.get_body(), "Create an explicit card-to-card connection."));
+    assert(cv_eq(dialog.get_heading(), "Add Link"));
+    assert(cv_eq(dialog.get_body(), "Link this card to another one."));
     assert(dialog.has_response("cancel") && dialog.has_response("add"));
     assert(cv_eq(dialog.get_default_response(), "add"));
     assert(cv_eq(dialog.get_close_response(), "cancel"));

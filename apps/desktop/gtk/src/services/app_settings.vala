@@ -29,6 +29,7 @@ public class AppSettings : Object {
     public const string KEY_AI_RUNNER = "ai-runner";
     public const string KEY_AI_MODEL = "ai-model";
     public const string KEY_ASSET_PREVIEW_WIDTH = "asset-preview-width";
+    public const string KEY_CARD_DETAILS_WIDTH = "card-details-width";
     public const string KEY_TINY_CLOSE_STREAK = "tiny-close-streak";
     public const string KEY_CUSTOM_CARD_LINK_KINDS = "custom-card-link-kinds";
     public const string KEY_GIT_GITHUB_USERNAME = "git-github-username";
