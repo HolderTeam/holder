@@ -967,6 +967,7 @@ private class FakePlanApi : MainControllerFakeApi, HolderLinux.IAiProviderSessio
     public bool fail_models = false;
     public bool fail_accounts = false;
     public string account_id = ACCOUNT;
+    public string? second_account_id = null;
     private const string ACCOUNT = "issued-client";
     private const string ATTEMPT = "pending-attempt";
 
@@ -978,6 +979,9 @@ private class FakePlanApi : MainControllerFakeApi, HolderLinux.IAiProviderSessio
         if (connected) {
             result.add(new HolderLinux.AiProviderAccount(
                 account_id, "person@example.test", true, allows_plan_use, false
+            ));
+            if (second_account_id != null) result.add(new HolderLinux.AiProviderAccount(
+                (!) second_account_id, "person@example.test", false, allows_plan_use, false
             ));
         }
         return result;
@@ -1243,6 +1247,14 @@ private void test_provider_plan_sign_in_and_account_actions() {
     api.allows_plan_use = true;
     refresh_view(view);
     assert(wait_for_condition(() => collect_widget_text(view.widget).contains("Active account • Plan access granted")));
+    assert(!collect_widget_text(view.widget).contains("(connection"));
+
+    // Two connections with one address are told apart.
+    api.second_account_id = "oaiapp_9876";
+    refresh_view(view);
+    assert(wait_for_condition(() => collect_widget_text(view.widget).contains(
+        "person@example.test (connection 9876) • Plan access granted")));
+    assert(collect_widget_text(view.widget).contains("person@example.test (connection ient) • Active account"));
 }
 
 private void test_provider_plan_sign_in_enables_the_provider() {

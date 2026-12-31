@@ -26,6 +26,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
+#include "project/ProjectSyncRepo.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
@@ -110,8 +111,8 @@ struct Device {
   }
 
   // As an app syncs a project: both ways, and with it whatever that brings.
-  void sync(const std::string& id) {
-    const auto result = use([&] {
+  holder::sync::ProjectSyncResult sync(const std::string& id) {
+    auto result = use([&] {
       return holder::sync::run_project_sync(
           db,
           &fts,
@@ -123,6 +124,7 @@ struct Device {
     INFO(result.pull.error_message.value_or("") << result.push.error_message.value_or(""));
     REQUIRE(result.succeeded());
     synced.push_back(id);
+    return result;
   }
 
   void set_remote(const std::string& id, const std::optional<std::string>& address) {
@@ -670,6 +672,401 @@ TEST_CASE("The other devices follow a project to a new address", "[home][project
   phone.set_remote(project.project_id, std::nullopt);
   CHECK(phone.settle().recorded == 0);
   CHECK(phone.listed(project.project_id)["git_remote_url"] == moved);
+}
+
+// Two Homes that became one: the laptop's list has one address, and the phone has the project at
+// another, with a card of its own there.
+TEST_CASE("The address that works is kept, with the cards of both", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto research = laptop.make("Research", world.server("one"));
+  const auto id = research.project_id;
+  laptop.write_card(research, "Both");
+  laptop.sync(id);
+  fs::copy(dir / "server" / "one.git", dir / "server" / "two.git", fs::copy_options::recursive);
+  const auto one = world.server("one");
+  const auto two = world.server("two");
+  laptop.sync(home_id);
+  world.open_home_on_phone();
+  phone.set_remote(id, two);
+  phone.sync(id);
+  phone.write_card(*phone.repo().get(id), "Phone");
+  phone.sync(id);
+  laptop.write_card(research, "Laptop");
+  laptop.sync(id);
+  const auto titles = [&](Device& device) {
+    std::vector<std::string> out;
+    for (const auto& card : holder::card::CardRepo(device.db).list_all(id))
+      out.push_back(card.title);
+    std::ranges::sort(out);
+    return out;
+  };
+  const auto address = [&](Device& device) {
+    return *device.repo().get(id)->git_remote_url;
+  };
+  const auto noted = [&](Device& device, const std::string& at) {
+    return device.listed(id).contains("address:" + at);
+  };
+  // As if the phone had it before it had this list.
+  const auto forget_what_was_seen = [&](Device& device) {
+    fs::remove(fs::path(device.home().root_path) / home::kSeenProjectsPath);
+  };
+  const std::vector<std::string> all{"Both", "Laptop", "Phone"};
+  const auto gone = [](const std::string& path) {
+    fs::rename(path, path + ".gone");
+  };
+  // Git on Windows takes a path with nothing there for a server named "C", so it looks offline.
+  const auto needs_not_found = [] {
+#ifdef _WIN32
+    SKIP("A folder that is gone doesn't read as a missing repository on Windows");
+#endif
+  };
+
+  SECTION("Both work") {
+    // The list has the laptop's address again, as in the Home that was kept.
+    laptop.sync(home_id);
+    phone.sync(home_id);
+    auto record = phone.listed(id);
+    record["git_remote_url"] = one;
+    phone.put(id, record);
+    forget_what_was_seen(phone);
+    phone.sync(id);
+    CHECK(address(phone) == one);
+    CHECK(titles(phone) == all);
+    CHECK_FALSE(noted(phone, two));
+    laptop.sync(id);
+    CHECK(titles(laptop) == all);
+  }
+
+  SECTION("What was brought isn't sent yet") {
+    auto record = laptop.listed(id);
+    record["address:" + two] = true;
+    laptop.put(id, record);
+    const auto pulled = laptop.use([&] {
+      return holder::sync::run_project_sync(
+          laptop.db,
+          &laptop.fts,
+          laptop.git,
+          id,
+          {.pull = true, .push = false, .branch = "", .now = ++laptop.now}
+      );
+    });
+    REQUIRE(pulled.succeeded());
+    CHECK(address(laptop) == one);
+    CHECK(titles(laptop) == all);
+    // Without this device, nobody else would know where the phone's card is.
+    CHECK(noted(laptop, two));
+
+    laptop.now += 2 * 24 * 60 * 60;
+    laptop.sync(id);
+    CHECK(address(laptop) == one);
+    CHECK_FALSE(noted(laptop, two));
+  }
+
+  SECTION("What changed at both is reported") {
+    const auto first = laptop.write_card(research, "First");
+    const auto second = laptop.write_card(research, "Second");
+    laptop.sync(id);
+    const auto write = [&](Device& device, const std::string& card, const std::string& text) {
+      device.use([&] {
+        holder::card::CardStore(device.db, &device.fts, nullptr, &device.git)
+            .update_content(card, text, std::nullopt, ++device.now);
+      });
+    };
+    // Each card is changed on both devices, and the phone's changes are at one address each.
+    phone.set_remote(id, one);
+    phone.sync(id);
+    write(phone, first, "First by phone");
+    phone.sync(id);
+    phone.set_remote(id, two);
+    write(phone, second, "Second by phone");
+    phone.sync(id);
+    write(laptop, first, "First by laptop");
+    write(laptop, second, "Second by laptop");
+    auto record = laptop.listed(id);
+    record["address:" + two] = true;
+    laptop.put(id, record);
+
+    const auto result = laptop.sync(id);
+
+    CHECK(address(laptop) == one);
+    CHECK_FALSE(noted(laptop, two));
+    CHECK(result.pull.conflicts_resolved == 2);
+    CHECK(result.pull.changes.conflict_copy_ids.size() == 2);
+    const auto recorded = laptop.use([&] {
+      return holder::project::ProjectSyncRepo(laptop.db).get(id);
+    });
+    REQUIRE(recorded->last_pull_changes);
+    CHECK(recorded->last_pull_changes->changes.conflict_copy_ids.size() == 2);
+  }
+
+  SECTION("The listed one is gone") {
+    needs_not_found();
+    auto record = phone.listed(id);
+    record["git_remote_url"] = one;
+    phone.put(id, record);
+    forget_what_was_seen(phone);
+    gone(one);
+    phone.sync(id);
+    CHECK(address(phone) == two);
+    CHECK(phone.listed(id)["git_remote_url"] == two);
+    // This device may just not be allowed to see it.
+    CHECK(noted(phone, one));
+    phone.sync(home_id);
+    laptop.sync(home_id);
+    CHECK(address(laptop) == two);
+    laptop.sync(id);
+    CHECK(titles(laptop) == all);
+    // It works again, so another device gets what is there and comes back.
+    fs::rename(one + ".gone", one);
+    laptop.now += 2 * 24 * 60 * 60;
+    laptop.sync(id);
+    CHECK(address(laptop) == two);
+    // The phone couldn't find it, and may not be the only one.
+    CHECK(noted(laptop, one));
+  }
+
+  SECTION("Each device can only find its own") {
+    needs_not_found();
+    laptop.sync(home_id);
+    phone.sync(home_id);
+    auto record = phone.listed(id);
+    record["git_remote_url"] = one;
+    phone.put(id, record);
+    forget_what_was_seen(phone);
+    phone.sync(home_id);
+    const auto home_commit = [&] {
+      holder::git::GitRepo repo;
+      repo.open_existing(laptop.home().root_path);
+      return repo.head_oid();
+    };
+    std::optional<std::string> settled;
+    for (int round = 0; round < 6; ++round) {
+      for (auto* device : {&phone, &laptop}) {
+        const auto& hidden = device == &phone ? one : two;
+        device->now += 5 * 60;
+        gone(hidden);
+        device->sync(home_id);
+        // One that has just followed the list finds its own again.
+        device->sync(id);
+        device->sync(home_id);
+        fs::rename(hidden + ".gone", hidden);
+      }
+      if (round == 2) settled = home_commit();
+    }
+    CHECK(home_commit() == settled);
+    CHECK(address(phone) == two);
+    CHECK(address(laptop) == one);
+
+    // A device that can see both brings the cards together, also those that are added later.
+    Device both(dir, "both");
+    phone.write_card(*phone.repo().get(id), "Later");
+    phone.sync(id);
+    auto shared_home = laptop.home();
+    both.use([&] {
+      holder::privacy::import_project_key(home_id, *shared_home.project_key_id, laptop.use([&] {
+        return holder::privacy::export_project_key(home_id, *shared_home.project_key_id);
+      }));
+    });
+    shared_home.root_path = (both.root / "projects" / "home").string();
+    both.use([&] {
+      both.git.open_or_init(shared_home.root_path);
+      std::ofstream(fs::path(shared_home.root_path) / holder::project::kPendingRecoveryPath)
+          .close();
+      both.repo().create(shared_home);
+    });
+    both.sync(home_id);
+    both.use([&] {
+      home::make_home(both.git, shared_home);
+    });
+    both.settle();
+    both.now = laptop.now;
+    both.sync(id);
+    both.sync(id);
+    laptop.sync(id);
+    phone.sync(id);
+    const std::vector<std::string> with_later{"Both", "Laptop", "Later", "Phone"};
+    CHECK(titles(both) == with_later);
+    CHECK(titles(laptop) == with_later);
+    CHECK(titles(phone) == with_later);
+  }
+
+  SECTION("The other one is gone") {
+    auto record = phone.listed(id);
+    record["git_remote_url"] = one;
+    phone.put(id, record);
+    forget_what_was_seen(phone);
+    phone.write_card(*phone.repo().get(id), "Late");
+    gone(two);
+    phone.sync(id);
+    CHECK(address(phone) == one);
+    CHECK(noted(phone, two));
+    laptop.sync(id);
+    CHECK(titles(laptop) == std::vector<std::string>{"Both", "Laptop", "Late", "Phone"});
+  }
+
+  SECTION("Neither works") {
+    auto record = phone.listed(id);
+    record["git_remote_url"] = one;
+    phone.put(id, record);
+    forget_what_was_seen(phone);
+    gone(one);
+    gone(two);
+    CHECK_FALSE(phone.use([&] {
+      return holder::sync::run_project_sync(
+                 phone.db,
+                 &phone.fts,
+                 phone.git,
+                 id,
+                 {.pull = true, .push = true, .branch = "", .now = ++phone.now}
+      )
+          .succeeded();
+    }));
+    CHECK(address(phone) == two);
+    CHECK(phone.listed(id)["git_remote_url"] == one);
+    CHECK(titles(phone) == std::vector<std::string>{"Both", "Phone"});
+  }
+}
+
+// Written by Ian, who found that the address was forgotten here.
+TEST_CASE("An address goes only once its cards are at the listed one", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto research = laptop.make("Research", world.server("one"));
+  const auto id = research.project_id;
+  laptop.write_card(research, "Both");
+  laptop.sync(id);
+  fs::copy(dir / "server" / "one.git", dir / "server" / "two.git", fs::copy_options::recursive);
+  const auto one = world.server("one");
+  const auto two = world.server("two");
+  laptop.sync(home_id);
+  world.open_home_on_phone();
+  phone.set_remote(id, two);
+  phone.sync(id);
+  const auto card = phone.write_card(*phone.repo().get(id), "Phone");
+  phone.sync(id);
+  auto record = phone.listed(id);
+  record["git_remote_url"] = one;
+  phone.put(id, record);
+  fs::remove(fs::path(phone.home().root_path) / home::kSeenProjectsPath);
+  const auto writable = [&](bool yes) {
+    std::vector<fs::path> all{one};
+    for (const auto& entry : fs::recursive_directory_iterator(one))
+      if (entry.is_directory()) all.push_back(entry.path());
+    for (const auto& path : all)
+      fs::permissions(
+          path,
+          fs::perms::owner_write,
+          yes ? fs::perm_options::add : fs::perm_options::remove
+      );
+  };
+
+  // The listed one can be read, but not written to.
+  writable(false);
+  const bool refuses = !std::ofstream(fs::path(one) / "probe").is_open();
+  if (!refuses) {
+    writable(true);
+    SKIP("Folder permissions don't stop writing here, as on Windows or for root");
+  }
+  const auto result = phone.use([&] {
+    return holder::sync::run_project_sync(
+        phone.db,
+        &phone.fts,
+        phone.git,
+        id,
+        {.pull = true, .push = true, .branch = "", .now = ++phone.now}
+    );
+  });
+  writable(true);
+  CHECK(result.pull.status == holder::sync::PullPhaseStatus::Succeeded);
+  CHECK_FALSE(result.succeeded());
+  CHECK(phone.repo().get(id)->git_remote_url == one);
+  CHECK(phone.listed(id).contains("address:" + two));
+
+  phone.now += 2 * 24 * 60 * 60;
+  phone.sync(id);
+  CHECK_FALSE(phone.listed(id).contains("address:" + two));
+  laptop.sync(id);
+  CHECK(holder::card::CardRepo(laptop.db).get(card));
+}
+
+TEST_CASE("Two Homes with the same project keep every key and address", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto research = laptop.make("Research", world.server("one"));
+  const auto id = research.project_id;
+  laptop.write_card(research, "Both");
+  laptop.sync(id);
+  fs::copy(dir / "server" / "one.git", dir / "server" / "two.git", fs::copy_options::recursive);
+  const auto two = world.server("two");
+  laptop.sync(home_id);
+
+  // The phone had a Home of its own, which knew the project elsewhere and by an older key too.
+  phone.start();
+  const auto old_home = phone.home();
+  auto theirs = laptop.listed(id);
+  const auto ours = theirs;
+  theirs["git_remote_url"] = two;
+  theirs["key:older"] = "secret";
+  auto off_the_list = ours;
+  off_the_list["removed_at"] = 5;
+  laptop.put(id, off_the_list);
+  phone.put(id, theirs);
+  // It was never on this phone, which now takes up the laptop's Home.
+  auto kept = laptop.home();
+  const auto key = laptop.use([&] {
+    return holder::privacy::export_project_key(kept.project_id, *kept.project_key_id);
+  });
+  laptop.sync(home_id);
+  kept.root_path = (phone.root / "projects" / "kept").string();
+  phone.use([&] {
+    holder::privacy::import_project_key(kept.project_id, *kept.project_key_id, key);
+    phone.git.open_or_init(kept.root_path);
+    std::ofstream(fs::path(kept.root_path) / holder::project::kPendingRecoveryPath).close();
+    phone.repo().create(kept);
+  });
+  phone.sync(home_id);
+  phone.use([&] {
+    const auto lock = home::hold_project_list();
+    home::make_home(phone.git, kept);
+    home::carry_over_project_list(phone.db, phone.git, old_home, kept, ++phone.now);
+    phone.repo().remove(old_home.project_id);
+  });
+  auto merged = phone.listed(id);
+  CHECK(merged["git_remote_url"] == ours["git_remote_url"]);
+  CHECK(merged["key:older"] == "secret");
+  CHECK(merged.contains("address:" + two));
+  // One of the two still wanted it.
+  CHECK_FALSE(merged.contains("removed_at"));
+
+  // It opens at the listed address, and then brings what is at the other.
+  {
+    Device other(dir, "other");
+    other.use([&] {
+      holder::privacy::import_project_key(
+          id,
+          *research.project_key_id,
+          ours["key:" + *research.project_key_id]
+      );
+      auto project = research;
+      project.root_path = (other.root / "projects" / "research").string();
+      project.git_remote_url = two;
+      other.git.open_or_init(project.root_path);
+      std::ofstream(fs::path(project.root_path) / holder::project::kPendingRecoveryPath).close();
+      other.repo().create(project);
+    });
+    other.sync(id);
+    other.write_card(*other.repo().get(id), "Only there");
+    other.sync(id);
+  }
+  phone.settle();
+  REQUIRE(phone.repo().get(id));
+  phone.sync(id);
+  CHECK(*phone.repo().get(id)->git_remote_url == world.server("one"));
+  CHECK(holder::card::CardRepo(phone.db).list_all(id).size() == 2);
+  CHECK_FALSE(phone.listed(id).contains("address:" + two));
+  laptop.sync(id);
+  CHECK(holder::card::CardRepo(laptop.db).list_all(id).size() == 2);
 }
 
 TEST_CASE("Two ways to reach one repository are both kept", "[home][project-list]") {

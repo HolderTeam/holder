@@ -34,6 +34,12 @@ auto find_account(SavedSessions& sessions, std::string_view client_id) {
   });
 }
 
+// Nothing the provider sends names the workspace a registration is for, so two of one person's may
+// be the same one or two different ones. Both are kept, and the person is told.
+constexpr char kAnotherConnection[] =
+    "You already had a connection here. If both are for the same ChatGPT workspace, disconnect the "
+    "older one.";
+
 std::optional<AuthorizationCallback> parse_callback(std::string_view target) {
   const auto separator = target.find('?');
   if (separator == target.npos || target.substr(0, separator) != kCallbackPath) return std::nullopt;
@@ -260,6 +266,10 @@ oauth::CallbackReply SessionManager::receive(
         !active->tokens.allows_plan_use()) {
       next.active_client_id = session.registration.client_id;
     }
+    const bool has_another = account == next.accounts.end() &&
+                             std::ranges::any_of(next.accounts, [&](const SavedSession& other) {
+                               return other.registration.subject == session.registration.subject;
+                             });
     if (account == next.accounts.end()) {
       next.accounts.push_back(std::move(session));
     } else {
@@ -267,10 +277,11 @@ oauth::CallbackReply SessionManager::receive(
     }
     persist_locked(std::move(next));
     uncommitted_grant.reset();
-    finish_locked(
-        SignInStatus::Connected,
-        allows_plan_use ? "" : "Signed in. Permission to use the plan was not granted."
-    );
+    std::string message = allows_plan_use
+                              ? ""
+                              : "Signed in. Permission to use the plan was not granted.";
+    if (has_another) message += (message.empty() ? "" : " ") + std::string(kAnotherConnection);
+    finish_locked(SignInStatus::Connected, std::move(message));
     return {200, "Sign-in completed. You can return to Holder.", true};
   } catch (const OAuthError& error) {
     discard_uncommitted_grant();

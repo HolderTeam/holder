@@ -36,6 +36,9 @@ nlohmann::json resolve_project(const nlohmann::json& projects, const std::string
 std::string url_encode_component(const std::string& value);
 std::string join_args(int start, int argc, char* argv[]);
 std::string read_stdin_all();
+// One line from standard input, with surrounding spaces removed. In a terminal it asks with
+// [prompt] first and doesn't show what is typed.
+std::string read_secret(const std::string& prompt);
 std::string trim_ascii_whitespace(const std::string& value);
 std::string title_from_content(const std::string& content);
 void trim_trailing_line_breaks(std::string& text);
@@ -72,6 +75,9 @@ nlohmann::json card_api_request(
 );
 // Collect a contract card listing, preserving the CLI's array-shaped data output.
 nlohmann::json list_project_cards_payload(
-    const holder::core::Paths& paths, const std::string& target, std::size_t max_items = 0);
+    const holder::core::Paths& paths,
+    const std::string& target,
+    std::size_t max_items = 0
+);
 
 } // namespace holder::cli

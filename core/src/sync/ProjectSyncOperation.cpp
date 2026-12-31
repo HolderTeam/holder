@@ -22,8 +22,10 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <mutex>
 #include <stdexcept>
+#include <utility>
 
 namespace holder::sync {
 namespace {
@@ -109,12 +111,31 @@ bool ProjectSyncResult::succeeded() const {
 
 namespace {
 
+holder::model::PullChanges with_earlier(
+    holder::model::PullChanges changes,
+    const holder::model::PullChanges& earlier
+) {
+  const auto add = [](auto& ids, const auto& more) {
+    for (const auto& id : more)
+      if (std::ranges::find(ids, id) == ids.end()) ids.push_back(id);
+  };
+  add(changes.merged_card_ids, earlier.merged_card_ids);
+  add(changes.kept_out_of_trash_card_ids, earlier.kept_out_of_trash_card_ids);
+  add(changes.restored_from_trash_card_ids, earlier.restored_from_trash_card_ids);
+  add(changes.conflict_copy_ids, earlier.conflict_copy_ids);
+  changes.hidden_cards_repaired += earlier.hidden_cards_repaired;
+  changes.clashes.insert(changes.clashes.begin(), earlier.clashes.begin(), earlier.clashes.end());
+  return changes;
+}
+
+// [earlier]: what a pull before this one changed in the same sync, recorded with this one's.
 ProjectSyncResult sync_once(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
     const std::string& project_id,
-    const ProjectSyncRequest& request
+    const ProjectSyncRequest& request,
+    const holder::model::PullChanges& earlier = {}
 ) {
   if (project_id.empty()) throw std::invalid_argument("project_id must not be empty");
   if (!request.pull && !request.push) {
@@ -308,13 +329,17 @@ ProjectSyncResult sync_once(
         }
         result.pull.changes.hidden_cards_repaired = result.pull.hidden_cards_repaired;
         result.pull.status = PullPhaseStatus::Succeeded;
+        // One that changes nothing leaves what is recorded.
+        const auto changes = result.pull.changes.empty()
+                                 ? result.pull.changes
+                                 : with_earlier(result.pull.changes, earlier);
         sync.record_pull_result(
             project_id,
             pull_phase_status_name(result.pull.status),
             true,
             std::nullopt,
             request.now,
-            &result.pull.changes
+            &changes
         );
       });
     } catch (const holder::git::TransferStoppedError& stopped) {
@@ -400,6 +425,78 @@ ProjectSyncResult sync_once(
   return result;
 }
 
+// Syncs again as part of the same sync, and reports what both pulls changed.
+ProjectSyncResult sync_again(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const ProjectSyncRequest& request,
+    const PullPhaseResult& before
+) {
+  auto result = sync_once(db, fts, git, project_id, request, before.changes);
+  result.pull.conflicts_resolved += before.conflicts_resolved;
+  result.pull.hidden_cards_repaired += before.hidden_cards_repaired;
+  result.pull.changes = with_earlier(std::move(result.pull.changes), before.changes);
+  return result;
+}
+
+// Two Homes that became one may have listed the project at different addresses. The listed one is
+// used if it works, and gets what is at the other. If it's gone, the one that works is listed.
+ProjectSyncResult sync_every_address(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const ProjectSyncRequest& request
+) {
+  auto result = sync_once(db, fts, git, project_id, request);
+  if (!request.pull) return result;
+  const auto probe = [&](const std::string& address) {
+    const auto adapter = git.lock_adapter();
+    return git.probe_remote_url(address).status;
+  };
+  const auto never_works = [](holder::git::RemoteProbeStatus status) {
+    return status == holder::git::RemoteProbeStatus::NotFound ||
+           status == holder::git::RemoteProbeStatus::InvalidRemoteUrl;
+  };
+  try {
+    // There and back for each of two, which is more than there will ever be.
+    for (int step = 0; step < 4; ++step) {
+      const bool pulled = result.pull.status == PullPhaseStatus::Succeeded;
+      const auto other =
+          holder::home::other_address(db, git, project_id, step == 0 && !pulled, request.now);
+      if (!other) break;
+      const auto status = probe(other->address);
+      if (status == holder::git::RemoteProbeStatus::Reachable) {
+        const bool moved =
+            other->listed
+                ? holder::home::use_listed_address(db, git, project_id, *other, request.now)
+                : holder::home::visit_other_address(db, git, project_id, *other, request.now);
+        if (!moved) break;
+        result = sync_again(db, fts, git, project_id, request, result.pull);
+        if (!other->listed) continue;
+        // Only this device may have what it brought, until that is sent. If it isn't yet, the
+        // other address stays noted, and a later sync goes there again.
+        const bool sent = result.pull.status == PullPhaseStatus::Succeeded &&
+                          (result.push.status == holder::git::PushStatus::Pushed ||
+                           result.push.status == holder::git::PushStatus::UpToDate);
+        if (!sent) break;
+        if (pulled)
+          holder::home::brought_from_other_address(db, git, project_id, *other, request.now);
+      } else if (other->listed && pulled && never_works(status)) {
+        holder::home::list_address_here(db, git, project_id, *other, request.now);
+        break;
+      } else if (other->listed) {
+        break; // Offline, for example. Until it answers, the project stays where it is.
+      }
+    }
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't look for project {} elsewhere yet: {}", project_id, error.what());
+  }
+  return result;
+}
+
 } // namespace
 
 ProjectSyncResult run_project_sync(
@@ -423,7 +520,7 @@ ProjectSyncResult run_project_sync(
       spdlog::warn("Can't finish merging Home before it syncs: {}", error.what());
     }
   }
-  auto result = sync_once(db, fts, git, project_id, request);
+  auto result = sync_every_address(db, fts, git, project_id, request);
   if (!request.finish_home || result.pull.status != PullPhaseStatus::Succeeded || !is_merging())
     return result;
   try {
@@ -441,7 +538,7 @@ ProjectSyncResult run_project_sync(
     return result;
   }
   // This device's changes may have gone in where that Home was a while ago. A pull brings the rest.
-  return sync_once(db, fts, git, project_id, request);
+  return sync_again(db, fts, git, project_id, request, result.pull);
 }
 
 } // namespace holder::sync

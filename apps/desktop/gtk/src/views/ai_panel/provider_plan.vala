@@ -167,12 +167,24 @@ internal class AiProviderPlanView : Object {
         return null;
     }
 
+    // One person can have a connection for each workspace, all with the same address.
+    private static string account_name(AiProviderAccount account, Gee.ArrayList<AiProviderAccount> all) {
+        if (account.email == "") return account.id;
+        foreach (var other in all) {
+            if (other.id != account.id && other.email == account.email) {
+                var id = account.id;
+                return "%s (connection %s)".printf(account.email, id.substring(int.max(0, id.length - 4)));
+            }
+        }
+        return account.email;
+    }
+
     private void render_accounts(Gee.ArrayList<AiProviderAccount> result) {
         while (accounts.get_first_child() != null) accounts.remove(accounts.get_first_child());
         foreach (var account in result) {
             var row = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
             var handlers = SignalScope.until_removed(row);
-            string identity = account.email != "" ? account.email : account.id;
+            string identity = account_name(account, result);
             string permission = account.needs_sign_in ? "Sign-in required" :
                                 account.allows_plan_use ? "Plan access granted" : "Plan access not granted";
             var label = new Gtk.Label("%s • %s%s".printf(
