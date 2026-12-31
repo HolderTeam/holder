@@ -98,6 +98,7 @@ Project/card clients usually use:
 - `GET /projects/{project_id}/git/sync-status`
 - `GET /projects/{project_id}/encryption-check`
 - `POST /projects/{project_id}/repair-hierarchy`
+- `POST /passwords/generate`
 - `POST /projects/{project_id}/recovery-token/export`
 - `POST /projects/{project_id}/recovery-token/import`
 - `POST /recovery-token/import`

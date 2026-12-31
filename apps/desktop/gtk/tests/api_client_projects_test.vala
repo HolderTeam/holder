@@ -58,6 +58,24 @@ private void test_get_project_sync_status_reads_one_project() {
     assert(((!) state.last_pull_changes).merged_card_ids[0] == "m1");
 }
 
+private void test_generate_password() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"password\":\"acorn biscuit cabin\"}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
+    var client = make_client(transport);
+    var answers = "";
+    for (var i = 0; i < 2; i++) {
+        var done = false;
+        client.generate_password.begin((obj, res) => {
+            try { answers += client.generate_password.end(res); } catch (Error e) { answers += "|" + e.message; }
+            done = true;
+        });
+        assert(wait_for_condition(() => done));
+    }
+    assert(answers == "acorn biscuit cabin|Missing password");
+    assert(transport.last_uri.has_suffix("/passwords/generate"));
+}
+
 private void test_export_and_import_project_recovery_token() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(
@@ -166,6 +184,7 @@ public static int main(string[] args) {
                   test_list_projects_and_create_project);
     Test.add_func("/api_client_projects/export_and_import_project_recovery_token",
                   test_export_and_import_project_recovery_token);
+    Test.add_func("/api_client_projects/generate_password", test_generate_password);
     Test.add_func("/api_client_projects/export_project_recovery_token_missing_data_is_protocol_error",
                   test_export_project_recovery_token_missing_data_is_protocol_error);
     Test.add_func("/api_client_projects/import_recovery_token_parses_outcome_and_optional_errors",

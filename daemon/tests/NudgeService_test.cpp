@@ -1244,6 +1244,21 @@ TEST_CASE("NudgeService covers helper edge cases and runner fallback behaviour",
     );
   }
 
+  SECTION("suggestions don't draw on AI cards or threads") {
+    const auto dir = holder::test::make_temp_dir();
+    auto db = holder::test::open_db_with_schema(dir / "holder.db");
+    holder::test::create_project(db, "proj-1", (dir / "repo").string());
+    insert_card_fixture(db, "proj-1", "mine", "Mine", "cards/mine.md", 10);
+    insert_card_fixture(db, "proj-1", "other", "Other", "cards/other.md", 10);
+    insert_card_fixture(db, "proj-1", "reply", "Reply", "cards/reply.md", 10);
+    db.exec("UPDATE cards SET card_type = 'ai' WHERE card_id = 'reply';");
+    CHECK(
+        holder::ai::NudgeServiceTestAccess::sibling_card_titles(db, "proj-1", "mine") ==
+        std::vector<std::string>{"Other"}
+    );
+    CHECK(holder::ai::NudgeServiceTestAccess::sibling_cards(db, "proj-1", "mine").size() == 1);
+  }
+
   SECTION("direct helper access covers missing-card and empty-excerpt branches") {
     const auto dir = holder::test::make_temp_dir();
     const auto repo_dir = dir / "repo";

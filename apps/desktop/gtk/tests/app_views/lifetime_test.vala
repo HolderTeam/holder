@@ -62,7 +62,11 @@ private void test_project_settings_are_freed() {
     HolderLinux.ProjectOverrides.set_boolean(settings, project.project_id, HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS, true);
     lt_check("ProjectSettingsDialog",
              new HolderLinux.ProjectSettingsDialog(api, project, (owned) sharing, settings));
-    lt_check("InviteDialog", new HolderLinux.InviteDialog(new HolderLinux.ProjectInvite(api, project),
+    var encrypted = SharingFixture.project("p2", "Diary", "encrypted_git", null);
+    lt_check("RecoveryFileDialog", new HolderLinux.RecoveryFileDialog(
+        new HolderLinux.RecoveryController(new RecoveryFileContext()), project, "", new SharingFilePicker(),
+        new SharingClipboard()));
+    lt_check("InviteDialog", new HolderLinux.InviteDialog(new HolderLinux.ProjectInvite(api, encrypted),
                                                           new HolderLinux.GitHubAccountBox()));
 }
 

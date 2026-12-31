@@ -1,13 +1,22 @@
 namespace HolderLinux {
 
+#if HOLDER_WINDOWS
+[CCode (cname = "gdk_win32_surface_get_handle")]
+private extern void* window_handle(Gdk.Surface surface);
+[CCode (cname = "SetForegroundWindow")]
+private extern int set_foreground_window(void* window);
+#endif
+
 public class App : Adw.Application {
     private const string DEFAULT_APPLICATION_ID = "team.holder.Holder";
 
     private int startup_width;
     private int startup_height;
     public bool startup_failed { get; private set; default = false; }
+    // The window is about to close for good, but still has to take leave of the backend.
+    public signal void closing();
 
-    private static string resolve_application_id() {
+    public static string resolve_application_id() {
         var configured_id = Environment.get_variable("HOLDER_DESKTOP_APPLICATION_ID");
         if (configured_id != null && configured_id.strip() != "") {
             return configured_id;
@@ -71,6 +80,12 @@ public class App : Adw.Application {
             window = new MainWindow(this, startup_width, startup_height); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment
         }
         window.present(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: display backend side-effect artifact
+#if HOLDER_WINDOWS
+        // GTK shows a window that's behind others, but doesn't bring it to the front. Windows allows it when
+        // a second Holder has just passed that right on (open_holder.c).
+        var surface = window.get_surface();
+        if (surface != null) set_foreground_window(window_handle((!) surface));
+#endif
     }
 }
 
