@@ -900,9 +900,20 @@ object HolderNative {
 
     /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
     fun finishJoiningHome() {
+        val before = listProjects().firstOrNull { it.isHome }?.projectId
         saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
         rememberHome()
+        val now = listProjects().firstOrNull { it.isHome }?.projectId
+        if (now == null || now == before) return
+        // Open screens still show the one that has gone, and its cards have yet to be sent.
+        notifyProjectDataChanged(now)
+        onLocalChange?.invoke()
     }
+
+    /** The Home that this phone has joined and whose cards aren't here yet, if any. The note is
+     * Core's: kJoinedHomePath in home/UseHome.h. */
+    fun homeBeingJoined(): String? = readLane.call { Projects.listProjects(it, limit = 1000) }
+        .firstOrNull { File(it.rootPath, ".git/holder-joined-home").exists() }?.projectId
 
     // Joining the Home of the person's other device. All on the background lane: the attempt is its
     // context's, and waits for the network. No screen may use it until the exchange is checked (#1014).
