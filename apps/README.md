@@ -19,6 +19,7 @@ gh pr comment <number> --body "Description" --attach 'screenshot.png#The board w
 
 - Requires GitHub CLI v2.99.0 or later.
 - Include descriptive alt text where appropriate. It goes after the `#`; without it, GitHub CLI uses the file's name.
+- To put a picture in a certain place, refer to it in the text, such as `![The board](./board.png)`, and write the path exactly the same way after `--attach`. Otherwise it ends up at the bottom.
 - Use a test project, so that no private cards, names or keys are in the picture.
 - Do not commit temporary screenshots to the repository.
 - Do not create dedicated screenshot branches, repositories, gists or release assets for review evidence.
