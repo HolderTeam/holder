@@ -4,6 +4,7 @@
 #include "api/CardAccess.h"
 #include "api/CardCursor.h"
 #include "api/CoreErrors.h"
+#include "api/MilestoneRows.h"
 #include "home/ProjectList.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
@@ -184,6 +185,46 @@ MyIdentity set_my_identity(
 Identity create_identity(holder_context& context, std::string project_id) {
   return with_people(context, [&](auto& store) {
     return person(store.create(project_id, now_epoch_seconds()));
+  });
+}
+
+IdentityBriefing get_identity_briefing(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    std::string since,
+    std::string as_of,
+    std::string until,
+    std::optional<std::string> viewer_id,
+    std::int32_t limit
+) {
+  return with_people(context, [&](auto& store) {
+    const auto evidence =
+        store.briefing(project_id, identity_id, since, as_of, until, viewer_id, limit);
+    IdentityBriefing out;
+    out.project_id = project_id;
+    out.identity_id = identity_id;
+    out.viewer_id = viewer_id;
+    for (const auto& card : evidence.recent_cards)
+      out.recent_cards.push_back({card.card_id, card.title, card.role, card.updated_at});
+    for (const auto& resource : evidence.recent_resources)
+      out.recent_resources.push_back(
+          {resource.resource_id,
+           resource.label,
+           resource.claim_id,
+           resource.role,
+           resource.updated_at}
+      );
+    out.recorded_days = to_milestones(evidence.recorded_days);
+    out.recorded_instants = to_milestones(evidence.recorded_instants);
+    out.unconfirmed_days = to_milestones(evidence.unconfirmed_days);
+    out.unconfirmed_instants = to_milestones(evidence.unconfirmed_instants);
+    out.upcoming_days = to_milestones(evidence.upcoming_days);
+    out.upcoming_instants = to_milestones(evidence.upcoming_instants);
+    out.responsible = to_milestones(evidence.responsible);
+    out.promised_to = to_milestones(evidence.promised_to);
+    out.more = evidence.more;
+    return out;
   });
 }
 

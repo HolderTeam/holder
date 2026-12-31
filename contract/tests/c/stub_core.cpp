@@ -302,6 +302,12 @@ std::vector<Milestone> remove_card_milestone(holder_context& context, std::strin
   return list_card_milestones(context, project_id, card_id);
 }
 
+Page<Milestone> list_identity_milestones(
+    holder_context&, std::string, std::string, ListIdentityMilestonesRole, std::optional<std::string>,
+    ListIdentityMilestonesOutcome, std::optional<std::string>, std::optional<std::string>,
+    std::optional<std::string>, std::optional<std::string>, std::optional<long long>,
+    std::optional<long long>, std::int32_t, std::optional<std::string>) { return {}; }
+
 std::vector<Milestone> list_milestones_by_day(holder_context& context, std::string project_id, std::string first_day,
                                               std::string last_day, std::optional<std::string> role) {
   (void)context, (void)project_id, (void)first_day, (void)last_day, (void)role;
@@ -489,6 +495,14 @@ HomeProject ensure_home_project(holder_context& context) {
   home.name = std::string(HOME_PROJECT_NAME);
   return {create_project(context, home)};
 }
+
+HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin{code, code}; }
+
+void ask_to_join_home(holder_context&, std::string, std::string) {}
+
+HomeJoinProgress check_joining_home(holder_context&, bool) { return HomeJoinProgress{}; }
+
+void stop_joining_home(holder_context&) {}
 
 Project import_project(holder_context& context, std::string project_root) {
   NewProject project;
@@ -826,6 +840,9 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& c
 }
 
 Identity create_identity(holder_context&, std::string) { return {}; }
+IdentityBriefing get_identity_briefing(holder_context&, std::string, std::string, std::string,
+                                        std::string, std::string, std::optional<std::string>,
+                                        std::int32_t) { return {}; }
 Identity get_identity(holder_context&, std::string, std::string) { return {}; }
 Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::string, std::int32_t,
                                           std::optional<std::string>) { return {}; }

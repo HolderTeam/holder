@@ -24,6 +24,62 @@ private void wait_until(ref bool done) {
     while (!done) MainContext.default().iteration(true);
 }
 
+private void test_adding_a_device() {
+    var f = new GitHubClientFixture();
+    var done = 0;
+    const string WAITING = "{\"invitation_id\":\"i 1\",\"status\":\"waiting_for_device\",\"code\":\"CODE\"," +
+        "\"device_name\":null,\"wrong_number\":false,\"expires_at\":5,\"message\":null}";
+    f.answer(WAITING);
+    f.client.start_home_invitation.begin((o, r) => {
+        try {
+            var state = f.client.start_home_invitation.end(r);
+            assert(state.invitation_id == "i 1" && state.status == "waiting_for_device" && state.code == "CODE");
+            assert(state.device_name == "" && !state.wrong_number && state.message == "");
+        } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 1) MainContext.default().iteration(true);
+    f.sent("POST", "/home/invitations");
+
+    f.answer("{\"invitation_id\":\"i 1\",\"status\":\"waiting_for_number\",\"device_name\":\"Pixel\"," +
+             "\"wrong_number\":true,\"message\":\"no network\"}");
+    f.client.get_home_invitation.begin("i 1", (o, r) => {
+        try {
+            var state = f.client.get_home_invitation.end(r);
+            assert(state.device_name == "Pixel" && state.wrong_number && state.message == "no network");
+        } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 2) MainContext.default().iteration(true);
+    f.sent("GET", "/home/invitations/i%201");
+
+    f.answer(WAITING);
+    f.client.type_home_invitation_number.begin("i 1", "012345", (o, r) => {
+        try { f.client.type_home_invitation_number.end(r); } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 3) MainContext.default().iteration(true);
+    f.sent("POST", "/home/invitations/i%201/number");
+
+    f.answer(WAITING);
+    f.client.cancel_home_invitation.begin("i 1", (o, r) => {
+        try { f.client.cancel_home_invitation.end(r); } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 4) MainContext.default().iteration(true);
+    f.sent("DELETE", "/home/invitations/i%201");
+
+    f.answer("null");
+    f.client.start_home_invitation.begin((o, r) => {
+        try {
+            f.client.start_home_invitation.end(r);
+            assert_not_reached();
+        } catch (Error e) { assert(e is HolderLinux.ApiError.PROTOCOL); }
+        done++;
+    });
+    while (done < 5) MainContext.default().iteration(true);
+}
+
 private void test_missing_projects() {
     var f = new GitHubClientFixture();
     bool done = false;
@@ -291,6 +347,7 @@ public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/api-client-github/account", test_account_and_sign_in);
     Test.add_func("/api-client-github/missing_projects", test_missing_projects);
+    Test.add_func("/api-client-github/adding_a_device", test_adding_a_device);
     Test.add_func("/api-client-github/project_settings", test_project_settings);
     Test.add_func("/api-client-github/people", test_people);
     Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);

@@ -10,10 +10,14 @@ from authoring.routes import ErrorResponse, ResourceOperation
 from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from .models import (
     AiAssignmentPage,
+    AiAssignmentUndoRequest,
+    AiAssignmentUndoResponse,
     AiCardDecision,
     AiCardDecisionResponse,
     AiCardEditDecision,
     AiConnectionDecision,
+    AiLinkPermissions,
+    AiLinkSelection,
     AiLocalModelConfigResponse,
     AiLocalModelConfigUpdateRequest,
     AiMessageCaptureRequest,
@@ -55,6 +59,12 @@ from .models import (
     AiRunnerUpdateRequest,
     AiStatusResponse,
     AiStreamResyncData,
+    AiSummaryPermissions,
+    AiSummarySelection,
+    AiTagConfirmation,
+    AiTagPermissions,
+    AiTagSelection,
+    AiTagStop,
     AiThreadCreateRequest,
     AiThreadCreateResponse,
     AiThreadGetResponse,
@@ -362,6 +372,105 @@ def register(contract: Contract) -> None:
         Read each available save with compare_card_history in change mode. A missing or
         inaccessible save must not be replaced by the latest version. No provider request
         is made. This operation is not offered to assistants or external MCP clients."""
+
+
+    @contract.route("POST", "/ai/tag-assignments/preview", core=False, raw_media_type="application/json")
+    def preview_ai_tags(request: Annotated[AiTagSelection, Body()]) -> AiTagPermissions:
+        """Resolve one immutable selection without authorizing any calls or writes."""
+
+
+    @contract.route("GET", "/ai/tag-assignments", core=False, raw_media_type="application/json")
+    def get_ai_tags() -> AiTagPermissions:
+        """Inspect this device's current permission and progress without starting work."""
+
+
+    @contract.route("POST", "/ai/tag-assignments/{assignment_id}/run", core=False, raw_media_type="application/json")
+    def run_ai_tags(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagConfirmation, Body()],
+    ) -> AiTagPermissions:
+        """Confirm one displayed assignment or resume after a repository lock.
+
+        Runs on a model worker. Read progress or stop from another request.
+        Never starts automatically, including after a restart."""
+
+
+    @contract.route("POST", "/ai/tag-assignments/{assignment_id}/stop", core=False, raw_media_type="application/json")
+    def stop_ai_tags(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagStop, Body()],
+    ) -> AiTagPermissions:
+        """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
+
+
+    @contract.route("POST", "/ai/link-assignments/preview", core=False, raw_media_type="application/json")
+    def preview_ai_links(request: Annotated[AiLinkSelection, Body()]) -> AiLinkPermissions:
+        """Bind selected sources and a single destination without authorizing calls or writes."""
+
+
+    @contract.route("GET", "/ai/link-assignments", core=False, raw_media_type="application/json")
+    def get_ai_links() -> AiLinkPermissions:
+        """Inspect this device's current link permission and progress without starting work."""
+
+
+    @contract.route("POST", "/ai/link-assignments/{assignment_id}/run", core=False, raw_media_type="application/json")
+    def run_ai_links(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagConfirmation, Body()],
+    ) -> AiLinkPermissions:
+        """Confirm one displayed link assignment or resume after a repository lock.
+
+        Runs on a model worker. Read progress or stop from another request.
+        Never starts automatically, including after a restart."""
+
+
+    @contract.route("POST", "/ai/link-assignments/{assignment_id}/stop", core=False, raw_media_type="application/json")
+    def stop_ai_links(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagStop, Body()],
+    ) -> AiLinkPermissions:
+        """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
+
+
+    @contract.route("POST", "/ai/summary-assignments/preview", core=False, raw_media_type="application/json")
+    def preview_ai_summaries(request: Annotated[AiSummarySelection, Body()]) -> AiSummaryPermissions:
+        """Bind selected sources and one parent for new summaries without authorizing calls or writes."""
+
+
+    @contract.route("GET", "/ai/summary-assignments", core=False, raw_media_type="application/json")
+    def get_ai_summaries() -> AiSummaryPermissions:
+        """Inspect this device's current summary permission and progress without starting work."""
+
+
+    @contract.route("POST", "/ai/summary-assignments/{assignment_id}/run", core=False, raw_media_type="application/json")
+    def run_ai_summaries(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagConfirmation, Body()],
+    ) -> AiSummaryPermissions:
+        """Confirm creating one summary per selected note or resume after a repository lock.
+
+        Runs on a model worker. Read progress or stop from another request.
+        Never starts automatically, including after a restart."""
+
+
+    @contract.route("POST", "/ai/summary-assignments/{assignment_id}/stop", core=False, raw_media_type="application/json")
+    def stop_ai_summaries(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagStop, Body()],
+    ) -> AiSummaryPermissions:
+        """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
+
+
+    @contract.route("POST", "/ai/assignments/{assignment_id}/undo", core=False, raw_media_type="application/json")
+    def undo_ai_assignment(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiAssignmentUndoRequest, Body()],
+    ) -> AiAssignmentUndoResponse:
+        """Preview or undo confirmed saves from a local Assistant assignment.
+
+        Confirm the same selection and explicitly identify any creations to move to Trash.
+        Recheck dependencies and later edits before writing new Git saves. Refresh a stale
+        preview before trying again. No model, conversation or external MCP access is used."""
 
 
     @contract.route("POST", "/ai/runs/{run_id}/plan", core=False, raw_media_type="application/json")

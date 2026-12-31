@@ -38,7 +38,8 @@ HttpServer::HttpServer(
     holder::api::ConcurrencyProfile concurrency,
     std::optional<mcp::Access> mcp_access,
     TranslationPreviewJobs* translation_jobs,
-    github::GitHubSharing* github_sharing
+    github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations
 )
     : bind_(std::move(bind)),
       port_(port),
@@ -54,7 +55,8 @@ HttpServer::HttpServer(
       concurrency_(concurrency),
       mcp_access_(std::move(mcp_access)),
       translation_jobs_(translation_jobs),
-      github_sharing_(github_sharing) {}
+      github_sharing_(github_sharing),
+      device_invitations_(device_invitations) {}
 
 HttpServer::~HttpServer() = default;
 
@@ -85,7 +87,8 @@ HttpServer::BoundInfo HttpServer::start() {
       mcp_access_ ? &*mcp_access_ : nullptr,
       translation_jobs_,
       provider_sessions_.get(),
-      github_sharing_
+      github_sharing_,
+      device_invitations_
   );
   const auto bound = listener_->start();
   return BoundInfo{bound.bind, bound.port};

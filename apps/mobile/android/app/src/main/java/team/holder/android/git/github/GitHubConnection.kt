@@ -182,6 +182,22 @@ object GitHubConnection {
         return GitHubJoin.join(steps, "$owner/$repo")
     }
 
+    /** Whether [login] is an organisation, and not a person. */
+    suspend fun isOrganisation(context: Context, login: String): GitHubResult<Boolean> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.isOrganisation(githubApiHttpClient, accessToken, login)
+        }
+    }
+
+    /** Everybody who can use [owner]/[repo], also through an organisation. */
+    suspend fun everyoneWithAccess(context: Context, owner: String, repo: String): GitHubResult<List<Contributor>> {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        return GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+            GitHubApi.collaborators(githubApiHttpClient, accessToken, owner, repo, throughOrganisation = true)
+        }
+    }
+
     /** The login of the account signed in, as GitHub last gave it; null when signed out. */
     fun signedInLogin(context: Context): String? = GitHubConnectionCoordinator.accountStore.read(context)?.login
 

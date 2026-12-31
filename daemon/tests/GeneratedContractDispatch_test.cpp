@@ -162,6 +162,15 @@ std::vector<Milestone> remove_card_milestone(
   context.invoke("remove_card_milestone");
   return {};
 }
+Page<Milestone> list_identity_milestones(holder_context& context, std::string, std::string, ListIdentityMilestonesRole role, std::optional<std::string> counterpart_id, ListIdentityMilestonesOutcome outcome, std::optional<std::string>, std::optional<std::string> date_role, std::optional<std::string>, std::optional<std::string>, std::optional<long long>, std::optional<long long> last_instant, std::int32_t, std::optional<std::string>) {
+  CHECK(role == ListIdentityMilestonesRole::Responsible);
+  CHECK(counterpart_id == "j");
+  CHECK(outcome == ListIdentityMilestonesOutcome::Outstanding);
+  CHECK(date_role == "due");
+  CHECK(last_instant == 0);
+  context.invoke("list_identity_milestones");
+  return {};
+}
 std::vector<Milestone> list_milestones_by_day(
     holder_context& context,
     std::string,
@@ -598,6 +607,24 @@ Identity create_identity(holder_context& context, std::string) {
   context.invoke("create_identity");
   return {};
 }
+IdentityBriefing get_identity_briefing(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string since,
+    std::string as_of,
+    std::string until,
+    std::optional<std::string> viewer_id,
+    std::int32_t limit
+) {
+  CHECK(since == "2026-05-01T00:00:00Z");
+  CHECK(as_of == "2026-06-01T00:00:00Z");
+  CHECK(until == "2026-07-01T00:00:00Z");
+  CHECK(viewer_id == "j");
+  CHECK(limit == 2);
+  context.invoke("get_identity_briefing");
+  return {};
+}
 Identity get_identity(holder_context& context, std::string, std::string) {
   context.invoke("get_identity");
   return {};
@@ -701,6 +728,18 @@ TEST_CASE(
        identity_write},
       {"create_identity", "POST", "/projects/a/identities", "", identity_write},
       {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
+      {"get_identity_briefing",
+       "GET",
+       "/projects/a/identities/i/briefing?since=2026-05-01T00:00:00Z&as_of=2026-06-01T00:00:00Z"
+       "&until=2026-07-01T00:00:00Z&viewer_id=j&limit=2",
+       "",
+       identity_read},
+      {"list_identity_milestones",
+       "GET",
+       "/projects/a/identities/i/milestones?role=responsible&counterpart_id=j&outcome=outstanding"
+       "&date_role=due&last_instant=0",
+       "",
+       identity_read},
       {"list_identity_backlinks",
        "GET",
        "/projects/a/identities/i/backlinks?include_deleted=true",

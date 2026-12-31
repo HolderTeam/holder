@@ -90,11 +90,13 @@ def generate_types(plan: BoundaryPlan) -> str:
         "namespace holder::privacy { class SecretStore; }",
         "namespace holder::auth::chadjeopardy { class SessionManager; }",
         "namespace holder::github { struct GitHubSharing; }",
+        "namespace holder::home { class DeviceInvitations; }",
         "",
         "namespace holder::api::support { class EventService; struct RequestSocket; }",
         "",
         "namespace holder::api {",
         "class TranslationPreviewJobs;",
+        "class TagAssignments;",
     ]
     for record in plan.records:
         base = f" : {record.base}" if record.base else ""

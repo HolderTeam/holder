@@ -3,6 +3,11 @@
 from .ai_assignment import AiAssignment
 from .ai_assignment_change import AiAssignmentChange
 from .ai_assignment_page import AiAssignmentPage
+from .ai_assignment_undo import AiAssignmentUndo
+from .ai_assignment_undo_change import AiAssignmentUndoChange
+from .ai_assignment_undo_request import AiAssignmentUndoRequest
+from .ai_assignment_undo_request_action import AiAssignmentUndoRequestAction
+from .ai_assignment_undo_response import AiAssignmentUndoResponse
 from .ai_card_decision import AiCardDecision
 from .ai_card_decision_action import AiCardDecisionAction
 from .ai_card_decision_response import AiCardDecisionResponse
@@ -14,6 +19,9 @@ from .ai_connection_addition import AiConnectionAddition
 from .ai_connection_addition_kind import AiConnectionAdditionKind
 from .ai_connection_decision import AiConnectionDecision
 from .ai_connection_decision_action import AiConnectionDecisionAction
+from .ai_link_permission import AiLinkPermission
+from .ai_link_permissions import AiLinkPermissions
+from .ai_link_selection import AiLinkSelection
 from .ai_local_model_config_data import AiLocalModelConfigData
 from .ai_local_model_config_response import AiLocalModelConfigResponse
 from .ai_local_model_config_update_request import AiLocalModelConfigUpdateRequest
@@ -99,6 +107,14 @@ from .ai_runner_update_request import AiRunnerUpdateRequest
 from .ai_status_data import AiStatusData
 from .ai_status_response import AiStatusResponse
 from .ai_stream_resync_data import AiStreamResyncData
+from .ai_summary_permission import AiSummaryPermission
+from .ai_summary_permissions import AiSummaryPermissions
+from .ai_summary_selection import AiSummarySelection
+from .ai_tag_confirmation import AiTagConfirmation
+from .ai_tag_permission import AiTagPermission
+from .ai_tag_permissions import AiTagPermissions
+from .ai_tag_selection import AiTagSelection
+from .ai_tag_stop import AiTagStop
 from .ai_thread import AiThread
 from .ai_thread_create_request import AiThreadCreateRequest
 from .ai_thread_create_response import AiThreadCreateResponse
@@ -122,6 +138,8 @@ from .automatic_pdf_translation_needs import AutomaticPdfTranslationNeeds
 from .automatic_pdf_translation_needs_response import (
     AutomaticPdfTranslationNeedsResponse,
 )
+from .briefing_card import BriefingCard
+from .briefing_resource import BriefingResource
 from .bye_response import ByeResponse
 from .calendar import Calendar
 from .calendar_milestone import CalendarMilestone
@@ -272,6 +290,12 @@ from .get_projects_project_id_claims_scope import GetProjectsProjectIdClaimsScop
 from .get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
+from .get_projects_project_id_identities_identity_id_milestones_outcome import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome,
+)
+from .get_projects_project_id_identities_identity_id_milestones_role import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole,
+)
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
@@ -328,7 +352,13 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_invitation import HomeInvitation
+from .home_invitation_number import HomeInvitationNumber
+from .home_invitation_response import HomeInvitationResponse
+from .home_invitation_status import HomeInvitationStatus
 from .identity import Identity
+from .identity_briefing import IdentityBriefing
+from .identity_briefing_response import IdentityBriefingResponse
 from .identity_card_match import IdentityCardMatch
 from .identity_name_match import IdentityNameMatch
 from .identity_page import IdentityPage
@@ -368,6 +398,8 @@ from .merged_text_response import MergedTextResponse
 from .milestone import Milestone
 from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
+from .milestone_page import MilestonePage
+from .milestone_page_response import MilestonePageResponse
 from .milestone_person import MilestonePerson
 from .milestone_person_role import MilestonePersonRole
 from .milestone_resolution import MilestoneResolution
@@ -557,6 +589,11 @@ __all__ = (
     "AiAssignment",
     "AiAssignmentChange",
     "AiAssignmentPage",
+    "AiAssignmentUndo",
+    "AiAssignmentUndoChange",
+    "AiAssignmentUndoRequest",
+    "AiAssignmentUndoRequestAction",
+    "AiAssignmentUndoResponse",
     "AiCardDecision",
     "AiCardDecisionAction",
     "AiCardDecisionResponse",
@@ -568,6 +605,9 @@ __all__ = (
     "AiConnectionAdditionKind",
     "AiConnectionDecision",
     "AiConnectionDecisionAction",
+    "AiLinkPermission",
+    "AiLinkPermissions",
+    "AiLinkSelection",
     "AiLocalModelConfigData",
     "AiLocalModelConfigResponse",
     "AiLocalModelConfigUpdateRequest",
@@ -649,6 +689,14 @@ __all__ = (
     "AiStatusData",
     "AiStatusResponse",
     "AiStreamResyncData",
+    "AiSummaryPermission",
+    "AiSummaryPermissions",
+    "AiSummarySelection",
+    "AiTagConfirmation",
+    "AiTagPermission",
+    "AiTagPermissions",
+    "AiTagSelection",
+    "AiTagStop",
     "AiThread",
     "AiThreadCreateRequest",
     "AiThreadCreateResponse",
@@ -670,6 +718,8 @@ __all__ = (
     "AttachmentTranslation",
     "AutomaticPdfTranslationNeeds",
     "AutomaticPdfTranslationNeedsResponse",
+    "BriefingCard",
+    "BriefingResource",
     "ByeResponse",
     "Calendar",
     "CalendarMilestone",
@@ -804,6 +854,8 @@ __all__ = (
     "GetProjectsProjectIdClaimsObjectType",
     "GetProjectsProjectIdClaimsScope",
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
+    "GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome",
+    "GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole",
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",
@@ -860,7 +912,13 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeInvitation",
+    "HomeInvitationNumber",
+    "HomeInvitationResponse",
+    "HomeInvitationStatus",
     "Identity",
+    "IdentityBriefing",
+    "IdentityBriefingResponse",
     "IdentityCardMatch",
     "IdentityNameMatch",
     "IdentityPage",
@@ -900,6 +958,8 @@ __all__ = (
     "Milestone",
     "MilestoneDate",
     "MilestoneListResponse",
+    "MilestonePage",
+    "MilestonePageResponse",
     "MilestonePerson",
     "MilestonePersonRole",
     "MilestoneResolution",

@@ -760,6 +760,49 @@ TEST_CASE("Automatic suggestions verify model locality before sharing text", "[l
   CHECK(nlohmann::json::parse(requests.back().second).at("prompt") == "allowed");
 }
 
+TEST_CASE("A model is looked up on the server each time", "[llm][suggestions]") {
+  const auto port = reserve_loopback_port();
+  StubHttpServer server(
+      port,
+      {{200, R"({"models":[{"name":"chat","digest":"one"}]})"},
+       {200, R"({"models":[{"name":"chat","digest":"two"}]})"},
+       {200,
+        R"({"models":[{"name":"all-minilm"},{"name":"far","remote_host":"x"},{"name":"chat"}]})"},
+       {200, R"({"models":[{"name":"far","remote_host":"x"}]})"},
+       {200, "not json"},
+       {500, ""}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  CHECK(runner.find_model("chat").value().digest == "one");
+  CHECK(runner.find_model("chat").value().digest == "two");
+  CHECK(runner.find_model("").value().name == "chat");
+  CHECK_FALSE(runner.find_model("far"));
+  CHECK_FALSE(runner.find_model("chat"));
+  CHECK_FALSE(runner.find_model("chat"));
+  for (const auto& request : server.requests())
+    CHECK(request.first == "/api/tags");
+}
+
+TEST_CASE("A suggestion can be held to a form", "[llm][suggestions]") {
+  const auto port = reserve_loopback_port();
+  const std::string info = R"({"model_info":{"general.architecture":"local"}})";
+  StubHttpServer server(
+      port,
+      {{200, info}, {200, R"({"response":"null"})"}, {200, info}, {200, R"({"response":"a"})"}}
+  );
+  server.start();
+  holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
+  const std::atomic<bool> stop{false};
+  using namespace std::chrono_literals;
+  CHECK(runner.generate_local_suggestion("x", stop, "chat", 5s, R"({"type":"null"})") == "null");
+  CHECK(runner.generate_local_suggestion("x", stop, "chat", 5s) == "a");
+  const auto requests = server.requests();
+  REQUIRE(requests.size() == 4);
+  CHECK(nlohmann::json::parse(requests[1].second).at("format") == nlohmann::json{{"type", "null"}});
+  CHECK_FALSE(nlohmann::json::parse(requests[3].second).contains("format"));
+}
+
 TEST_CASE("Invalid text falls back without sending a suggestion prompt", "[llm][suggestions]") {
   const auto port = reserve_loopback_port();
   StubHttpServer server(port, {{200, R"({"model_info":{"general.architecture":"local"}})"}});

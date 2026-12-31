@@ -367,7 +367,7 @@ TEST_CASE("A new SSH server is trusted once, and never with another key", "[git]
   using Status = holder::git::RemoteProbeStatus;
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 20000 + getpid() % 20000;
+  const int port = free_port();
   {
     const Server server(root / "one", port);
     const auto first = server.probe();
@@ -420,7 +420,7 @@ TEST_CASE(
   CAPTURE(host);
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 40000 + getpid() % 10000;
+  const int port = free_port();
   {
     const Server before(root / "one", port, {"ecdsa"});
     const auto first = before.probe(host);
@@ -453,7 +453,7 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   CAPTURE(host);
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 50000 + getpid() % 10000;
+  const int port = free_port();
   {
     const Server before(root / "one", port, {"rsa"});
     REQUIRE(before.probe(host).status == Status::UnknownServer);
@@ -477,7 +477,7 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   CHECK(changed.server == ServerKey{host, port, after.key()});
 }
 
-TEST_CASE("A new device trusts whichever key of a server the code has", "[git][ssh-trust]") {
+TEST_CASE("A new device trusts a server's key only once it was shown", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
   if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
@@ -498,12 +498,17 @@ TEST_CASE("A new device trusts whichever key of a server the code has", "[git][s
   const auto known = [&] {
     return holder::git::known_keys(holder::git::known_servers_file(), "127.0.0.1", port);
   };
-  SECTION("either of them, and only that one") {
-    const auto key = server.key(GENERATE(std::size_t{0}, std::size_t{1}));
-    CAPTURE(key, shown.server->key);
+  const bool shows_first = shown.server->key == server.key(0);
+  SECTION("the one it shows, and only that one") {
+    const auto key = shown.server->key;
     // Nobody can sign in to it, so that's as far as it goes.
     CHECK_THROWS_AS(join({kOther, key}), std::runtime_error);
     CHECK(known() == std::vector{key});
+  }
+  SECTION("not its other one, which it had no chance to prove") {
+    const auto key = server.key(shows_first ? 1 : 0);
+    CHECK_THROWS_AS(join({key}), holder::model::ConflictError);
+    CHECK(known().empty());
   }
   SECTION("neither") {
     CHECK_THROWS_AS(join({kOther}), holder::model::ConflictError);
@@ -525,7 +530,7 @@ TEST_CASE("A server on another port of a known one is a new server", "[git][ssh-
   CAPTURE(known, own);
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 25000 + getpid() % 5000;
+  const int port = free_port();
   {
     const Server computer(root / "computer", port, {known});
     REQUIRE(computer.probe().server);
@@ -548,7 +553,7 @@ TEST_CASE("A server that hasn't changed is never said to have", "[git][ssh-trust
   if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 30000 + getpid() % 10000;
+  const int port = free_port();
 
   SECTION("known by an RSA key, whose signatures an old libgit2 can't agree on") {
     const bool also_another = GENERATE(false, true);

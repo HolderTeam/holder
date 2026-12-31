@@ -1,6 +1,21 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+enum class ListIdentityMilestonesRole(val value: String) {
+    ANY("any"),
+    PARTICIPANT("participant"),
+    RESPONSIBLE("responsible"),
+    PROMISED_TO("promised_to"),
+}
+
+enum class ListIdentityMilestonesOutcome(val value: String) {
+    ANY("any"),
+    OUTSTANDING("outstanding"),
+    COMPLETED("completed"),
+    CANCELLED("cancelled"),
+    SKIPPED("skipped"),
+}
+
 /** A participant has no implied obligation. A responsible person owes the action to the person promised_to. */
 enum class MilestonePersonRole(val value: String) {
     PARTICIPANT("participant"),
@@ -183,6 +198,36 @@ object Milestones {
         cardId: String,
         milestoneId: String,
     ): List<Milestone>
+
+    /**
+     * List a person's milestones on live cards in this project, including undated commitments.
+     * Use responsible for what this person owes and promised_to for what they are waiting for.
+     * A counterpart must have the opposite role, or also be a participant for a participant search.
+     * Participation alone implies no promise. Both people must exist in the project.
+     *
+     * A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
+     * open. A search by day leaves out dates with a time, and a search by instant leaves out dates without one.
+     * To find the latest of all, such as when two people last met, do both searches and compare.
+     * With bounds, order by the latest matching value first, otherwise by newest creation first.
+     * Break ties by milestone ID ascending. Each milestone appears once with all dates, roles and source IDs.
+     * Use occurred for recorded events. Neither a planned date nor a resolution proves an event happened.
+     */
+    external fun listIdentityMilestones(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        role: ListIdentityMilestonesRole = ListIdentityMilestonesRole.ANY,
+        counterpartId: String? = null,
+        outcome: ListIdentityMilestonesOutcome = ListIdentityMilestonesOutcome.ANY,
+        kind: String? = null,
+        dateRole: String? = null,
+        firstDay: String? = null,
+        lastDay: String? = null,
+        firstInstant: Long? = null,
+        lastInstant: Long? = null,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Milestone>
 
     /**
      * List a project's milestones with a day in a range.

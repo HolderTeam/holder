@@ -11,16 +11,23 @@
 // asking the person belong to the callers.
 //
 //   The device with Home shows a code.               code()
-//   The new one scans it and asks to join.           request()
-//   The first makes a number for whoever asked.      receive_request()
-//   The new one shows that number.                   receive_number()
+//   The new one scans it and asks to join, with the
+//   hash of a random value.                          request()
+//   The first answers with a random value.           receive_request()
+//   The new one sends the value it had hashed, and
+//   shows a number.                                  receive_answer()
+//   The first checks that value against the hash,
+//   and works out the same number.                   receive_value()
 //   The person types it on the first, which only
 //   then sends what opens Home.                      confirm()
 //   The new one opens Home.                          receive_home()
 //
 // The messages go through a Git server that may read, keep, hold back, repeat or forge them, and
 // whose owner may have a photo of the code. What they still can't do is have the person type a
-// number that was made for another device, which is what sends Home's key.
+// number that was made for another device, which is what sends Home's key. Nor can someone who also
+// had the new device scan a code of their own, and stands between the two. The number comes from
+// both values, both devices' keys and the code, so each side has another one. Nobody can choose
+// theirs to match, as each value is settled before the other side's is known.
 namespace holder::home {
 
 inline constexpr long long kCodeLastsSeconds = 600;
@@ -68,12 +75,15 @@ class DeviceInvitation {
   const std::string& id() const { return id_; }
 
   enum class Request {
-    Answered, // [answer] is for the device that asked.
+    Answered, // From the device that asks. [answer] is for it.
     NotValid, // Not from anyone with the code. Nothing has changed.
     Ended, // The code is no longer good, or this second device has just ended it.
   };
   // The same request can come more than once, and gets the same answer.
   Request receive_request(const std::string& message, std::string& answer, long long now);
+  // The value whose hash was in the request. Until it's here there's no number to type.
+  Request receive_value(const std::string& message, long long now);
+  bool has_number() const { return !number_.empty(); }
   // What the device that asked calls itself. Anyone can choose any name, and it's empty when there
   // is nothing to show, so say something else then.
   const std::string& device_name() const { return device_name_; }
@@ -84,6 +94,8 @@ class DeviceInvitation {
     NotANumber, // Not six digits, which doesn't count as a try.
     Ended,
   };
+  // Whether confirm() would take it, without counting it as a try.
+  bool is_number(const std::string& typed) const;
   // [opens_home] is sent only for the right number. Note the device in Home first: stopping between
   // the two must never leave one that can open Home and isn't listed. It gives [message] only once,
   // so keep it until it has been sent.
@@ -95,22 +107,33 @@ class DeviceInvitation {
   );
 
   // When the person closes the code.
-  void end();
+  void end() { end(Reason::Closed); }
   bool ended(long long now);
+  enum class Reason { Closed, Sent, TooLate, ClockChanged, WrongNumbers, TwoDevices };
+  // Only once it has ended.
+  Reason reason() const { return reason_; }
 
  private:
+  void end(Reason reason);
+
   std::string code_;
   std::string id_;
   long long made_at_;
   long long latest_;
   bool ended_ = false;
+  Reason reason_ = Reason::Closed;
   SecretBytes private_key_;
   std::array<unsigned char, 32> public_key_{};
   SecretBytes secret_;
+  std::string code_hash_;
 
   std::string request_; // The one that was answered.
+  std::array<unsigned char, 32> their_public_key_{};
+  std::string value_hash_;
   std::string answer_;
+  std::string value_message_;
   std::string device_name_;
+  SecretBytes value_;
   SecretBytes shared_;
   std::string number_;
   int tries_ = 0;
@@ -131,14 +154,20 @@ class DeviceJoining {
   // made to look like another server's.
   const std::string& server() const { return server_; }
   const std::string& id() const { return id_; }
+  bool is_for(const std::string& code) const;
 
   // The same every time, whatever the name.
   const std::string& request(const std::string& device_name);
-  // Six digits to show, or nothing for a message that isn't the answer to this device's request.
-  std::optional<std::string> receive_number(const std::string& message);
+  // The value to send for the answer to this device's request, the same every time. Nothing for any
+  // other message. If the other side gives a second answer, this ends.
+  std::optional<std::string> receive_answer(const std::string& message);
+  // Six digits, once there was an answer. Show them only after the value was sent.
+  const std::string& number() const { return number_; }
   // What the other side gave confirm(), once. Nothing for any other message, before the number, or
   // after that.
   std::optional<std::string> receive_home(const std::string& message);
+  // Home is open, or never will be with this code.
+  bool ended() const { return ended_; }
 
  private:
   HomeToJoin home_;
@@ -146,11 +175,15 @@ class DeviceJoining {
   std::string id_;
   std::string request_;
   std::string answer_;
+  std::string value_message_;
+  std::string number_;
   SecretBytes secret_;
+  std::array<unsigned char, 32> public_key_{};
   std::array<unsigned char, 32> their_public_key_{};
   std::string code_hash_;
+  SecretBytes value_;
   SecretBytes shared_;
-  bool finished_ = false;
+  bool ended_ = false;
 };
 
 } // namespace holder::home

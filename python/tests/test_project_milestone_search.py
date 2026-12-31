@@ -214,3 +214,124 @@ def test_calendar_can_leave_out_the_cards():
     assert requests[0].url.path == "/projects/p-0/calendar"
     assert requests[0].url.params["include_cards"] == "false"
     assert requests[1].url.params.get("include_cards", "true") == "true"
+
+
+def test_person_queries_page_lazily_and_preserve_source_and_filters():
+    requests = []
+
+    def respond(request):
+        if request.url.path == "/projects/p-0":
+            return ok(project_payload())
+        assert request.url.path == "/projects/p-0/identities/alice/milestones"
+        params = dict(request.url.params)
+        requests.append(params)
+        if "cursor" not in params:
+            return ok({"items": [row()], "next_cursor": "next"})
+        return ok({"items": [row(SECOND_ID)], "next_cursor": None})
+
+    with holder_for(respond) as holder:
+        search = holder.projects.get("p-0").milestones
+        results = search.for_person(
+            "alice",
+            role="responsible",
+            counterpart_id="bob",
+            outcome="outstanding",
+            kind="release",
+            date_role="deadline",
+            end=date(2026, 6, 30),
+        )
+        assert not requests
+        assert results[0].card_id == "c-0000"
+        assert len(requests) == 1
+        assert [m.id for m in results] == [FIRST_ID, SECOND_ID]
+        assert results[0].project_id == "p-0"
+        assert requests[0] == {
+            "role": "responsible",
+            "counterpart_id": "bob",
+            "outcome": "outstanding",
+            "kind": "release",
+            "date_role": "deadline",
+            "last_day": "2026-06-30",
+            "limit": "100",
+        }
+        assert requests[1] == {**requests[0], "cursor": "next"}
+        search.for_person("alice", start=datetime(1970, 1, 1, tzinfo=UTC))[0]
+        assert requests[-1]["first_instant"] == "0"
+        assert "last_instant" not in requests[-1]
+        search.for_person("alice")[0]
+        assert requests[-1] == {"role": "any", "outcome": "any", "limit": "100"}
+
+
+def test_person_queries_require_consistent_filters():
+    with holder_for(lambda request: ok(project_payload())) as holder:
+        search = holder.projects.get("p-0").milestones
+        for params in (
+            {"role": "owner"},
+            {"outcome": "done"},
+            {"counterpart_id": "bob"},
+            {"date_role": ""},
+            {"kind": ""},
+            {"end": datetime.fromisoformat("2026-01-01T00:00:00")},
+        ):
+            with pytest.raises(ValueError):
+                search.for_person("alice", **params)
+        with pytest.raises(TypeError):
+            search.for_person(
+                "alice", start=date(2026, 1, 1), end=datetime(2026, 1, 2, tzinfo=UTC)
+            )
+
+
+def test_briefing_preserves_local_days_and_requests_only_the_named_pair():
+    requests = []
+
+    def respond(request):
+        if request.url.path == "/projects/p-0":
+            return ok(project_payload())
+        requests.append(request)
+        assert request.url.path == "/projects/p-0/identities/alice/briefing"
+        return ok(
+            {
+                "project_id": "p-0",
+                "identity_id": "alice",
+                "viewer_id": "bob",
+                "recent_cards": [],
+                "recent_resources": [],
+                "recorded_days": [],
+                "recorded_instants": [],
+                "unconfirmed_days": [],
+                "unconfirmed_instants": [],
+                "upcoming_days": [],
+                "upcoming_instants": [],
+                "responsible": [],
+                "promised_to": [row()],
+                "more": ["promised_to"],
+            }
+        )
+
+    with holder_for(respond) as holder:
+        project = holder.projects.get("p-0")
+        now = datetime(2026, 6, 1, tzinfo=timezone(timedelta(hours=1)))
+        bounds = {
+            "since": now - timedelta(days=30),
+            "as_of": now,
+            "until": now + timedelta(days=7),
+        }
+        report = project.briefing("alice", viewer_id="bob", limit=1, **bounds)
+        assert report.promised_to[0].milestone_id == FIRST_ID
+        assert report.more == ["promised_to"]
+        assert dict(requests[0].url.params) == {
+            "since": "2026-05-02T00:00:00+01:00",
+            "as_of": "2026-06-01T00:00:00+01:00",
+            "until": "2026-06-08T00:00:00+01:00",
+            "viewer_id": "bob",
+            "limit": "1",
+        }
+        for bad in (now.replace(tzinfo=None), now.replace(microsecond=1)):
+            with pytest.raises(ValueError):
+                project.briefing("alice", **{**bounds, "as_of": bad})
+        with pytest.raises(TypeError):
+            project.briefing("alice", **{**bounds, "since": now.date()})
+        for limit in (0, 21, True):
+            with pytest.raises(ValueError):
+                project.briefing("alice", limit=limit, **bounds)
+        assert len(requests) == 1

@@ -268,7 +268,8 @@ Listener::Listener(
     const mcp::Access* mcp_access,
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
-    github::GitHubSharing* github_sharing
+    github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations
 )
     : acceptor_(ioc_),
       bind_(std::move(bind)),
@@ -285,7 +286,8 @@ Listener::Listener(
       mcp_access_(mcp_access),
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
-      github_sharing_(github_sharing) {}
+      github_sharing_(github_sharing),
+      device_invitations_(device_invitations) {}
 
 Listener::BoundInfo Listener::start() {
   boost::system::error_code ec;
@@ -555,6 +557,7 @@ void Listener::stop() {
   }
 
   if (translation_jobs_) translation_jobs_->request_stop();
+  tag_assignments_.request_stop();
   if (provider_sessions_) provider_sessions_->stop_plan_requests();
   {
     std::lock_guard lock(event_service_mutex_);
@@ -894,7 +897,9 @@ void Listener::run_lane_worker(
         translation_jobs_,
         provider_sessions_,
         github_sharing_,
-        nudge_wording_.get()
+        device_invitations_,
+        nudge_wording_.get(),
+        &tag_assignments_
     );
     auto response = session.execute();
     end_turn();
@@ -992,7 +997,9 @@ void Listener::run_general_worker() {
         translation_jobs_,
         provider_sessions_,
         github_sharing_,
-        nudge_wording_.get()
+        device_invitations_,
+        nudge_wording_.get(),
+        &tag_assignments_
     );
     auto response = session.execute();
     if (response.has_value()) {
