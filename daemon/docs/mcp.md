@@ -300,10 +300,14 @@ a paused save resumes.
 Choose an assistant and **Create summaries…**. Pick a saved parent note
 and 1–8 different saved plain notes in this project. For example, choose
 **Meeting briefs** as the parent and select the minutes from three meetings.
-Check the source titles, parent, provider, model, account and limits, then
-choose **Allow once and start**. The assistant can create one short summary
-per source without further approval. Existing cards stay unchanged. Check
-the results for mistakes before relying on them.
+Check the source titles, parent, provider, model, account and limits.
+The preview marks notes over 4,096 bytes for the title and body together
+as **Too long**. Holder excludes them from the call and card limits and
+sends none of their text to the assistant. If none fit, choose shorter notes.
+
+Choose **Allow once and start** to let the assistant create one short
+summary per eligible source without further approval. Existing cards stay
+unchanged. Check the results for mistakes before relying on them.
 
 - Holder names each child **Summary of** followed by the source title.
   It skips a title already in use by a live child of that parent, including
@@ -313,8 +317,9 @@ the results for mistakes before relying on them.
   A cloud assistant sends that data to the selected provider. The project
   cloud block applies before and during the assignment.
 - Holder asks for a single sentence. It accepts one JSON field, `summary`,
-  with up to 512 bytes of single-line text. It rejects extra fields, tags
-  and Markdown links. The assistant cannot set the title, parent or metadata.
+  with up to 512 Unicode characters of single-line text. It rejects extra
+  fields, tags and Markdown links. The assistant cannot set the title,
+  parent or metadata.
   Holder skips sources over 4,096 bytes including the title, empty titles,
   generated titles over 512 bytes and changes that would reorder other cards.
 - A changed source is skipped. A changed parent ends the run. The ten-minute

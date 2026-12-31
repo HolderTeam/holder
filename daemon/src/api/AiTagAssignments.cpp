@@ -29,6 +29,7 @@
 #include <chrono>
 #include <set>
 #include <thread>
+#include <type_traits>
 #include <variant>
 
 namespace holder::api {
@@ -50,13 +51,14 @@ struct Destination {
 struct AssignmentScope : AiTagPermission {
   AssignmentKind kind = AssignmentKind::Tags;
   std::optional<Destination> destination;
+  std::vector<std::string> too_long_card_ids;
 
   bool summaries() const { return kind == AssignmentKind::Summaries; }
   bool links() const { return kind == AssignmentKind::Links; }
 
   template <class Permissions> Permissions permissions() const {
     const auto& to = destination.value();
-    return {
+    Permissions result{
         true,
         {{assignment_id,
           project_id,
@@ -77,6 +79,9 @@ struct AssignmentScope : AiTagPermission {
           status,
           confirmation}}
     };
+    if constexpr (std::is_same_v<Permissions, AiSummaryPermissions>)
+      result.data.front().too_long_card_ids = too_long_card_ids;
+    return result;
   }
 };
 
@@ -413,10 +418,18 @@ std::string assignment_question(
          json{{"title", note.title}, {"body", note.content}}.dump();
 }
 
+bool source_too_long(const contract::Card& note) {
+  return note.content.size() + note.title.size() > 4096;
+}
+
 bool plain_summary(const std::string& body) {
+  // The JSON parser validates UTF-8. Count one leading byte per Unicode code point.
+  const auto length = std::ranges::count_if(body, [](unsigned char c) {
+    return (c & 0xC0U) != 0x80U;
+  });
   // A card body is Markdown. Never let an answer supply an embedded image, link,
   // heading, code block or an implicit tag. Reject even escaped control bytes.
-  return body.size() <= 512 && body.find_first_not_of(' ') != std::string::npos &&
+  return length <= 512 && body.find_first_not_of(' ') != std::string::npos &&
          !body.starts_with("    ") && body.find_first_of("#[]{}<>`") == std::string::npos &&
          body.find("://") == std::string::npos && std::ranges::none_of(body, [](unsigned char c) {
            return c < 32 || c == 127;
@@ -425,7 +438,11 @@ bool plain_summary(const std::string& body) {
 
 void accept_answer(TagJob& job, const std::string& text) {
   const auto& scope = job.scope;
-  if (text.size() > 2048 || text.find('\0') != std::string::npos) return;
+  // A supplementary character may arrive as two JSON Unicode escapes.
+  constexpr std::size_t summary_bytes = 512 * 12 + 128;
+  if (text.size() > (scope.summaries() ? summary_bytes : 2048) ||
+      text.find('\0') != std::string::npos)
+    return;
   const auto answer = parse_answer(text);
   if (scope.links()) {
     if (accepts_link(answer))
@@ -481,9 +498,10 @@ void advance(TagJob& job, json& item, const std::string& status) {
   item["status"] = status;
   ++scope.processed;
   if (status == "added" || status == "created") ++scope.changed;
-  if (scope.processed == static_cast<long long>(scope.card_ids.size()))
-    job.finish("completed");
-  else if (scope.changed >= scope.max_changes || scope.calls >= scope.max_calls)
+  if (scope.processed == static_cast<long long>(scope.card_ids.size())) job.finish("completed");
+  // A summary can exhaust its budget with oversized notes still to record.
+  else if (!scope.summaries() &&
+           (scope.changed >= scope.max_changes || scope.calls >= scope.max_calls))
     job.finish("limit_reached");
   else
     job.ledger->checkpoint(job.receipt);
@@ -588,6 +606,10 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
     }
     std::optional<contract::NewCard> summary;
     if (scope.summaries()) {
+      if (source_too_long(*note)) {
+        advance(job, item, "review");
+        continue;
+      }
       // Check under the project lock both before disclosure and at save time.
       // An implicit append may rebalance siblings. This grant may only create.
       holder::card::CardRepo cards(core.db);
@@ -638,7 +660,7 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
       advance(job, item, "existing");
       continue;
     }
-    if (note->content.size() + note->title.size() > 4096) {
+    if (!scope.summaries() && source_too_long(*note)) {
       advance(job, item, "review");
       continue;
     }
@@ -778,7 +800,14 @@ AssignmentScope preview_assignment(
          {"status", "not_attempted"}}
     );
     if (scope.destination) {
-      if (scope.summaries()) items.back()["source_id"] = id;
+      if (scope.summaries()) {
+        items.back()["source_id"] = id;
+        if (source_too_long(*note)) {
+          scope.too_long_card_ids.push_back(id);
+          --scope.max_calls;
+          --scope.max_changes;
+        }
+      }
       scope.destination->source_titles.push_back(note->title);
       items.back()["target_id"] = scope.destination->id;
     }

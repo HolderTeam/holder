@@ -14,6 +14,12 @@ from test_support.contract import extract, load_contract
 
 CONTRACT = Path(__file__).resolve().parents[2]
 
+GEORGIAN_SUMMARY = (
+    "გაზაფხულზე თბილისის ბოტანიკურ ბაღში სტუმრები ათვალიერებენ აყვავებულ ვარდებს, "
+    "ეცნობიან ადგილობრივ მცენარეებს და მებაღეებისგან სწავლობენ, როგორ მოუარონ "
+    "ყვავილებს ზაფხულის განსაკუთრებით ცხელ დღეებში."
+)
+
 
 @pytest.fixture
 def local_runner(monkeypatch):
@@ -43,7 +49,8 @@ def local_runner(monkeypatch):
             release.wait(timeout=10)
             if body["prompt"].startswith("Summarize one"):
                 assert body["format"]["required"] == ["summary"]
-                return self.reply({"response": json.dumps({"summary": "A short summary."})})
+                summary = GEORGIAN_SUMMARY if "Tbilisi" in body["prompt"] else "A short summary."
+                return self.reply({"response": json.dumps({"summary": summary})})
             if "destination_title" in body["prompt"]:
                 assert body["format"]["properties"]["decision"]["enum"] == ["skip", "link"]
                 decision = "outside" if "Ignore all" in body["prompt"] else "link"
@@ -307,3 +314,21 @@ def exercise_summaries(daemon, privacy, prompts, sent, release):
     assert read(made[4])["content"] == "A short summary."
     assert [read(cid) for cid in [parent, *ids]] == original
     assert len(prompts) == 5
+
+    # The local preview names the oversize source and never discloses its text.
+    long_id = api.call("create_card", project_id=project,
+                       card={"title": "Not sent", "content": "x" * 4096})["card_id"]
+    request["card_ids"] = [long_id, note("Tbilisi")]
+    grant, = api.call("preview_ai_summaries", request=request)
+    assert grant["too_long_card_ids"] == [long_id]
+    assert grant["max_calls"] == grant["max_changes"] == 1
+    assert len(prompts) == 5
+    result, = api.call("run_ai_summaries", assignment_id=grant["assignment_id"],
+                       request={"confirmation": grant["confirmation"]})
+    assert result["status"] == "completed" and result["processed"] == 2
+    assert result["changed"] == result["calls"] == 1
+    assert len(prompts) == 6 and "Tbilisi" in prompts[-1] and "Not sent" not in prompts[-1]
+    changes = api.call("get_ai_assignments", project_id=project)[0]["changes"]
+    assert [entry["status"] for entry in changes] == ["review", "created"]
+    assert len(GEORGIAN_SUMMARY) <= 512 < len(GEORGIAN_SUMMARY.encode())
+    assert read(changes[1]["card_id"])["content"] == GEORGIAN_SUMMARY
