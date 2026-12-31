@@ -16,6 +16,10 @@ datadir = get_option('datadir')
 # Keep this target-specific so hand-written C retains its normal warning checks.
 cc = meson.get_compiler('c')
 vala_generated_c_args = cc.get_supported_arguments(['-w'])
+# For the app and its tests. The header says why.
+if host_machine.system() == 'windows'
+  vala_generated_c_args += ['-include', meson.current_source_dir() / 'src/services/windows/exit_during_class_scan.h']
+endif
 
 # Hand-written C is built as its own library so vala_generated_c_args never applies to it.
 hidden_process_lib = static_library(
@@ -25,6 +29,15 @@ hidden_process_lib = static_library(
   install: false,
 )
 hidden_process_link = []
+open_holder_link = []
+if host_machine.system() == 'windows'
+  open_holder_link = static_library(
+    'holder-open-holder',
+    'src/services/windows/open_holder.c',
+    dependencies: [dependency('glib-2.0')],
+    install: false,
+  )
+endif
 
 command_capture_lib = static_library(
   'holder-command-capture',
@@ -303,6 +316,9 @@ sources = [
   'src/views/card_titles_section.vala',
   'src/controllers/project_invite.vala',
   'src/views/invite_dialog.vala',
+  'src/views/recovery_file_dialog.vala',
+  'src/views/components/password_field.vala',
+  'src/views/components/dialog_parts.vala',
   'src/views/sharing_settings.vala',
   'src/services/project_overrides.vala',
   'src/views/overrides_settings.vala',
@@ -487,7 +503,7 @@ executable(
   ] + calendar_compat_vala_args + terminal_compat_vala_args,
   win_subsystem: 'windows',
   c_args: vala_generated_c_args,
-  link_with: hidden_process_link + [command_capture_lib],
+  link_with: hidden_process_link + [open_holder_link, command_capture_lib],
   install: true,
 )
 
@@ -4345,6 +4361,7 @@ app_views_test_sources = [
   'tests/app_views/toolbox_test.vala',
   'tests/app_views/github_sharing_test.vala',
   'tests/app_views/keep_safe_dialog_test.vala',
+  'tests/app_views/recovery_file_dialog_test.vala',
   'tests/app_views/sync_overview_test.vala',
   'tests/app_views/missing_projects_test.vala',
   'tests/app_views/card_titles_test.vala',
@@ -4392,6 +4409,8 @@ app_views_test_groups = {
   'toolbox': '/app_views/toolbox',
   'github-sharing': '/app_views/github_sharing',
   'missing-projects': '/app_views/missing_projects',
+  'card-titles': '/app_views/card_titles',
+  'keep-project-safe': '/app_views/keep_safe',
   'workspace': '/app_views/workspace',
   'window': '/app_views/window',
   'window-documents': '/app_views/document_window',
@@ -4404,8 +4423,8 @@ app_views_test_groups = {
   'conflict-keep-other': '/app_views/conflict_comparison/keep_other',
   'conflict-keep-both': '/app_views/conflict_comparison/keep_both',
   'keep-safe': '/app-views/keep-safe',
-  'card-titles': '/app_views/card_titles',
   'overrides': '/app-views/overrides',
+  'recovery-file': '/app-views/recovery-file',
   # GLib leaves out whatever is a level deeper, so it needs its own.
   'sync-overview': '/app-views/keep-safe/overview',
   'lifetime': '/app-views/lifetime',
@@ -4728,6 +4747,7 @@ history_tool_view_test_exe = executable(
     'src/controllers/history.vala',
     'src/views/adapters/text_clipboard.vala',
     'src/views/toolbox/history_tool_view.vala',
+    holder_config,
     'tests/history_tool_view_test.vala',
   ],
   dependencies: [
@@ -4880,6 +4900,7 @@ git_sync_tool_view_test_exe = executable(
     'src/controllers/server_access.vala',
     'src/views/toolbox/keep_safe_section.vala',
     'src/views/toolbox/git_sync_tool_view.vala',
+    holder_config,
     'tests/support/git_sync_view_support.vala',
     'tests/git_sync_tool_view_state_test.vala',
     'tests/git_sync_tool_view_keep_safe_test.vala',
@@ -5404,6 +5425,7 @@ toolbox_small_views_test_exe = executable(
     'src/views/adapters/file_picker.vala',
     'src/views/adapters/text_clipboard.vala',
     'src/views/components/github_account_box.vala',
+    holder_config,
     'tests/toolbox_small_views_test.vala',
   ],
   dependencies: [

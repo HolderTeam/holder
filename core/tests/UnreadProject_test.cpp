@@ -75,7 +75,8 @@ struct Profile {
                200,
                std::nullopt,
                false,
-               false
+               false,
+               std::nullopt
     )
         .items;
   }
@@ -173,7 +174,7 @@ TEST_CASE("A project's recovery file makes it readable after a rebuild", "[unrea
   const auto project = profile.make("Family Recipes (ours)");
   profile.write_card(project.project_id, "Soup");
   contract::RecoveryTokenExportRequest wanted;
-  wanted.pin = "123456";
+  wanted.pin = "quiet river lamp";
   const auto file =
       contract::export_project_recovery_token(*profile.context, project.project_id, wanted);
   profile.take_key(project.project_id);
@@ -182,7 +183,7 @@ TEST_CASE("A project's recovery file makes it readable after a rebuild", "[unrea
   CHECK(profile.row(project.project_id).name != project.name);
 
   contract::RecoveryTokenImportRequest request;
-  request.pin = "123456";
+  request.pin = "quiet river lamp";
   request.recovery_token = file.recovery_token;
   SECTION("given for the project") {
     contract::import_project_recovery_token(*profile.context, project.project_id, request);

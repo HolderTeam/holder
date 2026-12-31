@@ -78,4 +78,15 @@ def test_cards_carry_their_type_and_prompt(native, tmp_path):
     with open_workspace(workspace) as session:
         cards = session.projects.get(project_id).cards
         assert cards.get(asked).content == "Because."
-        assert {card.title for card in cards} == {"Plain", "Asked"}
+        assert {card.title for card in cards} == {"Plain"}
+
+        listed = session.card_operations.list_cards
+        for card_type, expected in ((None, {plain}), ("any", {plain, asked}), ("ai", {asked}), ("thread", set())):
+            page = listed(project_id, card_type=card_type)
+            assert {card["card_id"] for card in page["items"]} == expected
+        with pytest.raises(ValueError):
+            listed(project_id, card_type="hologram")
+        (found,) = session.card_operations.search_cards(project_id, "Because")
+        assert found["card_type"] == "ai"
+        exported = session.export_project_records(project_id)
+        assert {card["card_id"] for card in exported["cards"]} == {plain, asked}

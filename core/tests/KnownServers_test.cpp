@@ -11,6 +11,9 @@
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "git/RemoteGit.h"
+#include "home/AddDevice.h"
+#include "home/ShareHome.h"
+#include "model/ConflictError.h"
 
 #include <git2.h>
 
@@ -156,6 +159,17 @@ TEST_CASE("Trusting a server's key", "[git][ssh-trust]") {
   }
 }
 
+TEST_CASE("Forgetting one key of a server", "[git][ssh-trust]") {
+  const auto file = holder::test::make_temp_dir() / "known_hosts";
+  std::ofstream(file) << "# mine\na.example,git.example.com " << kOne << "\ngit.example.com "
+                      << kOther << "\n";
+  const auto before = read(file);
+  holder::git::forget_server_key(file, {"git.example.com", 2222, kOne});
+  CHECK(read(file) == before);
+  holder::git::forget_server_key(file, {"git.example.com", 22, kOne});
+  CHECK(read(file) == "# mine\na.example " + kOne + "\ngit.example.com " + kOther + "\n");
+}
+
 TEST_CASE("A server whose name is hashed is recognised", "[git][ssh-trust]") {
   const auto file = holder::test::make_temp_dir() / "known_hosts";
   // From ssh-keygen -H, for [git.example.com]:2222.
@@ -250,6 +264,18 @@ class Server {
   pid_t child_ = -1;
   std::vector<std::string> keys_;
 };
+
+int free_port() {
+  const int found = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t size = sizeof(address);
+  REQUIRE(bind(found, reinterpret_cast<sockaddr*>(&address), size) == 0);
+  REQUIRE(getsockname(found, reinterpret_cast<sockaddr*>(&address), &size) == 0);
+  close(found);
+  return ntohs(address.sin_port);
+}
 
 // Passes connections on to a server, but cuts the first [cuts] while they agree on keys.
 class Proxy {
@@ -449,6 +475,40 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   INFO(changed.error_message);
   REQUIRE(changed.status == Status::ServerChanged);
   CHECK(changed.server == ServerKey{host, port, after.key()});
+}
+
+TEST_CASE("A new device trusts whichever key of a server the code has", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  const Server server(root / "one", port, {"ed25519", "ecdsa"});
+  const auto shown = server.probe();
+  INFO(shown.error_message);
+  REQUIRE(shown.server);
+  const auto join = [&](const std::vector<std::string>& keys) {
+    const auto address = "ssh://git@127.0.0.1:" + std::to_string(port) + "/home.git";
+    holder::home::HomeJoining joining(
+        holder::home::DeviceInvitation({address, keys}, 1'000'000).code()
+    );
+    joining.ask({}, root / "messages", "Alice's Pixel", 1'000'000);
+  };
+  const auto known = [&] {
+    return holder::git::known_keys(holder::git::known_servers_file(), "127.0.0.1", port);
+  };
+  SECTION("either of them, and only that one") {
+    const auto key = server.key(GENERATE(std::size_t{0}, std::size_t{1}));
+    CAPTURE(key, shown.server->key);
+    // Nobody can sign in to it, so that's as far as it goes.
+    CHECK_THROWS_AS(join({kOther, key}), std::runtime_error);
+    CHECK(known() == std::vector{key});
+  }
+  SECTION("neither") {
+    CHECK_THROWS_AS(join({kOther}), holder::model::ConflictError);
+    CHECK(known().empty());
+  }
 }
 
 TEST_CASE("A server on another port of a known one is a new server", "[git][ssh-trust]") {

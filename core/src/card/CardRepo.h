@@ -45,9 +45,16 @@ struct CardPageChildrenOf {
   std::string card_id;
 };
 
+struct CardPageAnyType {};
+struct CardPageListed {}; // The types the main views show.
+struct CardPageOfType {
+  std::string card_type;
+};
+
 struct CardPageQuery {
   std::optional<std::string> tag;
   std::variant<CardPageAll, CardPageRoots, CardPageChildrenOf> parent = CardPageAll{};
+  std::variant<CardPageAnyType, CardPageListed, CardPageOfType> type = CardPageAnyType{};
   CardPageOrder order = CardPageOrder::CardIdAsc;
   std::optional<CardPageCursor> cursor;
 };
@@ -119,10 +126,12 @@ class CardRepo {
       const std::optional<std::string>& before_card_id,
       int limit
   ) const;
-  int count_all_not_deleted(const std::string& project_id) const;
-  int count_roots_not_deleted(const std::string& project_id) const;
+  // Live cards of the types the main views show.
+  int count_listed(const std::string& project_id) const;
+  int count_listed_roots(const std::string& project_id) const;
   /// When a card in the project last changed, its move to the trash included; none without cards.
   std::optional<long long> last_change_at(const std::string& project_id) const;
+  int count_listed_children(const std::string& project_id, const std::string& parent_card_id) const;
   int count_children_not_deleted(const std::string& project_id, const std::string& parent_card_id)
       const;
   /// Live cards made from [first] to [last] (inclusive), by when and then by card ID.

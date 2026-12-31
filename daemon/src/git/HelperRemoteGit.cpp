@@ -301,6 +301,9 @@ class HelperRemoteGit final : public RemoteGit {
         {"remote", transfer.remote}
     };
     if (transfer.expected_url) asked["expected_url"] = *transfer.expected_url;
+    // As bytes: Git allows names that aren't UTF-8, which JSON has no text for.
+    for (const auto& refspec : transfer.refspecs)
+      asked["refspecs"].push_back(std::vector<unsigned char>(refspec.begin(), refspec.end()));
     return asked;
   }
 

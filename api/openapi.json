@@ -7729,6 +7729,54 @@
         }
       }
     },
+    "/passwords/generate": {
+      "post": {
+        "summary": "Make up a password for a recovery file or an invitation.",
+        "description": "Six words chosen at random, which is too many to guess and few enough to write down. Each call\ngives another. It is not logged or stored.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedPasswordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ping": {
       "get": {
         "summary": "Liveness check returning plain text, unauthenticated.",
@@ -8450,7 +8498,7 @@
     "/projects/{project_id}/cards": {
       "get": {
         "summary": "Page through a project's live cards.",
-        "description": "Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.\nRebuilding the projection from the same card files preserves this order.\n\nFilters combine. Each page reads current data; iterating is not a snapshot.",
+        "description": "By default this is what the main views show: plain cards, and with tag also the AI cards and threads someone\ngave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.\n\nTag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.\nRebuilding the projection from the same card files preserves this order.\n\nFilters combine. Each page reads current data; iterating is not a snapshot.",
         "parameters": [
           {
             "name": "project_id",
@@ -8572,11 +8620,34 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "Include each card's count of live children.",
+              "description": "Include each card's count of live children: those the main views show, or every one when card_type is given.",
               "default": false,
               "title": "Include Child Count"
             },
-            "description": "Include each card's count of live children."
+            "description": "Include each card's count of live children: those the main views show, or every one when card_type is given."
+          },
+          {
+            "name": "card_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "any",
+                    "ai",
+                    "thread"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Omit for the cards the main views show; any selects every card, including types this Holder doesn't know; ai and thread select only that type.",
+              "title": "Card Type"
+            },
+            "description": "Omit for the cards the main views show; any selects every card, including types this Holder doesn't know; ai and thread select only that type."
           }
         ],
         "responses": {
@@ -10382,7 +10453,7 @@
     "/projects/{project_id}/cards/{card_id}/neighbours": {
       "get": {
         "summary": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.",
-        "description": "Lets a client offer next and previous cards without listing the project. A missing or trashed card is not\nfound.",
+        "description": "Lets a client offer next and previous cards without listing the project. For a card the main views show, these\nare other cards they show; for an AI card or a thread, others of its type. A missing or trashed card is not\nfound.",
         "parameters": [
           {
             "name": "project_id",
@@ -16177,8 +16248,8 @@
     },
     "/projects/{project_id}/recovery-token/export": {
       "post": {
-        "summary": "Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels without\nany user or password in it.",
-        "description": "A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another\ndevice with access to that remote can add the project. A plain project without a remote is InvalidArgument, as\nis an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.",
+        "summary": "Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote travels\nwithout any user or password in it.",
+        "description": "A plain project's token holds no key and needs no password: it names the project and its Git remote, so another\ndevice with access to that remote can add the project. A plain project without a remote is InvalidArgument, as\nis an encrypted project with a password under 12 characters. A Home can only be exported to\nrecover it: otherwise it is a Conflict.",
         "parameters": [
           {
             "name": "project_id",
@@ -16309,7 +16380,7 @@
             }
           },
           "400": {
-            "description": "Invalid argument. The recovery token or its PIN is invalid, or the token belongs to another project.",
+            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project. The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18051,7 +18122,7 @@
     "/recovery-token/import": {
       "post": {
         "summary": "Restore a token, finding its project here or making one from the token's metadata.",
-        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
+        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -18084,7 +18155,7 @@
             }
           },
           "400": {
-            "description": "Invalid argument. The recovery token or its PIN is invalid, or the token belongs to another project.",
+            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project. The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user.",
             "content": {
               "application/json": {
                 "schema": {
@@ -24359,7 +24430,7 @@
             },
             "type": "array",
             "title": "Created Cards",
-            "description": "The live cards made in the window, by when they were made and then by ID."
+            "description": "The live cards made in the window, without AI cards and threads, by when they were made and then by ID."
           },
           "updated_cards": {
             "items": {
@@ -24367,7 +24438,7 @@
             },
             "type": "array",
             "title": "Updated Cards",
-            "description": "The live cards last changed in the window, other than by being made, by when and then by ID."
+            "description": "The live cards last changed in the window, other than by being made, without AI cards and threads, by when and\nthen by ID."
           }
         },
         "additionalProperties": false,
@@ -28423,6 +28494,40 @@
         "title": "ExtractionSource",
         "description": "The exact asset bytes from which text was extracted."
       },
+      "GeneratedPassword": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "description": "Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "GeneratedPassword",
+        "description": "A password Core made up."
+      },
+      "GeneratedPasswordResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GeneratedPassword"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GeneratedPasswordResponse"
+      },
       "GitHubAccount": {
         "properties": {
           "account_id": {
@@ -32322,7 +32427,7 @@
             "minimum": -2147483648,
             "format": "int32",
             "title": "Card Count",
-            "description": "The project's live cards."
+            "description": "The project's live cards, without AI cards and threads."
           },
           "last_card_change_at": {
             "type": "integer",
@@ -32566,7 +32671,7 @@
             "minimum": -2147483648,
             "format": "int32",
             "title": "Card Count",
-            "description": "The project's live cards; present when asked for."
+            "description": "The project's live cards, without AI cards and threads; present when asked for."
           },
           "root_card_count": {
             "type": "integer",
@@ -32574,7 +32679,7 @@
             "minimum": -2147483648,
             "format": "int32",
             "title": "Root Card Count",
-            "description": "The project's live root cards; present when asked for."
+            "description": "The project's live root cards, without AI cards and threads; present when asked for."
           }
         },
         "additionalProperties": false,
@@ -33279,7 +33384,7 @@
           "pin": {
             "type": "string",
             "title": "Pin",
-            "description": "User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds\nno key."
+            "description": "Password that will open the file, as typed: Core ignores spaces, invisible characters and the case of A to Z. At\nleast 12 characters without those. Ignored, and may be empty, for a plain project, whose file holds no key."
           },
           "purpose": {
             "type": "string",
@@ -33298,7 +33403,7 @@
           "pin"
         ],
         "title": "RecoveryTokenExportRequest",
-        "description": "PIN used to wrap the project key, and who the file is for."
+        "description": "Password for the file, and who the file is for."
       },
       "RecoveryTokenGlobalImportResult": {
         "properties": {
@@ -33393,7 +33498,7 @@
           "pin": {
             "type": "string",
             "title": "Pin",
-            "description": "PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no key."
+            "description": "Password the file was made with, as typed; Core ignores the same differences as when exporting. Ignored, and may be\nempty, for a plain project, whose file holds no key."
           },
           "recovery_token": {
             "type": "string",
@@ -33409,7 +33514,7 @@
           "recovery_token"
         ],
         "title": "RecoveryTokenImportRequest",
-        "description": "PIN and recovery key message to restore."
+        "description": "Password and recovery key message to restore."
       },
       "ReindexResult": {
         "properties": {
@@ -34328,6 +34433,18 @@
             "format": "double",
             "title": "Rank",
             "description": "The FTS relevance score; lower scores rank first."
+          },
+          "card_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Type",
+            "description": "What kind of card this is, as on the card: null for a plain card."
           }
         },
         "additionalProperties": false,
@@ -34338,7 +34455,8 @@
           "updated_at",
           "created_at",
           "snippet",
-          "rank"
+          "rank",
+          "card_type"
         ],
         "title": "SearchCard",
         "description": "A card matching a full-text query."

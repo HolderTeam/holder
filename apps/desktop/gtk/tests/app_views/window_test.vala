@@ -402,6 +402,8 @@ private class WindowUriLauncher : Object, HolderLinux.IUriLauncher {
 // The main window, built with doubles for everything it reaches outside the app through: the fake
 // API, a fixed daemon address, no daemon to start, a recorded presence, an offline update check and
 // its own in-memory settings.
+private delegate void WtFileSaved(HolderLinux.RecoveryFileDialog dialog);
+
 private class WindowFixture : Object {
     private static Adw.Application? shared_app = null;
 
@@ -437,7 +439,9 @@ private class WindowFixture : Object {
 
     public static Adw.Application app() {
         if (shared_app == null) {
-            shared_app = new Adw.Application("team.holder.Holder.AppViewTests", ApplicationFlags.NON_UNIQUE);
+            shared_app = new HolderLinux.App() {
+                application_id = "team.holder.Holder.AppViewTests", flags = ApplicationFlags.NON_UNIQUE
+            };
             try {
                 ((!) shared_app).register(null);
             } catch (Error e) {
@@ -531,6 +535,21 @@ private class WindowFixture : Object {
     }
 
     // Types a PIN into the open PIN dialog and continues.
+    // Saves with the password that Holder made up, and leaves its window.
+    public void save_file(WtFileSaved? then = null) {
+        assert(wait_for_condition(() => window.get_visible_dialog() is HolderLinux.RecoveryFileDialog));
+        var dialog = (HolderLinux.RecoveryFileDialog) (!) window.get_visible_dialog();
+        assert(wait_for_condition(() => dialog.save_btn.sensitive));
+        dialog.save_btn.clicked();
+        assert(wait_for_condition(() => dialog.shown_page() == "write"));
+        if (then != null) then(dialog);
+        assert(wait_for_condition(() => {
+            // libadwaita 1.5 ignores this while the dialog is still opening.
+            if (dialog.get_mapped()) dialog.force_close();
+            return window.get_visible_dialog() != dialog;
+        }));
+    }
+
     public void enter_pin(string pin, Adw.Dialog? previous = null) {
         var dialog = wait_for_dialog(previous);
         foreach (var widget in av_descendants(dialog)) {
@@ -2968,7 +2987,7 @@ private void check_invitation_after_closing(string? failure, string said) {
     assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
     api.held = true;
     shown_sharing(f).inviting.who_entry.text = "carol";
-    shown_sharing(f).inviting.password_entry.text = "two words";
+    ((!) shown_sharing(f).inviting.password_field).entry.buffer.text = "three quiet words";
     shown_sharing(f).inviting.go_btn.clicked();
     assert(wait_for_condition(() => shown_sharing(f).busy));
     close_all_dialogs(f);
@@ -3075,9 +3094,13 @@ private void test_the_window_works_without_saved_settings() {
     f.without_settings = true;
     f.open_loaded();
 
-    // Nothing is saved, and closing still says goodbye.
+    // Nothing is saved, and closing still says goodbye. The app hears of it first, so that it no longer
+    // answers a Holder that is started meanwhile.
+    int leaves_at_closing = -1;
+    var closing = ((HolderLinux.App) WindowFixture.app()).closing.connect(() => leaves_at_closing = f.presence.leaves);
     assert(!f.window.on_window_close_requested());
-    assert(f.presence.leaves == 1);
+    WindowFixture.app().disconnect(closing);
+    assert(leaves_at_closing == 0 && f.presence.leaves == 1);
     f.destroy();
 }
 
@@ -3647,7 +3670,7 @@ private void test_a_recovery_file_can_be_saved_and_opened() {
     f.controller().reload_everything.begin();
     av_settle();
     w.save_home_recovery_file();
-    f.enter_pin("2468");
+    f.save_file();
     assert(wait_for_condition(() => FileUtils.test(saved, FileTest.EXISTS)));
     string contents;
     try {
@@ -3903,10 +3926,10 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     // Home's file asks for a password, whatever project is open.
     var home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1);
     setup.recovery_file_requested(home);
-    assert(wait_for_condition(() => w.get_visible_dialog() is Adw.AlertDialog));
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.RecoveryFileDialog));
     assert(wait_for_condition(() => {
         // libadwaita 1.5 ignores this while the dialog is still opening.
-        if (w.get_visible_dialog() is Adw.AlertDialog) ((!) w.get_visible_dialog()).force_close();
+        if (w.get_visible_dialog() is HolderLinux.RecoveryFileDialog) ((!) w.get_visible_dialog()).force_close();
         return w.get_visible_dialog() == setup;
     }));
 
@@ -3938,27 +3961,30 @@ private void test_the_recovery_file_is_always_homes() {
     asking = f.wait_for_dialog();
     assert(asking.heading == "Your Cards Aren't Online Yet");
     av_answer(asking, "save");
-    f.enter_pin("four unrelated words", asking);
-    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    // The file opens only a copy of the folder, which is hidden on most systems.
+    var home_kept = home.root_path;
+    f.save_file((dialog) => {
+        dialog.written_btn.clicked();
+        dialog.word_entry.text = f.api.made_password.split(" ")[dialog.asked_word - 1];
+        dialog.check_btn.clicked();
+        assert(dialog.shown_page() == "copy" && dialog.title == "One More Thing: Copy Your Cards");
+        var folder = HolderLinux.Discovery.data_folder();
+        assert(f.shows_text("Quit Holder first", dialog) && f.shows_text(folder + "\n", dialog));
+        assert(Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
+        // Kept outside it, as with HOLDER_PROJECTS_ROOT.
+        assert(f.shows_text("copy them too", dialog) && f.shows_text("Home: " + home_kept, dialog));
+        dialog.folder_requested();
+    });
     assert(f.api.last_exported_project_id == "h1");
     f.api.last_exported_project_id = "";
-    // The file opens only a copy of the folder, which is hidden on most systems.
-    var copy = f.wait_for_dialog();
-    assert(copy.heading == "Now Copy Your Holder Folder" && "Quit Holder first" in copy.body);
-    var folder = HolderLinux.Discovery.data_folder();
-    assert(folder + "\n" in copy.body && Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
-    // Kept outside it, as with HOLDER_PROJECTS_ROOT.
-    assert("copy them too" in copy.body && "Home: " + home.root_path in copy.body);
-    av_answer(copy, "show");
-    assert(wait_for_condition(() => f.launcher.launched.size == 1));
+    assert(f.launcher.launched.size == 1);
     assert(f.launcher.launched[0].has_prefix("file:///"));
 
     home.git_remote_url = "git@github.com:alice/home.git";
     f.window.handle_show_preferences_action();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
     wt_click((!) f.window.get_visible_dialog(), "Save…");
-    f.enter_pin("four unrelated words");
-    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    f.save_file();
     assert(f.api.last_exported_project_id == "h1");
     assert(f.settings.get_string(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) == "h1 git@github.com:alice/home.git");
     f.destroy();

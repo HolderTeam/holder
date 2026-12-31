@@ -306,7 +306,12 @@
       "title_asc"
     ],
     "order_default": "card_id_asc",
-    "limit": 200
+    "limit": 200,
+    "card_type_values": [
+      "any",
+      "ai",
+      "thread"
+    ]
   },
   "card_create": {
     "operation": "create_card",

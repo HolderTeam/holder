@@ -2,6 +2,7 @@
 // directory provider, on a context a host makes from its own services.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -10,10 +11,17 @@
 #include "capi/Context.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
+#include "history/FirstPush.h"
+#include "project/ProjectRepo.h"
+#include "project/Rebuilder.h"
 #include "resource/DocumentTitle.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/ResourceRepo.h"
 #include "resource/TranslationStore.h"
+#include "sync/ProjectSyncOperation.h"
+
+#include <git2.h>
 
 #include <filesystem>
 #include <fstream>
@@ -51,6 +59,7 @@ class RejectingProvider final : public contract::StorageProvider {
 
 struct Host {
   std::filesystem::path dir = holder::test::make_temp_dir();
+  holder::test::EnvGuard keys{"HOLDER_TEST_KEYSTORE_DIR", (dir / "keys").string()};
   holder::platform::Db db = holder::test::open_db_with_schema(dir / "holder.db");
   holder::index::FtsIndexer fts{db};
   holder::git::RealGitOps git;
@@ -59,12 +68,14 @@ struct Host {
   std::string card_id;
   std::string location_id;
 
-  Host() {
+  explicit Host(bool encrypted = false) {
+    std::filesystem::create_directories(dir / "keys");
     context.data_dir = dir / "data";
     context.projects_root = dir / "projects";
     contract::NewProject project;
     project.name = "Photos";
-    project.privacy_mode = contract::NewProjectPrivacyMode::Plain;
+    project.privacy_mode = encrypted ? contract::NewProjectPrivacyMode::EncryptedGit
+                                     : contract::NewProjectPrivacyMode::Plain;
     project_id = contract::create_project(context, project).project_id;
     contract::NewCard card;
     card.title = "Trip";
@@ -1342,4 +1353,287 @@ TEST_CASE("A document title needs a letter in some script", "[asset-translation]
     CHECK(title->method == "pdf_metadata");
     CHECK(title->text == words);
   }
+}
+
+namespace {
+
+// A project on one device: the test's own, or another with the same keys.
+struct Synced {
+  holder_context& context;
+  std::string project_id;
+
+  void sync(long long now) {
+    const auto result = holder::sync::run_project_sync(
+        context.db,
+        &context.fts,
+        *context.git,
+        project_id,
+        {.pull = true, .push = true, .branch = "", .now = now}
+    );
+    INFO(result.pull.error_message.value_or("") + result.push.error_message.value_or(""));
+    REQUIRE(result.succeeded());
+  }
+
+  holder::model::Project project() {
+    return *holder::project::ProjectRepo(context.db).get(project_id);
+  }
+
+  // Both translations are listed for the PDF, belong to its current text, and none is missing.
+  void check_translations(const std::string& extraction_id) {
+    const auto extraction = contract::get_resource(context, project_id, extraction_id);
+    const auto of = [&](const char* key) {
+      return extraction.metadata.at(key).at(0);
+    };
+    CHECK(
+        contract::list_asset_translations(
+            context,
+            project_id,
+            {of("extraction.source.resource_id"),
+             of("extraction.source.asset_id"),
+             of("extraction.source.plaintext_sha256")}
+        )
+            .size() == 2
+    );
+    for (const auto* language : {"en", "de"}) {
+      const auto found =
+          contract::list_extraction_translations(context, project_id, extraction_id, language);
+      REQUIRE(found.size() == 1);
+      CHECK(found.front().source_is_current == true);
+    }
+    CHECK_FALSE(
+        contract::pending_automatic_translation(context, project_id, extraction_id, "en").pinned
+    );
+  }
+};
+
+// The database of a device that has only the project's folder.
+struct OtherDevice {
+  holder::platform::Db db;
+  holder::index::FtsIndexer fts{db};
+  holder::git::RealGitOps git;
+  holder_context context{db, fts, &git};
+
+  OtherDevice(const std::filesystem::path& file, const holder::model::Project& project)
+      : db(holder::test::open_db_with_schema(file)) {
+    holder::project::ProjectRepo(db).create(project);
+    holder::store::Rebuilder(db, &fts).rebuild_project(project);
+  }
+};
+
+} // namespace
+
+TEST_CASE(
+    "Translations still belong to their PDF once older commits were replaced",
+    "[asset-translation][first-push]"
+) {
+  Host host(true);
+  Synced here{host.context, host.project_id};
+  const auto names_in_history = [&](bool on) {
+    contract::update_project_settings(host.context, host.project_id, {on});
+  };
+  const auto add = [&](const std::string& title) {
+    contract::NewCard card;
+    card.title = title;
+    contract::create_card(host.context, host.project_id, card);
+  };
+  names_in_history(true);
+  add("Rhubarb");
+  names_in_history(false);
+  // An old AI message is encrypted differently on each device, so their commits differ too.
+  const bool with_message = GENERATE(false, true);
+  if (with_message) {
+    const auto root = here.project().root_path;
+    const std::string message = "ai_messages/44/44/44444444-4444-4444-8444-444444444444.md";
+    auto operation = host.git.lock_operation(root);
+    host.git.open_for_writing(root);
+    host.git.write_file(message, "How do I stew it?");
+    host.git.stage_path(message);
+    host.git.commit("Add ai message");
+    host.git.remove_path(message);
+    host.git.commit("Delete ai message");
+    std::filesystem::remove(std::filesystem::path(root) / message);
+  }
+  // One made by Holder, and one by hand, which nothing would ever make again.
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour"});
+  const auto pinned = contract::pin_extraction(host.context, host.project_id, id);
+  REQUIRE(
+      contract::save_automatic_translation(host.context, host.project_id, translated(pinned, "en"))
+          .saved
+  );
+  contract::create_translation(host.context, host.project_id, translated(pinned, "de"));
+  here.check_translations(id);
+
+  // Somebody copied the folder to another device before either had synced.
+  const auto copy = host.dir / "copy";
+  std::filesystem::copy(here.project().root_path, copy, std::filesystem::copy_options::recursive);
+  const int stopped = GENERATE(0, 1, 2);
+  if (stopped > 0) REQUIRE(holder::history::clean_before_first_push(here.project()) > 0);
+  if (stopped > 1) {
+    // Holder stopped before the translations were updated, and there is more to replace since.
+    names_in_history(true);
+    add("Rhubarb crumble");
+    names_in_history(false);
+  }
+
+  const auto server = (host.dir / "server.git").string();
+  git_repository* repo = nullptr;
+  REQUIRE(git_repository_init(&repo, server.c_str(), 1) == 0);
+  git_repository_free(repo);
+  contract::ProjectUpdate update;
+  update.git_remote_url = server;
+  contract::update_project(host.context, host.project_id, update);
+  here.sync(100);
+  here.check_translations(id);
+  CHECK_FALSE(std::filesystem::exists(
+      std::filesystem::path(here.project().root_path) / ".git" / "holder-new-commit-ids"
+  ));
+
+  // Another device has only what the server has.
+  auto project = here.project();
+  project.root_path = (host.dir / "clone").string();
+  REQUIRE(git_clone(&repo, server.c_str(), project.root_path.c_str(), nullptr) == 0);
+  git_repository_free(repo);
+  OtherDevice clone(host.dir / "clone.db", project);
+  Synced{clone.context, host.project_id}.check_translations(id);
+
+  // The copy cleans its own commits.
+  project.root_path = copy.string();
+  OtherDevice copied(host.dir / "copy.db", project);
+  Synced there{copied.context, host.project_id};
+  there.sync(200);
+  there.check_translations(id);
+  here.sync(300);
+  here.check_translations(id);
+  holder::git::GitRepo mine;
+  mine.open_existing(here.project().root_path);
+  holder::git::GitRepo theirs;
+  theirs.open_existing(copy);
+  CHECK(mine.head_oid() == theirs.head_oid());
+}
+
+TEST_CASE(
+    "Updating translations after older commits were replaced can be stopped",
+    "[first-push]"
+) {
+  Host host(true);
+  const auto project = [&] {
+    return *holder::project::ProjectRepo(host.db).get(host.project_id);
+  };
+  const auto names = [&](bool on) {
+    contract::update_project_settings(host.context, host.project_id, {on});
+  };
+  names(true);
+  contract::NewCard card;
+  card.title = "Rhubarb";
+  contract::create_card(host.context, host.project_id, card);
+  names(false);
+  const auto id = save_pdf_extraction(host, "pdf_embedded_text", {"Bonjour"});
+  const auto pending =
+      contract::pending_automatic_translation(host.context, host.project_id, id, "en");
+  REQUIRE(pending.pinned);
+  REQUIRE(contract::save_automatic_translation(
+              host.context,
+              host.project_id,
+              translated(*pending.pinned, "en")
+  )
+              .saved);
+  const auto extraction = contract::get_resource(host.context, host.project_id, id);
+  const auto of = [&](const char* key) {
+    return extraction.metadata.at(key).at(0);
+  };
+  const contract::ExtractionSource pdf{
+      of("extraction.source.resource_id"),
+      of("extraction.source.asset_id"),
+      of("extraction.source.plaintext_sha256")
+  };
+  const auto is_found = [&](holder_context& context) {
+    CHECK(contract::list_asset_translations(context, host.project_id, pdf).size() == 1);
+    const auto of_text = contract::list_extraction_translations(context, host.project_id, id, "en");
+    REQUIRE(of_text.size() == 1);
+    CHECK(of_text[0].source_is_current == true);
+    CHECK_FALSE(contract::pending_automatic_translation(context, host.project_id, id, "en").pinned);
+  };
+  is_found(host.context);
+
+  const auto server = (host.dir / "server.git").string();
+  git_repository* made = nullptr;
+  REQUIRE(git_repository_init(&made, server.c_str(), 1) == 0);
+  git_repository_free(made);
+  const std::filesystem::path root = project().root_path;
+  auto copied = project();
+  copied.root_path = (host.dir / "copy").string();
+  copied.git_remote_url = server;
+  const auto note = root / ".git" / "holder-new-commit-ids";
+
+  SECTION("In one go") {}
+  SECTION("Stopped before the translations were updated") {
+    REQUIRE(holder::history::clean_before_first_push(project()) > 0);
+    CHECK(std::filesystem::exists(note));
+  }
+  SECTION("Stopped before the branch moved") {
+    // The note names commits that aren't in the history.
+    std::ofstream(note) << "{\"" + pending.pinned->source.revision_oid + "\":\"" +
+                               std::string(40, 'a') + "\"}";
+  }
+  SECTION("Stopped before the updated translations were committed") {
+    REQUIRE(holder::history::clean_before_first_push(project()) > 0);
+    holder::git::GitRepo repo;
+    repo.open_existing(root);
+    const auto before = *repo.head_oid();
+    REQUIRE(holder::history::point_translations_at_new_commits(host.git, project()));
+    REQUIRE(*repo.head_oid() != before);
+    git_repository* raw = nullptr;
+    REQUIRE(git_repository_open(&raw, root.string().c_str()) == 0);
+    git_object* commit = nullptr;
+    REQUIRE(git_revparse_single(&commit, raw, before.c_str()) == 0);
+    CHECK(git_reset(raw, commit, GIT_RESET_MIXED, nullptr) == 0);
+    git_object_free(commit);
+    git_repository_free(raw);
+  }
+  SECTION("Stopped, and then the key can't be read for a while") {
+    REQUIRE(holder::history::clean_before_first_push(project()) > 0);
+    std::filesystem::rename(host.dir / "keys", host.dir / "keys-away");
+    CHECK_THROWS(holder::history::point_translations_at_new_commits(host.git, project()));
+    CHECK(std::filesystem::exists(note));
+    std::filesystem::remove_all(host.dir / "keys");
+    std::filesystem::rename(host.dir / "keys-away", host.dir / "keys");
+  }
+  contract::ProjectUpdate update;
+  update.git_remote_url = server;
+  contract::update_project(host.context, host.project_id, update);
+  const auto sync = [&] {
+    const auto result = holder::sync::run_project_sync(
+        host.db,
+        &host.fts,
+        host.git,
+        host.project_id,
+        {.pull = true, .push = true, .branch = "", .now = 100}
+    );
+    INFO(result.pull.error_message.value_or("") + result.push.error_message.value_or(""));
+    REQUIRE(result.succeeded());
+  };
+  sync();
+  is_found(host.context);
+  CHECK_FALSE(std::filesystem::exists(note));
+  holder::git::GitRepo repo;
+  repo.open_existing(root);
+  int updates = 0;
+  for (const auto& commit : repo.history_all(200, std::nullopt).commits) {
+    CHECK(commit.message.find("Rhubarb") == std::string::npos);
+    if (commit.message.starts_with("Update translations")) ++updates;
+    for (const auto& path : commit.changed_paths) {
+      INFO(path);
+      CHECK(repo.path_is_clean(path));
+    }
+  }
+  CHECK(updates == 1);
+
+  // Another device has only what the server has.
+  REQUIRE(git_clone(&made, server.c_str(), copied.root_path.c_str(), nullptr) == 0);
+  git_repository_free(made);
+  OtherDevice other(host.dir / "other.db", copied);
+  Synced{other.context, host.project_id}.sync(200);
+  is_found(other.context);
+  sync();
+  is_found(host.context);
 }
