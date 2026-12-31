@@ -130,7 +130,9 @@ TEST_CASE("The app and holderctl share one provider sign-in", "[holderctl][provi
   };
 
   SECTION("Accounts and the active one are the same in both") {
-    CHECK(f.ctl_json("status chadjeopardy").at("plan").at("accounts") == accounts());
+    const auto plan = f.ctl_json("status chadjeopardy").at("plan");
+    CHECK(plan.at("accounts") == accounts());
+    CHECK_FALSE(plan.contains("error"));
     f.app(http::verb::put, "/chadjeopardy/accounts/second/active");
     CHECK(f.ctl_json("status chadjeopardy").at("plan").at("accounts").at(1).at("active") == true);
     f.ctl("use chadjeopardy first");
@@ -191,13 +193,22 @@ TEST_CASE("holderctl reports the plan and the API key separately", "[holderctl][
 }
 
 TEST_CASE(
-    "An unreadable sign-in doesn't stop an API key being set",
+    "An unreadable sign-in doesn't get in the way of an API key",
     "[holderctl][ai-credentials]"
 ) {
   ProviderFixture f;
   f.break_sign_in();
-  CHECK(f.ctl("status chadjeopardy", 1).find("cannot be decrypted") != std::string::npos);
+  const auto status = f.ctl("status chadjeopardy");
+  CHECK(status.starts_with("Plan: can't be read\n  Saved sign-in data cannot be decrypted."));
+  CHECK(status.ends_with("\nAPI key: not set\n"));
+
   CHECK(f.ctl("set-key chadjeopardy", 0, kKey).starts_with("API key: ready ("));
+  CHECK(f.ctl("status chadjeopardy").find("\nAPI key: ready (") != std::string::npos);
+  const auto as_json = f.ctl_json("status chadjeopardy");
+  CHECK(as_json.at("plan").at("accounts").empty());
+  const auto error = as_json.at("plan").at("error").get<std::string>();
+  CHECK(error.find("cannot be decrypted") != error.npos);
+  CHECK(as_json.at("api_key").at("enabled") == true);
   CHECK(f.ctl("remove-key chadjeopardy") == "API key: not set\n");
 }
 

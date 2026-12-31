@@ -17,6 +17,11 @@ namespace http = boost::beast::http;
 using Json = nlohmann::json;
 using namespace std::chrono_literals;
 
+// The daemon answered, but with an error.
+struct ProviderError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 Json provider_request(
     const DaemonConnection& connection,
     http::verb method,
@@ -25,7 +30,7 @@ Json provider_request(
 ) {
   const auto response = http_json_request(connection, method, path, 40s, body);
   if (response.status != http::status::ok || !response.payload.value("ok", false)) {
-    throw std::runtime_error(api_error_message(response, "Provider request failed."));
+    throw ProviderError(api_error_message(response, "Provider request failed."));
   }
   return response.payload.at("data");
 }
@@ -78,11 +83,13 @@ Json provider_status(const DaemonConnection& connection, const std::string& name
   auto key = api_key_status(connection, name);
   Json plan = nullptr;
   if (name == "chadjeopardy") {
-    plan = {
-        {"enabled", true},
-        {"accounts",
-         provider_request(connection, http::verb::get, "/ai/providers/" + name + "/accounts")}
-    };
+    plan = {{"enabled", true}, {"accounts", Json::array()}};
+    try {
+      plan["accounts"] =
+          provider_request(connection, http::verb::get, "/ai/providers/" + name + "/accounts");
+    } catch (const ProviderError& error) {
+      plan["error"] = error.what(); // The API key works without the plan's sign-in.
+    }
     const auto settings = provider_request(connection, http::verb::get, "/ai/providers/settings");
     for (const auto& setting : settings.at("providers"))
       if (json_string(setting, "provider") == name + "-plan")
@@ -108,11 +115,13 @@ void print_status(const Json& status) {
              !account.value("needs_sign_in", false);
     });
     std::cout << "Plan: "
-              << (!plan.at("enabled").get<bool>() ? "switched off"
-                  : ready                         ? "ready"
-                  : accounts.empty()              ? "not connected"
-                                                  : "not ready")
+              << (plan.contains("error")            ? "can't be read"
+                  : !plan.at("enabled").get<bool>() ? "switched off"
+                  : ready                           ? "ready"
+                  : accounts.empty()                ? "not connected"
+                                                    : "not ready")
               << '\n';
+    if (plan.contains("error")) std::cout << "  " << json_string(plan, "error") << '\n';
     if (!accounts.empty()) print_accounts(accounts, false);
   }
   print_api_key(status.at("api_key"));

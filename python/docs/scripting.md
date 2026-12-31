@@ -465,6 +465,24 @@ print(change.saves[0].version().content)  # state at an exact save
 print(change.diff().text)             # change across the whole displayed entry
 ```
 
+An activity or change keeps the Git name in `author` and the original
+address in `author_email`. Its `attribution` describes the project's
+current match. Refresh the collection after confirming a match or changing
+a preferred name.
+
+```python
+for activity in project.activity.refresh():
+    match = activity.attribution
+    if match and match.state == "resolved":
+        print(match.display_name or activity.author, match.identity_id)
+    else:
+        print(activity.author, activity.author_email)
+```
+
+A `mixed` card change has different matches among its saves. Check
+`save.attribution` on each one. An older daemon can omit the match, in
+which case Python returns `None`.
+
 `card.version(revision)` reads an immutable historical `CardVersion` with
 `exists`, `title`, `content`, and its canonical full `revision`. When `exists`
 is false, the card was absent at that revision. A trashed card can still exist

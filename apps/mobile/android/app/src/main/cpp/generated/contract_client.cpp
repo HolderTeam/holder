@@ -739,6 +739,17 @@ jobject to_java_holder_remote_test_result_status(JNIEnv* env, int value) {
   return entry;
 }
 
+// HistoryAttributionState, from its C value, which counts from 1.
+jobject to_java_holder_history_attribution_state(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HistoryAttributionState");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/HistoryAttributionState;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // HistoryAffectedObjectKind, from its C value, which counts from 1.
 jobject to_java_holder_history_affected_object_kind(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/HistoryAffectedObjectKind");
@@ -1020,6 +1031,7 @@ jobject to_java_holder_due_sync_result(JNIEnv* env, const holder_due_sync_result
 jobject to_java_holder_cleared_git_locks(JNIEnv* env, const holder_cleared_git_locks& value);
 jobject to_java_holder_git_server_key(JNIEnv* env, const holder_git_server_key& value);
 jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_result& value);
+jobject to_java_holder_history_attribution(JNIEnv* env, const holder_history_attribution& value);
 jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value);
 jobject to_java_holder_history_affected_path(JNIEnv* env, const holder_history_affected_path& value);
 jobject to_java_holder_history_affected_object(JNIEnv* env, const holder_history_affected_object& value);
@@ -3376,18 +3388,36 @@ jobject to_java_holder_remote_test_result(JNIEnv* env, const holder_remote_test_
   return env->NewObjectA(type, constructor, args);
 }
 
-jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value) {
-  static const jclass type = global_class(env, "team/holder/android/contract/HistoryAuthor");
+jobject to_java_holder_history_attribution(JNIEnv* env, const holder_history_attribution& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HistoryAttribution");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/HistoryAttributionState;Ljava/lang/String;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
   jvalue args[3] = {};
+  args[0].l = locals.add(to_java_holder_history_attribution_state(env, static_cast<int>(value.state)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.identity_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.display_name));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_history_author(JNIEnv* env, const holder_history_author& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HistoryAuthor");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/HistoryAttribution;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[4] = {};
   args[0].l = locals.add(string(env, value.name));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.email));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(string(env, value.username));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add((value.attribution ? to_java_holder_history_attribution(env, *value.attribution) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3467,10 +3497,10 @@ jobject to_java_holder_project_history_page(JNIEnv* env, const holder_project_hi
 jobject to_java_holder_card_history_save(JNIEnv* env, const holder_card_history_save& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardHistorySave");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/util/List;JJLjava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/util/List;JJLjava/lang/String;Lteam/holder/android/contract/HistoryAttribution;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[5] = {};
+  jvalue args[6] = {};
   args[0].l = locals.add(string(env, value.oid));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.parent_oids).items, (value.parent_oids).count, [&](const auto& item) -> jobject { return string(env, item); }));
@@ -3478,6 +3508,8 @@ jobject to_java_holder_card_history_save(JNIEnv* env, const holder_card_history_
   args[2].j = static_cast<jlong>(value.authored_at);
   args[3].j = static_cast<jlong>(value.committed_at);
   args[4].l = locals.add(string(env, value.message));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add((value.attribution ? to_java_holder_history_attribution(env, *value.attribution) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -3633,16 +3665,18 @@ jobject to_java_holder_card_history_restore_result(JNIEnv* env, const holder_car
 jobject to_java_holder_resource_history_revision(JNIEnv* env, const holder_resource_history_revision& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ResourceHistoryRevision");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/HistoryAuthor;JLjava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/HistoryAuthor;JLjava/lang/String;Ljava/lang/Long;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[4] = {};
+  jvalue args[5] = {};
   args[0].l = locals.add(string(env, value.oid));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_holder_history_author(env, value.author));
   if (env->ExceptionCheck()) return nullptr;
   args[2].j = static_cast<jlong>(value.committed_at);
   args[3].l = locals.add(string(env, value.message));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add((value.authored_at ? box_int64(env, *value.authored_at) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

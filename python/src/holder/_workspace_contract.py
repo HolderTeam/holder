@@ -458,12 +458,24 @@ class ProjectStorageLocation(TypedDict):
     updated_at: int
 
 
+class HistoryAttribution(TypedDict):
+    """
+    The project's current interpretation of a Git author. It confers no access or proof
+    of authorship.
+    """
+
+    state: Literal["resolved", "ambiguous", "unknown", "mixed"]
+    identity_id: IdentityId | None
+    display_name: str | None
+
+
 class HistoryAuthor(TypedDict):
     """The author recorded on a Git commit."""
 
     name: str
     email: str
     username: str | None
+    attribution: NotRequired[HistoryAttribution]
 
 
 class CardHistorySave(TypedDict):
@@ -474,6 +486,7 @@ class CardHistorySave(TypedDict):
     authored_at: int
     committed_at: int
     message: str
+    attribution: NotRequired[HistoryAttribution]
 
 
 class CardHistoryEntry(TypedDict):
@@ -602,6 +615,7 @@ class ResourceHistoryRevision(TypedDict):
     author: HistoryAuthor
     committed_at: int
     message: str
+    authored_at: NotRequired[int]
 
 
 class ResourceHistoryPage(TypedDict):

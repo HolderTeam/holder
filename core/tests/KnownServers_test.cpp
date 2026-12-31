@@ -7,6 +7,7 @@
 
 #include "api/Contract.h"
 #include "core_test_helpers.h"
+#include "git/EcdsaDerSigningCredentialProvider.h"
 #include "git/GitRepo.h"
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
@@ -17,6 +18,9 @@
 #include "model/ConflictError.h"
 
 #include <git2.h>
+#include <openssl/core_names.h>
+#include <openssl/ec.h>
+#include <openssl/evp.h>
 
 #include <algorithm>
 #include <array>
@@ -26,6 +30,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <limits>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -312,6 +317,28 @@ class Server {
   std::vector<std::string> keys_;
 };
 
+// Counts how often another provider's key is offered.
+class CountedOffers final : public holder::git::GitCredentialProvider {
+ public:
+  explicit CountedOffers(std::shared_ptr<GitCredentialProvider> key)
+      : key_(std::move(key)) {}
+  void begin_operation() override { key_->begin_operation(); }
+  bool acquire(
+      git_credential** out,
+      const char* url,
+      const char* username,
+      unsigned int allowed_types
+  ) override {
+    const bool offered = key_->acquire(out, url, username, allowed_types);
+    if (offered) ++made;
+    return offered;
+  }
+  int made = 0;
+
+ private:
+  std::shared_ptr<GitCredentialProvider> key_;
+};
+
 int free_port() {
   const int found = socket(AF_INET, SOCK_STREAM, 0);
   sockaddr_in address{};
@@ -406,6 +433,57 @@ class Proxy {
 };
 
 } // namespace
+
+TEST_CASE("A key that a server refuses is offered once each time", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  using Status = holder::git::RemoteProbeStatus;
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  const Server server(root / "one", port);
+  const auto first = server.probe();
+  REQUIRE(first.server);
+  holder::contract::trust_git_server("127.0.0.1", port, first.server->key);
+
+  const std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(EVP_EC_gen("P-256"), EVP_PKEY_free);
+  std::vector<unsigned char> point(65);
+  std::size_t size = 0;
+  REQUIRE(
+      EVP_PKEY_get_octet_string_param(
+          key.get(),
+          OSSL_PKEY_PARAM_PUB_KEY,
+          point.data(),
+          point.size(),
+          &size
+      ) == 1
+  );
+  std::vector<unsigned char> blob;
+  const auto append = [&](const std::string& text) {
+    blob.insert(blob.end(), {0, 0, 0, static_cast<unsigned char>(text.size())});
+    blob.insert(blob.end(), text.begin(), text.end());
+  };
+  append("ecdsa-sha2-nistp256");
+  append("nistp256");
+  append(std::string(point.begin(), point.end()));
+
+  const auto key_of_device = std::make_shared<holder::git::EcdsaDerSigningCredentialProvider>(
+      "git",
+      blob,
+      [](const unsigned char*, std::size_t) {
+        return std::vector<unsigned char>{};
+      }
+  );
+  const auto offers = std::make_shared<CountedOffers>(key_of_device);
+  const auto url = "ssh://git@127.0.0.1:" + std::to_string(port) + "/notes.git";
+  for (int times = 1; times <= 2; ++times) {
+    const auto refused = holder::git::in_process_remote_git()->probe(url, {offers});
+    INFO(refused.error_message);
+    CHECK(refused.status == Status::AuthFailed);
+    CHECK(offers->made == times);
+  }
+}
 
 TEST_CASE("A new SSH server is trusted once, and never with another key", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");

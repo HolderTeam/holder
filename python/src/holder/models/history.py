@@ -61,6 +61,21 @@ class AffectedObject:
 
 
 @dataclass(frozen=True)
+class HistoryAttribution:
+    """The project's current interpretation, separate from the recorded author."""
+
+    state: str
+    identity_id: str | None
+    display_name: str | None
+
+    @classmethod
+    def _from(cls, row: Any) -> Self | None:
+        if isinstance(row, Unset):
+            return None
+        return cls(str(row.state), row.identity_id, row.display_name)
+
+
+@dataclass(frozen=True)
 class ProjectActivity:
     revision: str
     parent_revisions: tuple[str, ...]
@@ -71,6 +86,7 @@ class ProjectActivity:
     message: str
     affected_objects: tuple[AffectedObject, ...]
     is_merge: bool
+    attribution: HistoryAttribution | None = None
 
     @property
     def when(self) -> datetime:
@@ -83,6 +99,7 @@ class ProjectActivity:
             parent_revisions=tuple(row.parent_oids),
             author=row.author.name,
             author_email=row.author.email,
+            attribution=HistoryAttribution._from(row.author.attribution),
             authored_at=row.authored_at,
             committed_at=row.committed_at,
             message=row.message,
@@ -206,6 +223,7 @@ class CardSave:
     committed_at: int
     message: str
     _history: CardHistoryCollection = field(repr=False, compare=False)
+    attribution: HistoryAttribution | None = None
 
     @property
     def when(self) -> datetime:
@@ -236,6 +254,7 @@ class CardChange:
     is_merge: bool
     saves: tuple[CardSave, ...]
     _history: CardHistoryCollection = field(repr=False, compare=False)
+    attribution: HistoryAttribution | None = None
 
     @property
     def when(self) -> datetime:
@@ -262,6 +281,7 @@ class CardChange:
             visible_parent_revisions=tuple(row.visible_parent_oids),
             author=row.author.name,
             author_email=row.author.email,
+            attribution=HistoryAttribution._from(row.author.attribution),
             started_at=row.started_at,
             ended_at=row.ended_at,
             kind=str(row.kind),
@@ -276,6 +296,7 @@ class CardChange:
                     save.committed_at,
                     save.message,
                     history,
+                    HistoryAttribution._from(save.attribution),
                 )
                 for save in row.saves
             ),

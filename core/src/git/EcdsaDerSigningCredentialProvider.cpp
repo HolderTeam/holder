@@ -113,7 +113,7 @@ bool EcdsaDerSigningCredentialProvider::acquire(
     const char* username_from_url,
     unsigned int allowed_types
 ) {
-  if ((allowed_types & GIT_CREDENTIAL_SSH_CUSTOM) == 0U) return false;
+  if ((allowed_types & GIT_CREDENTIAL_SSH_CUSTOM) == 0U || offered_) return false;
 
   // libgit2 commits to a username earlier in the handshake than this
   // callback runs; offering anything else here fails with "username does
@@ -132,7 +132,8 @@ bool EcdsaDerSigningCredentialProvider::acquire(
       sign_trampoline,
       this
   );
-  return rc == 0;
+  offered_ = rc == 0;
+  return offered_;
 }
 
 } // namespace holder::git

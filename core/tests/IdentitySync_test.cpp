@@ -9,6 +9,7 @@
 #include "card/CardPaths.h"
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
+#include "git/CommitAuthor.h"
 #include "git/GitOps.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
@@ -23,6 +24,7 @@
 #include <git2.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -211,6 +213,59 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
     CHECK(device->people.get(id, first.identity_id) == first);
     CHECK(device->people.get(id, second.identity_id) == second);
   }
+}
+
+TEST_CASE(
+    "History on another device refreshes author claims and preferred names",
+    "[sync][identities][history]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto person = [&] {
+    git::CommitAuthorScope author([](const std::string&) {
+      return git::CommitAuthor{"Bob", "2+bob@users.noreply.github.com"};
+    });
+    return laptop.people.create(id, 1);
+  }();
+  // No account provider is present when either device reads the commit.
+  const auto observed = contract::list_git_authors(here, id, 1, {}).items.front();
+  REQUIRE(observed.email == "2+bob@users.noreply.github.com");
+  const auto display = laptop.record(person, "known_as", "Robert");
+  laptop.select(person, display);
+  const auto mapping = contract::confirm_git_author(
+      here,
+      id,
+      {person.identity_id, observed.name, observed.email, {}, {}, {}}
+  );
+  const auto original = [&]() {
+    const auto page = contract::list_project_history(there, id, 50, {}, {});
+    const auto row =
+        std::ranges::find(page.activities, observed.oid, &contract::ProjectActivity::oid);
+    REQUIRE(row != page.activities.end());
+    CHECK(row->author.email == observed.email);
+    CHECK(row->author.name == observed.name);
+    REQUIRE(row->author.attribution);
+    return *row->author.attribution;
+  };
+  devices.converge();
+  const auto match = original();
+  CHECK(match.state == contract::HistoryAttributionState::Resolved);
+  CHECK(match.identity_id == person.identity_id);
+  CHECK(match.display_name == "Robert");
+  const auto renamed = laptop.record(person, "known_as", "Bob");
+  laptop.select(laptop.people.get(id, person.identity_id).value(), renamed);
+  devices.share();
+  CHECK(original().display_name == "Bob");
+  contract::withdraw_claim(here, id, mapping.claim_id);
+  devices.share();
+  const auto unknown = original();
+  CHECK(unknown.state == contract::HistoryAttributionState::Unknown);
+  CHECK_FALSE(unknown.identity_id);
+  CHECK_FALSE(unknown.display_name);
 }
 
 TEST_CASE("Git authorship and its withdrawal survive sync and rebuild", "[sync][identities]") {

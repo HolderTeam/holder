@@ -169,6 +169,23 @@ class IdentityStore {
       const std::string& after,
       int limit
   );
+  // One authenticated project snapshot for a history page. Only look up author
+  // pairs on that page, then check each save against the pair's validity periods.
+  class GitAuthorReader {
+   public:
+    GitAuthorReader(IdentityStore& store, const std::string& project_id);
+    ~GitAuthorReader();
+    GitAuthorMatch resolve(
+        const std::string& name,
+        const std::string& email,
+        std::int64_t authored_at
+    );
+    std::optional<std::string> preferred_name(const std::string& identity_id);
+
+   private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+  };
   GitAuthorMatch resolve_git_author(
       const std::string& project_id,
       const std::string& name,

@@ -29557,6 +29557,10 @@
             "type": "string",
             "title": "Message",
             "description": "The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."
+          },
+          "attribution": {
+            "$ref": "#/components/schemas/HistoryAttribution",
+            "description": "The entry's recorded author resolved at this save's own authored_at, when evidence is available."
           }
         },
         "additionalProperties": false,
@@ -34176,6 +34180,53 @@
         "title": "HistoryAffectedPath",
         "description": "A changed path with any display details found in its historical version."
       },
+      "HistoryAttribution": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "ambiguous",
+              "unknown",
+              "mixed"
+            ],
+            "title": "State",
+            "description": "One matching person, competing people, no match, or different answers among grouped card saves."
+          },
+          "identity_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project Identity for a resolved author, otherwise null."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "The resolved person's current live preferred name, or null if none is selected."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "identity_id",
+          "display_name"
+        ],
+        "title": "HistoryAttribution",
+        "description": "The project's current interpretation of a Git author. It confers no access or proof of authorship."
+      },
       "HistoryAuthor": {
         "properties": {
           "name": {
@@ -34198,7 +34249,11 @@
               }
             ],
             "title": "Username",
-            "description": "Their username on the service the project syncs with, when the address is one it gives accounts to stand for\nthem, as GitHub and GitLab do; null otherwise."
+            "description": "A username suggested by a recognised no-reply address, or null. This does not establish account ownership."
+          },
+          "attribution": {
+            "$ref": "#/components/schemas/HistoryAttribution",
+            "description": "Explicit project matches for the original name and email at author time. Absent on older servers and when\nthe evidence is unavailable. For mixed autosaves inspect each save's attribution."
           }
         },
         "additionalProperties": false,
@@ -39298,6 +39353,14 @@
             "type": "string",
             "title": "Message",
             "description": "The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."
+          },
+          "authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Authored At",
+            "description": "Git author time used for attribution. Older servers return committed_at only."
           }
         },
         "additionalProperties": false,
