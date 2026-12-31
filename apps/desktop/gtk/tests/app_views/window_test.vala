@@ -3438,6 +3438,58 @@ private void test_holderctl_is_found_or_its_absence_logged() {
     }
 }
 
+private void test_copying_from_the_terminal_makes_a_card_when_none_is_open() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var w = f.window;
+    w.request_card_selection(null);
+    assert(wait_for_condition(() => f.controller().get_current_card() == null
+        && f.controller().selected_card_id() == null));
+    f.api.include_created_card = true;
+    f.api.hold_create_card = true;
+    var made = f.api.create_card_calls;
+
+    // More can come before the card is there. It goes into the same one.
+    w.append_text_to_current_card("$ make");
+    w.append_text_to_current_card("$ make test");
+    w.append_text_to_current_card("all passed");
+    assert(f.api.create_card_calls == made + 1 && f.controller().get_current_card() == null);
+    f.api.hold_create_card = false;
+    var release = (owned) f.api.release_create_card;
+    release();
+    assert(wait_for_condition(() => f.editor_text().has_suffix("$ make test\n\nall passed")));
+    assert(f.api.create_card_calls == made + 1);
+    assert(f.api.last_created_title.has_prefix("Terminal 20"));
+    assert(f.api.last_created_content == "# %s\n\n$ make\n".printf(f.api.last_created_title));
+
+    // It is open now, so the next goes there as well.
+    w.append_text_to_current_card("$ exit");
+    assert(f.editor_text().has_suffix("$ exit"));
+    assert(f.api.create_card_calls == made + 1);
+    f.destroy();
+}
+
+private void test_copying_from_the_terminal_goes_to_the_card_behind_help() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var made = f.api.create_card_calls;
+    f.window.show_tool_help_page("connections");
+    assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
+    f.window.append_text_to_current_card("$ make");
+    assert(wait_for_condition(() => f.editor_text().has_suffix("$ make")));
+    assert(!f.editor_text().contains("Connect your ideas"));
+
+    // One that can't be loaded doesn't stop it.
+    f.window.show_tool_help_page("connections");
+    assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
+    f.api.fail_get_card = true;
+    f.window.append_text_to_current_card("$ ls");
+    assert(wait_for_condition(() => f.api.create_card_calls == made + 1));
+    assert(f.api.last_created_content.has_suffix("$ ls\n"));
+    f.destroy();
+}
+
 private string wt_terminal_entry(HolderLinux.WorkspacePane workspace) {
     var label = workspace.terminal_menu.get_item_attribute_value(0, GLib.Menu.ATTRIBUTE_LABEL, VariantType.STRING);
     return label.get_string();
@@ -4059,10 +4111,7 @@ private void test_window_edge_cases_change_nothing() {
     var w = f.window;
     var workspace = w.workspace_for_tests;
 
-    // Nothing to append to, and no card id to trash.
-    var before = f.editor_text();
-    w.append_text_to_current_card("$ make");
-    assert(f.editor_text() == before);
+    // No card id to trash.
     w.confirm_move_card_to_trash("");
     av_settle();
     assert(w.get_visible_dialog() == null);
@@ -4920,6 +4969,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
+    av_add_test("/app_views/window/copy_makes_card", test_copying_from_the_terminal_makes_a_card_when_none_is_open);
+    av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);
     av_add_test("/app_views/window/terminal", test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back);
     av_add_test("/app_views/window/icon_without_id", test_an_app_without_an_id_uses_holders_icon);
     av_add_test("/app_views/window/selection_and_edits", test_selection_and_editor_changes_reach_the_controller);

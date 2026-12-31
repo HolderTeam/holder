@@ -72,6 +72,9 @@ public class MainWindow : Adw.ApplicationWindow {
     private PlaceVisit place_visit = new PlaceVisit();
     // Help or local info is in the editor, where a card or the project's overview would be.
     private bool page_shown = false;
+    private Gee.ArrayList<string> copied_texts = new Gee.ArrayList<string>();
+    private bool placing_copied_texts = false;
+    private const int COPY_WAIT_MS = 30;
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ExplorerSelectionController explorer_selection_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -3398,20 +3401,47 @@ public class MainWindow : Adw.ApplicationWindow {
         add_toast(note != "" ? note : "“%s” is ready.".printf(project.name));
     }
 
+    // From the terminal, where somebody is busy with something else: without an open card it makes one,
+    // and what is copied meanwhile ends up in that card too.
     internal void append_text_to_current_card(string text) {
-        Gtk.TextIter end_iter;
-        editor_buffer.get_end_iter(out end_iter);
+        copied_texts.add(text);
+        if (!placing_copied_texts) place_copied_texts.begin();
+    }
+
+    private async void place_copied_texts() {
+        placing_copied_texts = true;
+        while (copied_texts.size > 0) {
+            var selected_id = controller.selected_card_id();
+            if (is_showing_page() && selected_id != null) {
+                yield controller.load_card_by_id((!) selected_id);
+            }
+            // One that never comes doesn't keep the text waiting.
+            var patience = 5000 / COPY_WAIT_MS;
+            while (controller.create_card_in_flight || app_state_store.transition.in_flight
+                || (controller.is_card_awaited() && patience-- > 0)) {
+                Timeout.add(COPY_WAIT_MS, place_copied_texts.callback);
+                yield;
+            }
+            var text = string.joinv("\n\n", copied_texts.to_array());
+            copied_texts.clear();
+            if (controller.get_current_card() != null) {
+                append_to_open_card(text);
+                continue;
+            }
+            var title = "Terminal " + new DateTime.now_local().format("%Y-%m-%d %H:%M");
+            yield controller.create_card_with_content(
+                title, "# %s\n\n%s\n".printf(title, text), null, "Copied terminal output into a new card."
+            );
+        }
+        placing_copied_texts = false;
+    }
+
+    private void append_to_open_card(string text) {
         Gtk.TextIter start_iter;
-        editor_buffer.get_start_iter(out start_iter);
-        var existing = editor_buffer.get_text(
-            start_iter,
-            end_iter,
-            false
-        );
+        Gtk.TextIter end_iter;
+        editor_buffer.get_bounds(out start_iter, out end_iter);
         var insert_text = card_append_controller.build_append_suffix(
-            controller.get_current_card() != null,
-            existing,
-            text
+            editor_buffer.get_text(start_iter, end_iter, false), text
         );
         if (insert_text == null) {
             return;
