@@ -558,7 +558,7 @@ def run_scenario(holder, root: Path, scenario: Scenario, pending: bool = False) 
     scenario.local(ctx)    # Committed here, not pushed.
     scenario.remote(ctx)   # Committed and pushed from the other clone.
     if pending:
-        # Left for Desktop's Sync now or the next background pull.
+        # Left for Desktop's Sync Now or the next background pull.
         note = "  (its extra step runs only without --pending)" if scenario.after else ""
         print(f"  {scenario.name:<20} {'waiting for a pull':<21} {scenario.summary}{note}")
         return True
@@ -605,7 +605,7 @@ def cmd_setup(args: argparse.Namespace) -> None:
           + ("" if root == DEFAULT_ROOT else f" --root {root}"))
     if args.pending:
         print("\nBoth machines have edited, and nothing is pulled yet. Open a 'Conflict: …' project "
-              "and click Sync now in Git Sync, or leave it open for the background pull (within "
+              "and press Sync Now in Project Settings, Sync, or leave it open for the background pull (within "
               "about five minutes of now). The conflict appears with its toast.")
     if unexpected:
         sys.exit(f"\nUnexpected outcome for: {', '.join(unexpected)}. The daemon may predate or "
@@ -618,7 +618,7 @@ def cmd_desktop(args: argparse.Namespace) -> None:
     build = REPO / "apps" / "desktop" / "gtk" / "build"
     desktop = find_binary("desktop", args.desktop, "HOLDER_SANDBOX_DESKTOP",
                           [build / f"holder-desktop{EXE}", build / "src" / f"holder-desktop{EXE}"])
-    print(f"Starting {desktop}. Open a 'Conflict: …' project, then Git Sync → Compare versions.")
+    print(f"Starting {desktop}. Open a 'Conflict: …' project, then Project Settings → Sync → Compare….")
     subprocess.run([str(desktop)], env=desktop_env(desktop), check=False)
 
 

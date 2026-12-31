@@ -1429,7 +1429,7 @@ TEST_CASE(
       {"action", "create"},
       {"cards",
        Json::array(
-           {{{"title", "Edited"}, {"content", "Only the reviewed body"}},
+           {{{"title", "Edited"}, {"content", "Only the reviewed body"}, {"edited_by_user", true}},
             {{"title", "Three"}, {"content", "Third"}}}
        )}
   };
@@ -1480,6 +1480,8 @@ TEST_CASE(
   REQUIRE(cards.get(first));
   CHECK(cards.get(first)->title == "Edited");
   CHECK(cards.get_content(*cards.get(first)) == "Only the reviewed body");
+  CHECK_FALSE(cards.get_text(*cards.get(first))->written_by_ai);
+  CHECK(cards.get_text(*cards.get(second))->written_by_ai);
   std::ifstream ledger(root / "assistant-approvals.db", std::ios::binary);
   const std::string audit(std::istreambuf_iterator<char>{ledger}, {});
   CHECK(audit.find("Only the reviewed body") == std::string::npos);
@@ -1784,6 +1786,12 @@ TEST_CASE(
     std::filesystem::remove(lock);
     CHECK(text().revision == source);
   }
+  SECTION("Changing the proposed body before approval leaves the credit off") {
+    decision["edited_by_user"] = true;
+    CHECK(post(decision) == "updated");
+    CHECK_FALSE(text().written_by_ai);
+    return;
+  }
   SECTION("Undo protects a subsequent edit") {
     CHECK(post(decision) == "updated");
     REQUIRE(cards.save_text("home", "target", {.content = "Manual edit", .updated_at = 20}));
@@ -1796,6 +1804,7 @@ TEST_CASE(
   CHECK(post(decision) == "updated");
   const auto applied = text();
   CHECK(applied.content == "Reviewed change");
+  CHECK_FALSE(applied.written_by_ai);
   CHECK(applied.title == "Same title");
   CHECK(cards.get("target")->parent_card_id == "other");
   CHECK(cards.get_content(*cards.get("other")) == "Unrelated");
@@ -1807,6 +1816,7 @@ TEST_CASE(
   decision["action"] = "undo";
   CHECK(post(decision) == "undone");
   CHECK(text().content == "Original");
+  CHECK_FALSE(text().written_by_ai);
   CHECK(post(decision) == "undone");
   decision["action"] = "apply";
   CHECK(post(decision) == "undone");

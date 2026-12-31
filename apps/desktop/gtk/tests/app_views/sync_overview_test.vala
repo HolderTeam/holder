@@ -187,7 +187,8 @@ private void test_preferences_list_every_project() {
     f.store.remove(0);
     assert(so_row(group, "Home").visible);
     f.store.remove_all();
-    assert(!group.visible);
+    // With no projects here, it still leads to those that are elsewhere.
+    assert(group.visible && av_find_label(group, "Home") == null && group.missing_btn.get_mapped());
     window.destroy();
 }
 
@@ -436,12 +437,11 @@ private void test_devices_can_be_taken_off_the_list() {
     // One device alone is no news.
     var group = new HolderLinux.DevicesGroup(api, f.overview, false);
     av_settle();
-    assert(!group.visible);
+    assert(av_find_label(group, "alice-laptop") == null);
     api.devices.add(new HolderLinux.HomeDevice("d2", "Pixel <3", 1798700000, true, "SHA256:abc"));
     api.devices.add(new HolderLinux.HomeDevice("d3", " ", 1798700001, false));
     f.overview.changed();
     av_settle();
-    assert(group.visible);
     foreach (var text in new string[] { "alice-laptop", "This device", "Pixel <3", "A device without a name",
                                         "Didn't finish joining, but may be able to open your Home" }) {
         assert(av_find_label(group, text) != null);
@@ -505,6 +505,54 @@ private void test_sync_groups_are_freed() {
     lt_check("ProjectSyncGroup", new HolderLinux.ProjectSyncGroup(f.overview));
 }
 
+private void test_preferences_lead_to_a_projects_settings() {
+    var f = new SyncOverviewFixture();
+    var group = new HolderLinux.ProjectSyncGroup(f.overview);
+    var asked = "";
+    group.settings_requested.connect((project_id) => { asked = project_id; });
+    av_button_with_label(so_row(group, "Garden & <Shed>"), "Settings…").clicked();
+    assert(asked == "garden");
+}
+
+private void test_preferences_say_which_projects_arent_here() {
+    var f = new SyncOverviewFixture();
+    var group = new HolderLinux.ProjectSyncGroup(f.overview);
+    var row = (Adw.ActionRow) (!) group.missing_btn.get_ancestor(typeof(Adw.ActionRow));
+    // The list may never come, and Show… is how to find out why.
+    assert(row.visible && row.title == "Projects not on this device" && row.subtitle == "");
+    var missing = new Gee.ArrayList<HolderLinux.MissingProject>();
+    // Without any it's still the way to look.
+    group.show_missing(missing);
+    assert(row.visible && row.title == "Projects not on this device" && row.subtitle == "None: all your projects are here");
+    missing.add(new HolderLinux.MissingProject("p7", "Recipes & <More>", "never_synced"));
+    group.show_missing(missing);
+    assert(row.title == "1 project isn't on this device" && row.subtitle == "Recipes & <More>");
+    missing.add(new HolderLinux.MissingProject("p8", "Old Diary", "removed_here"));
+    group.show_missing(missing);
+    assert(row.title == "2 projects aren't on this device" && row.subtitle == "Recipes & <More>, Old Diary");
+    var asked = 0;
+    group.missing_requested.connect(() => { asked++; });
+    group.missing_btn.clicked();
+    assert(asked == 1);
+    // It stays last.
+    f.store.append(new HolderLinux.Project("new", "Newest", "encrypted_git", "/tmp/new", 1, 1));
+    assert(so_row(group, "Newest").get_next_sibling() == row);
+}
+
+private void test_the_phone_is_offered_once_it_is_switched_on() {
+    var f = new SyncOverviewFixture();
+    var off = new HolderLinux.DevicesGroup(null, f.overview, false);
+    assert(off.phone_btn.get_ancestor(typeof(Adw.ActionRow)) == null);
+    var on = new HolderLinux.DevicesGroup(null, f.overview, true);
+    assert(on.phone_btn.get_ancestor(typeof(Adw.ActionRow)) != null);
+    var asked = "";
+    on.phone_requested.connect(() => { asked += "phone "; });
+    on.import_requested.connect(() => { asked += "import"; });
+    on.phone_btn.clicked();
+    on.import_btn.clicked();
+    assert(asked == "phone import");
+}
+
 public void register_sync_overview_tests() {
     var prefix = "/app-views/keep-safe/overview/";
     av_add_test(prefix + "line", test_the_line_says_what_is_missing);
@@ -515,8 +563,11 @@ public void register_sync_overview_tests() {
     av_add_test(prefix + "new-projects-elsewhere", test_new_projects_follow_home_to_other_servers);
     av_add_test(prefix + "new-projects-offline", test_a_project_made_offline_goes_later);
     av_add_test(prefix + "looks-again", test_what_is_shown_looks_again);
-    av_add_test(prefix + "devices", test_devices_can_be_taken_off_the_list);
+    av_add_test(prefix + "device-list", test_devices_can_be_taken_off_the_list);
     av_add_test(prefix + "freed", test_sync_groups_are_freed);
+    av_add_test(prefix + "settings", test_preferences_lead_to_a_projects_settings);
+    av_add_test(prefix + "missing", test_preferences_say_which_projects_arent_here);
+    av_add_test(prefix + "devices", test_the_phone_is_offered_once_it_is_switched_on);
 }
 
 }

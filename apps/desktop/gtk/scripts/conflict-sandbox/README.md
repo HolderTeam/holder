@@ -1,7 +1,7 @@
 # Conflict sandbox
 
 Builds a throwaway Holder full of Git conflict copies, so you can open Desktop and try
-**Git Sync → Compare versions** without setting up two machines.
+**Project Settings → Sync → Compare…** without setting up two machines.
 
 ```sh
 python3 apps/desktop/gtk/scripts/conflict-sandbox/sandbox.py setup     # build every scenario
@@ -82,7 +82,7 @@ python3 apps/desktop/gtk/scripts/conflict-sandbox/sandbox.py desktop
 ```
 
 Both machines have made their edits, and nothing is pulled. Open "Conflict: basic" and click
-**Sync now** in Git Sync, or leave it open: the daemon's background pull comes within about five
+**Sync Now** in **Project Settings → Sync**, or leave it open: the daemon's background pull comes within about five
 minutes of setup. The conflict appears, and Desktop shows "Pulled changes from another device…"
 with **Compare**. Use a merge scenario, such as `different-lines`, for the toast without a copy.
 To try again, `reset` and run setup again. With `--pending`, setup cannot check the outcome, and

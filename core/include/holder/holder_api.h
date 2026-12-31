@@ -670,6 +670,8 @@ typedef struct holder_new_card {
       created_at; /* When the card was created, for imports; omit for now. NULL when absent. */
   const int64_t* updated_at; /* When the card was last changed, for imports; omit to use created_at.
                                 NULL when absent. */
+  const bool* written_by_ai; /* Credit an assistant for this card's initial text. NULL for the
+                                default, false. */
 } holder_new_card;
 
 /* Changes to a card. Each field left out keeps its value. */
@@ -1841,6 +1843,8 @@ typedef struct holder_card {
                          content. A tag written in the content stays until the content is edited. */
   const holder_card_prompt* prompted; /* The prompt behind the card's content; null for a card with
                                          none, such as a plain one. May be NULL. */
+  bool written_by_ai; /* Whether the title and body still match text credited to an assistant. An
+                         attribution, never a permission. */
 } holder_card;
 
 /* Everything about a card except its content. */
@@ -2703,6 +2707,7 @@ typedef struct holder_recovery_snapshot_card {
   holder_recovery_snapshot_resource_list resources; /* The resources the card links to. */
   holder_recovery_snapshot_location_list
       locations; /* The storage locations those resources' assets are placed in. */
+  bool written_by_ai; /* Whether the saved title and body are credited to an assistant. */
 } holder_recovery_snapshot_card;
 
 typedef struct holder_recovery_snapshot_card_list {

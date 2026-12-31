@@ -349,7 +349,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/resources-view/mutations", test_mutations_call_api_emit_feedback_and_refresh);
     Test.add_func("/holder/resources-view/mutation-failure", test_mutation_failure_reports_error);
     register_resources_view_dialog_tests();
-    register_resources_view_storage_tests();
+    register_storage_settings_tests();
     return Test.run();
 }
 

@@ -68,6 +68,7 @@ class CardEditor internal constructor(
     // The body field in use: the one under the title, or the only one in First line mode.
     val bodyState: TextFieldState,
     val defaultTitle: String,
+    val showAiCredit: Boolean,
     val capitalizeSentences: Boolean,
     private val titleFocusedState: MutableState<Boolean>,
     // Null until there's something to report (a new card with nothing typed shows no status).
@@ -143,6 +144,7 @@ fun rememberCardEditor(
     recoveryStore: EditorRecoveryStore? = null,
     keepsSession: Boolean = true,
     blankStart: Boolean = false,
+    writtenByAi: Boolean = false,
 ): CardEditor {
     val context = LocalContext.current
     // Every launch on this scope says Dispatchers.Main.immediate explicitly: under the Compose
@@ -459,6 +461,9 @@ fun rememberCardEditor(
         titleState = titleState,
         bodyState = bodyState,
         defaultTitle = defaultTitle,
+        showAiCredit = writtenByAi && revision == initialRevision &&
+            (!separateTitle || titleState.text.toString() == initialTitle) &&
+            bodyState.text.toString() == (if (separateTitle) initialSeparateBody else initialFirstLineBody),
         capitalizeSentences = !manualCapitalization,
         titleFocusedState = titleFocused,
         status = status,
@@ -468,6 +473,16 @@ fun rememberCardEditor(
         ensureCardCreated = { autosaver.ensureCreated(liveSnapshot()) },
         done = ::done,
         dialogs = dialogs,
+    )
+}
+
+@Composable
+internal fun AiCredit() {
+    Text(
+        "Written by AI",
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 4.dp),
     )
 }
 
@@ -486,6 +501,7 @@ fun ColumnScope.CardEditorFields(
     showTitle: Boolean = true,
     bodyFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
+    if (editor.showAiCredit) AiCredit()
     if (editor.separateTitle) {
         if (showTitle && (!compact || editor.titleFocused)) OutlinedTextField(
             state = editor.titleState,

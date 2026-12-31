@@ -188,12 +188,6 @@ public class ApiClientGitEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration 
         return lines;
     }
 
-    public static async Gee.ArrayList<GitProviderCatalogEntry> list_git_provider_catalog(ApiClient client) // LCOV_EXCL_BR_LINE: async signature branch artifact
-        throws Error { // LCOV_EXCL_BR_LINE: throws edge artifact
-        var root = yield client.request_json_unwrapped("GET", "/git_providers.json", null, null); // LCOV_EXCL_BR_LINE: async yield branch artifact
-        return ApiParsersGit.parse_git_provider_catalog(root); // LCOV_EXCL_BR_LINE: return edge artifact
-    }
-
     public static async void set_project_git_remote(ApiClient client, // LCOV_EXCL_BR_LINE: async signature branch artifact
                                                     string project_id,
                                                     string? git_remote_url) throws Error {

@@ -34,8 +34,8 @@ public class DevicesText : Object {
     public const string GITHUB_ACCESS = "https://github.com/settings/apps/authorizations";
 }
 
-// Preferences, under Sync: where else someone uses Holder. Hidden while there's only this device
-// and no way to add another.
+// Preferences, under Sync: the devices that use the person's Home, and bringing their cards to
+// another device, or from one.
 public class DevicesGroup : Adw.PreferencesGroup {
     private class DeviceRow : Adw.ActionRow {
         public HomeDevice device { get; private set; }
@@ -55,26 +55,38 @@ public class DevicesGroup : Adw.PreferencesGroup {
 
     private IHomeDevicesApi? api;
     private SyncOverview overview;
-    private Adw.ActionRow? add_row = null;
+    private Adw.ActionRow[] ways = {};
     private Gee.ArrayList<DeviceRow> rows = new Gee.ArrayList<DeviceRow>();
     private bool reading = false;
     private uint changes = 0;
+    internal Gtk.Button phone_btn { get; private set; }
+    internal Gtk.Button import_btn { get; private set; }
 
-    public signal void add_phone_requested();
+    public signal void phone_requested();
+    public signal void import_requested();
     public signal void said(Adw.Toast toast);
 
-    public DevicesGroup(IHomeDevicesApi? api, SyncOverview overview, bool can_add) {
-        Object(title: "Devices", visible: can_add);
+    public DevicesGroup(IHomeDevicesApi? api, SyncOverview overview, bool offers_phone) {
+        Object(title: "Your Devices");
         this.api = api;
         this.overview = overview;
-        if (can_add) {
-            var row = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
-            var add_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER };
-            add_btn.clicked.connect(() => { add_phone_requested(); });
-            row.add_suffix(add_btn);
-            add_row = row;
-            add(row);
+        phone_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER, tooltip_text = "Add your phone" };
+        phone_btn.clicked.connect(() => { phone_requested(); });
+        if (offers_phone) {
+            var phone = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
+            phone.add_suffix(phone_btn);
+            ways += phone;
         }
+        import_btn = new Gtk.Button.with_label("Import…") {
+            valign = Gtk.Align.CENTER, tooltip_text = "Import my existing data"
+        };
+        import_btn.clicked.connect(() => { import_requested(); });
+        var import = new Adw.ActionRow() {
+            title = "I already use Holder", subtitle = "Bring your projects here from another device"
+        };
+        import.add_suffix(import_btn);
+        ways += import;
+        foreach (var way in ways) add(way);
         // Devices come and go with Home's syncs.
         overview.changed.connect(look_again);
         look_again();
@@ -99,21 +111,22 @@ public class DevicesGroup : Adw.PreferencesGroup {
         reading = false;
     }
 
-    private void show_devices(Gee.List<HomeDevice> devices) {
+    // Above the rest, once there's another one than this.
+    private void show_devices(Gee.List<HomeDevice> all) {
+        var devices = all.size > 1 ? all : new Gee.ArrayList<HomeDevice>();
         var same = devices.size == rows.size;
         for (var i = 0; same && i < rows.size; i++) same = rows[i].device.same_as(devices[i]);
         if (same) return;
         foreach (var row in rows) remove(row);
         rows.clear();
-        if (add_row != null) remove((!) add_row);
+        foreach (var way in ways) remove(way);
         foreach (var device in devices) {
             var row = new DeviceRow(device);
             row.remove_requested.connect(ask_to_remove);
             rows.add(row);
             add(row);
         }
-        if (add_row != null) add((!) add_row);
-        visible = add_row != null || rows.size > 1;
+        foreach (var way in ways) add(way);
     }
 
     private void ask_to_remove(DeviceRow row) {

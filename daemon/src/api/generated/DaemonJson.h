@@ -6495,13 +6495,14 @@ inline json codec<holder::api::AiPlanChange>::encode(const holder::api::AiPlanCh
   result["value"] = codec<std::string>::encode(value.value);
   result["target_id"] = codec<std::string>::encode(value.target_id);
   result["target_revision"] = codec<std::string>::encode(value.target_revision);
+  result["edited_by_user"] = codec<bool>::encode(value.edited_by_user);
   return result;
 }
 inline holder::api::AiPlanChange codec<holder::api::AiPlanChange>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "kind" && it.key() != "source" && it.key() != "title" && it.key() != "value" &&
-        it.key() != "target_id" && it.key() != "target_revision")
+        it.key() != "target_id" && it.key() != "target_revision" && it.key() != "edited_by_user")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiPlanChange result{};
   if (!value.contains("kind")) throw std::invalid_argument("kind must be a string");
@@ -6557,6 +6558,9 @@ inline holder::api::AiPlanChange codec<holder::api::AiPlanChange>::decode(const 
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  if (value.contains("edited_by_user")) {
+    result.edited_by_user = decode_field<bool>(value.at("edited_by_user"), "edited_by_user");
   }
   return result;
 }
@@ -6848,6 +6852,7 @@ inline json codec<holder::api::AiCardEditDecision>::encode(
   result["base_revision"] = codec<std::string>::encode(value.base_revision);
   result["before"] = codec<std::string>::encode(value.before);
   result["after"] = codec<std::string>::encode(value.after);
+  result["edited_by_user"] = codec<bool>::encode(value.edited_by_user);
   return result;
 }
 inline holder::api::AiCardEditDecision codec<holder::api::AiCardEditDecision>::decode(
@@ -6857,7 +6862,7 @@ inline holder::api::AiCardEditDecision codec<holder::api::AiCardEditDecision>::d
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "project_id" && it.key() != "thread_id" && it.key() != "action" &&
         it.key() != "card_id" && it.key() != "source_revision" && it.key() != "base_revision" &&
-        it.key() != "before" && it.key() != "after")
+        it.key() != "before" && it.key() != "after" && it.key() != "edited_by_user")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiCardEditDecision result{};
   if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
@@ -6933,6 +6938,9 @@ inline holder::api::AiCardEditDecision codec<holder::api::AiCardEditDecision>::d
         std::numeric_limits<std::size_t>::max()
     );
   }
+  if (value.contains("edited_by_user")) {
+    result.edited_by_user = decode_field<bool>(value.at("edited_by_user"), "edited_by_user");
+  }
   return result;
 }
 
@@ -6940,12 +6948,13 @@ inline json codec<holder::api::AiCardDraft>::encode(const holder::api::AiCardDra
   json result = json::object();
   result["title"] = codec<std::string>::encode(value.title);
   result["content"] = codec<std::string>::encode(value.content);
+  result["edited_by_user"] = codec<bool>::encode(value.edited_by_user);
   return result;
 }
 inline holder::api::AiCardDraft codec<holder::api::AiCardDraft>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "title" && it.key() != "content")
+    if (it.key() != "title" && it.key() != "content" && it.key() != "edited_by_user")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiCardDraft result{};
   if (!value.contains("title")) throw std::invalid_argument("title must be a string");
@@ -6965,6 +6974,9 @@ inline holder::api::AiCardDraft codec<holder::api::AiCardDraft>::decode(const js
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  if (value.contains("edited_by_user")) {
+    result.edited_by_user = decode_field<bool>(value.at("edited_by_user"), "edited_by_user");
   }
   return result;
 }

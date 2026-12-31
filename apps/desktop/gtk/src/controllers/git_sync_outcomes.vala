@@ -67,7 +67,7 @@ public class GitSyncOutcomes : Object { // LCOV_EXCL_LINE: declaration-only cove
 
 
 // A toast about what a pull changed, with an optional action: Compare opens the one preserved
-// copy beside its original; Review opens the Git tool, which lists every preserved copy.
+// copy beside its original; Review opens the Sync page, which lists every preserved copy.
 public class GitPullNotice : Object {
     public string message { get; construct; }
     public string action_label { get; construct; }
@@ -82,14 +82,14 @@ public class GitPullNotice : Object {
         return action_label == "Compare";
     }
 
-    public bool opens_git_tool() {
+    public bool opens_sync() {
         return action_label == "Review";
     }
 }
 
 // Decides when a project's last pull changes are news. Each report is announced once, by when the
 // pull finished, whether a background pull or Sync now made it; a report from before the app
-// started was made while nobody was looking at this window and is left to the Git tool.
+// started was made while nobody was looking at this window and is left to the Sync page.
 public class GitPullReportTracker : Object {
     private int64 since;
     private Gee.HashMap<string, int64?> announced = new Gee.HashMap<string, int64?>();

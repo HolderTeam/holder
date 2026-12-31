@@ -6,29 +6,6 @@ private HolderLinux.ApiClient make_client(FakeApiHttpTransport transport) {
     return new HolderLinux.ApiClient("http://127.0.0.1:8080", "token-123", transport);
 }
 
-private void test_list_git_provider_catalog_parses_providers() {
-    var transport = new FakeApiHttpTransport();
-    transport.enqueue_read(
-        200,
-        "{\"providers\":[{\"id\":\"github\",\"name\":\"GitHub\",\"kind\":\"public\",\"defaults\":{\"preferred_transport\":\"https\"},\"git\":{\"transports\":[\"https\",\"ssh\"],\"examples\":{\"ssh\":\"git@github.com:owner/repo.git\",\"https\":\"https://github.com/owner/repo.git\"}}}]}"
-    );
-    var client = make_client(transport);
-
-    bool done = false;
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>? providers = null;
-    client.list_git_provider_catalog.begin((obj, res) => {
-        try { providers = client.list_git_provider_catalog.end(res); } catch (Error e) { providers = null; }
-        done = true;
-    });
-
-    assert(wait_for_condition(() => done));
-    assert(providers != null);
-    assert(providers.size == 1);
-    assert(providers[0].id == "github");
-    assert(providers[0].name == "GitHub");
-    assert(transport.last_uri.contains("/git_providers.json"));
-}
-
 private void test_set_project_git_remote_handles_null_and_non_empty_url() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
@@ -318,8 +295,6 @@ private void test_cleanup_review_keeps_milestones_and_cards_whole() {
 public static int main(string[] args) {
     Test.init(ref args);
 
-    Test.add_func("/api_client_git/list_git_provider_catalog_parses_providers",
-                  test_list_git_provider_catalog_parses_providers);
     Test.add_func("/api_client_git/set_project_git_remote_handles_null_and_non_empty_url",
                   test_set_project_git_remote_handles_null_and_non_empty_url);
     Test.add_func("/api_client_git/test_remote_and_push_success_paths",

@@ -46,8 +46,8 @@ internal class ToolHelpController : Object {
             return "History";
         case "terminals":
             return "Terminals";
-        case "git":
-            return "Git Sync";
+        case "sync":
+            return "Syncing";
         case "trash":
             return "Trash";
         case "debug":

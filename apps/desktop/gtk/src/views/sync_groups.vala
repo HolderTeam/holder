@@ -79,7 +79,10 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
     private class ProjectRow : Adw.ActionRow {
         public Project project { get; private set; }
         public Gtk.Button sync_btn { get; private set; }
+        public Gtk.Button settings_btn { get; private set; }
         private SyncOverview overview;
+
+        public signal void settings_requested(string project_id);
 
         public ProjectRow(Project project, SyncOverview overview) {
             this.project = project;
@@ -88,6 +91,10 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
             sync_btn = new Gtk.Button.with_label("Sync Now") { valign = Gtk.Align.CENTER };
             sync_btn.clicked.connect(() => { this.overview.sync_now.begin(this.project); });
             add_suffix(sync_btn);
+            settings_btn = new Gtk.Button.with_label("Settings…") { valign = Gtk.Align.CENTER };
+            settings_btn.add_css_class("flat");
+            settings_btn.clicked.connect(() => { settings_requested(this.project.project_id); });
+            add_suffix(settings_btn);
             render();
         }
 
@@ -96,21 +103,49 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
             subtitle = overview.describe(project, new DateTime.now_utc().to_unix());
             sync_btn.visible = SyncOverview.is_behind(project);
             sync_btn.sensitive = !overview.is_syncing(project);
+            settings_btn.update_property(Gtk.AccessibleProperty.LABEL, "Settings for %s".printf(project.label), -1);
         }
     }
 
     private SyncOverview overview;
     private uint looking = 0;
     private Gee.ArrayList<ProjectRow> rows = new Gee.ArrayList<ProjectRow>();
+    // There before the list has come, and when it can't: Show… says why then.
+    private Adw.ActionRow missing_row = new Adw.ActionRow() { use_markup = false, title = "Projects not on this device" };
+    internal Gtk.Button missing_btn { get; private set; }
+
+    public signal void settings_requested(string project_id);
+    public signal void missing_requested();
 
     public ProjectSyncGroup(SyncOverview overview) {
         Object(title: "Projects");
         this.overview = overview;
+        missing_btn = new Gtk.Button.with_label("Show…") {
+            valign = Gtk.Align.CENTER, tooltip_text = "Show the projects that aren't on this device"
+        };
+        missing_btn.clicked.connect(() => { missing_requested(); });
+        missing_row.add_suffix(missing_btn);
+        add(missing_row);
         overview.changed.connect(render);
         map.connect(look_again);
         unmap.connect(stop_looking);
         render();
         overview.refresh.begin();
+    }
+
+    // Those of the person's projects that aren't here.
+    public void show_missing(Gee.Collection<MissingProject> missing) {
+        if (missing.size == 0) missing_row.title = "Projects not on this device";
+        else if (missing.size == 1) missing_row.title = "1 project isn't on this device";
+        else missing_row.title = "%d projects aren't on this device".printf(missing.size);
+        string[] names = {};
+        foreach (var project in missing) names += MissingProjectsText.name(project);
+        missing_row.subtitle = names.length == 0 ? "None: all your projects are here" : string.joinv(", ", names);
+        missing_row.subtitle_lines = 2;
+    }
+
+    private void ask_for_settings(string project_id) {
+        settings_requested(project_id);
     }
 
     // The daemon syncs by itself and doesn't say so.
@@ -134,14 +169,16 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
         if (!same) {
             foreach (var row in rows) remove(row);
             rows.clear();
+            remove(missing_row);
             foreach (var project in projects) {
                 var row = new ProjectRow(project, overview);
+                row.settings_requested.connect(ask_for_settings);
                 rows.add(row);
                 add(row);
             }
+            add(missing_row);
         }
         foreach (var row in rows) row.render();
-        visible = !rows.is_empty;
     }
 }
 

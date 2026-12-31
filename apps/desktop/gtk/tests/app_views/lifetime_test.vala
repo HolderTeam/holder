@@ -41,8 +41,6 @@ private void test_tool_views_are_freed() {
     lt_check("MilestonesToolView", new HolderLinux.MilestonesToolView());
     lt_check("HistoryToolView", new HolderLinux.HistoryToolView());
     lt_check("HistoryToolView (project)", new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT));
-    // An in-flight GitHub CLI probe holds the view until the external command returns.
-    lt_check("GitSyncToolView", new HolderLinux.GitSyncToolView(false));
     lt_check("TrashToolView", new HolderLinux.TrashToolView());
     lt_check("DebugToolView", new HolderLinux.DebugToolView());
     lt_check("AiPanel", new HolderLinux.AiPanel());
@@ -62,7 +60,9 @@ private void test_project_settings_are_freed() {
     var settings = new Settings.with_backend(HolderLinux.AppSettings.SCHEMA_ID, SettingsBackend.memory_settings_backend_new());
     HolderLinux.ProjectOverrides.set_boolean(settings, project.project_id, HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS, true);
     lt_check("ProjectSettingsDialog",
-             new HolderLinux.ProjectSettingsDialog(api, project, (owned) sharing, settings));
+             new HolderLinux.ProjectSettingsDialog(api, project, (owned) sharing,
+                 new HolderLinux.SyncSettings(api, project, SharingFixture.no_access()),
+                 new HolderLinux.StorageSettings(api, project), settings));
     var encrypted = SharingFixture.project("p2", "Diary", "encrypted_git", null);
     lt_check("RecoveryFileDialog", new HolderLinux.RecoveryFileDialog(
         new HolderLinux.RecoveryController(new RecoveryFileContext()), project, "", new SharingFilePicker(),

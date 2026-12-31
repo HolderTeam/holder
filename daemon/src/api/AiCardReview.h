@@ -1,6 +1,7 @@
 #pragma once
 
 #include "api/AiRuns.h"
+#include "card/CardFrontMatter.h"
 
 #include <functional>
 
@@ -9,6 +10,19 @@ class Creation;
 }
 
 namespace holder::api::review {
+
+// A correction to a person's own text belongs in History, without claiming authorship.
+inline holder::core::AiCredit edit_credit(const contract::Card& card, bool edited_by_user) {
+  using holder::core::AiCredit;
+  if (edited_by_user) return AiCredit::None;
+  return card.written_by_ai || card.content.find_first_not_of(" \t\r\n") == std::string::npos
+             ? AiCredit::Written
+             : AiCredit::Edited;
+}
+
+inline holder::core::AiCredit restored_credit(bool written_by_ai) {
+  return written_by_ai ? holder::core::AiCredit::Written : holder::core::AiCredit::None;
+}
 
 std::string record_plan_save(
     holder_context& core,

@@ -494,7 +494,7 @@ class LinuxDogtailDriver(FrontendDriver):
         window = self._current_window()
         return all(
             self._find_named_with_role(window, tab, "page tab") is not None
-            for tab in ("Git Sync", "Terminals", "Debug")
+            for tab in ("Terminals", "Debug")
         )
 
     def flowboard_has_card(self, title: str) -> bool:

@@ -23192,6 +23192,12 @@
             "type": "string",
             "title": "Content",
             "description": "The reviewed Markdown body, up to 32 KiB."
+          },
+          "edited_by_user": {
+            "type": "boolean",
+            "title": "Edited By User",
+            "description": "The reviewer changed the proposed title or body before saving.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -23248,6 +23254,12 @@
             "type": "string",
             "title": "After",
             "description": "The complete reviewed replacement body. Repeat on retry and undo."
+          },
+          "edited_by_user": {
+            "type": "boolean",
+            "title": "Edited By User",
+            "description": "The reviewer changed the suggested replacement before saving.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -24707,6 +24719,12 @@
             "type": "string",
             "title": "Target Revision",
             "description": "Reviewed revision of that destination. Empty otherwise."
+          },
+          "edited_by_user": {
+            "type": "boolean",
+            "title": "Edited By User",
+            "description": "The reviewer changed the proposed title or body before saving.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -28293,6 +28311,11 @@
               }
             ],
             "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+          },
+          "written_by_ai": {
+            "type": "boolean",
+            "title": "Written By Ai",
+            "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
           }
         },
         "additionalProperties": false,
@@ -28313,7 +28336,8 @@
           "tags",
           "tag_occurrences",
           "removable_tags",
-          "prompted"
+          "prompted",
+          "written_by_ai"
         ],
         "title": "Card",
         "description": "A card, with its content and tags."
@@ -35754,6 +35778,12 @@
             "format": "int64",
             "title": "Updated At",
             "description": "When the card was last changed, for imports; omit to use created_at."
+          },
+          "written_by_ai": {
+            "type": "boolean",
+            "title": "Written By Ai",
+            "description": "Credit an assistant for this card's initial text.",
+            "default": false
           }
         },
         "additionalProperties": false,

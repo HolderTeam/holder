@@ -2,7 +2,6 @@ namespace HolderLinux {
 
 public class ResourcesToolView : Object, IToolShellAdapter {
     private ResourcesController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private StorageLocationsController locations_controller = new StorageLocationsController();
     private IHolderApi? api; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box resources_actions_bar; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -13,16 +12,12 @@ public class ResourcesToolView : Object, IToolShellAdapter {
     private Gtk.Button resources_open_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button resources_edit_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button resources_delete_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.ListBox locations_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Label locations_empty_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private string? preferred_location_id; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gee.ArrayList<ProjectResource> all_resources = new Gee.ArrayList<ProjectResource>();
     private uint resources_refresh_serial = 0; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ulong project_selection_handler_id = 0; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private bool has_committed_resources = false; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private string? pending_resource_selection_id; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IUriLauncher uri_launcher; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private IScheduler scheduler; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IFilePicker file_picker; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
     public Gtk.Widget widget { get; private set; }
@@ -37,6 +32,8 @@ public class ResourcesToolView : Object, IToolShellAdapter {
     public signal void toast_requested(string message);
     public signal void asset_preview_requested(ProjectResource resource, ResourceAsset asset);
     public signal void card_open_requested(string card_id);
+    // The places for files, in the project's settings.
+    public signal void storage_requested(string project_id);
     public signal void resource_references_requested(ProjectResource resource);
     public signal void project_resources_loaded(string project_id,
                                                 Gee.ArrayList<ProjectResource> resources);
@@ -46,13 +43,11 @@ public class ResourcesToolView : Object, IToolShellAdapter {
                                           string? resource_id,
                                           ActivityDetails? details);
 
-    // The launcher, scheduler and file picker default to the real desktop implementations; tests pass
-    // fakes so they need no browser, timers or file chooser.
+    // The launcher and file picker default to the real desktop implementations; tests pass fakes so
+    // they need no browser or file chooser.
     public ResourcesToolView(IUriLauncher? uri_launcher = null,
-                             IScheduler? scheduler = null,
                              IFilePicker? file_picker = null) {
         this.uri_launcher = uri_launcher ?? new AppInfoUriLauncher();
-        this.scheduler = scheduler ?? new MainLoopScheduler();
         this.file_picker = file_picker ?? new GtkFilePicker();
         controller = new ResourcesController();
         controller.activity_requested.connect((kind, message, project_id, resource_id, details) => {
@@ -164,34 +159,12 @@ public class ResourcesToolView : Object, IToolShellAdapter {
         resources_empty_label.set_visible(false);
         root.append(resources_empty_label);
 
-        var separator = new Gtk.Separator(Gtk.Orientation.HORIZONTAL);
-        separator.set_margin_top(6);
-        root.append(separator);
-
-        var locations_header = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-        var locations_title = new Gtk.Label("Storage Locations") { xalign = 0.0f, hexpand = true };
-        locations_title.add_css_class("heading");
-        locations_header.append(locations_title);
-        var add_local = new Gtk.Button.with_label("Add Folder");
-        add_local.clicked.connect(() => { open_location_dialog(false); });
-        locations_header.append(add_local);
-        var add_s3 = new Gtk.Button.with_label("Add S3-compatible");
-        add_s3.clicked.connect(() => { open_location_dialog(true); });
-        locations_header.append(add_s3);
-        var add_google_drive = new Gtk.Button.with_label("Add Google Drive");
-        add_google_drive.clicked.connect(() => { open_google_drive_connect_flow(); });
-        locations_header.append(add_google_drive);
-        root.append(locations_header);
-
-        locations_list = new Gtk.ListBox();
-        locations_list.set_selection_mode(Gtk.SelectionMode.NONE);
-        locations_list.add_css_class("boxed-list");
-        root.append(locations_list);
-        locations_empty_label = new Gtk.Label("No storage location configured for this project.") {
-            xalign = 0.0f
-        };
-        locations_empty_label.add_css_class("dim-label");
-        root.append(locations_empty_label);
+        var where = new Gtk.Button.with_label("Where Files Are Kept…") { halign = Gtk.Align.START };
+        where.clicked.connect(() => {
+            var project = project_selection?.get_selected_item() as Project;
+            if (project != null) storage_requested(((!) project).project_id);
+        });
+        root.append(where);
 
         resources_open_btn = new Gtk.Button.with_label("Open");
         resources_open_btn.clicked.connect(() => {
@@ -347,77 +320,6 @@ public class ResourcesToolView : Object, IToolShellAdapter {
     private void queue_resources_refresh() {
         resources_refresh_serial++;
         refresh_resources.begin(resources_refresh_serial);
-        refresh_locations.begin(resources_refresh_serial);
-    }
-
-    private async void refresh_locations(uint request_serial) {
-        clear_locations();
-        var project = project_selection != null
-            ? project_selection.get_selected_item() as Project
-            : null;
-        var result = yield locations_controller.refresh_flow(api as IResourceStorageApi, project);
-        if (request_serial != resources_refresh_serial) {
-            // A newer refresh owns the list now; a stale failure must not overwrite its empty text or
-            // report an error for a project that is no longer shown.
-            return;
-        }
-        locations_empty_label.set_text(result.empty_text);
-        locations_empty_label.set_visible(result.empty_visible);
-        if (result.success) {
-            preferred_location_id = result.preferred_location_id;
-            foreach (var location in result.locations) {
-                locations_list.append(build_location_row(project, location));
-            }
-        }
-        if (result.has_error) {
-            error_reported(result.error_title, result.error_details);
-        }
-    }
-
-    private void clear_locations() {
-        var child = locations_list.get_first_child();
-        while (child != null) {
-            var next = child.get_next_sibling();
-            locations_list.remove(child);
-            child = next;
-        }
-    }
-
-    private Gtk.Widget build_location_row(Project project, StorageLocation location) {
-        var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
-        row.set_margin_top(8);
-        row.set_margin_bottom(8);
-        row.set_margin_start(10);
-        row.set_margin_end(10);
-        var text = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
-        text.set_hexpand(true);
-        var presentation = StorageLocationPresenter.row(location, preferred_location_id);
-        var title = new Gtk.Label(presentation.title) { xalign = 0.0f };
-        title.add_css_class("heading");
-        text.append(title);
-        var summary = new Gtk.Label(presentation.summary) { xalign = 0.0f };
-        summary.add_css_class("dim-label");
-        text.append(summary);
-        row.append(text);
-        if (presentation.is_preferred) {
-            var preferred = new Gtk.Label("Preferred");
-            preferred.add_css_class("accent");
-            row.append(preferred);
-        } else if (presentation.offers_use_by_default) {
-            var prefer = new Gtk.Button.with_label("Use by default");
-            prefer.clicked.connect(() => { prefer_location.begin(project.project_id, location.location_id); });
-            row.append(prefer);
-        }
-        var test = new Gtk.Button.from_icon_name("emblem-ok-symbolic");
-        test.set_tooltip_text("Test storage location");
-        test.set_sensitive(presentation.test_enabled);
-        test.clicked.connect(() => { test_location.begin(location.location_id); });
-        row.append(test);
-        var remove = new Gtk.Button.from_icon_name("user-trash-symbolic");
-        remove.set_tooltip_text("Delete storage location");
-        remove.clicked.connect(() => { delete_location.begin(location.location_id); });
-        row.append(remove);
-        return row;
     }
 
     private async void refresh_resources(uint request_serial) {
@@ -504,234 +406,6 @@ public class ResourcesToolView : Object, IToolShellAdapter {
         if (resources_delete_btn != null) {
             resources_delete_btn.set_sensitive(selected != null);
         }
-    }
-
-    private void open_location_dialog(bool s3_compatible) {
-        var project = project_selection != null
-            ? project_selection.get_selected_item() as Project
-            : null;
-        var storage_api = api as IResourceStorageApi;
-        var root_window = widget.get_root() as Gtk.Window;
-        if (project == null || storage_api == null || root_window == null) {
-            toast_requested("Select a project and connect to Holder first.");
-            return;
-        }
-
-        var dialog = new Adw.AlertDialog(
-            s3_compatible ? "Add S3-compatible Storage" : "Add Storage Folder",
-            s3_compatible
-                ? "The endpoint and bucket are shared through Git. Credentials stay in this device's keyring."
-                : "The folder path stays private to this device."
-        );
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("save", "Add");
-        dialog.set_response_appearance("save", Adw.ResponseAppearance.SUGGESTED);
-        dialog.set_default_response("save");
-        dialog.set_close_response("cancel");
-        var handlers = SignalScope.until_closed(dialog);
-
-        var content = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
-        var project_notice = new Gtk.Label("Project: %s".printf(project.name)) { xalign = 0.0f };
-        project_notice.add_css_class("heading");
-        content.append(project_notice);
-        var name = new Gtk.Entry();
-        name.set_placeholder_text(s3_compatible ? "Family Assets" : "Assets on this computer");
-        content.append(new Gtk.Label("Name") { xalign = 0.0f });
-        content.append(name);
-
-        var path = new Gtk.Entry();
-        var endpoint = new Gtk.Entry();
-        var region = new Gtk.Entry();
-        var bucket = new Gtk.Entry();
-        var prefix = new Gtk.Entry();
-        var access_key = new Gtk.Entry();
-        var secret_key = new Gtk.Entry();
-        var session_token = new Gtk.Entry();
-        access_key.set_visibility(false);
-        secret_key.set_visibility(false);
-        session_token.set_visibility(false);
-        if (!s3_compatible) {
-            var path_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-            path.set_hexpand(true);
-            path.set_placeholder_text("/path/to/assets");
-            path_row.append(path);
-            var choose = new Gtk.Button.with_label("Choose…");
-            handlers.add(choose, choose.clicked.connect(() => {
-                choose_storage_folder.begin(root_window, path);
-            }));
-            path_row.append(choose);
-            content.append(new Gtk.Label("Folder") { xalign = 0.0f });
-            content.append(path_row);
-        } else {
-            endpoint.set_placeholder_text("https://s3.example.com");
-            region.set_placeholder_text("us-east-1");
-            bucket.set_placeholder_text("holder-family-assets");
-            prefix.set_placeholder_text("optional/prefix");
-            access_key.set_placeholder_text("Access key ID");
-            secret_key.set_placeholder_text("Secret access key");
-            session_token.set_placeholder_text("Session token (optional)");
-            content.append(new Gtk.Label("Endpoint") { xalign = 0.0f }); content.append(endpoint);
-            content.append(new Gtk.Label("Region") { xalign = 0.0f }); content.append(region);
-            content.append(new Gtk.Label("Bucket") { xalign = 0.0f }); content.append(bucket);
-            content.append(new Gtk.Label("Object prefix (optional)") { xalign = 0.0f }); content.append(prefix);
-            content.append(new Gtk.Separator(Gtk.Orientation.HORIZONTAL));
-            content.append(new Gtk.Label("Credentials for this device") { xalign = 0.0f });
-            content.append(access_key); content.append(secret_key); content.append(session_token);
-        }
-        dialog.set_extra_child(content);
-        dialog.set_response_enabled("save", location_draft_from_entries(
-            s3_compatible, name, path, endpoint, region, bucket, prefix,
-            access_key, secret_key, session_token
-        ).can_save());
-        Gtk.Entry[] validation_entries = {
-            name, path, endpoint, region, bucket, access_key, secret_key
-        };
-        foreach (var validation_entry in validation_entries) {
-            handlers.add(validation_entry, validation_entry.changed.connect(() => {
-                dialog.set_response_enabled("save", location_draft_from_entries(
-                    s3_compatible, name, path, endpoint, region, bucket, prefix,
-                    access_key, secret_key, session_token
-                ).can_save());
-            }));
-        }
-        handlers.add(dialog, dialog.response.connect((response) => {
-            if (response != "save") {
-                return;
-            }
-            var draft = location_draft_from_entries(
-                s3_compatible, name, path, endpoint, region, bucket, prefix,
-                access_key, secret_key, session_token
-            );
-            var validation_error = draft.validation_error();
-            if (validation_error != null) {
-                toast_requested((!) validation_error);
-                return;
-            }
-            create_and_bind_location.begin(project.project_id, draft.location_name, draft.build_spec());
-        }));
-        dialog.present(root_window);
-    }
-
-    private static StorageLocationDraft location_draft_from_entries(bool s3_compatible,
-                                                                    Gtk.Entry name,
-                                                                    Gtk.Entry path,
-                                                                    Gtk.Entry endpoint,
-                                                                    Gtk.Entry region,
-                                                                    Gtk.Entry bucket,
-                                                                    Gtk.Entry prefix,
-                                                                    Gtk.Entry access_key,
-                                                                    Gtk.Entry secret_key,
-                                                                    Gtk.Entry session_token) {
-        return new StorageLocationDraft(
-            s3_compatible,
-            name.get_text(),
-            path.get_text(),
-            endpoint.get_text(),
-            region.get_text(),
-            bucket.get_text(),
-            prefix.get_text(),
-            access_key.get_text(),
-            secret_key.get_text(),
-            session_token.get_text()
-        );
-    }
-
-    private async void create_and_bind_location(string project_id,
-                                                string name,
-                                                StorageLocationSpec spec) {
-        var result = yield locations_controller.create_and_bind_flow(
-            api as IResourceStorageApi, project_id, name, spec, () => preferred_location_id
-        );
-        apply_location_result(result);
-    }
-
-    private void apply_location_result(ResourcesMutationResult result) {
-        if (result.ignored) {
-            return;
-        }
-        if (!result.success) {
-            error_reported(result.error_title, result.error_details);
-            return;
-        }
-        toast_requested(result.toast_message);
-        if (result.should_refresh) {
-            queue_resources_refresh();
-        }
-    }
-
-    private void open_google_drive_connect_flow() {
-        var project = project_selection != null
-            ? project_selection.get_selected_item() as Project
-            : null;
-        var storage_api = api as IResourceStorageApi;
-        var root_window = widget.get_root() as Gtk.Window;
-        if (project == null || storage_api == null || root_window == null) {
-            toast_requested("Select a project and connect to Holder first.");
-            return;
-        }
-        connect_google_drive.begin(project.project_id, root_window);
-    }
-
-    private async void connect_google_drive(string project_id, Gtk.Window root_window) {
-        var storage_api = api as IResourceStorageApi;
-        if (storage_api == null) return;
-
-        var spinner = new Gtk.Spinner();
-        spinner.start();
-        var status_label = new Gtk.Label("Preparing…") { xalign = 0.0f, wrap = true, hexpand = true };
-        var status_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 8);
-        status_row.append(spinner);
-        status_row.append(status_label);
-
-        var dialog = new Adw.AlertDialog(
-            "Connect Google Drive",
-            "You'll be sent to your browser to sign in and allow access. Come back here " +
-                "when you're done."
-        );
-        dialog.add_response("cancel", "Cancel");
-        dialog.set_close_response("cancel");
-        dialog.set_extra_child(status_row);
-        var handlers = SignalScope.until_closed(dialog);
-
-        var flow = new GoogleDriveConnectFlow(
-            storage_api, uri_launcher, scheduler, () => preferred_location_id
-        );
-        handlers.add(flow, flow.status_changed.connect((text) => { status_label.set_text(text); }));
-        handlers.add(dialog, dialog.response.connect(() => { flow.cancel(); }));
-        dialog.present(root_window);
-
-        var result = yield flow.run(project_id);
-        switch (result.outcome) {
-            case GoogleDriveConnectOutcome.CANCELLED:
-                return;
-            case GoogleDriveConnectOutcome.CONNECTED:
-                dialog.close();
-                toast_requested(result.toast_message);
-                queue_resources_refresh();
-                return;
-            default:
-                dialog.close();
-                error_reported(result.error_title, result.error_details);
-                return;
-        }
-    }
-
-    private async void prefer_location(string project_id, string location_id) {
-        apply_location_result(yield locations_controller.prefer_flow(
-            api as IResourceStorageApi, project_id, location_id
-        ));
-    }
-
-    private async void test_location(string location_id) {
-        apply_location_result(yield locations_controller.test_flow(
-            api as IResourceStorageApi, location_id
-        ));
-    }
-
-    private async void delete_location(string location_id) {
-        apply_location_result(yield locations_controller.delete_flow(
-            api as IResourceStorageApi, location_id
-        ));
     }
 
     private void open_resource_dialog(ProjectResource? existing) {
@@ -1079,19 +753,6 @@ public class ResourcesToolView : Object, IToolShellAdapter {
             return;
         }
         error_reported(result.error_title, result.error_details);
-    }
-
-    private async void choose_storage_folder(Gtk.Window root_window, Gtk.Entry path_entry) {
-        try {
-            var folder = yield file_picker.pick_folder(root_window, "Choose Storage Folder");
-            if (folder != null && ((!) folder).get_path() != null) {
-                path_entry.set_text((!) ((!) folder).get_path());
-            }
-        } catch (Error e) {
-            if (!(e is IOError.CANCELLED)) {
-                error_reported("Failed to choose folder", e.message);
-            }
-        }
     }
 
     private async void open_local_resource_picker(Gtk.Window root_window,
