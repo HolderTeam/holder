@@ -30,6 +30,7 @@ internal class WindowEditorRenderer : Object {
         this.search_summary_label = search_summary_label;
         this.ai_panel = ai_panel;
         this.state = new RenderState();
+        workspace.place_changed.connect(() => { apply_chrome(); });
     }
 
     public void apply() {
@@ -80,12 +81,12 @@ internal class WindowEditorRenderer : Object {
 
     public void show_editor_mode() {
         state.show_search = false;
-        apply_mode();
+        workspace.show_editor_mode();
     }
 
     public void show_search_mode() {
         state.show_search = true;
-        apply_mode();
+        workspace.show_search_mode();
     }
 
     private void apply_content() {
@@ -99,15 +100,21 @@ internal class WindowEditorRenderer : Object {
     }
 
     private void apply_chrome() {
-        workspace.set_window_title_text(state.window_title);
-        workspace.set_save_state_text(state.save_state);
-        window.set_title(state.window_title);
+        var at_place = workspace.open_place != null;
+        var title = at_place ? workspace.toolbox.project_label() : state.window_title;
+        workspace.set_window_title_text(title);
+        workspace.set_save_state_text(at_place ? "" : state.save_state);
+        window.set_title(title);
         search_summary_label.set_text(state.search_summary);
         ai_panel.set_thread_title(state.ai_thread_title);
     }
 
     // Not for a changed title or save state: a saved version may be open where the card was.
+    // Nor for a card loaded behind one of the project's places: show_editor_mode ends that.
     private void apply_mode() {
+        if (workspace.open_place != null) {
+            return;
+        }
         if (state.show_search) {
             workspace.show_search_mode();
         } else {

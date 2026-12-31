@@ -492,22 +492,13 @@ class LinuxDogtailDriver(FrontendDriver):
     def toolbox_shell_is_visible(self) -> bool:
         self.open_toolbox_panel()
         window = self._current_window()
-        expected_tabs = ("Flowboard", "Connections", "Resources", "Debug")
-        tabs_visible = all(
+        return all(
             self._find_named_with_role(window, tab, "page tab") is not None
-            for tab in expected_tabs
+            for tab in ("Git Sync", "Terminals", "Debug")
         )
-        flowboard_occurrences = window.findChildren(
-            lambda node: (
-                getattr(node, "name", "") == "Flowboard"
-                and getattr(node, "showing", True)
-                and getattr(node, "visible", True)
-            )
-        )
-        return tabs_visible and len(flowboard_occurrences) >= 2
 
     def flowboard_has_card(self, title: str) -> bool:
-        self.switch_toolbox_tool("Flowboard")
+        self.open_project_place("Flowboard")
         try:
             return self._wait_for(
                 lambda: True if self._find_flowboard_card_title(title) is not None else None,
@@ -518,7 +509,7 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
 
     def create_child_card_from_flowboard(self, parent_title: str) -> None:
-        self.switch_toolbox_tool("Flowboard")
+        self.open_project_place("Flowboard")
         self._wait_for(
             lambda: self._find_flowboard_card_title(parent_title),
             timeout=20.0,
@@ -635,8 +626,17 @@ class LinuxDogtailDriver(FrontendDriver):
         )
         self._click_node(tab)
 
+    # One of the open project's places, listed under it on the left.
+    def open_project_place(self, name: str) -> None:
+        button = self._wait_for(
+            lambda: self._find_named_with_role(self._current_window(), name, "toggle button"),
+            timeout=20.0,
+            interval=0.2,
+        )
+        self._click_node(button)
+
     def add_url_resource(self, label: str, uri: str) -> None:
-        self.switch_toolbox_tool("Resources")
+        self.open_project_place("Resources")
         self._click_named_control("Add resource")
         dialog = self._wait_for(lambda: self._find_dialog("Add Resource"), timeout=10.0)
         entries = self._text_entries(dialog)
@@ -653,14 +653,19 @@ class LinuxDogtailDriver(FrontendDriver):
         )
 
     def filter_resources(self, query: str) -> None:
-        self.switch_toolbox_tool("Resources")
-        entries = self._text_entries(self._current_window())
+        self.open_project_place("Resources")
+        # The search over all cards stays at the top of the window.
+        search_entry = self._find_search_entry()
+        entries = [
+            node for node in self._text_entries(self._current_window())
+            if search_entry is None or self._node_y(node) > self._node_y(search_entry)
+        ]
         if not entries:
             raise RuntimeError("Resources view did not expose a filter entry")
         self._set_text(entries[0], query)
 
     def delete_resource(self, label: str) -> None:
-        self.switch_toolbox_tool("Resources")
+        self.open_project_place("Resources")
         self.filter_resources(label)
         self._wait_for(
             lambda: True if self._find_named(self._current_window(), label) is not None else None,
@@ -676,6 +681,8 @@ class LinuxDogtailDriver(FrontendDriver):
         dialog = self._wait_for(lambda: self._find_dialog("Delete Resource"), timeout=10.0)
         delete = self._wait_for(lambda: self._find_named(dialog, "Delete"), timeout=10.0)
         self._click_node(delete)
+        self._wait_for(lambda: True if self._find_dialog("Delete Resource") is None else None, timeout=10.0)
+        self.filter_resources("")
         self._wait_for(
             lambda: True if self._find_named(self._current_window(), "No resources in this project.") is not None else None,
             timeout=10.0,
@@ -701,7 +708,7 @@ class LinuxDogtailDriver(FrontendDriver):
         )
 
     def trash_has_card(self, title: str) -> bool:
-        self.switch_toolbox_tool("Trash")
+        self.open_project_place("Trash")
         try:
             return self._wait_for(
                 lambda: True if (
@@ -716,7 +723,7 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
 
     def restore_card_from_trash(self, title: str) -> None:
-        self.switch_toolbox_tool("Trash")
+        self.open_project_place("Trash")
         self._wait_for(
             lambda: True if self._visible_text_contains(title) else None,
             timeout=20.0,

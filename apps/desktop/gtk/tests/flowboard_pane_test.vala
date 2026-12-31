@@ -25,7 +25,6 @@ private HolderLinux.FlowboardTile flowboard_tile(string id, bool is_container = 
         100,
         is_container,
         id,
-        "project-1",
         null,
         1,
         0,

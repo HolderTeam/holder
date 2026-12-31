@@ -11,6 +11,8 @@ public class ToolboxPane : Object {
     internal HistoryToolView project_history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     // Shown beside the card by the workspace, not here.
     internal CardDetailsPane card_details { get; private set; }
+    // Shown instead of the card by the workspace, not here.
+    internal ProjectPlacesPane places { get; private set; }
     internal DebugToolView debug_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TerminalToolView terminal_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal FlowboardToolView flowboard_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -56,6 +58,8 @@ public class ToolboxPane : Object {
     public signal void history_ai_thread_open_requested(string thread_id);
     public signal void save_recovery_file_requested();
     public signal void graph_requested();
+    public signal void place_requested(string place_id);
+    public signal void place_help_requested(string place_id);
     public signal void history_version_opened();
     public signal void terminal_copy_to_card_requested(string text);
     public signal void activity_requested(string kind,
@@ -251,30 +255,6 @@ public class ToolboxPane : Object {
         }
     }
 
-    public void show_flowboard_projects_root() {
-        if (flowboard_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
-        }
-        flowboard_tool.show_projects_root();
-        apply_shell_state();
-    }
-
-    public void show_flowboard_project_root() {
-        if (flowboard_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
-        }
-        flowboard_tool.show_project_root();
-        apply_shell_state();
-    }
-
-    public void show_connections_projects_root() {
-        if (connections_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
-        }
-        connections_tool.navigate_to_projects_root.begin(null);
-        apply_shell_state();
-    }
-
     public void set_navigation_loading(bool loading) {
         navigation_loading = loading;
         apply_shell_state();
@@ -305,14 +285,23 @@ public class ToolboxPane : Object {
         switcher.set_stack(stack);
         stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT);
 
+        places = new ProjectPlacesPane();
+        places.help_requested.connect((place_id) => { place_help_requested(place_id); });
+        places.open_card_requested.connect(() => { flowboard_tool.open_level_card(); });
+        places.trail_activated.connect((index) => {
+            if (places.shown == "flowboard") {
+                flowboard_tool.show_trail_level(index);
+            } else if (index == 0) {
+                show_place("connections");
+            }
+        });
+
         flowboard_tool = new FlowboardToolView();
-        tool_adapters.set("flowboard", flowboard_tool);
+        flowboard_tool.trail_changed.connect(() => { refresh_trail(); });
         bind_flowboard_listener_signals();
-        var flowboard_page = stack.add_titled(flowboard_tool.widget, "flowboard", "Flowboard");
-        flowboard_page.set_icon_name("view-grid-symbolic");
+        places.add(flowboard_tool);
 
         connections_tool = new ConnectionsToolView();
-        tool_adapters.set("connections", connections_tool);
         connections_tool.error_reported.connect((title_text, details) => {
             error_reported(title_text, details);
         });
@@ -324,9 +313,6 @@ public class ToolboxPane : Object {
         });
         connections_tool.project_overview_requested.connect((project_id) => {
             breadcrumb_navigation_requested("connections", 1, project_id, null);
-        });
-        connections_tool.projects_root_requested.connect(() => {
-            breadcrumb_navigation_requested("connections", 0, null, null);
         });
         connections_tool.card_open_requested.connect((card_id) => {
             connections_card_open_requested(card_id);
@@ -340,8 +326,7 @@ public class ToolboxPane : Object {
             connections_tool.bind_context(project_selection, card_store, card_selection); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui runs from the constructor, before a context can be bound
         }
 
-        var connections_page = stack.add_titled(connections_tool.widget, "connections", "Connections");
-        connections_page.set_icon_name("network-wired-symbolic");
+        places.add(connections_tool);
         connections_tool.set_tool_visible(false);
         connections_tool.graph_requested.connect(() => { graph_requested(); });
 
@@ -359,7 +344,6 @@ public class ToolboxPane : Object {
         tags_tool.set_tool_visible(false);
 
         resources_tool = new ResourcesToolView();
-        tool_adapters.set("resources", resources_tool);
         resources_tool.error_reported.connect((title_text, details) => {
             error_reported(title_text, details);
         });
@@ -383,11 +367,9 @@ public class ToolboxPane : Object {
         });
         resources_tool.set_api_client(api);
         resources_tool.set_project_selection(project_selection);
-        var resources_page = stack.add_titled(resources_tool.widget, "resources", "Resources");
-        resources_page.set_icon_name("view-list-symbolic");
+        places.add(resources_tool);
 
         milestones_tool = new MilestonesToolView();
-        tool_adapters.set("milestones", milestones_tool);
         milestones_tool.error_reported.connect((title_text, details) => {
             error_reported(title_text, details);
         });
@@ -401,10 +383,7 @@ public class ToolboxPane : Object {
         if (project_selection != null && card_store != null && card_selection != null) {
             milestones_tool.bind_context(project_selection, card_store, card_selection); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui runs from the constructor, before a context can be bound
         }
-        var milestones_page = stack.add_titled(
-            milestones_tool.widget, "milestones", "Milestones"
-        );
-        milestones_page.set_icon_name("x-office-calendar-symbolic");
+        places.add(milestones_tool);
         milestones_tool.set_tool_visible(false);
 
         history_tool = new HistoryToolView();
@@ -413,40 +392,21 @@ public class ToolboxPane : Object {
         history_tool.set_tool_visible(false);
 
         project_history_tool = new HistoryToolView(HistoryPart.PROJECT);
-        tool_adapters.set("history", project_history_tool);
         bind_history_signals(project_history_tool);
         project_history_tool.project_history_card_open_requested.connect((card_id) => {
             history_card_open_requested(card_id);
         });
         project_history_tool.project_history_resource_open_requested.connect((resource_id) => {
-            show_tool("resources");
+            place_requested("resources");
             refresh_resources(resource_id);
         });
         project_history_tool.project_history_ai_thread_open_requested.connect((thread_id) => {
             history_ai_thread_open_requested(thread_id);
         });
-        var history_page = stack.add_titled(project_history_tool.widget, "history", "History");
-        history_page.set_icon_name("document-open-recent-symbolic");
+        places.add(project_history_tool);
         project_history_tool.set_tool_visible(false);
 
         card_details = new CardDetailsPane(connections_tool, tags_tool, history_tool);
-
-        terminal_tool = new TerminalToolView();
-        tool_adapters.set("terminals", terminal_tool);
-        terminal_tool.debug_log_requested.connect((line) => {
-            log_debug(line);
-        });
-        terminal_tool.toast_requested.connect((message) => {
-            toast_requested(message);
-        });
-        terminal_tool.copy_to_card_requested.connect((text) => {
-            terminal_copy_to_card_requested(text);
-        });
-        if (project_selection != null && card_selection != null) {
-            terminal_tool.bind_context(project_selection, card_selection); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui runs from the constructor, before a context can be bound
-        }
-        var terminals_page = stack.add_titled(terminal_tool.widget, "terminals", "Terminals");
-        terminals_page.set_icon_name("utilities-terminal-symbolic");
 
         git_sync_tool = new GitSyncToolView();
         tool_adapters.set("git", git_sync_tool);
@@ -483,8 +443,24 @@ public class ToolboxPane : Object {
         var git_page = stack.add_titled(git_sync_tool.widget, "git", "Git Sync");
         git_page.set_icon_name("folder-remote-symbolic");
 
+        terminal_tool = new TerminalToolView();
+        tool_adapters.set("terminals", terminal_tool);
+        terminal_tool.debug_log_requested.connect((line) => {
+            log_debug(line);
+        });
+        terminal_tool.toast_requested.connect((message) => {
+            toast_requested(message);
+        });
+        terminal_tool.copy_to_card_requested.connect((text) => {
+            terminal_copy_to_card_requested(text);
+        });
+        if (project_selection != null && card_selection != null) {
+            terminal_tool.bind_context(project_selection, card_selection); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui runs from the constructor, before a context can be bound
+        }
+        var terminals_page = stack.add_titled(terminal_tool.widget, "terminals", "Terminals");
+        terminals_page.set_icon_name("utilities-terminal-symbolic");
+
         trash_tool = new TrashToolView();
-        tool_adapters.set("trash", trash_tool);
         trash_tool.error_reported.connect((title_text, details) => {
             error_reported(title_text, details);
         });
@@ -496,8 +472,7 @@ public class ToolboxPane : Object {
         });
         trash_tool.set_api_client(api);
         trash_tool.set_project_selection(project_selection);
-        var trash_page = stack.add_titled(trash_tool.widget, "trash", "Trash");
-        trash_page.set_icon_name("user-trash-symbolic");
+        places.add(trash_tool);
 
         debug_tool = new DebugToolView();
         if (activity_log_store != null) {
@@ -507,34 +482,7 @@ public class ToolboxPane : Object {
         var debug_page = stack.add_titled(debug_tool.widget, "debug", "Debug");
         debug_page.set_icon_name("view-reveal-symbolic");
 
-        stack.set_visible_child_name("flowboard");
-        stack.notify["visible-child"].connect(() => {
-            var visible = stack.get_visible_child();
-            var page = visible != null ? stack.get_page(visible) : null;
-            if (connections_tool != null) {
-                connections_tool.set_tool_visible(page != null && page.name == "connections");
-            }
-            if (milestones_tool != null) {
-                milestones_tool.set_tool_visible(page != null && page.name == "milestones");
-            }
-            if (project_history_tool != null) {
-                project_history_tool.set_tool_visible(page != null && page.name == "history");
-            }
-            apply_shell_state();
-            if (page.title == "Trash") {
-                refresh_trash();
-            }
-        });
-        if (connections_tool != null) {
-            var visible = stack.get_visible_child();
-            var page = visible != null ? stack.get_page(visible) : null;
-            connections_tool.set_tool_visible(page != null && page.name == "connections");
-        }
-        if (milestones_tool != null) {
-            var visible = stack.get_visible_child();
-            var page = visible != null ? stack.get_page(visible) : null;
-            milestones_tool.set_tool_visible(page != null && page.name == "milestones");
-        }
+        stack.notify["visible-child"].connect(() => { apply_shell_state(); });
         apply_shell_state();
 
         var scroller = new Gtk.ScrolledWindow();
@@ -560,6 +508,41 @@ public class ToolboxPane : Object {
         }
         ((!) toolbox_stack).set_visible_child_name(tool_id);
         apply_shell_state();
+    }
+
+    // One of the project's places, or null when a card is on show again. The graph and the board can
+    // be about the open card: the graph is then drawn around it, and the board shows it among its
+    // neighbours.
+    public void show_place(string? place_id, bool about_card = false) {
+        connections_tool.show_whole_project(place_id == "connections" && !about_card);
+        connections_tool.set_tool_visible(place_id == "connections");
+        milestones_tool.set_tool_visible(place_id == "milestones");
+        project_history_tool.set_tool_visible(place_id == "history");
+        if (place_id == null) {
+            places.hide();
+            return;
+        }
+        places.show((!) place_id);
+        if (place_id == "flowboard") {
+            var card = about_card && card_selection != null
+                ? card_selection.get_selected_item() as CardSummary : null;
+            flowboard_tool.show_level_with(card != null ? ((!) card).card_id : null);
+        } else if (place_id == "trash") {
+            refresh_trash();
+        }
+        refresh_trail();
+    }
+
+    private void refresh_trail() {
+        string[] trail = {};
+        if (places.shown == "flowboard") trail = flowboard_tool.get_trail();
+        if (places.shown == "connections") trail = connections_tool.get_trail();
+        places.set_trail(trail, places.shown == "flowboard" && trail.length > 1);
+    }
+
+    public string project_label() {
+        var project = project_selection != null ? project_selection.get_selected_item() as Project : null;
+        return project != null ? ((!) project).label : "";
     }
 
     public void show_tag(string tag) {

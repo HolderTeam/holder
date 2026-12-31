@@ -11,6 +11,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton search_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton toolbox_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button find_replace_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton card_details_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton ai_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -60,6 +61,10 @@ public class WorkspacePane : Object {
     public AssetPreviewPane asset_preview { get; private set; }
     public InlineResourceImageRenderer inline_resource_images { get; private set; }
     public ToolboxPane toolbox { get; private set; }
+    // Which of the project's places is on show instead of the card.
+    public string? open_place { get; private set; default = null; }
+
+    public signal void place_changed();
 
     public signal void refresh_requested();
     public signal void new_project_requested();
@@ -181,11 +186,45 @@ public class WorkspacePane : Object {
         editor_buffer.remove_tag(validated_tag_style, start, end);
     }
 
+    // Shows one of the project's places instead of the card. Asked for again, the Flowboard goes
+    // back to the top.
+    public void show_place(string place_id, bool about_card = false) {
+        var again = open_place == place_id;
+        open_place = place_id;
+        hide_find_replace_bar();
+        editor_toggle_btn.set_active(true);
+        toolbox.show_place(place_id, about_card || (place_id == "flowboard" && !again));
+        content_stack.set_visible_child_name("place");
+        place_changed();
+        apply_place_chrome();
+    }
+
+    private void leave_place() {
+        if (open_place == null) {
+            return;
+        }
+        open_place = null;
+        toolbox.show_place(null);
+        place_changed();
+        apply_place_chrome();
+    }
+
+    // What is only about a card has nothing to do beside a place.
+    private void apply_place_chrome() {
+        var on_card = open_place == null;
+        find_replace_btn.set_visible(on_card);
+        editor_toggle_btn.set_visible(on_card);
+        card_details_toggle_btn.set_visible(on_card);
+        show_card_details(on_card && card_details_toggle_btn.get_active());
+    }
+
     public void show_editor_mode() {
+        leave_place();
         content_stack.set_visible_child_name("editor");
     }
 
     public void show_search_mode() {
+        leave_place();
         content_stack.set_visible_child_name("search");
     }
 
@@ -207,6 +246,7 @@ public class WorkspacePane : Object {
     }
 
     public void show_find_replace_bar(bool show_replace) {
+        if (open_place != null) show_editor_mode();
         replace_row.set_visible(show_replace);
         find_revealer.set_reveal_child(true);
         find_entry.grab_focus();
@@ -258,7 +298,7 @@ public class WorkspacePane : Object {
         return card_details_toggle_btn.get_active();
     }
 
-    private void apply_card_details_visible(bool visible) {
+    private void show_card_details(bool visible) {
         toolbox.card_details.widget.set_visible(visible);
         toolbox.card_details.set_shown(visible);
         if (!visible && is_showing_version()) {
@@ -276,11 +316,16 @@ public class WorkspacePane : Object {
     }
 
     public void show_graph() {
+        show_place("connections", true);
+    }
+
+    public void show_tool(string tool_id) {
         toolbox_toggle_btn.set_active(true);
-        toolbox.show_tool("connections");
+        toolbox.show_tool(tool_id);
     }
 
     public void show_tag(string tag) {
+        if (open_place != null) show_editor_mode();
         set_card_details_visible(true);
         toolbox.show_tag(tag);
     }
@@ -550,7 +595,7 @@ public class WorkspacePane : Object {
             }
         });
 
-        var find_replace_btn = new Gtk.Button.from_icon_name("edit-find-replace-symbolic");
+        find_replace_btn = new Gtk.Button.from_icon_name("edit-find-replace-symbolic");
         find_replace_btn.set_tooltip_text("Find and replace");
         find_replace_btn.clicked.connect(() => {
             toggle_find_replace_bar(true);
@@ -575,7 +620,7 @@ public class WorkspacePane : Object {
         card_details_toggle_btn.set_tooltip_text("Card Details: links, tags and history");
         card_details_toggle_btn.update_property(Gtk.AccessibleProperty.LABEL, "Card Details", -1);
         card_details_toggle_btn.toggled.connect(() => {
-            apply_card_details_visible(card_details_toggle_btn.get_active());
+            show_card_details(open_place == null && card_details_toggle_btn.get_active());
         });
 
         toolbox_toggle_btn = new Gtk.ToggleButton();
@@ -794,7 +839,9 @@ public class WorkspacePane : Object {
         toolbox = new ToolboxPane();
         content_stack.add_named(build_version_page(), "version");
         toolbox.history_version_opened.connect(() => { show_version_mode(); });
+        content_stack.add_named(toolbox.places.widget, "place");
         toolbox.graph_requested.connect(() => { show_graph(); });
+        toolbox.place_requested.connect((place_id) => { show_place(place_id); });
         toolbox.history_restore_succeeded.connect(() => { show_editor_mode(); });
 
         content_paned = new Gtk.Paned(Gtk.Orientation.VERTICAL);

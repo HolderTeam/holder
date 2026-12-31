@@ -98,7 +98,7 @@ Feature: Core app run book
     Given the Holder frontend is running
     When I open the toolbox panel
     Then I should see the toolbox shell
-    And I should see toolbox content "Flowboard"
+    And I should see toolbox content "Git Sync"
     When I toggle the toolbox panel
     Then I should not see the toolbox panel
 
@@ -106,8 +106,7 @@ Feature: Core app run book
     Given the Holder frontend is running
     When I select project "Runbook Project"
     And I open sidebar card "Runbook Search Card"
-    And I open the toolbox panel
-    And I switch to toolbox tool "Flowboard"
+    And I open the project place "Flowboard"
     Then I should see flowboard card "Runbook Search Card"
     When I create a child card from flowboard card "Runbook Search Card"
     And I replace the editor text with
@@ -119,8 +118,6 @@ Feature: Core app run book
     Then I should see save state "Autosaved"
     And I should see a card titled "Flowboard Child Card"
     And I should see flowboard card "Runbook Search Card"
-    When I toggle the toolbox panel
-    Then I should not see the toolbox panel
 
   Scenario: Use Connections
     Given the Holder frontend is running
@@ -142,29 +139,37 @@ Feature: Core app run book
   Scenario: Walk toolbox views
     Given the Holder frontend is running
     When I open the toolbox panel
-    Then I should see toolbox content "Flowboard"
-    When I switch to toolbox tool "Connections"
-    Then I should see toolbox content "Add Link…"
-    When I switch to toolbox tool "Resources"
-    Then I should see toolbox content "No resources in this project."
-    When I switch to toolbox tool "Terminals"
+    And I switch to toolbox tool "Terminals"
     Then I should see toolbox content "New Terminal"
     When I switch to toolbox tool "Git Sync"
     Then I should see toolbox content "Keep this project safe"
-    When I switch to toolbox tool "Trash"
-    Then I should see toolbox content "No deleted items in this project."
     When I switch to toolbox tool "Debug"
     Then I should see toolbox content "Clear"
+    When I toggle the toolbox panel
+    Then I should not see the toolbox panel
+
+  Scenario: Walk the project's places
+    Given the Holder frontend is running
+    When I open the project place "Connections"
+    Then I should see place content "Runbook Search Card"
+    When I open the project place "Milestones"
+    Then I should see place content "Milestones"
+    When I open the project place "Resources"
+    Then I should see place content "No resources in this project."
+    When I open the project place "Trash"
+    Then I should see place content "No deleted items in this project."
+    When I open sidebar card "Runbook Search Card"
+    Then the editor should contain "runbook-replaced-token"
 
   Scenario: Add, filter, and delete a project resource
     Given the Holder frontend is running
-    When I open the toolbox panel
+    When I open the project place "Resources"
     And I add URL resource "Runbook Resource" with URI "https://holder.team/runbook"
-    Then I should see toolbox content "Runbook Resource"
+    Then I should see place content "Runbook Resource"
     When I filter resources for "Runbook"
-    Then I should see toolbox content "Runbook Resource"
+    Then I should see place content "Runbook Resource"
     When I delete resource "Runbook Resource"
-    Then I should see toolbox content "No resources in this project."
+    Then I should see place content "No resources in this project."
 
   Scenario: Move a card to Trash and restore it
     Given the Holder frontend is running
@@ -172,9 +177,8 @@ Feature: Core app run book
     And I search cards for "Flowboard Child Card"
     And I open sidebar card "Flowboard Child Card"
     And I move card "Flowboard Child Card" to Trash
-    And I open the toolbox panel
-    And I switch to toolbox tool "Trash"
+    And I open the project place "Trash"
     Then I should see trashed card "Flowboard Child Card"
     When I restore card "Flowboard Child Card" from Trash
-    Then I should see toolbox content "No deleted items in this project."
+    Then I should see place content "No deleted items in this project."
     And I should see flowboard card "Flowboard Child Card"

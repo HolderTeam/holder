@@ -1943,7 +1943,6 @@ private void test_the_window_shows_what_the_controller_reports() {
     w.refresh_milestones_after_card_save();
     w.refresh_history_after_card_save("p1", "c1");
     w.refresh_trash_tool();
-    w.on_flowboard_project_overview_requested("p1");
     w.on_flowboard_context_load_requested("p1", null);
 
     var lists = f.api.list_cards_calls;
@@ -2854,10 +2853,10 @@ private void test_adding_a_storage_location_shows_timeout_advice() {
     f.open_loaded();
     f.window.on_api_client_connected(new HolderLinux.ApiClient(
         "http://127.0.0.1:8080", "test-credential", new WindowFailureTransport()));
-    var toolbox = f.window.workspace_for_tests.toolbox;
-    toolbox.show_tool("resources");
+    var workspace = f.window.workspace_for_tests;
+    workspace.show_place("resources");
     Gtk.Button? add_folder = null;
-    foreach (var widget in av_descendants(toolbox.widget)) {
+    foreach (var widget in av_descendants(workspace.toolbox.places.widget)) {
         var button = widget as Gtk.Button;
         if (button != null && button.get_label() == "Add Folder") {
             add_folder = button;
@@ -3399,7 +3398,7 @@ private void test_a_dropped_file_needs_a_card_storage_and_a_location() {
     assert(wait_for_condition(() => f.has_toast(HolderLinux.AssetImportFlow.NOT_READY_MESSAGE)));
     f.destroy();
 
-    // With storage but no preferred location, the Resources tool opens to set one up.
+    // With storage but no preferred location, Resources opens to set one up.
     var g = new WindowFixture();
     var api = new WindowStorageApi();
     api.preferred_location = null;
@@ -3408,8 +3407,7 @@ private void test_a_dropped_file_needs_a_card_storage_and_a_location() {
     g.open_card("c1");
     g.window.on_workspace_file_dropped(file, window_mark_at_end(g));
     assert(wait_for_condition(() => g.has_toast(HolderLinux.AssetImportFlow.NEEDS_LOCATION_MESSAGE)));
-    var toolbox = g.window.workspace_for_tests.toolbox;
-    assert(toolbox.widget.get_visible() && toolbox.is_showing_tool("resources"));
+    assert(g.window.workspace_for_tests.open_place == "resources");
     g.destroy();
 }
 
@@ -3424,7 +3422,8 @@ private void test_a_dropped_image_is_imported_and_placed_where_it_landed() {
 
     assert(wait_for_condition(() => f.editor_text().contains("holder://resource/r-new")));
     assert(api.imports == 1);
-    assert(f.window.workspace_for_tests.toolbox.is_showing_tool("resources"));
+    // The card stays, with the picture in it.
+    assert(f.window.workspace_for_tests.open_place == null);
 
     // A failed import is reported and leaves the card as it was.
     api.fail_import = true;

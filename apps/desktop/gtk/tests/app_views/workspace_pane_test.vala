@@ -402,10 +402,12 @@ private void test_card_details_open_beside_the_card() {
     split.set_position(split.get_width() - 420);
     assert(w.get_card_details_width_for_persist() == 420);
 
-    // The graph is still in the toolbox.
+    // The graph takes the card's place, and Card Details waits for the card to come back.
     w.toolbox.connections_tool.graph_requested();
-    assert(f.toggle("Toggle project toolbox panel").get_active());
-    assert(w.toolbox.is_showing_tool("connections"));
+    assert(w.open_place == "connections");
+    assert(!details.widget.get_visible() && w.is_card_details_visible());
+    w.show_editor_mode();
+    assert(w.open_place == null && details.widget.get_visible());
 
     // A picked version takes the card's place, even with the editor turned off.
     f.toggle("Toggle card editor").set_active(false);

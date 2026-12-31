@@ -6,6 +6,8 @@ public class FlowboardToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<ulong> controller_handlers = new Gee.ArrayList<ulong>();
     private Gee.ArrayList<ulong> pane_handlers = new Gee.ArrayList<ulong>();
 
+    private string[] trail = {};
+
     public Gtk.Widget widget { get; private set; }
     public string tool_id {
         owned get { return "flowboard"; }
@@ -23,6 +25,7 @@ public class FlowboardToolView : Object, IToolShellAdapter {
                                              string? parent_card_id);
     public signal void new_card_requested(string? parent_card_id);
     public signal void toast_requested(string message);
+    public signal void trail_changed();
 
     public FlowboardToolView() {
         flowboard = new FlowboardPane();
@@ -37,6 +40,13 @@ public class FlowboardToolView : Object, IToolShellAdapter {
         flowboard.set_model(controller.get_visible_model());
         controller_handlers.add(controller.empty_message_changed.connect((text) => {
             flowboard.set_empty_message(text);
+        }));
+        controller_handlers.add(controller.breadcrumb_segments_changed.connect((segments) => {
+            string[] labels = {};
+            // The first says "Projects".
+            for (int i = 1; i < segments.size; i++) labels += segments[i].label;
+            trail = labels;
+            trail_changed();
         }));
         controller_handlers.add(controller.card_open_requested.connect((card_id) => {
             card_open_requested(card_id);
@@ -105,18 +115,27 @@ public class FlowboardToolView : Object, IToolShellAdapter {
         pane_handlers.clear();
     }
 
-    public void show_projects_root() {
-        if (flowboard_controller == null) {
-            return;
-        }
-        flowboard_controller.navigate_to_breadcrumb_index(0);
+    // From the project down to the card whose cards are on the board.
+    public string[] get_trail() {
+        return trail;
     }
 
-    public void show_project_root() {
-        if (flowboard_controller == null) {
-            return;
+    public void show_trail_level(int index) {
+        if (flowboard_controller == null) return;
+        if (index <= 0) {
+            ((!) flowboard_controller).show_top_level();
+        } else {
+            ((!) flowboard_controller).navigate_to_breadcrumb_index(index + 1);
         }
-        flowboard_controller.navigate_to_breadcrumb_index(1);
+    }
+
+    public void show_level_with(string? card_id) {
+        if (flowboard_controller != null) ((!) flowboard_controller).show_level_with(card_id);
+    }
+
+    public void open_level_card() {
+        var card_id = flowboard_controller?.level_card_id();
+        if (card_id != null) card_open_requested((!) card_id);
     }
 
     public void request_create_card_here() {
@@ -124,14 +143,6 @@ public class FlowboardToolView : Object, IToolShellAdapter {
             return;
         }
         flowboard_controller.request_create_card_here();
-    }
-
-    public bool is_showing_projects_root() {
-        return flowboard_controller != null && flowboard_controller.is_showing_projects_root();
-    }
-
-    public bool is_showing_project_root_level() {
-        return flowboard_controller != null && flowboard_controller.is_showing_project_root_level();
     }
 
     public Gtk.Widget get_content_widget() {
@@ -143,22 +154,16 @@ public class FlowboardToolView : Object, IToolShellAdapter {
     }
 
     public ToolScopeSnapshot get_scope_snapshot(Project? selected_project, CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot_with_projects_root(
-            tool_id,
-            tool_label,
-            is_showing_projects_root(),
-            selected_project,
-            is_showing_project_root_level() ? null : selected_card
-        );
+        return ToolScopePresenter.snapshot(tool_id, tool_label, selected_project, selected_card);
     }
 
     public async bool navigate_to_projects_root(string? selected_project_id) {
-        show_projects_root();
+        show_trail_level(0);
         return true;
     }
 
     public async bool navigate_to_project_root(string project_id) {
-        show_project_root();
+        show_trail_level(0);
         return true;
     }
 

@@ -36,7 +36,7 @@ private void test_should_show_no_cards_when_everything_is_still_empty() {
     var cards = new Gee.ArrayList<HolderLinux.CardSummary>();
     cards.add(empty_state_card("c1", "other"));
     assert(HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(
-        false, empty_state_project(), "p1", null, cards
+        empty_state_project(), "p1", null, cards
     ));
 }
 
@@ -44,19 +44,18 @@ private void test_should_not_show_no_cards_when_state_changed() {
     var cards = new Gee.ArrayList<HolderLinux.CardSummary>();
     var project = empty_state_project();
 
-    assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(true, project, "p1", null, cards));
-    assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(false, null, "p1", null, cards));
+    assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(null, "p1", null, cards));
     assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(
-        false, empty_state_project("p2"), "p1", null, cards
+        empty_state_project("p2"), "p1", null, cards
     ));
     assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(
-        false, empty_state_project("p1", 1), "p1", null, cards
+        empty_state_project("p1", 1), "p1", null, cards
     ));
     assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(
-        false, project, "p1", empty_state_card("c9", "p1"), cards
+        project, "p1", empty_state_card("c9", "p1"), cards
     ));
     cards.add(empty_state_card("c1", "p1"));
-    assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(false, project, "p1", null, cards));
+    assert(!HolderLinux.ConnectionsEmptyStatePolicy.should_show_no_cards(project, "p1", null, cards));
 }
 
 public static int main(string[] args) {

@@ -46,7 +46,7 @@ private class NavigatorFixture : WorkspaceFixture {
             ),
             new HolderLinux.SelectionController(controller),
             controller,
-            new HolderLinux.FlowboardController(project_store, project_selection, card_store),
+            new HolderLinux.FlowboardController(project_selection, card_store),
             project_selection,
             card_selection,
             thread_selection,

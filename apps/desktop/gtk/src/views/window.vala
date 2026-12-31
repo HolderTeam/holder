@@ -69,6 +69,9 @@ public class MainWindow : Adw.ApplicationWindow {
     private int preview_initial_page = 1;
     private PdfDownloadState pdf_download_state;
     private ToolboxPane toolbox; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private PlaceVisit place_visit = new PlaceVisit();
+    // Help or local info is in the editor, where a card or the project's overview would be.
+    private bool page_shown = false;
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ExplorerSelectionController explorer_selection_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -349,7 +352,7 @@ public class MainWindow : Adw.ApplicationWindow {
         find_replace_controller = new FindReplaceController(
             new WindowFindReplaceOps(editor_buffer, editor_view)
         );
-        flowboard_controller = new FlowboardController(project_store, project_selection, card_store);
+        flowboard_controller = new FlowboardController(project_selection, card_store);
         flowboard_context_controller = new FlowboardContextController();
         selection_intent_orchestrator = new SelectionIntentOrchestrator(
             selection_intent_controller,
@@ -386,8 +389,7 @@ public class MainWindow : Adw.ApplicationWindow {
             preview_inline_resource(resource_id);
         });
         toolbox_breadcrumb_controller = new ToolboxBreadcrumbController(
-            selection_intent_orchestrator,
-            toolbox
+            selection_intent_orchestrator
         );
         ai_panel_event_orchestrator = new AiPanelEventOrchestrator(
             ai_panel,
@@ -415,6 +417,22 @@ public class MainWindow : Adw.ApplicationWindow {
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
         sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
+        sidebar.place_requested.connect((place_id) => { workspace.show_place(place_id); });
+        sidebar.project_clicked.connect(back_to_project);
+        sidebar.card_clicked.connect(back_to_card);
+        workspace.place_changed.connect(() => {
+            sidebar.set_open_place(workspace.open_place);
+            if (workspace.open_place != null) {
+                place_visit.begin(controller.selected_project_id(), controller.selected_card_id());
+            }
+        });
+        toolbox.place_help_requested.connect(show_tool_help_page);
+        toolbox.flowboard_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.connections_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.resources_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.milestones_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.history_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.git_conflict_card_open_requested.connect(() => { place_visit.choose_card(); });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         window_sidebar_event_binder = new WindowSidebarEventBinder(
@@ -984,7 +1002,6 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.set_toolbox_visible(visible);
         if (visible) {
             toolbox.log_debug("Toolbox opened");
-            toolbox.refresh_trash();
             return;
         }
         toolbox.log_debug("Toolbox closed");
@@ -1176,10 +1193,6 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void on_card_store_items_changed(uint position, uint removed, uint added) {
         queue_flowboard_refresh();
-    }
-
-    internal void on_flowboard_project_overview_requested(string project_id) {
-        selection_intent_orchestrator.select_project_with_transition.begin(project_id);
     }
 
     internal void on_flowboard_context_load_requested(string project_id, string? parent_card_id) {
@@ -1995,8 +2008,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 add_toast(result.toast_message);
                 break;
             case AssetImportOutcome.NEEDS_LOCATION:
-                workspace.set_toolbox_visible(true);
-                toolbox.show_tool("resources");
+                workspace.show_place("resources");
                 add_toast(result.toast_message);
                 break;
             case AssetImportOutcome.COMPLETED:
@@ -2010,7 +2022,6 @@ public class MainWindow : Adw.ApplicationWindow {
                             (!) import_job.resource_id
                         );
                     }
-                    toolbox.show_tool("resources");
                     toolbox.refresh_resources(import_job.resource_id);
                     attachment_selection.pending_preview_asset_id = import_job.asset_id;
                     refresh_current_card_attachments();
@@ -2023,8 +2034,37 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.discard_file_drop_mark(insertion_mark);
     }
 
-    internal void show_page(string text) {
-        controller.show_page(text);
+    internal bool show_page(string text) {
+        var shown = controller.show_page(text);
+        page_shown = shown || page_shown;
+        return shown;
+    }
+
+    // From one of the project's places, or from help. Clicking another project opens it anyway.
+    private void back_to_project() {
+        var project_id = controller.selected_project_id();
+        if (page_shown && project_id != null) {
+            page_shown = false;
+            var card_id = controller.selected_card_id();
+            if (card_id != null) {
+                controller.load_card_by_id.begin((!) card_id);
+            } else {
+                selection_intent_orchestrator.select_project_with_transition.begin((!) project_id);
+            }
+        }
+        if (workspace.open_place != null) show_editor_mode();
+    }
+
+    // Another card is shown once it is loaded.
+    private void back_to_card(string card_id) {
+        if (controller.selected_card_id() != card_id) return;
+        if (page_shown) {
+            page_shown = false;
+            place_visit.choose_card();
+            controller.load_card_by_id.begin(card_id);
+        } else if (workspace.open_place != null && controller.get_current_card()?.card_id == card_id) {
+            show_editor_mode();
+        }
     }
 
     internal void set_editor_state(string text, bool editable) {
@@ -2392,7 +2432,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 if (notice.opens_comparison()) {
                     compare_conflict_cards(project_id, notice.original_id, notice.copy_id);
                 } else {
-                    toolbox.show_tool("git");
+                    workspace.show_tool("git");
                 }
             });
         }
@@ -2635,6 +2675,15 @@ public class MainWindow : Adw.ApplicationWindow {
         editor_renderer.show_editor_mode();
     }
 
+    // A card or the project's overview was loaded. That can be behind one of the project's places.
+    internal void show_loaded_card() {
+        page_shown = false;
+        if (workspace.open_place == null ||
+            place_visit.ends_with(controller.selected_project_id(), controller.selected_card_id())) {
+            show_editor_mode();
+        }
+    }
+
     internal void show_search_mode() {
         editor_renderer.show_search_mode();
     }
@@ -2711,7 +2760,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private async void show_help(ToolHelpContent help) {
         yield controller.save_before_navigation();
-        if (!controller.show_page(help.markdown)) return;
+        if (!show_page(help.markdown)) return;
         update_window_title(help.title);
         show_editor_mode();
         set_status(help.status_text);

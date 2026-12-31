@@ -28,14 +28,10 @@ public class ConnectionsEmptyStatePolicy { // LCOV_EXCL_LINE: declaration-only c
         return ConnectionsProjectRenderPlan.SCHEDULE_EMPTY_CHECK;
     }
 
-    public static bool should_show_no_cards(bool show_projects_root,
-                                            Project? selected_project,
+    public static bool should_show_no_cards(Project? selected_project,
                                             string project_id,
                                             CardSummary? selected_card,
                                             Gee.List<CardSummary> cards) {
-        if (show_projects_root) {
-            return false;
-        }
         if (selected_project == null || selected_project.project_id != project_id) {
             return false;
         }
