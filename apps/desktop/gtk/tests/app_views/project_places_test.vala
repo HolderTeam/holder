@@ -208,6 +208,8 @@ private void test_a_low_window_shows_the_place_alone() {
     assert(!w.card_in_view && !w.content_stack.get_visible());
     assert(w.place_pinned && !places_pin(w, "Flowboard").get_visible());
 
+    // Windows keeps the size of a window that is showing, unless its content needs more.
+    ((!) f.window.get_child()).set_size_request(-1, 860);
     f.window.set_default_size(1000, 900);
     assert(wait_for_condition(() => w.card_in_view && w.content_stack.get_visible()));
     assert(places_pin(w, "Flowboard").get_visible());
