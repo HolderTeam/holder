@@ -556,6 +556,53 @@ RemoteProbeResult probe_connection(git_remote* remote, const RemoteAccess& acces
   };
 }
 
+// Refspecs as libgit2 takes them. It points into [refspecs].
+class RefspecArray {
+ public:
+  explicit RefspecArray(const std::vector<std::string>& refspecs) {
+    for (const auto& refspec : refspecs)
+      strings_.push_back(const_cast<char*>(refspec.c_str()));
+    array_ = {strings_.data(), strings_.size()};
+  }
+  RefspecArray(const RefspecArray&) = delete;
+  RefspecArray& operator=(const RefspecArray&) = delete;
+  const git_strarray* get() const { return strings_.empty() ? nullptr : &array_; }
+
+ private:
+  std::vector<char*> strings_;
+  git_strarray array_{};
+};
+
+// [refspecs] with what the connected [remote] has now in place of any "refs/a/*": libgit2 fetches
+// only by a whole name when there's no place to put it.
+std::vector<std::string> with_names_there(
+    git_remote* remote,
+    const std::vector<std::string>& refspecs
+) {
+  std::vector<std::string> out;
+  for (const auto& refspec : refspecs) {
+    if (!refspec.ends_with("/*") || refspec.find(':') != std::string::npos) {
+      out.push_back(refspec);
+      continue;
+    }
+    const git_remote_head** heads = nullptr;
+    std::size_t count = 0;
+    const int rc = git_remote_ls(&heads, &count, remote);
+    if (rc != 0) throw git_err("git_remote_ls failed", rc); // LCOV_EXCL_LINE
+    const auto under = std::string_view(refspec).substr(0, refspec.size() - 1);
+    for (std::size_t i = 0, found = 0; i < count && found < kMostRefs; ++i) {
+      const std::string name = heads[i]->name;
+      int valid = 0;
+      if (!name.starts_with(under) || git_reference_name_is_valid(&valid, name.c_str()) != 0 ||
+          valid == 0)
+        continue;
+      out.push_back(name);
+      ++found;
+    }
+  }
+  return out;
+}
+
 // Looks up the transfer's remote, still going where the caller checked. Nothing if there's none.
 Remote find_remote(git_repository* repo, const RemoteTransfer& transfer, int& rc) {
   git_remote* found = nullptr;
@@ -580,7 +627,14 @@ class InProcessRemoteGit final : public RemoteGit {
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
     options.callbacks = connection.callbacks();
     rc = connect_remote(remote.get(), GIT_DIRECTION_FETCH, options.callbacks, connection);
-    if (rc == 0) rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
+    if (rc == 0 && !transfer.refspecs.empty()) {
+      const auto wanted = with_names_there(remote.get(), transfer.refspecs);
+      if (wanted.empty()) return std::nullopt;
+      options.download_tags = GIT_REMOTE_DOWNLOAD_TAGS_NONE;
+      rc = git_remote_fetch(remote.get(), RefspecArray(wanted).get(), &options, nullptr);
+    } else if (rc == 0) {
+      rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
+    }
     if (rc != 0) throw git_err("git_remote_fetch failed", rc);
 
     // Only known while connected.
@@ -616,26 +670,27 @@ class InProcessRemoteGit final : public RemoteGit {
       return result;
     }
 
-    git_reference* head = nullptr;
-    rc = git_repository_head(&head, repo.get());
-    git_reference_free(head);
-    if (rc == GIT_EUNBORNBRANCH || rc == GIT_ENOTFOUND) {
-      result.status = PushStatus::UpToDate;
-      return result;
+    auto wanted = transfer.refspecs;
+    if (wanted.empty()) {
+      git_reference* head = nullptr;
+      rc = git_repository_head(&head, repo.get());
+      git_reference_free(head);
+      if (rc == GIT_EUNBORNBRANCH || rc == GIT_ENOTFOUND) {
+        result.status = PushStatus::UpToDate;
+        return result;
+      }
+      if (rc != 0) return failed("git_repository_head failed"); // LCOV_EXCL_LINE
+      // Push current local HEAD to the resolved remote branch. This avoids failures
+      // when local and remote branch names differ.
+      wanted.push_back("HEAD:refs/heads/" + branch);
     }
-    if (rc != 0) return failed("git_repository_head failed"); // LCOV_EXCL_LINE
-
-    // Push current local HEAD to the resolved remote branch. This avoids failures
-    // when local and remote branch names differ.
-    const std::string refspec_text = "HEAD:refs/heads/" + branch;
-    char* strings[] = {const_cast<char*>(refspec_text.c_str())};
-    const git_strarray refspecs{strings, 1};
+    const RefspecArray refspecs(wanted);
     git_push_options options{};
     rc = git_push_options_init(&options, GIT_PUSH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_push_options_init failed", rc); // LCOV_EXCL_LINE
     options.callbacks = connection.push_callbacks();
     rc = connect_remote(remote.get(), GIT_DIRECTION_PUSH, options.callbacks, connection);
-    if (rc == 0) rc = git_remote_push(remote.get(), &refspecs, &options);
+    if (rc == 0) rc = git_remote_push(remote.get(), refspecs.get(), &options);
     if (rc != 0) return failed("git_remote_push failed");
     if (connection.refused()) {
       result.error_message = "The Git server refused the changes: " + *connection.refused();

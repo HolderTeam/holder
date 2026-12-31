@@ -54,4 +54,7 @@ void trust_new_server(
     const std::vector<std::string>& keys
 );
 
+// Takes this very key for the server out of [file] again.
+void forget_server_key(const std::filesystem::path& file, const ServerKey& server);
+
 } // namespace holder::git

@@ -1,0 +1,221 @@
+#include "git/RefMessages.h"
+
+#include "git/GitErrors.h"
+
+#include <git2.h>
+
+#include <algorithm>
+#include <optional>
+#include <stdexcept>
+#include <system_error>
+#include <utility>
+
+namespace holder::git {
+namespace {
+
+constexpr const char* kFile = "message";
+constexpr const char* kOutgoing = "refs/heads/outgoing";
+
+template <class T> using Owned = std::unique_ptr<T, void (*)(T*)>;
+
+void check(int rc, const char* what) {
+  if (rc != 0) throw git_err(std::string(what) + " failed", rc);
+}
+
+std::string utf8(const std::filesystem::path& path) {
+  const auto text = path.generic_u8string();
+  return {text.begin(), text.end()};
+}
+
+Owned<git_repository> open(const std::filesystem::path& folder) {
+  git_repository* repo = nullptr;
+  check(git_repository_open(&repo, utf8(folder).c_str()), "git_repository_open");
+  return {repo, git_repository_free};
+}
+
+std::optional<RefMessages::Message> message_at(git_repository* repo, const git_oid& sent) {
+  const std::string id = git_oid_tostr_s(&sent);
+  git_object* found = nullptr;
+  if (git_revparse_single(&found, repo, (id + "^{commit}").c_str()) != 0) return std::nullopt;
+  const Owned<git_object> commit(found, git_object_free);
+  if (git_revparse_single(&found, repo, (id + ":" + kFile).c_str()) != 0) return std::nullopt;
+  const Owned<git_object> file(found, git_object_free);
+  if (git_object_type(file.get()) != GIT_OBJECT_BLOB) return std::nullopt;
+  const auto* blob = reinterpret_cast<const git_blob*>(file.get());
+  const auto size = git_blob_rawsize(blob);
+  if (size > RefMessages::kLongest) return std::nullopt;
+  return RefMessages::Message{
+      std::string(static_cast<const char*>(git_blob_rawcontent(blob)), size),
+      git_commit_time(reinterpret_cast<const git_commit*>(commit.get()))
+  };
+}
+
+} // namespace
+
+RefMessages::RefMessages(
+    std::filesystem::path folder,
+    const std::string& address,
+    std::string prefix,
+    RemoteAccess access
+)
+    : folder_(std::move(folder)),
+      prefix_(std::move(prefix)),
+      access_(std::move(access)),
+      remote_git_(default_remote_git()) {
+  if (std::filesystem::exists(folder_))
+    throw std::invalid_argument("the folder for messages is already in use");
+  git_libgit2_init();
+  try {
+    git_repository* made = nullptr;
+    check(git_repository_init(&made, utf8(folder_).c_str(), 1), "git_repository_init");
+    const Owned<git_repository> repo(made, git_repository_free);
+    git_remote* remote = nullptr;
+    const int rc = git_remote_create(&remote, repo.get(), "origin", address.c_str());
+    git_remote_free(remote);
+    check(rc, "git_remote_create");
+  } catch (...) {
+    std::error_code ignored;
+    std::filesystem::remove_all(folder_, ignored);
+    git_libgit2_shutdown();
+    throw;
+  }
+}
+
+RefMessages::~RefMessages() {
+  std::error_code ignored;
+  std::filesystem::remove_all(folder_, ignored);
+  git_libgit2_shutdown();
+}
+
+RemoteTransfer RefMessages::transfer(std::vector<std::string> refspecs) const {
+  return {
+      .git_directory = utf8(folder_),
+      .remote = "origin",
+      .access = access_,
+      .refspecs = std::move(refspecs),
+  };
+}
+
+void RefMessages::send(const std::string& name, const std::string& text, long long now) {
+  if (text.size() > kLongest) throw std::invalid_argument("too long for a message");
+  const auto ref = prefix_ + "/" + name;
+  {
+    const auto repo = open(folder_);
+    git_oid file{};
+    check(
+        git_blob_create_from_buffer(&file, repo.get(), text.data(), text.size()),
+        "git_blob_create_from_buffer"
+    );
+    git_treebuilder* builder = nullptr;
+    check(git_treebuilder_new(&builder, repo.get(), nullptr), "git_treebuilder_new");
+    const Owned<git_treebuilder> building(builder, git_treebuilder_free);
+    check(
+        git_treebuilder_insert(nullptr, builder, kFile, &file, GIT_FILEMODE_BLOB),
+        "git_treebuilder_insert"
+    );
+    git_oid tree_id{};
+    check(git_treebuilder_write(&tree_id, builder), "git_treebuilder_write");
+    git_tree* tree = nullptr;
+    check(git_tree_lookup(&tree, repo.get(), &tree_id), "git_tree_lookup");
+    const Owned<git_tree> tree_guard(tree, git_tree_free);
+    // It names nobody, and has no parent to say what came before it.
+    git_signature* author = nullptr;
+    check(git_signature_new(&author, "Holder", "holder@localhost", now, 0), "git_signature_new");
+    const Owned<git_signature> author_guard(author, git_signature_free);
+    git_oid commit{};
+    check(
+        git_commit_create(
+            &commit,
+            repo.get(),
+            nullptr,
+            author,
+            author,
+            nullptr,
+            "Message",
+            tree,
+            0,
+            nullptr
+        ),
+        "git_commit_create"
+    );
+    git_reference* made = nullptr;
+    const int rc = git_reference_create(&made, repo.get(), kOutgoing, &commit, 1, nullptr);
+    git_reference_free(made);
+    check(rc, "git_reference_create");
+  }
+  const auto pushed = remote_git_->push(transfer({std::string("+") + kOutgoing + ":" + ref}), "");
+  if (pushed.status != PushStatus::Pushed && pushed.status != PushStatus::UpToDate)
+    throw std::runtime_error(pushed.error_message);
+}
+
+std::map<std::string, git_oid> RefMessages::fetch(const std::string& part) {
+  // Into no refs of this repository, only the list that Git makes of what it fetched: as files, two
+  // names that differ only in case would be one on a Mac or Windows.
+  std::filesystem::remove(folder_ / "FETCH_HEAD");
+  remote_git_->fetch(transfer({prefix_ + "/" + (part.empty() ? "" : part + "/") + "*"}));
+  struct Found {
+    const std::string prefix;
+    std::map<std::string, git_oid> names;
+  } found{prefix_ + "/", {}};
+  if (!std::filesystem::exists(folder_ / "FETCH_HEAD")) return {};
+  const auto repo = open(folder_);
+  const int rc = git_repository_fetchhead_foreach(
+      repo.get(),
+      [](const char* ref, const char*, const git_oid* id, unsigned int, void* into) {
+        auto& [prefix, names] = *static_cast<Found*>(into);
+        const std::string name = ref == nullptr ? "" : ref;
+        if (name.starts_with(prefix)) names.emplace(name.substr(prefix.size()), *id);
+        return 0;
+      },
+      &found
+  );
+  check(rc, "git_repository_fetchhead_foreach");
+  return std::move(found.names);
+}
+
+std::map<std::string, std::optional<RefMessages::Message>> RefMessages::read_all(
+    const std::string& part
+) {
+  const auto found = fetch(part);
+  const auto repo = open(folder_);
+  std::map<std::string, std::optional<Message>> out;
+  for (const auto& [name, id] : found)
+    out.emplace(name, message_at(repo.get(), id));
+  return out;
+}
+
+std::map<std::string, RefMessages::Message> RefMessages::read(const std::string& part) {
+  std::map<std::string, Message> out;
+  for (auto& [name, message] : read_all(part))
+    if (message) out.emplace(name, std::move(*message));
+  return out;
+}
+
+void RefMessages::remove_all() {
+  // A thousand at a time, and not for ever if somebody keeps adding more.
+  for (int i = 0; i < 100; ++i) {
+    std::vector<std::string> names;
+    for (const auto& [name, id] : fetch({}))
+      names.push_back(name);
+    if (names.empty()) return;
+    remove(names);
+  }
+  throw std::runtime_error("more messages keep coming");
+}
+
+void RefMessages::remove(const std::vector<std::string>& names) {
+  if (names.empty()) return;
+  std::vector<std::string> refspecs;
+  for (const auto& name : names)
+    refspecs.push_back(":" + prefix_ + "/" + name);
+  const auto pushed = remote_git_->push(transfer(std::move(refspecs)), "");
+  if (pushed.status == PushStatus::Pushed || pushed.status == PushStatus::UpToDate) return;
+  // Servers differ in what they say about one that isn't there.
+  const auto left = fetch({});
+  if (std::ranges::any_of(names, [&](const std::string& name) {
+        return left.contains(name);
+      }))
+    throw std::runtime_error(pushed.error_message);
+}
+
+} // namespace holder::git
