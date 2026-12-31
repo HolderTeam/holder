@@ -14,6 +14,7 @@
 #include <string>
 
 namespace holder::git {
+class EcdsaDerSigningCredentialProvider;
 class GitOps;
 class RealGitOps;
 } // namespace holder::git
@@ -73,7 +74,8 @@ struct holder_context {
   holder::index::FtsIndexer& fts;
   // Git work for cards; null for core's own. A daemon passes the one its workers share.
   holder::git::GitOps* git = nullptr;
-  std::shared_ptr<holder::git::GitCredentialProvider> credential_provider; // nullable
+  // This device's own SSH key. Nullable. For using it: git_credentials.
+  std::shared_ptr<holder::git::EcdsaDerSigningCredentialProvider> credential_provider;
   // A host can supply its device keyring for location binding metadata.
   holder::privacy::SecretStore* secret_store = nullptr;
 
