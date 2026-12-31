@@ -19,7 +19,7 @@ gh pr comment <number> --body "Description" --attach 'screenshot.png#The board w
 
 - Requires GitHub CLI v2.99.0 or later.
 - Include descriptive alt text where appropriate. It goes after the `#`; without it, GitHub CLI uses the file's name.
-- Use a test project, so that no private cards, names or keys are in the picture.
+- Screenshots are public, so check that no private cards, names or keys are showing.
 - Do not commit temporary screenshots to the repository.
 - Do not create dedicated screenshot branches, repositories, gists or release assets for review evidence.
 - Do not use external image hosting or undocumented GitHub upload endpoints.
