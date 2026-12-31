@@ -205,14 +205,14 @@ private void test_projects_that_will_not_arrive_are_named() {
     f.api.listed = projects_here({ "Garden" });
     var asked = 0;
     f.open();
-    f.dialog.online_requested.connect(() => { asked++; });
+    f.dialog.sync_requested.connect(() => { asked++; });
     f.hears("waiting_for_device");
-    assert(f.dialog.left_behind_text == "" && !f.dialog.online_btn.visible);
+    assert(f.dialog.left_behind_text == "" && !f.dialog.sync_btn.visible);
     f.api.becomes("sent", "Pixel");
-    assert(wait_for_condition(() => f.dialog.online_btn.visible));
+    assert(wait_for_condition(() => f.dialog.sync_btn.visible));
     assert(f.dialog.left_behind_text.has_prefix("“Garden” is only on this computer"));
     assert(f.dialog.done_btn.visible);
-    f.dialog.online_btn.clicked();
+    f.dialog.sync_btn.clicked();
     assert(wait_for_condition(() => asked == 1 && !f.dialog.get_mapped()));
 
     // Nothing is said when they all arrive. When that isn't known, they are told what to look for.
@@ -222,7 +222,7 @@ private void test_projects_that_will_not_arrive_are_named() {
     f.api.becomes("sent", "Pixel");
     assert(wait_for_condition(() => f.dialog.done_btn.visible));
     av_settle();
-    assert(f.dialog.left_behind_text == "" && !f.dialog.online_btn.visible);
+    assert(f.dialog.left_behind_text == "" && !f.dialog.sync_btn.visible);
     f.close();
     f = new AddDeviceFixture();
     f.api.cannot_list = true;

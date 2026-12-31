@@ -1,4 +1,5 @@
 #include "api/support/CloudQuota.h"
+#include "platform/Fs.h"
 
 #include <sqlite3.h>
 
@@ -77,17 +78,9 @@ void write_ledger(const std::filesystem::path& path, const nlohmann::json& body)
     if (!out) throw std::runtime_error("failed to flush cloud usage ledger");
   }
   restrict_file(temporary);
-  std::error_code ec;
-  std::filesystem::rename(temporary, path, ec);
-#ifdef _WIN32
-  if (ec && std::filesystem::exists(path)) {
-    std::filesystem::remove(path, ec);
-    if (!ec) std::filesystem::rename(temporary, path, ec);
-  }
-#endif
+  const auto ec = holder::core::replace_file(temporary, path);
   // LCOV_EXCL_START: requires atomic rename syscall fault injection.
   if (ec) {
-    std::filesystem::remove(temporary);
     throw std::runtime_error("failed to replace cloud usage ledger: " + ec.message());
   }
   // LCOV_EXCL_STOP

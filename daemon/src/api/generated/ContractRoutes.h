@@ -4396,6 +4396,187 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "add_card_milestone");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/milestones$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    std::string identity_id{};
+    holder::contract::ListIdentityMilestonesRole role{};
+    std::optional<std::string> counterpart_id{};
+    holder::contract::ListIdentityMilestonesOutcome outcome{};
+    std::optional<std::string> kind{};
+    std::optional<std::string> date_role{};
+    std::optional<std::string> first_day{};
+    std::optional<std::string> last_day{};
+    std::optional<long long> first_instant{};
+    std::optional<long long> last_instant{};
+    std::int32_t limit{};
+    std::optional<std::string> cursor{};
+    try {
+      const auto query_values = decode_query(query_string);
+      check_query_names(
+          query_values,
+          {"role",
+           "counterpart_id",
+           "outcome",
+           "kind",
+           "date_role",
+           "first_day",
+           "last_day",
+           "first_instant",
+           "last_instant",
+           "limit",
+           "cursor"}
+      );
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      identity_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "identity_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto query_role = query_values.find("role");
+      if (query_role != query_values.end()) {
+        const auto& text = query_role->second;
+        if (text == "any")
+          role = holder::contract::ListIdentityMilestonesRole::Any;
+        else if (text == "participant")
+          role = holder::contract::ListIdentityMilestonesRole::Participant;
+        else if (text == "responsible")
+          role = holder::contract::ListIdentityMilestonesRole::Responsible;
+        else if (text == "promised_to")
+          role = holder::contract::ListIdentityMilestonesRole::PromisedTo;
+        else
+          throw std::invalid_argument(
+              "role must be one of any, participant, responsible, promised_to"
+          );
+      } else {
+        role = holder::contract::ListIdentityMilestonesRole::Any;
+      }
+      const auto query_counterpart_id = query_values.find("counterpart_id");
+      if (query_counterpart_id != query_values.end()) {
+        const auto& text = query_counterpart_id->second;
+        counterpart_id = contract_json::check_text(
+            text,
+            "counterpart_id",
+            1,
+            std::numeric_limits<std::size_t>::max()
+        );
+      }
+      const auto query_outcome = query_values.find("outcome");
+      if (query_outcome != query_values.end()) {
+        const auto& text = query_outcome->second;
+        if (text == "any")
+          outcome = holder::contract::ListIdentityMilestonesOutcome::Any;
+        else if (text == "outstanding")
+          outcome = holder::contract::ListIdentityMilestonesOutcome::Outstanding;
+        else if (text == "completed")
+          outcome = holder::contract::ListIdentityMilestonesOutcome::Completed;
+        else if (text == "cancelled")
+          outcome = holder::contract::ListIdentityMilestonesOutcome::Cancelled;
+        else if (text == "skipped")
+          outcome = holder::contract::ListIdentityMilestonesOutcome::Skipped;
+        else
+          throw std::invalid_argument(
+              "outcome must be one of any, outstanding, completed, cancelled, skipped"
+          );
+      } else {
+        outcome = holder::contract::ListIdentityMilestonesOutcome::Any;
+      }
+      const auto query_kind = query_values.find("kind");
+      if (query_kind != query_values.end()) {
+        const auto& text = query_kind->second;
+        kind = contract_json::check_text(text, "kind", 1, std::numeric_limits<std::size_t>::max());
+      }
+      const auto query_date_role = query_values.find("date_role");
+      if (query_date_role != query_values.end()) {
+        const auto& text = query_date_role->second;
+        date_role = contract_json::check_text(
+            text,
+            "date_role",
+            1,
+            std::numeric_limits<std::size_t>::max()
+        );
+      }
+      const auto query_first_day = query_values.find("first_day");
+      if (query_first_day != query_values.end()) {
+        const auto& text = query_first_day->second;
+        first_day = contract_json::check_text(text, "first_day", 10, 10);
+      }
+      const auto query_last_day = query_values.find("last_day");
+      if (query_last_day != query_values.end()) {
+        const auto& text = query_last_day->second;
+        last_day = contract_json::check_text(text, "last_day", 10, 10);
+      }
+      const auto query_first_instant = query_values.find("first_instant");
+      if (query_first_instant != query_values.end()) {
+        const auto& text = query_first_instant->second;
+        first_instant = decode_integer<long long>(text, "first_instant");
+      }
+      const auto query_last_instant = query_values.find("last_instant");
+      if (query_last_instant != query_values.end()) {
+        const auto& text = query_last_instant->second;
+        last_instant = decode_integer<long long>(text, "last_instant");
+      }
+      const auto query_limit = query_values.find("limit");
+      if (query_limit != query_values.end()) {
+        const auto& text = query_limit->second;
+        limit = contract_json::check_range<std::int32_t>(
+            decode_integer<std::int32_t>(text, "limit"),
+            "limit",
+            1,
+            1000
+        );
+      } else {
+        limit = 100;
+      }
+      const auto query_cursor = query_values.find("cursor");
+      if (query_cursor != query_values.end()) {
+        const auto& text = query_cursor->second;
+        cursor =
+            contract_json::check_text(text, "cursor", 0, std::numeric_limits<std::size_t>::max());
+      }
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_identity_milestones");
+    }
+    try {
+      auto result = holder::contract::list_identity_milestones(
+          context,
+          std::move(project_id),
+          std::move(identity_id),
+          role,
+          std::move(counterpart_id),
+          outcome,
+          std::move(kind),
+          std::move(date_role),
+          std::move(first_day),
+          std::move(last_day),
+          first_instant,
+          last_instant,
+          limit,
+          std::move(cursor)
+      );
+      return success(200, contract_json::encode(result), "list_identity_milestones");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "list_identity_milestones");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_identity_milestones");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_identity_milestones");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_identity_milestones");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_identity_milestones");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_identity_milestones");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "list_identity_milestones");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/resources/([^/]+)/backlinks$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -5593,6 +5774,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/projects/([^/]+)/cards/([^/]+)/milestones$");
       std::regex_match(route_path, route))
     return {"GET", "POST"};
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/milestones$");
+      std::regex_match(route_path, route))
+    return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/resources/([^/]+)/backlinks$");
       std::regex_match(route_path, route))
     return {"GET"};

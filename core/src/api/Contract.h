@@ -3346,6 +3346,49 @@ std::vector<Milestone> remove_card_milestone(
     std::string milestone_id
 );
 
+enum class ListIdentityMilestonesRole { Any, Participant, Responsible, PromisedTo };
+enum class ListIdentityMilestonesOutcome { Any, Outstanding, Completed, Cancelled, Skipped };
+
+/// List a person's milestones on live cards in this project, including undated commitments.
+/// Use responsible for what this person owes and promised_to for what they are waiting for.
+/// A counterpart must have the opposite role, or also be a participant for a participant search.
+/// Participation alone implies no promise. Both people must exist in the project.
+///
+/// A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
+/// open. A search by day leaves out dates with a time, and a search by instant leaves out dates
+/// without one. To find the latest of all, such as when two people last met, do both searches and
+/// compare. With bounds, order by the latest matching value first, otherwise by newest creation
+/// first. Break ties by milestone ID ascending. Each milestone appears once with all dates, roles
+/// and source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves
+/// an event happened.
+/// @param role This person's role on the milestone.
+/// @param counterpart_id Another person on the same milestone. Requires a specific role.
+/// @param outcome The recorded outcome, independent of dates.
+/// @param kind Exact milestone kind.
+/// @param date_role Require this date role, such as due or occurred.
+/// @param first_day Earliest calendar day, inclusive.
+/// @param last_day Latest calendar day, inclusive.
+/// @param first_instant Earliest Unix second, inclusive.
+/// @param last_instant Latest Unix second, inclusive.
+/// @param cursor Continue with the same people and filters.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Milestone> list_identity_milestones(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    ListIdentityMilestonesRole role,
+    std::optional<std::string> counterpart_id,
+    ListIdentityMilestonesOutcome outcome,
+    std::optional<std::string> kind,
+    std::optional<std::string> date_role,
+    std::optional<std::string> first_day,
+    std::optional<std::string> last_day,
+    std::optional<long long> first_instant,
+    std::optional<long long> last_instant,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
 /// List a project's milestones with a day in a range.
 /// The range holds first_day, last_day and the days between; it is empty when first_day is after
 /// last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones

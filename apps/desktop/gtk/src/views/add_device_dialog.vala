@@ -101,7 +101,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     internal Gtk.ScrolledWindow scroll;
     internal Gtk.Button add_btn = new Gtk.Button.with_label("Add");
     internal Gtk.Button again_btn = new Gtk.Button.with_label("Start Again");
-    internal Gtk.Button online_btn = new Gtk.Button.with_label("Keep Copies Online…") { visible = false };
+    internal Gtk.Button sync_btn = new Gtk.Button.with_label("Set Up Syncing…") { visible = false };
     internal Gtk.Button done_btn = new Gtk.Button.with_label("Done");
 
     public string note_text { get { return note.label; } }
@@ -109,7 +109,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     public string trouble_text { get { return trouble.visible ? trouble.label : ""; } }
 
     // The person wants the projects that were left behind on a server too.
-    public signal void online_requested();
+    public signal void sync_requested();
 
     public AddDeviceDialog(IHomeInvitationApi api, uint poll_ms = POLL_MS) {
         Object(title: AddDeviceText.TITLE, follows_content_size: true);
@@ -118,16 +118,16 @@ internal class AddDeviceDialog : Adw.Dialog {
 
         trouble.add_css_class("dim-label");
         number.update_property(Gtk.AccessibleProperty.LABEL, "The number your phone shows", -1);
-        foreach (var button in new Gtk.Button[] { add_btn, again_btn, online_btn, done_btn }) {
+        foreach (var button in new Gtk.Button[] { add_btn, again_btn, sync_btn, done_btn }) {
             button.add_css_class("pill");
             button.halign = Gtk.Align.CENTER;
         }
         add_btn.add_css_class("suggested-action");
         add_btn.clicked.connect(() => { send_number.begin(); });
         again_btn.clicked.connect(() => { start.begin(); });
-        online_btn.clicked.connect(() => {
+        sync_btn.clicked.connect(() => {
             close();
-            online_requested();
+            sync_requested();
         });
         done_btn.clicked.connect(() => { close(); });
         number.changed.connect(() => {
@@ -149,7 +149,7 @@ internal class AddDeviceDialog : Adw.Dialog {
         box.append(add_btn);
         box.append(again_btn);
         box.append(left_behind);
-        box.append(online_btn);
+        box.append(sync_btn);
         box.append(done_btn);
         // So that it fits a small screen.
         scroll = new Gtk.ScrolledWindow() {
@@ -239,7 +239,7 @@ internal class AddDeviceDialog : Adw.Dialog {
         }
         if (current != generation) return;
         left_behind.label = text;
-        left_behind.visible = online_btn.visible = text != "";
+        left_behind.visible = sync_btn.visible = text != "";
     }
 
     private void show_state(HomeInvitationState latest) {

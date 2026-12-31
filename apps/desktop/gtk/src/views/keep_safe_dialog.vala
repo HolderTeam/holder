@@ -143,7 +143,7 @@ public class KeepSafeDialog : Adw.Dialog {
         }
         if (only_here == 0 && setup.home != null) {
             start_heading.label = setup.projects.is_empty
-                ? "All your projects have a copy online."
+                ? "All your projects have a copy on a server."
                 : "All your projects have a server, but some haven't been sent there yet.";
         } else if (only_here < setup.projects.size + setup.synced_before.size) {
             start_heading.label = "Some of your cards are only on this computer. If it's lost or broken, so are they.";
@@ -205,7 +205,7 @@ public class KeepSafeDialog : Adw.Dialog {
         start_note.visible = false;
         return page("start", "Keep Your Cards Safe", {
             start_heading,
-            text_label("Holder can keep a private copy of every project online, and keep it up to date as you write. " +
+            text_label("Holder can keep a private copy of every project on a server, and keep it up to date as you write. " +
                        "Nobody else is given access. Sharing is a separate step, if you ever want it."),
             start_note, card, others
         }, {});

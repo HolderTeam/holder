@@ -203,6 +203,39 @@ searches return the people on matching milestones. Their `role` filter
 selects a date label such as `due`. A past date says nothing about completion.
 Use the project, card and milestone IDs to return to the source.
 
+### Look up a person's milestones
+
+Use `list_identity_milestones` or
+`GET /projects/{project_id}/identities/{identity_id}/milestones`. Supply the
+person's ID in this project. A client answering a question about “me” can use
+the project's private `get_my_identity` choice if that person is available.
+Never infer the choice from a matching name.
+
+For Bob's ID, use Alice's ID as `counterpart_id` in these queries.
+
+| Question | Bob's `role` | Other filters |
+| --- | --- | --- |
+| What do I owe Alice? | `responsible` | `outcome=outstanding` |
+| What am I waiting for from Alice? | `promised_to` | `outcome=outstanding` |
+| When did we last meet on a recorded calendar day? | `participant` | `kind=meeting&date_role=occurred&last_day=2026-06-30&limit=1` |
+
+Leave out `counterpart_id` to find promises involving anyone. In the last
+example, use the desired cutoff day. A scheduled start alone cannot answer
+that question. The meeting needs an explicit `occurred` date and both
+participants.
+
+A search by day leaves out dates with a time, and a search by instant leaves
+out dates without one. To find when two people last met, search once with
+`last_day` and once with `last_instant` in Unix seconds, then compare the two
+results. If both fall on the same day, the order is unknown.
+
+A date filter requires one date to satisfy its label and all supplied bounds.
+Either bound can be omitted. With bounds the latest matching value comes
+first. Otherwise results are ordered by creation time, newest first. Ties
+use ascending milestone ID. Pass `next_cursor` as `cursor` with the same
+project, people and filters. Each result includes the full milestone once,
+including dates outside the search window and the IDs needed to open the card.
+
 ### What is still outstanding?
 
 A promise is outstanding until someone records an outcome. Once Bob sends

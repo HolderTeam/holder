@@ -2018,6 +2018,12 @@ typedef struct holder_milestone_list {
   size_t count;
 } holder_milestone_list;
 
+/* One page of a listing. */
+typedef struct holder_milestone_page {
+  holder_milestone_list items; /* The page's items. */
+  const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
+} holder_milestone_page;
+
 /* A milestone on a calendar, with the title of its card. */
 typedef struct holder_calendar_milestone {
   const char* milestone_id; /* The milestone's ID. */
@@ -4579,6 +4585,70 @@ int holder_remove_card_milestone(
     const char* milestone_id,
     holder_arena* arena,
     const holder_milestone_list** out_milestone_list,
+    holder_error** out_error
+);
+
+typedef enum holder_list_identity_milestones_role {
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_DEFAULT = 0, /* any */
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_ANY = 1,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PARTICIPANT = 2,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_RESPONSIBLE = 3,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PROMISED_TO = 4,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_milestones_role;
+
+typedef enum holder_list_identity_milestones_outcome {
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_DEFAULT = 0, /* any */
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_ANY = 1,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_OUTSTANDING = 2,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_COMPLETED = 3,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_CANCELLED = 4,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_SKIPPED = 5,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_milestones_outcome;
+
+/* List a person's milestones on live cards in this project, including undated commitments.
+ * Use responsible for what this person owes and promised_to for what they are waiting for.
+ * A counterpart must have the opposite role, or also be a participant for a participant search.
+ * Participation alone implies no promise. Both people must exist in the project.
+ *
+ * A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
+ * open. A search by day leaves out dates with a time, and a search by instant leaves out dates
+ * without one. To find the latest of all, such as when two people last met, do both searches and
+ * compare. With bounds, order by the latest matching value first, otherwise by newest creation
+ * first. Break ties by milestone ID ascending. Each milestone appears once with all dates, roles
+ * and source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves
+ * an event happened. role: This person's role on the milestone. counterpart_id: Another person on
+ * the same milestone. Requires a specific role. May be NULL. outcome: The recorded outcome,
+ * independent of dates. kind: Exact milestone kind. May be NULL. date_role: Require this date role,
+ * such as due or occurred. May be NULL. first_day: Earliest calendar day, inclusive. May be NULL.
+ * last_day: Latest calendar day, inclusive. May be NULL.
+ * first_instant: Earliest Unix second, inclusive. May be NULL.
+ * last_instant: Latest Unix second, inclusive. May be NULL.
+ * limit: NULL for 100.
+ * cursor: Continue with the same people and filters. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identity_milestones(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_milestones_role role,
+    const char* counterpart_id,
+    holder_list_identity_milestones_outcome outcome,
+    const char* kind,
+    const char* date_role,
+    const char* first_day,
+    const char* last_day,
+    const int64_t* first_instant,
+    const int64_t* last_instant,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_milestone_page** out_page,
     holder_error** out_error
 );
 

@@ -898,6 +898,7 @@ bool from_java_holder_milestone_person(JNIEnv* env, jobject object, holder_miles
 jobject to_java_holder_milestone_resolution(JNIEnv* env, const holder_milestone_resolution& value);
 bool from_java_holder_milestone_resolution(JNIEnv* env, jobject object, holder_milestone_resolution& out, Keep& keep);
 jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value);
+jobject to_java_holder_milestone_page(JNIEnv* env, const holder_milestone_page& value);
 jobject to_java_holder_calendar_milestone(JNIEnv* env, const holder_calendar_milestone& value);
 jobject to_java_holder_calendar(JNIEnv* env, const holder_calendar& value);
 jobject to_java_holder_asset_import(JNIEnv* env, const holder_asset_import& value);
@@ -1865,6 +1866,20 @@ jobject to_java_holder_milestone(JNIEnv* env, const holder_milestone& value) {
   args[8].l = locals.add(to_java_list(env, (value.people).items, (value.people).count, [&](const auto& item) -> jobject { return to_java_holder_milestone_person(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[9].l = locals.add(to_java_holder_milestone_resolution(env, value.resolution));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_milestone_page(JNIEnv* env, const holder_milestone_page& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/Page");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/util/List;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_list(env, (value.items).items, (value.items).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.next_cursor));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -7987,6 +8002,63 @@ Java_team_holder_android_contract_Milestones_removeCardMilestone(JNIEnv* env, jo
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); });
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Milestones_listIdentityMilestones(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_identity_id, jobject a_role, jstring a_counterpart_id, jobject a_outcome, jstring a_kind, jstring a_date_role, jstring a_first_day, jstring a_last_day, jobject a_first_instant, jobject a_last_instant, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const char* p_identity_id = nullptr;
+  if (!c_text(env, a_identity_id, keep, p_identity_id)) return nullptr;
+  const holder_list_identity_milestones_role p_role = a_role ? static_cast<holder_list_identity_milestones_role>(ordinal(env, a_role) + 1) : static_cast<holder_list_identity_milestones_role>(0);
+  const char* p_counterpart_id = nullptr;
+  if (!c_text(env, a_counterpart_id, keep, p_counterpart_id)) return nullptr;
+  const holder_list_identity_milestones_outcome p_outcome = a_outcome ? static_cast<holder_list_identity_milestones_outcome>(ordinal(env, a_outcome) + 1) : static_cast<holder_list_identity_milestones_outcome>(0);
+  const char* p_kind = nullptr;
+  if (!c_text(env, a_kind, keep, p_kind)) return nullptr;
+  const char* p_date_role = nullptr;
+  if (!c_text(env, a_date_role, keep, p_date_role)) return nullptr;
+  const char* p_first_day = nullptr;
+  if (!c_text(env, a_first_day, keep, p_first_day)) return nullptr;
+  const char* p_last_day = nullptr;
+  if (!c_text(env, a_last_day, keep, p_last_day)) return nullptr;
+  int64_t* p_first_instant = nullptr;
+  if (a_first_instant) {
+    p_first_instant = keep.make<int64_t>();
+    *p_first_instant = unbox_int64(env, a_first_instant);
+  }
+  int64_t* p_last_instant = nullptr;
+  if (a_last_instant) {
+    p_last_instant = keep.make<int64_t>();
+    *p_last_instant = unbox_int64(env, a_last_instant);
+  }
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_milestone_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_identity_milestones(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_identity_id,
+      p_role,
+      p_counterpart_id,
+      p_outcome,
+      p_kind,
+      p_date_role,
+      p_first_day,
+      p_last_day,
+      p_first_instant,
+      p_last_instant,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_milestone_page(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL
