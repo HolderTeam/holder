@@ -940,6 +940,7 @@ def test_identity_milestones(transport, call):
     rejected("InvalidArgument", who=bob, cursor=cursor, **window)
     rejected("InvalidArgument", cursor="bad")
     rejected("InvalidArgument", counterpart_id=bob)
+    rejected("InvalidArgument", counterpart_id=bob, role="any")
     rejected("InvalidArgument", first_day="2026-02-29")
     rejected("InvalidArgument", first_day=first["date"], last_instant=0)
     foreign_project = transport.create_project("Foreign")
