@@ -498,6 +498,13 @@ records were linked. Keep the original ID when citing each source.
 The group read returns all links together. For an unusually large group
 that exceeds the MCP result limit, use the project HTTP endpoint.
 
+Use `list_git_authors` to review the recorded author on each commit. Pass
+the original `name`, `email` and `authored_at` to `resolve_git_author`.
+Cite the commit ID and inspect the returned claim IDs with `get_claim`.
+Leave ambiguous and unknown authors unresolved. Use `list_git_author_claims`
+to check existing associations, including ones with a limited period.
+A Git author field or a matching login cannot prove account ownership.
+
 Use `list_identity_attributions` with a confirmed person's ID to find their
 works, or `list_resource_attributions` to find people on a work. Filter by
 `creator`, `sender`, `recipient` or `depicted_person`. Each page holds at
@@ -575,6 +582,11 @@ Only confirm a match the user has explicitly identified. Send the
 proposal's claim ID and `review.decision` set to `confirm` or `decline`.
 Use `withdraw_claim` on the decision or proposal to undo it. See the
 [group rules](../../core/docs/identities.md#when-two-records-describe-one-person).
+
+Use `confirm_git_author` only when the user has identified the exact
+author name, email and person. Include the period if the address was
+reused. Use `withdraw_claim` to retract a mistaken association.
+See the [Git author example](../../core/docs/identities.md#who-wrote-a-git-commit).
 
 Only attribute a work to a person the user has
 identified. A matching name alone is insufficient. To cite a credit, supply

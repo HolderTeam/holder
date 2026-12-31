@@ -82,6 +82,11 @@ NATIVE = {
     },
     **{
         name: ("C", "core/tests/IdentitySync_test.cpp",
+               "Resolve then withdraw explicit Git authorship through plain and encrypted sync and rebuild")
+        for name in ("list_git_authors", "confirm_git_author", "resolve_git_author", "list_git_author_claims")
+    },
+    **{
+        name: ("C", "core/tests/IdentitySync_test.cpp",
                "Keep contradictory match decisions on two devices through plain and encrypted sync and rebuild")
         for name in ("propose_identity_match", "decide_identity_match", "get_identity_group")
     },
@@ -582,6 +587,18 @@ SCENARIOS = (
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),
+    ("test_people", "test_git_author_observations[{transport}]",
+     "Page exact author details and times on real commits with distinct committer details",
+     ("C", "HTTP"), ("list_git_authors",)),
+    ("test_people", "test_git_author_associations[{transport}]",
+     "Resolve only explicit project matches, inspect evidence and rebuild after withdrawal",
+     ("C", "HTTP"), ("confirm_git_author", "resolve_git_author", "list_git_author_claims", "withdraw_claim")),
+    ("test_people", "test_git_author_periods_and_disputes[{transport}]",
+     "Separate address reuse from disputed and corroborated claims at exact boundaries",
+     ("C", "HTTP"), ("confirm_git_author", "resolve_git_author")),
+    ("test_people", "test_git_author_fallback_and_malformed_claims[{transport}]",
+     "Keep fallback and malformed authors unresolved", ("C", "HTTP"),
+     ("confirm_git_author", "resolve_git_author", "list_git_author_claims")),
     ("test_people", "test_identity_group_is_reversible[{transport}]",
      "Keep original references through a chain, cycle, withdrawal and rebuild", ("C", "HTTP"),
      ("propose_identity_match", "decide_identity_match", "get_identity_group", "withdraw_claim")),
@@ -608,6 +625,7 @@ SCENARIOS = (
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
       "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim",
       "propose_identity_match", "decide_identity_match", "get_identity_group",
+      "list_git_authors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),

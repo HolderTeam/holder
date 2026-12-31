@@ -143,19 +143,21 @@ static std::vector<std::string> commit_changed_paths(
 static GitHistoryCommit history_commit_from(
     git_repository* repo,
     git_commit* commit,
-    const git_oid& oid
+    const git_oid& oid,
+    HistoryDetail detail
 ) {
   GitHistoryCommit item;
   item.oid = oid_to_hex(oid);
-  const auto parent_count = git_commit_parentcount(commit);
-  item.parent_oids.reserve(parent_count);
-  for (unsigned int i = 0; i < parent_count; ++i) {
-    item.parent_oids.push_back(oid_to_hex(*git_commit_parent_id(commit, i)));
-  }
   if (const auto* author = git_commit_author(commit); author != nullptr) {
     if (author->name != nullptr) item.author_name = author->name;
     if (author->email != nullptr) item.author_email = author->email;
     item.authored_at = static_cast<long long>(author->when.time);
+  }
+  if (detail == HistoryDetail::AuthorOnly) return item;
+  const auto parent_count = git_commit_parentcount(commit);
+  item.parent_oids.reserve(parent_count);
+  for (unsigned int i = 0; i < parent_count; ++i) {
+    item.parent_oids.push_back(oid_to_hex(*git_commit_parent_id(commit, i)));
   }
   item.committed_at = static_cast<long long>(git_commit_time(commit));
   if (const auto* message = git_commit_message(commit); message != nullptr) item.message = message;
@@ -1886,7 +1888,8 @@ GitHistoryPage GitRepo::history_for_paths(
 GitHistoryPage GitRepo::history_all(
     std::size_t limit,
     const std::optional<std::string>& cursor_oid,
-    std::size_t max_scanned_commits
+    std::size_t max_scanned_commits,
+    HistoryDetail detail
 ) {
   ensure_open();
   GitHistoryPage page;
@@ -1936,7 +1939,7 @@ GitHistoryPage GitRepo::history_all(
       break;
     }
     try {
-      page.commits.push_back(history_commit_from(repo, commit, oid));
+      page.commits.push_back(history_commit_from(repo, commit, oid, detail));
     } catch (...) {
       git_commit_free(commit);
       git_revwalk_free(walk);

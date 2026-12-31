@@ -213,6 +213,46 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
   }
 }
 
+TEST_CASE("Git authorship and its withdrawal survive sync and rebuild", "[sync][identities]") {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto bob = contract::create_identity(here, id).identity_id;
+  const auto saved = contract::confirm_git_author(
+      here,
+      id,
+      {bob, "Bob", "2+bob@users.noreply.github.com", {}, {}, bob}
+  );
+  devices.converge();
+  const auto resolve = [&](holder_context& device) {
+    return contract::resolve_git_author(device, id, "Bob", "2+bob@users.noreply.github.com", 42);
+  };
+  const auto match = resolve(there);
+  REQUIRE(match.identity_id == bob);
+  CHECK(match.claim_ids == std::vector<std::string>{saved.claim_id});
+  const auto page = contract::list_git_author_claims(there, id, bob, 1, {});
+  REQUIRE(page.items.size() == 1);
+  CHECK(page.items.front().claim_id == saved.claim_id);
+  const auto head = phone.head();
+  const auto observed = contract::list_git_authors(there, id, 1, {});
+  REQUIRE(observed.items.size() == 1);
+  CHECK(observed.items.front().oid == head);
+  CHECK(phone.head() == head);
+  contract::withdraw_claim(here, id, saved.claim_id);
+  devices.converge();
+  for (auto* device : {&here, &there}) {
+    const auto gone = resolve(*device);
+    CHECK(gone.state == contract::GitAuthorResolutionState::Unknown);
+    CHECK_FALSE(gone.identity_id);
+    CHECK(gone.claim_ids.empty());
+    CHECK(contract::get_claim(*device, id, saved.claim_id).withdrawn);
+    CHECK(contract::list_git_author_claims(*device, id, {}, 1, {}).items.empty());
+  }
+}
+
 TEST_CASE(
     "Opposite decisions on two devices leave a disputed match after sync",
     "[sync][identities]"

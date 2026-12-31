@@ -416,6 +416,81 @@ indexes from each member. It stores no merged record or group ID. Rebuild
 and recovery use the ordinary claim files. Recovery remaps the people, the
 proposal referenced by each decision, its source and its author together.
 
+## Who wrote a Git commit
+
+Bob's earlier commits say `Bob Jones <2+bob@users.noreply.github.com>`.
+His later work says `Bob <work@example.org>`. The repository has since
+moved to GitLab. A project member who recognises both authors can associate
+them with Bob, even offline.
+
+1. Call `list_git_authors` to review the original name, email, author time
+   and full commit ID. There is one observation per commit, including
+   merges. The same pair can occur many times. Copy `next_cursor` to
+   continue the project's walk from HEAD, up to 200 records per call.
+   Restart the walk after rewriting history.
+2. Ask `resolve_git_author` about the observed `name`, `email` and
+   `authored_at`. Use the author's Unix second even if the commit was
+   imported or committed later by someone else.
+3. Once someone has identified Bob, call `confirm_git_author` for each
+   spelling and address. Supply Bob's `identity_id` and the two original
+   strings. You can also cite a `source`, say who confirmed the association
+   with `asserted_by`, and limit it to a period with `validity`.
+4. Inspect the project with `list_git_author_claims`, optionally filtered
+   by `identity_id`. This pages through unwithdrawn assertions in claim ID
+   order, including periods outside today's date. To correct a mistake,
+   withdraw the old claim by ID and record the right association. Open
+   either claim with `get_claim` to see the evidence.
+
+For example, suppose two people used the same editorial address and name.
+The first person's confirmation can end at the handover.
+
+```json
+{
+  "identity_id": "abcd0251-d601-49e8-809e-e3ff5a1df101",
+  "name": "Editor",
+  "email": "team@example.org",
+  "validity": {"kind": "until", "valid_until": 1700000000}
+}
+```
+
+Give the second person a period of
+`{"kind":"from","valid_from":1700000000,"duration_seconds":null}`.
+At exactly that second the second person's claim applies. A duration
+sets an exclusive end. Without a period, the claim applies at all times.
+
+### How Holder resolves the evidence
+
+A confirmation is a `git_author` text claim on an Identity. Its value is
+the exact name, one space, then the address in angle brackets. Both parts
+must contain a non-whitespace character. Neither can contain angle brackets
+or line breaks. The same validation applies through `add_claim`. The lookup
+compares both fields byte for byte, including case and accents. It never
+shortens a no-reply address or searches ordinary email or name claims.
+
+| Applicable evidence in this project | State | Reason |
+| --- | --- | --- |
+| One distinct Identity, even with several claims | `resolved` | `exact_author` |
+| Several distinct Identities | `ambiguous` | `competing_identities` |
+| No live claim for the pair and time | `unknown` | `no_matching_claim` |
+| Reserved `holder@localhost` address, ignoring case and surrounding whitespace | `unknown` | `holder_fallback` |
+| Missing or malformed author details | `unknown` | `invalid_author` |
+
+Only a resolved result has an `identity_id`. Follow `claim_ids` to see every
+applicable assertion. A newer assertion does not override an older one.
+Even confirmed same-person links leave distinct authorship claims separate.
+Withdrawals take effect as soon as the project has them, including after
+sync or rebuild. The local schema 27 indexes the existing claim records.
+It never stores a winner or edits old commits.
+
+An external account can be cited separately using a project `account`
+claim. Record the service, host and stable account ID when known, or a login
+scoped to the same service and host. A GitHub login of `bob` and a GitLab
+login of `bob` are independent, as are identical IDs at two installations.
+Neither the email in a commit nor the project's current remote proves a
+login or identifies the server used in the past. Author confirmations have
+no effect on sign-in, access, signatures, future Git author settings or
+the original author fields in history.
+
 ## Who is credited on a Resource
 
 A paper lists `["A. Smith", "Bob Jones"]` under `author`. Another credits
@@ -599,6 +674,10 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `propose_identity_match` | POST /identities/{identity_id}/matches | Suggest a second record for this person. |
 | `decide_identity_match` | POST /claims/{claim_id}/decision | Confirm or decline the proposal. |
 | `get_identity_group` | GET /identities/{identity_id}/group | Find the connected records and the evidence for each link. |
+| `list_git_authors` | GET /git-authors | Review author fields, commit IDs and author times. |
+| `confirm_git_author` | POST /git-authors/claims | Associate one exact author pair with a person. |
+| `list_git_author_claims` | GET /git-authors/claims | Inspect live assertions, optionally for one person. |
+| `resolve_git_author` | GET /git-authors/resolve | Check a name and address at an author time. |
 | `add_resource_attribution` | POST /resources/{resource_id}/attributions | Associate a person with a work or replace one match. |
 | `list_resource_attributions` | GET /resources/{resource_id}/attributions | Find the people on a work, optionally by role. |
 | `list_identity_attributions` | GET /identities/{identity_id}/attributions | Find a person's works, optionally by role. |

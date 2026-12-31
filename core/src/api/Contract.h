@@ -997,6 +997,18 @@ struct NewClaim {
                                        ///< remains available independently.
 };
 
+/// One explicit association for an exact Git author name and address in this project.
+struct GitAuthorConfirmation {
+  std::string identity_id; ///< The person the user identified.
+  std::string name; ///< Author name exactly as recorded.
+  std::string email; ///< Author address exactly as recorded. The Holder fallback is reserved.
+  std::optional<ClaimValidity>
+      validity; ///< Optional period of authorship. A start is inclusive and an end exclusive.
+  std::optional<ClaimReference> source; ///< Optional supporting evidence, such as a card or an
+                                        ///< independently verified account claim.
+  std::optional<std::string> asserted_by; ///< Who confirmed this association, if known.
+};
+
 /// Ask whether two existing records in this project describe the same person.
 struct IdentityMatchProposal {
   std::string other_id; ///< The second Identity, distinct from the first.
@@ -2559,6 +2571,39 @@ struct Claim {
                                        ///< independently addressable.
   bool withdrawn{}; ///< Whether this assertion has been withdrawn. Its original content remains
                     ///< available for citation.
+};
+
+/// The original Git author on one commit reachable from this project's HEAD.
+struct GitAuthorObservation {
+  std::string oid; ///< Full commit ID for checking the evidence.
+  std::string name; ///< Name from the author field, preserving the recorded spelling.
+  std::string email; ///< Address from the author field. A no-reply address does not establish a
+                     ///< service login.
+  long long authored_at{
+  }; ///< Author time in Unix seconds. Use this time when resolving this observation.
+};
+
+/// Resolved only for exactly one distinct Identity with applicable claims.
+enum class GitAuthorResolutionState { Resolved, Ambiguous, Unknown };
+
+/// Why this author was resolved or left unresolved.
+enum class GitAuthorResolutionReason {
+  ExactAuthor,
+  CompetingIdentities,
+  NoMatchingClaim,
+  HolderFallback,
+  InvalidAuthor
+};
+
+/// Which project person, if any, the evidence identifies at the given author time.
+struct GitAuthorResolution {
+  GitAuthorResolutionState
+      state; ///< Resolved only for exactly one distinct Identity with applicable claims.
+  std::optional<std::string>
+      identity_id; ///< That Identity's ID, or null for ambiguous and unknown authors.
+  GitAuthorResolutionReason reason; ///< Why this author was resolved or left unresolved.
+  std::vector<std::string> claim_ids; ///< All applicable claims in ID order. Open each with
+                                      ///< get_claim to inspect its subject, source and dates.
 };
 
 /// Only a confirmed pair connects records. Active confirmations and declines together mean
@@ -4455,6 +4500,7 @@ Identity set_preferred_name(
 /// Names must contain a non-whitespace character. Holder keeps the original spelling.
 /// References must be in this project. A correction cites the original without withdrawing it.
 /// Record independent accounts separately, even when they agree.
+/// Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
 /// Use propose_identity_match and decide_identity_match for same_person_as and
 /// same_person_decision. These two properties require undated claims without corrects. Withdraw a
 /// mistaken one by ID.
@@ -4481,6 +4527,57 @@ Page<Claim> list_claims(
     ListClaimsScope scope,
     std::int32_t limit,
     std::optional<std::string> cursor
+);
+
+/// Review recorded Git authors, one observation per commit, newest first in project history order.
+/// Repeated authors retain their individual commit IDs and author times. No host lookup is made.
+/// @param cursor Continue the same project's commit walk.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable
+Page<GitAuthorObservation> list_git_authors(
+    holder_context& context,
+    std::string project_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Record the user's explicit Git author association. This creates a git_author text claim on the
+/// person. Use the exact name and email from list_git_authors. Both must be nonblank with no angle
+/// brackets or line breaks. Never infer consent or account ownership from an address. Use
+/// withdraw_claim to undo.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim confirm_git_author(
+    holder_context& context,
+    std::string project_id,
+    const GitAuthorConfirmation& confirmation
+);
+
+/// Inspect unwithdrawn Git author associations in claim ID order, including past and future
+/// periods.
+/// @param identity_id Only this person's associations.
+/// @param cursor Continue the same listing.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_git_author_claims(
+    holder_context& context,
+    std::string project_id,
+    std::optional<std::string> identity_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Resolve the exact author pair at the commit's author time using only explicit project claims.
+/// Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
+/// Contact details, host logins, the current remote and same-person links never assign commits.
+/// @param name Exact Git author name.
+/// @param email Exact Git author email.
+/// @param authored_at Author time in Unix seconds.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+GitAuthorResolution resolve_git_author(
+    holder_context& context,
+    std::string project_id,
+    std::string name,
+    std::string email,
+    long long authored_at
 );
 
 /// Propose that two project records describe one person. This records a same_person_as claim.
