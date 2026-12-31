@@ -997,6 +997,30 @@ struct NewClaim {
                                        ///< remains available independently.
 };
 
+/// A specific entry in the Resource metadata the caller inspected.
+struct ResourceCredit {
+  std::string field; ///< The metadata name, such as author.
+  std::int32_t index{}; ///< Zero-based position in that field's ordered values.
+  std::string
+      text; ///< The exact spelling at this position. A change before saving causes a conflict.
+};
+
+/// This person's role on this Resource.
+enum class NewResourceAttributionRole { Creator, Sender, Recipient, DepictedPerson };
+
+/// An explicit match between a Resource and one person in this project.
+struct NewResourceAttribution {
+  std::string identity_id; ///< The person the caller has identified.
+  NewResourceAttributionRole role; ///< This person's role on this Resource.
+  std::optional<ResourceCredit>
+      credit; ///< Quote a metadata entry in a separate text claim cited by this attribution.
+  std::optional<ClaimReference>
+      source; ///< Supporting evidence. With a credit, the credit claim cites this source.
+  std::optional<std::string> asserted_by; ///< Who made this assertion, if known.
+  std::optional<std::string> replaces; ///< Withdraw this live attribution for the same Resource and
+                                       ///< role as part of saving its correction.
+};
+
 /// Terms to count across one project's cards, in one language.
 struct TermStatisticsRequest {
   std::string project_id; ///< The project whose cards to count.
@@ -2451,6 +2475,53 @@ struct IdentitySearchHit {
   }; ///< The total number of distinct live cards matching this query for this person.
 };
 
+/// One live card link, including the recorded reason for showing the card.
+struct BriefingCard {
+  std::string card_id; ///< Open this card in the briefing's project.
+  std::string title; ///< The card title.
+  std::string role; ///< The link kind as recorded, such as mentions or authored_by.
+  long long updated_at{}; ///< When the card changed. This says nothing about when the people met.
+};
+
+/// One unwithdrawn assertion about a person and a Resource, including correspondence.
+struct BriefingResource {
+  std::string resource_id; ///< Open this Resource in the briefing's project.
+  std::string label; ///< The Resource label.
+  std::string claim_id; ///< Open this claim to check its source, attribution and validity.
+  std::string role; ///< The recorded relationship property, such as sender or recipient.
+  long long updated_at{}; ///< When the Resource changed. Delivery and reading status are unknown.
+};
+
+/// Evidence about a person, with independent limits for each section.
+struct IdentityBriefing {
+  std::string project_id; ///< The project in which every source ID must be opened.
+  std::string identity_id; ///< The person the briefing concerns.
+  std::optional<std::string>
+      viewer_id; ///< The explicitly requested other person, or null for any counterpart.
+  std::vector<BriefingCard>
+      recent_cards; ///< Live links by card update descending, then card ID and link kind.
+  std::vector<BriefingResource> recent_resources; ///< Resource claims by Resource update
+                                                  ///< descending, then Resource ID and claim ID.
+  std::vector<Milestone>
+      recorded_days; ///< Meetings with an occurred day, latest matching day first.
+  std::vector<Milestone>
+      recorded_instants; ///< Meetings with an occurred instant, latest matching instant first.
+  std::vector<Milestone> unconfirmed_days; ///< Outstanding meetings with a start day before the
+                                           ///< as_of day, latest matching day first.
+  std::vector<Milestone> unconfirmed_instants; ///< Outstanding meetings with a start instant before
+                                               ///< as_of, latest matching instant first.
+  std::vector<Milestone>
+      upcoming_days; ///< Outstanding meetings with a start day, earliest matching day first.
+  std::vector<Milestone> upcoming_instants; ///< Outstanding meetings with a start instant, earliest
+                                            ///< matching instant first.
+  std::vector<Milestone> responsible; ///< Open work this person owes, newest creation first. The
+                                      ///< viewer, if supplied, is promised_to.
+  std::vector<Milestone> promised_to; ///< Open work promised to this person, newest creation first.
+                                      ///< The viewer, if supplied, is responsible.
+  std::vector<std::string> more; ///< Names of sections with omitted results. Increase limit or use
+                                 ///< the underlying reads to explore further.
+};
+
 /// One assertion. Independent assertions keep distinct IDs even when their contents agree.
 struct Claim {
   std::string
@@ -2717,12 +2788,17 @@ struct HomeToJoin {
                       ///< can be made to look like another's.
 };
 
-/// How joining a Home stands. With neither, the other device hasn't answered yet.
+/// How joining a Home stands. Without a number, the other device hasn't answered yet.
 struct HomeJoinProgress {
   std::optional<std::string> number; ///< Six digits to show, for the person to type on the other
                                      ///< device; null until it has answered.
-  std::optional<Project>
-      project; ///< Home, once the number was typed. Its cards come with its first sync.
+  bool needs_confirming{
+  }; ///< The number was typed, but this device has cards or projects of its own, which would go to
+     ///< that Home. So ask the person whether their other device says that this one can open Home
+     ///< now. A code from somebody else can look right in every other way. Nothing is here yet, and
+     ///< stopping leaves it so.
+  std::optional<Project> project; ///< Home, once the number was typed, and confirmed if needed. Its
+                                  ///< cards come with its first sync.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -4275,6 +4351,36 @@ Page<IdentitySearchHit> search_identities(
     std::optional<std::string> cursor
 );
 
+/// Catch up on one person from explicit project records.
+/// Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+/// Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+/// and a matching occurred or start date. Neither participation nor a scheduled start proves
+/// attendance. For outstanding meetings without any occurred date, starts from since up to but
+/// excluding as_of are unconfirmed. Starts from as_of through until are upcoming. A start today
+/// without a time stays upcoming all day. Check both recorded_days and recorded_instants for the
+/// latest recorded meeting. Compare matching dates in the caller's time zone. A calendar day has no
+/// time of day. Open responsibilities and promises include overdue and undated work outside the
+/// window. Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+///
+/// Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+/// caller is the other party. Open the returned cards, Resources and claims to check the evidence.
+/// @param since Start of recent activity, inclusive.
+/// @param as_of End of recent activity and start of upcoming meetings, inclusive.
+/// @param until End of upcoming meetings, inclusive.
+/// @param viewer_id Require this co-participant or opposite promise role.
+/// @param limit Maximum items in each section.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+IdentityBriefing get_identity_briefing(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    std::string since,
+    std::string as_of,
+    std::string until,
+    std::optional<std::string> viewer_id,
+    std::int32_t limit
+);
+
 /// Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Identity get_identity(holder_context& context, std::string project_id, std::string identity_id);
@@ -4326,6 +4432,54 @@ Page<Claim> list_claims(
     ListClaimsObjectType object_type,
     std::string object_id,
     ListClaimsScope scope,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Record one person's role on a Resource without editing the Resource.
+/// Only link a person explicitly identified by the caller. A spelling alone cannot identify
+/// someone. A cited credit must match the current metadata. Open the returned source claim for its
+/// exact text. For disputed authorship add independent claims. Supply replaces only to correct a
+/// specific match. The new claim cites the withdrawn original in corrects. Use withdraw_claim to
+/// retract without replacing.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
+Claim add_resource_attribution(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    const NewResourceAttribution& attribution
+);
+
+enum class ListResourceAttributionsRole { Creator, Sender, Recipient, DepictedPerson };
+
+/// List active attributions on this Resource in claim ID order, one per assertion.
+/// Open each target Identity and follow source for evidence. Independent assertions may disagree.
+/// Read the Resource itself for the original credit order.
+/// @param role Only this role.
+/// @param cursor Continue for the same Resource and role.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_resource_attributions(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::optional<ListResourceAttributionsRole> role,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+enum class ListIdentityAttributionsRole { Creator, Sender, Recipient, DepictedPerson };
+
+/// List this person's active Resource attributions in claim ID order, one per assertion.
+/// Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+/// unavailable Resources are absent. Use list_claims for the full history.
+/// @param role Only this role.
+/// @param cursor Continue for the same person and role.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_identity_attributions(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    std::optional<ListIdentityAttributionsRole> role,
     std::int32_t limit,
     std::optional<std::string> cursor
 );
@@ -4505,13 +4659,16 @@ HomeToJoin read_home_code(holder_context& context, std::string code);
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name);
 
 /// Look for the other device's answer, and wait for the network. Call it every few seconds.
+/// confirmed is whether the person has said that their other device says this one can open Home
+/// now. Pass false until the progress has needs_confirming.
+///
 /// Once it returns the project, the attempt is over: sync that project, then call
 /// use_project_as_home. If the app is stopped in between, ensure_home_project does the last step
 /// when the cards are here. A Conflict when this context isn't joining a Home, when somebody else
 /// answered the code too, or when what came isn't a Home this device can take: it never replaces a
 /// key that is here.
 /// @throws Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
-HomeJoinProgress check_joining_home(holder_context& context);
+HomeJoinProgress check_joining_home(holder_context& context, bool confirmed);
 
 /// Forget the attempt to join a Home, if there is one. The other device's code stays until it's
 /// closed.

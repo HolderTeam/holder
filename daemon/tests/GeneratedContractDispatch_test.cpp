@@ -603,6 +603,24 @@ Identity create_identity(holder_context& context, std::string) {
   context.invoke("create_identity");
   return {};
 }
+IdentityBriefing get_identity_briefing(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string since,
+    std::string as_of,
+    std::string until,
+    std::optional<std::string> viewer_id,
+    std::int32_t limit
+) {
+  CHECK(since == "2026-05-01T00:00:00Z");
+  CHECK(as_of == "2026-06-01T00:00:00Z");
+  CHECK(until == "2026-07-01T00:00:00Z");
+  CHECK(viewer_id == "j");
+  CHECK(limit == 2);
+  context.invoke("get_identity_briefing");
+  return {};
+}
 Identity get_identity(holder_context& context, std::string, std::string) {
   context.invoke("get_identity");
   return {};
@@ -632,6 +650,30 @@ Claim add_claim(holder_context& context, std::string, const NewClaim&) {
 }
 Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
+  return {};
+}
+Claim add_resource_attribution(
+    holder_context& context,
+    std::string,
+    std::string,
+    const NewResourceAttribution& attribution
+) {
+  REQUIRE(attribution.role == NewResourceAttributionRole::Creator);
+  REQUIRE(attribution.credit);
+  REQUIRE(attribution.credit->text == "A. Smith");
+  context.invoke("add_resource_attribution");
+  return {};
+}
+Page<Claim>
+list_resource_attributions(holder_context& context, std::string, std::string, std::optional<ListResourceAttributionsRole> role, std::int32_t, std::optional<std::string>) {
+  REQUIRE(role == ListResourceAttributionsRole::Sender);
+  context.invoke("list_resource_attributions");
+  return {};
+}
+Page<Claim>
+list_identity_attributions(holder_context& context, std::string, std::string, std::optional<ListIdentityAttributionsRole> role, std::int32_t, std::optional<std::string>) {
+  REQUIRE(role == ListIdentityAttributionsRole::DepictedPerson);
+  context.invoke("list_identity_attributions");
   return {};
 }
 Claim withdraw_claim(holder_context& context, std::string, std::string) {
@@ -706,6 +748,12 @@ TEST_CASE(
        identity_write},
       {"create_identity", "POST", "/projects/a/identities", "", identity_write},
       {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
+      {"get_identity_briefing",
+       "GET",
+       "/projects/a/identities/i/briefing?since=2026-05-01T00:00:00Z&as_of=2026-06-01T00:00:00Z"
+       "&until=2026-07-01T00:00:00Z&viewer_id=j&limit=2",
+       "",
+       identity_read},
       {"list_identity_milestones",
        "GET",
        "/projects/a/identities/i/milestones?role=responsible&counterpart_id=j&outcome=outstanding"
@@ -737,6 +785,21 @@ TEST_CASE(
       {"list_claims",
        "GET",
        "/projects/a/claims?object_type=identity&object_id=i",
+       "",
+       identity_read},
+      {"add_resource_attribution",
+       "POST",
+       "/projects/a/resources/paper/attributions",
+       R"({"identity_id":"i","role":"creator","credit":{"field":"author","index":0,"text":"A. Smith"}})",
+       identity_write},
+      {"list_resource_attributions",
+       "GET",
+       "/projects/a/resources/letter/attributions?role=sender",
+       "",
+       identity_read},
+      {"list_identity_attributions",
+       "GET",
+       "/projects/a/identities/i/attributions?role=depicted_person",
        "",
        identity_read},
       {"withdraw_claim", "POST", "/projects/a/claims/c/withdraw", "", identity_write},

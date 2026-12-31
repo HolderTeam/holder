@@ -94,6 +94,8 @@ class DeviceInvitation {
     NotANumber, // Not six digits, which doesn't count as a try.
     Ended,
   };
+  // Whether confirm() would take it, without counting it as a try.
+  bool is_number(const std::string& typed) const;
   // [opens_home] is sent only for the right number. Note the device in Home first: stopping between
   // the two must never leave one that can open Home and isn't listed. It gives [message] only once,
   // so keep it until it has been sent.
@@ -152,6 +154,7 @@ class DeviceJoining {
   // made to look like another server's.
   const std::string& server() const { return server_; }
   const std::string& id() const { return id_; }
+  bool is_for(const std::string& code) const;
 
   // The same every time, whatever the name.
   const std::string& request(const std::string& device_name);

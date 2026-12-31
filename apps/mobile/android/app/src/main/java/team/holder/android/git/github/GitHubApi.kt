@@ -303,12 +303,19 @@ internal object GitHubApi {
             }
         }.getOrElse { networkFailure(it) }
 
-    /** The repository's own collaborators, every page; not those who reach it through an
-     * organization, which only [collaboratorPermission] tells. The owner first, then by name. */
-    fun collaborators(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Member>> =
+    /** The repository's own collaborators, every page, and with [throughOrganisation] also those who
+     * reach it through an organization. The owner first, then by name. */
+    fun collaborators(
+        client: OkHttpClient,
+        accessToken: String,
+        owner: String,
+        repo: String,
+        throughOrganisation: Boolean = false,
+    ): GitHubResult<List<Contributor.Member>> =
         when (
             val all = allPages { page ->
-                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators?affiliation=direct&per_page=100&page=$page") {
+                val affiliation = if (throughOrganisation) "all" else "direct"
+                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/collaborators?affiliation=$affiliation&per_page=100&page=$page") {
                     Contributors.parseCollaborators(it, owner)
                 }
             }

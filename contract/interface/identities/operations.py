@@ -9,8 +9,11 @@ from authoring.routes import ResourceOperation
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..links.models import Link
+from ..milestones.models import DateTime
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
+from ..resources.models import ResourceId
+from .briefing import IdentityBriefing
 from .models import (
     Claim,
     ClaimId,
@@ -20,7 +23,9 @@ from .models import (
     MyIdentity,
     MyIdentityChoice,
     NewClaim,
+    NewResourceAttribution,
     PreferredName,
+    ResourceRole,
 )
 
 
@@ -87,6 +92,34 @@ def register(contract: Contract) -> None:
         this project matches it, try all the words in any order on one card. Quotes and words
         like OR never act as operators. People found only through cards follow by best card
         relevance. Ties use identity ID. A mention does not establish expertise.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/briefing",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=20),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_identity_briefing(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        since: Annotated[DateTime, Query(description="Start of recent activity, inclusive.")],
+        as_of: Annotated[DateTime, Query(description="End of recent activity and start of upcoming meetings, inclusive.")],
+        until: Annotated[DateTime, Query(description="End of upcoming meetings, inclusive.")],
+        viewer_id: Annotated[IdentityId | None, Query(description="Require this co-participant or opposite promise role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=20, description="Maximum items in each section.")] = 5,
+    ) -> IdentityBriefing:
+        """Catch up on one person from explicit project records.
+
+        Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+        Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+        and a matching occurred or start date. Neither participation nor a scheduled start proves attendance.
+        For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+        are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+        stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded meeting.
+        Compare matching dates in the caller's time zone. A calendar day has no time of day.
+        Open responsibilities and promises include overdue and undated work outside the window.
+        Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+
+        Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+        caller is the other party. Open the returned cards, Resources and claims to check the evidence.
         """
 
     @contract.route("GET", "/projects/{project_id}/identities/{identity_id}", authority=ProjectAuthority("read"),
@@ -157,6 +190,54 @@ def register(contract: Contract) -> None:
 
         Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
         A relationship to the same object appears once.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/resources/{resource_id}/attributions",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def add_resource_attribution(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+        attribution: Annotated[NewResourceAttribution, Body()],
+    ) -> Claim:
+        """Record one person's role on a Resource without editing the Resource.
+
+        Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+        A cited credit must match the current metadata. Open the returned source claim for its exact text.
+        For disputed authorship add independent claims. Supply replaces only to correct a specific match.
+        The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract without replacing.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/attributions",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_resource_attributions(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+        role: Annotated[ResourceRole | None, Query(description="Only this role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same Resource and role.")] = None,
+    ) -> Page[Claim]:
+        """List active attributions on this Resource in claim ID order, one per assertion.
+
+        Open each target Identity and follow source for evidence. Independent assertions may disagree.
+        Read the Resource itself for the original credit order.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/attributions",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_identity_attributions(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        role: Annotated[ResourceRole | None, Query(description="Only this role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same person and role.")] = None,
+    ) -> Page[Claim]:
+        """List this person's active Resource attributions in claim ID order, one per assertion.
+
+        Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+        unavailable Resources are absent. Use list_claims for the full history.
         """
 
     @contract.route("POST", "/projects/{project_id}/claims/{claim_id}/withdraw",

@@ -213,6 +213,58 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
   }
 }
 
+TEST_CASE(
+    "Resource credits and their corrections follow a project across devices",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1).identity_id;
+  const auto namesake = laptop.people.create(id, 2).identity_id;
+  contract::NewResource paper;
+  paper.type = "paper";
+  paper.label = "Catalogue";
+  paper.metadata.emplace()["author"] = {"A. Smith", "B. Jones"};
+  const auto resource = contract::create_resource(here, id, paper).resource_id;
+
+  contract::NewResourceAttribution match;
+  match.identity_id = namesake;
+  match.role = contract::NewResourceAttributionRole::Creator;
+  match.credit = contract::ResourceCredit{"author", 0, "A. Smith"};
+  const auto original = contract::add_resource_attribution(here, id, resource, match);
+  REQUIRE(original.source);
+  devices.share();
+  REQUIRE(contract::list_identity_attributions(there, id, namesake, {}, 10, {}).items.size() == 1);
+
+  match.identity_id = alice;
+  match.replaces = original.claim_id;
+  match.credit.reset();
+  match.source = original.source;
+  const auto fixed = contract::add_resource_attribution(here, id, resource, match);
+  devices.share();
+  const auto check = [&](holder_context& context) {
+    const auto saved = contract::list_resource_attributions(context, id, resource, {}, 10, {});
+    REQUIRE(saved.items.size() == 1);
+    CHECK(saved.items.front().claim_id == fixed.claim_id);
+    CHECK(saved.items.front().corrects == original.claim_id);
+    CHECK(contract::get_claim(context, id, original.claim_id).withdrawn);
+    REQUIRE(saved.items.front().source);
+    const auto quote = contract::get_claim(context, id, saved.items.front().source->object_id);
+    CHECK(std::get<contract::ClaimText>(quote.value).text == "A. Smith");
+    CHECK(contract::list_identity_attributions(context, id, namesake, {}, 10, {}).items.empty());
+    REQUIRE(contract::list_identity_attributions(context, id, alice, {}, 10, {}).items.size() == 1);
+    CHECK(contract::get_resource(context, id, resource).metadata == *paper.metadata);
+  };
+  check(there);
+  devices.converge();
+  check(here);
+  check(there);
+}
+
 TEST_CASE("A promise keeps its direction across devices", "[sync][identities][milestones]") {
   TwoDevices devices(GENERATE(false, true));
   auto& laptop = devices.laptop;
@@ -263,9 +315,22 @@ TEST_CASE("A promise keeps its direction across devices", "[sync][identities][mi
     };
     CHECK(open(bob, alice).items.empty());
     const auto page = open(alice, bob);
+    const auto briefing = contract::get_identity_briefing(
+        context,
+        id,
+        bob,
+        "2026-05-01T00:00:00Z",
+        "2026-06-01T00:00:00Z",
+        "2026-07-01T00:00:00Z",
+        alice,
+        5
+    );
+    CHECK(briefing.responsible.empty());
+    REQUIRE(briefing.promised_to.size() == page.items.size());
     if (expected == Outcome::Outstanding) {
       REQUIRE(page.items.size() == 1);
       CHECK(page.items[0].milestone_id == made.milestone_id);
+      CHECK(briefing.promised_to[0].milestone_id == made.milestone_id);
       CHECK(page.items[0].card_id == card);
     } else {
       CHECK(page.items.empty());

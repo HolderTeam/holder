@@ -122,6 +122,13 @@ def test_counterpart_needs_a_specific_milestone_role():
         assert not stated_in_words(case)
 
 
+def test_briefing_scope_accounts_for_bounds_even_without_a_viewer():
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/briefing"]["GET"],
+                           query=dict.fromkeys(("since", "as_of", "until"), "0" * 20),
+                           path_parameters={"identity_id": "0"}, body=None)
+    assert stated_in_words(case)
+
+
 def test_unsupported_method_uses_the_declared_operation_for_scope():
     case = SimpleNamespace(method="TRACE", operation=SCHEMA["/imports"]["POST"], query={},
                            path_parameters={}, body={})

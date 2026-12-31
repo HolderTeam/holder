@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -310,6 +311,27 @@ bool home_stays(holder::platform::Db& db) {
   const auto home = std::ranges::find_if(projects, is_home);
   return home != projects.end() && home->git_remote_url && !home->git_remote_url->empty() &&
          !key_is_gone(*home);
+}
+
+bool has_own_content(holder::platform::Db& db) {
+  const auto projects = holder::project::ProjectRepo(db).list();
+  return std::ranges::any_of(projects, [&](const Project& project) {
+    if (is_home(project)) return !unused(db, project);
+    // One that only came with a code isn't the person's yet.
+    return !fs::exists(fs::path(project.root_path) / kJoinedHomePath);
+  });
+}
+
+bool key_came_along(const Project& project) {
+  std::ifstream note(fs::path(project.root_path) / kJoinedHomePath, std::ios::binary);
+  std::string what;
+  std::getline(note, what);
+  return what == kKeyCameAlong;
+}
+
+bool key_is_unproven(const Project& project) {
+  return key_came_along(project) &&
+         fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
 }
 
 std::optional<std::string> home_to_finish(holder::platform::Db& db) {

@@ -14,6 +14,8 @@ struct MilestonePosition {
   std::string milestone_id;
 };
 
+enum class MeetingSection { Recorded, Unconfirmed, Upcoming };
+
 struct PersonMilestoneQuery {
   std::optional<std::string> role;
   std::optional<std::string> counterpart_id;
@@ -25,6 +27,8 @@ struct PersonMilestoneQuery {
   std::optional<long long> first_instant;
   std::optional<long long> last_instant;
   std::optional<MilestonePosition> after;
+  // Briefing sections split planned starts at as_of and exclude recorded occurrences.
+  std::optional<MeetingSection> meeting_section = std::nullopt;
 };
 
 struct PersonMilestonePage {

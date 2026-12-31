@@ -48,10 +48,7 @@ void check_home_can_go(holder_context& context, const std::string& address) {
     );
 }
 
-void stop(holder_context& context) {
-  context.home_joining.reset();
-  context.home_joining_code.clear();
-}
+void stop(holder_context& context) { context.home_joining.reset(); }
 
 } // namespace
 
@@ -65,11 +62,10 @@ HomeToJoin read_home_code(holder_context& context, std::string code) {
 
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name) {
   with_contract_errors([&] {
-    if (!context.home_joining || context.home_joining_code != code) {
+    if (!context.home_joining || !context.home_joining->is_for(code)) {
       auto joining = read(code);
       stop(context);
       context.home_joining = std::move(joining);
-      context.home_joining_code = code;
     }
     check_home_can_go(context, context.home_joining->home().address);
     // One from before Holder was stopped would only be in the way.
@@ -89,12 +85,15 @@ void ask_to_join_home(holder_context& context, std::string code, std::string dev
   });
 }
 
-HomeJoinProgress check_joining_home(holder_context& context) {
+HomeJoinProgress check_joining_home(holder_context& context, bool confirmed) {
   return with_contract_errors([&] {
     if (!context.home_joining) throw Conflict("this device isn't joining a Home");
     std::optional<holder::git::RealGitOps> own;
     auto& git = context.git != nullptr ? *context.git : own.emplace();
     const auto number = context.home_joining->number();
+    if (context.home_joining->has_arrived() && !confirmed &&
+        holder::home::has_own_content(context.db))
+      return HomeJoinProgress{number, true, std::nullopt};
     const auto home = context.home_joining->receive(
         context.db,
         git,
@@ -102,7 +101,7 @@ HomeJoinProgress check_joining_home(holder_context& context) {
         context.registry_path,
         now_epoch_seconds()
     );
-    HomeJoinProgress out{number, std::nullopt};
+    HomeJoinProgress out{number, false, std::nullopt};
     if (home) {
       out.project = get_project(context, home->project_id);
       stop(context);

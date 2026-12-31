@@ -495,7 +495,7 @@ HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin
 
 void ask_to_join_home(holder_context&, std::string, std::string) {}
 
-HomeJoinProgress check_joining_home(holder_context&) { return HomeJoinProgress{}; }
+HomeJoinProgress check_joining_home(holder_context&, bool) { return HomeJoinProgress{}; }
 
 void stop_joining_home(holder_context&) {}
 
@@ -835,6 +835,9 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& c
 }
 
 Identity create_identity(holder_context&, std::string) { return {}; }
+IdentityBriefing get_identity_briefing(holder_context&, std::string, std::string, std::string,
+                                        std::string, std::string, std::optional<std::string>,
+                                        std::int32_t) { return {}; }
 Identity get_identity(holder_context&, std::string, std::string) { return {}; }
 Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::string, std::int32_t,
                                           std::optional<std::string>) { return {}; }
@@ -847,6 +850,13 @@ Identity set_preferred_name(holder_context&, std::string, std::string, const Pre
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+Claim add_resource_attribution(holder_context&, std::string, std::string, const NewResourceAttribution&) { return {}; }
+Page<Claim> list_resource_attributions(holder_context&, std::string, std::string,
+                                        std::optional<ListResourceAttributionsRole>, std::int32_t,
+                                        std::optional<std::string>) { return {}; }
+Page<Claim> list_identity_attributions(holder_context&, std::string, std::string,
+                                        std::optional<ListIdentityAttributionsRole>, std::int32_t,
+                                        std::optional<std::string>) { return {}; }
 Page<Claim> list_claims(holder_context&, std::string, ListClaimsObjectType, std::string,
                         ListClaimsScope, std::int32_t, std::optional<std::string>) { return {}; }
 

@@ -148,22 +148,25 @@ void trust_server_in(const HomeToJoin& home, const holder::git::RemoteAccess& ac
   );
 }
 
-// Never over a key this device has, nor for a project that lost its own: anybody can read a
-// project's two IDs in its repository.
-void store_key(const Project& project, bool is_here, const std::string& key) {
+// Whether to store the key that came. Never over one this device has, nor for a project that lost
+// its own: anybody can read a project's two IDs in its repository.
+bool needs_key(const Project& project, bool is_here, const std::string& key) {
+  // One that another code brought, and that hasn't opened anything.
+  const bool unproven = is_here && key_is_unproven(project);
   std::string own;
   const Erased erased(own);
   try {
     own = holder::privacy::export_project_key(project.project_id, *project.project_key_id);
   } catch (const holder::privacy::PrivacyError& error) {
     if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing) throw;
-    if (is_here)
+    if (is_here && !unproven)
       throw ConflictError("this device already has that Home, but not its key. Import its recovery "
                           "key instead");
-    holder::privacy::import_project_key(project.project_id, *project.project_key_id, key);
-    return;
+    return true;
   }
-  if (own != key) throw ConflictError("this device has another key for the Home in that code");
+  if (own == key) return false;
+  if (!unproven) throw ConflictError("this device has another key for the Home in that code");
+  return true;
 }
 
 } // namespace
@@ -223,19 +226,21 @@ HomeInvitation::Step HomeInvitation::check(long long now) {
 DeviceInvitation::Typed HomeInvitation::confirm(const std::string& typed, long long now) {
   const auto current = holder::project::ProjectRepo(db_).get(home_.project_id);
   if (!current || !is_home(*current)) throw ConflictError("this device's Home has changed");
+  // Home's key only comes out for the right number.
+  std::string message;
+  if (!invitation_.is_number(typed)) return invitation_.confirm(typed, "", message, now);
   const auto id = holder::identity::uuid_v4();
   auto text = json{
       {"project_id", home_.project_id},
       {"project_key_id", *home_.project_key_id},
       {"key", holder::privacy::export_project_key(home_.project_id, *home_.project_key_id)},
       {"id_scheme", holder::model::to_string(home_.id_scheme)},
-      {"name", home_.name},
+      {"name", holder::text::utf8_prefix(home_.name, kLongestHomeName)},
       {"device_id", id},
   };
   const Erased key(text["key"].get_ref<std::string&>());
   auto opens_home = text.dump();
   const Erased whole(opens_home);
-  std::string message;
   const auto result = invitation_.confirm(typed, opens_home, message, now);
   if (result != DeviceInvitation::Typed::Right) return result;
   opens_home_ = std::move(message);
@@ -288,6 +293,12 @@ std::optional<std::string> HomeJoining::number() {
   return value_sent_ ? std::optional(joining_.number()) : std::nullopt;
 }
 
+bool HomeJoining::has_arrived() {
+  if (messages_ && !opens_home_)
+    if (const auto message = look()) opens_home_ = joining_.receive_home(*message);
+  return opens_home_.has_value();
+}
+
 std::optional<Project> HomeJoining::receive(
     holder::platform::Db& db,
     holder::git::GitOps& git,
@@ -295,11 +306,7 @@ std::optional<Project> HomeJoining::receive(
     const fs::path& registry_path,
     long long now
 ) {
-  if (!messages_) return std::nullopt;
-  if (!opens_home_) {
-    if (const auto message = look()) opens_home_ = joining_.receive_home(*message);
-    if (!opens_home_) return std::nullopt;
-  }
+  if (!has_arrived()) return std::nullopt;
   auto body = json::parse(*opens_home_);
   Project project;
   project.project_id = body.at("project_id").get<std::string>();
@@ -339,9 +346,9 @@ std::optional<Project> HomeJoining::receive(
         repo.list()
     );
   }
-  store_key(project, repo.get(project.project_id).has_value(), key);
   const auto operation = git.lock_operation(project.root_path);
   const bool is_new = !repo.get(project.project_id);
+  const bool brings_key = needs_key(project, !is_new, key);
   if (is_new) {
     git.open_or_init(project.root_path);
     // Before the project: without it, a commit made here would start a history of its own.
@@ -350,9 +357,15 @@ std::optional<Project> HomeJoining::receive(
   }
   // So that it becomes this device's Home even if Holder is stopped before its cards are here. This
   // too before the project, which would otherwise stay as one like any other.
-  if (!is_home(project))
-    holder::core::RealFs().write_file(fs::path(project.root_path) / kJoinedHomePath, "");
+  if (!is_home(project) && (is_new || brings_key))
+    holder::core::RealFs().write_file(
+        fs::path(project.root_path) / kJoinedHomePath,
+        brings_key ? kKeyCameAlong : ""
+    );
   if (is_new) repo.create(project);
+  // Last, as it goes together with the project.
+  if (brings_key)
+    holder::privacy::import_project_key(project.project_id, *project.project_key_id, key);
   remember_this_device(project, device_id);
   if (!registry_path.empty()) holder::core::ProjectRegistry(registry_path).restore(project);
   erase(*opens_home_);

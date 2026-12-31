@@ -68,6 +68,7 @@ import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.sync.JoinState
 import team.holder.android.sync.joinMyHome
@@ -91,7 +92,9 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
         viewModelScope,
         read = HolderNative::readHomeCode,
         access = ::access,
-        join = { code, scannedAt, report -> joinMyHome(code, deviceName(application), scannedAt, report = report) },
+        join = { code, scannedAt, wasAdded, report ->
+            joinMyHome(code, deviceName(application), scannedAt, wasAdded = wasAdded, report = report)
+        },
         homeCards = {
             HolderNative.listProjects().firstOrNull { it.isHome }?.let { HolderNative.listProjectActivity()[it.projectId]?.cardCount }
         },
@@ -107,7 +110,8 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
 
     override fun onCleared() {
         // The rest needs no screen.
-        if ((flow.step.value as? JoinHomeStep.Joining)?.state is JoinState.Fetching) GitSyncScheduler.enqueueSoon(getApplication())
+        val state = (flow.step.value as? JoinHomeStep.Joining)?.state
+        if (state is JoinState.Fetching || state is JoinState.Switching) GitSyncScheduler.enqueueSoon(getApplication())
     }
 
     private suspend fun access(owner: String, repo: String, signIn: Boolean): HomeAccess {
@@ -132,17 +136,24 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
                 "Holder couldn't check your GitHub sign-in (${githubCheckFailureReason(it.reason)}). Try again once you're online.",
             )
         }
+        val login = GitHubConnection.signedInLogin(context)
         val asks = object : HomeRepository {
             override suspend fun access() = GitHubConnection.repositoryAccess(context, owner, repo)
             override suspend fun isOrganisations() = GitHubConnection.isOrganisation(context, owner)
-            override suspend fun others() = when (val all = GitHubConnection.contributors(context, owner, repo)) {
+            override suspend fun others() = when (
+                val all = if (login.equals(owner, ignoreCase = true)) {
+                    GitHubConnection.contributors(context, owner, repo)
+                } else {
+                    GitHubConnection.everyoneWithAccess(context, owner, repo)
+                }
+            ) {
                 is GitHubResult.Failure -> all
                 is GitHubResult.Success ->
-                    GitHubResult.Success(all.value.map { it.login }.filterNot { it.equals(owner, ignoreCase = true) })
+                    GitHubResult.Success(all.value.map { it.login }.filterNot { it.equals(login, ignoreCase = true) })
             }
         }
         val settings = (status as? GitHubStatus.Connected)?.installationSettingsUrl
-        return homeAccess(owner, repo, GitHubConnection.signedInLogin(context), asks, settings)
+        return homeAccess(owner, repo, login, asks, settings)
     }
 }
 
@@ -218,9 +229,12 @@ fun JoinHomeScreen(
             )
         },
         onItsMine = model.flow::itsMine,
+        onMyOwnCode = model.flow::itsMyOwnCode,
+        onItWasAdded = model.flow::itWasAdded,
         onSignIn = model.flow::signIn,
         onTryAgain = model.flow::tryAgain,
         onStartOver = model.flow::startOver,
+        onGiveUp = model.flow::giveUp,
         onOpenUrl = { openUrlExternally(context, it) },
         camera = {
             QrScanner(
@@ -244,13 +258,16 @@ internal fun JoinHomeContent(
     onUseFile: () -> Unit,
     onAppSettings: () -> Unit,
     onItsMine: () -> Unit,
+    onMyOwnCode: () -> Unit,
+    onItWasAdded: () -> Unit,
     onSignIn: () -> Unit,
     onTryAgain: () -> Unit,
     onStartOver: () -> Unit,
+    onGiveUp: () -> Unit,
     onOpenUrl: (String) -> Unit,
     camera: @Composable () -> Unit,
 ) {
-    BackHandler(enabled = step is JoinHomeStep.Scanning || step is JoinHomeStep.IsItYours, onBack = onStartOver)
+    BackHandler(enabled = step is JoinHomeStep.Scanning || step is JoinHomeStep.IsItYours || step is JoinHomeStep.NotOnlyYou, onBack = onStartOver)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -290,7 +307,7 @@ internal fun JoinHomeContent(
                 is JoinHomeStep.IsItYours -> {
                     Title("Is this your Home?")
                     Text(
-                        if (step.owner != null) "It's on GitHub, in ${step.owner}'s account." else "It's on ${step.server}.",
+                        parseGitHubOwnerRepo(step.address)?.let { (owner, repo) -> "It's $owner/$repo on GitHub." } ?: "It's on ${step.server}.",
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(step.address, style = MaterialTheme.typography.bodySmall)
@@ -315,7 +332,14 @@ internal fun JoinHomeContent(
                     TextButton(onClick = onTryAgain) { Text("Try Again") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
-                is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver)
+                is JoinHomeStep.NotOnlyYou -> {
+                    Title("Is this code from your own computer?")
+                    Text("${named(step.others)} can use ${step.repository} on GitHub too.")
+                    Text("If somebody else gave you the code, stop here. Your cards and the keys of your projects would go to them.")
+                    Button(onClick = onMyOwnCode) { Text("Yes, It's From My Computer") }
+                    TextButton(onClick = onStartOver) { Text("Cancel") }
+                }
+                is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver, onGiveUp, onItWasAdded)
                 is JoinHomeStep.Stopped -> {
                     Trouble(step.reason)
                     if (hasCamera) Button(onClick = onScan) { Text("Scan Again") }
@@ -327,7 +351,14 @@ internal fun JoinHomeContent(
 }
 
 @Composable
-private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: () -> Unit, onCancel: () -> Unit) {
+private fun ColumnScope.Joining(
+    state: JoinState,
+    onDone: () -> Unit,
+    onScan: () -> Unit,
+    onCancel: () -> Unit,
+    onGiveUp: () -> Unit,
+    onItWasAdded: () -> Unit,
+) {
     when (state) {
         is JoinState.Asking, is JoinState.Waiting -> {
             Busy("Waiting for your computer…")
@@ -346,11 +377,20 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
             StillTrying(state.trouble)
             TextButton(onClick = onCancel) { Text("Cancel") }
         }
+        JoinState.WasItAdded -> {
+            Title("Does your computer say that this phone can open your Home now?")
+            Text("If it doesn't, somebody else's code brought you here. Cancel, and nothing on this phone goes anywhere.")
+            Button(onClick = onItWasAdded) { Text("Yes, It Does") }
+            TextButton(onClick = onCancel) { Text("Cancel") }
+        }
         is JoinState.Fetching -> {
             Busy("Your computer said yes. Getting your cards…")
             StillTrying(state.trouble)
             Text("You can leave this screen. Holder finishes by itself.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onGiveUp) { Text("Cancel") }
         }
+        JoinState.Switching -> Busy("Your cards are here. Finishing…")
+        JoinState.Stopping -> Busy("Stopping…")
         JoinState.Joined -> {
             Title("Your Home is here")
             Text("Your other projects are on their way.")
@@ -360,11 +400,22 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
             Trouble("The code has run out. Make a new one on your computer.")
             Button(onClick = onScan) { Text("Scan Again") }
         }
+        is JoinState.NotRemoved -> {
+            Trouble("That Home couldn't be removed again: ${state.reason}")
+            Text("Delete it in your list of projects, or Holder may still finish joining it.")
+            Button(onClick = onDone) { Text("Done") }
+        }
         is JoinState.Failed -> {
             Trouble("This phone couldn't join your Home: ${state.reason}")
             Button(onClick = onScan) { Text("Scan Again") }
         }
     }
+}
+
+/** An organisation can have hundreds. */
+internal fun named(people: List<String>): String {
+    val shown = if (people.size > 6) people.take(5) + "${people.size - 5} others" else people
+    return if (shown.size < 2) shown.joinToString() else shown.dropLast(1).joinToString() + " and " + shown.last()
 }
 
 /** The welcome card is one that Holder made. */

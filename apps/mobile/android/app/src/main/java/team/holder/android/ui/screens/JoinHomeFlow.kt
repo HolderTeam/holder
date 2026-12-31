@@ -1,12 +1,15 @@
 package team.holder.android.ui.screens
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.contract.HomeToJoin
@@ -15,6 +18,7 @@ import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.sync.JoinState
+import team.holder.android.sync.JoiningGivenUp
 import team.holder.android.sync.sinceBoot
 import team.holder.android.ui.githubErrorMessage
 
@@ -30,13 +34,16 @@ sealed interface JoinHomeStep {
     data class Checking(val what: String) : JoinHomeStep
     /** GitHub has to be changed first, at [url] if that's known. */
     data class NotAllowed(val reason: String, val url: String? = null) : JoinHomeStep
+    /** [others] can use [repository] too, so the person has to know whose Home it is. */
+    data class NotOnlyYou(val repository: String, val others: List<String>) : JoinHomeStep
     data class Joining(val state: JoinState) : JoinHomeStep
     data class Stopped(val reason: String) : JoinHomeStep
 }
 
 /** What GitHub says about this phone and Home's repository. */
 sealed interface HomeAccess {
-    data object Ready : HomeAccess
+    /** [others] can use an organisation's repository too. */
+    data class Ready(val others: List<String> = emptyList()) : HomeAccess
     data class SignedOut(val error: String? = null) : HomeAccess
     data class Refused(val reason: String, val url: String? = null) : HomeAccess
 }
@@ -45,7 +52,7 @@ sealed interface HomeAccess {
 internal interface HomeRepository {
     suspend fun access(): GitHubResult<RepositoryAccess>
     suspend fun isOrganisations(): GitHubResult<Boolean>
-    /** Everybody else who can use it, or has been invited to. */
+    /** Everybody else who can use it. In a person's own account, also those who have been invited to. */
     suspend fun others(): GitHubResult<List<String>>
 }
 
@@ -73,8 +80,8 @@ internal suspend fun homeAccess(owner: String, repo: String, login: String?, ask
             settings,
         )
     }
+    val others = asks.others().orRefuse { return it }
     if (own) {
-        val others = asks.others().orRefuse { return it }
         if (others.isNotEmpty()) {
             return HomeAccess.Refused(
                 "${others.joinToString()} can use $owner/$repo too, and Home is only for you. If you made this Home, take them " +
@@ -83,7 +90,7 @@ internal suspend fun homeAccess(owner: String, repo: String, login: String?, ask
             )
         }
     }
-    return HomeAccess.Ready
+    return HomeAccess.Ready(others)
 }
 
 private inline fun <T> GitHubResult<T>.orRefuse(leave: (HomeAccess.Refused) -> Nothing): T = when (this) {
@@ -96,9 +103,9 @@ class JoinHomeFlow(
     private val scope: CoroutineScope,
     private val read: (code: String) -> HomeToJoin,
     private val access: suspend (owner: String, repo: String, signIn: Boolean) -> HomeAccess,
-    private val join: suspend (code: String, scannedAt: Long, report: (JoinState) -> Unit) -> Unit,
+    private val join: suspend (code: String, scannedAt: Long, wasAdded: suspend () -> Unit, report: (JoinState) -> Unit) -> Unit,
     private val homeCards: () -> Int?,
-    /** Keeps the code while Android may close the app, as during the sign-in in a browser. */
+    /** Keeps the code while Android may close the app, which is only during the sign-in in a browser. */
     private val keep: (code: String?, scannedAt: Long) -> Unit = { _, _ -> },
     private val now: () -> Long = ::sinceBoot,
 ) {
@@ -129,7 +136,6 @@ class JoinHomeFlow(
             home = found
             code = text
             scannedAt = at
-            keep(text, at)
             val cards = withContext(Dispatchers.IO) { runCatching { homeCards() }.getOrNull() }
             steps.value =
                 JoinHomeStep.IsItYours(found.server, found.address, parseGitHubOwnerRepo(found.address)?.first, cards)
@@ -155,13 +161,50 @@ class JoinHomeFlow(
             return@doing
         }
         steps.value = JoinHomeStep.Checking(if (signIn) "Signing in to GitHub…" else "Checking GitHub…")
-        when (val can = access(owner, repo, signIn)) {
+        if (signIn) keep(code, scannedAt)
+        val can = access(owner, repo, signIn)
+        keep(null, 0)
+        when (can) {
             is HomeAccess.SignedOut -> steps.value = JoinHomeStep.SignIn(owner, can.error)
             is HomeAccess.Refused -> steps.value = JoinHomeStep.NotAllowed(can.reason, can.url)
-            HomeAccess.Ready -> {
-                keep(null, 0) // Asking twice with one code would look like two devices.
-                join(code, scannedAt) { steps.value = JoinHomeStep.Joining(it) }
-            }
+            is HomeAccess.Ready ->
+                if (can.others.isEmpty()) joinNow() else steps.value = JoinHomeStep.NotOnlyYou("$owner/$repo", can.others)
+        }
+    }
+
+    /** The code is from the person's own computer, though others can use Home's repository. */
+    fun itsMyOwnCode() {
+        if (steps.value is JoinHomeStep.NotOnlyYou) doing { joinNow() }
+    }
+
+    private var added = CompletableDeferred<Unit>()
+
+    /** The person's computer says that this phone can open Home now. */
+    fun itWasAdded() {
+        if ((steps.value as? JoinHomeStep.Joining)?.state is JoinState.WasItAdded) added.complete(Unit)
+    }
+
+    private var attempt: Job? = null
+
+    private suspend fun joinNow() {
+        // The one before may still wait for the network, and what it does last would end this one.
+        steps.value = JoinHomeStep.Joining(JoinState.Asking())
+        attempt?.join()
+        attempt = currentCoroutineContext().job
+        added = CompletableDeferred()
+        join(code, scannedAt, added::await) { steps.value = JoinHomeStep.Joining(it) }
+    }
+
+    /** Home is here, but its cards don't come. What came of it goes again, which waits for a fetch to end. */
+    fun giveUp() {
+        val joining = work
+        if ((steps.value as? JoinHomeStep.Joining)?.state !is JoinState.Fetching || joining == null) return
+        steps.value = JoinHomeStep.Joining(JoinState.Stopping)
+        joining.cancel(JoiningGivenUp())
+        work = scope.launch {
+            joining.join()
+            // Unless it says that it couldn't.
+            if ((steps.value as? JoinHomeStep.Joining)?.state is JoinState.Stopping) steps.value = JoinHomeStep.Start
         }
     }
 
@@ -171,6 +214,7 @@ class JoinHomeFlow(
     }
 
     fun startOver() {
+        work?.cancel(JoiningGivenUp()) // A Home can arrive at this very moment.
         stop()
         steps.value = JoinHomeStep.Start
     }

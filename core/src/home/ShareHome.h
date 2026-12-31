@@ -87,6 +87,7 @@ class HomeJoining {
   // The person must agree to this before ask(). See DeviceJoining.
   const HomeToJoin& home() const { return joining_.home(); }
   const std::string& server() const { return joining_.server(); }
+  bool is_for(const std::string& code) const { return joining_.is_for(code); }
 
   // Trusts Home's SSH server if this device never had a key for it and the server proves to have
   // one that is in the code, and then asks to join. Waits for the network. Throws ConflictError for
@@ -102,6 +103,10 @@ class HomeJoining {
   // Six digits to show, once the other device has answered and can work them out too. Waits for the
   // network until then. Throws ConflictError if there was a second answer.
   std::optional<std::string> number();
+
+  // Whether what opens Home has come, as it does once the number was typed. Waits for the network
+  // until then.
+  bool has_arrived();
 
   // Once the number was typed: makes Home a project here, waiting for its first sync, and returns
   // it. Then sync it, and call use_home; home_to_finish has it until then. Nothing while the person

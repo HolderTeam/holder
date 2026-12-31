@@ -69,9 +69,8 @@ struct holder_context {
   std::shared_ptr<holder::git::GitCredentialProvider> credential_provider; // nullable
   // A host can supply its device keyring for location binding metadata.
   holder::privacy::SecretStore* secret_store = nullptr;
-  // While this device is joining a Home (api/HomeJoining.cpp), and the code it scanned.
+  // While this device is joining a Home (api/HomeJoining.cpp).
   std::shared_ptr<holder::home::HomeJoining> home_joining;
-  std::string home_joining_code;
 };
 
 namespace holder::capi {

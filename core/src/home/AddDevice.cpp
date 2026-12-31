@@ -65,6 +65,18 @@ void erase(std::string& text) {
   text.clear();
 }
 
+// What was typed as a number, or nothing if it isn't one.
+std::string digits_of(const std::string& typed) {
+  std::string digits;
+  std::ranges::copy_if(typed, std::back_inserter(digits), [](char c) {
+    return c != ' ';
+  });
+  const bool is_one = digits.size() == kNumberDigits && std::ranges::all_of(digits, [](char c) {
+                        return c >= '0' && c <= '9';
+                      });
+  return is_one ? digits : "";
+}
+
 std::string encoded(const unsigned char* data, std::size_t size) {
   constexpr int variant = sodium_base64_VARIANT_URLSAFE_NO_PADDING;
   std::string out(sodium_base64_encoded_len(size, variant), '\0');
@@ -529,6 +541,13 @@ DeviceInvitation::Request DeviceInvitation::receive_value(
   return Request::Answered;
 }
 
+bool DeviceInvitation::is_number(const std::string& typed) const {
+  const auto digits = digits_of(typed);
+  // Before the other device's value there's no number, so nothing typed can be right.
+  return digits.size() == kNumberDigits && !number_.empty() &&
+         sodium_memcmp(digits.data(), number_.data(), kNumberDigits) == 0;
+}
+
 DeviceInvitation::Typed DeviceInvitation::confirm(
     const std::string& typed,
     const std::string& opens_home,
@@ -537,16 +556,8 @@ DeviceInvitation::Typed DeviceInvitation::confirm(
 ) {
   message.clear();
   if (ended(now)) return Typed::Ended;
-  std::string digits;
-  std::ranges::copy_if(typed, std::back_inserter(digits), [](char c) {
-    return c != ' ';
-  });
-  if (digits.size() != kNumberDigits || !std::ranges::all_of(digits, [](char c) {
-        return c >= '0' && c <= '9';
-      }))
-    return Typed::NotANumber;
-  // Before the other device's value there's no number, so nothing typed can be right.
-  if (number_.empty() || sodium_memcmp(digits.data(), number_.data(), kNumberDigits) != 0) {
+  if (digits_of(typed).empty()) return Typed::NotANumber;
+  if (!is_number(typed)) {
     if (++tries_ < kNumberTries) return Typed::Wrong;
     end(Reason::WrongNumbers);
     return Typed::Ended;
@@ -575,6 +586,8 @@ bool DeviceInvitation::ended(long long now) {
   latest_ = now;
   return ended_;
 }
+
+bool DeviceJoining::is_for(const std::string& code) const { return hash(code) == code_hash_; }
 
 DeviceJoining::DeviceJoining(const std::string& code) {
   require_sodium();
