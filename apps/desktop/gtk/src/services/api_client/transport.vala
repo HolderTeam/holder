@@ -185,7 +185,7 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         if (status == 404) {
             return "Holder could not find the requested item. Refresh and try again.";
         }
-        return "The Holder backend could not complete the request. Check the Debug tool for details.";
+        return "The Holder backend could not complete the request. Open Troubleshooting for details.";
     }
 
     private static string diagnostic_http_code(string code) {

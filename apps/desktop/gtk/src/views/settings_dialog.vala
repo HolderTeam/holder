@@ -159,7 +159,7 @@ public class SettingsDialog : Adw.Dialog {
     private static bool start_search(Gtk.Widget widget, Variant? args) {
         var dialog = (SettingsDialog) widget;
         dialog.split.show_content = false;
-        return dialog.search.grab_focus();
+        return dialog.search.visible && dialog.search.grab_focus();
     }
 
     private void leave_search() {

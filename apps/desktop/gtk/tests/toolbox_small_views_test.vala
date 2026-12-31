@@ -225,7 +225,7 @@ private void test_the_debug_log_folds_repeats() {
     log.append("again");
     var lines = log.text().split("\n");
     assert(lines.length == 4);
-    assert(lines[0].has_suffix("] again (×3)") && lines[1].has_suffix("] other") && lines[2].has_suffix("] again"));
+    assert(Regex.match_simple("\\] again \\(×3, last \\d\\d:\\d\\d:\\d\\d\\)$", lines[0]) && lines[1].has_suffix("] other") && lines[2].has_suffix("] again"));
     log.clear();
     log.append("again");
     assert(log.text().has_suffix("] again\n"));

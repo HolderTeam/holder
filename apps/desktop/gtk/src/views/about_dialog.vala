@@ -6,6 +6,8 @@ public class AboutDialog : SettingsDialog {
 
     private DebugLog log;
     private ITextClipboard clipboard;
+    // Until it is loaded.
+    private LocalInfoFlowController? info;
     private bool at_newest = true;
     private uint following = 0;
     internal Gtk.ScrolledWindow log_scroll { get; private set; }
@@ -19,11 +21,11 @@ public class AboutDialog : SettingsDialog {
         base("About Holder");
         this.log = log;
         this.clipboard = clipboard;
+        this.info = info;
         // There is nothing to set here.
         search.visible = false;
         add_category(build_about_page(), "Version and licence");
         add_category(build_troubleshooting_page(), "When something is wrong");
-        load_info.begin(info);
     }
 
     private static Adw.PreferencesPage build_about_page() {
@@ -54,11 +56,12 @@ public class AboutDialog : SettingsDialog {
         var page = new Adw.PreferencesPage() {
             name = TROUBLESHOOTING, title = "Troubleshooting", icon_name = "applications-engineering-symbolic"
         };
+        page.map.connect(load_info_once);
 
         var this_holder = new Adw.PreferencesGroup() {
             title = "This Holder",
-            description = "If you ask for help, copy this and send it along. It names your projects, " +
-                "but has nothing from your cards."
+            description = "If you ask for help, copy this and send it along. It names your projects " +
+                "and can have the address of your Git server, but has nothing from your cards."
         };
         info_row = new Adw.ExpanderRow() {
             use_markup = false, title = "Holder %s on %s".printf(VERSION, system_name()), subtitle = "Looking…"
@@ -106,7 +109,31 @@ public class AboutDialog : SettingsDialog {
     }
 
     private static string system_name() {
-        return Environment.get_os_info(OsInfoKey.PRETTY_NAME) ?? "an unknown system";
+        var pretty = Environment.get_os_info(OsInfoKey.PRETTY_NAME);
+        if (pretty != null) return (!) pretty;
+        // A Mac gives no more than "macOS".
+        var name = Environment.get_os_info(OsInfoKey.NAME) ?? "an unknown system";
+        string plist;
+        try {
+            FileUtils.get_contents("/System/Library/CoreServices/SystemVersion.plist", out plist);
+        } catch (FileError e) {
+            return name;
+        }
+        return "%s %s".printf(name, mac_version(plist)).strip();
+    }
+
+    internal static string mac_version(string plist) {
+        MatchInfo match;
+        if (!/<key>ProductVersion<\/key>\s*<string>([^<]*)<\/string>/.match(plist, 0, out match)) return "";
+        return match.fetch(1) ?? "";
+    }
+
+    // Counting every project's cards is only worth it for somebody who looks.
+    private void load_info_once() {
+        if (info == null) return;
+        var wanted = (!) info;
+        info = null;
+        load_info.begin(wanted);
     }
 
     private async void load_info(LocalInfoFlowController info) {

@@ -29,6 +29,12 @@ private class AboutFixture : Object {
             log, new HolderLinux.LocalInfoFlowController(context, new HolderLinux.LocalInfoController()), clipboard);
         window.present();
         dialog.present(window);
+        // Nothing is asked of the service until somebody looks.
+        av_settle();
+        assert(dialog.info_row.subtitle == "Looking…");
+        // There is nothing to search here.
+        assert(!((!) dialog.search).grab_focus());
+        dialog.show_category(HolderLinux.AboutDialog.TROUBLESHOOTING);
         assert(wait_for_condition(() => dialog.copy_info_btn.sensitive));
     }
 
@@ -40,7 +46,6 @@ private class AboutFixture : Object {
 
 private void test_troubleshooting_has_what_a_helper_needs() {
     var f = new AboutFixture(new MainControllerFakeApi());
-    f.dialog.show_category(HolderLinux.AboutDialog.TROUBLESHOOTING);
     assert(f.dialog.info_row.subtitle == "Its service is running.");
     f.dialog.copy_info_btn.clicked();
     assert(f.clipboard.text.has_prefix("# Holder " + HolderLinux.VERSION));
@@ -81,8 +86,15 @@ private void test_troubleshooting_works_without_the_service() {
     f.destroy();
 }
 
+private void test_a_macs_version_is_read() {
+    assert(HolderLinux.AboutDialog.mac_version("<dict>\n\t<key>ProductName</key>\n\t<string>macOS</string>\n" +
+        "\t<key>ProductVersion</key>\n\t<string>27.0.1</string>\n</dict>") == "27.0.1");
+    assert(HolderLinux.AboutDialog.mac_version("") == "");
+}
+
 internal void register_about_dialog_tests() {
     av_add_test("/app_views/about/troubleshooting", test_troubleshooting_has_what_a_helper_needs);
+    av_add_test("/app_views/about/mac_version", test_a_macs_version_is_read);
     av_add_test("/app_views/about/without_service", test_troubleshooting_works_without_the_service);
 }
 

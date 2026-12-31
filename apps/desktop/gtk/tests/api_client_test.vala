@@ -2015,7 +2015,7 @@ private void test_non_2xx_json_without_error_object_maps_to_http_fallback() {
             client.list_projects.end(res);
         } catch (Error e) {
             got_http = (e is HolderLinux.ApiError.HTTP);
-            has_fallback_message = e.message.contains("Check the Debug tool for details.");
+            has_fallback_message = e.message.contains("Open Troubleshooting for details.");
         }
         done = true;
     });
