@@ -325,7 +325,8 @@ TEST_CASE(
       10,
       std::nullopt,
       true,
-      false
+      false,
+      std::nullopt
   );
   REQUIRE(cards.items.size() == 1);
   REQUIRE(cards.items[0].title == "Welcome to Holder");
@@ -358,7 +359,11 @@ TEST_CASE("Home can be recovered but not shared", "[contract][projects][home]") 
 
   using Purpose = contract::RecoveryTokenExportRequestPurpose;
   try {
-    contract::export_project_recovery_token(host.context, home.project_id, {"1234"});
+    contract::export_project_recovery_token(
+        host.context,
+        home.project_id,
+        {"velvet badger lantern"}
+    );
     FAIL("Home was shared");
   } catch (const contract::Conflict& error) {
     CHECK(std::string(error.what()) == contract::HOME_IS_PRIVATE);
@@ -366,14 +371,16 @@ TEST_CASE("Home can be recovered but not shared", "[contract][projects][home]") 
   const auto file = contract::export_project_recovery_token(
       host.context,
       home.project_id,
-      {"1234", Purpose::Recover}
+      {"velvet badger lantern", Purpose::Recover}
   );
   CHECK_FALSE(file.recovery_token.empty());
 
   // On another device it opens as before.
   Host another;
-  const auto opened =
-      contract::import_recovery_token_global(another.context, {"1234", file.recovery_token});
+  const auto opened = contract::import_recovery_token_global(
+      another.context,
+      {"velvet badger lantern", file.recovery_token}
+  );
   CHECK(opened.project_id == home.project_id);
 }
 

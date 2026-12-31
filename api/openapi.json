@@ -96,6 +96,75 @@
         }
       }
     },
+    "/ai/assignments/{assignment_id}/undo": {
+      "post": {
+        "summary": "Preview or undo confirmed saves from a local Assistant assignment.",
+        "description": "Confirm the same selection and explicitly identify any creations to move to Trash.\nRecheck dependencies and later edits before writing new Git saves. Refresh a stale\npreview before trying again. No model, conversation or external MCP access is used.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiAssignmentUndoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssignmentUndoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/capabilities": {
       "get": {
         "summary": "Get local model runner capabilities",
@@ -4361,8 +4430,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4418,7 +4507,7 @@
             }
           },
           "409": {
-            "description": "A thread with this ID already exists or Git has locked the project (repository_locked)",
+            "description": "A thread with this ID already exists, Git has locked the project (repository_locked), or its key is missing (key_missing)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4428,7 +4517,17 @@
             }
           },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6347,8 +6446,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7679,6 +7798,54 @@
         }
       }
     },
+    "/passwords/generate": {
+      "post": {
+        "summary": "Make up a password for a recovery file or an invitation.",
+        "description": "Six words chosen at random, which is too many to guess and few enough to write down. Each call\ngives another. It is not logged or stored.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedPasswordResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ping": {
       "get": {
         "summary": "Liveness check returning plain text, unauthenticated.",
@@ -8364,8 +8531,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8380,7 +8567,7 @@
     "/projects/{project_id}/cards": {
       "get": {
         "summary": "Page through a project's live cards.",
-        "description": "Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.\nRebuilding the projection from the same card files preserves this order.\n\nFilters combine. Each page reads current data; iterating is not a snapshot.",
+        "description": "By default this is what the main views show: plain cards, and with tag also the AI cards and threads someone\ngave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.\n\nTag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.\nRebuilding the projection from the same card files preserves this order.\n\nFilters combine. Each page reads current data; iterating is not a snapshot.",
         "parameters": [
           {
             "name": "project_id",
@@ -8502,11 +8689,34 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "Include each card's count of live children.",
+              "description": "Include each card's count of live children: those the main views show, or every one when card_type is given.",
               "default": false,
               "title": "Include Child Count"
             },
-            "description": "Include each card's count of live children."
+            "description": "Include each card's count of live children: those the main views show, or every one when card_type is given."
+          },
+          {
+            "name": "card_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "any",
+                    "ai",
+                    "thread"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Omit for the cards the main views show; any selects every card, including types this Holder doesn't know; ai and thread select only that type.",
+              "title": "Card Type"
+            },
+            "description": "Omit for the cards the main views show; any selects every card, including types this Holder doesn't know; ai and thread select only that type."
           }
         ],
         "responses": {
@@ -10312,7 +10522,7 @@
     "/projects/{project_id}/cards/{card_id}/neighbours": {
       "get": {
         "summary": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.",
-        "description": "Lets a client offer next and previous cards without listing the project. A missing or trashed card is not\nfound.",
+        "description": "Lets a client offer next and previous cards without listing the project. For a card the main views show, these\nare other cards they show; for an AI card or a thread, others of its type. A missing or trashed card is not\nfound.",
         "parameters": [
           {
             "name": "project_id",
@@ -15951,8 +16161,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16061,8 +16291,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16364,8 +16614,8 @@
     },
     "/projects/{project_id}/recovery-token/export": {
       "post": {
-        "summary": "Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels without\nany user or password in it.",
-        "description": "A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another\ndevice with access to that remote can add the project. A plain project without a remote is InvalidArgument, as\nis an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.",
+        "summary": "Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote travels\nwithout any user or password in it.",
+        "description": "A plain project's token holds no key and needs no password: it names the project and its Git remote, so another\ndevice with access to that remote can add the project. A plain project without a remote is InvalidArgument, as\nis an encrypted project with a password under 12 characters. A Home can only be exported to\nrecover it: otherwise it is a Conflict.",
         "parameters": [
           {
             "name": "project_id",
@@ -16496,7 +16746,7 @@
             }
           },
           "400": {
-            "description": "Invalid argument. The recovery token or its PIN is invalid, or the token belongs to another project.",
+            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project. The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user.",
             "content": {
               "application/json": {
                 "schema": {
@@ -16711,8 +16961,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17421,8 +17691,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18198,7 +18488,7 @@
     "/recovery-token/import": {
       "post": {
         "summary": "Restore a token, finding its project here or making one from the token's metadata.",
-        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
+        "description": "If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its\nown remote: the token's only fills in a missing one. Remote and pull failures\nare reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token\nneeds no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project\nremoved from this device while the import waited is NotFound.",
         "requestBody": {
           "content": {
             "application/json": {
@@ -18231,7 +18521,7 @@
             }
           },
           "400": {
-            "description": "Invalid argument. The recovery token or its PIN is invalid, or the token belongs to another project.",
+            "description": "Invalid argument. The recovery token or its password is invalid, or the token belongs to another project. The recovery token was made by an older or newer Holder. The message says which, and what to do, for the user.",
             "content": {
               "application/json": {
                 "schema": {
@@ -19958,8 +20248,28 @@
               }
             }
           },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
-            "description": "Unexpected failure.",
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {
@@ -20295,6 +20605,142 @@
         ],
         "title": "AiAssignmentPage",
         "description": "A page of this device's Assistant assignments, newest first."
+      },
+      "AiAssignmentUndo": {
+        "properties": {
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Identifies the reviewed state and selection. Empty after confirmation."
+          },
+          "head_oid": {
+            "type": "string",
+            "title": "Head Oid",
+            "description": "Project revision used for the preview, for comparing later changes."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssignmentUndoChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "One outcome per selected save in the assignment's order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview",
+          "head_oid",
+          "changes"
+        ],
+        "title": "AiAssignmentUndo",
+        "description": "Result for the selected saves. Show the original changes and any later work in History."
+      },
+      "AiAssignmentUndoChange": {
+        "properties": {
+          "commit_oid": {
+            "type": "string",
+            "title": "Commit Oid",
+            "description": "Original Git commit ID."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,\nuncertain, locked or stale. Only ready and explicitly confirmed trash steps can write."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Current card title for local review, empty if unavailable."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Tag or link target for local review, empty otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "commit_oid",
+          "status",
+          "title",
+          "value"
+        ],
+        "title": "AiAssignmentUndoChange",
+        "description": "One requested save in the original plan order."
+      },
+      "AiAssignmentUndoRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the assignment."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "undo"
+            ],
+            "title": "Action",
+            "description": "Preview without writing, or confirm the preview."
+          },
+          "saves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Saves",
+            "description": "Full original Git commit IDs to consider, at most sixteen. Never expanded automatically."
+          },
+          "trash": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trash",
+            "description": "Creation saves explicitly chosen for Trash at confirmation. Empty during preview."
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Empty during preview. Echo the returned preview for the same selection to confirm."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "action",
+          "saves",
+          "trash",
+          "preview"
+        ],
+        "title": "AiAssignmentUndoRequest",
+        "description": "Preview or confirm a selection from a local assignment. No card contents are accepted."
+      },
+      "AiAssignmentUndoResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the request was processed. Check each individual outcome."
+          },
+          "data": {
+            "$ref": "#/components/schemas/AiAssignmentUndo",
+            "description": "Selection and review state."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiAssignmentUndoResponse",
+        "description": "Local preview or recorded undo outcomes."
       },
       "AiCardDecision": {
         "properties": {
@@ -24486,7 +24932,7 @@
             },
             "type": "array",
             "title": "Created Cards",
-            "description": "The live cards made in the window, by when they were made and then by ID."
+            "description": "The live cards made in the window, without AI cards and threads, by when they were made and then by ID."
           },
           "updated_cards": {
             "items": {
@@ -24494,7 +24940,7 @@
             },
             "type": "array",
             "title": "Updated Cards",
-            "description": "The live cards last changed in the window, other than by being made, by when and then by ID."
+            "description": "The live cards last changed in the window, other than by being made, without AI cards and threads, by when and\nthen by ID."
           }
         },
         "additionalProperties": false,
@@ -28550,6 +28996,40 @@
         "title": "ExtractionSource",
         "description": "The exact asset bytes from which text was extracted."
       },
+      "GeneratedPassword": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "title": "Password",
+            "description": "Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "GeneratedPassword",
+        "description": "A password Core made up."
+      },
+      "GeneratedPasswordResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GeneratedPassword"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GeneratedPasswordResponse"
+      },
       "GitHubAccount": {
         "properties": {
           "account_id": {
@@ -32498,7 +32978,7 @@
             "minimum": -2147483648,
             "format": "int32",
             "title": "Card Count",
-            "description": "The project's live cards."
+            "description": "The project's live cards, without AI cards and threads."
           },
           "last_card_change_at": {
             "type": "integer",
@@ -32742,7 +33222,7 @@
             "minimum": -2147483648,
             "format": "int32",
             "title": "Card Count",
-            "description": "The project's live cards; present when asked for."
+            "description": "The project's live cards, without AI cards and threads; present when asked for."
           },
           "root_card_count": {
             "type": "integer",
@@ -32750,7 +33230,7 @@
             "minimum": -2147483648,
             "format": "int32",
             "title": "Root Card Count",
-            "description": "The project's live root cards; present when asked for."
+            "description": "The project's live root cards, without AI cards and threads; present when asked for."
           }
         },
         "additionalProperties": false,
@@ -33455,7 +33935,7 @@
           "pin": {
             "type": "string",
             "title": "Pin",
-            "description": "User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds\nno key."
+            "description": "Password that will open the file, as typed: Core ignores spaces, invisible characters and the case of A to Z. At\nleast 12 characters without those. Ignored, and may be empty, for a plain project, whose file holds no key."
           },
           "purpose": {
             "type": "string",
@@ -33474,7 +33954,7 @@
           "pin"
         ],
         "title": "RecoveryTokenExportRequest",
-        "description": "PIN used to wrap the project key, and who the file is for."
+        "description": "Password for the file, and who the file is for."
       },
       "RecoveryTokenGlobalImportResult": {
         "properties": {
@@ -33569,7 +34049,7 @@
           "pin": {
             "type": "string",
             "title": "Pin",
-            "description": "PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no key."
+            "description": "Password the file was made with, as typed; Core ignores the same differences as when exporting. Ignored, and may be\nempty, for a plain project, whose file holds no key."
           },
           "recovery_token": {
             "type": "string",
@@ -33585,7 +34065,7 @@
           "recovery_token"
         ],
         "title": "RecoveryTokenImportRequest",
-        "description": "PIN and recovery key message to restore."
+        "description": "Password and recovery key message to restore."
       },
       "ReindexResult": {
         "properties": {
@@ -34504,6 +34984,18 @@
             "format": "double",
             "title": "Rank",
             "description": "The FTS relevance score; lower scores rank first."
+          },
+          "card_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Type",
+            "description": "What kind of card this is, as on the card: null for a plain card."
           }
         },
         "additionalProperties": false,
@@ -34514,7 +35006,8 @@
           "updated_at",
           "created_at",
           "snippet",
-          "rank"
+          "rank",
+          "card_type"
         ],
         "title": "SearchCard",
         "description": "A card matching a full-text query."

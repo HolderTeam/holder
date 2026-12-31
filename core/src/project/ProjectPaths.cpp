@@ -43,6 +43,27 @@ std::string slugify(const std::string& input) {
   return out;
 } // LCOV_EXCL_LINE
 
+std::string name_from_folder(const std::filesystem::path& root) {
+  std::string name = root.filename().string();
+  if (name.empty()) return "Project";
+
+  for (char& ch : name) {
+    if (ch == '-' || ch == '_') ch = ' ';
+  }
+
+  bool capitalize = true;
+  for (char& ch : name) {
+    if (std::isspace(static_cast<unsigned char>(ch))) {
+      capitalize = true;
+      continue;
+    }
+    ch = capitalize ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch)))
+                    : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    capitalize = false;
+  }
+  return name;
+}
+
 std::string unique_project_root(
     const std::filesystem::path& base_root,
     const std::string& slug,

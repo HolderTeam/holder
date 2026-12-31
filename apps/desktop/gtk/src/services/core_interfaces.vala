@@ -308,12 +308,19 @@ public interface IPrimaryTranslationApi : Object {
         string project_id, string extraction_id, string language) throws Error;
 }
 
+// Makes a password up for a file.
+public interface IPasswordMaker : Object {
+    public abstract async string make_password() throws Error;
+}
+
 public interface IHolderApi : Object {
     public abstract async void health_check() throws Error;
     public abstract async HealthInfo get_health_info() throws Error;
     public abstract async Gee.ArrayList<Project> list_projects() throws Error;
     public abstract async string create_project(string name,
                                                 string privacy_mode = "encrypted_git") throws Error;
+    // Six words, which nothing keeps a copy of.
+    public abstract async string generate_password() throws Error;
     // [purpose] is "share" for a file for someone else, which a Home never has, or "recover".
     public abstract async ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id,
@@ -586,6 +593,8 @@ public interface IHistoryApi : Object {
 }
 
 public interface IAssignmentHistoryApi : Object {
+    public abstract async AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                          string[] saves, string preview, string[] trash) throws Error;
     public abstract async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error;
 }
 

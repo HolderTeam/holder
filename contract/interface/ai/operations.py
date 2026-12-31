@@ -7,9 +7,11 @@ from fastapi import Body, Header, Path, Query
 from authoring import Contract, Stream
 from authoring.routes import ErrorResponse, ResourceOperation
 
-from ..errors import NotFound, RepositoryLocked
+from ..errors import DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from .models import (
     AiAssignmentPage,
+    AiAssignmentUndoRequest,
+    AiAssignmentUndoResponse,
     AiCardDecision,
     AiCardDecisionResponse,
     AiCardEditDecision,
@@ -364,6 +366,18 @@ def register(contract: Contract) -> None:
         is made. This operation is not offered to assistants or external MCP clients."""
 
 
+    @contract.route("POST", "/ai/assignments/{assignment_id}/undo", core=False, raw_media_type="application/json")
+    def undo_ai_assignment(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiAssignmentUndoRequest, Body()],
+    ) -> AiAssignmentUndoResponse:
+        """Preview or undo confirmed saves from a local Assistant assignment.
+
+        Confirm the same selection and explicitly identify any creations to move to Trash.
+        Recheck dependencies and later edits before writing new Git saves. Refresh a stale
+        preview before trying again. No model, conversation or external MCP access is used."""
+
+
     @contract.route("POST", "/ai/runs/{run_id}/plan", core=False, raw_media_type="application/json")
     def decide_ai_plan(
         run_id: Annotated[str, Path()],
@@ -428,7 +442,8 @@ def register(contract: Contract) -> None:
         """Get live AI runtime status"""
 
 
-    @contract.route('GET', '/ai/threads', core=False, raw_media_type="application/json")
+    @contract.route('GET', '/ai/threads', core=False, raw_media_type="application/json",
+                    errors=[KeyringUnavailable, KeyMissing, DataCorrupted])
     def get_ai_threads(
         project_id: Annotated[str, Query(min_length=1)],
     ) -> AiThreadListResponse:
@@ -442,7 +457,7 @@ def register(contract: Contract) -> None:
         """Fetch an AI thread"""
 
 
-    @contract.route('POST', '/ai/threads', core=False, errors=[RepositoryLocked], raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A thread with this ID already exists or Git has locked the project (repository_locked)'}})
+    @contract.route('POST', '/ai/threads', core=False, errors=[RepositoryLocked, KeyMissing, KeyringUnavailable, DataCorrupted], raw_media_type="application/json", status=201, responses={409: {"model": ErrorResponse, "description": 'A thread with this ID already exists, Git has locked the project (repository_locked), or its key is missing (key_missing)'}})
     def post_ai_threads(
         request: Annotated[AiThreadCreateRequest, Body()],
     ) -> AiThreadCreateResponse:

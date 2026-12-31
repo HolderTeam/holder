@@ -21,10 +21,6 @@ namespace {
 
 constexpr const char* kFolders[] = {"ai_messages", "trash/ai_messages"};
 
-bool is_encrypted(std::string_view raw) {
-  return raw.starts_with("HolderPriv1\n") || raw.starts_with("HolderPriv1\r\n");
-}
-
 std::optional<std::string> read_file(const std::filesystem::path& path) {
   std::ifstream input(path, std::ios::binary);
   if (!input) return std::nullopt;
@@ -51,6 +47,10 @@ const std::string& key_id(const holder::model::Project& project) {
 
 } // namespace
 
+bool is_ai_message_encrypted(std::string_view raw) {
+  return raw.starts_with("HolderPriv1\n") || raw.starts_with("HolderPriv1\r\n");
+}
+
 bool is_ai_message_path(const std::string& relative_path) {
   return relative_path.starts_with("ai_messages/") ||
          relative_path.starts_with("trash/ai_messages/");
@@ -62,7 +62,7 @@ std::string encode_ai_message_file(const holder::model::Project& project, const 
 }
 
 std::string decode_ai_message_file(const holder::model::Project& project, const std::string& raw) {
-  if (project.privacy_mode != "encrypted_git" || !is_encrypted(raw)) return raw;
+  if (project.privacy_mode != "encrypted_git" || !is_ai_message_encrypted(raw)) return raw;
   return holder::privacy::decrypt_project_blob(project.project_id, key_id(project), raw);
 }
 
@@ -86,16 +86,16 @@ std::size_t encrypt_plain_ai_messages(
         root,
         folder,
         [&](const std::string& path, std::string_view committed) {
-          if (!path.ends_with(".md") || is_encrypted(committed)) return;
+          if (!path.ends_with(".md") || is_ai_message_encrypted(committed)) return;
           holder::core::require_no_link_below(root, path);
           const auto file = read_file(root / path);
-          if (!file || is_encrypted(*file)) {
+          if (!file || is_ai_message_encrypted(*file)) {
             changes[path] = std::nullopt;
             if (!file) {
               // Committing only the removal would leave the message in no commit.
               const auto other = other_place(path);
               const auto copy = read_file(root / other);
-              if (copy && is_encrypted(*copy)) {
+              if (copy && is_ai_message_encrypted(*copy)) {
                 holder::core::require_no_link_below(root, other);
                 moved.push_back(other);
               }
@@ -116,7 +116,7 @@ std::size_t encrypt_plain_ai_messages(
       if (changes.contains(path)) continue;
       const auto file = read_file(entry.path());
       if (!file) throw std::runtime_error("failed to read AI message: " + entry.path().string());
-      if (is_encrypted(*file)) continue;
+      if (is_ai_message_encrypted(*file)) continue;
       holder::core::require_no_link_below(root, path);
       changes[path] = encode_ai_message_file(project, *file);
     }

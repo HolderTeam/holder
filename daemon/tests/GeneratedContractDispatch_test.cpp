@@ -70,17 +70,8 @@ list_card_reference_candidates(holder_context& context, const CardReferenceCandi
   context.invoke("list_card_reference_candidates");
   return {};
 }
-Page<CardListItem> list_cards(
-    holder_context& context,
-    std::string,
-    std::optional<ListCardsParent>,
-    std::optional<std::string>,
-    ListCardsOrder,
-    std::int32_t,
-    std::optional<std::string>,
-    bool,
-    bool
-) {
+Page<CardListItem>
+list_cards(holder_context& context, std::string, std::optional<ListCardsParent>, std::optional<std::string>, ListCardsOrder, std::int32_t, std::optional<std::string>, bool, bool, std::optional<ListCardsCardType>) {
   context.invoke("list_cards");
   return {};
 }
@@ -360,6 +351,10 @@ repair_project_hierarchy(holder_context& context, std::string, const HierarchyRe
 RebuildResult rebuild_project(holder_context& context, const RebuildRequest&) {
   context.invoke("rebuild_project");
   return {};
+}
+GeneratedPassword generate_password() {
+  dispatching->invoke("generate_password");
+  return {"six words"};
 }
 ReindexResult reindex_search(holder_context& context) {
   context.invoke("reindex_search");
@@ -1964,6 +1959,7 @@ TEST_CASE(
             }},
        }},
       {"reindex_search", "POST", "/reindex", "", {}},
+      {"generate_password", "POST", "/passwords/generate", "", {}},
       {"export_project_recovery_token",
        "POST",
        "/projects/a/recovery-token/export",
@@ -2005,6 +2001,11 @@ TEST_CASE(
             [] {
               throw holder::contract::RecoveryTokenInvalid("operation rejected");
             }},
+           {"recovery_token_from_another_version",
+            400,
+            [] {
+              throw holder::contract::RecoveryTokenFromAnotherVersion("operation rejected");
+            }},
            {"keyring_unavailable",
             503,
             [] {
@@ -2030,6 +2031,11 @@ TEST_CASE(
             400,
             [] {
               throw holder::contract::RecoveryTokenInvalid("operation rejected");
+            }},
+           {"recovery_token_from_another_version",
+            400,
+            [] {
+              throw holder::contract::RecoveryTokenFromAnotherVersion("operation rejected");
             }},
            {"keyring_unavailable",
             503,

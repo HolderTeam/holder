@@ -1177,7 +1177,8 @@ TEST_CASE(
       10,
       std::nullopt,
       false,
-      false
+      false,
+      std::nullopt
   );
   REQUIRE(children.items.size() == 2);
   REQUIRE(children.items[0].title == "Child A");

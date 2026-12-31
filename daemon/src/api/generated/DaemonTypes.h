@@ -748,6 +748,32 @@ struct AiAssignmentPage {
   std::string next_cursor{};
 };
 
+struct AiAssignmentUndoRequest {
+  std::string project_id{};
+  std::string action{};
+  std::vector<std::string> saves{};
+  std::vector<std::string> trash{};
+  std::string preview{};
+};
+
+struct AiAssignmentUndoChange {
+  std::string commit_oid{};
+  std::string status{};
+  std::string title{};
+  std::string value{};
+};
+
+struct AiAssignmentUndo {
+  std::string preview{};
+  std::string head_oid{};
+  std::vector<holder::api::AiAssignmentUndoChange> changes{};
+};
+
+struct AiAssignmentUndoResponse {
+  bool ok{};
+  holder::api::AiAssignmentUndo data{};
+};
+
 struct AiPlanChange {
   std::string kind{};
   std::string source{};
@@ -1438,6 +1464,14 @@ holder::api::AiAssignmentPage get_ai_assignments(
     holder::platform::Db& db,
     std::string project_id,
     std::optional<std::string> cursor
+);
+
+holder::api::AiAssignmentUndoResponse undo_ai_assignment(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    std::string assignment_id,
+    holder::api::AiAssignmentUndoRequest request
 );
 
 holder::api::AiCardDecisionResponse decide_ai_plan(

@@ -77,6 +77,7 @@ def test_typed_http_plan_locates_contract_arguments():
     assert {argument.parameter.name: argument.location for argument in cards.arguments} == {
         "project_id": "path", "parent": "query", "order": "query", "limit": "query",
         "cursor": "query", "tag": "query", "include_child_count": "query", "include_content": "query",
+        "card_type": "query",
     }
     assert next(arg for arg in cards.arguments if arg.parameter.name == "limit").cpp_declaration == "std::int32_t limit"
     create = next(route for route in plan.routes if route.operation.name == "create_card")
@@ -92,12 +93,18 @@ def test_a_literal_segment_is_tried_before_a_parameter():
     get_card["path_parameters"] = ["project_id"]
     get_card["query"] = ["card_id"]
     routes = generate_routes(ContractView.model_validate(ir), "codec.h")
-    literal = re.search(r'regex route_\d+\("\^/projects/\(\[\^/\]\+\)/cards/latest\$"\)', routes)
-    parameter = re.search(r'regex route_\d+\("\^/projects/\(\[\^/\]\+\)/cards/\(\[\^/\]\+\)\$"\)', routes)
+    literal = re.search(r'regex route\("\^/projects/\(\[\^/\]\+\)/cards/latest\$"\)', routes)
+    parameter = re.search(r'regex route\("\^/projects/\(\[\^/\]\+\)/cards/\(\[\^/\]\+\)\$"\)', routes)
     assert literal and parameter and literal.start() < parameter.start()
 
 
 # ---- generated files ---------------------------------------------------------------------------
+
+
+def test_routes_are_not_numbered():
+    """A number would change with every route added before it, so that any two new routes clash."""
+    for name in ("ContractRoutes.h", "DaemonRoutes.h"):
+        assert not re.search(r"regex \w*\d", generate_daemon(holder_ir())[name]), name
 
 
 def test_every_generated_file_names_its_source():

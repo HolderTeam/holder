@@ -60,6 +60,28 @@ template <> struct codec<holder::contract::ListCardsOrder> {
   }
 };
 
+template <> struct codec<holder::contract::ListCardsCardType> {
+  static json encode(holder::contract::ListCardsCardType value) {
+    switch (value) {
+    case holder::contract::ListCardsCardType::Any:
+      return "any";
+    case holder::contract::ListCardsCardType::Ai:
+      return "ai";
+    case holder::contract::ListCardsCardType::Thread:
+      return "thread";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ListCardsCardType decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "any") return holder::contract::ListCardsCardType::Any;
+    if (text == "ai") return holder::contract::ListCardsCardType::Ai;
+    if (text == "thread") return holder::contract::ListCardsCardType::Thread;
+    throw std::invalid_argument("must be one of any, ai, thread");
+  }
+};
+
 template <> struct codec<holder::contract::ListClaimsObjectType> {
   static json encode(holder::contract::ListClaimsObjectType value) {
     switch (value) {
@@ -1446,7 +1468,7 @@ inline nlohmann::json invoke_tool(
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "parent" && it.key() != "tag" &&
           it.key() != "order" && it.key() != "limit" && it.key() != "cursor" &&
-          it.key() != "include_child_count")
+          it.key() != "include_child_count" && it.key() != "card_type")
         throw std::invalid_argument("unknown tool argument");
     }
     auto project_id = check_text(
@@ -1497,6 +1519,10 @@ inline nlohmann::json invoke_tool(
         arguments.value("include_child_count", json(false)),
         "include_child_count"
     );
+    std::optional<holder::contract::ListCardsCardType> card_type;
+    if (const auto value = arguments.find("card_type");
+        value != arguments.end() && !value->is_null())
+      card_type = decode_field<holder::contract::ListCardsCardType>(*value, "card_type");
     authorize_project(project_id);
     return json{
         {"data",
@@ -1509,7 +1535,8 @@ inline nlohmann::json invoke_tool(
              limit,
              std::move(cursor),
              false,
-             include_child_count
+             include_child_count,
+             card_type
          ))}
     };
   }

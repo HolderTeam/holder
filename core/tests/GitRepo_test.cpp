@@ -1520,6 +1520,11 @@ TEST_CASE("GitRepo classify helpers map common remote and push errors", "[git]")
       holder::git::GitRepo::classify_push_error_for_tests("non-fast-forward update rejected") ==
       PushStatus::NonFastForward
   );
+  // Git 2.56's server and 2.43's, when another device's push came first.
+  for (const auto* first : {"incorrect old value provided", "failed to update ref"})
+    REQUIRE(
+        holder::git::GitRepo::classify_push_error_for_tests(first) == PushStatus::NonFastForward
+    );
   REQUIRE(
       holder::git::GitRepo::classify_push_error_for_tests("timed out while pushing") ==
       PushStatus::NetworkError
