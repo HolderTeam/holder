@@ -105,6 +105,8 @@ struct BatchCardInput {
   std::vector<holder::model::Milestone> milestones;
   std::vector<std::string> tags; // As in the card's front matter: normalized, each once.
   std::vector<holder::core::OtherCardField> other_fields{};
+  std::optional<std::string> card_type = std::nullopt;
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
 };
 
 // Cards that were copied to another project, with their new IDs by the old ones.

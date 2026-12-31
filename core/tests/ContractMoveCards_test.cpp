@@ -368,7 +368,7 @@ TEST_CASE("A file from the cloud never ends up on this device only", "[move-card
   std::ranges::sort(files);
   const auto from_cloud = GENERATE(std::size_t{0}, std::size_t{1});
   host.db.exec(
-      "UPDATE locations SET provider = 'google-drive' WHERE location_id = '" +
+      "UPDATE storage_locations SET provider = 'google-drive' WHERE location_id = '" +
       files[from_cloud].second + "';"
   );
   std::string why = "nowhere to keep attached files";
@@ -463,6 +463,7 @@ TEST_CASE(
                     "]], [[Nothing]] and [[]] [[a\n]]";
   contract::CardUpdate update;
   update.content = text;
+  update.base_revision = host.get(host.home, trip).revision;
   contract::update_card(host.context, host.home, trip, update);
   host.card(host.home, "Diary", "[[Trip]], [[trip]], [[" + packing + "]] and [[Shopping list]]");
   host.card(host.shared, "Else", "[[Trip]]");

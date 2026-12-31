@@ -41,7 +41,9 @@
 #include "platform/Paths.h"
 #include "platform/ServerInfo.h"
 #include "platform/Signal.h"
+#include "privacy/PrivacyError.h"
 #include "privacy/SecretStore.h"
+#include "project/ProjectManifest.h"
 #include "project/ProjectRegistry.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
@@ -137,6 +139,18 @@ bool milestones_differ(
   });
 }
 
+// Has a project read again once its key is back, so that what the older database lacked isn't
+// missed for good.
+void leave_unread(const holder::model::Project& project) {
+  try {
+    holder::project::mark_unread(project.root_path);
+    // LCOV_EXCL_START: a project that can't be marked is logged so startup can continue.
+  } catch (const std::exception& ex) {
+    spdlog::warn("Can't mark project {} as unread: {}", project.project_id, ex.what());
+  }
+  // LCOV_EXCL_STOP
+}
+
 // Reads what a schema change added from the cards' files.
 void backfill_cards(
     holder::platform::Db& db,
@@ -151,6 +165,8 @@ void backfill_cards(
   std::size_t indexed_tags = 0;
 
   for (const auto& project : project_repo.list()) {
+    // It is read in full once its key is back.
+    if (holder::project::is_unread(project.root_path)) continue;
     bool out_of_date = false;
     for (const auto& card : card_repo.list_all(project.project_id)) {
       try {
@@ -172,6 +188,15 @@ void backfill_cards(
         tag_repo.set_tags_for_card(project.project_id, card.card_id, tags, card.updated_at);
         ++indexed_cards;
         indexed_tags += tags.size();
+      } catch (const holder::privacy::PrivacyError& error) {
+        spdlog::warn("Skipping tag backfill for card {}: {}", card.card_id, error.what());
+        if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing &&
+            error.code() != holder::privacy::PrivacyErrorCode::KeyringUnavailable)
+          continue;
+        // Its other cards need the same key, and each try can ask the person to unlock the keyring.
+        leave_unread(project);
+        out_of_date = false;
+        break;
         // LCOV_EXCL_START: individual storage failures are logged so startup can continue.
       } catch (const std::exception& ex) {
         spdlog::warn("Skipping tag backfill for card {}: {}", card.card_id, ex.what());

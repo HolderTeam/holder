@@ -2832,6 +2832,10 @@ holder_recovery_snapshot_card to_c(
   out.title = copy(arena, value.title);
   out.content = copy(arena, value.content);
   out.tags = copy_strings(arena, value.tags);
+  out.card_type = copy_text(arena, value.card_type);
+  out.prompted = copy_optional<holder_card_prompt>(arena, value.prompted, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   out.parent_card_id = copy_text(arena, value.parent_card_id);
   out.sort_key = value.sort_key;
   out.created_at = value.created_at;
