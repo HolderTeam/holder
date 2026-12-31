@@ -33,8 +33,14 @@ struct RecoveryTokenMetadata {
   std::optional<std::string> git_remote_url;
   // Tokens exported before the scheme was recorded keep the historical default.
   holder::model::IdScheme id_scheme = holder::model::IdScheme::Uuid4;
-  // A plain project's token: no key, no PIN, and project_key_id empty.
+  // A plain project's token: no key, no password, and project_key_id empty.
   bool plain = false;
+};
+
+// What a file held, once its password opened it.
+struct OpenedRecoveryToken {
+  RecoveryTokenMetadata metadata;
+  std::string project_key_material_b64;
 };
 
 struct EncryptionSafetyCheck {
@@ -100,7 +106,19 @@ void import_recovery_token(
 
 RecoveryTokenMetadata inspect_recovery_token(const std::string& pin, const std::string& token_json);
 
-// A plain project travels without a key or a PIN: its file names only the project and its
+// Opening is slow on purpose, so open once and store what came out.
+OpenedRecoveryToken open_recovery_token(const std::string& pin, const std::string& token_json);
+void store_recovery_token(
+    holder::project::ProjectRepo& repo,
+    const std::string& project_id,
+    const OpenedRecoveryToken& opened,
+    long long updated_at
+);
+
+// The version of an encrypted project's token that this Holder writes, and the only one it opens.
+constexpr int kRecoveryTokenVersion = 2;
+
+// A plain project travels without a key or a password: its file names only the project and its
 // repository, which the receiver still needs access to.
 std::string export_plain_project_token(
     const std::string& project_id,

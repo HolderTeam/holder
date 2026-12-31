@@ -10,8 +10,9 @@ from authoring.routes import ErrorResponse
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from ..projects.ids import ProjectId
 from ..projects.models import Project, ProjectName
-from .errors import RecoveryTokenInvalid
+from .errors import RecoveryTokenFromAnotherVersion, RecoveryTokenInvalid
 from .models import (
+    GeneratedPassword,
     ProjectRecoveryTokenExportResult,
     ProjectRecoveryTokenImportResult,
     RecoveryTokenExportRequest,
@@ -85,22 +86,32 @@ def register(contract: Contract) -> None:
         but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
         """
 
+    @contract.route("POST", "/passwords/generate", context="none")
+    def generate_password() -> GeneratedPassword:
+        """Make up a password for a recovery file or an invitation.
+
+        Six words chosen at random, which is too many to guess and few enough to write down. Each call
+        gives another. It is not logged or stored.
+        """
+
     @contract.route("POST", "/projects/{project_id}/recovery-token/export",
                     errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted])
     def export_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenExportRequest, Body()],
     ) -> ProjectRecoveryTokenExportResult:
-        """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels without
-        any user or password in it.
+        """Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote travels
+        without any user or password in it.
 
-        A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so another
+        A plain project's token holds no key and needs no password: it names the project and its Git remote, so another
         device with access to that remote can add the project. A plain project without a remote is InvalidArgument, as
-        is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
+        is an encrypted project with a password under 12 characters. A Home can only be exported to
+        recover it: otherwise it is a Conflict.
         """
 
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/import",
-                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked])
+                    errors=[NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+                            DataCorrupted, RepositoryLocked])
     def import_project_recovery_token(
         project_id: Annotated[ProjectId, Path()], request: Annotated[RecoveryTokenImportRequest, Body()],
     ) -> ProjectRecoveryTokenImportResult:
@@ -109,7 +120,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("POST", "/recovery-token/import",
-                    errors=[NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked],
+                    errors=[NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+                            DataCorrupted, RepositoryLocked],
                     created_when="project_created")
     def import_recovery_token_global(request: Annotated[RecoveryTokenImportRequest, Body()]) -> RecoveryTokenGlobalImportResult:
         """Restore a token, finding its project here or making one from the token's metadata.
@@ -117,6 +129,6 @@ def register(contract: Contract) -> None:
         If the token names a Git remote, configure it and attempt a pull. A project this device already has keeps its
         own remote: the token's only fills in a missing one. Remote and pull failures
         are reported in the result. Returns 201 when the project was created, otherwise 200. A plain project's token
-        needs no PIN; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
+        needs no password; one for a project this device holds in the other privacy mode is RecoveryTokenInvalid. A project
         removed from this device while the import waited is NotFound.
         """

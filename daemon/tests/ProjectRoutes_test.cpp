@@ -764,8 +764,11 @@ TEST_CASE("ProjectRoutes recovery import and encryption-check branches", "[proje
     REQUIRE(create_status == http::status::created);
     REQUIRE(create_payload["ok"] == true);
 
-    auto [export_status, export_payload] =
-        call(http::verb::post, "/projects/proj-enc/recovery-token/export", {{"pin", "1234"}});
+    auto [export_status, export_payload] = call(
+        http::verb::post,
+        "/projects/proj-enc/recovery-token/export",
+        {{"pin", "velvet badger lantern"}}
+    );
     REQUIRE(export_status == http::status::ok);
     const std::string token = export_payload["data"]["recovery_token"].get<std::string>();
 
@@ -776,7 +779,7 @@ TEST_CASE("ProjectRoutes recovery import and encryption-check branches", "[proje
     auto [import_status, import_payload] = call(
         http::verb::post,
         "/recovery-token/import",
-        {{"pin", "1234"}, {"recovery_token", token}}
+        {{"pin", "velvet badger lantern"}, {"recovery_token", token}}
     );
     REQUIRE(import_status == http::status::created);
     REQUIRE(import_payload["ok"] == true);
@@ -900,8 +903,11 @@ TEST_CASE("ProjectRoutes create and recovery required field branches", "[project
     project.updated_at = 1;
     repo.create(project);
 
-    auto [status, payload] =
-        call(http::verb::post, "/projects/proj-1/recovery-token/import", {{"pin", "1234"}});
+    auto [status, payload] = call(
+        http::verb::post,
+        "/projects/proj-1/recovery-token/import",
+        {{"pin", "velvet badger lantern"}}
+    );
     REQUIRE(status == http::status::bad_request);
     REQUIRE(payload["error"]["code"] == "invalid_argument");
   }
