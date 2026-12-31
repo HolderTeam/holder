@@ -24,12 +24,17 @@ class RunnerClient {
   virtual RunnerPullJob start_pull(const std::string& model) = 0;
   virtual std::optional<RunnerPullJob> get_pull(const std::string& job_id) const = 0;
   virtual std::vector<RunnerPullJob> list_pulls() const = 0;
+  // Asks which model has this name now, without waiting behind a chat. No name means the first
+  // model that can write.
+  virtual std::optional<LocalModel> find_model(const std::string&) { return std::nullopt; }
   // Automatic suggestions must stay on the device, skip the chat queue and respect the deadline.
+  // The format is a JSON schema that the answer has to follow. Without one, any text will do.
   virtual std::optional<std::string> generate_local_suggestion(
       const std::string&,
       const std::atomic<bool>&,
       std::optional<std::string_view> = std::nullopt,
-      std::chrono::milliseconds = kSuggestionTimeout
+      std::chrono::milliseconds = kSuggestionTimeout,
+      std::string_view = {}
   ) {
     return std::nullopt;
   }

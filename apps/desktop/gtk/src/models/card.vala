@@ -575,9 +575,10 @@ public class AssignmentChange : Object {
     public string commit_oid;
     public string undo_status;
     public string undo_oid;
+    public string source_id;
 
     public AssignmentChange(string kind, string card_id, string target_id, string status,
-                            string commit_oid, string undo_status, string undo_oid) {
+                            string commit_oid, string undo_status, string undo_oid, string source_id = "") {
         this.kind = kind;
         this.card_id = card_id;
         this.target_id = target_id;
@@ -585,10 +586,71 @@ public class AssignmentChange : Object {
         this.commit_oid = commit_oid;
         this.undo_status = undo_status;
         this.undo_oid = undo_oid;
+        this.source_id = source_id;
     }
 
     public bool saved() {
         return status == "created" || status == "updated" || status == "added";
+    }
+}
+
+public enum AssignmentKind {
+    TAGS,
+    LINKS,
+    SUMMARIES
+}
+
+public class AssignmentPermission : Object {
+    public AssignmentKind kind = AssignmentKind.TAGS;
+    public string assignment_id;
+    public string project_id;
+    public string project_name;
+    public string runner_id;
+    public string model;
+    public string account;
+    public string[] card_ids = {};
+    public string[] tags = {};
+    public string target_id = "";
+    public string target_title = "";
+    public string[] source_titles = {};
+
+    public bool links() {
+        return kind == AssignmentKind.LINKS;
+    }
+
+    public bool summaries() {
+        return kind == AssignmentKind.SUMMARIES;
+    }
+    public int64 expires_at;
+    public int max_calls;
+    public int max_changes;
+    public int calls;
+    public int changed;
+    public int processed;
+    public string status;
+    public string confirmation;
+
+    public bool active() {
+        return status == "running" || status == "locked";
+    }
+
+    public static string outcome(string state, AssignmentKind kind) {
+        switch (state) {
+            case "running":
+                if (kind == AssignmentKind.SUMMARIES) return "Creating summary cards";
+                return kind == AssignmentKind.LINKS ? "Linking notes" : "Tagging notes";
+            case "completed": return "Completed";
+            case "stopped": return "Stopped";
+            case "revoked": return "Permission revoked";
+            case "limit_reached": return "Limit reached";
+            case "access_lost": return "Access changed";
+            case "locked": return "Paused by a Git lock";
+            case "expired": return "Permission expired";
+            case "target_changed": return "Destination changed. Review the remaining notes.";
+            case "model_failed": return "Assistant unavailable";
+            case "uncertain": return "Save unconfirmed";
+            default: return "Interrupted";
+        }
     }
 }
 
@@ -598,6 +660,7 @@ public class AssistantAssignment : Object {
     public string approved_by;
     public int64 approved_at;
     public AssignmentChange[] changes;
+    public string delegation_status = "";
 
     public AssistantAssignment(string assignment_id, string assistant, string approved_by,
                                int64 approved_at, AssignmentChange[] changes) {
@@ -605,6 +668,35 @@ public class AssistantAssignment : Object {
         this.assistant = assistant;
         this.approved_by = approved_by;
         this.approved_at = approved_at;
+        this.changes = changes;
+    }
+}
+
+public class AssignmentUndoChange : Object {
+    public string commit_oid;
+    public string status;
+    public string title;
+    public string value;
+    public string target_title;
+
+    public AssignmentUndoChange(string commit_oid, string status, string title, string value,
+                                string target_title = "") {
+        this.commit_oid = commit_oid;
+        this.status = status;
+        this.title = title;
+        this.value = value;
+        this.target_title = target_title;
+    }
+}
+
+public class AssignmentUndo : Object {
+    public string preview;
+    public string head_oid;
+    public AssignmentUndoChange[] changes;
+
+    public AssignmentUndo(string preview, string head_oid, AssignmentUndoChange[] changes) {
+        this.preview = preview;
+        this.head_oid = head_oid;
         this.changes = changes;
     }
 }
