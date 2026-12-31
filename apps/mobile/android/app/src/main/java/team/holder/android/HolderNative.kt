@@ -894,6 +894,15 @@ object HolderNative {
     /** The person's projects whose cards aren't on this device, and why. */
     fun listMissingProjects(): List<MissingProject> = readLane.call { Projects.listMissingProjects(it) }
 
+    /** Those they removed from their list, on all their devices. [openMissingProject] brings one back. */
+    fun listRemovedProjects(): List<MissingProject> =
+        readLane.call { Projects.listMissingProjects(it, removed = true) }
+
+    /** Removes one that isn't here from the person's list, on all their devices. */
+    fun removeMissingProject(projectId: String) {
+        saveLane.call { Projects.removeMissingProject(it, projectId) }
+    }
+
     /** Opens a project from Home's list here, such as one deleted from this device. */
     fun openMissingProject(projectId: String): HolderProject =
         fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })

@@ -9239,14 +9239,16 @@ Java_team_holder_android_contract_Projects_listProjectActivity(JNIEnv* env, jobj
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_team_holder_android_contract_Projects_listMissingProjects(JNIEnv* env, jobject, jlong context_handle) {
+Java_team_holder_android_contract_Projects_listMissingProjects(JNIEnv* env, jobject, jlong context_handle, jboolean a_removed) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
+  const bool p_removed = a_removed == JNI_TRUE;
   Arena arena;
   if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
   const holder_missing_project_list* out = nullptr;
   holder_error* error = nullptr;
   const int status = holder_list_missing_projects(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_removed,
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_missing_project(env, item); });
@@ -9267,6 +9269,23 @@ Java_team_holder_android_contract_Projects_openMissingProject(JNIEnv* env, jobje
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_project(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Projects_removeMissingProject(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_missing_project* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_remove_missing_project(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_missing_project(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

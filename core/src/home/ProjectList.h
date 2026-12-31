@@ -39,6 +39,7 @@ struct ProjectListChanges {
 // - A project on this device gets a record. Its name and address change there only when they change
 //   here: a device that is behind doesn't put old ones back.
 // - A record this device has never seen becomes a project here, waiting for its first sync.
+// - One the person removed from the list doesn't, on any device. A device that has it keeps it.
 // - A project taken off this device stays in the list, so the other devices keep it, and doesn't
 //   come back here. One lost with the database before its first sync does, in the same folder.
 // - A record also has the keys this device knows for the project's SSH server, so that the person's
@@ -134,20 +135,33 @@ struct MissingProject {
 using KeptFolders =
     std::function<std::vector<std::filesystem::path>(const std::string& project_id)>;
 
-// The person's projects whose cards aren't on this device, by name. Reads only. Throws a
-// PrivacyError when Home's key can't be used: every record would look damaged.
+// The person's projects whose cards aren't on this device, by name; or, if [removed], those they
+// removed from their list instead. Reads only. Throws a PrivacyError when Home's key can't be used:
+// every record would look damaged.
 std::vector<MissingProject> missing_projects(
     holder::platform::Db& db,
-    const KeptFolders& kept_folders
+    const KeptFolders& kept_folders,
+    bool removed = false
 );
 
 // Opens a listed project here, also one that was taken off this device. It comes back in the folder
 // it had, with its cards, if that is still there; otherwise it waits for its first sync. None
-// when it isn't listed. Throws ConflictError for one that is here already or that only another
-// device has.
+// when it isn't listed. One the person had removed is in their list again. Throws ConflictError for
+// one that is here already or that only another device has.
 std::optional<holder::model::Project> open_missing_project(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const KeptFolders& kept_folders,
+    long long now
+);
+
+// Removes a project that isn't on this device from the person's list, on all their devices. Its
+// record stays, with its key, so open_missing_project can still bring it back. None when it isn't
+// listed. Throws ConflictError for one that is here, or whose record can't be read.
+std::optional<MissingProject> remove_missing_project(
+    holder::platform::Db& db,
     holder::git::GitOps& git,
     const std::string& project_id,
     const KeptFolders& kept_folders,

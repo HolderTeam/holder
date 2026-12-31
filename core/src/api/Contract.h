@@ -3963,16 +3963,27 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context);
 /// Home lists every project its person has. A device that has a Home opens the ones that have
 /// synced by itself, so what is left here needs someone to know about it. On a device without a
 /// Home, only projects waiting for their first sync are listed.
+/// @param removed List the projects the person removed from their list instead.
 /// @throws KeyringUnavailable, KeyMissing, DataCorrupted
-std::vector<MissingProject> list_missing_projects(holder_context& context);
+std::vector<MissingProject> list_missing_projects(holder_context& context, bool removed);
 
 /// Open a project from Home's list on this device, such as one that was taken off it.
 /// A project whose folder is still here comes back with the cards in it, those that never synced
 /// included. Otherwise its cards come with its next sync. A project that isn't in Home's list is
 /// NotFound. One that is here already, that only another device has, or whose record can't be used,
-/// is a Conflict.
+/// is a Conflict. One that was removed from the list is in it again.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Project open_missing_project(holder_context& context, std::string project_id);
+
+/// Remove a project from Home's list, on all of the person's devices.
+/// For a project they are finished with, that isn't on this device. No device lists it or opens it
+/// by itself any more; one that has its cards keeps them. Nothing is deleted from a server. Home
+/// keeps the project's key, so open_missing_project can still bring it back.
+///
+/// A project that isn't in Home's list is NotFound. One that is on this device, or whose record
+/// can't be read, is a Conflict. Doing it again changes nothing.
+/// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+MissingProject remove_missing_project(holder_context& context, std::string project_id);
 
 /// Make the Home a person already has, from another device, this device's Home too.
 /// Open its recovery file and let its cards arrive first. Only for someone who says it is theirs:

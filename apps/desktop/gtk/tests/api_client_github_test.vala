@@ -86,7 +86,7 @@ private void test_missing_projects() {
     f.answer("[{\"project_id\":\"p 1\",\"name\":null,\"reason\":\"cannot_open\",\"can_be_opened\":false," +
              "\"error\":\"its record can't be read\"},{\"project_id\":\"p2\",\"name\":\"Garden\"," +
              "\"reason\":\"removed_here\",\"can_be_opened\":true,\"error\":null}]");
-    f.client.list_missing_projects.begin((o, r) => {
+    f.client.list_missing_projects.begin(false, (o, r) => {
         try {
             var missing = f.client.list_missing_projects.end(r);
             assert(missing.size == 2);
@@ -101,7 +101,7 @@ private void test_missing_projects() {
 
     done = false;
     f.answer("null");
-    f.client.list_missing_projects.begin((o, r) => {
+    f.client.list_missing_projects.begin(true, (o, r) => {
         try {
             f.client.list_missing_projects.end(r);
             assert_not_reached();
@@ -118,6 +118,15 @@ private void test_missing_projects() {
     });
     wait_until(ref done);
     f.sent("POST", "/missing-projects/p%201/open");
+
+    done = false;
+    f.answer("{}");
+    f.client.remove_missing_project.begin("p 1", (o, r) => {
+        try { f.client.remove_missing_project.end(r); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    wait_until(ref done);
+    f.sent("POST", "/missing-projects/p%201/remove");
 
     done = false;
     f.answer("{}");

@@ -1,6 +1,7 @@
 package team.holder.android.ui.screens
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.contract.MissingProject
@@ -33,5 +34,15 @@ class MissingProjectsTest {
         assertTrue("Set up sync there" in whyMissing(missing(MissingProjectReason.NEVER_SYNCED)))
         assertTrue("newer version" in whyMissing(missing(MissingProjectReason.CANNOT_OPEN, error = "damaged")))
         assertEquals("Holder couldn't open it here yet.", whyMissing(missing(MissingProjectReason.CANNOT_OPEN, canBeOpened = true)))
+    }
+
+    @Test
+    fun `only a project that isn't here and can be read is offered for removal`() {
+        assertTrue(canBeRemoved(missing(MissingProjectReason.REMOVED_HERE)))
+        assertTrue(canBeRemoved(missing(MissingProjectReason.NEVER_SYNCED)))
+        assertFalse(canBeRemoved(missing(MissingProjectReason.NOT_FETCHED)))
+        assertFalse(canBeRemoved(MissingProject("p", null, MissingProjectReason.CANNOT_OPEN, false, "damaged")))
+        assertEquals("You removed it from your list.", whyRemoved(missing(MissingProjectReason.CANNOT_OPEN, canBeOpened = true)))
+        assertTrue("Set up sync there" in whyRemoved(missing(MissingProjectReason.NEVER_SYNCED)))
     }
 }
