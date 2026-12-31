@@ -405,10 +405,14 @@ ProjectSyncResult run_project_sync(
     const std::string& project_id,
     const ProjectSyncRequest& request
 ) {
+  const auto finish = [&] {
+    holder::home::send_what_is_new(db, fts, git, project_id, request.now);
+    request.finish_home(project_id);
+  };
   // One that was stopped has to be done before the next pull. Any other tries again after it.
   if (request.finish_home && holder::home::home_to_finish(db) == project_id) {
     try {
-      request.finish_home(project_id);
+      finish();
     } catch (const std::exception& error) {
       spdlog::warn("Can't finish merging Home before it syncs: {}", error.what());
     }
@@ -418,7 +422,7 @@ ProjectSyncResult run_project_sync(
       holder::home::home_to_finish(db) != project_id)
     return result;
   try {
-    request.finish_home(project_id);
+    finish();
   } catch (const std::exception& error) {
     result.pull.status = PullPhaseStatus::Failed;
     result.pull.error_message = error.what();

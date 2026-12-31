@@ -25,6 +25,7 @@
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
+#include "sync/ProjectSyncOperation.h"
 #include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
@@ -396,28 +397,48 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
     if (context.git == nullptr) holder::capi::set_git_credentials(context, own_git.emplace());
     auto& git = context.git != nullptr ? *context.git : *own_git;
     std::optional<holder::model::Project> forgotten;
+    bool told = false;
     try {
-      holder::home::tell_other_devices(
+      told = holder::home::tell_other_devices(
           context.db,
           &context.fts,
           git,
           project_id,
           now_epoch_seconds()
       );
-      holder::home::use_home(
-          context.db,
-          &context.fts,
-          git,
-          project_id,
-          [&](const holder::model::Project& replaced) {
-            keep_storage_logins(context, replaced.project_id, project_id);
-            // First, so that a rebuild never looks for the folder that is about to go.
-            if (context.registry_path.empty()) return;
-            holder::core::ProjectRegistry(context.registry_path).forget(replaced);
-            forgotten = replaced;
-          },
-          now_epoch_seconds()
-      );
+      const auto use_home = [&] {
+        holder::home::use_home(
+            context.db,
+            &context.fts,
+            git,
+            project_id,
+            [&](const holder::model::Project& replaced) {
+              keep_storage_logins(context, replaced.project_id, project_id);
+              // First, so that a rebuild never looks for the folder that is about to go.
+              if (context.registry_path.empty()) return;
+              holder::core::ProjectRegistry(context.registry_path).forget(replaced);
+              forgotten = replaced;
+            },
+            now_epoch_seconds()
+        );
+      };
+      // Something may be saved in the old Home while this waits for the network. Without having
+      // told anybody, this may be the start of Holder, which mustn't wait: the next sync goes on.
+      for (int tries = told ? 5 : 1; tries > 0; --tries) {
+        try {
+          use_home();
+          break;
+        } catch (const holder::home::NotSentError&) {
+          if (tries == 1) throw;
+          holder::home::send_what_is_new(
+              context.db,
+              &context.fts,
+              git,
+              project_id,
+              now_epoch_seconds()
+          );
+        }
+      }
     } catch (const std::invalid_argument& error) {
       throw InvalidArgument(error.what());
     } catch (...) {
@@ -426,6 +447,21 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
       throw;
     }
     holder::capi::settle_project_list(context);
+    if (told) {
+      // Soon, as another device that hears of the move first has to merge everything itself. If it
+      // fails, the next sync does it.
+      try {
+        (void)holder::sync::run_project_sync(
+            context.db,
+            &context.fts,
+            git,
+            project_id,
+            {.pull = true, .push = true, .branch = "", .now = now_epoch_seconds()}
+        );
+      } catch (const std::exception& error) {
+        spdlog::warn("Can't send the Home that was merged yet: {}", error.what());
+      }
+    }
     return to_project(find(context, project_id));
   });
 }

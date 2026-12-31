@@ -16,6 +16,7 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "git/InterruptedPull.h"
+#include "git/RemoteGit.h"
 #include "home/FollowHome.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
@@ -41,7 +42,9 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -1471,6 +1474,30 @@ TEST_CASE(
 namespace {
 
 // The laptop has one Home. The phone and the tablet share another, also on a server, with cards.
+// Somebody keeps writing while this waits for the network.
+struct SlowNetwork : holder::git::RemoteGit {
+  std::shared_ptr<holder::git::RemoteGit> real = holder::git::in_process_remote_git();
+  std::function<void()> after_push;
+
+  std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
+    return real->fetch(transfer);
+  }
+  holder::git::PushResult push(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& branch
+  ) override {
+    auto result = real->push(transfer, branch);
+    after_push();
+    return result;
+  }
+  holder::git::RemoteProbeResult probe(
+      const std::string& url,
+      const holder::git::RemoteAccess& access
+  ) override {
+    return real->probe(url, access);
+  }
+};
+
 struct TwoSyncedHomes : World {
   Device tablet{dir / "tablet"};
   std::string kept;
@@ -1581,6 +1608,21 @@ TEST_CASE(
         world.kept,
         {"Laptop's card", "Milk", "Shopping", "Shopping (conflicted copy)", "Welcome to Holder"}
     );
+  }
+  SECTION("Though the system left files in the kept Home's folder") {
+    laptop.sync(world.kept);
+    laptop.rename(world.kept, world.shopping, "Groceries");
+    laptop.sync(world.kept);
+    tablet.write_text(world.other, world.shopping, "from the tablet");
+    tablet.open(laptop.file_of(world.kept));
+    const fs::path root = tablet.stored(world.kept)->root_path;
+    fs::create_directories(root / "looked in");
+    for (const auto* folder : {"", "looked in"})
+      std::ofstream(root / folder / ".DS_Store") << "x";
+    world.everybody_syncs();
+    world.check_one_home(world.kept, {"Groceries", "Laptop's card", "Milk", "Welcome to Holder"});
+    CHECK(laptop.card(world.kept, world.shopping).content == "from the tablet");
+    CHECK(fs::exists(root / ".DS_Store"));
   }
   SECTION("With a card they had deleted for good") {
     tablet.use([&] {
@@ -1721,4 +1763,165 @@ TEST_CASE(
       std::min(world.kept, world.other),
       {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"}
   );
+}
+
+TEST_CASE(
+    "What is saved while a Home moves reaches the other devices",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& laptop = world.laptop;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.open(laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  tablet.write(world.other, "Tablet's card");
+  std::vector<std::string>
+      expected{"Laptop's card", "Milk", "Shopping", "Tablet's card", "Welcome to Holder"};
+  const auto tell = [&] {
+    phone.use([&] {
+      CHECK(holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7));
+    });
+  };
+
+  SECTION("While the network is slow") {
+    const auto network = std::make_shared<SlowNetwork>();
+    holder::git::RealGitOps git;
+    git.set_remote_git(network);
+    holder_context busy{phone.db, phone.fts, &git};
+    busy.registry_path = phone.context.registry_path;
+    busy.projects_root = phone.context.projects_root;
+    busy.data_dir = phone.context.data_dir;
+    int written = 0;
+    network->after_push = [&] {
+      if (written == 4 || !phone.stored(world.other)) return;
+      const auto title = "Late " + std::to_string(++written);
+      phone.write(world.other, title);
+      expected.push_back(title);
+    };
+    phone.use([&] {
+      contract::use_project_as_home(busy, world.kept);
+    });
+    CHECK(written == 4);
+  }
+  SECTION("When the server had the note already") {
+    tell();
+    phone.write(world.other, "Late");
+    expected.emplace_back("Late");
+    // A new start doesn't wait for the network, so this has to come later.
+    phone.sync(world.other);
+    phone.write(world.other, "Later");
+    expected.emplace_back("Later");
+    phone.use([&] {
+      contract::ensure_home_project(phone.context);
+    });
+    CHECK(phone.is_home(world.other));
+  }
+  SECTION("When it was stopped halfway") {
+    tell();
+    phone.db.exec(
+        "CREATE TRIGGER stuck BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT, 'stuck'); END;"
+    );
+    CHECK_THROWS(phone.use_as_home(world.kept));
+    phone.write(world.other, "Late");
+    expected.emplace_back("Late");
+    phone.db.exec("DROP TRIGGER stuck;");
+  }
+  std::ranges::sort(expected);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, expected);
+}
+
+TEST_CASE(
+    "A late change and another device's own to the same card both stay",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  phone.use([&] {
+    holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7);
+  });
+  phone.write_text(world.other, world.shopping, "eggs from the farm\n\nflour\n\nbread\n");
+  phone.use_as_home(world.kept);
+  phone.sync(world.kept);
+  tablet.write_text(world.other, world.shopping, "eggs\n\nflour\n\nrye bread\n");
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
+  for (auto* device : {&world.laptop, &phone, &tablet})
+    CHECK(
+        device->card(world.kept, world.shopping).content ==
+        "eggs from the farm\n\nflour\n\nrye bread\n"
+    );
+}
+
+TEST_CASE(
+    "Two devices that move the same Home at once don't double its cards",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  auto& tablet = world.tablet;
+  phone.use([&] {
+    contract::trash_card(
+        phone.context,
+        world.other,
+        world.milk,
+        contract::TrashCardChildren::Promote
+    );
+  });
+  phone.sync(world.other);
+  tablet.sync(world.other);
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  // The phone's merge doesn't reach the server before the tablet hears of it.
+  const auto server = world.dir / "server";
+  fs::copy(server / "home.git", server / "home-before", fs::copy_options::recursive);
+  phone.use_as_home(world.kept);
+  fs::remove_all(server / "home.git");
+  fs::rename(server / "home-before", server / "home.git");
+
+  std::vector<std::string> expected{"Laptop's card", "Shopping", "Welcome to Holder"};
+  SECTION("With nothing new") {}
+  SECTION("With a card that changed on one of them") {
+    tablet.write_text(world.other, world.shopping, "from the tablet");
+    expected.insert(expected.begin() + 2, "Shopping (conflicted copy)");
+  }
+  tablet.sync(world.other);
+  tablet.sync(world.kept);
+  CHECK(tablet.is_home(world.kept));
+  world.everybody_syncs();
+  world.check_one_home(world.kept, expected);
+  for (auto* device : {&world.laptop, &phone, &tablet}) {
+    const auto cards = holder::card::CardRepo(device->db).list_all(world.kept);
+    CHECK(std::ranges::count_if(cards, [](const auto& card) {
+            return card.deleted_at.has_value();
+          }) == 1);
+  }
+}
+
+TEST_CASE(
+    "A Home with a file that isn't saved in Git stays until it is",
+    "[contract][projects][home][use-home][follow-home]"
+) {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  const fs::path root = phone.stored(world.other)->root_path;
+  const auto card = root / phone.card(world.other, world.milk).rel_path;
+  const auto before = holder::core::RealFs().read_file(card);
+  std::ofstream(card, std::ios::app) << "\n";
+  CHECK_THROWS_AS(phone.use_as_home(world.kept), contract::Conflict);
+  CHECK(phone.is_home(world.other));
+  // No other device was told to leave.
+  world.tablet.sync(world.other);
+  CHECK(world.tablet.is_home(world.other));
+  CHECK_FALSE(world.tablet.stored(world.kept));
+  std::ofstream(card, std::ios::binary | std::ios::trunc) << before;
+  phone.use_as_home(world.kept);
+  world.everybody_syncs();
+  world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
 }

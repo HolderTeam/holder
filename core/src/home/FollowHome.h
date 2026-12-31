@@ -19,11 +19,24 @@ namespace holder::home {
 // Throws ConflictError, having moved nothing, when the server can't be reached, or when this
 // device's Home can't be moved or has gone to a third one. Once the record has left, the merge
 // happens in any case: if use_home fails now, this device follows like the others.
-void tell_other_devices(
+//
+// Returns whether it did something.
+bool tell_other_devices(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
     const std::string& chosen_id,
+    long long now
+);
+
+// Syncs this device's Home if it has something the server doesn't, which would keep use_home from
+// making it part of [kept]. Uses the network, like tell_other_devices. Never throws: use_home says
+// what is wrong.
+void send_what_is_new(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& kept_id,
     long long now
 );
 

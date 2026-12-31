@@ -66,6 +66,12 @@ bool is_copying(const holder::model::Project& to);
 // Throws ConflictError if [home] has a file that copy_home_into can't move.
 void check_can_be_moved(const holder::model::Project& home);
 
+// Whether the server has the last commit of [home].
+bool is_sent(const holder::model::Project& home);
+// Throws ConflictError if [home] has something of the person's that isn't in Git, so that no other
+// device can get it.
+void check_is_saved(const holder::model::Project& home);
+
 // The same for a [from] whose key is gone, so that its files can't be read. This device's database
 // has a readable copy of most of what they say: cards, with their text as search knows it,
 // conversations, people, and what is known about attachments. The attachments themselves stay

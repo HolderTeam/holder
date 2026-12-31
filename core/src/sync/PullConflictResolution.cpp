@@ -414,10 +414,20 @@ static int resolve_card_conflicts(
   std::vector<std::string> merged_paths;
   for (const auto& path : merge_result.conflicted_paths) {
     const auto id = std::filesystem::path(path).stem().string();
-    if (!holder::identity::is_valid_uuid(id) || path != holder::core::card_rel_path(id)) continue;
-    const auto base = read_version(merge_result.merge_base_oid_hex, path);
+    if (!holder::identity::is_valid_uuid(id) ||
+        (path != holder::core::card_rel_path(id) && path != holder::core::card_trash_rel_path(id)))
+      continue;
     const auto local = read_version(diverged.local_oid_hex, path);
     const auto remote = read_version(diverged.remote_oid_hex, path);
+    // Two devices can add the same card, as when each makes one Home part of another. Encrypted
+    // twice, its files still differ.
+    if (local && remote &&
+        holder::core::render_card_file(*local) == holder::core::render_card_file(*remote)) {
+      handled_paths.insert(path);
+      continue;
+    }
+    if (path != holder::core::card_rel_path(id)) continue;
+    const auto base = read_version(merge_result.merge_base_oid_hex, path);
     if (!base || !local || !remote || local->card.card_id != id) continue;
     const auto merged = merge_card_versions(*base, *local, *remote);
     if (!merged) continue;

@@ -2,6 +2,7 @@
 
 #include "git/GitOps.h"
 #include "index/FtsIndexer.h"
+#include "model/ConflictError.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 
@@ -10,6 +11,16 @@
 #include <string>
 
 namespace holder::home {
+
+// This device's Home has something that its server doesn't, so the other devices couldn't get it.
+// Sync it and try again.
+struct NotSentError : holder::model::ConflictError {
+  NotSentError()
+      : ConflictError(
+            "this device's Home has something new, which has to sync before it can become part of "
+            "another"
+        ) {}
+};
 
 // Makes a Home that another device made, and that is here with its cards, this device's Home. The
 // person asks for this: a project from somebody else could hold a mark too (home/Home.h).
@@ -28,7 +39,7 @@ namespace holder::home {
 //
 // Throws std::invalid_argument for a project that isn't a Home, and ConflictError, having changed
 // nothing, for a Home that hasn't had its first sync, or when this device's own has files Holder
-// doesn't know.
+// doesn't know. Throws NotSentError as well, if this is the first device to move a Home that syncs.
 void use_home(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,

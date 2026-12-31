@@ -304,8 +304,10 @@ class GitRepo {
   // Moves the branch, the index and the files to a commit. Whatever wasn't committed is lost.
   void go_to_commit(const std::string& commit_oid_hex);
 
-  // Whether nothing here differs from HEAD, or isn't in Git yet. Ignored files don't count.
-  bool is_clean();
+  // What differs from HEAD, or isn't in Git yet. Ignored files and leftovers (Leftovers.h) don't
+  // count.
+  std::vector<std::string> uncommitted_paths();
+  bool is_clean() { return uncommitted_paths().empty(); }
 
   // Whether a tracked path is unchanged in the index and working tree under Git's filters.
   bool path_is_clean(const std::filesystem::path& relative_path);

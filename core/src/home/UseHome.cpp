@@ -238,6 +238,12 @@ void use_home(
           can_undo = false; // It changes cards that are there.
           (void)copy_changes_into(git, *own, *chosen, *taken_in, now);
         } else {
+          // Other devices compare theirs with the commit that is taken in, so they have to be able
+          // to get it, and it has to say all that is copied.
+          if (!gone && own->git_remote_url && !own->git_remote_url->empty()) {
+            check_is_saved(*own);
+            if (!is_sent(*own)) throw NotSentError();
+          }
           added = gone ? save_readable_into(db, git, *own, *chosen, now)
                        : copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
         }

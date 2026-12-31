@@ -764,6 +764,24 @@ std::optional<std::string> commit_taken_in(const Project& from, const Project& t
 
 void check_can_be_moved(const Project& home) { (void)files_of(home); }
 
+bool is_sent(const Project& home) {
+  holder::git::GitRepo repo;
+  repo.open_existing(home.root_path);
+  const auto head = repo.head_oid();
+  return head && is_on_server(repo, *head);
+}
+
+void check_is_saved(const Project& home) {
+  holder::git::GitRepo repo;
+  repo.open_existing(home.root_path);
+  const auto changed = repo.uncommitted_paths();
+  const auto found = std::ranges::find_if(changed, can_be_moved);
+  if (found != changed.end())
+    throw holder::model::ConflictError(
+        "this device's Home has a change that isn't saved in Git yet: " + *found
+    );
+}
+
 std::vector<std::string> copy_changes_into(
     holder::git::GitOps& git,
     const Project& from,
