@@ -693,6 +693,7 @@ private void test_create_card_with_title_success_trims_and_sets_content() {
     assert(api.last_created_project_id == "p1");
     assert(api.last_created_title == "My Title");
     assert(api.last_created_content == "# My Title\n\n");
+    assert(!api.last_created_by_ai);
     assert(api.last_created_parent_card_id == null);
 }
 
@@ -739,6 +740,7 @@ private void test_create_card_from_reply_links_back_to_it() {
     controller.create_card_from_reply.begin("Title", "# Title\n\nText", "m1", "phi4 · Local");
     assert(wait_for_condition(() => toast == "Copied to a new card"));
     assert(api.last_created_content == "# Title\n\nText");
+    assert(api.last_created_by_ai);
     assert(api.last_link_from_card_id == "c-created" && api.last_link_to_card_id == "m1");
     assert(api.last_link_kind == "derived_from" && api.last_link_to_type == "ai_message");
     assert(api.last_link_label == "phi4 · Local");

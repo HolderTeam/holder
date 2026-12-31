@@ -16,6 +16,7 @@ data class StoredCard(
     val text: CardText,
     val revision: String,
     val updatedAt: Long = 0,
+    val writtenByAi: Boolean = false,
 )
 
 /** The text on screen, which can go on changing while an earlier state of it is being saved. */

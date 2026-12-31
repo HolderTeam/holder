@@ -212,13 +212,16 @@ class ComposeUiTest {
                 projectId = "p1",
                 cardId = "c1",
                 initialRevision = "r1",
+                writtenByAi = true,
                 onDone = {},
                 writer = writer,
                 recoveryStore = tempRecoveryStore(),
             )
         }
+        composeRule.onNodeWithText("Written by AI").assertIsDisplayed()
         composeRule.onNode(hasSetTextAction() and androidx.compose.ui.test.hasText("Original"))
             .performTextReplacement("Renamed")
+        composeRule.onNodeWithText("Written by AI").assertDoesNotExist()
         composeRule.waitUntil(timeoutMillis = backgroundWorkTimeoutMs) { writer.titles.lastOrNull() == "Renamed" }
     }
 

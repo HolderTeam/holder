@@ -49,6 +49,13 @@ public class WorkspacePane : Object {
     public Gtk.Widget widget { get; private set; }
     public GtkSource.Buffer editor_buffer { get; private set; }
     public GtkSource.View editor_view { get; private set; }
+    private Gtk.Label ai_credit = new Gtk.Label("Written by AI") {
+        xalign = 0, margin_start = 12, margin_top = 4, margin_bottom = 4, visible = false
+    };
+
+    public void show_ai_credit(bool credit) {
+        ai_credit.visible = credit;
+    }
     public EditorSpellcheckController editor_spellcheck { get; private set; }
     public Gtk.SearchEntry search_entry { get; private set; }
     public Gtk.Stack content_stack { get; private set; }
@@ -900,7 +907,13 @@ public class WorkspacePane : Object {
         content_stack.set_hhomogeneous(false);
         content_stack.set_vhomogeneous(false);
         content_stack.set_size_request(MIN_CARD_WIDTH, -1);
-        content_stack.add_named(editor_scroll, "editor");
+        // Keep attribution with the live card, outside the editable and copied text.
+        var editor_page = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+        ai_credit.add_css_class("caption");
+        ai_credit.add_css_class("dim-label");
+        editor_page.append(ai_credit);
+        editor_page.append(editor_scroll);
+        content_stack.add_named(editor_page, "editor");
         content_stack.add_named(search_page, "search");
         content_stack.set_visible_child_name("editor");
 

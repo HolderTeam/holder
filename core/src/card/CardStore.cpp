@@ -10,6 +10,7 @@
 #include "card/TagExtractor.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "history/CardHistory.h"
 #include "identity/Uuid.h"
 #include "model/CardFileError.h"
 #include "model/ConflictError.h"
@@ -169,6 +170,7 @@ std::optional<CardText> read_card_text_under(
   const auto plain = decode_card_blob(project, raw);
   auto parsed = for_change ? holder::core::parse_card_for_change(plain, card)
                            : holder::core::parse_card_file(plain, card.card_id);
+  const bool credited = holder::core::written_by_ai(parsed);
   return CardText{
       std::move(parsed.body),
       std::move(parsed.tags),
@@ -176,7 +178,8 @@ std::optional<CardText> read_card_text_under(
       holder::git::GitRepo::blob_id(raw),
       std::move(parsed.card.card_type),
       std::move(parsed.prompted),
-      std::move(parsed.milestones)
+      std::move(parsed.milestones),
+      credited
   };
 }
 
@@ -268,28 +271,30 @@ void CardStore::create(
       throw std::invalid_argument("milestone owner does not match new card");
   }
 
+  std::vector<holder::model::Card> placements;
   if (explicit_sort_key) {
     card.sort_key = *explicit_sort_key;
   } else {
-    const auto placements = append_card_placement(card_repo_, card);
-    if (!placements.empty()) {
-      std::vector<CardChange> changes{
-          {std::nullopt, {card, links, milestones, tags, content, other_fields, prompted}}
-      };
-      for (const auto& placed : placements) {
-        auto change = placement_change(project, placed);
-        change.placement_only = true;
-        changes.push_back(std::move(change));
-      }
-      apply_card_changes(project, std::move(changes), message_for_adding(project, card));
-      return;
-    }
+    placements = append_card_placement(card_repo_, card);
   }
 
-  git_->write_file(
-      card.rel_path,
-      render_card_bytes(project, {card, links, milestones, tags, content, other_fields, prompted})
-  );
+  holder::core::ParsedCardFile file{card, links, milestones, tags, content, other_fields, prompted};
+  const auto message = project.privacy_mode != "encrypted_git" && holder::core::written_by_ai(file)
+                           ? holder::history::kAiCreate
+                           : message_for_adding(project, card);
+  if (!placements.empty()) {
+    std::vector<CardChange> changes;
+    changes.push_back({std::nullopt, std::move(file)});
+    for (const auto& placed : placements) {
+      auto change = placement_change(project, placed);
+      change.placement_only = true;
+      changes.push_back(std::move(change));
+    }
+    apply_card_changes(project, std::move(changes), message);
+    return;
+  }
+
+  git_->write_file(card.rel_path, render_card_bytes(project, file));
 
   git_->stage_path(card.rel_path);
   assert_project_staged_blobs_safe(project, {card.rel_path});
@@ -315,7 +320,7 @@ void CardStore::create(
     throw;
   }
 
-  git_->commit(message_for_adding(project, card));
+  git_->commit(message);
 }
 
 void CardStore::create_batch(
@@ -376,6 +381,19 @@ std::map<std::string, std::string> CardStore::create_batch(
   std::vector<std::string> staged_paths;
   staged_paths.reserve(placements.size());
 
+  const auto render = [&](const auto& card,
+                          const auto& links,
+                          const auto& milestones,
+                          const BatchCardInput& item) {
+    holder::core::ParsedCardFile
+        file{card, links, milestones, item.tags, item.content, item.other_fields, item.prompted};
+    // A move may have rewritten links in the body. Bind the credit to the new text.
+    holder::core::set_ai_credit(
+        file,
+        item.written_by_ai ? holder::core::AiCredit::Written : holder::core::AiCredit::None
+    );
+    return render_card_bytes(project, file);
+  };
   struct PreparedCard {
     holder::model::Card card;
     std::vector<holder::model::CardLink> links;
@@ -492,13 +510,7 @@ std::map<std::string, std::string> CardStore::create_batch(
       milestone_repo_.replace_for_card(project_id, card.card_id, milestones);
     }
     if (write_immediately) {
-      git_->write_file(
-          card.rel_path,
-          render_card_bytes(
-              project,
-              {card, links, milestones, item.tags, item.content, item.other_fields, item.prompted}
-          )
-      );
+      git_->write_file(card.rel_path, render(card, links, milestones, item));
       staged_paths.push_back(card.rel_path);
     } else {
       prepared_by_id.emplace(card.card_id, prepared.size());
@@ -522,13 +534,7 @@ std::map<std::string, std::string> CardStore::create_batch(
       const auto& [card, links, milestones] = prepared[i];
       const auto& item = read(order[i]);
       paths.push_back(card.rel_path);
-      writes.emplace_back(
-          card.rel_path,
-          render_card_bytes(
-              project,
-              {card, links, milestones, item.tags, item.content, item.other_fields, item.prompted}
-          )
-      );
+      writes.emplace_back(card.rel_path, render(card, links, milestones, item));
     }
     commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, commit_message);
     return id_remap;
@@ -537,13 +543,7 @@ std::map<std::string, std::string> CardStore::create_batch(
   for (std::size_t i = 0; i < prepared.size(); ++i) {
     const auto& [card, links, milestones] = prepared[i];
     const auto& item = read(order[i]);
-    git_->write_file(
-        card.rel_path,
-        render_card_bytes(
-            project,
-            {card, links, milestones, item.tags, item.content, item.other_fields, item.prompted}
-        )
-    );
+    git_->write_file(card.rel_path, render(card, links, milestones, item));
     staged_paths.push_back(card.rel_path);
   }
   tx.commit();
@@ -642,12 +642,15 @@ bool CardStore::save_text(
   target.card.title = title;
   target.card.updated_at = change.updated_at;
   target.body = std::move(body);
+  holder::core::set_ai_credit(target, change.credit);
   apply_card_changes(
       project,
       *card,
       std::move(target),
       {},
-      "Update card " + called(project, *card, title)
+      change.credit != holder::core::AiCredit::None && project.privacy_mode != "encrypted_git"
+          ? holder::history::kAiEdit
+          : "Update card " + called(project, *card, title)
   );
   return true;
 }
@@ -708,6 +711,7 @@ CardStore::KeptBoth CardStore::keep_both(
   target.card.title = new_title;
   target.card.updated_at = now;
   target.body = content;
+  holder::core::set_ai_credit(target, holder::core::AiCredit::None);
   std::vector<CardChange> others;
   for (const auto& placed : append_card_placement(card_repo_, copy.card)) {
     if (placed.card_id == card_id) {
@@ -758,6 +762,7 @@ void CardStore::save_conflict_resolution(
   target.card.title = title;
   target.card.updated_at = updated_at;
   target.body = content;
+  holder::core::set_ai_credit(target, holder::core::AiCredit::None);
   target.links = link_repo_.list_outgoing(project_id, card_id);
   apply_card_changes(
       project,
@@ -790,6 +795,7 @@ void CardStore::separate_conflict_copy(
   target.card = *card;
   target.card.title = title;
   target.card.updated_at = updated_at;
+  if (title != card->title) holder::core::set_ai_credit(target, holder::core::AiCredit::None);
   target.links = link_repo_.list_outgoing(project_id, copy_id);
   std::erase_if(target.links, [](const auto& link) {
     return link.kind == holder::model::kConflictCopyLinkKind;

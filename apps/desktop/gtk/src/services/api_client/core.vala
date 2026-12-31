@@ -405,8 +405,9 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
     public async string create_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
-        return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
+        return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id, written_by_ai); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
     public async CardDetail update_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

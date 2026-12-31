@@ -58,6 +58,9 @@ def exercise_history(daemon, privacy, monkeypatch):
                    change("tag", "gardening"), change("link", "A")], "Original")
     result = first()
     assert [row["status"] for row in result] == ["created", "updated", "added", "added"]
+    assert not card["written_by_ai"]
+    assert not api.call("get_card", **key)["written_by_ai"]
+    assert api.call("get_card", project_id=project, card_id=result[0]["card_id"])["written_by_ai"]
     saved, = history()
     assert "Private" not in str(saved) and "gardening" not in str(saved)
     assert len({row["commit_oid"] for row in saved["changes"]}) == 4
@@ -65,6 +68,11 @@ def exercise_history(daemon, privacy, monkeypatch):
     api.call("update_card", **key, update={"content": "Later human edit", "overwrite": True})
     api.call("update_card", project_id=project, card_id=result[0]["card_id"],
              update={"title": "Renamed later", "overwrite": True})
+    assert not api.call("get_card", **key)["written_by_ai"]
+    assert not api.call("get_card", project_id=project, card_id=result[0]["card_id"])["written_by_ai"]
+    entries = api.call("list_card_history", **key)["entries"]
+    assert sum(entry["summary"].startswith("Edited by AI") for entry in entries) == 1
+    assert all("Written by AI" not in entry["summary"] for entry in entries)
     second = apply([change("tag", "botany")])
     assert second()[0]["status"] == "added"
     assert first() == result
@@ -86,6 +94,8 @@ def exercise_history(daemon, privacy, monkeypatch):
         assert "Assistant" in message and "Private" not in message and "gardening" not in message
         if row["kind"] == "create":
             assert message == "Assistant plan added a card"
+        if row["kind"] == "edit":
+            assert message == "Assistant plan edited a card"
         if row["kind"] == "link":
             assert message == "Assistant plan added a link"
         status, response = daemon.request(
@@ -151,3 +161,47 @@ def exercise_history(daemon, privacy, monkeypatch):
     assert {event["message"] for event in messages if event["oid"] in undo_ids} == {
         "Undid Assistant plan tag", "Undid Assistant plan link"
     }
+
+
+@pytest.mark.parametrize("privacy", ["plain", "encrypted_git"])
+def test_only_credit_an_assistant_for_its_own_text(monkeypatch, privacy):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to exercise Assistant edits")
+    monkeypatch.setenv("HOLDER_MODEL_RUNNER_FAKE", "1")
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.call("create_project", project={"name": "Drafts", "privacy_mode": privacy})["project_id"]
+        common = {"project_id": project, "thread_id": "edits"}
+        api.call("post_ai_threads", request=dict(**common, title="Proofreading"))
+        for before, credited, edited, expected in [
+            ("My own work", False, False, "Edited by AI"),
+            ("", False, False, "Written by AI"),
+            ("Assistant draft", True, False, "Written by AI"),
+            ("Assistant draft", True, True, ""),
+        ]:
+            card = api.call("create_card", project_id=project,
+                            card={"title": "Notes", "content": before, "written_by_ai": credited})
+            key = {"project_id": project, "card_id": card["card_id"]}
+            run = dict(**common, model="fake-echo", prompt="Proofread", edit_revision=card["revision"],
+                       context={"card_id": card["card_id"]})
+            status, _, stream = daemon.exchange("POST", "/ai/runs", json.dumps(run).encode())
+            assert status == 200 and b"event: done" in stream, stream[:600]
+            event = next(line for line in stream.splitlines() if line.startswith(b"data:"))
+            run_id = json.loads(event[5:])["run_id"]
+            request = dict(**common, card_id=card["card_id"], action="apply", before=before,
+                           source_revision=card["revision"], base_revision=card["revision"],
+                           after=before + "." if before else "First draft", edited_by_user=edited)
+            result, = api.call("decide_ai_edit", run_id=run_id, request=request)
+            assert result["status"] == "updated"
+            assert api.call("get_card", **key)["written_by_ai"] == (expected == "Written by AI")
+            api.call("update_card", **key, update={"content": "Human follow-up", "overwrite": True})
+            entries = api.call("list_card_history", **key)["entries"]
+            assert "by AI" not in entries[0]["summary"]
+            if expected:
+                assert entries[1]["summary"].startswith(expected), entries
+            if privacy == "encrypted_git":
+                assert all("Assistant" not in save["message"] for entry in entries for save in entry["saves"])
+    finally:
+        daemon.close()

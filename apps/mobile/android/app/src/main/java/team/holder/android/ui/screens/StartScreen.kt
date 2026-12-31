@@ -278,6 +278,7 @@ fun StartScreen(
                 projectId = boxProjectId,
                 cardId = card.cardId,
                 initialRevision = card.revision,
+                writtenByAi = card.writtenByAi,
                 onDeleted = { boxDone(null) },
                 onCardCreated = { id ->
                     scope.launch(Dispatchers.Main.immediate) { HolderSettings.setStartCard(context, boxProjectId, id) }
@@ -617,6 +618,7 @@ private data class BoxCard(
     val title: String,
     val content: String,
     val revision: String = "",
+    val writtenByAi: Boolean = false,
 ) {
     companion object {
         val NEW = BoxCard(null, null, "", "")
@@ -655,7 +657,7 @@ private suspend fun loadBoxCard(context: Context, draftProjectId: String?): BoxC
             runCatching { RecoveryReplay.saveDraft(HolderCardWriter, copy, stored) }.onSuccess { stored = it }
         }
     }
-    return BoxCard(projectId, cardId, stored.text.title, stored.text.content, stored.revision)
+    return BoxCard(projectId, cardId, stored.text.title, stored.text.content, stored.revision, stored.writtenByAi)
 }
 
 private const val STRIP_KEY = "start:strip"

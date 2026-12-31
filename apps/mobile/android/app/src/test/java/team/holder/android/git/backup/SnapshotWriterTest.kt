@@ -54,6 +54,7 @@ class SnapshotWriterTest {
             milestones = emptyList(),
             resources = emptyList(),
             locations = emptyList(),
+            writtenByAi = false,
         )
         val pages = SnapshotWriter.projectLines(project) { cursor ->
             if (cursor == null) RecoverySnapshotPage(emptyList(), listOf("person"), "more")

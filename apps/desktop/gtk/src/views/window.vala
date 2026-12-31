@@ -2085,6 +2085,7 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void set_editor_state(string text, bool editable) {
         editor_renderer.set_editor_state(text, editable);
         var card = controller.get_current_card();
+        workspace.show_ai_credit(editable && card != null && card.written_by_ai && card.content == text);
         if (card != null && card.content == text) {
             workspace.set_validated_tag_occurrences(card.tag_occurrences);
         } else {
@@ -2102,6 +2103,8 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void set_editor_save_state_text(string text) {
         editor_renderer.set_save_state_text(text);
+        var card = controller.get_current_card();
+        workspace.show_ai_credit(card != null && card.written_by_ai && !controller.has_unsaved_editor_changes());
     }
 
     internal void refresh_milestones_after_card_save() {
@@ -2524,6 +2527,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 return;
             }
             controller.current_card = pulled_card;
+            workspace.show_ai_credit(pulled_card.written_by_ai);
             if (previous_content != pulled_card.content) {
                 controller.set_loaded_card_editor_state(pulled_card);
             }
