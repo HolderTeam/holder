@@ -49,6 +49,8 @@ struct ProjectListChanges {
 //   which doesn't have the keyring. A key that is here is never replaced.
 // - An SSH and a web address for the same repository are left alone: each device connects in its
 //   own way.
+// - A project this device had at another address before it had the list stays there until it syncs,
+//   which finds out which address works (other_address).
 //
 // Does nothing without a Home, or before Home's first sync. Never throws: a project that can't be
 // dealt with now waits for the next time.
@@ -74,13 +76,66 @@ bool trusted_on_another_device(holder::platform::Db& db, const holder::git::Serv
 // For a Home that takes another's place. The list stays as it is until this is let go.
 [[nodiscard]] std::unique_lock<std::mutex> hold_project_list();
 // Gives [to] the owner's choices and what [from] says about projects that aren't on this device,
-// including which were taken off it. Settling lists those that are here. Both belong to
-// this device's person, and hold_project_list is held.
+// including which were taken off it. A project that both list keeps every key and address. Settling
+// lists those that are here. Both belong to this device's person, and hold_project_list is held.
 void carry_over_project_list(
     holder::platform::Db& db,
     holder::git::GitOps& git,
     const holder::model::Project& from,
     const holder::model::Project& to,
+    long long now
+);
+
+// Another place where the project may be: two Homes listed it at different addresses, before they
+// became one. Syncing the project (sync/ProjectSyncOperation.h) finds out which works.
+struct OtherAddress {
+  std::string here; // The one this device uses.
+  std::string address;
+  bool listed = false; // Home lists [address]; otherwise it's only noted there.
+};
+// None when Home, or this device, has only one. One that is only noted is given at most once a day,
+// unless [ask_again].
+std::optional<OtherAddress> other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    bool ask_again,
+    long long now
+);
+// Each of these returns false, and does nothing, when the project isn't at the address it was
+// thought to have: [other].here, or for the third the listed one.
+//
+// Goes to a noted address, to bring back what is there. Home's list stays as it is.
+bool visit_other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& other,
+    long long now
+);
+// Goes to the listed one. The one it had is noted.
+bool use_listed_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& other,
+    long long now
+);
+// Once what was at [listed].here is at the listed address too: that one needn't be noted any more.
+bool brought_from_other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& listed,
+    long long now
+);
+// Lists the one it has instead, so the other devices follow. The listed one, which this device
+// can't find, stays noted. Does nothing when another device couldn't find the one it has.
+bool list_address_here(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& other,
     long long now
 );
 

@@ -29,8 +29,8 @@ struct PullPhaseResult {
   // again by CardStore::repair_hierarchy after the index was rebuilt.
   int hidden_cards_repaired = 0;
   // What the pull changed to bring the two devices' versions together. Empty when the pull
-  // failed; a successful pull that changed something also records it as the project's last pull
-  // changes.
+  // failed, unless an earlier pull of the same sync changed something. That is also recorded as
+  // the project's last pull changes.
   holder::model::PullChanges changes;
   std::optional<std::string> error_message;
 };

@@ -53,6 +53,14 @@ constexpr const char* kLastFolder = "last_folder";
 constexpr const char* kServer = "server";
 // In what was seen, beside the projects: the keys this device last had for each server.
 constexpr const char* kSeenServers = "servers";
+// One field for each other address the project was listed with, before two Homes became one, with
+// the server there or true. What is there may not be anywhere else, so it goes once a device has
+// sent it to the listed address.
+constexpr const char* kAddressField = "address:";
+constexpr const char* kNotFound = "not_found";
+// In what was seen, beside the projects: when this device last asked such an address.
+constexpr const char* kAsked = "asked";
+constexpr long long kAskAgain = 24 * 60 * 60;
 // In a record: when the person removed the project from their list. The rest stays, as Home may
 // have the only key to a copy on a server.
 constexpr const char* kRemovedAt = "removed_at";
@@ -122,6 +130,50 @@ std::optional<std::vector<std::string>> keys_here(const json& server) {
     spdlog::warn("Can't read which servers this device trusts: {}", error.what());
     return std::nullopt;
   }
+}
+
+void mark_not_found(json& noted) {
+  if (!noted.is_object()) noted = json::object();
+  noted[kNotFound] = true;
+}
+
+// Whether a device took the address off the list because it couldn't find it.
+bool was_not_found(const json& record, const std::string& address) {
+  const auto noted = record.value(kAddressField + address, json());
+  return noted.is_object() && noted.contains(kNotFound);
+}
+
+void note_address(json& record, const std::string& address, const json& from) {
+  const bool not_found = was_not_found(record, address);
+  const auto server = server_at(address);
+  auto& noted = record[kAddressField + address];
+  noted = true;
+  if (server)
+    if (auto keys = keys_for(from, *server); !keys.empty()) {
+      noted = *server;
+      noted["keys"] = std::move(keys);
+    }
+  if (not_found) mark_not_found(noted);
+}
+
+// Adds what only another Home's record of the project says. Returns whether there was anything.
+bool add_from_other_home(json& record, const json& other) {
+  const auto before = record;
+  for (const auto& [field, value] : other.items())
+    if ((field.starts_with(kKeyField) || field.starts_with(kAddressField)) &&
+        !record.contains(field))
+      record[field] = value;
+  const auto address = text(other, "git_remote_url");
+  const auto listed = text(record, "git_remote_url");
+  if (address && !listed) {
+    record["git_remote_url"] = *address;
+    if (other.contains(kServer)) record[kServer] = other[kServer];
+  } else if (address && !same_address(address, listed)) {
+    note_address(record, *address, other);
+  }
+  // Only one of them removed it, and it's better to see one too many than to miss one.
+  if (removed(record) && !removed(other)) record.erase(kRemovedAt);
+  return record != before;
 }
 
 void describe_project(const Project& project, json& record) {
@@ -303,6 +355,14 @@ class ProjectList {
           remember(git_, home_, *project, json::object(), chosen_person(record.body), now_);
         }
       }
+      if (dest != listed.records.end()) {
+        // Read again, as the choice of person may just have been added.
+        auto body = readable_record(record.id).value_or(dest->body);
+        if (add_from_other_home(body, record.body)) {
+          body["updated_at"] = now_;
+          put_home_record(git_, home_, kProjectRecords, record.id, std::move(body));
+        }
+      }
       if (project) continue;
       if (dest == listed.records.end() && !unreadable)
         put_home_record(git_, home_, kProjectRecords, record.id, record.body);
@@ -330,6 +390,75 @@ class ProjectList {
     read_seen();
     const auto keys = seen_keys(server);
     return std::ranges::find(keys, key) != keys.end();
+  }
+
+  // Whether the project may also be somewhere else than at the address it has here.
+  std::optional<OtherAddress> other_address(const Project& project, bool ask_again) {
+    read_seen();
+    const auto here = address_of(project);
+    const auto record = readable_record(project.project_id);
+    if (!here || !record || removed(*record)) return std::nullopt;
+    const auto listed = text(*record, "git_remote_url");
+    if (!seen_.value(project.project_id, json::object()).contains("name")) {
+      if (!listed || same_address(here, listed)) return std::nullopt;
+      trust_listed_server(listed, *record);
+      return OtherAddress{*here, *listed, true};
+    }
+    for (const auto& [field, server] : record->items()) {
+      if (!field.starts_with(kAddressField)) continue;
+      const auto address = field.substr(std::string(kAddressField).size());
+      if (address.empty() || same_address(address, here)) continue;
+      auto& asked = seen_[kAsked];
+      if (!asked.is_object()) asked = json::object();
+      const auto last = asked.value(address, json());
+      if (!ask_again && last.is_number_integer() && now_ - last.get<long long>() < kAskAgain)
+        continue;
+      asked[address] = now_;
+      write_seen();
+      trust_listed_server(address, {{kServer, server}});
+      return OtherAddress{*here, address, false};
+    }
+    return std::nullopt;
+  }
+
+  // From here until one of the next two, the project is as one that this device had at [address]
+  // before it had the list. So it can be stopped at any point.
+  void visit(const Project& project, const std::string& address) {
+    read_seen();
+    seen_[project.project_id] = json::object();
+    write_seen();
+    follow(project, address);
+  }
+
+  void use_listed(const Project& project, const OtherAddress& other) {
+    read_seen();
+    follow(project, other.address);
+    settle_address(project, other.address, [&](json& record) {
+      if (!record.contains(kAddressField + other.here)) note_address(record, other.here, record);
+    });
+  }
+
+  void brought_from(const Project& project, const std::string& address) {
+    read_seen();
+    settle_address(project, *address_of(project), [&](json& record) {
+      // Some device may only see that one, so what it adds there is fetched now and then.
+      if (!was_not_found(record, address)) record.erase(kAddressField + address);
+    });
+  }
+
+  void list_here(const Project& project, const OtherAddress& other) {
+    read_seen();
+    // Another device can't find this one. Each may be allowed to see only its own, and would list
+    // that for ever, so the list stays as it is.
+    const auto record = readable_record(project.project_id);
+    if (record && was_not_found(*record, other.here)) return;
+    settle_address(project, other.here, [&](json& record) {
+      note_address(record, other.address, record);
+      mark_not_found(record[kAddressField + other.address]);
+      record.erase(kAddressField + other.here);
+      record["git_remote_url"] = other.here;
+      (void)list_server(other.here, true, record);
+    });
   }
 
   void is_removed(const Project& project) {
@@ -550,6 +679,19 @@ class ProjectList {
         holder::project::pending_recovery_id(project.root_path) != project.project_id)
       holder::project::mark_pending_recovery(project.root_path, project.project_id);
     saw(project.project_id, project.name, here, waiting && here);
+  }
+
+  template <class Change>
+  void settle_address(const Project& project, const std::string& address, const Change& change) {
+    if (auto record = readable_record(project.project_id)) {
+      const auto before = *record;
+      change(*record);
+      if (*record != before) {
+        (*record)["updated_at"] = now_;
+        put_home_record(git_, home_, kProjectRecords, project.project_id, std::move(*record));
+      }
+    }
+    saw(project.project_id, project.name, address, waits_for_first_sync(project));
   }
 
   // Another device moved the project to a new address.
@@ -1058,6 +1200,121 @@ Project open_from_record(
 ) {
   const std::lock_guard lock(one_at_a_time());
   return ProjectList(db, git, home, now).open_one(id, record);
+}
+
+namespace {
+
+// Calls use(list, project) for a project here that Home lists, unless it moved on from [here].
+template <class Use>
+bool with_listed(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    long long now,
+    const std::optional<std::string>& here,
+    const Use& use
+) {
+  const std::lock_guard lock(one_at_a_time());
+  const auto projects = holder::project::ProjectRepo(db).list();
+  const auto home = listed_home(projects);
+  const auto project = std::ranges::find(projects, project_id, &Project::project_id);
+  if (!home || project == projects.end() || is_any_home(*project)) return false;
+  if (here && address_of(*project) != here) return false;
+  ProjectList list(db, git, *home, now);
+  use(list, *project);
+  return true;
+}
+
+} // namespace
+
+std::optional<OtherAddress> other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    bool ask_again,
+    long long now
+) {
+  std::optional<OtherAddress> out;
+  with_listed(db, git, project_id, now, std::nullopt, [&](ProjectList& list, const Project& it) {
+    out = list.other_address(it, ask_again);
+  });
+  return out;
+}
+
+bool visit_other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& other,
+    long long now
+) {
+  return with_listed(
+      db,
+      git,
+      project_id,
+      now,
+      other.here,
+      [&](ProjectList& list, const Project& it) {
+        list.visit(it, other.address);
+      }
+  );
+}
+
+bool use_listed_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& other,
+    long long now
+) {
+  return with_listed(
+      db,
+      git,
+      project_id,
+      now,
+      other.here,
+      [&](ProjectList& list, const Project& it) {
+        list.use_listed(it, other);
+      }
+  );
+}
+
+bool brought_from_other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& listed,
+    long long now
+) {
+  return with_listed(
+      db,
+      git,
+      project_id,
+      now,
+      listed.address,
+      [&](ProjectList& list, const Project& it) {
+        list.brought_from(it, listed.here);
+      }
+  );
+}
+
+bool list_address_here(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& other,
+    long long now
+) {
+  return with_listed(
+      db,
+      git,
+      project_id,
+      now,
+      other.here,
+      [&](ProjectList& list, const Project& it) {
+        list.list_here(it, other);
+      }
+  );
 }
 
 std::unique_lock<std::mutex> hold_project_list() {
