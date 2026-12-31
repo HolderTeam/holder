@@ -30,7 +30,13 @@ public class OverridesSettings : Object {
 
     internal const string DOES_NOTHING = "Does nothing while trailing whitespace is preserved";
 
+    private const string LANGUAGE = "language";
+    private const string LANGUAGE_TITLE = "Primary language";
+
     private Settings settings;
+    // What the daemon keeps. Null until it has answered, or when it can't do this yet.
+    private Object? api;
+    private PrimaryTranslationSettings? languages = null;
     private Project project;
     private Adw.PreferencesGroup? shown;
     // What trims whitespace, which does nothing while it is preserved in this project.
@@ -41,8 +47,11 @@ public class OverridesSettings : Object {
 
     // The page lists other settings than before.
     public signal void changed();
+    public signal void language_changed();
+    public signal void failed(string message);
 
-    public OverridesSettings(Settings settings, Project project) {
+    public OverridesSettings(Settings settings, Project project, Object? api = null) {
+        this.api = api;
         this.settings = settings;
         this.project = project;
         page = new Adw.PreferencesPage() {
@@ -51,10 +60,44 @@ public class OverridesSettings : Object {
                 (project.is_home || project.is_only_here ? "" : " Other people in it keep their own settings.")
         };
         render(null);
+        load_language.begin();
+    }
+
+    private async void load_language() {
+        var primary = api as IPrimaryTranslationApi;
+        if (primary == null || !(api is IProjectLanguageApi)) return;
+        try {
+            var answer = yield ((!) primary).get_primary_translation_settings();
+            // Without a choice there is nothing to change.
+            if (answer.project_languages == null || answer.supported_languages.length < 2) return;
+            languages = answer;
+            if (own_language() == null) return;
+            render(null);
+            changed();
+        } catch (Error e) {
+            debug("Could not load the project's language: %s", e.message);
+        }
+    }
+
+    private string? own_language() {
+        return languages == null ? null : ((!) languages).own_language(project.project_id);
+    }
+
+    private async void save_language(string? language, string focus_key) {
+        var target = api as IProjectLanguageApi;
+        if (target == null) return;
+        try {
+            languages = yield ((!) target).set_project_translation_language(project.project_id, language);
+            language_changed();
+        } catch (Error e) {
+            failed("Couldn't change the language: %s".printf(e.message));
+        }
+        render(focus_key);
+        changed();
     }
 
     public string summary() {
-        var count = 0;
+        var count = own_language() == null ? 0 : 1;
         foreach (var choice in choices()) {
             if (ProjectOverrides.has(settings, project.project_id, choice.key)) count++;
         }
@@ -71,7 +114,12 @@ public class OverridesSettings : Object {
         trims.clear();
         var group = new Adw.PreferencesGroup();
         Gtk.Widget? focus = null;
-        var any = false;
+        var any = own_language() != null;
+        if (any) {
+            var choice = new Gtk.DropDown.from_strings({}) { valign = Gtk.Align.CENTER };
+            group.add(build_language_row(choice));
+            if (focus_key == LANGUAGE) focus = choice;
+        }
         foreach (var choice in choices()) {
             if (!ProjectOverrides.has(settings, project.project_id, choice.key)) continue;
             any = true;
@@ -100,15 +148,54 @@ public class OverridesSettings : Object {
         if (focus_key != null) (focus ?? add).grab_focus();
     }
 
+    private Adw.ActionRow build_language_row(Gtk.DropDown choice) {
+        var known = (!) languages;
+        var names = new Gtk.StringList(null);
+        uint selected = 0;
+        for (int i = 0; i < known.supported_languages.length; i++) {
+            names.append(PrimaryTranslationSettings.name_of(known.supported_languages[i]));
+            if (known.supported_languages[i] == own_language()) selected = i;
+        }
+        choice.model = names;
+        choice.selected = selected;
+        choice.update_property(Gtk.AccessibleProperty.LABEL, LANGUAGE_TITLE, -1);
+        choice.notify["selected"].connect(on_language_selected);
+        var reset = new_reset_button(LANGUAGE, LANGUAGE_TITLE);
+        reset.clicked.connect(on_language_reset);
+        var row = new Adw.ActionRow() {
+            title = LANGUAGE_TITLE, activatable_widget = choice,
+            subtitle = "Everywhere else: " + PrimaryTranslationSettings.name_of(known.language)
+        };
+        row.add_suffix(choice);
+        row.add_suffix(reset);
+        return row;
+    }
+
+    private void on_language_selected(Object choice, ParamSpec pspec) {
+        var selected = ((Gtk.DropDown) choice).selected;
+        if (languages == null || selected >= ((!) languages).supported_languages.length) return;
+        var language = ((!) languages).supported_languages[selected];
+        if (language != own_language()) save_language.begin(language, LANGUAGE);
+    }
+
+    private void on_language_reset() {
+        save_language.begin(null, "");
+    }
+
+    private static Gtk.Button new_reset_button(string key, string title) {
+        var reset = new Gtk.Button.with_label("Reset") {
+            name = key, valign = Gtk.Align.CENTER, tooltip_text = "Use the setting in Preferences"
+        };
+        reset.update_property(Gtk.AccessibleProperty.LABEL, "Reset: " + title, -1);
+        return reset;
+    }
+
     // Handlers read the key from the widget's name: capturing it would hold this, which holds them.
     private Adw.ActionRow build_row(Choice choice, Gtk.Switch toggle) {
         toggle.name = choice.key;
         toggle.active = ProjectOverrides.get_boolean(settings, project.project_id, choice.key);
         toggle.notify["active"].connect(on_toggled);
-        var reset = new Gtk.Button.with_label("Reset") {
-            name = choice.key, valign = Gtk.Align.CENTER, tooltip_text = "Use the setting in Preferences"
-        };
-        reset.update_property(Gtk.AccessibleProperty.LABEL, "Reset: " + choice.title, -1);
+        var reset = new_reset_button(choice.key, choice.title);
         reset.clicked.connect(on_reset);
         var row = new Adw.ActionRow() {
             title = choice.title, subtitle = "Everywhere else: " + value_text(settings.get_boolean(choice.key)),
@@ -154,6 +241,11 @@ public class OverridesSettings : Object {
     private void choose() {
         var list = new Adw.PreferencesPage();
         Adw.PreferencesGroup? group = null;
+        if (languages != null) {
+            var group_of_language = new Adw.PreferencesGroup() { title = "Languages" };
+            group_of_language.add(build_language_choice());
+            list.add(group_of_language);
+        }
         foreach (var choice in choices()) {
             if (group == null || ((!) group).title != choice.group) {
                 group = new Adw.PreferencesGroup() { title = choice.group };
@@ -168,6 +260,30 @@ public class OverridesSettings : Object {
             width_request = 340, child = view
         };
         ((!) choosing).present(page);
+    }
+
+    private Adw.ActionRow build_language_choice() {
+        var taken = own_language() != null;
+        var row = new Adw.ActionRow() { title = LANGUAGE_TITLE, activatable = !taken, sensitive = !taken };
+        if (taken) row.subtitle = "Already changed here";
+        else row.subtitle = "Now: " + PrimaryTranslationSettings.name_of(((!) languages).language);
+        row.activated.connect(on_language_chosen);
+        return row;
+    }
+
+    // Like a switch, it starts as something else.
+    private void on_language_chosen() {
+        close_choosing();
+        foreach (var language in ((!) languages).supported_languages) {
+            if (language == ((!) languages).language) continue;
+            save_language.begin(language, LANGUAGE);
+            return;
+        }
+    }
+
+    private void close_choosing() {
+        if (choosing != null) ((!) choosing).close();
+        choosing = null;
     }
 
     private Adw.ActionRow build_choice(Choice choice) {
@@ -187,8 +303,7 @@ public class OverridesSettings : Object {
     private void on_chosen(Adw.ActionRow row) {
         var key = row.name;
         ProjectOverrides.set_boolean(settings, project.project_id, key, !settings.get_boolean(key));
-        if (choosing != null) ((!) choosing).close();
-        choosing = null;
+        close_choosing();
         render(key);
         changed();
     }

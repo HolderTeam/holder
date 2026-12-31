@@ -121,6 +121,34 @@ public class KeptCardVersions : Object {
     }
 }
 
+// A card that went to another project, with the ID it has there.
+public class CardsMoved : Object {
+    public string new_card_id { get; construct; }
+    public int card_count { get; construct; }
+    // Links to people don't go along. They are only known in the project the card came from.
+    public int people_left_behind { get; construct; }
+    // [[Links]] in cards' text only work within a project.
+    public int text_links_left_behind { get; construct; }
+
+    public CardsMoved(string new_card_id, int card_count, int people_left_behind, int text_links_left_behind) {
+        Object(
+            new_card_id: new_card_id,
+            card_count: card_count,
+            people_left_behind: people_left_behind,
+            text_links_left_behind: text_links_left_behind
+        );
+    }
+
+    public string describe(string card_title, string project_name) {
+        var text = "Moved \"%s\" to %s.".printf(card_title, project_name);
+        if (people_left_behind == 1) text += " A link to 1 person stayed behind.";
+        if (people_left_behind > 1) text += " Links to %d people stayed behind.".printf(people_left_behind);
+        if (text_links_left_behind == 1) text += " 1 [[link]] in the text no longer works.";
+        if (text_links_left_behind > 1) text += " %d [[links]] in the text no longer work.".printf(text_links_left_behind);
+        return text;
+    }
+}
+
 // Which device made the latest change to one version, as this device's Git log tells it.
 public enum ConflictEditedOn {
     THIS_DEVICE,

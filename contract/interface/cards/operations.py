@@ -29,7 +29,9 @@ from .models import (
     CardListItem,
     CardMetadata,
     CardMove,
+    CardMoveToProject,
     CardNeighbours,
+    CardsMoved,
     CardVersionToKeep,
     KeptCardVersions,
     Tag,
@@ -336,6 +338,29 @@ def register(contract: Contract) -> None:
         """,
         errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
+
+    @contract.route("POST", "/projects/{project_id}/cards/{card_id}/move-to-project",
+                    errors=[NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted,
+                            RepositoryLocked])
+    def move_card_to_project(
+        project_id: Annotated[ProjectId, Path()],
+        card_id: Annotated[CardId, Path()],
+        destination: Annotated[CardMoveToProject, Body()],
+    ) -> CardsMoved:
+        """Move a card, and the cards below it, to another project.
+
+        They go to the end of that project's top level, with their text, tags, milestones and attached files. Each gets
+        a new ID, and its history there starts now. The originals go to the trash of the project they came from, whose
+        history still has them, so anyone who shares that project can still read them.
+
+        Links between these cards and others keep working, in both directions. [[Links]] in the text only do so between
+        cards that move together, as they can't lead to another project. Links to people and to conversations
+        with the Assistant stay behind, and so does text read from an attached file, which can be read again.
+
+        Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has
+        nowhere to keep it or several places and location_id doesn't say which, or when a conversation with the
+        Assistant is among the cards. Moving a card to the project it is in is an InvalidMove.
+        """
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/tags/{tag}",
                     authority=ProjectAuthority("write"),

@@ -11,12 +11,15 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
+#include "resource/ExtractionStore.h"
+#include "resource/TranslationStore.h"
 #include "text/Segment.h"
 #include "text/Tokenize.h"
 #include "text/Unicode.h"
 
 #include <sqlite3.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <set>
 #include <stdexcept>
@@ -308,13 +311,60 @@ void require_reference(Db& db, const std::string& project_id, const ClaimReferen
   else if (ref.object_type == "card")
     sql = "SELECT 1 FROM cards WHERE project_id=? AND card_id=? AND deleted_at IS NULL";
   else if (ref.object_type == "resource")
-    sql = "SELECT 1 FROM resources WHERE project_id=? AND resource_id=?";
+    sql = "SELECT 1 FROM resources WHERE project_id=? AND resource_id=? AND type NOT IN (?,?)";
   else
     throw std::invalid_argument("unknown claim reference type");
   Statement stmt(db, sql);
   stmt.bind(1, project_id);
   stmt.bind(2, ref.object_id);
+  if (ref.object_type == "resource") {
+    stmt.bind(3, resource::extraction_suppression_type);
+    stmt.bind(4, resource::translation_suppression_type);
+  }
   if (!stmt.next()) throw NotFound("claim reference not found in this project");
+}
+
+void require_claim_references(Db& db, const Claim& claim) {
+  const auto& project = claim.project_id;
+  require_reference(db, project, claim.subject);
+  if (const auto* link = std::get_if<ClaimRelationship>(&claim.value))
+    require_reference(db, project, link->target);
+  if (claim.asserted_by) require_reference(db, project, {"identity", *claim.asserted_by});
+  if (claim.source) require_reference(db, project, *claim.source);
+}
+
+// These two shapes also identify eligible claims from an older project or another
+// device. An unrelated text claim, a self-link or a dated assertion cannot join people.
+const ClaimReference* match_target(const Claim& claim) {
+  const auto* link = std::get_if<ClaimRelationship>(&claim.value);
+  if (claim.property != "same_person_as" || claim.subject.object_type != "identity" || !link ||
+      link->target.object_type != "identity" || link->target == claim.subject || claim.validity ||
+      claim.corrects)
+    return nullptr;
+  return &link->target;
+}
+
+const ClaimText* match_decision(const Claim& claim) {
+  const auto* choice = std::get_if<ClaimText>(&claim.value);
+  if (claim.property != "same_person_decision" || claim.subject.object_type != "claim" || !choice ||
+      (choice->text != "confirm" && choice->text != "decline") || claim.validity || claim.corrects)
+    return nullptr;
+  return choice;
+}
+
+void check_match(Db& db, const Claim& claim) {
+  if (claim.property == "same_person_as" && !match_target(claim))
+    throw std::invalid_argument("a match requires two different people and no dates or correction");
+  if (claim.property != "same_person_decision") return;
+  if (!match_decision(claim))
+    throw std::invalid_argument("expected a confirmation or decline about a match proposal");
+  const auto proposal = claim_row(db, claim.project_id, claim.subject.object_id);
+  if (!proposal) throw NotFound("match proposal not found");
+  const auto* target = match_target(*proposal);
+  if (!target) throw std::invalid_argument("expected a same_person_as proposal");
+  if (proposal->withdrawn) throw ConflictError("match proposal is withdrawn");
+  require_reference(db, claim.project_id, proposal->subject);
+  require_reference(db, claim.project_id, *target);
 }
 
 // Quote both whole phrases and individual words. Only Holder supplies FTS operators.
@@ -511,6 +561,7 @@ FROM claims a INDEXED BY idx_claims_target
 CROSS JOIN resources r ON r.project_id = a.project_id AND r.resource_id = a.subject_id
 WHERE a.project_id = ?1 AND a.target_type = 'identity' AND a.target_id = ?2
   AND a.subject_type = 'resource' AND r.updated_at BETWEEN ?3 AND ?4
+  AND r.type NOT IN ('extraction_suppression', 'translation_suppression')
   AND json_extract(a.record_json, '$.withdrawn') = 0
 ORDER BY r.updated_at DESC, r.resource_id, a.claim_id LIMIT ?5
 )sql",
@@ -804,11 +855,8 @@ Claim IdentityStore::add_claim(Claim claim) {
   const auto& project = claim.project_id;
   Access access(*this, project);
   claim.claim_id = generate_id(access.project.id_scheme);
-  require_reference(db_, project, claim.subject);
-  if (const auto* link = std::get_if<ClaimRelationship>(&claim.value))
-    require_reference(db_, project, link->target);
-  if (claim.asserted_by) require_reference(db_, project, {"identity", *claim.asserted_by});
-  if (claim.source) require_reference(db_, project, *claim.source);
+  require_claim_references(db_, claim);
+  check_match(db_, claim);
   if (claim.corrects) {
     const auto original = claim_row(db_, project, *claim.corrects);
     if (!original) throw NotFound("claim to correct not found");
@@ -817,6 +865,160 @@ Claim IdentityStore::add_claim(Claim claim) {
   }
   save_locked(access, {}, {claim});
   return claim;
+}
+
+PersonGroup IdentityStore::group(const std::string& project_id, const std::string& identity_id) {
+  Access access(*this, project_id);
+  platform::Tx read(db_, platform::Tx::Mode::Read);
+  require_reference(db_, project_id, {"identity", identity_id});
+
+  // Seek from either endpoint without scanning the project's other claims. An
+  // unavailable endpoint can still be cited in history but cannot be a member.
+  Statement adjacent(db_, R"sql(
+SELECT p.record_json FROM claims p INDEXED BY idx_claims_subject
+CROSS JOIN identities i ON i.project_id = p.project_id AND i.identity_id = p.target_id
+WHERE p.project_id = ?1 AND p.subject_type = 'identity' AND p.subject_id = ?2
+  AND p.property = 'same_person_as' AND p.target_type = 'identity'
+UNION ALL
+SELECT p.record_json FROM claims p INDEXED BY idx_claims_target
+CROSS JOIN identities i ON i.project_id = p.project_id AND i.identity_id = p.subject_id
+WHERE p.project_id = ?1 AND p.target_type = 'identity' AND p.target_id = ?2
+  AND p.property = 'same_person_as' AND p.subject_type = 'identity'
+)sql");
+  Statement decisions(db_, R"sql(
+SELECT record_json FROM claims INDEXED BY idx_claims_subject
+WHERE project_id = ?1 AND subject_type = 'claim' AND subject_id = ?2
+  AND property = 'same_person_decision'
+)sql");
+  adjacent.bind(1, project_id);
+  decisions.bind(1, project_id);
+  PersonGroup result;
+  std::vector<std::string> pending{identity_id};
+  while (!pending.empty()) {
+    auto current = std::move(pending.back());
+    pending.pop_back();
+    if (!result.members.insert(current).second) continue;
+
+    // Collect all proposals for each neighbour before following any of them.
+    // Opposite decisions can arrive on separate devices or on reversed proposals.
+    std::map<std::string, MatchEvidence> neighbours;
+    adjacent.reset();
+    adjacent.bind(2, current);
+    while (adjacent.next()) {
+      const auto proposal = stored_record(parse_claim, adjacent.record(), "match proposal");
+      const auto* target = match_target(proposal);
+      if (proposal.withdrawn || !target) continue;
+      const auto& other = current == proposal.subject.object_id ? target->object_id
+                                                                : proposal.subject.object_id;
+      if (result.members.contains(other)) continue;
+      auto& pair = neighbours[other];
+      pair.proposals.insert(proposal.claim_id);
+      decisions.reset();
+      decisions.bind(2, proposal.claim_id);
+      while (decisions.next()) {
+        const auto vote = stored_record(parse_claim, decisions.record(), "match decision");
+        const auto* choice = match_decision(vote);
+        if (vote.withdrawn || !choice) continue;
+        auto& ids = choice->text == "confirm" ? pair.confirmations : pair.declines;
+        ids.insert(vote.claim_id);
+      }
+    }
+    for (auto& [other, pair] : neighbours) {
+      if (pair.connects()) pending.push_back(other);
+      result.matches.emplace(std::minmax(current, other), std::move(pair));
+    }
+  }
+  read.commit();
+  return result;
+}
+
+Claim IdentityStore::add_resource_attribution(
+    Claim claim,
+    const std::optional<ResourceCredit>& credit
+) {
+  const auto& project = claim.project_id;
+  Access access(*this, project);
+  const auto* link = std::get_if<ClaimRelationship>(&claim.value);
+  if (claim.subject.object_type != "resource" || !link || link->target.object_type != "identity")
+    throw std::invalid_argument("expected a Resource to person relationship");
+  require_claim_references(db_, claim);
+  std::vector<Claim> changes;
+  if (claim.corrects) {
+    auto old = claim_row(db_, project, *claim.corrects);
+    if (!old) throw NotFound("attribution to replace not found");
+    const auto* target = std::get_if<ClaimRelationship>(&old->value);
+    if (old->subject != claim.subject || old->property != claim.property || !target ||
+        target->target.object_type != "identity")
+      throw std::invalid_argument("expected an attribution for this Resource and role");
+    if (old->withdrawn) throw ConflictError("attribution has already been withdrawn");
+    old->withdrawn = true;
+    changes.push_back(std::move(*old));
+  }
+  if (credit) {
+    // The Resource's owner was checked above. Check the position and spelling while
+    // holding the same project lock as the write, even for two identical names.
+    Statement entry(
+        db_,
+        "SELECT value FROM resource_metadata WHERE resource_id=? AND property=? AND value_index=?"
+    );
+    entry.bind(1, claim.subject.object_id);
+    entry.bind(2, credit->field);
+    entry.bind(3, credit->index);
+    if (!entry.next() || entry.record() != credit->text)
+      throw ConflictError("the Resource credit no longer matches");
+    Claim quote;
+    quote.project_id = project;
+    quote.claim_id = generate_id(access.project.id_scheme);
+    quote.subject = claim.subject;
+    quote.property = "credit:" + std::to_string(credit->index) + ":" + credit->field;
+    quote.value = ClaimText{credit->text};
+    quote.recorded_at = claim.recorded_at;
+    quote.asserted_by = claim.asserted_by;
+    quote.source = claim.source;
+    claim.source = ClaimReference{"claim", quote.claim_id};
+    changes.push_back(std::move(quote));
+  }
+  claim.claim_id = generate_id(access.project.id_scheme);
+  changes.push_back(claim);
+  save_locked(access, {}, changes);
+  return claim;
+}
+
+std::vector<Claim> IdentityStore::attributions(
+    const std::string& project_id,
+    const ClaimReference& endpoint,
+    const std::optional<std::string>& role,
+    const std::string& after,
+    int limit
+) {
+  Access access(*this, project_id);
+  require_reference(db_, project_id, endpoint);
+  // Start with the requested endpoint's index. Filter both ends and the role before
+  // applying the limit so missing sources and other roles cannot consume a page.
+  const bool by_person = endpoint.object_type == "identity";
+  const std::string sql = std::string("SELECT a.record_json FROM claims a INDEXED BY ") +
+                          (by_person ? "idx_claims_target" : "idx_claims_subject") + R"sql(
+CROSS JOIN resources r ON r.project_id = a.project_id AND r.resource_id = a.subject_id
+CROSS JOIN identities i ON i.project_id = a.project_id AND i.identity_id = a.target_id
+WHERE a.project_id = ?1 AND a.subject_type = 'resource' AND a.target_type = 'identity'
+  AND r.type NOT IN (?5, ?6)
+  AND a.property IN ('creator', 'sender', 'recipient', 'depicted_person')
+  AND (?3 IS NULL OR a.property = ?3)
+  AND json_extract(a.record_json, '$.withdrawn') = 0 AND a.claim_id > ?4
+  AND )sql" + (by_person ? "a.target_id" : "a.subject_id") +
+                          " = ?2 ORDER BY a.claim_id LIMIT ?7";
+  Statement rows(db_, sql.c_str());
+  rows.bind(1, project_id);
+  rows.bind(2, endpoint.object_id);
+  if (role) rows.bind(3, *role);
+  rows.bind(4, after);
+  rows.bind(5, resource::extraction_suppression_type);
+  rows.bind(6, resource::translation_suppression_type);
+  rows.bind(7, limit);
+  std::vector<Claim> out;
+  while (rows.next())
+    out.push_back(stored_record(parse_claim, rows.record(), "claim index"));
+  return out;
 }
 
 Claim IdentityStore::withdraw(const std::string& project_id, const std::string& id) {

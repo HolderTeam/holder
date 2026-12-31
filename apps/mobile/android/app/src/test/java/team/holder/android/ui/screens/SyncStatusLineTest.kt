@@ -61,7 +61,7 @@ class SyncStatusLineTest {
 
     @Test
     fun `the device key shows unasked only when it may be needed`() {
-        assertEquals(true, defaultShowDeviceKey(null, null))
+        assertEquals(true, defaultShowDeviceKey("ssh://git@host/repo.git", null))
         assertEquals(false, defaultShowDeviceKey("git@github.com:zeth/notes.git", null))
         assertEquals(true, defaultShowDeviceKey("ssh://git@host/repo.git", status()))
         assertEquals(false, defaultShowDeviceKey("ssh://git@host/repo.git", status(pullAt = now)))

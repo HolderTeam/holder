@@ -74,7 +74,8 @@ def test_available_daemon(port, env, card, rest):
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
-        "get_identity", "get_identity_briefing", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
+        "get_identity", "get_identity_group", "get_identity_briefing", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
+        "list_resource_attributions", "list_identity_attributions",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
         "list_card_reference_candidates", "list_card_resources", "list_cards",
@@ -297,6 +298,7 @@ def test_write_tools(port, env, rest, fetch):
         for name in ("create_card", "add_card_milestone", "create_translation", "create_identity", "add_claim"):
             assert tools[name]["annotations"]["readOnlyHint"] is False
             assert tools[name]["annotations"]["idempotentHint"] is False
+        assert tools["add_resource_attribution"]["annotations"]["destructiveHint"] is True
         assert tools["withdraw_claim"]["annotations"]["destructiveHint"] is True
         assert tools["set_preferred_name"]["annotations"]["destructiveHint"] is True
         send(process, "tools/call", "person", _meta=metadata, name="create_identity", arguments={})
@@ -313,6 +315,23 @@ def test_write_tools(port, env, rest, fetch):
              arguments={"object_type": "identity", "object_id": person["identity_id"], "limit": 1})
         page = result(process, "claims")["structuredContent"]["data"]
         assert page == {"items": [claim], "next_cursor": None}
+
+        assert tools["decide_identity_match"]["annotations"]["destructiveHint"] is True
+        other = rest(f"/projects/{PROJECT}/identities", {})["identity_id"]
+        start = {"identity_id": person["identity_id"]}
+        send(process, "tools/call", "proposal", _meta=metadata, name="propose_identity_match",
+             arguments={**start, "proposal": {"other_id": other}})
+        proposal = result(process, "proposal")["structuredContent"]["data"]
+        review = {"claim_id": proposal["claim_id"], "review": {"decision": "confirm"}}
+        send(process, "tools/call", "outside", _meta=metadata, name="decide_identity_match",
+             arguments={**review, "project_id": "other"})
+        assert result(process, "outside")["isError"] is True
+        send(process, "tools/call", "decision", _meta=metadata, name="decide_identity_match", arguments=review)
+        decision = result(process, "decision")["structuredContent"]["data"]
+        send(process, "tools/call", "group", _meta=metadata, name="get_identity_group", arguments=start)
+        group = result(process, "group")["structuredContent"]["data"]
+        assert group["identity_ids"] == sorted([person["identity_id"], other])
+        assert group["matches"][0]["confirmation_ids"] == [decision["claim_id"]]
 
         send(process, "tools/call", 2, _meta=metadata, name="create_card",
              arguments={"project_id": "other", "card": {"title": "Denied"}})
@@ -462,8 +481,20 @@ def test_write_tools(port, env, rest, fetch):
         assert resource_schema["additionalProperties"] is False
         route = f"/projects/{PROJECT}/resources"
         send(process, "tools/call", 18, _meta=metadata, name="create_resource",
-             arguments={"resource": {"type": "book", "label": "Reference"}})
+             arguments={"resource": {"type": "book", "label": "Reference", "metadata": {"author": ["A. Smith"]}}})
         resource = result(process, 18)["structuredContent"]["data"]
+        match = {"resource_id": resource["resource_id"], "attribution": {
+            "identity_id": person["identity_id"], "role": "creator",
+            "credit": {"field": "author", "index": 0, "text": "A. Smith"}}}
+        send(process, "tools/call", "foreign-credit", _meta=metadata, name="add_resource_attribution",
+             arguments={**match, "project_id": "other"})
+        assert result(process, "foreign-credit")["isError"] is True
+        send(process, "tools/call", "credit", _meta=metadata, name="add_resource_attribution", arguments=match)
+        credit = result(process, "credit")["structuredContent"]["data"]
+        for name, args in (("list_resource_attributions", {"resource_id": resource["resource_id"]}),
+                           ("list_identity_attributions", {"identity_id": person["identity_id"]})):
+            send(process, "tools/call", name, _meta=metadata, name=name, arguments={**args, "role": "creator"})
+            assert result(process, name)["structuredContent"]["data"]["items"] == [credit]
         resource_path = f"{route}/{resource['resource_id']}"
         send(process, "tools/call", "delete-resource-denied", _meta=metadata, name="delete_resource",
              arguments={"resource_id": resource["resource_id"]})

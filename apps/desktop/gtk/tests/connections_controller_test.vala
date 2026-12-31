@@ -688,20 +688,15 @@ private void test_internal_links_refresh_target_and_normalized_kind_helpers() {
 
     var project = new Project("p1", "Project", "plain", "/tmp/p1", 1, 1);
     var foreign_card = card("c2", "p2", "Foreign", 1);
-    var target = controller.build_graph_refresh_target(false, project, foreign_card, 9);
+    var target = controller.build_graph_refresh_target(project, foreign_card, 9);
     assert(target.mode == "project_root");
     assert(target.project_id == "p1");
     assert(target.card_id == "");
 
-    var root_target = controller.build_graph_refresh_target(true, project, null, 3);
-    assert(root_target.mode == "projects_root");
-    assert(root_target.project_id == "");
-    assert(controller.describe_graph_refresh_target(root_target) == "projects_root");
-
     var none_target = new ConnectionsGraphRefreshTarget("project_root", "", "", 0);
     assert(controller.describe_graph_refresh_target(none_target) == "project:none");
-    assert(controller.format_graph_refresh_debug_event("queued", root_target)
-        == "Connections refresh queued: projects_root");
+    assert(controller.format_graph_refresh_debug_event("queued", none_target)
+        == "Connections refresh queued: project:none");
 
     assert(controller.normalized_link_kind(null) == "ref");
     assert(controller.normalized_link_kind("   ") == "ref");

@@ -104,8 +104,16 @@ struct BatchCardInput {
   std::vector<holder::model::CardLink> links;
   std::vector<holder::model::Milestone> milestones;
   std::vector<std::string> tags; // As in the card's front matter: normalized, each once.
+  std::vector<holder::core::OtherCardField> other_fields{};
   std::optional<std::string> card_type = std::nullopt;
   std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
+};
+
+// Cards that were copied to another project, with their new IDs by the old ones.
+struct MovedCards {
+  std::string from_project_id;
+  std::string to_project_id;
+  std::map<std::string, std::string> ids;
 };
 
 struct BatchCardPlacement {
@@ -173,6 +181,7 @@ class CardStore {
   );
   // Read full records on demand in parent-first order, using a compact index of placements.
   // Also remap links to people. Return the assigned card IDs for claims about those cards.
+  // Cards in card_ids get the new ID it has for them.
   std::map<std::string, std::string> create_batch(
       const std::string& project_id,
       const std::vector<BatchCardPlacement>& placements,
@@ -180,7 +189,8 @@ class CardStore {
       const std::function<std::string()>& uuid_v4,
       const std::string& commit_message,
       const std::map<std::string, std::string>& resource_id_remap,
-      const std::map<std::string, std::string>& identity_id_remap = {}
+      const std::map<std::string, std::string>& identity_id_remap = {},
+      const std::map<std::string, std::string>& card_ids = {}
   );
   // Saves new text for a live card. When the card has changed since base_revision, both changes
   // are merged: the title as one value, the content line by line. Throws ConflictError, saving
@@ -247,6 +257,13 @@ class CardStore {
       const std::string& project_id,
       const std::string& card_id,
       const CardPlacementRequest& request,
+      long long updated_at
+  );
+  // Points the links that project_id's live cards have to the moved cards at where those are now.
+  // In the project the cards came from, the originals go to the trash in the same commit.
+  void follow_moved_cards(
+      const std::string& project_id,
+      const MovedCards& moved,
       long long updated_at
   );
   void update_links(const std::string& card_id, long long updated_at);

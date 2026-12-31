@@ -12,17 +12,23 @@ from ..links.models import Link
 from ..milestones.models import DateTime
 from ..pagination.models import Page
 from ..projects.ids import ProjectId
+from ..resources.models import ResourceId
 from .briefing import IdentityBriefing
 from .models import (
     Claim,
     ClaimId,
     Identity,
+    IdentityGroup,
     IdentityId,
+    IdentityMatchProposal,
+    IdentityMatchReview,
     IdentitySearchHit,
     MyIdentity,
     MyIdentityChoice,
     NewClaim,
+    NewResourceAttribution,
     PreferredName,
+    ResourceRole,
 )
 
 
@@ -165,6 +171,8 @@ def register(contract: Contract) -> None:
         Names must contain a non-whitespace character. Holder keeps the original spelling.
         References must be in this project. A correction cites the original without withdrawing it.
         Record independent accounts separately, even when they agree.
+        Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+        These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
         """
 
     @contract.route("GET", "/projects/{project_id}/claims/{claim_id}", authority=ProjectAuthority("read"),
@@ -187,6 +195,96 @@ def register(contract: Contract) -> None:
 
         Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
         A relationship to the same object appears once.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/identities/{identity_id}/matches",
+                    authority=ProjectAuthority("write"), mcp=McpTool(receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def propose_identity_match(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        proposal: Annotated[IdentityMatchProposal, Body()],
+    ) -> Claim:
+        """Propose that two project records describe one person. This records a same_person_as claim.
+
+        A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or withdraw it.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/claims/{claim_id}/decision",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def decide_identity_match(
+        project_id: Annotated[ProjectId, Path()],
+        claim_id: Annotated[ClaimId, Path()],
+        review: Annotated[IdentityMatchReview, Body()],
+    ) -> Claim:
+        """Record an explicit confirmation or decline of a live same_person_as proposal.
+
+        Never infer a decision from a name, email address or account. Conflicting decisions stay disputed.
+        Use withdraw_claim on a decision to undo it or on its proposal to retire all its decisions.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/group",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def get_identity_group(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+    ) -> IdentityGroup:
+        """Find the records currently treated as one person and the evidence for each link.
+
+        Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that direct
+        pair, even with a confirmation. Other confirmed paths can still connect its endpoints.
+        Use get_claim to inspect sources. Read each member separately for its original cards and commitments.
+        Grouping changes no IDs, private choices, attribution or permissions.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/resources/{resource_id}/attributions",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def add_resource_attribution(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+        attribution: Annotated[NewResourceAttribution, Body()],
+    ) -> Claim:
+        """Record one person's role on a Resource without editing the Resource.
+
+        Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+        A cited credit must match the current metadata. Open the returned source claim for its exact text.
+        For disputed authorship add independent claims. Supply replaces only to correct a specific match.
+        The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract without replacing.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/resources/{resource_id}/attributions",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_resource_attributions(
+        project_id: Annotated[ProjectId, Path()],
+        resource_id: Annotated[ResourceId, Path()],
+        role: Annotated[ResourceRole | None, Query(description="Only this role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same Resource and role.")] = None,
+    ) -> Page[Claim]:
+        """List active attributions on this Resource in claim ID order, one per assertion.
+
+        Open each target Identity and follow source for evidence. Independent assertions may disagree.
+        Read the Resource itself for the original credit order.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/identities/{identity_id}/attributions",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_identity_attributions(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId, Path()],
+        role: Annotated[ResourceRole | None, Query(description="Only this role.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue for the same person and role.")] = None,
+    ) -> Page[Claim]:
+        """List this person's active Resource attributions in claim ID order, one per assertion.
+
+        Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+        unavailable Resources are absent. Use list_claims for the full history.
         """
 
     @contract.route("POST", "/projects/{project_id}/claims/{claim_id}/withdraw",

@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from authoring import Field, Int64, Record, Timestamp
+from authoring import Field, Int32, Int64, Record, Timestamp
 
 from ..cards.models import CardId
 from ..projects.ids import ProjectId
@@ -206,6 +206,90 @@ class NewClaim(Record):
     """The evidence for this particular assertion, if known."""
     corrects: ClaimId | None = None
     """An earlier assertion about this subject and property. It remains available independently."""
+
+
+class IdentityMatchProposal(Record):
+    """Ask whether two existing records in this project describe the same person."""
+
+    other_id: IdentityId
+    """The second Identity, distinct from the first."""
+    source: ClaimReference | None = None
+    """Evidence for the proposal, such as a card or a letter."""
+    asserted_by: IdentityId | None = None
+    """Who proposed the match, if known."""
+
+
+class IdentityMatchReview(Record):
+    """One independent decision about a particular proposal."""
+
+    decision: Literal["confirm", "decline"]
+    """Confirm or decline the proposed association."""
+    source: ClaimReference | None = None
+    """Evidence for this decision."""
+    asserted_by: IdentityId | None = None
+    """Who made this decision, if known."""
+
+
+class IdentityMatch(Record):
+    """Live evidence for one unordered pair. Open each claim ID with get_claim."""
+
+    first_id: IdentityId
+    """The smaller Identity ID in lexical order."""
+    second_id: IdentityId
+    """The other Identity ID."""
+    state: Literal["proposed", "confirmed", "declined", "disputed"]
+    """Only a confirmed pair connects records. Active confirmations and declines together mean disputed."""
+    proposal_ids: list[str]
+    """Unwithdrawn same_person_as claims in either direction, by ID."""
+    confirmation_ids: list[str]
+    """Live confirmations of those proposals, by ID. Each decision's subject identifies its proposal."""
+    decline_ids: list[str]
+    """Live declines of those proposals, by ID."""
+
+
+class IdentityGroup(Record):
+    """The records connected by confirmed matches in one project snapshot."""
+
+    project_id: ProjectId
+    """The project that owns all the records and evidence."""
+    identity_id: IdentityId
+    """The starting record."""
+    identity_ids: list[str]
+    """The starting record and everyone reachable through confirmed pairs, once each in ID order."""
+    matches: list[IdentityMatch]
+    """All pairs touching these records, including unresolved proposals, ordered by first and second ID."""
+
+
+type ResourceRole = Literal["creator", "sender", "recipient", "depicted_person"]
+"""How a person is associated with a Resource."""
+
+
+class ResourceCredit(Record):
+    """A specific entry in the Resource metadata the caller inspected."""
+
+    field: Annotated[str, Field(min_length=1)]
+    """The metadata name, such as author."""
+    index: Annotated[Int32, Field(ge=0)]
+    """Zero-based position in that field's ordered values."""
+    text: Annotated[str, Field(min_length=1)]
+    """The exact spelling at this position. A change before saving causes a conflict."""
+
+
+class NewResourceAttribution(Record):
+    """An explicit match between a Resource and one person in this project."""
+
+    identity_id: IdentityId
+    """The person the caller has identified."""
+    role: ResourceRole
+    """This person's role on this Resource."""
+    credit: ResourceCredit | None = None
+    """Quote a metadata entry in a separate text claim cited by this attribution."""
+    source: ClaimReference | None = None
+    """Supporting evidence. With a credit, the credit claim cites this source."""
+    asserted_by: IdentityId | None = None
+    """Who made this assertion, if known."""
+    replaces: ClaimId | None = None
+    """Withdraw this live attribution for the same Resource and role as part of saving its correction."""
 
 
 class PreferredName(Record):

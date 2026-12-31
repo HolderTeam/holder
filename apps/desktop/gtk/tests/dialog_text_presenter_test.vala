@@ -20,10 +20,18 @@ private void test_card_dialog_bodies() {
            "No card matches [[Roadmap]] in this project.");
 }
 
+private void test_move_to_project_texts() {
+    assert(HolderLinux.DialogTextPresenter.move_to_project_body("Plan", 0, false) == "Where should \"Plan\" go?");
+    var shared = HolderLinux.DialogTextPresenter.move_to_project_body("Plan", 2, true);
+    assert(shared.has_prefix("Where should \"Plan\" and the cards inside it go?"));
+    assert(shared.contains("Anyone who shares this project"));
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/dialog-text/update-prompt-body", test_update_prompt_body_names_both_versions);
     Test.add_func("/holder/dialog-text/card-dialog-bodies", test_card_dialog_bodies);
+    Test.add_func("/holder/dialog-text/move-to-project", test_move_to_project_texts);
     return Test.run();
 }
 

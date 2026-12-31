@@ -100,6 +100,11 @@ Card move_card(holder_context& context, std::string, std::string, const CardMove
   context.invoke("move_card");
   return {};
 }
+CardsMoved
+move_card_to_project(holder_context& context, std::string, std::string, const CardMoveToProject&) {
+  context.invoke("move_card_to_project");
+  return {};
+}
 Card add_card_tag(holder_context& context, std::string, std::string, std::string) {
   context.invoke("add_card_tag");
   return {};
@@ -656,6 +661,54 @@ Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
   return {};
 }
+Claim propose_identity_match(
+    holder_context& context,
+    std::string,
+    std::string,
+    const IdentityMatchProposal& proposal
+) {
+  REQUIRE(proposal.other_id == "other");
+  context.invoke("propose_identity_match");
+  return {};
+}
+Claim decide_identity_match(
+    holder_context& context,
+    std::string,
+    std::string,
+    const IdentityMatchReview& review
+) {
+  REQUIRE(review.decision == IdentityMatchReviewDecision::Decline);
+  context.invoke("decide_identity_match");
+  return {};
+}
+IdentityGroup get_identity_group(holder_context& context, std::string, std::string) {
+  context.invoke("get_identity_group");
+  return {};
+}
+Claim add_resource_attribution(
+    holder_context& context,
+    std::string,
+    std::string,
+    const NewResourceAttribution& attribution
+) {
+  REQUIRE(attribution.role == NewResourceAttributionRole::Creator);
+  REQUIRE(attribution.credit);
+  REQUIRE(attribution.credit->text == "A. Smith");
+  context.invoke("add_resource_attribution");
+  return {};
+}
+Page<Claim>
+list_resource_attributions(holder_context& context, std::string, std::string, std::optional<ListResourceAttributionsRole> role, std::int32_t, std::optional<std::string>) {
+  REQUIRE(role == ListResourceAttributionsRole::Sender);
+  context.invoke("list_resource_attributions");
+  return {};
+}
+Page<Claim>
+list_identity_attributions(holder_context& context, std::string, std::string, std::optional<ListIdentityAttributionsRole> role, std::int32_t, std::optional<std::string>) {
+  REQUIRE(role == ListIdentityAttributionsRole::DepictedPerson);
+  context.invoke("list_identity_attributions");
+  return {};
+}
 Claim withdraw_claim(holder_context& context, std::string, std::string) {
   context.invoke("withdraw_claim");
   return {};
@@ -765,6 +818,32 @@ TEST_CASE(
       {"list_claims",
        "GET",
        "/projects/a/claims?object_type=identity&object_id=i",
+       "",
+       identity_read},
+      {"propose_identity_match",
+       "POST",
+       "/projects/a/identities/i/matches",
+       R"({"other_id":"other"})",
+       identity_write},
+      {"decide_identity_match",
+       "POST",
+       "/projects/a/claims/c/decision",
+       R"({"decision":"decline"})",
+       identity_write},
+      {"get_identity_group", "GET", "/projects/a/identities/i/group", "", identity_read},
+      {"add_resource_attribution",
+       "POST",
+       "/projects/a/resources/paper/attributions",
+       R"({"identity_id":"i","role":"creator","credit":{"field":"author","index":0,"text":"A. Smith"}})",
+       identity_write},
+      {"list_resource_attributions",
+       "GET",
+       "/projects/a/resources/letter/attributions?role=sender",
+       "",
+       identity_read},
+      {"list_identity_attributions",
+       "GET",
+       "/projects/a/identities/i/attributions?role=depicted_person",
        "",
        identity_read},
       {"withdraw_claim", "POST", "/projects/a/claims/c/withdraw", "", identity_write},
@@ -1187,6 +1266,47 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+           {"invalid_move",
+            422,
+            [] {
+              throw holder::contract::InvalidMove("operation rejected");
+            }},
+           {"keyring_unavailable",
+            503,
+            [] {
+              throw holder::contract::KeyringUnavailable("operation rejected");
+            }},
+           {"key_missing",
+            409,
+            [] {
+              throw holder::contract::KeyMissing("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
+       }},
+      {"move_card_to_project",
+       "POST",
+       "/projects/a/cards/a/move-to-project",
+       "{\"project_id\":\"b\"}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"conflict",
+            409,
+            [] {
+              throw holder::contract::Conflict("operation rejected");
             }},
            {"invalid_move",
             422,

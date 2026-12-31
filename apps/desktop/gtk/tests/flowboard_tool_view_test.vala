@@ -33,16 +33,6 @@ private uint ftv_visible_count(FlowboardToolViewHarness h) {
     return h.controller.get_visible_model().get_n_items();
 }
 
-private void ftv_navigate_to_projects_root(FlowboardToolViewHarness h) {
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        assert(h.view.navigate_to_projects_root.end(res));
-        done = true;
-    });
-    fv_settle();
-    assert(done);
-}
-
 private void ftv_navigate_to_project_root(FlowboardToolViewHarness h, string project_id) {
     bool done = false;
     h.view.navigate_to_project_root.begin(project_id, (obj, res) => {
@@ -67,13 +57,13 @@ private void ftv_test_the_tool_identifies_itself() {
 private void ftv_test_an_unbound_view_ignores_navigation_and_keeps_the_selected_card() {
     var h = new FlowboardToolViewHarness(false);
 
-    h.view.show_projects_root();
-    h.view.show_project_root();
+    h.view.show_trail_level(0);
+    h.view.show_level_with("a");
+    h.view.open_level_card();
     h.view.request_create_card_here();
 
     assert(h.events.size == 0);
-    assert(!h.view.is_showing_projects_root());
-    assert(!h.view.is_showing_project_root_level());
+    assert(h.view.get_trail().length == 0);
     var snapshot = h.view.get_scope_snapshot(ftv_project_at(h, 0), ftv_card_at(h, 0));
     assert(snapshot.scope_mode == HolderLinux.ToolScopeMode.CARD_FOCUS);
     assert(snapshot.project_id == "p1");
@@ -94,8 +84,8 @@ private void ftv_test_binding_shows_the_project_root_tiles() {
     assert(fv_meta_label(h.row("f")).get_text().has_prefix("1 item | "));
     assert(h.empty_label().get_text() ==
            "Drag card center onto another card to nest. Drag left/right edges to reorder.");
-    assert(h.view.is_showing_project_root_level());
-    assert(!h.view.is_showing_projects_root());
+    assert(h.controller.level_card_id() == null);
+    assert(string.joinv(" > ", h.view.get_trail()) == "Project One");
 }
 
 private void ftv_test_an_empty_project_shows_the_empty_message() {
@@ -192,10 +182,12 @@ private void ftv_test_activating_a_folder_opens_it_and_backspace_returns() {
     h.grid().activate(2);
     fv_settle();
 
-    assert(h.log() == "open:f");
+    // Going into a folder leaves the open card alone; its own button opens the folder's card.
+    assert(h.log() == "");
     assert(ftv_visible_count(h) == 1);
     assert(fv_title_label(h.row("i")).get_text() == "Inner");
-    assert(!h.view.is_showing_project_root_level());
+    assert(h.controller.level_card_id() == "f");
+    assert(string.joinv(" > ", h.view.get_trail()) == "Project One > Folder");
     var inside = h.view.get_scope_snapshot(ftv_project_at(h, 0), folder);
     assert(inside.scope_mode == HolderLinux.ToolScopeMode.CARD_FOCUS);
     assert(inside.card_id == "f");
@@ -204,33 +196,25 @@ private void ftv_test_activating_a_folder_opens_it_and_backspace_returns() {
     fv_settle();
 
     assert(ftv_visible_count(h) == 3);
-    assert(h.view.is_showing_project_root_level());
-    // At the project root a selected card is not part of the scope.
-    var back = h.view.get_scope_snapshot(ftv_project_at(h, 0), folder);
-    assert(back.scope_mode == HolderLinux.ToolScopeMode.PROJECT_ROOT);
-    assert(back.card_id == null);
+    assert(h.controller.level_card_id() == null);
+
+    h.grid().activate(2);
+    fv_settle();
+    h.view.open_level_card();
+    assert(h.log() == "open:f");
+    h.view.show_trail_level(0);
+    fv_settle();
+    assert(ftv_visible_count(h) == 3);
 }
 
-private void ftv_test_the_project_overview_and_card_navigation_entry_points() {
+private void ftv_test_the_project_and_card_navigation_entry_points() {
     var h = new FlowboardToolViewHarness();
-
-    ftv_navigate_to_projects_root(h);
-    assert(h.view.is_showing_projects_root());
-    assert(!h.view.is_showing_project_root_level());
-    assert(ftv_visible_count(h) == 2);
-    assert(fv_row_for_card(h.content(), "") != null);
-    var overview = h.view.get_scope_snapshot(ftv_project_at(h, 0), ftv_card_at(h, 0));
-    assert(overview.scope_mode == HolderLinux.ToolScopeMode.PROJECTS_ROOT);
-    assert(overview.project_id == null);
-    assert(overview.card_id == null);
-
-    // New cards need a project, so the overview ignores the request.
-    h.view.request_create_card_here();
-    assert(h.events.size == 0);
+    h.grid().activate(2);
+    fv_settle();
+    assert(ftv_visible_count(h) == 1);
 
     ftv_navigate_to_project_root(h, "p1");
-    assert(!h.view.is_showing_projects_root());
-    assert(h.view.is_showing_project_root_level());
+    assert(h.controller.level_card_id() == null);
     assert(ftv_visible_count(h) == 3);
 
     bool opened = false;
@@ -242,17 +226,16 @@ private void ftv_test_the_project_overview_and_card_navigation_entry_points() {
     assert(h.log() == "open:z");
 }
 
-private void ftv_test_show_projects_root_and_show_project_root_switch_levels() {
+private void ftv_test_the_board_can_start_at_the_level_of_a_card() {
     var h = new FlowboardToolViewHarness();
 
-    h.view.show_projects_root();
+    h.view.show_level_with("i");
     fv_settle();
-    assert(h.view.is_showing_projects_root());
-    assert(ftv_visible_count(h) == 2);
+    assert(h.controller.level_card_id() == "f");
+    assert(fv_title_label(h.row("i")).get_text() == "Inner");
 
-    h.view.show_project_root();
+    h.view.show_level_with(null);
     fv_settle();
-    assert(!h.view.is_showing_projects_root());
     assert(ftv_visible_count(h) == 3);
 }
 
@@ -264,7 +247,7 @@ private void ftv_test_a_new_card_request_carries_the_current_folder() {
     fv_settle();
     h.view.request_create_card_here();
 
-    assert(h.log() == "new:-|open:f|new:f");
+    assert(h.log() == "new:-|new:f");
 }
 
 // ---- moving cards ------------------------------------------------------------------------------
@@ -360,9 +343,8 @@ private void ftv_test_opening_a_folder_from_its_menu_enters_it() {
     fv_button_labeled((!) fv_popover(folder), "Open").clicked();
     fv_settle();
 
-    assert(h.log() == "open:f");
     assert(ftv_visible_count(h) == 1);
-    assert(!h.view.is_showing_project_root_level());
+    assert(h.controller.level_card_id() == "f");
 }
 
 private void ftv_test_the_background_menu_asks_for_a_card_in_the_current_level() {
@@ -380,7 +362,7 @@ private void ftv_test_the_background_menu_asks_for_a_card_in_the_current_level()
     fv_settle();
     fv_click(grid, Gdk.BUTTON_SECONDARY).pressed(1, 10.0, 10.0);
     fv_button_labeled((!) fv_popover(grid), "New Card").clicked();
-    assert(h.log() == "new:-|open:f|new:f");
+    assert(h.log() == "new:-|new:f");
 }
 
 // ---- binding a second controller ---------------------------------------------------------------
@@ -420,8 +402,8 @@ public void register_flowboard_tool_view_tests() {
     Test.add_func(prefix + "board/late-answer", ftv_test_a_late_answer_for_the_previous_project_is_ignored);
     Test.add_func(prefix + "open/card", ftv_test_activating_a_card_asks_to_open_it);
     Test.add_func(prefix + "open/folder", ftv_test_activating_a_folder_opens_it_and_backspace_returns);
-    Test.add_func(prefix + "navigate/entry-points", ftv_test_the_project_overview_and_card_navigation_entry_points);
-    Test.add_func(prefix + "navigate/levels", ftv_test_show_projects_root_and_show_project_root_switch_levels);
+    Test.add_func(prefix + "navigate/entry-points", ftv_test_the_project_and_card_navigation_entry_points);
+    Test.add_func(prefix + "navigate/levels", ftv_test_the_board_can_start_at_the_level_of_a_card);
     Test.add_func(prefix + "navigate/new-card", ftv_test_a_new_card_request_carries_the_current_folder);
     Test.add_func(prefix + "move/drop", ftv_test_dropping_a_card_asks_for_the_move);
     Test.add_func(prefix + "move/background", ftv_test_dropping_on_the_background_moves_the_card_to_the_end);

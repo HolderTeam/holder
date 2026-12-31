@@ -43,6 +43,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -62,13 +63,17 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.git.GitIdentity
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.git.github.parseGitHubOwnerRepo
+import team.holder.android.network.LocalNetworkAccess
+import team.holder.android.shareText
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.sync.JoinState
 import team.holder.android.sync.joinMyHome
@@ -98,6 +103,7 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
         homeCards = {
             HolderNative.listProjects().firstOrNull { it.isHome }?.let { HolderNative.listProjectActivity()[it.projectId]?.cardCount }
         },
+        key = GitIdentity::sshPublicKeyLine,
         keep = { code, scannedAt ->
             saved[KEPT_CODE] = code
             saved[SCANNED_AT] = scannedAt
@@ -178,6 +184,7 @@ fun JoinHomeScreen(
         onDispose { if (model.browser === browserLauncher) model.browser = null }
     }
     val step by model.flow.step.collectAsState()
+    val scope = rememberCoroutineScope()
 
     var refused by rememberSaveable { mutableStateOf(false) }
     val askForCamera = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
@@ -228,10 +235,20 @@ fun JoinHomeScreen(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
             )
         },
-        onItsMine = model.flow::itsMine,
+        onItsMine = {
+            val address = (step as? JoinHomeStep.IsItYours)?.address
+            scope.launch {
+                // A server at home, which Android may keep apps away from.
+                val blocked = address?.takeIf { parseGitHubOwnerRepo(it) == null }
+                    ?.let { localNetwork.ensureAllowed(LocalNetworkAccess.hostOfGitRemote(it)) }
+                if (blocked != null) model.flow.failed(blocked) else model.flow.itsMine()
+            }
+        },
         onMyOwnCode = model.flow::itsMyOwnCode,
         onItWasAdded = model.flow::itWasAdded,
         onSignIn = model.flow::signIn,
+        onShareKey = { shareText(context, it, "Share This Phone's Key") },
+        onKeyIsThere = model.flow::keyIsThere,
         onTryAgain = model.flow::tryAgain,
         onStartOver = model.flow::startOver,
         onGiveUp = model.flow::giveUp,
@@ -261,13 +278,15 @@ internal fun JoinHomeContent(
     onMyOwnCode: () -> Unit,
     onItWasAdded: () -> Unit,
     onSignIn: () -> Unit,
+    onShareKey: (String) -> Unit,
+    onKeyIsThere: () -> Unit,
     onTryAgain: () -> Unit,
     onStartOver: () -> Unit,
     onGiveUp: () -> Unit,
     onOpenUrl: (String) -> Unit,
     camera: @Composable () -> Unit,
 ) {
-    BackHandler(enabled = step is JoinHomeStep.Scanning || step is JoinHomeStep.IsItYours || step is JoinHomeStep.NotOnlyYou, onBack = onStartOver)
+    BackHandler(enabled = step is JoinHomeStep.Scanning || step is JoinHomeStep.IsItYours || step is JoinHomeStep.NotOnlyYou || step is JoinHomeStep.AddKey, onBack = onStartOver)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -311,8 +330,11 @@ internal fun JoinHomeContent(
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(step.address, style = MaterialTheme.typography.bodySmall)
+                    if (step.owner == null) {
+                        Text("Holder can't tell whose it is there. If somebody else gave you the code, stop here.")
+                    }
                     Text(onlyIfYours(step.cards))
-                    Button(onClick = onItsMine) { Text("Yes, It's Mine") }
+                    Button(onClick = onItsMine) { Text(if (step.owner == null) "Yes, It's From My Computer" else "Yes, It's Mine") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
                 is JoinHomeStep.SignIn -> {
@@ -338,6 +360,19 @@ internal fun JoinHomeContent(
                     Text("If somebody else gave you the code, stop here. Your cards and the keys of your projects would go to them.")
                     Button(onClick = onMyOwnCode) { Text("Yes, It's From My Computer") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
+                }
+                is JoinHomeStep.AddKey -> {
+                    Title("Add this phone's key to your account on ${step.server}")
+                    if (step.tried) Trouble("That didn't work yet. ${step.reason}") else Text(step.reason)
+                    Text("Open your server's settings and look for SSH keys. It has to be the account your Home is in. You only do this once for each server.")
+                    PublicKey(step.key)
+                    TextButton(onClick = { onShareKey(step.key) }) { Text("Share Key") }
+                    Button(onClick = onKeyIsThere) { Text("I've Added It") }
+                    TextButton(onClick = onStartOver) { Text("Cancel") }
+                    Text(
+                        "If the code runs out meanwhile, make a new one on your computer and scan that.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver, onGiveUp, onItWasAdded)
                 is JoinHomeStep.Stopped -> {
@@ -405,6 +440,8 @@ private fun ColumnScope.Joining(
             Text("Delete it in your list of projects, or Holder may still finish joining it.")
             Button(onClick = onDone) { Text("Done") }
         }
+        // The step before this one shows it.
+        is JoinState.NotLetIn -> Trouble(state.reason)
         is JoinState.Failed -> {
             Trouble("This phone couldn't join your Home: ${state.reason}")
             Button(onClick = onScan) { Text("Scan Again") }

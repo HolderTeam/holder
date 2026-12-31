@@ -58,11 +58,7 @@ public class PreferencesDialog : SettingsDialog {
         foreach (var project in projects) {
             if (!ProjectOverrides.has((!) settings, project.project_id, key)) continue;
             var on = ProjectOverrides.get_boolean((!) settings, project.project_id, key);
-            var row = new Adw.ActionRow() {
-                use_markup = false, activatable = true, title = "%s: %s".printf(project.label, on ? "On" : "Off"),
-                subtitle = "Changed for this project", name = project.project_id
-            };
-            row.add_suffix(new Gtk.Image.from_icon_name("go-next-symbolic"));
+            var row = new ProjectOverrideRow(project, on ? "On" : "Off");
             row.activated.connect(show_overrides_of);
             setting.bind_property("visible", row, "visible", BindingFlags.SYNC_CREATE);
             group.add(row);
@@ -70,7 +66,7 @@ public class PreferencesDialog : SettingsDialog {
     }
 
     private void show_overrides_of(Adw.ActionRow row) {
-        overrides_requested(row.name);
+        overrides_requested(((ProjectOverrideRow) row).project_id);
     }
 
     // Handlers take their row from the signal rather than capturing it: a closure capturing a local

@@ -134,6 +134,25 @@ With `role=participant`, both people must be participants. Use
 See the [query examples](../../../core/docs/identities.md#look-up-a-persons-milestones)
 for the difference between a recorded meeting and a planned date.
 
+## Two records for the same person
+
+`propose_identity_match` creates a `same_person_as` relationship. A
+`decide_identity_match` call records an independent confirmation or
+decline about that proposal. Inspect `get_identity_group` for connected
+IDs and evidence, and use `withdraw_claim` to undo a decision or retire
+a proposal. Both original IDs remain usable throughout. See the
+[examples of chains, cycles and conflicting decisions](../../../core/docs/identities.md#when-two-records-describe-one-person).
+
+## Resource credits
+
+Use `add_resource_attribution` for an explicit match between a person and a
+Resource. Use `list_resource_attributions` or `list_identity_attributions`
+to follow those claims in either direction. The roles are `creator`,
+`sender`, `recipient` and `depicted_person`. A quoted credit preserves the
+spelling at the position the caller checked. See the
+[paper and letter examples](../../../core/docs/identities.md#who-is-credited-on-a-resource)
+for corrections, disputes and changes to the original metadata.
+
 ## Briefing
 
 [`get_identity_briefing`](operations.py) combines a person's recent sources,

@@ -213,10 +213,31 @@ internal string? primary_language_from_locales(string[] locales, string[] suppor
 public class PrimaryTranslationSettings : Object {
     public string language { get; private set; }
     public string[] supported_languages { get; private set; }
+    // The projects that have their own, by ID. Null when this Holder can't do that yet.
+    public Gee.Map<string, string>? project_languages { get; private set; }
 
-    public PrimaryTranslationSettings(string language, string[] supported_languages) {
+    public PrimaryTranslationSettings(string language, string[] supported_languages,
+                                      Gee.Map<string, string>? project_languages = null) {
         this.language = language;
         this.supported_languages = supported_languages;
+        this.project_languages = project_languages;
+    }
+
+    public string? own_language(string project_id) {
+        return project_languages == null ? null : ((!) project_languages)[project_id];
+    }
+
+    // What applies in the project.
+    public string language_in(string project_id) {
+        return own_language(project_id) ?? language;
+    }
+
+    public static string name_of(string code) {
+        switch (code) {
+        case "en": return "English";
+        case "fr": return "French";
+        default: return code;
+        }
     }
 }
 
@@ -297,6 +318,12 @@ public class TranslationGpuSettings : Object {
 public interface ITranslationGpuApi : Object {
     public abstract async TranslationGpuSettings get_translation_gpu_settings() throws Error;
     public abstract async TranslationGpuSettings set_translation_gpu_enabled(bool enabled) throws Error;
+}
+
+public interface IProjectLanguageApi : Object {
+    // Null for the primary language again.
+    public abstract async PrimaryTranslationSettings set_project_translation_language(string project_id,
+                                                                                      string? language) throws Error;
 }
 
 public interface IPrimaryTranslationApi : Object {
@@ -463,6 +490,11 @@ public interface IHolderApi : Object {
                                                                    string replaced_revision,
                                                                    string? title,
                                                                    string content) throws Error;
+    // Moves a card, with the cards below it, to another project. ApiError.CONFLICT, with nothing moved,
+    // when it can't all go.
+    public abstract async CardsMoved move_card_to_project(string project_id,
+                                                          string card_id,
+                                                          string target_project_id) throws Error;
     // Two changes to one text, merged line by line; null when they clash.
     public abstract async string? merge_text(string base_text, string mine, string theirs) throws Error;
     public abstract async void update_card_position(string project_id,

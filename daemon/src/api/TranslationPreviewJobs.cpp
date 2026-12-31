@@ -7,6 +7,7 @@
 #include "identity/Uuid.h"
 #include "platform/DeviceConfigStore.h"
 #include "privacy/ProjectKeyScope.h"
+#include "project/ProjectRepo.h"
 #include "resource/ResourceRepo.h"
 #include "resource/TranslationStore.h"
 #include "translation/LanguageAction.h"
@@ -194,7 +195,31 @@ PrimaryTranslationSettings get_primary_translation_language(TranslationPreviewJo
     for (const auto& pack : jobs->packs()->catalog().packs)
       languages.insert(pack.target_language);
   }
-  return {holder::core::primary_translation_language(), {languages.begin(), languages.end()}};
+  PrimaryTranslationSettings settings{
+      holder::core::primary_translation_language(),
+      {languages.begin(), languages.end()},
+      {}
+  };
+  for (const auto& [project_id, language] : holder::core::project_translation_languages())
+    settings.project_languages.push_back({project_id, language});
+  return settings;
+}
+
+PrimaryTranslationSettings set_project_translation_language(
+    holder::platform::Db& db,
+    TranslationPreviewJobs* jobs,
+    std::string project_id,
+    ProjectTranslationLanguage request
+) {
+  const auto project = holder::project::ProjectRepo(db).get(project_id);
+  if (!project || project->project_id != project_id)
+    throw TranslationPreviewNotFound("Project not found");
+  const auto supported = get_primary_translation_language(jobs).supported_languages;
+  if (request.language && std::ranges::find(supported, *request.language) == supported.end())
+    throw std::invalid_argument("Unsupported Primary translation language");
+  if (holder::core::set_project_translation_language(db, project_id, request.language) && jobs)
+    jobs->primary_language_changed();
+  return get_primary_translation_language(jobs);
 }
 
 PrimaryTranslationSettings set_primary_translation_language(
@@ -223,7 +248,7 @@ AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(
     std::string project_id,
     std::string extraction_id
 ) {
-  const auto target = holder::core::primary_translation_language();
+  const auto target = holder::core::primary_translation_language(project_id);
   const auto extraction = holder::resource::ResourceRepo(db).get(extraction_id);
   if (!extraction || extraction->project_id != project_id || extraction->type != "extraction")
     throw TranslationPreviewNotFound("Saved extraction not found in this project");

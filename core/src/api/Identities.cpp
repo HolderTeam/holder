@@ -146,6 +146,59 @@ std::string page_after(
   return decode_page(*cursor, query, field).at(field).get<std::string>();
 }
 
+Page<Claim> claim_page(std::vector<model::Claim> records, const nlohmann::json& query, int limit) {
+  Page<Claim> page;
+  if (records.size() > static_cast<std::size_t>(limit)) {
+    records.pop_back();
+    page.next_cursor = encode_cursor({{"query", query}, {"claim_id", records.back().claim_id}});
+  }
+  page.items.reserve(records.size());
+  for (const auto& record : records)
+    page.items.push_back(claim_result(record));
+  return page;
+}
+
+template <typename Role> std::string resource_role(Role role) {
+  switch (role) {
+  case Role::Creator:
+    return "creator";
+  case Role::Sender:
+    return "sender";
+  case Role::Recipient:
+    return "recipient";
+  case Role::DepictedPerson:
+    return "depicted_person";
+  }
+  throw InvalidArgument("unknown Resource role");
+}
+
+template <typename Role>
+Page<Claim> attributions(
+    holder_context& context,
+    const std::string& project_id,
+    const model::ClaimReference& endpoint,
+    const std::optional<Role>& filter,
+    int limit,
+    const std::optional<std::string>& cursor
+) {
+  std::optional<std::string> role;
+  if (filter) role = resource_role(*filter);
+  const nlohmann::json query = {
+      {"project_id", project_id},
+      {"object_type", endpoint.object_type},
+      {"object_id", endpoint.object_id},
+      {"role", role.value_or("")}
+  };
+  const auto after = page_after(cursor, query, "claim_id");
+  return with_people(context, [&](auto& store) {
+    return claim_page(
+        store.attributions(project_id, endpoint, role, after, limit + 1),
+        query,
+        limit
+    );
+  });
+}
+
 MyIdentity my_identity(
     holder_context& context,
     const std::string& project_id,
@@ -380,16 +433,128 @@ Page<Claim> list_claims(
       records = store.relationships(project_id, ref, after, limit + 1);
       break;
     }
-    Page<Claim> page;
-    if (records.size() > static_cast<std::size_t>(limit)) {
-      records.pop_back();
-      page.next_cursor = encode_cursor({{"query", query}, {"claim_id", records.back().claim_id}});
-    }
-    page.items.reserve(records.size());
-    for (const auto& record : records)
-      page.items.push_back(claim_result(record));
-    return page;
+    return claim_page(std::move(records), query, limit);
   });
+}
+
+Claim propose_identity_match(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    const IdentityMatchProposal& proposal
+) {
+  model::Claim claim;
+  claim.project_id = project_id;
+  claim.subject = {"identity", identity_id};
+  claim.property = "same_person_as";
+  claim.value = model::ClaimRelationship{{"identity", proposal.other_id}};
+  claim.recorded_at = now_epoch_seconds();
+  claim.asserted_by = proposal.asserted_by;
+  if (const auto& source = proposal.source)
+    claim.source = reference(source->object_type, source->object_id);
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.add_claim(std::move(claim)));
+  });
+}
+
+Claim decide_identity_match(
+    holder_context& context,
+    std::string project_id,
+    std::string claim_id,
+    const IdentityMatchReview& review
+) {
+  model::Claim claim;
+  claim.project_id = project_id;
+  claim.subject = {"claim", claim_id};
+  claim.property = "same_person_decision";
+  claim.value = model::ClaimText{
+      review.decision == IdentityMatchReviewDecision::Confirm ? "confirm" : "decline"
+  };
+  claim.recorded_at = now_epoch_seconds();
+  claim.asserted_by = review.asserted_by;
+  if (const auto& source = review.source)
+    claim.source = reference(source->object_type, source->object_id);
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.add_claim(std::move(claim)));
+  });
+}
+
+IdentityGroup get_identity_group(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id
+) {
+  return with_people(context, [&](auto& store) {
+    const auto group = store.group(project_id, identity_id);
+    IdentityGroup out;
+    out.project_id = project_id;
+    out.identity_id = identity_id;
+    out.identity_ids.assign(group.members.begin(), group.members.end());
+    out.matches.reserve(group.matches.size());
+    for (const auto& [pair, evidence] : group.matches) {
+      auto& match = out.matches.emplace_back();
+      match.first_id = pair.first;
+      match.second_id = pair.second;
+      if (evidence.connects())
+        match.state = IdentityMatchState::Confirmed;
+      else if (!evidence.confirmations.empty())
+        match.state = IdentityMatchState::Disputed;
+      else if (!evidence.declines.empty())
+        match.state = IdentityMatchState::Declined;
+      else
+        match.state = IdentityMatchState::Proposed;
+      match.proposal_ids.assign(evidence.proposals.begin(), evidence.proposals.end());
+      match.confirmation_ids.assign(evidence.confirmations.begin(), evidence.confirmations.end());
+      match.decline_ids.assign(evidence.declines.begin(), evidence.declines.end());
+    }
+    return out;
+  });
+}
+
+Claim add_resource_attribution(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    const NewResourceAttribution& attribution
+) {
+  model::Claim claim;
+  claim.project_id = project_id;
+  claim.subject = {"resource", resource_id};
+  claim.property = resource_role(attribution.role);
+  claim.value = model::ClaimRelationship{{"identity", attribution.identity_id}};
+  claim.recorded_at = now_epoch_seconds();
+  claim.asserted_by = attribution.asserted_by;
+  if (const auto& source = attribution.source)
+    claim.source = reference(source->object_type, source->object_id);
+  claim.corrects = attribution.replaces;
+  std::optional<identity::ResourceCredit> credit;
+  if (const auto& entry = attribution.credit)
+    credit = identity::ResourceCredit{entry->field, entry->index, entry->text};
+  return with_people(context, [&](auto& store) {
+    return claim_result(store.add_resource_attribution(std::move(claim), credit));
+  });
+}
+
+Page<Claim> list_resource_attributions(
+    holder_context& context,
+    std::string project_id,
+    std::string resource_id,
+    std::optional<ListResourceAttributionsRole> role,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  return attributions(context, project_id, {"resource", resource_id}, role, limit, cursor);
+}
+
+Page<Claim> list_identity_attributions(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    std::optional<ListIdentityAttributionsRole> role,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  return attributions(context, project_id, {"identity", identity_id}, role, limit, cursor);
 }
 
 Claim withdraw_claim(holder_context& context, std::string project_id, std::string claim_id) {

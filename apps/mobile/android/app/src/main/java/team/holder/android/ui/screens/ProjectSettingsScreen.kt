@@ -375,61 +375,96 @@ fun RemoteRepositoryScreen(projectId: String, onBack: () -> Unit) {
                 dismissButton = { TextButton(onClick = { confirmingRemoval = false }) { Text("Cancel") } },
             )
         }
-        DeviceKeySection(project, savedRemote, output)
+        // Which key it is depends on the address.
+        if (savedRemote.isNotBlank()) DeviceKeySection(project, savedRemote, output)
     }
 }
 
-/** Whether the device key shows before it's asked for: only when the person may need to add
+/** Whether the key shows before it's asked for: only when the person may need to add
  * it somewhere themselves. A GitHub remote syncs with the
  * GitHub sign-in, and never does; nor does another remote that has already synced. */
-internal fun defaultShowDeviceKey(remoteUrl: String?, syncStatus: GitSyncStatus?): Boolean {
-    if (remoteUrl.isNullOrBlank()) return true
+internal fun defaultShowDeviceKey(remoteUrl: String, syncStatus: GitSyncStatus?): Boolean {
     if (parseGitHubOwnerRepo(remoteUrl) != null) return false
     val everSyncedOk = syncStatus?.let { it.lastSyncError == null && (it.lastPushAt != null || it.lastPullAt != null) } ?: false
     return !everSyncedOk
 }
 
-/** This device's SSH key for the project, for someone setting up Git by hand. Its own key, not
- * a device-wide one: GitHub and most hosts refuse the same deploy key on two repositories. */
+/** The SSH key the project signs in with at [remote], for someone setting up Git by hand. On their own
+ * server it's the phone's, until they ask for one for this project alone. */
 @Composable
 private fun DeviceKeySection(project: HolderProject, remote: String, output: OutputLog) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val clipboard = LocalClipboard.current
-    var keyLine by remember(project.projectId) { mutableStateOf("") }
+    val onGitHub = parseGitHubOwnerRepo(remote) != null
+    var own by remember(project.projectId, remote) { mutableStateOf(onGitHub) }
+    var keyLine by remember(project.projectId, remote) { mutableStateOf("") }
     var shownByDefault by remember(project.projectId, remote) { mutableStateOf(false) }
     // The person's own choice, once made, wins over the default.
     var shown by rememberSaveable(project.projectId, remote) { mutableStateOf<Boolean?>(null) }
+    var confirmingOwn by remember { mutableStateOf(false) }
+    val visible = shown ?: shownByDefault
     LaunchedEffect(project.projectId, remote) {
+        own = onGitHub || withContext(Dispatchers.IO) { runCatching { GitIdentity.hasOwnKey(project.projectId) }.getOrDefault(false) }
+        val status = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }.getOrNull()
+        shownByDefault = defaultShowDeviceKey(remote, status)
+    }
+    // Only once it's shown, as that makes the key.
+    LaunchedEffect(project.projectId, remote, visible, own) {
+        if (!visible) return@LaunchedEffect
         try {
             keyLine = withContext(Dispatchers.IO) {
-                GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(project.projectId))
+                if (own) GitIdentity.sshPublicKeyLine(alias = GitIdentity.aliasForProject(project.projectId)) else GitIdentity.sshPublicKeyLine()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            output.add("Device key", Output.needsYou("Couldn't read this device's key.", error.message))
+            output.add("Key", Output.needsYou("Couldn't read this phone's key.", error.message))
         }
-        val status = runCatching { withContext(Dispatchers.IO) { HolderNative.gitSyncStatus(project.projectId) } }.getOrNull()
-        shownByDefault = defaultShowDeviceKey(remote, status)
     }
-    val visible = shown ?: shownByDefault
     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
-    Text("This device’s key", style = MaterialTheme.typography.titleMedium)
+    Text(if (own) "This project’s key" else "This phone’s key", style = MaterialTheme.typography.titleMedium)
     Text(
-        "Not needed when you're signed in to GitHub. Setting up Git yourself? Add it to the repository as a deploy key that can write.",
+        when {
+            onGitHub -> "Not needed when you're signed in to GitHub. Setting up Git yourself? Add it to the repository as a deploy key that can write."
+            own -> "Only this project uses it. Add it to the repository on your server, and let it write."
+            else -> "Your projects on servers of your own all use it. Add it to your account there, once for each server."
+        },
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(top = 4.dp),
     )
-    TextButton(onClick = { shown = !visible }) { Text(if (visible) "Hide device key" else "Show device key") }
-    if (visible && keyLine.isNotBlank()) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(keyLine, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-            IconButton(onClick = {
-                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Public key", keyLine))) }
-            }) {
-                Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy public key")
-            }
+    TextButton(onClick = { shown = !visible }) { Text(if (visible) "Hide key" else "Show key") }
+    if (visible && keyLine.isNotBlank()) PublicKey(keyLine)
+    if (visible && !own) TextButton(onClick = { confirmingOwn = true }) { Text("Use a key for only this project") }
+    if (confirmingOwn) {
+        AlertDialog(
+            onDismissRequest = { confirmingOwn = false },
+            title = { Text("Use a key for only this project?") },
+            text = { Text("This project won't sync until you've added its new key to the repository on your server. It can't go back to the phone's key.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingOwn = false
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { GitIdentity.ensureKeyPair(GitIdentity.aliasForProject(project.projectId)) } }
+                            .onSuccess { own = true }
+                            .onFailure { output.add("Key", Output.needsYou("Couldn't make a key.", it.message)) }
+                    }
+                }) { Text("Make Key") }
+            },
+            dismissButton = { TextButton(onClick = { confirmingOwn = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+/** A public key, and a button to copy it. */
+@Composable
+internal fun PublicKey(line: String) {
+    val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(line, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        IconButton(onClick = {
+            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Public key", line))) }
+        }) {
+            Icon(painterResource(R.drawable.ic_copy), contentDescription = "Copy public key")
         }
     }
 }

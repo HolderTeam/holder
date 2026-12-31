@@ -34,6 +34,7 @@ from .translations import (
     PinnedExtraction,
     PrimaryTranslationLanguage,
     PrimaryTranslationSettings,
+    ProjectTranslationLanguage,
     Translation,
     TranslationGpuPreference,
     TranslationGpuSettings,
@@ -86,6 +87,17 @@ def register(contract: Contract) -> None:
         write_response=PrimaryTranslationSettings,
         write_doc="Set the daemon's Primary language to one of the supported_languages returned by GET.",
     )
+
+    @contract.route("PUT", "/projects/{project_id}/translation-language", core=False,
+                    responses={404: {"model": ErrorResponse, "description": "Project not found."}})
+    def set_project_translation_language(
+        project_id: Annotated[ProjectId, Path()],
+        request: Annotated[ProjectTranslationLanguage, Body()],
+    ) -> PrimaryTranslationSettings:
+        """Give a project its own Primary language on this device, or null to use the daemon's again.
+
+        It must be one of the supported_languages. Nobody else in the project gets it.
+        """
 
     @contract.route("GET", "/projects/{project_id}/extractions/{extraction_id}/translation-needs", core=False,
                     responses={404: {"model": ErrorResponse, "description": "Saved extraction not found."}})

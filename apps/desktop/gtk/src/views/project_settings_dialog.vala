@@ -16,13 +16,15 @@ public class ProjectSettingsDialog : SettingsDialog {
         card_titles.set_api_client(api);
         card_titles.set_project(project);
         if (settings == null) return;
-        var own = new OverridesSettings((!) settings, project);
+        var own = new OverridesSettings((!) settings, project, api);
         overrides = own;
         add_category(own.page, own.summary());
         own.changed.connect(() => {
             if (overrides == null) return;
             set_summary("overrides", ((!) overrides).summary());
             search_again();
+        });
+        own.failed.connect((message) => { show_message(message);
         });
     }
 }

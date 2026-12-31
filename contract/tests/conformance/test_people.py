@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -743,6 +744,315 @@ def test_project_scope_and_invalid_edits(transport, call):
     assert call("list_claims", **ref(local))["items"] == []
 
 
+def test_identity_group_is_reversible(call, transport):
+    first, second, third = (named(call, spelling) for spelling in ("Alice", "A. Smith", "Alice"))
+    a, b, c = (person["identity_id"] for person in (first, second, third))
+    project = first["project_id"]
+    card = call("create_card", card={"title": "Conference notes"})["card_id"]
+    source = {"object_type": "card", "object_id": card}
+    call("add_card_link", card_id=card, link=person_link(first))
+    call("set_my_identity", choice={"expected_identity_id": None, "identity_id": a})
+    account = {"kind": "account", "service": "gitlab", "host": "git.example.org",
+               "identifier_type": "login", "identifier": "alice"}
+    for person in (first, second):
+        call("add_claim", claim={**name(person, "shared@example.org"), "property": "email"})
+        call("add_claim", claim={"subject": ref(person), "property": "account", "value": account})
+    work = call("create_resource", resource={"type": "letter", "label": "Invitation"})["resource_id"]
+    credit = call("add_resource_attribution", resource_id=work, attribution={"identity_id": b, "role": "sender"})
+    promise = call("add_card_milestone", card_id=card, milestone={
+        "description": "Send catalogue", "dates": [], "people": [{"identity_id": c, "role": "responsible"}]})
+
+    def group(who):
+        return call("get_identity_group", identity_id=who)
+
+    def propose(left, right):
+        return call("propose_identity_match", identity_id=left,
+                    proposal={"other_id": right, "source": source, "asserted_by": c})
+
+    def confirm(proposal):
+        return call("decide_identity_match", claim_id=proposal["claim_id"],
+                    review={"decision": "confirm", "source": source, "asserted_by": b})
+
+    def original_evidence():
+        for person in (first, second, third):
+            assert call("get_identity", identity_id=person["identity_id"]) == person
+        assert call("get_my_identity")["identity_id"] == a
+        assert [row["source_id"] for row in call("list_identity_backlinks", identity_id=a)] == [card]
+        assert call("list_identity_backlinks", identity_id=b) == []
+        assert call("list_identity_attributions", identity_id=b)["items"] == [credit]
+        assert call("list_identity_attributions", identity_id=a)["items"] == []
+        assert call("list_identity_milestones", identity_id=c)["items"] == [promise]
+        assert call("list_identity_milestones", identity_id=b)["items"] == []
+
+    isolated = {"project_id": project, "identity_id": a, "identity_ids": [a], "matches": []}
+    assert group(a) == isolated
+    ab = propose(a, b)
+    assert ab["property"] == "same_person_as" and ab["subject"] == ref(first)
+    assert ab["value"] == {"kind": "reference", "target": ref(second)}
+    assert ab["asserted_by"] == c and ab["source"] == source
+    low, high = sorted([a, b])
+    pair = {"first_id": low, "second_id": high, "state": "proposed",
+            "proposal_ids": [ab["claim_id"]], "confirmation_ids": [], "decline_ids": []}
+    assert group(a) == {**isolated, "matches": [pair]}
+    assert group(b)["identity_ids"] == [b]
+    yes = confirm(ab)
+    assert yes["subject"] == {"object_type": "claim", "object_id": ab["claim_id"]}
+    assert yes["asserted_by"] == b and yes["source"] == source
+    assert group(b)["identity_ids"] == [low, high]
+    assert group(a)["matches"] == [{**pair, "state": "confirmed", "confirmation_ids": [yes["claim_id"]]}]
+    bc = propose(b, c)
+    assert group(a)["identity_ids"] == [low, high]
+    assert len(group(a)["matches"]) == 2
+    confirm(bc)
+    chain = group(a)
+    assert chain["identity_ids"] == sorted([a, b, c])
+    assert group(c) == {**chain, "identity_id": c}
+    original_evidence()
+    ca = propose(c, a)
+    confirm(ca)
+    cycle = group(c)
+    assert cycle["identity_ids"] == chain["identity_ids"]
+    assert len(cycle["matches"]) == 3
+    assert cycle["matches"] == sorted(cycle["matches"], key=lambda row: (row["first_id"], row["second_id"]))
+    transport.call("rebuild_project", request={"project_id": project})
+    assert group(c) == cycle
+    # A dispute blocks the direct link, but A and C still have a confirmed path through B.
+    no = call("decide_identity_match", claim_id=ca["claim_id"], review={"decision": "decline"})
+    contested = group(a)
+    assert contested["identity_ids"] == chain["identity_ids"]
+    disputed, = [pair for pair in contested["matches"] if pair["state"] == "disputed"]
+    assert disputed["proposal_ids"] == [ca["claim_id"]]
+    assert disputed["decline_ids"] == [no["claim_id"]]
+    call("withdraw_claim", claim_id=ca["claim_id"])
+    assert group(a) == chain
+    call("withdraw_claim", claim_id=ab["claim_id"])
+    assert group(a) == isolated
+    assert group(c)["identity_ids"] == sorted([b, c])
+    assert call("get_claim", claim_id=yes["claim_id"]) == yes
+    assert call("get_claim", claim_id=ab["claim_id"]) == {**ab, "withdrawn": True}
+    refused("Conflict", call, "decide_identity_match", claim_id=ab["claim_id"], review={"decision": "confirm"})
+    transport.call("rebuild_project", request={"project_id": project})
+    assert group(a) == isolated and group(c)["identity_ids"] == sorted([b, c])
+    original_evidence()
+
+
+def test_identity_group_disagreements(call):
+    left, right = (call("create_identity") for _ in range(2))
+    a, b = left["identity_id"], right["identity_id"]
+    forward = call("add_claim", claim={"subject": ref(left), "property": "same_person_as",
+                                       "value": {"kind": "reference", "target": ref(right)}})["claim_id"]
+    reverse = call("propose_identity_match", identity_id=b, proposal={"other_id": a})["claim_id"]
+
+    def inspect(state, connected=False):
+        group = call("get_identity_group", identity_id=a)
+        assert group["identity_ids"] == (sorted([a, b]) if connected else [a])
+        pair, = group["matches"]
+        assert pair["state"] == state
+        return pair
+
+    assert inspect("proposed")["proposal_ids"] == sorted([forward, reverse])
+    no = call("decide_identity_match", claim_id=reverse, review={"decision": "decline"})["claim_id"]
+    assert inspect("declined")["decline_ids"] == [no]
+    yes = call("decide_identity_match", claim_id=forward, review={"decision": "confirm"})["claim_id"]
+    assert inspect("disputed")["confirmation_ids"] == [yes]
+    assert call("get_identity_group", identity_id=b)["identity_ids"] == [b]
+    call("withdraw_claim", claim_id=no)
+    assert inspect("confirmed", True)["decline_ids"] == []
+    call("withdraw_claim", claim_id=yes)
+    assert inspect("proposed")["confirmation_ids"] == []
+    assert call("get_claim", claim_id=no)["withdrawn"]
+
+
+def test_identity_group_scope(transport, call):
+    first, second = call("create_identity"), call("create_identity")
+    a, b = first["identity_id"], second["identity_id"]
+    other = transport.create_project("Other project")
+    outsider = transport.call("create_identity", project_id=other)["identity_id"]
+    refused("NotFound", call, "get_identity_group", identity_id=outsider)
+    refused("InvalidArgument", call, "propose_identity_match", identity_id=a, proposal={"other_id": a})
+    for detail in ({"other_id": outsider}, {"asserted_by": outsider},
+                   {"source": {"object_type": "identity", "object_id": outsider}}):
+        refused("NotFound", call, "propose_identity_match", identity_id=a, proposal={"other_id": b, **detail})
+    alias = call("add_claim", claim=name(first, "Alice"))
+    refused("InvalidArgument", call, "decide_identity_match", claim_id=alias["claim_id"],
+            review={"decision": "confirm"})
+    proposal = call("propose_identity_match", identity_id=a, proposal={"other_id": b})["claim_id"]
+    refused("NotFound", transport.call, "decide_identity_match", project_id=other, claim_id=proposal,
+            review={"decision": "confirm"})
+    refused("NotFound", call, "decide_identity_match", claim_id=proposal,
+            review={"decision": "confirm", "asserted_by": outsider})
+    for claim in ({"subject": ref(first), "property": "same_person_as", "value": {"kind": "text", "text": "Alice"}},
+                  {"subject": ref(first), "property": "same_person_as", "value": {"kind": "reference", "target": ref(first)}},
+                  {"subject": {"object_type": "claim", "object_id": proposal}, "property": "same_person_decision",
+                   "value": {"kind": "text", "text": "confirm"}, "validity": {"kind": "until", "valid_until": 1}},
+                  {"subject": ref(first), "property": "same_person_decision", "value": {"kind": "text", "text": "confirm"}}):
+        refused("InvalidArgument", call, "add_claim", claim=claim)
+    assert call("get_identity_group", identity_id=a)["identity_ids"] == [a]
+
+
+def test_resource_attributions_and_corrections(call, transport):
+    alice = named(call, "Alice Smith")
+    bob = named(call, "Bob Jones")
+    other = named(call, "Alice Smith")
+    project = alice["project_id"]
+
+    def resource(label, **metadata):
+        return call("create_resource", resource={"type": "paper", "label": label, "metadata": metadata})
+
+    paper = resource("Catalogue", author=["A. Smith", "Bob Jones"])
+    second = resource("Index", author=["Alice Smith"])
+    first_id, second_id = paper["resource_id"], second["resource_id"]
+    letter = call("create_resource", resource={"type": "letter", "label": "Cover letter"})
+    letter_id = letter["resource_id"]
+    note = call("create_card", card={"title": "Title page"})
+    source = {"object_type": "card", "object_id": note["card_id"]}
+
+    def add(work, person, role="creator", **details):
+        return call("add_resource_attribution", resource_id=work, attribution={
+            "identity_id": person["identity_id"], "role": role, **details})
+
+    def works(person, **params):
+        return call("list_identity_attributions", identity_id=person["identity_id"], **params)
+
+    def people(work, **params):
+        return call("list_resource_attributions", resource_id=work, **params)
+
+    def ordered(*claims):
+        return sorted(claims, key=lambda c: c["claim_id"])
+
+    assert works(alice)["items"] == people(first_id)["items"] == []
+    assert len(call("list_identities")["items"]) == 3
+    credit = {"field": "author", "index": 0, "text": "A. Smith"}
+    mistaken = add(first_id, other, credit=credit, source=source, asserted_by=bob["identity_id"])
+    quote = call("get_claim", claim_id=mistaken["source"]["object_id"])
+    assert quote["subject"] == mistaken["subject"] == {"object_type": "resource", "object_id": first_id}
+    assert quote["property"] == "credit:0:author"
+    assert quote["value"] == {"kind": "text", "text": "A. Smith"} and quote["source"] == source
+    assert quote["asserted_by"] == mistaken["asserted_by"] == bob["identity_id"]
+    coauthor = add(first_id, bob, credit={**credit, "index": 1, "text": "Bob Jones"})
+    disputed = add(first_id, other, source=source)
+    correct = {"identity_id": alice["identity_id"], "role": "creator", "replaces": mistaken["claim_id"]}
+    for changed in ({"text": "Alice Smith"}, {"index": 1}, {"field": "translator"}):
+        refused("Conflict", call, "add_resource_attribution", resource_id=first_id,
+                attribution={**correct, "credit": {**credit, **changed}})
+    for work, change in ((second_id, {}), (first_id, {"role": "sender"}),
+                         (first_id, {"replaces": quote["claim_id"]})):
+        refused("InvalidArgument", call, "add_resource_attribution", resource_id=work,
+                attribution={**correct, **change})
+    history = call("list_claims", **quote["subject"])
+    lock = Path(call("get_project")["root_path"]) / ".git" / "index.lock"
+    lock.touch()
+    try:
+        refused("RepositoryLocked", call, "add_resource_attribution", resource_id=first_id,
+                attribution={**correct, "credit": credit})
+    finally:
+        lock.unlink()
+    assert call("list_claims", **quote["subject"]) == history
+    assert people(first_id)["items"] == ordered(mistaken, coauthor, disputed)
+    fixed = add(first_id, alice, replaces=mistaken["claim_id"], source=mistaken["source"])
+    assert fixed["corrects"] == mistaken["claim_id"] and fixed["source"] == mistaken["source"]
+    assert call("get_claim", claim_id=mistaken["claim_id"]) == {**mistaken, "withdrawn": True}
+    refused("Conflict", call, "add_resource_attribution", resource_id=first_id, attribution=correct)
+    assert works(other)["items"] == [disputed]
+    assert people(first_id, role="creator")["items"] == ordered(fixed, coauthor, disputed)
+    assert call("get_resource", resource_id=first_id) == paper
+
+    full = add(second_id, alice, credit={**credit, "text": "Alice Smith"})
+    portrait = add(second_id, alice, "depicted_person")
+    sender = add(letter_id, alice, "sender")
+    recipient = add(letter_id, bob, "recipient")
+    assert people(letter_id)["items"] == ordered(sender, recipient)
+    assert works(bob, role="recipient")["items"] == [recipient]
+    assert works(alice, role="sender")["items"] == [sender]
+    assert works(alice, role="depicted_person")["items"] == [portrait]
+    assert works(alice, role="creator")["items"] == ordered(fixed, full)
+    assert works(alice)["items"] == ordered(fixed, full, portrait, sender)
+    assert people(second_id)["items"] == ordered(full, portrait)
+    for read, key, expected in ((people, first_id, ordered(fixed, coauthor, disputed)),
+                                (works, alice, ordered(fixed, full))):
+        page = read(key, role="creator", limit=1)
+        cursor = page["next_cursor"]
+        assert cursor and page["items"] == expected[:1]
+        assert read(key, role="creator", cursor=cursor) == {"items": expected[1:], "next_cursor": None}
+        for op, params in (("list_identity_attributions", {"identity_id": bob["identity_id"]}),
+                           ("list_resource_attributions", {"resource_id": second_id}),
+                           ("list_identity_attributions", {"identity_id": alice["identity_id"], "role": "sender"})):
+            refused("InvalidArgument", call, op, cursor=cursor, **{"role": "creator", **params})
+    # A generic relationship in another role still has its ordinary claim history.
+    call("add_claim", claim={"subject": quote["subject"], "property": "reviewer",
+                             "value": {"kind": "reference", "target": ref(alice)}})
+    assert people(first_id)["items"] == ordered(fixed, coauthor, disputed)
+    head = call("list_resource_history", resource_id=first_id)["head_oid"]
+    call("update_resource", resource_id=first_id, update={"metadata": {"author": ["Jones", "Smith"]}})
+    assert works(alice, role="creator")["items"] == ordered(fixed, full)
+    assert call("get_claim", claim_id=quote["claim_id"]) == quote
+    call("restore_resource_history_snapshot", resource_id=first_id, oid=head)
+    transport.call("rebuild_project", request={"project_id": project})
+    assert call("get_resource", resource_id=first_id)["metadata"] == paper["metadata"]
+    assert people(first_id)["items"] == ordered(fixed, coauthor, disputed)
+    call("withdraw_claim", claim_id=disputed["claim_id"])
+    assert works(other)["items"] == []
+    assert people(first_id)["items"] == ordered(fixed, coauthor)
+    call("delete_resource", resource_id=first_id)
+    refused("NotFound", call, "list_resource_attributions", resource_id=first_id)
+    refused("NotFound", call, "add_resource_attribution", resource_id=first_id, attribution=correct)
+    assert works(alice, role="creator")["items"] == [full]
+    assert call("get_claim", claim_id=fixed["claim_id"]) == fixed
+    assert call("get_claim", claim_id=quote["claim_id"]) == quote
+
+
+def test_resource_attribution_preserves_attachment_bytes(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to check the stored attachment")
+    daemon = shared_daemon(binary)
+    api = Http(IR, load_contract(CONTRACT, "interface"), daemon)
+    project = api.create_project("Original paper")
+    card = api.call("create_card", project_id=project, card={"title": "Paper"})
+    location = api.call("create_storage_location", request={
+        "project_id": project, "name": "Files", "provider": "local_directory"})["location_id"]
+    api.call("put_location_binding", location_id=location, request={
+        "values": {"root_path": str(tmp_path / "files")}, "preview": "Local files"})
+    paper = tmp_path / "paper.txt"
+    contents = b"A. Smith, Bob Jones\r\nField notes\r\n"
+    paper.write_bytes(contents)
+    job = api.call("start_asset_import", request={
+        "project_id": project, "card_id": card["card_id"], "location_id": location, "source_path": str(paper)})
+    deadline = time.monotonic() + 30
+    while job["status"] not in ("completed", "failed") and time.monotonic() < deadline:
+        time.sleep(0.05)
+        job = api.call("get_asset_import_job", job_id=job["job_id"])
+    assert job["status"] == "completed", job
+    key = {"project_id": project, "resource_id": job["resource_id"]}
+    before = api.call("update_resource", **key, update={"metadata": {"author": ["A. Smith", "Bob Jones"]}})
+    alice, other = [api.call("create_identity", project_id=project)["identity_id"] for _ in range(2)]
+    initial = api.call("add_resource_attribution", **key, attribution={
+        "identity_id": other, "role": "creator", "credit": {"field": "author", "index": 0, "text": "A. Smith"}})
+    fixed = api.call("add_resource_attribution", **key, attribution={
+        "identity_id": alice, "role": "creator", "replaces": initial["claim_id"], "source": initial["source"]})
+    assert api.call("list_resource_attributions", **key)["items"] == [fixed]
+    assert api.call("get_resource", **key) == before
+    status, _, data = daemon.exchange("GET", f"/resources/{job['resource_id']}/assets/{job['asset_id']}/content")
+    assert status == 200 and data == contents
+
+
+def test_resource_attributions_require_local_evidence(transport, call):
+    alice = call("create_identity")["identity_id"]
+    work = {"type": "paper", "label": "Article"}
+    local = call("create_resource", resource=work)["resource_id"]
+    project = transport.create_project("Elsewhere")
+    foreign = transport.call("create_resource", project_id=project, resource=work)["resource_id"]
+    person = transport.call("create_identity", project_id=project)["identity_id"]
+    match = {"identity_id": alice, "role": "creator"}
+    refused("NotFound", call, "list_resource_attributions", resource_id=foreign)
+    refused("NotFound", call, "list_identity_attributions", identity_id=person)
+    refused("NotFound", call, "add_resource_attribution", resource_id=foreign, attribution=match)
+    for detail in ({"asserted_by": person}, {"identity_id": person},
+                   {"source": {"object_type": "resource", "object_id": foreign}}):
+        refused("NotFound", call, "add_resource_attribution", resource_id=local, attribution={**match, **detail})
+    assert call("list_resource_attributions", resource_id=local)["items"] == []
+
+
 def test_cited_objects_and_git_lock(call):
     alice = call("create_identity")
     book = call("create_resource", resource={"resource_id": "first-edition", "type": "book",
@@ -782,6 +1092,13 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
+                           ("get_identity_group", {"identity_id": alice["identity_id"]}),
+                           ("propose_identity_match", {"identity_id": alice["identity_id"], "proposal": {"other_id": "b"}}),
+                           ("decide_identity_match", {"claim_id": saved["claim_id"], "review": {"decision": "confirm"}}),
+                           ("list_identity_attributions", {"identity_id": alice["identity_id"]}),
+                           ("list_resource_attributions", {"resource_id": "paper"}),
+                           ("add_resource_attribution", {"resource_id": "paper", "attribution": {
+                               "identity_id": alice["identity_id"], "role": "creator"}}),
                            ("get_identity_briefing", {"identity_id": alice["identity_id"], **WINDOW}),
                            ("get_claim", {"claim_id": saved["claim_id"]}), ("list_claims", ref(alice)),
                            ("create_identity", {}), ("add_claim", {"claim": name(alice, "A")}),
@@ -1042,8 +1359,14 @@ def test_identity_briefing(transport, call):
     transport.call("rebuild_project", request={"project_id": project})
     assert brief() == result
 
-    call("withdraw_claim", claim_id=claim["claim_id"])
+    assert call("list_identity_attributions", identity_id=alice["identity_id"], role="sender")["items"] == [claim]
+    corrected = call("add_resource_attribution", resource_id=resource["resource_id"], attribution={
+        "identity_id": namesake["identity_id"], "role": "sender", "replaces": claim["claim_id"]})
     assert not brief()["recent_resources"]
+    replacement, = brief(namesake["identity_id"])["recent_resources"]
+    assert replacement["claim_id"] == corrected["claim_id"]
+    call("withdraw_claim", claim_id=corrected["claim_id"])
+    assert not brief(namesake["identity_id"])["recent_resources"]
     call("remove_card_link", card_id=paper, **person_link(alice, "sent_by"))
     call("add_card_link", card_id=paper, link=person_link(namesake, "sent_by"))
     assert [c["card_id"] for c in brief()["recent_cards"]] == [conference]

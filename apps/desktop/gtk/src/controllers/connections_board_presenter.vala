@@ -23,12 +23,8 @@ public class ConnectionsBoardPresenter : Object {
         this.controller = controller;
     }
 
-    public string relations_title(bool show_projects_root,
-                                  Project? selected_project,
+    public string relations_title(Project? selected_project,
                                   CardSummary? selected_card) {
-        if (show_projects_root) {
-            return "Projects";
-        }
         if (selected_card != null) {
             return controller.ellipsize_title(selected_card.title);
         }
@@ -38,46 +34,11 @@ public class ConnectionsBoardPresenter : Object {
         return "Relations";
     }
 
-    // Where the graph/relations divider goes on first layout: the relations pane gets 320 px,
-    // but never leaves the graph under 520 px or the relations pane under 260 px.
-    public static int default_relations_split_position(int total_width) {
-        int position = total_width - 320;
-        if (position < 520) {
-            position = 520;
-        }
-        if (position > total_width - 260) {
-            position = total_width - 260;
-        }
-        return position;
-    }
-
-    public bool add_link_enabled(bool show_projects_root,
-                                 bool api_available,
+    public bool add_link_enabled(bool api_available,
                                  CardSummary? selected_card,
                                  Gee.List<CardSummary> cards) {
-        if (show_projects_root) {
-            return false;
-        }
         var has_target = controller.has_graph_link_targets(selected_card, cards);
         return api_available && selected_card != null && has_target;
-    }
-
-    public Gee.ArrayList<ConnectionsBoardNode> build_projects_root_nodes(Gee.List<Project> projects) {
-        var nodes = new Gee.ArrayList<ConnectionsBoardNode>();
-        foreach (var project in projects) {
-            nodes.add(new ConnectionsBoardNode(
-                "project:%s".printf(project.project_id),
-                controller.ellipsize_title(project.label),
-                project.updated_at,
-                project.root_card_count
-            ));
-        }
-        if (nodes.size == 0) {
-            return nodes;
-        }
-        controller.layout_project_mode_nodes(nodes, PADDING, NODE_WIDTH, NODE_HEIGHT);
-        controller.spread_nodes_to_avoid_overlap(nodes, NODE_WIDTH, NODE_HEIGHT);
-        return nodes;
     }
 
     public ConnectionsBoardCanvasSize canvas_size(Gee.List<ConnectionsBoardNode> nodes) {

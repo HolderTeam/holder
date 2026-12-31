@@ -1195,14 +1195,24 @@ struct TranslationGpuPreference {
   bool enabled{};
 };
 
+struct ProjectTranslationTarget {
+  std::string project_id{};
+  std::string language{};
+};
+
 struct PrimaryTranslationSettings {
   std::string language{};
   std::vector<std::string> supported_languages{};
+  std::vector<holder::api::ProjectTranslationTarget> project_languages{};
 };
 
 struct PrimaryTranslationLanguage {
   std::string language{};
   bool seed_if_unset{false};
+};
+
+struct ProjectTranslationLanguage {
+  std::optional<std::string> language{};
 };
 
 struct AutomaticPdfTranslationNeeds {
@@ -1941,6 +1951,13 @@ holder::api::PrimaryTranslationSettings set_primary_translation_language(
     holder::platform::Db& db,
     holder::api::TranslationPreviewJobs* translation_jobs,
     holder::api::PrimaryTranslationLanguage request
+);
+
+holder::api::PrimaryTranslationSettings set_project_translation_language(
+    holder::platform::Db& db,
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string project_id,
+    holder::api::ProjectTranslationLanguage request
 );
 
 holder::api::AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(

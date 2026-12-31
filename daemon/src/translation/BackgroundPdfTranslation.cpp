@@ -86,7 +86,7 @@ void BackgroundPdfTranslation::run(
                   *title
               );
           }
-          const auto target = holder::core::primary_translation_language();
+          const auto target = holder::core::primary_translation_language(extraction->project_id);
           const auto candidate = holder::resource::automatic_translation_source(
               db,
               extraction->project_id,
@@ -98,7 +98,8 @@ void BackgroundPdfTranslation::run(
               pin_translation_source(db, extraction->project_id, id, std::nullopt, target);
           if (source.revision.revision_oid != candidate->revision_oid) continue;
           if (auto result = jobs.translate_in_background(std::move(source));
-              result && !stop_.load() && target == holder::core::primary_translation_language())
+              result && !stop_.load() &&
+              target == holder::core::primary_translation_language(extraction->project_id))
             holder::resource::save_automatic_translation(context, extraction->project_id, *result);
         } catch (const SourceLanguageError&) {
           // Short, mixed-language or unsupported text remains available for reviewed translation.

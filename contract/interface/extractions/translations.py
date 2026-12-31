@@ -230,6 +230,16 @@ class PrimaryTranslationLanguage(Record):
     """Use this target only when the daemon has no saved Primary language."""
 
 
+class ProjectTranslationTarget(Record):
+    """A project that has its own Primary language on this device."""
+
+    project_id: str
+    """The project it applies to."""
+
+    language: str
+    """The project's target language tag."""
+
+
 class PrimaryTranslationSettings(Record):
     """The current target and the daemon's available target language choices."""
 
@@ -239,12 +249,22 @@ class PrimaryTranslationSettings(Record):
     supported_languages: list[str]
     """Target language tags supported by the daemon's model catalog."""
 
+    project_languages: list[ProjectTranslationTarget]
+    """Projects with a Primary language of their own. Every other project uses `language`."""
+
+
+class ProjectTranslationLanguage(Record):
+    """A project's own Primary language, kept on this device and never shared with the project."""
+
+    language: Annotated[str, Field(min_length=1)] | None
+    """The target language tag, or null to use the daemon's Primary language again."""
+
 
 class AutomaticPdfTranslationNeeds(Record):
     """Model requirements for the current PDF text and Primary language."""
 
     target_language: str
-    """The daemon's current Primary language."""
+    """The project's current Primary language."""
     missing_packs: list[str]
     """Catalog IDs for required models that are not installed."""
     unsupported_languages: list[str]
