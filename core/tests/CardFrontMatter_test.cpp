@@ -570,6 +570,39 @@ TEST_CASE("Front matter is read as other editors may leave it", "[card_front_mat
   CHECK(no_body.body.empty());
 }
 
+TEST_CASE("Any finite sort_key can be read back", "[card_front_matter]") {
+  holder::model::Card card;
+  card.card_id = "c1";
+  card.project_id = "p1";
+  card.title = "Card";
+  // The second is the largest that libc++'s streams can't read, the third the smallest there is.
+  card.sort_key = GENERATE(
+      2.2250738585072014e-308,
+      2.2250738585072009e-308,
+      4.9406564584124654e-324,
+      1.7976931348623157e308,
+      0.1
+  );
+  if (GENERATE(false, true)) card.sort_key = -card.sort_key;
+  CAPTURE(card.sort_key);
+  const auto parsed = holder::core::parse_card_file(
+      holder::core::render_card_front_matter(card, {}, {}, {}) + "Body"
+  );
+  REQUIRE(parsed.has_front_matter);
+  CHECK(parsed.card.sort_key == card.sort_key);
+}
+
+TEST_CASE(
+    "A sort_key that isn't a number makes the front matter unreadable",
+    "[card_front_matter]"
+) {
+  const std::string value = GENERATE("first", "1e999", "[1.5]", "\"\"");
+  CAPTURE(value);
+  const auto parsed =
+      holder::core::parse_card_file("---\ncard_id: c1\nsort_key: " + value + "\n---\nBody", "c1");
+  CHECK(parsed.unreadable_front_matter);
+}
+
 TEST_CASE("A leading Markdown divider is not front matter", "[card_front_matter]") {
   for (const std::string raw :
        {"---",
