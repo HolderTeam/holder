@@ -13,7 +13,7 @@ namespace holder::home {
 
 class DeviceMessages {
  public:
-  enum class Answer { Number, Home };
+  enum class Kind { Answer, Value, Home };
 
   // For the exchange called [id]. [folder] is for this alone: it's made, and removed again.
   DeviceMessages(
@@ -25,12 +25,22 @@ class DeviceMessages {
 
   // The new device's side. Both can be repeated, as after an error.
   void ask(const std::string& request, long long now);
-  std::optional<std::string> answer_to(const std::string& request, Answer kind);
+  struct Answers {
+    std::optional<std::string> answer;
+    std::optional<std::string> home;
+  };
+  Answers answers_to(const std::string& request);
 
   // The side with Home. Each device that asks has its own place, so that none can hide another's
   // request: DeviceInvitation has to see them all. Throws when there's too much to be sure of that.
-  std::vector<std::string> requests();
-  void answer(const std::string& request, Answer kind, const std::string& message, long long now);
+  struct Asked {
+    std::string request;
+    std::optional<std::string> value;
+  };
+  std::vector<Asked> asked();
+
+  // Either side, for the messages after the request. It can be repeated.
+  void send(const std::string& request, Kind kind, const std::string& message, long long now);
 
   // Everything of this exchange, from either side: once the new device has opened Home, or when
   // the code has ended without that.

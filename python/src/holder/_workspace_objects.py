@@ -101,6 +101,9 @@ from ._workspace_adapters import (
 from .exceptions import DaemonRequiredError, ProtocolError
 from .generated import models
 from .generated.api import default as routes
+from .generated.api.default import (
+    get_projects_project_id_identities_identity_id_milestones as identity_milestones_route,
+)
 from .generated.types import Unset
 from .models.project import ProjectCollection
 
@@ -206,6 +209,9 @@ class WorkspaceObjects:
         elif endpoint in _WORKSPACE_ROUTES:
             method, response = _WORKSPACE_ROUTES[endpoint]
             data = getattr(self._workspace, method)(*args, **params)
+        elif endpoint is identity_milestones_route:
+            data = self._workspace._call("list_identity_milestones", *args, **params)
+            response = models.MilestonePageResponse
         elif endpoint is routes.post_projects:
             data = self._create_project(*args)
             response = models.ProjectResponse

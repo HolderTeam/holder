@@ -501,6 +501,7 @@ add_executable(holderd
   src/api/ProviderCredentials.cpp
   src/api/ProviderSignIn.cpp
   src/api/GitHubSharing.cpp
+  src/api/HomeInvitations.cpp
   src/api/ProviderSettings.cpp
   src/api/Listener.cpp
   src/api/AiNudges.cpp
@@ -554,6 +555,7 @@ add_executable(holderd
   src/github/GitHubSignIn.cpp
   src/github/Contributors.cpp
   src/github/SignInCredentials.cpp
+  src/home/DeviceInvitations.cpp
   # add more sources as you create them, e.g.:
   # src/api/router.cpp
   # src/store/sqlite_store.cpp

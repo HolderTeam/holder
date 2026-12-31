@@ -4,6 +4,7 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "core_test_helpers.h"
 #include "model/Project.h"
 #include "project/ProjectPaths.h"
 
@@ -20,6 +21,19 @@ TEST_CASE("slugify converts names to URL-safe slugs", "[project_paths]") {
   REQUIRE(slugify("__My_Project__") == "__my_project__");
   REQUIRE(slugify("--Already--Slug--") == "already-slug");
   REQUIRE(slugify("???") == "project");
+}
+
+TEST_CASE("Long names have short folders of their own", "[project_paths]") {
+  const std::string same(70, 'x');
+  const auto slug = holder::core::slugify(same + " one");
+  CHECK(slug == std::string(64, 'x'));
+  CHECK(holder::core::slugify(same + " two") == slug);
+  CHECK(holder::core::slugify(std::string(63, 'x') + " one") == std::string(63, 'x'));
+
+  const auto root = holder::test::make_temp_dir();
+  holder::model::Project first;
+  first.root_path = holder::core::unique_project_root(root, slug, {});
+  CHECK(holder::core::unique_project_root(root, slug, {first}) == first.root_path + "-2");
 }
 
 TEST_CASE("slugify skips non-ascii bytes", "[project_paths]") {

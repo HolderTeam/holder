@@ -288,6 +288,12 @@ from .get_projects_project_id_claims_scope import GetProjectsProjectIdClaimsScop
 from .get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
+from .get_projects_project_id_identities_identity_id_milestones_outcome import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome,
+)
+from .get_projects_project_id_identities_identity_id_milestones_role import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole,
+)
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
@@ -344,6 +350,10 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_invitation import HomeInvitation
+from .home_invitation_number import HomeInvitationNumber
+from .home_invitation_response import HomeInvitationResponse
+from .home_invitation_status import HomeInvitationStatus
 from .identity import Identity
 from .identity_card_match import IdentityCardMatch
 from .identity_name_match import IdentityNameMatch
@@ -384,6 +394,8 @@ from .merged_text_response import MergedTextResponse
 from .milestone import Milestone
 from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
+from .milestone_page import MilestonePage
+from .milestone_page_response import MilestonePageResponse
 from .milestone_person import MilestonePerson
 from .milestone_person_role import MilestonePersonRole
 from .milestone_resolution import MilestoneResolution
@@ -838,6 +850,8 @@ __all__ = (
     "GetProjectsProjectIdClaimsObjectType",
     "GetProjectsProjectIdClaimsScope",
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
+    "GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome",
+    "GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole",
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",
@@ -894,6 +908,10 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeInvitation",
+    "HomeInvitationNumber",
+    "HomeInvitationResponse",
+    "HomeInvitationStatus",
     "Identity",
     "IdentityCardMatch",
     "IdentityNameMatch",
@@ -934,6 +952,8 @@ __all__ = (
     "Milestone",
     "MilestoneDate",
     "MilestoneListResponse",
+    "MilestonePage",
+    "MilestonePageResponse",
     "MilestonePerson",
     "MilestonePersonRole",
     "MilestoneResolution",

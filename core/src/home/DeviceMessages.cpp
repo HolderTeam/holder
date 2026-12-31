@@ -31,8 +31,16 @@ std::string place_of(const std::string& request) {
   return out;
 }
 
-std::string answer_name(const std::string& request, DeviceMessages::Answer kind) {
-  return place_of(request) + (kind == DeviceMessages::Answer::Number ? "/number" : "/home");
+std::string name_of(const std::string& request, DeviceMessages::Kind kind) {
+  switch (kind) {
+  case DeviceMessages::Kind::Answer:
+    return place_of(request) + "/answer";
+  case DeviceMessages::Kind::Value:
+    return place_of(request) + "/value";
+  case DeviceMessages::Kind::Home:
+    break;
+  }
+  return place_of(request) + "/home";
 }
 
 } // namespace
@@ -54,31 +62,39 @@ void DeviceMessages::ask(const std::string& request, long long now) {
   messages_.send(place_of(request) + kRequest, request, now);
 }
 
-std::optional<std::string> DeviceMessages::answer_to(const std::string& request, Answer kind) {
+DeviceMessages::Answers DeviceMessages::answers_to(const std::string& request) {
   auto found = messages_.read(place_of(request));
-  const auto message = found.find(answer_name(request, kind));
-  if (message == found.end()) return std::nullopt;
-  return std::move(message->second.text);
+  const auto text = [&](Kind kind) -> std::optional<std::string> {
+    const auto message = found.find(name_of(request, kind));
+    if (message == found.end()) return std::nullopt;
+    return std::move(message->second.text);
+  };
+  return {text(Kind::Answer), text(Kind::Home)};
 }
 
-std::vector<std::string> DeviceMessages::requests() {
-  std::vector<std::string> out;
+std::vector<DeviceMessages::Asked> DeviceMessages::asked() {
+  std::vector<Asked> out;
   auto all = messages_.read_all();
   if (all.size() >= holder::git::kMostRefs)
     throw std::runtime_error("too many messages in this exchange to see every request");
-  for (auto& [name, message] : all)
-    if (message && name == place_of(message->text) + kRequest)
-      out.push_back(std::move(message->text));
+  for (const auto& [name, message] : all) {
+    if (!message || name != place_of(message->text) + kRequest) continue;
+    const auto value = all.find(name_of(message->text, Kind::Value));
+    out.push_back(
+        {message->text,
+         value != all.end() && value->second ? std::optional(value->second->text) : std::nullopt}
+    );
+  }
   return out;
 }
 
-void DeviceMessages::answer(
+void DeviceMessages::send(
     const std::string& request,
-    Answer kind,
+    Kind kind,
     const std::string& message,
     long long now
 ) {
-  messages_.send(answer_name(request, kind), message, now);
+  messages_.send(name_of(request, kind), message, now);
 }
 
 void DeviceMessages::remove() { messages_.remove_all(); }
@@ -94,7 +110,15 @@ void DeviceMessages::remove_old(
   // As there can be more than one reading gives. Not for ever, if somebody keeps adding them.
   for (int i = 0; i < 100; ++i) {
     std::vector<std::string> old;
-    for (const auto& [name, message] : all.read_all()) {
+    decltype(all.read_all()) found;
+    try {
+      found = all.read_all();
+    } catch (const holder::git::TransferTooBigError&) {
+      // No exchange needs that much, and it stops every one. So all of it goes.
+      for (auto& name : all.names())
+        found.emplace(std::move(name), std::nullopt);
+    }
+    for (const auto& [name, message] : found) {
       if (name != "join" && !name.starts_with("join/")) continue;
       // One from the future was sent by a device whose clock is wrong.
       if (name == "join" || !message || message->sent_at < now - kOldAfterSeconds ||

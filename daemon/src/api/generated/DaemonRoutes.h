@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon request/response boundaries.
 #pragma once
@@ -25,6 +25,7 @@
 #include "api/GitHubSharing.h"
 #include "api/GoogleDriveOAuth.h"
 #include "api/Health.h"
+#include "api/HomeInvitations.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
 #include "api/OcrPacks.h"
@@ -133,6 +134,109 @@ std::optional<response> dispatch(
   const auto query = split == std::string::npos ? std::string_view{}
                                                 : std::string_view(path).substr(split + 1);
   std::smatch match;
+  if (static const std::regex route("^/home/invitations$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::start_home_invitation(context.device_invitations);
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::HomeInvitationsUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/home/invitations/([^/]+)$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_invitation_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "invitation_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::get_home_invitation(
+          context.device_invitations,
+          std::move(arg_invitation_id)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::HomeInvitationNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::HomeInvitationsUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/home/invitations/([^/]+)/number$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_invitation_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "invitation_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_request = daemon_json::decode<holder::api::HomeInvitationNumber>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::type_home_invitation_number(
+          context.device_invitations,
+          std::move(arg_invitation_id),
+          std::move(arg_request)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::HomeInvitationNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::HomeInvitationConflict& error) {
+      return failure(409, error);
+    } catch (const holder::api::HomeInvitationsUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/home/invitations/([^/]+)$");
+      method == "DELETE" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_invitation_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "invitation_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::cancel_home_invitation(
+          context.device_invitations,
+          std::move(arg_invitation_id)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::HomeInvitationNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::api::HomeInvitationsUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
   if (static const std::regex route("^/github/account$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     try {

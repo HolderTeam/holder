@@ -1482,6 +1482,12 @@ struct SlowNetwork : holder::git::RemoteGit {
   std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
     return real->fetch(transfer);
   }
+  std::vector<std::string> list(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& prefix
+  ) override {
+    return real->list(transfer, prefix);
+  }
   holder::git::PushResult push(
       const holder::git::RemoteTransfer& transfer,
       const std::string& branch
