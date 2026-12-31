@@ -840,10 +840,10 @@ std::vector<std::string> copy_changes_into(
       throw holder::model::ConflictError(
           "the Home that is kept has to sync before this device's can become part of it"
       );
-    if (const auto files = there.uncommitted_files(); go_back && !files.empty())
+    if (const auto unsaved = there.uncommitted_files(); go_back && !unsaved.empty())
       throw holder::model::ConflictError(
           "the Home that is kept has a file that Holder didn't save, so move it somewhere else: " +
-          files.front()
+          unsaved.front()
       );
     disk.write_file(note, nlohmann::json{{"then", *then}, {"head", go_back ? *head : ""}}.dump());
   }
