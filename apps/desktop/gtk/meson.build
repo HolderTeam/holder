@@ -247,6 +247,7 @@ sources = [
   'src/services/resources_service.vala',
   'src/services/asset_cache.vala',
   'src/services/update_check.vala',
+  'src/utils/main_key.vala',
   'src/utils/text_utils.vala',
   'src/views/project_row.vala',
   'src/views/sidebar.vala',
@@ -2963,6 +2964,27 @@ toolbox_header_breadcrumbs_test_exe = executable(
 
 test('holder-gtk-toolbox-header-breadcrumbs-tests', toolbox_header_breadcrumbs_test_exe)
 
+main_key_test_exe = executable(
+  'holder-gtk-main-key-tests',
+  [
+    holder_config,
+    'src/utils/main_key.vala',
+    'tests/main_key_test.vala',
+  ],
+  dependencies: [
+    dependency('gtk4'),
+    dependency('gio-2.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+    '--internal-header=holder-gtk-main-key-tests.p/internal.h',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-main-key-tests', main_key_test_exe)
+
 markdown_key_map_test_exe = executable(
   'holder-gtk-markdown-key-map-tests',
   [
@@ -4341,6 +4363,7 @@ test('holder-gtk-models-tests', models_test_exe)
 app_test_exe = executable(
   'holder-gtk-app-tests',
   [
+    'src/utils/main_key.vala',
     holder_config,
     'src/app.vala',
     'tests/app_test.vala',
@@ -5397,6 +5420,8 @@ test('holder-gtk-toolbox-small-views-tests', toolbox_small_views_test_exe)
 flowboard_pane_test_exe = executable(
   'holder-gtk-flowboard-pane-tests',
   [
+    holder_config,
+    'src/utils/main_key.vala',
     'src/models/server.vala',
     'src/models/project.vala',
     'src/models/card.vala',
@@ -5470,6 +5495,8 @@ test('holder-gtk-sidebar-pane-tests', sidebar_pane_test_exe, is_parallel: false)
 preferences_dialog_test_exe = executable(
   'holder-gtk-preferences-dialog-tests',
   [
+    holder_config,
+    'src/utils/main_key.vala',
     'src/services/app_settings.vala',
     'src/services/project_overrides.vala',
     'src/services/editor_font_style.vala',
@@ -5538,6 +5565,7 @@ test('holder-gtk-languages-settings-tests', languages_settings_test_exe)
 window_actions_test_exe = executable(
   'holder-gtk-window-actions-tests',
   [
+    'src/utils/main_key.vala',
     holder_config,
     'src/services/app_settings.vala',
     'src/models/project.vala',
@@ -5653,6 +5681,8 @@ test('holder-gtk-ai-config-panel-view-tests', ai_config_panel_view_test_exe)
 ai_panel_view_test_exe = executable(
   'holder-gtk-ai-panel-view-tests',
   [
+    holder_config,
+    'src/utils/main_key.vala',
     'tests/support/test_utils.vala',
     'tests/support/main_controller_fakes.vala',
     'src/services/editor_recovery_draft_service.vala',

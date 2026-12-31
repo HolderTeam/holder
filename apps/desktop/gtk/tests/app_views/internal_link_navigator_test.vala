@@ -94,7 +94,7 @@ private class NavigatorFixture : WorkspaceFixture {
     }
 
     public bool ctrl_enter() {
-        return navigator.handle_key(Gdk.Key.Return, 0, Gdk.ModifierType.CONTROL_MASK);
+        return navigator.handle_key(Gdk.Key.Return, 0, HolderLinux.MainKey.mask());
     }
 
     // The editor view's coordinates of the middle of the character just before the cursor.
@@ -135,7 +135,7 @@ private void test_only_ctrl_enter_navigates() {
     f.type_with_cursor_in("See [[Card 2]] here", "[[Card");
 
     assert(!f.navigator.handle_key(Gdk.Key.Return, 0, 0));
-    assert(!f.navigator.handle_key(Gdk.Key.a, 0, Gdk.ModifierType.CONTROL_MASK));
+    assert(!f.navigator.handle_key(Gdk.Key.a, 0, HolderLinux.MainKey.mask()));
     assert(f.api.get_card_calls == 0);
     f.destroy();
 }

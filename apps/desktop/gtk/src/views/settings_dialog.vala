@@ -86,7 +86,7 @@ public class SettingsDialog : Adw.Dialog {
 
         var find = new Gtk.ShortcutController() { propagation_phase = Gtk.PropagationPhase.CAPTURE };
         find.add_shortcut(new Gtk.Shortcut(
-            Gtk.ShortcutTrigger.parse_string("<Primary>f"),
+            Gtk.ShortcutTrigger.parse_string(MainKey.accel("f")),
             new Gtk.CallbackAction(start_search)
         ));
         add_controller(find);

@@ -84,7 +84,7 @@ private class TerminalFixture : Object {
         return text;
     }
 
-    // Emits the view's own Ctrl+Shift key handler: the terminal's key controller that is not VTE's.
+    // Emits the view's own handler of Ctrl+Shift, or ⌘ on a Mac: the terminal's key controller that is not VTE's.
     public bool press(Vte.Terminal terminal, uint keyval, Gdk.ModifierType state) {
         Gtk.EventControllerKey? keys = null;
         var controllers = terminal.observe_controllers();
@@ -286,6 +286,8 @@ private void test_copy_all_to_card_copies_everything_or_says_there_is_nothing() 
 }
 
 private void test_the_menu_and_ctrl_shift_keys_copy_paste_and_select() {
+    var ctrl_shift = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK;
+    var keys = HolderLinux.PLATFORM == "darwin" ? Gdk.ModifierType.META_MASK : ctrl_shift;
     var f = new TerminalFixture();
     f.present();
     var terminal = f.terminal();
@@ -297,11 +299,11 @@ private void test_the_menu_and_ctrl_shift_keys_copy_paste_and_select() {
     assert(clipboard_text().contains("first output"));
 
     terminal.unselect_all();
-    assert(f.press(terminal, Gdk.Key.A, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK));
+    assert(f.press(terminal, Gdk.Key.A, keys));
     assert(terminal.get_has_selection());
     f.feed(terminal, "\r\nsecond output\r\n", "second output");
     terminal.select_all();
-    assert(f.press(terminal, Gdk.Key.c, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK));
+    assert(f.press(terminal, Gdk.Key.c, keys));
     assert(clipboard_text().contains("second output"));
 
     // Pasting types into the program, and the terminal echoes what it was given.
@@ -309,11 +311,11 @@ private void test_the_menu_and_ctrl_shift_keys_copy_paste_and_select() {
     terminal.activate_action("terminal.paste", null);
     assert(wait_for_condition(() => f.all_text(terminal).contains("pasted-by-menu")));
     Gdk.Display.get_default().get_clipboard().set_text("pasted-by-key");
-    assert(f.press(terminal, Gdk.Key.V, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK));
+    assert(f.press(terminal, Gdk.Key.V, keys));
     assert(wait_for_condition(() => f.all_text(terminal).contains("pasted-by-key")));
 
-    // Anything else, or the keys without both Ctrl and Shift, is the terminal's.
-    assert(!f.press(terminal, Gdk.Key.x, Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK));
+    // Anything else, or Ctrl by itself, is the terminal's.
+    assert(!f.press(terminal, Gdk.Key.x, keys));
     assert(!f.press(terminal, Gdk.Key.c, Gdk.ModifierType.CONTROL_MASK));
     f.destroy();
 }

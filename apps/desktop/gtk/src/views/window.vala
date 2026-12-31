@@ -731,7 +731,8 @@ public class MainWindow : Adw.ApplicationWindow {
                 Gdk.ModifierType.CONTROL_MASK |
                 Gdk.ModifierType.SHIFT_MASK |
                 Gdk.ModifierType.ALT_MASK |
-                Gdk.ModifierType.SUPER_MASK
+                Gdk.ModifierType.SUPER_MASK |
+                MainKey.mask()
             );
             if (keyval != Gdk.Key.F9 || modifiers != 0) {
                 return false;

@@ -187,7 +187,7 @@ public class FlowboardPane : Object {
 
             var state = pointer_click.get_current_event_state();
             if (background_press &&
-                (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK)) == 0) {
+                (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK | MainKey.mask())) == 0) {
                 selection.unselect_all();
             }
         });

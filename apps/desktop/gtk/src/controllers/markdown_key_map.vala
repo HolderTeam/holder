@@ -84,7 +84,7 @@ internal class MarkdownKeyMap { // LCOV_EXCL_LINE: declaration-only coverage art
         return modifiers == 0;
     }
 
-    // Ctrl (without Alt/Super) plus a key is a formatting shortcut; Shift selects the second table.
+    // Ctrl (⌘ on a Mac, see MainKey; without Alt/Super) plus a key is a formatting shortcut; Shift selects the second table.
     public static MarkdownKeyAction resolve(uint keyval, MarkdownKeyModifiers modifiers) {
         var control = (modifiers & MarkdownKeyModifiers.CONTROL) != 0;
         var shift = (modifiers & MarkdownKeyModifiers.SHIFT) != 0;
