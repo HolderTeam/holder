@@ -13,7 +13,12 @@
 #include <fstream>
 #include <string>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+
+#include <future>
+#include <thread>
+#else
 #include <sys/stat.h>
 #endif
 
@@ -170,7 +175,41 @@ TEST_CASE("write_server_info throws when fallback rename still fails", "[serveri
   info.auth_token = "token3";
 
   REQUIRE_THROWS(holder::core::write_server_info(info_path, info));
+  // A temporary file that stayed behind would have the token in it.
+  for (const auto& entry : std::filesystem::directory_iterator(dir))
+    CHECK(entry.path() == info_path);
 }
+
+#ifdef _WIN32
+TEST_CASE("write_server_info waits for a program that is reading the file", "[serverinfo]") {
+  const auto dir = make_temp_dir();
+  const auto info_path = dir / "holder.json";
+  std::ofstream(info_path) << "stale";
+
+  // As most programs open a file: others may read and write it, but not delete or replace it.
+  const HANDLE reader = ::CreateFileW(
+      info_path.c_str(),
+      GENERIC_READ,
+      FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr,
+      OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL,
+      nullptr
+  );
+  REQUIRE(reader != INVALID_HANDLE_VALUE);
+  const auto done = std::async(std::launch::async, [reader] {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    ::CloseHandle(reader);
+  });
+
+  holder::core::ServerInfo info;
+  info.pid = 4;
+  info.auth_token = "token4";
+  REQUIRE_NOTHROW(holder::core::write_server_info(info_path, info));
+  std::ifstream in(info_path);
+  CHECK(nlohmann::json::parse(in).at("pid") == 4);
+}
+#endif
 
 TEST_CASE("write_server_info records an idle exit only when there is one", "[serverinfo]") {
   const auto dir = make_temp_dir();
