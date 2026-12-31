@@ -30,14 +30,16 @@ sealed interface GitHubError {
     data class NetworkError(val cause: Throwable) : GitHubError
     /** A validated operational failure from the OAuth relay, not api.github.com. */
     data object RelayUnavailable : GitHubError
-    /** Connect stopped before opening a browser or changing the stored credential, so trying
-     * again is always safe. Only [GitHubConnection.connect] returns this. */
+    /** Connect stopped without signing anyone in or changing a stored credential that works, so
+     * trying again is always safe. Only [GitHubConnection.connect] returns this. */
     data class ConnectInterrupted(val reason: Reason) : GitHubError {
         enum class Reason {
             /** Other GitHub requests held the request gate for longer than Connect waits. */
             RequestsBusy,
             /** Concurrent refreshes kept replacing the credential Connect was checking. */
             CredentialChanging,
+            /** Nobody came back from GitHub in time. An answer that comes later isn't used. */
+            TookTooLong,
         }
     }
 
