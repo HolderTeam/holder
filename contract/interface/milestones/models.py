@@ -46,6 +46,13 @@ class MilestonePerson(Record):
     """A participant has no implied obligation. A responsible person owes the action to the person promised_to."""
 
 
+class MilestoneResolution(Record):
+    """The current outcome recorded by the user. It neither requires nor supplies a date."""
+
+    outcome: Literal["outstanding", "completed", "cancelled", "skipped"]
+    """Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."""
+
+
 class Milestone(
     Resource,
     parent=Card,
@@ -97,6 +104,14 @@ class Milestone(
         ),
     ]
     """People in recorded order. Each person and role pair can appear once. Roles do not imply completion."""
+    resolution: Annotated[
+        MilestoneResolution,
+        ResourceField(
+            create=Input(default=MISSING, doc="Omit for an outstanding milestone."),
+            update=Input(doc="Record or correct the outcome. Set outstanding to reopen. Omit to keep it."),
+        ),
+    ]
+    """The recorded outcome, independent of every date, including occurred and resolved."""
 
 
 NewMilestone = Milestone.create_record("NewMilestone", doc="A milestone to put on a card.")
@@ -119,6 +134,7 @@ class Calendar(Record):
     """The milestones with a date in the window, as a day in its days or an instant in its instants, each once, by
     when they were made and then by ID."""
     created_cards: list[CardMetadata]
-    """The live cards made in the window, by when they were made and then by ID."""
+    """The live cards made in the window, without AI cards and threads, by when they were made and then by ID."""
     updated_cards: list[CardMetadata]
-    """The live cards last changed in the window, other than by being made, by when and then by ID."""
+    """The live cards last changed in the window, other than by being made, without AI cards and threads, by when and
+    then by ID."""

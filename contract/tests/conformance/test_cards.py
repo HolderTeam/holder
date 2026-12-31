@@ -814,6 +814,7 @@ class Cards(RuleBasedStateMachine):
             return
         self.conforms("add_card_milestone", made)
         expected = {"project_id": project, "card_id": card_id, "dates": milestone["dates"],
+                    "resolution": milestone.get("resolution", {"outcome": "outstanding"}),
                     "people": milestone.get("people", []), "kind": milestone.get("kind"), "description": milestone.get("description")}
         assert {k: made[k] for k in expected} == expected
         assert before <= made["created_at"] == made["updated_at"] <= after
@@ -850,8 +851,8 @@ class Cards(RuleBasedStateMachine):
         if updated is None:
             return
         self.conforms("update_card_milestone", updated)
-        expected = {**old, **{k: update[k] for k in ("dates", "kind", "description", "people") if k in update}}
-        if all(expected[k] == old[k] for k in ("dates", "kind", "description", "people")):
+        expected = {**old, **{k: update[k] for k in ("dates", "kind", "description", "people", "resolution") if k in update}}
+        if all(expected[k] == old[k] for k in ("dates", "kind", "description", "people", "resolution")):
             # An update that changes nothing writes nothing.
             assert updated == old
         else:
@@ -1489,7 +1490,8 @@ class Cards(RuleBasedStateMachine):
         limit = arguments.get("limit", 200)
         tag, parent, cursor = arguments.get("tag"), arguments.get("parent"), arguments.get("cursor")
         include_content = arguments.get("include_content", False)
-        query = (arguments["project_id"], tag.lower() if tag else None, parent, order)
+        card_type = arguments.get("card_type")
+        query = (arguments["project_id"], tag.lower() if tag else None, parent, order, card_type)
         kinds = set()
         if tag is not None and not valid_tag(tag):
             kinds.add("InvalidArgument")
@@ -1504,8 +1506,9 @@ class Cards(RuleBasedStateMachine):
             return None
         self.conforms("list_cards", page)
 
+        # Every card here is a plain one: nothing makes AI cards or threads yet.
         matching = [c for c in self.live(arguments["project_id"])
-                    if (tag is None or tag.lower() in c["tags"])
+                    if card_type in (None, "any") and (tag is None or tag.lower() in c["tags"])
                     and (parent is None or c["parent_card_id"] == (None if parent == "roots" else parent))]
         matching = self.ordered(matching, order)
         if cursor is not None:

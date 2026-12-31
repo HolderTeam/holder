@@ -28,7 +28,7 @@ from .milestones import operations as milestone_operations
 from .planning import operations as planning_operations
 from .projects import operations as project_operations
 from .recovery import operations as recovery_operations
-from .recovery.errors import RecoveryTokenInvalid
+from .recovery.errors import RecoveryTokenFromAnotherVersion, RecoveryTokenInvalid
 from .resources import operations as resource_operations
 from .runtime import operations as runtime_operations
 from .search import operations as search_operations
@@ -43,6 +43,7 @@ from .trash.errors import NotTrashed
 contract = Contract(errors={
     RecoveryTokenInvalid: (400, 4001),
     RebuildFailed: (400, 4002),
+    RecoveryTokenFromAnotherVersion: (400, 4003),
     NotFound: (404, 4040),
     Conflict: (409, 4090),
     # The project's state rules the request out until its key is restored.

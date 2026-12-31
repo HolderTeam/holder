@@ -81,7 +81,9 @@ def sync_detailed(
     """Read the cards around a live card: edited just before and after it, and beside it among its
     siblings.
 
-     Lets a client offer next and previous cards without listing the project. A missing or trashed card
+     Lets a client offer next and previous cards without listing the project. For a card the main views
+    show, these
+    are other cards they show; for an AI card or a thread, others of its type. A missing or trashed card
     is not
     found.
 
@@ -118,7 +120,9 @@ def sync(
     """Read the cards around a live card: edited just before and after it, and beside it among its
     siblings.
 
-     Lets a client offer next and previous cards without listing the project. A missing or trashed card
+     Lets a client offer next and previous cards without listing the project. For a card the main views
+    show, these
+    are other cards they show; for an AI card or a thread, others of its type. A missing or trashed card
     is not
     found.
 
@@ -150,7 +154,9 @@ async def asyncio_detailed(
     """Read the cards around a live card: edited just before and after it, and beside it among its
     siblings.
 
-     Lets a client offer next and previous cards without listing the project. A missing or trashed card
+     Lets a client offer next and previous cards without listing the project. For a card the main views
+    show, these
+    are other cards they show; for an AI card or a thread, others of its type. A missing or trashed card
     is not
     found.
 
@@ -185,7 +191,9 @@ async def asyncio(
     """Read the cards around a live card: edited just before and after it, and beside it among its
     siblings.
 
-     Lets a client offer next and previous cards without listing the project. A missing or trashed card
+     Lets a client offer next and previous cards without listing the project. For a card the main views
+    show, these
+    are other cards they show; for an AI card or a thread, others of its type. A missing or trashed card
     is not
     found.
 

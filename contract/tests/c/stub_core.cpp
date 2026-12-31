@@ -89,11 +89,13 @@ CardReferenceCandidatePage list_card_reference_candidates(
 
 Page<CardListItem> list_cards(holder_context& context, std::string project_id, std::optional<ListCardsParent> parent,
                               std::optional<std::string> tag, ListCardsOrder order, std::int32_t limit,
-                              std::optional<std::string> cursor, bool include_content, bool include_child_count) {
+                              std::optional<std::string> cursor, bool include_content, bool include_child_count,
+                              std::optional<ListCardsCardType> card_type) {
   if (project_id != "p1") throw NotFound("project not found: " + project_id);
   std::vector<CardListItem> matching;
   for (const auto& [id, card] : context.cards) {
     if (card.deleted_at) continue;
+    if (card_type && *card_type != ListCardsCardType::Any) continue;
     if (parent && std::holds_alternative<ListCardsParentRoots>(*parent) && card.parent_card_id) continue;
     if (parent && std::holds_alternative<std::string>(*parent) && card.parent_card_id != std::get<std::string>(*parent)) continue;
     if (tag && std::find(card.tags.begin(), card.tags.end(), *tag) == card.tags.end()) continue;
@@ -270,7 +272,8 @@ Milestone add_card_milestone(holder_context& context, std::string project_id, st
                              const NewMilestone& request) {
   live_card(context, project_id, card_id);
   Milestone milestone{"m" + std::to_string(context.next_id++), project_id, card_id, request.dates, request.kind,
-                      request.description, 1793000400, 1793000400, request.people.value_or(std::vector<MilestonePerson>{})};
+                      request.description, 1793000400, 1793000400, request.people.value_or(std::vector<MilestonePerson>{}),
+                      request.resolution.value_or(MilestoneResolution{MilestoneResolutionOutcome::Outstanding})};
   context.milestones.push_back(milestone);
   return milestone;
 }
@@ -282,6 +285,7 @@ Milestone update_card_milestone(holder_context& context, std::string project_id,
     if (milestone.milestone_id != milestone_id || milestone.card_id != card_id) continue;
     if (update.dates) milestone.dates = *update.dates;
     if (update.people) milestone.people = *update.people;
+    if (update.resolution) milestone.resolution = *update.resolution;
     if (update.kind) milestone.kind = *update.kind;
     if (update.description) milestone.description = *update.description;
     return milestone;
@@ -864,7 +868,7 @@ std::vector<SearchCard> search_cards(holder_context& context, std::string projec
   (void)q;
   (void)limit;
   (void)offset;
-  return {{"card-one", "Found card", 2, 1, "[found]", -1.0}};
+  return {{"card-one", "Found card", 2, 1, "[found]", -1.0, std::nullopt}};
 }
 
 ExtractionSaveResult save_automatic_extraction(holder_context& context, std::string project_id, const AutomaticExtraction&) {
@@ -998,6 +1002,10 @@ std::vector<DeviceKeyOwner> find_leftover_device_keys(const LeftoverDeviceKeySea
 RebuildResult rebuild_project(holder_context& context, const RebuildRequest& request) {
   project_named(context, request.project_id);
   return {request.project_id, 1, 2, 3, 4};
+}
+
+GeneratedPassword generate_password() {
+  return {"six words"};
 }
 
 ReindexResult reindex_search(holder_context& context) {

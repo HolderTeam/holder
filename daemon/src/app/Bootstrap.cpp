@@ -1,5 +1,7 @@
 #include "app/Bootstrap.h"
 
+#include "ai/AiNudgeDurability.h"
+#include "ai/AiThreadStateDurability.h"
 #include "api/Contract.h"
 #include "capi/Context.h"
 #include "git/GitOps.h"
@@ -77,6 +79,29 @@ std::optional<holder::model::Project> bootstrap_default_home_project(
     spdlog::info("Bootstrapped default Home project ({})", home->project_id);
   }
   return home;
+}
+
+std::vector<holder::model::Project> unread_projects(holder::platform::Db& db) {
+  auto projects = holder::project::ProjectRepo(db).list();
+  std::erase_if(projects, [](const auto& project) {
+    return !holder::project::is_unread(project.root_path);
+  });
+  return projects;
+}
+
+void restore_ai_state_of_projects_read(
+    holder::platform::Db& db,
+    const std::vector<holder::model::Project>& projects
+) {
+  for (const auto& project : projects) {
+    if (holder::project::is_unread(project.root_path)) continue;
+    try {
+      holder::ai::restore_thread_compaction_states(db, project);
+      holder::ai::restore_nudge_dismissals(db, project);
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't restore the AI state of {}: {}", project.project_id, error.what());
+    }
+  }
 }
 
 void backfill_project_manifests(holder::platform::Db& db) {

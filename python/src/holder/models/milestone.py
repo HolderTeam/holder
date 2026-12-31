@@ -21,7 +21,11 @@ from ..collections import Collection
 from ..exceptions import NotFoundError, ProtocolError
 from ..generated.models import MilestoneDate as MilestoneDateValue
 from ..generated.models import MilestonePerson as MilestonePersonValue
-from ..generated.models import MilestonePersonRole
+from ..generated.models import (
+    MilestonePersonRole,
+    MilestoneResolution,
+    MilestoneResolutionOutcome,
+)
 from ..generated.types import UNSET, Unset
 
 if TYPE_CHECKING:
@@ -117,6 +121,15 @@ def _people(
     ]
 
 
+type MilestoneOutcome = Literal["outstanding", "completed", "cancelled", "skipped"]
+
+
+def _resolution(outcome: MilestoneOutcome | Unset) -> MilestoneResolution | Unset:
+    if isinstance(outcome, Unset):
+        return UNSET
+    return MilestoneResolution(outcome=MilestoneResolutionOutcome(outcome))
+
+
 def _optional_text(name: str, value: str | None | Unset) -> None:
     if not isinstance(value, (str, type(None), Unset)):
         raise TypeError(f"{name} must be a string or None")
@@ -156,6 +169,7 @@ class CardMilestoneCollection(Collection["Milestone"]):
         *,
         dates: list[MilestoneDate] | tuple[MilestoneDate, ...] = (),
         people: list[MilestonePerson] | tuple[MilestonePerson, ...] | Unset = UNSET,
+        outcome: MilestoneOutcome | Unset = UNSET,
         kind: str | None = None,
         description: str | None = None,
     ) -> Milestone:
@@ -172,6 +186,7 @@ class CardMilestoneCollection(Collection["Milestone"]):
                 kind=kind,
                 description=description,
                 people=_people(people),
+                resolution=_resolution(outcome),
             ),
         )
         self.refresh()
@@ -263,6 +278,7 @@ class Milestone:
     card_id: str
     dates: tuple[MilestoneDate, ...]
     people: tuple[MilestonePerson, ...]
+    outcome: MilestoneOutcome
     kind: str | None
     description: str | None
     created_at: int
@@ -302,6 +318,7 @@ class Milestone:
                 MilestonePerson(person.identity_id, person.role.value)
                 for person in row.people
             ),
+            outcome=row.resolution.outcome.value,
             kind=row.kind,
             description=row.description,
             created_at=row.created_at,
@@ -324,14 +341,16 @@ class Milestone:
         *,
         dates: list[MilestoneDate] | tuple[MilestoneDate, ...] | Unset = UNSET,
         people: list[MilestonePerson] | tuple[MilestonePerson, ...] | Unset = UNSET,
+        outcome: MilestoneOutcome | Unset = UNSET,
         kind: str | None | Unset = UNSET,
         description: str | None | Unset = UNSET,
     ) -> Self:
-        """Replace only supplied fields. Pass an empty sequence to clear dates or people."""
+        """Replace supplied fields. Use outcome="outstanding" to reopen without editing dates."""
         if all(
-            isinstance(value, Unset) for value in (dates, people, kind, description)
+            isinstance(value, Unset)
+            for value in (dates, people, outcome, kind, description)
         ):
-            raise TypeError("Supply dates, people, kind, or description")
+            raise TypeError("Supply dates, people, outcome, kind, or description")
         encoded = UNSET if isinstance(dates, Unset) else _dates(dates)
         _optional_text("kind", kind)
         _optional_text("description", description)
@@ -345,6 +364,7 @@ class Milestone:
                 kind=kind,
                 description=description,
                 people=_people(people),
+                resolution=_resolution(outcome),
             ),
         )
         self._listing.refresh()

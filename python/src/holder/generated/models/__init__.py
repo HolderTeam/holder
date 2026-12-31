@@ -252,6 +252,8 @@ from .extraction_preview_response import ExtractionPreviewResponse
 from .extraction_provenance import ExtractionProvenance
 from .extraction_response import ExtractionResponse
 from .extraction_source import ExtractionSource
+from .generated_password import GeneratedPassword
+from .generated_password_response import GeneratedPasswordResponse
 from .get_ai_messages_include_deleted import GetAiMessagesIncludeDeleted
 from .get_ai_messages_message_id_backlinks_include_deleted import (
     GetAiMessagesMessageIdBacklinksIncludeDeleted,
@@ -263,6 +265,9 @@ from .get_ping_response_200 import GetPingResponse200
 from .get_projects_order_type_0 import GetProjectsOrderType0
 from .get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope,
+)
+from .get_projects_project_id_cards_card_type_type_0 import (
+    GetProjectsProjectIdCardsCardTypeType0,
 )
 from .get_projects_project_id_cards_order import GetProjectsProjectIdCardsOrder
 from .get_projects_project_id_claims_object_type import (
@@ -370,6 +375,8 @@ from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
 from .milestone_person import MilestonePerson
 from .milestone_person_role import MilestonePersonRole
+from .milestone_resolution import MilestoneResolution
+from .milestone_resolution_outcome import MilestoneResolutionOutcome
 from .milestone_response import MilestoneResponse
 from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
@@ -793,12 +800,15 @@ __all__ = (
     "ExtractionProvenance",
     "ExtractionResponse",
     "ExtractionSource",
+    "GeneratedPassword",
+    "GeneratedPasswordResponse",
     "GetAiMessagesIncludeDeleted",
     "GetAiMessagesMessageIdBacklinksIncludeDeleted",
     "GetAiMessagesMessageIdLinksIncludeDeleted",
     "GetPingResponse200",
     "GetProjectsOrderType0",
     "GetProjectsProjectIdCardsCardIdBacklinksScope",
+    "GetProjectsProjectIdCardsCardTypeType0",
     "GetProjectsProjectIdCardsOrder",
     "GetProjectsProjectIdClaimsObjectType",
     "GetProjectsProjectIdClaimsScope",
@@ -901,6 +911,8 @@ __all__ = (
     "MilestoneListResponse",
     "MilestonePerson",
     "MilestonePersonRole",
+    "MilestoneResolution",
+    "MilestoneResolutionOutcome",
     "MilestoneResponse",
     "MilestoneUpdate",
     "MissingProject",

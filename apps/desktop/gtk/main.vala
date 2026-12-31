@@ -1,3 +1,14 @@
+#if HOLDER_WINDOWS
+[CCode (has_target = true)]
+private delegate void ShowFunc();
+[CCode (cname = "holder_windows_ask_open_holder")]
+private extern bool ask_open_holder(string application_id);
+[CCode (cname = "holder_windows_listen")]
+private extern void listen_for_new_holder([CCode (scope = "forever")] ShowFunc show);
+[CCode (cname = "holder_windows_stop_listening")]
+private extern void stop_listening_for_new_holder();
+#endif
+
 private bool parse_dimension(string value, string name, out int result) {
     result = 0;
     if (!int.try_parse(value, out result) || result <= 0) {
@@ -52,7 +63,22 @@ public int main(string[] args) {
         HolderLinux.BundleEnvironment.configure(HolderLinux.BackendEnsure.program_directory());
     }
 
+#if HOLDER_WINDOWS
+    // Holder needs no D-Bus on Windows, and GLib waits forever when it joins one that another program started
+    // with a different home folder. With this address, it doesn't look for one.
+    Environment.set_variable("DBUS_SESSION_BUS_ADDRESS", "disabled:", true);
+
+    // With an option such as --help, there's nothing to ask the open Holder.
+    if (forwarded.size == 1 && ask_open_holder(HolderLinux.App.resolve_application_id())) return 0;
+#endif
+
     var app = new HolderLinux.App(width, height);
+#if HOLDER_WINDOWS
+    listen_for_new_holder(() => app.activate());
+    // From here on, starting Holder opens a new one.
+    app.closing.connect(() => stop_listening_for_new_holder());
+    app.shutdown.connect(() => stop_listening_for_new_holder());
+#endif
     int status = app.run(forwarded.to_array());
     return app.startup_failed ? 1 : status;
 }

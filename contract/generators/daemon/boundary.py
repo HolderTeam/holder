@@ -93,6 +93,16 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
     if len(storage_lists) != 1:
         raise Unsupported("daemon boundary requires exactly one standard storage location list")
     location_errors = {"holder::api::LocationNotFound": 404, "holder::api::SecretStoreUnavailable": 503}
+    locked_project_errors = {
+        "holder::contract::KeyMissing": 409,
+        "holder::contract::KeyringUnavailable": 503,
+        "holder::contract::DataCorrupted": 500,
+    }
+    locked_project_codes = {
+        "holder::contract::KeyMissing": "key_missing",
+        "holder::contract::KeyringUnavailable": "keyring_unavailable",
+        "holder::contract::DataCorrupted": "data_corrupted",
+    }
     git_locked = "holder::model::GitLockedError"
     git_lock_codes = {git_locked: "repository_locked"}
     message_errors = {"holder::api::AiMessageNotFound": 404}
@@ -364,7 +374,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             handler="holder::api::get_ai_threads",
             services=("db",),
             arguments=("project_id",),
-            exceptions={},
+            exceptions=locked_project_errors,
+            exception_codes=locked_project_codes,
             preserve_status_error_codes=True,
         ),
         "get_ai_thread": BoundaryBinding(
@@ -380,8 +391,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/AiThreadWrite.h",
             services=("db", "uuid_v4"),
             arguments=("request",),
-            exceptions={"holder::model::ConflictError": 409, git_locked: 409},
-            exception_codes=git_lock_codes,
+            exceptions={"holder::model::ConflictError": 409, git_locked: 409, **locked_project_errors},
+            exception_codes={**git_lock_codes, **locked_project_codes},
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
@@ -748,7 +759,8 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             header="api/LocationRead.h",
             services=("db", "secret_store"),
             arguments=("project_id",),
-            exceptions={},
+            exceptions=locked_project_errors,
+            exception_codes=locked_project_codes,
         ),
         "put_preferred_location": BoundaryBinding(
             handler="holder::api::put_locations_preferred",

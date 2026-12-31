@@ -61,7 +61,7 @@ TEST_CASE("HTTP project recovery token export/import round-trip", "[http]") {
       token,
       boost::beast::http::verb::post,
       "/projects/proj-1/recovery-token/export",
-      {{"pin", "1234"}},
+      {{"pin", "velvet badger lantern"}},
       boost::beast::http::status::ok
   );
   REQUIRE(exported["ok"] == true);
@@ -104,7 +104,7 @@ TEST_CASE("HTTP project recovery token export/import round-trip", "[http]") {
       token,
       boost::beast::http::verb::post,
       "/projects/proj-1/recovery-token/import",
-      {{"pin", "1234"}, {"recovery_token", recovery_token}},
+      {{"pin", "velvet badger lantern"}, {"recovery_token", recovery_token}},
       boost::beast::http::status::ok
   );
   REQUIRE(imported["ok"] == true);
@@ -172,7 +172,7 @@ TEST_CASE("HTTP recovery token import rejects project mismatch", "[http]") {
       token,
       boost::beast::http::verb::post,
       "/projects/proj-1/recovery-token/export",
-      {{"pin", "1234"}},
+      {{"pin", "velvet badger lantern"}},
       boost::beast::http::status::ok
   );
   const std::string recovery_token = exported["data"]["recovery_token"].get<std::string>();
@@ -183,7 +183,7 @@ TEST_CASE("HTTP recovery token import rejects project mismatch", "[http]") {
       token,
       boost::beast::http::verb::post,
       "/projects/proj-2/recovery-token/import",
-      {{"pin", "1234"}, {"recovery_token", recovery_token}},
+      {{"pin", "velvet badger lantern"}, {"recovery_token", recovery_token}},
       boost::beast::http::status::bad_request
   );
   REQUIRE(mismatch["ok"] == false);
@@ -245,7 +245,7 @@ TEST_CASE(
       token,
       boost::beast::http::verb::post,
       "/projects/proj-1/recovery-token/export",
-      {{"pin", "1234"}},
+      {{"pin", "velvet badger lantern"}},
       boost::beast::http::status::ok
   );
   const std::string recovery_token = exported["data"]["recovery_token"].get<std::string>();
@@ -267,7 +267,7 @@ TEST_CASE(
       token,
       boost::beast::http::verb::post,
       "/recovery-token/import",
-      {{"pin", "1234"}, {"recovery_token", recovery_token}},
+      {{"pin", "velvet badger lantern"}, {"recovery_token", recovery_token}},
       boost::beast::http::status::created
   );
   REQUIRE(imported["ok"] == true);
@@ -365,7 +365,7 @@ TEST_CASE("HTTP global recovery token import matches existing project_id", "[htt
       token,
       boost::beast::http::verb::post,
       "/projects/proj-1/recovery-token/export",
-      {{"pin", "1234"}},
+      {{"pin", "velvet badger lantern"}},
       boost::beast::http::status::ok
   );
   const std::string recovery_token = exported["data"]["recovery_token"].get<std::string>();
@@ -376,7 +376,7 @@ TEST_CASE("HTTP global recovery token import matches existing project_id", "[htt
       token,
       boost::beast::http::verb::post,
       "/recovery-token/import",
-      {{"pin", "1234"}, {"recovery_token", recovery_token}},
+      {{"pin", "velvet badger lantern"}, {"recovery_token", recovery_token}},
       boost::beast::http::status::ok
   );
   REQUIRE(imported["ok"] == true);
@@ -411,25 +411,25 @@ TEST_CASE("Recovery routes distinguish a missing project from missing key materi
   for (const auto& test : {
            Case{
                "/projects/missing/recovery-token/export",
-               {{"pin", "1234"}},
+               {{"pin", "velvet badger lantern"}},
                http::status::not_found,
                "not_found"
            },
            Case{
                "/projects/plain/recovery-token/export",
-               {{"pin", "1234"}},
+               {{"pin", "velvet badger lantern"}},
                http::status::bad_request,
                "invalid_argument"
            },
            Case{
                "/projects/locked/recovery-token/export",
-               {{"pin", "1234"}},
+               {{"pin", "velvet badger lantern"}},
                http::status::conflict,
                "key_missing"
            },
            Case{
                "/projects/missing/recovery-token/import",
-               {{"pin", "1234"}, {"recovery_token", "unused"}},
+               {{"pin", "velvet badger lantern"}, {"recovery_token", "unused"}},
                http::status::not_found,
                "not_found"
            },

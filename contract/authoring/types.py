@@ -17,7 +17,8 @@ class Editable:
 
 
 class Listed:
-    """It shows in the main views of its kind. Others are found through what they belong to, or by searching."""
+    """It shows in the main views of its kind: whole-project lists, counts and recent changes. Others are found through
+    what they belong to, a tag or date someone gave them, or by searching."""
 
 
 class Taggable:

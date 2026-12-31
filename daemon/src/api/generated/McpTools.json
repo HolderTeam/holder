@@ -305,6 +305,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People and their roles. Omit for none."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "Omit for an outstanding milestone."
               }
             },
             "additionalProperties": false,
@@ -385,6 +389,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       },
@@ -493,6 +519,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
               }
             },
             "additionalProperties": false,
@@ -506,7 +536,8 @@
               "description",
               "created_at",
               "updated_at",
-              "people"
+              "people",
+              "resolution"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -593,6 +624,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       }
@@ -4589,7 +4642,7 @@
                 },
                 "type": "array",
                 "title": "Created Cards",
-                "description": "The live cards made in the window, by when they were made and then by ID."
+                "description": "The live cards made in the window, without AI cards and threads, by when they were made and then by ID."
               },
               "updated_cards": {
                 "items": {
@@ -4597,7 +4650,7 @@
                 },
                 "type": "array",
                 "title": "Updated Cards",
-                "description": "The live cards last changed in the window, other than by being made, by when and then by ID."
+                "description": "The live cards last changed in the window, other than by being made, without AI cards and threads, by when and\nthen by ID."
               }
             },
             "additionalProperties": false,
@@ -4678,6 +4731,10 @@
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
               },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
+              },
               "card_title": {
                 "type": "string",
                 "title": "Card Title",
@@ -4696,6 +4753,7 @@
               "created_at",
               "updated_at",
               "people",
+              "resolution",
               "card_title"
             ],
             "title": "CalendarMilestone",
@@ -4783,6 +4841,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           },
           "CardMetadata": {
             "properties": {
@@ -5854,7 +5934,7 @@
     },
     {
       "name": "get_card_neighbours",
-      "description": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.\n\nLets a client offer next and previous cards without listing the project. A missing or trashed card is not\nfound.",
+      "description": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.\n\nLets a client offer next and previous cards without listing the project. For a card the main views show, these\nare other cards they show; for an AI card or a thread, others of its type. A missing or trashed card is not\nfound.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -9033,6 +9113,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
               }
             },
             "additionalProperties": false,
@@ -9046,7 +9130,8 @@
               "description",
               "created_at",
               "updated_at",
-              "people"
+              "people",
+              "resolution"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -9133,6 +9218,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       }
@@ -9558,7 +9665,7 @@
     },
     {
       "name": "list_cards",
-      "description": "Page through a project's live cards.\n\nTag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.\nRebuilding the projection from the same card files preserves this order.\n\nFilters combine. Each page reads current data; iterating is not a snapshot.\n\nThis tool lists metadata. Use get_card to read one card body.",
+      "description": "Page through a project's live cards.\n\nBy default this is what the main views show: plain cards, and with tag also the AI cards and threads someone\ngave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.\n\nTag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.\nRebuilding the projection from the same card files preserves this order.\n\nFilters combine. Each page reads current data; iterating is not a snapshot.\n\nThis tool lists metadata. Use get_card to read one card body.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -9638,9 +9745,26 @@
           },
           "include_child_count": {
             "type": "boolean",
-            "description": "Include each card's count of live children.",
+            "description": "Include each card's count of live children: those the main views show, or every one when card_type is given.",
             "default": false,
             "title": "Include Child Count"
+          },
+          "card_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "any",
+                  "ai",
+                  "thread"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit for the cards the main views show; any selects every card, including types this Holder doesn't know; ai and thread select only that type.",
+            "title": "Card Type"
           }
         },
         "required": [],
@@ -10841,6 +10965,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
               }
             },
             "additionalProperties": false,
@@ -10854,7 +10982,8 @@
               "description",
               "created_at",
               "updated_at",
-              "people"
+              "people",
+              "resolution"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -10941,6 +11070,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       }
@@ -11087,6 +11238,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
               }
             },
             "additionalProperties": false,
@@ -11100,7 +11255,8 @@
               "description",
               "created_at",
               "updated_at",
-              "people"
+              "people",
+              "resolution"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -11187,6 +11343,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       }
@@ -13020,6 +13198,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
               }
             },
             "additionalProperties": false,
@@ -13033,7 +13215,8 @@
               "description",
               "created_at",
               "updated_at",
-              "people"
+              "people",
+              "resolution"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -13120,6 +13303,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       }
@@ -14332,6 +14537,18 @@
                 "format": "double",
                 "title": "Rank",
                 "description": "The FTS relevance score; lower scores rank first."
+              },
+              "card_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Card Type",
+                "description": "What kind of card this is, as on the card: null for a plain card."
               }
             },
             "additionalProperties": false,
@@ -14342,7 +14559,8 @@
               "updated_at",
               "created_at",
               "snippet",
-              "rank"
+              "rank",
+              "card_type"
             ],
             "title": "SearchCard",
             "description": "A card matching a full-text query."
@@ -16653,6 +16871,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "Replace the people and roles. An empty list clears them. Omit to keep them."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "Record or correct the outcome. Set outstanding to reopen. Omit to keep it."
               }
             },
             "additionalProperties": false,
@@ -16730,6 +16952,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       },
@@ -16812,6 +17056,10 @@
                 "type": "array",
                 "title": "People",
                 "description": "People in recorded order. Each person and role pair can appear once. Roles do not imply completion."
+              },
+              "resolution": {
+                "$ref": "#/$defs/MilestoneResolution",
+                "description": "The recorded outcome, independent of every date, including occurred and resolved."
               }
             },
             "additionalProperties": false,
@@ -16825,7 +17073,8 @@
               "description",
               "created_at",
               "updated_at",
-              "people"
+              "people",
+              "resolution"
             ],
             "title": "Milestone",
             "description": "A milestone on a card: its dates, which may repeat a role or be none, and what it is."
@@ -16912,6 +17161,28 @@
           "IdentityId": {
             "type": "string",
             "minLength": 1
+          },
+          "MilestoneResolution": {
+            "properties": {
+              "outcome": {
+                "type": "string",
+                "enum": [
+                  "outstanding",
+                  "completed",
+                  "cancelled",
+                  "skipped"
+                ],
+                "title": "Outcome",
+                "description": "Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "outcome"
+            ],
+            "title": "MilestoneResolution",
+            "description": "The current outcome recorded by the user. It neither requires nor supplies a date."
           }
         }
       }

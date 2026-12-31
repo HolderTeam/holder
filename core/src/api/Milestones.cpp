@@ -5,6 +5,7 @@
 #include "api/CardAccess.h"
 #include "api/CoreErrors.h"
 #include "api/MilestonePeople.h"
+#include "api/MilestoneResolution.h"
 
 #include "card/CardRepo.h"
 #include "card/MilestoneRepo.h"
@@ -35,7 +36,8 @@ Milestone to_milestone(const holder::model::Milestone& milestone) {
       milestone.description,
       milestone.created_at,
       milestone.updated_at,
-      milestone_people(milestone)
+      milestone_people(milestone),
+      milestone_resolution(milestone.outcome)
   };
   for (const auto& date : milestone.dates)
     out.dates.push_back({date.role, date.date, date.datetime});
@@ -123,6 +125,7 @@ Milestone add(
   milestone.description = request.description;
   auto store = card_store(context);
   live_card(store, project_id, card_id);
+  if (request.resolution) milestone.outcome = milestone_outcome(*request.resolution);
   if (request.people) milestone.people = checked_people(context, project_id, *request.people);
   return to_milestone(store.add_milestone(std::move(milestone), now_epoch_seconds()));
 }
@@ -142,6 +145,7 @@ Milestone update(
   change.description = request.description.value_or(std::nullopt);
   auto store = card_store(context);
   live_card(store, project_id, card_id);
+  if (request.resolution) change.outcome = milestone_outcome(*request.resolution);
   if (request.people) change.people = checked_people(context, project_id, *request.people);
   const auto updated =
       store.update_milestone(project_id, card_id, milestone_id, change, now_epoch_seconds());
@@ -171,6 +175,7 @@ std::vector<Milestone> by_day(
   checked_day(first_day, "first_day");
   checked_day(last_day, "last_day");
   require_project(context, project_id);
+  require_read(context, project_id);
   return to_milestones(holder::card::MilestoneRepo(context.db)
                            .list_days_in_range(project_id, role, first_day, last_day));
 }
@@ -183,6 +188,7 @@ std::vector<Milestone> by_instant(
     const std::optional<std::string>& role
 ) {
   require_project(context, project_id);
+  require_read(context, project_id);
   return to_milestones(holder::card::MilestoneRepo(context.db)
                            .list_instants_in_range(project_id, role, first_instant, last_instant));
 }
@@ -224,6 +230,7 @@ Calendar calendar(
   checked_day(first_day, "first_day");
   checked_day(last_day, "last_day");
   require_project(context, project_id);
+  require_read(context, project_id);
   const auto [first_instant, last_instant] = instant_window(first_day, last_day, time_zone);
   Calendar out;
   holder::card::CardRepo cards(context.db);

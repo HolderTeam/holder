@@ -838,6 +838,30 @@ TEST_CASE("Home passes on the servers its person trusts", "[home][project-list][
     world.open_home_on_phone();
     CHECK(phone.keys_of(host, 2222) == Keys{kNewKey});
   }
+  SECTION("New keys reach Home once a project that was locked can be read") {
+    const auto other = laptop.make("Second", "ssh://git@" + host + ":2222/alice/second.git");
+    laptop.settle();
+    // Its key is gone, from Home too, and the database was made again without it.
+    auto record = laptop.listed(project.project_id);
+    record.erase("key:" + *project.project_key_id);
+    laptop.put(project.project_id, record);
+    const auto key = laptop.root / "keys" / (*project.project_key_id + ".key");
+    fs::rename(key, laptop.root / "taken.key");
+    const auto root = laptop.repo().get(project.project_id)->root_path;
+    laptop.repo().update_name(project.project_id, "Makeshift", ++laptop.now);
+    holder::project::mark_unread(root);
+
+    trust(laptop, kNewKey);
+    CHECK(laptop.settle().recorded == 1);
+    CHECK(laptop.listed(other.project_id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+    CHECK(laptop.listed(project.project_id) == record);
+
+    fs::rename(laptop.root / "taken.key", key);
+    CHECK(laptop.settle().recorded == 1);
+    CHECK(laptop.listed(project.project_id)["server"]["keys"] == nlohmann::json(Keys{kNewKey}));
+    CHECK(laptop.listed(project.project_id)["name"] == "Research");
+    CHECK(laptop.settle().recorded == 0);
+  }
   SECTION("New keys still reach Home when they are missing for a while after that") {
     laptop.settle();
     trust(laptop, kNewKey);

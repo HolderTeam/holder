@@ -164,6 +164,8 @@ FtsIndexer::SearchRow read_card_match(sqlite3_stmt* stmt) {
   row.rank = sqlite3_column_double(stmt, 4);
   const auto* text = sqlite3_column_text(stmt, 5);
   row.snippet = text ? reinterpret_cast<const char*>(text) : "";
+  if (const auto* type = sqlite3_column_text(stmt, 6))
+    row.card_type = reinterpret_cast<const char*>(type);
   return row;
 }
 
@@ -404,20 +406,21 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_cards(
     int limit,
     int offset
 ) {
-  static constexpr const char* SQL = "SELECT c.card_id, c.title, c.updated_at, c.created_at, "
-                                     "bm25(cards_fts) AS score, "
-                                     // The body, unless only a listed tag matches there.
-                                     "CASE WHEN snippet(cards_fts, 3, '[', ']', '...', 10) = "
-                                     "snippet(cards_fts, 3, '', '', '...', 10) "
-                                     "AND snippet(cards_fts, 4, '[', ']', '...', 10) <> "
-                                     "snippet(cards_fts, 4, '', '', '...', 10) "
-                                     "THEN snippet(cards_fts, 4, '[', ']', '...', 10) "
-                                     "ELSE snippet(cards_fts, 3, '[', ']', '...', 10) END "
-                                     "FROM cards_fts "
-                                     "JOIN cards c ON c.card_id = cards_fts.card_id "
-                                     "WHERE cards_fts.project_id = ? AND cards_fts MATCH ? "
-                                     "ORDER BY score "
-                                     "LIMIT ? OFFSET ?;";
+  static constexpr const char* SQL =
+      "SELECT c.card_id, c.title, c.updated_at, c.created_at, "
+      "bm25(cards_fts) AS score, "
+      // The body, unless only a listed tag matches there.
+      "CASE WHEN snippet(cards_fts, 3, '[', ']', '...', 10) = "
+      "snippet(cards_fts, 3, '', '', '...', 10) "
+      "AND snippet(cards_fts, 4, '[', ']', '...', 10) <> "
+      "snippet(cards_fts, 4, '', '', '...', 10) "
+      "THEN snippet(cards_fts, 4, '[', ']', '...', 10) "
+      "ELSE snippet(cards_fts, 3, '[', ']', '...', 10) END, c.card_type "
+      "FROM cards_fts "
+      "JOIN cards c ON c.card_id = cards_fts.card_id "
+      "WHERE cards_fts.project_id = ? AND cards_fts MATCH ? "
+      "ORDER BY score "
+      "LIMIT ? OFFSET ?;";
 
   return search_project(
       db_.handle(),
@@ -441,7 +444,7 @@ std::vector<FtsIndexer::SearchRow> FtsIndexer::search_attachment_cards(
   // indexed bytes qualify, even if an old extraction is still in project history.
   static constexpr auto sql = R"sql(
 WITH matches AS MATERIALIZED (
-  SELECT c.card_id, c.title, c.updated_at, c.created_at, bm25(pdf_pages_fts) AS score,
+  SELECT c.card_id, c.title, c.updated_at, c.created_at, c.card_type, bm25(pdf_pages_fts) AS score,
          snippet(pdf_pages_fts, 2, '[', ']', '...', 10) AS excerpt, pdf_pages_fts.rowid AS page
   FROM pdf_pages_fts
   JOIN assets a ON a.project_id = pdf_pages_fts.project_id
@@ -455,7 +458,7 @@ WITH matches AS MATERIALIZED (
 ), ranked AS (
   SELECT *, row_number() OVER (PARTITION BY card_id ORDER BY score, page) AS position FROM matches
 )
-SELECT card_id, title, updated_at, created_at, score, excerpt FROM ranked
+SELECT card_id, title, updated_at, created_at, score, excerpt, card_type FROM ranked
 WHERE position = 1 ORDER BY score, card_id LIMIT ? OFFSET ?;
 )sql";
   return search_project(

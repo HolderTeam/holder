@@ -117,7 +117,8 @@ def register(contract: Contract) -> None:
     def get_card_neighbours(project_id: Annotated[ProjectId, Path()], card_id: Annotated[CardId, Path()]) -> CardNeighbours:
         """Read the cards around a live card: edited just before and after it, and beside it among its siblings.
 
-        Lets a client offer next and previous cards without listing the project. A missing or trashed card is not
+        Lets a client offer next and previous cards without listing the project. For a card the main views show, these
+        are other cards they show; for an AI card or a thread, others of its type. A missing or trashed card is not
         found.
         """
 
@@ -146,6 +147,9 @@ def register(contract: Contract) -> None:
             description_note="This tool lists metadata. Use get_card to read one card body.",
         ),
         doc="""Page through a project's live cards.
+
+        By default this is what the main views show: plain cards, and with tag also the AI cards and threads someone
+        gave that tag. Pass card_type for the others, such as a conversation's cards with its ID as parent.
 
         Tag result views use updated_desc, which puts the latest card update first and breaks ties by descending card ID.
         Rebuilding the projection from the same card files preserves this order.
@@ -197,8 +201,25 @@ def register(contract: Contract) -> None:
             ),
             Parameter(
                 "include_child_count",
-                Annotated[bool, Query(description="Include each card's count of live children.")],
+                Annotated[
+                    bool,
+                    Query(
+                        description="Include each card's count of live children: those the main views show, or every "
+                        "one when card_type is given."
+                    ),
+                ],
                 default=False,
+            ),
+            Parameter(
+                "card_type",
+                Annotated[
+                    Literal["any", "ai", "thread"] | None,
+                    Query(
+                        description="Omit for the cards the main views show; any selects every card, including types "
+                        "this Holder doesn't know; ai and thread select only that type."
+                    ),
+                ],
+                default=None,
             ),
         ),
         returns=Page[CardListItem],
@@ -353,7 +374,7 @@ def register(contract: Contract) -> None:
     @contract.route("GET", "/projects/{project_id}/tags",
                     authority=ProjectAuthority("read"),
                     resource_operation=ResourceOperation("Project", "project_id", "taggable", "tag_counts"),
-                    errors=[NotFound])
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def list_project_tags(project_id: Annotated[ProjectId, Path()]) -> list[TagCount]:
         """List a project's tags.
 

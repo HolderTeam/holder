@@ -402,6 +402,8 @@ private class WindowUriLauncher : Object, HolderLinux.IUriLauncher {
 // The main window, built with doubles for everything it reaches outside the app through: the fake
 // API, a fixed daemon address, no daemon to start, a recorded presence, an offline update check and
 // its own in-memory settings.
+private delegate void WtFileSaved(HolderLinux.RecoveryFileDialog dialog);
+
 private class WindowFixture : Object {
     private static Adw.Application? shared_app = null;
 
@@ -437,7 +439,9 @@ private class WindowFixture : Object {
 
     public static Adw.Application app() {
         if (shared_app == null) {
-            shared_app = new Adw.Application("team.holder.Holder.AppViewTests", ApplicationFlags.NON_UNIQUE);
+            shared_app = new HolderLinux.App() {
+                application_id = "team.holder.Holder.AppViewTests", flags = ApplicationFlags.NON_UNIQUE
+            };
             try {
                 ((!) shared_app).register(null);
             } catch (Error e) {
@@ -531,6 +535,21 @@ private class WindowFixture : Object {
     }
 
     // Types a PIN into the open PIN dialog and continues.
+    // Saves with the password that Holder made up, and leaves its window.
+    public void save_file(WtFileSaved? then = null) {
+        assert(wait_for_condition(() => window.get_visible_dialog() is HolderLinux.RecoveryFileDialog));
+        var dialog = (HolderLinux.RecoveryFileDialog) (!) window.get_visible_dialog();
+        assert(wait_for_condition(() => dialog.save_btn.sensitive));
+        dialog.save_btn.clicked();
+        assert(wait_for_condition(() => dialog.shown_page() == "write"));
+        if (then != null) then(dialog);
+        assert(wait_for_condition(() => {
+            // libadwaita 1.5 ignores this while the dialog is still opening.
+            if (dialog.get_mapped()) dialog.force_close();
+            return window.get_visible_dialog() != dialog;
+        }));
+    }
+
     public void enter_pin(string pin, Adw.Dialog? previous = null) {
         var dialog = wait_for_dialog(previous);
         foreach (var widget in av_descendants(dialog)) {
@@ -540,6 +559,14 @@ private class WindowFixture : Object {
             }
         }
         av_answer(dialog, "continue");
+    }
+
+    public bool shows_text(string part, Gtk.Widget? root = null) {
+        foreach (var widget in av_descendants(root ?? window)) {
+            var label = widget as Gtk.Label;
+            if (label != null && ((!) label).get_mapped() && ((!) label).get_text().contains(part)) return true;
+        }
+        return false;
     }
 
     public bool has_toast(string title) {
@@ -2823,6 +2850,120 @@ private void test_sharing_a_card_opens_an_email() {
 
     assert(f.launcher.launched.size == 1);
     assert(f.launcher.launched[0].has_prefix("mailto:"));
+
+    // From the menu of another card, it's that one's text.
+    f.api.content_elsewhere = "# Card 2\n\nAnother";
+    f.window.sidebar_for_tests.card_email_requested("c2");
+    assert(wait_for_condition(() => f.launcher.launched.size == 2));
+    assert(f.launcher.launched[1].contains("Another") && !f.launcher.launched[0].contains("Another"));
+    f.destroy();
+}
+
+private void test_a_project_opens_its_own_settings() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    // From the project's menu.
+    var opened = false;
+    foreach (var widget in av_descendants(f.window.sidebar_for_tests.widget)) {
+        var more = widget as Gtk.MenuButton;
+        if (opened || more == null || ((!) more).menu_model == null) continue;
+        var menu = (!) ((!) more).menu_model;
+        opened = widget.activate_action_variant("project.settings",
+            menu.get_item_attribute_value(0, Menu.ATTRIBUTE_TARGET, VariantType.STRING));
+    }
+    assert(opened);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
+    var dialog = (HolderLinux.ProjectSettingsDialog) f.window.get_visible_dialog();
+    assert(dialog.shown_category() == "sharing");
+    foreach (var widget in av_descendants(dialog)) {
+        var split = widget as Adw.NavigationSplitView;
+        if (split != null) assert(((!) split).show_content);
+    }
+    f.window.show_project_settings("not here");
+    assert(f.window.get_visible_dialog() == dialog);
+    dialog.sharing.new_project_requested();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() != dialog));
+    f.destroy();
+}
+
+private HolderLinux.SharingSettings? shown_sharing(WindowFixture f) {
+    for (uint i = 0; i < f.window.dialogs.get_n_items(); i++) {
+        var open = f.window.dialogs.get_item(i) as HolderLinux.ProjectSettingsDialog;
+        if (open != null && ((!) open).get_mapped()) return ((!) open).sharing;
+    }
+    return null;
+}
+
+private void open_sharing(WindowFixture f) {
+    f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => shown_sharing(f) != null));
+}
+
+// libadwaita 1.5 ignores a close while a dialog is still opening.
+private void close_all_dialogs(WindowFixture f) {
+    assert(wait_for_condition(() => {
+        var open = f.window.get_visible_dialog();
+        if (open != null) ((!) open).force_close();
+        return f.window.dialogs.get_n_items() == 0;
+    }));
+}
+
+// Nothing here keeps the settings, as in the app: only the window does.
+private void check_invitation_after_closing(string? failure, string said) {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    open_sharing(f);
+    shown_sharing(f).invite_someone();
+    assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
+    api.held = true;
+    shown_sharing(f).inviting.who_entry.text = "carol";
+    ((!) shown_sharing(f).inviting.password_field).entry.buffer.text = "three quiet words";
+    shown_sharing(f).inviting.go_btn.clicked();
+    assert(wait_for_condition(() => shown_sharing(f).busy));
+    close_all_dialogs(f);
+    // Opened again, the same one is shown.
+    open_sharing(f);
+    assert(shown_sharing(f).busy);
+    shown_sharing(f).invite_someone();
+    assert(wait_for_condition(() => shown_sharing(f).inviting.get_mapped()));
+    assert(shown_sharing(f).inviting.shown_page() == "working");
+    close_all_dialogs(f);
+    api.failure = failure;
+    api.held = false;
+    assert(wait_for_condition(() => f.shows_text(said)));
+    api.failure = null;
+    // It is over, so the next one starts afresh.
+    open_sharing(f);
+    assert(!shown_sharing(f).busy);
+    f.destroy();
+}
+
+private void test_an_invitation_ends_after_its_settings_close() {
+    check_invitation_after_closing(null, "Invited carol. Send them the file");
+}
+
+private void test_a_failed_invitation_is_said_after_its_settings_close() {
+    check_invitation_after_closing("no network", "no network");
+}
+
+private void test_a_removal_is_said_after_its_settings_close() {
+    var f = new WindowFixture();
+    var api = new FakeGitHubApi();
+    f.api = api;
+    f.open_loaded();
+    open_sharing(f);
+    api.held = true;
+    shown_sharing(f).remove_person.begin(new HolderLinux.GitHubContributor(2, "bob", false));
+    close_all_dialogs(f);
+    // Said in front of other settings, not behind them.
+    f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => shown_sharing(f) != null));
+    api.held = false;
+    assert(wait_for_condition(() => f.shows_text("Removed bob", f.window.get_visible_dialog())));
     f.destroy();
 }
 
@@ -2887,9 +3028,13 @@ private void test_the_window_works_without_saved_settings() {
     f.without_settings = true;
     f.open_loaded();
 
-    // Nothing is saved, and closing still says goodbye.
+    // Nothing is saved, and closing still says goodbye. The app hears of it first, so that it no longer
+    // answers a Holder that is started meanwhile.
+    int leaves_at_closing = -1;
+    var closing = ((HolderLinux.App) WindowFixture.app()).closing.connect(() => leaves_at_closing = f.presence.leaves);
     assert(!f.window.on_window_close_requested());
-    assert(f.presence.leaves == 1);
+    WindowFixture.app().disconnect(closing);
+    assert(leaves_at_closing == 0 && f.presence.leaves == 1);
     f.destroy();
 }
 
@@ -3459,7 +3604,7 @@ private void test_a_recovery_file_can_be_saved_and_opened() {
     f.controller().reload_everything.begin();
     av_settle();
     w.save_home_recovery_file();
-    f.enter_pin("2468");
+    f.save_file();
     assert(wait_for_condition(() => FileUtils.test(saved, FileTest.EXISTS)));
     string contents;
     try {
@@ -3503,14 +3648,7 @@ private void test_opening_a_project_somebody_shared() {
     f.picker.chosen = File.new_for_path(path);
 
     // An unlocked file asks for no password; the invitation is accepted and the cards fetched.
-    f.window.workspace_for_tests.toolbox.show_tool("sharing");
-    Gtk.Button? open_shared = null;
-    foreach (var widget in av_descendants(f.window.workspace_for_tests.toolbox.sharing_tool.widget)) {
-        var button = widget as Gtk.Button;
-        if (button != null && ((!) button).get_label() == "Open Shared Project…") open_shared = button;
-    }
-    assert(open_shared != null && ((!) open_shared).get_sensitive());
-    ((!) open_shared).clicked();
+    f.window.activate_action("open-shared-project", null);
     assert(wait_for_condition(() => f.has_toast("“Project 1” is ready.")));
     assert(api.last_import_pin == "" && api.joined_with == shared && api.sync_project_git_calls == 1);
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
@@ -3722,10 +3860,10 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     // Home's file asks for a password, whatever project is open.
     var home = new HolderLinux.Project("home", "Home", "encrypted_git", "/tmp/home", 1, 1);
     setup.recovery_file_requested(home);
-    assert(wait_for_condition(() => w.get_visible_dialog() is Adw.AlertDialog));
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.RecoveryFileDialog));
     assert(wait_for_condition(() => {
         // libadwaita 1.5 ignores this while the dialog is still opening.
-        if (w.get_visible_dialog() is Adw.AlertDialog) ((!) w.get_visible_dialog()).force_close();
+        if (w.get_visible_dialog() is HolderLinux.RecoveryFileDialog) ((!) w.get_visible_dialog()).force_close();
         return w.get_visible_dialog() == setup;
     }));
 
@@ -3757,27 +3895,30 @@ private void test_the_recovery_file_is_always_homes() {
     asking = f.wait_for_dialog();
     assert(asking.heading == "Your Cards Aren't Online Yet");
     av_answer(asking, "save");
-    f.enter_pin("four unrelated words", asking);
-    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    // The file opens only a copy of the folder, which is hidden on most systems.
+    var home_kept = home.root_path;
+    f.save_file((dialog) => {
+        dialog.written_btn.clicked();
+        dialog.word_entry.text = f.api.made_password.split(" ")[dialog.asked_word - 1];
+        dialog.check_btn.clicked();
+        assert(dialog.shown_page() == "copy" && dialog.title == "One More Thing: Copy Your Cards");
+        var folder = HolderLinux.Discovery.data_folder();
+        assert(f.shows_text("Quit Holder first", dialog) && f.shows_text(folder + "\n", dialog));
+        assert(Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
+        // Kept outside it, as with HOLDER_PROJECTS_ROOT.
+        assert(f.shows_text("copy them too", dialog) && f.shows_text("Home: " + home_kept, dialog));
+        dialog.folder_requested();
+    });
     assert(f.api.last_exported_project_id == "h1");
     f.api.last_exported_project_id = "";
-    // The file opens only a copy of the folder, which is hidden on most systems.
-    var copy = f.wait_for_dialog();
-    assert(copy.heading == "Now Copy Your Holder Folder" && "Quit Holder first" in copy.body);
-    var folder = HolderLinux.Discovery.data_folder();
-    assert(folder + "\n" in copy.body && Path.build_filename(folder, "server", "holder.json") == HolderLinux.Discovery.holder_info_path());
-    // Kept outside it, as with HOLDER_PROJECTS_ROOT.
-    assert("copy them too" in copy.body && "Home: " + home.root_path in copy.body);
-    av_answer(copy, "show");
-    assert(wait_for_condition(() => f.launcher.launched.size == 1));
+    assert(f.launcher.launched.size == 1);
     assert(f.launcher.launched[0].has_prefix("file:///"));
 
     home.git_remote_url = "git@github.com:alice/home.git";
     f.window.handle_show_preferences_action();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
     wt_click((!) f.window.get_visible_dialog(), "Save…");
-    f.enter_pin("four unrelated words");
-    assert(wait_for_condition(() => f.has_toast("Saved the recovery file.")));
+    f.save_file();
     assert(f.api.last_exported_project_id == "h1");
     assert(f.settings.get_string(HolderLinux.AppSettings.KEY_RECOVERY_FILE_SAVED_FOR) == "h1 git@github.com:alice/home.git");
     f.destroy();
@@ -4246,6 +4387,11 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
+    av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
+    av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
+    av_add_test("/app_views/window/failed_invite_after_closing",
+                test_a_failed_invitation_is_said_after_its_settings_close);
+    av_add_test("/app_views/window/removal_after_closing", test_a_removal_is_said_after_its_settings_close);
     av_add_test("/app_views/window/update_offer", test_a_newer_release_is_offered_once);
     av_add_test("/app_views/window/preferences_at_startup", test_saved_preferences_are_applied_at_startup);
     av_add_test("/app_views/window/editor_follows_light_and_dark", test_the_editor_follows_the_app_between_light_and_dark);
