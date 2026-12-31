@@ -54,13 +54,14 @@ void trust_new_server(
     const std::vector<std::string>& keys
 );
 
-// While it lives, libgit2 finds these keys for [name], another spelling of a server's name, and so
-// asks the server for one of their kinds. Nothing trusts them: the other functions here pass over
-// them, and nothing else connects by such a name. Any left by a crash go the next time.
+// While it lives, libgit2 finds these keys for [name], another spelling of the server's [own_name],
+// and so asks the server for one of their kinds. Nothing trusts them, not ssh either: the other
+// functions here pass over them. Any left by a crash go the next time.
 class KeysToAskFor {
  public:
   KeysToAskFor(
       std::filesystem::path file,
+      const std::string& own_name,
       const std::string& name,
       int port,
       const std::vector<std::string>& keys

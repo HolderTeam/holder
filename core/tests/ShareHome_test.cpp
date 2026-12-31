@@ -615,6 +615,7 @@ TEST_CASE("The server has to let a new device in first", "[home][share-home]") {
       },
       {"Forgejo: Deploy Key: 3:ro is not authorized to write to alice/home.", "change"},
       {"ERROR: This deploy key does not have write access to this project.", "change"},
+      {"ERROR: Permission to alice/home.git denied to bob.", "change"},
       {"ERROR: The key you are authenticating with has been marked as read only.", "change"},
       {"Forgejo: Cannot find repository alice/home", "no such repository"},
       {"Forgejo: Push to create is not enabled for users.", "no such repository"},

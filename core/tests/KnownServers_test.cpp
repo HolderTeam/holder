@@ -191,7 +191,7 @@ TEST_CASE("A key that is only asked for isn't trusted, not even after a crash", 
   holder::git::trust_server(file, {"other.example.com", 22, kOne});
   const auto before = read(file);
   {
-    const holder::git::KeysToAskFor asking(file, "GIT.EXAMPLE.COM", 22, {kOne});
+    const holder::git::KeysToAskFor asking(file, "git.example.com", "GIT.EXAMPLE.COM", 22, {kOne});
     CHECK(read(file).size() > before.size());
     CHECK(holder::git::known_keys(file, "git.example.com", 22).empty());
     CHECK(holder::git::known_kinds(file, "git.example.com", 22).empty());
@@ -203,7 +203,7 @@ TEST_CASE("A key that is only asked for isn't trusted, not even after a crash", 
   // It isn't in the way of trusting the server's real key.
   holder::git::trust_new_server(file, "git.example.com", 22, {kEcdsa});
   CHECK(holder::git::known_keys(file, "git.example.com", 22) == std::vector<std::string>{kEcdsa});
-  const holder::git::KeysToAskFor again(file, "GIT.EXAMPLE.COM", 22, {kOne});
+  const holder::git::KeysToAskFor again(file, "git.example.com", "GIT.EXAMPLE.COM", 22, {kOne});
   CHECK(std::ranges::count(read(file), '\n') == 3); // The crashed one is gone.
 }
 
@@ -527,6 +527,43 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   INFO(changed.error_message);
   REQUIRE(changed.status == Status::ServerChanged);
   CHECK(changed.server == ServerKey{host, port, after.key()});
+}
+
+TEST_CASE("A key that was only asked for doesn't let another server in", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  {
+    const Server known(root / "one", port, {"rsa"});
+    REQUIRE(known.probe("localhost").server);
+    holder::contract::trust_git_server("localhost", port, known.key());
+  }
+  const Server impostor(root / "two", port, {"rsa"});
+  const auto file = holder::git::known_servers_file();
+  // As after a crash. Before 1.9, libgit2 uses the other spelling for a server with an RSA key.
+  const holder::git::KeysToAskFor left(file, "localhost", "LOCALHOST", port, {impostor.key()});
+  const auto probed = impostor.probe("localhost");
+  INFO(probed.error_message);
+  CHECK(probed.status == holder::git::RemoteProbeStatus::ServerChanged);
+  CHECK(probed.server == ServerKey{"localhost", port, impostor.key()});
+
+  // Nor for ssh, which takes capitals for the same.
+  const auto ssh = [&](const std::string& list) {
+    const auto command = "ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=yes "
+                         "-o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile='" +
+                         list + "' -p " + std::to_string(port) + " nobody@localhost true 2>'" +
+                         (root / "said").string() + "'";
+    CHECK(std::system(command.c_str()) != 0);
+    return read(root / "said");
+  };
+  CHECK(ssh(file.string()).find("Permission denied") == std::string::npos);
+  // It would have got as far as signing in.
+  const auto trusting = root / "trusting";
+  std::ofstream(trusting) << "[localhost]:" << port << " " << impostor.key() << "\n";
+  CHECK(ssh(trusting.string()).find("Permission denied") != std::string::npos);
 }
 
 TEST_CASE("A new device trusts a server's key only once it was shown", "[git][ssh-trust]") {

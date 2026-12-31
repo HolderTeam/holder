@@ -214,8 +214,11 @@ class Connection {
     callbacks.payload = this;
     callbacks.certificate_check = [](git_cert* shown, int valid, const char* host, void* self) {
       const int trusted = check_github_host_certificate(shown, valid, host, nullptr);
-      if (trusted != GIT_PASSTHROUGH || valid != 0) return trusted;
-      return of(self).check_unknown(shown);
+      if (trusted != GIT_PASSTHROUGH) return trusted;
+      // By another name, libgit2 can find a line that was only for asking.
+      if (valid != 0 && !of(self).known_as_) return trusted;
+      const int known = of(self).check_unknown(shown);
+      return known == GIT_PASSTHROUGH && valid != 0 ? static_cast<int>(GIT_ECERTIFICATE) : known;
     };
     // LCOV_EXCL_START - libgit2 only calls it when a server asks who this is, as local ones never
     // do.
@@ -837,7 +840,7 @@ std::optional<std::string> RemoteGit::key_like(
   std::optional<std::string> shown;
   // libgit2 asks only for the kinds it knows a server by.
   for (const auto& name : other_spellings(host)) {
-    const KeysToAskFor asking(known_servers_file(), name, port, keys);
+    const KeysToAskFor asking(known_servers_file(), host, name, port, keys);
     if (shown = look_at_key({host, port}, name); shown) break;
   }
   git_libgit2_shutdown();

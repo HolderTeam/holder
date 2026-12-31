@@ -326,6 +326,7 @@ void trust_new_server(
 
 KeysToAskFor::KeysToAskFor(
     fs::path file,
+    const std::string& own_name,
     const std::string& name,
     int port,
     const std::vector<std::string>& keys
@@ -334,8 +335,10 @@ KeysToAskFor::KeysToAskFor(
   std::string added;
   for (const auto& key : keys) {
     require_valid({name, port, key});
-    added += "[" + name + "]:" + std::to_string(port) + " " + key + std::string(kOnlyAskedFor) +
-             "\n";
+    // ssh takes capitals for the same, so it's told that this isn't for the server's own name.
+    const auto for_port = "]:" + std::to_string(port);
+    added += "[" + name + for_port + ",![" + own_name + for_port + " " + key +
+             std::string(kOnlyAskedFor) + "\n";
   }
   const std::scoped_lock lock(one_change_at_a_time());
   forget_asked_for(file_);

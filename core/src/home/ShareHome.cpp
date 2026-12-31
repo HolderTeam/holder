@@ -124,7 +124,7 @@ HomeToJoin described(const Project& home) {
 }
 
 // Trusts the server by the code, once it has proved over SSH that it has one of the keys in it.
-// Until then nothing is written, as the code can come from anybody.
+// Until then nothing trusts it, as the code can come from anybody.
 void trust_server_in(const HomeToJoin& home, const holder::git::RemoteAccess& access) {
   const auto server = holder::git::ssh_server(home.address);
   if (!server || is_github(server->first) || home.server_keys.empty()) return;
@@ -178,7 +178,8 @@ std::optional<std::string> refusal(const std::string& message) {
   // So do Forgejo and Gitea, to somebody who could have made it.
   if (lower.find("push to create") != std::string::npos) return no_repository;
   // As Forgejo and Gitea, GitLab, and GitHub say it.
-  for (const auto* text : {"not authorized to", "not allowed to", "write access", "read only"})
+  for (const auto* text :
+       {"not authorized to", "not allowed to", "write access", "read only", "denied to"})
     if (lower.find(text) != std::string::npos)
       return "the Git server let this device in, but not to change this repository";
   return std::nullopt;
