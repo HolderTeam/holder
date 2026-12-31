@@ -474,6 +474,7 @@ private void test_devices_can_be_taken_off_the_list() {
         var asking = (Adw.AlertDialog) (!) window.get_visible_dialog();
         assert(asking.heading == "Remove “Pixel <3”?" && av_find_label(asking, "SHA256:abc") != null);
         assert(av_find_label(asking, "Holder's Access on GitHub") != null);
+        assert(av_find_label(asking, "SSH Keys on GitHub") != null);
         av_answer(asking, response);
         assert(wait_for_condition(() => window.get_visible_dialog() == null));
     }

@@ -8,6 +8,10 @@
 #include <memory>
 #include <type_traits>
 #include <vector>
+#elif defined(_WIN32)
+#include <windows.h>
+
+#include <vector>
 #endif
 
 namespace holder::platform {
@@ -28,12 +32,26 @@ std::string name_in_settings() {
   if (!CFStringGetCString(name.get(), text.data(), length, kCFStringEncodingUTF8)) return {};
   return text.data();
 }
+#elif defined(_WIN32)
+// The host name comes in the system's own code page, which breaks a name with accents.
+std::string name_in_settings() {
+  DWORD size = 0;
+  GetComputerNameExW(ComputerNameDnsHostname, nullptr, &size);
+  std::vector<wchar_t> wide(size);
+  if (size == 0 || !GetComputerNameExW(ComputerNameDnsHostname, wide.data(), &size)) return {};
+  const auto length = static_cast<int>(size);
+  const int needed =
+      WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, nullptr, 0, nullptr, nullptr);
+  std::string name(static_cast<size_t>(needed), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wide.data(), length, name.data(), needed, nullptr, nullptr);
+  return name;
+}
 #endif
 
 } // namespace
 
 std::string computer_name() {
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
   if (auto name = name_in_settings(); !name.empty()) return name;
 #endif
   // Without a network's part, such as ".local".
