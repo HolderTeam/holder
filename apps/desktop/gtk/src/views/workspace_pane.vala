@@ -11,7 +11,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton search_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton toolbox_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Button find_replace_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal CardBar card_bar { get; private set; }
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton card_details_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton ai_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -288,10 +288,14 @@ public class WorkspacePane : Object {
         if (card_in_view) place_card();
 
         var on_card = open_place == null || card_in_view;
-        find_replace_btn.set_visible(on_card);
         editor_toggle_btn.set_visible(open_place == null);
         card_details_toggle_btn.set_visible(on_card);
         show_card_details(on_card && card_details_toggle_btn.get_active());
+    }
+
+    // Not with a project's overview or a page of help in the editor.
+    public void set_card_open(bool open) {
+        card_bar.set_visible(open);
     }
 
     // The card, and only the card unless both are in view.
@@ -672,12 +676,6 @@ public class WorkspacePane : Object {
             }
         });
 
-        find_replace_btn = new Gtk.Button.from_icon_name("edit-find-replace-symbolic");
-        find_replace_btn.set_tooltip_text("Find and replace");
-        find_replace_btn.clicked.connect(() => {
-            toggle_find_replace_bar(true);
-        });
-
         ai_toggle_btn = new Gtk.ToggleButton();
         ai_toggle_btn.set_icon_name("holder-intelligence-symbolic");
         ai_toggle_btn.set_tooltip_text("Toggle Intelligence panel");
@@ -707,21 +705,31 @@ public class WorkspacePane : Object {
             toolbox_toggled(toolbox_toggle_btn.get_active());
         });
 
+        var card_menu = new GLib.Menu();
+        var card_text_section = new GLib.Menu();
+        card_text_section.append("Find and Replace", "win.find-replace");
+        card_text_section.append("Print…", "win.print");
+        card_text_section.append("Send by Email…", "win.email-card");
+        var card_place_section = new GLib.Menu();
+        card_place_section.append("Move to Another Project…", "win.move-card-to-project");
+        card_place_section.append("Move to Trash", "win.move-selected-card-to-trash");
+        card_menu.append_section(null, card_text_section);
+        card_menu.append_section(null, card_place_section);
+        card_bar = new CardBar(card_menu) { visible = false };
+        card_bar.format_requested.connect((keyval, modifiers) => {
+            handle_markdown_key(keyval, modifiers);
+            editor_view.grab_focus();
+        });
+
         var main_menu = new GLib.Menu();
         var project_section = new GLib.Menu();
         project_section.append("Open Shared Project…", "win.open-shared-project");
-        var editing_section = new GLib.Menu();
-        editing_section.append("Find/Replace", "win.find-replace");
-        editing_section.append("Move Card to Trash", "win.move-selected-card-to-trash");
-        editing_section.append("Print", "win.print");
-        editing_section.append("Send Card by Email…", "win.email-card");
         var local_section = new GLib.Menu();
         local_section.append("Local info", "win.show-local-info");
         var app_section = new GLib.Menu();
         app_section.append("Preferences", "win.show-preferences");
         app_section.append("About", "win.show-about");
         main_menu.append_section(null, project_section);
-        main_menu.append_section(null, editing_section);
         main_menu.append_section(null, local_section);
         main_menu.append_section(null, app_section);
 
@@ -737,7 +745,6 @@ public class WorkspacePane : Object {
         header.pack_end(card_details_toggle_btn);
         header.pack_end(asset_preview_toggle_btn);
         header.pack_end(editor_toggle_btn);
-        header.pack_end(find_replace_btn);
         header.pack_end(search_toggle_btn);
         header.pack_end(explorer_toggle_btn);
         header.pack_end(new_project_btn);
@@ -894,6 +901,8 @@ public class WorkspacePane : Object {
         editor_scroll.set_child(editor_view);
         editor_scroll.set_vexpand(true);
 
+        editor_view.bind_property("editable", card_bar, "can-format", BindingFlags.SYNC_CREATE);
+
         var search_page = build_search_page(search_model);
 
         content_stack = new Gtk.Stack();
@@ -907,6 +916,7 @@ public class WorkspacePane : Object {
         var editor_page = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
         ai_credit.add_css_class("caption");
         ai_credit.add_css_class("dim-label");
+        editor_page.append(card_bar);
         editor_page.append(ai_credit);
         editor_page.append(editor_scroll);
         content_stack.add_named(editor_page, "editor");

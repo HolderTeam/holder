@@ -268,13 +268,22 @@ inline std::optional<response> dispatch(
   }
   if (static const std::regex route("^/missing\\-projects$");
       method == "GET" && std::regex_match(route_path, match, route)) {
+    bool removed{};
     try {
-      check_query_names(decode_query(query_string), {});
+      const auto query_values = decode_query(query_string);
+      check_query_names(query_values, {"removed"});
+      const auto query_removed = query_values.find("removed");
+      if (query_removed != query_values.end()) {
+        const auto& text = query_removed->second;
+        removed = decode_bool(text, "removed");
+      } else {
+        removed = false;
+      }
     } catch (const std::invalid_argument& error) {
       return failure(400, "invalid_argument", error.what(), "list_missing_projects");
     }
     try {
-      auto result = holder::contract::list_missing_projects(context);
+      auto result = holder::contract::list_missing_projects(context, removed);
       return success(200, contract_json::encode(result), "list_missing_projects");
     } catch (const holder::contract::KeyringUnavailable& error) {
       return failure(503, "keyring_unavailable", error.what(), "list_missing_projects");
@@ -1884,6 +1893,41 @@ inline std::optional<response> dispatch(
       return failure(400, "invalid_argument", error.what(), "open_missing_project");
     } catch (const std::exception& error) {
       return failure(500, "internal_error", error.what(), "open_missing_project");
+    }
+  }
+  if (static const std::regex route("^/missing\\-projects/([^/]+)/remove$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "remove_missing_project");
+    }
+    try {
+      auto result = holder::contract::remove_missing_project(context, std::move(project_id));
+      return success(200, contract_json::encode(result), "remove_missing_project");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "remove_missing_project");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "remove_missing_project");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "remove_missing_project");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "remove_missing_project");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "remove_missing_project");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "remove_missing_project");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "remove_missing_project");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "remove_missing_project");
     }
   }
   if (static const std::regex route("^/projects/([^/]+)/use\\-as\\-home$");
@@ -6445,6 +6489,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
       std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/missing\\-projects/([^/]+)/open$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/missing\\-projects/([^/]+)/remove$");
       std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/projects/([^/]+)/use\\-as\\-home$");

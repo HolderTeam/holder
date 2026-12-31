@@ -10,19 +10,31 @@ internal class FakeMissingProjectsApi : MainControllerFakeApi, HolderLinux.IMiss
     public string? failure = null;
     public int list_missing_calls = 0;
 
-    public async Gee.ArrayList<HolderLinux.MissingProject> list_missing_projects() throws Error {
-        list_missing_calls++;
+    public async Gee.ArrayList<HolderLinux.MissingProject> list_missing_projects(bool removed = false) throws Error {
+        if (!removed) list_missing_calls++;
         if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
         var copy = new Gee.ArrayList<HolderLinux.MissingProject>();
-        copy.add_all(missing);
+        copy.add_all(removed ? off_the_list : missing);
         return copy;
+    }
+
+    public Gee.ArrayList<HolderLinux.MissingProject> off_the_list = new Gee.ArrayList<HolderLinux.MissingProject>();
+    public string? remove_failure = null;
+
+    public async void remove_missing_project(string project_id) throws Error {
+        if (remove_failure != null) throw new HolderLinux.ApiError.CONFLICT((!) remove_failure);
+        var found = (!) missing.first_match((project) => project.project_id == project_id);
+        missing.remove(found);
+        off_the_list.add(found);
     }
 
     public async void open_missing_project(string project_id) throws Error {
         if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
         opened.add(project_id);
-        var found = (!) missing.first_match((project) => project.project_id == project_id);
-        missing.remove(found);
+        var found = missing.first_match((project) => project.project_id == project_id)
+            ?? off_the_list.first_match((project) => project.project_id == project_id);
+        missing.remove((!) found);
+        off_the_list.remove((!) found);
         if (comes_without_cards) {
             missing.add(new HolderLinux.MissingProject(project_id, found.name, "not_fetched"));
         }
@@ -74,6 +86,17 @@ private class MissingProjectsFixture : Object {
         return av_find_label(dialog, text) != null;
     }
 
+    public Adw.AlertDialog question() {
+        assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+        var dialog = (Adw.AlertDialog) (!) window.get_visible_dialog();
+        wait_for_dialog_open_frames(dialog);
+        return dialog;
+    }
+
+    public bool question_gone() {
+        return wait_for_condition(() => !(window.get_visible_dialog() is Adw.AlertDialog));
+    }
+
     public void close() {
         dialog.force_close();
         window.destroy();
@@ -94,6 +117,40 @@ private void test_a_project_taken_off_this_device_can_be_brought_back() {
     // It came back whole, so there was nothing to fetch.
     assert(f.api.sync_project_git_calls == 0);
     assert(wait_for_condition(() => f.shows(HolderLinux.MissingProjectsText.NONE)));
+    f.close();
+}
+
+private void test_a_finished_project_can_be_removed_and_brought_back() {
+    var f = new MissingProjectsFixture();
+    f.api.missing.add(new HolderLinux.MissingProject("p7", "Garden", "removed_here", true));
+    int changes = 0;
+    f.open();
+    f.dialog.list_changed.connect(() => { changes++; });
+    assert(!f.shows("Removed Projects"));
+
+    // It asks first, and says when it can't.
+    f.api.remove_failure = "Home is locked";
+    av_button_with_tooltip(f.dialog, "Remove from your projects…").clicked();
+    av_answer(f.question(), "cancel");
+    assert(f.question_gone());
+    assert(f.api.off_the_list.is_empty && !f.shows("Couldn't remove it from your projects: Home is locked"));
+    av_button_with_tooltip(f.dialog, "Remove from your projects…").clicked();
+    av_answer(f.question(), "remove");
+    assert(wait_for_condition(() => f.shows("Couldn't remove it from your projects: Home is locked")));
+    assert(f.question_gone() && changes == 0);
+
+    f.api.remove_failure = null;
+    av_button_with_tooltip(f.dialog, "Remove from your projects…").clicked();
+    av_answer(f.question(), "remove");
+    assert(wait_for_condition(() => changes == 1 && f.shows("Removed Projects")));
+    assert(f.shows(HolderLinux.MissingProjectsText.NONE));
+    assert(f.shows("You removed it from your list."));
+
+    assert(f.question_gone());
+    av_button_with_label(f.dialog, "Bring Back").clicked();
+    assert(wait_for_condition(() => f.arrived.size == 1));
+    assert(f.api.opened[0] == "p7");
+    assert(wait_for_condition(() => !f.shows("Removed Projects")));
     f.close();
 }
 
@@ -170,6 +227,14 @@ private void test_each_reason_says_what_to_do() {
     assert(HolderLinux.MissingProjectsText.action(unopened) == "Try Again");
     assert(HolderLinux.MissingProjectsText.action(waiting) == "Sync Now");
 
+    assert(HolderLinux.MissingProjectsText.can_be_removed(removed));
+    assert(HolderLinux.MissingProjectsText.can_be_removed(elsewhere));
+    assert(!HolderLinux.MissingProjectsText.can_be_removed(damaged));
+    assert(!HolderLinux.MissingProjectsText.can_be_removed(waiting));
+    assert(HolderLinux.MissingProjectsText.action_for_removed(unopened) == "Bring Back");
+    assert(HolderLinux.MissingProjectsText.action_for_removed(elsewhere) == "");
+    assert(HolderLinux.MissingProjectsText.why_removed(elsewhere) == HolderLinux.MissingProjectsText.why(elsewhere));
+
     // The project list stays quiet about what the person did, or what is still on its way.
     var missing = new Gee.ArrayList<HolderLinux.MissingProject>();
     missing.add(removed);
@@ -183,6 +248,7 @@ private void test_each_reason_says_what_to_do() {
 
 internal void register_missing_projects_tests() {
     av_add_test("/app_views/missing_projects/bring_back", test_a_project_taken_off_this_device_can_be_brought_back);
+    av_add_test("/app_views/missing_projects/remove", test_a_finished_project_can_be_removed_and_brought_back);
     av_add_test("/app_views/missing_projects/sync", test_a_project_without_its_cards_is_synced);
     av_add_test("/app_views/missing_projects/failures", test_what_went_wrong_is_said);
     av_add_test("/app_views/missing_projects/not_fetched",
