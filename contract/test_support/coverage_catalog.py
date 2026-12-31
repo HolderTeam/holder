@@ -229,6 +229,10 @@ NATIVE = {
         "C", "core/tests/ContractProjectSettings_test.cpp",
         "Git's history of an encrypted project names nothing unless its people chose that",
     ),
+    "move_card_to_project": (
+        "C", "core/tests/ContractMoveCards_test.cpp",
+        "A card moves to another project with everything below it",
+    ),
     "use_project_as_home": (
         "C", "core/tests/ContractUseHome_test.cpp",
         "The Home a person already has takes the place of an unused one",
@@ -492,6 +496,7 @@ OTHER_TRANSPORT_GAPS = {
     "get_project_settings": "Read the default settings through live HTTP conformance.",
     "update_project_settings": "Turn card titles in Git's history on and off through live HTTP conformance.",
     "open_missing_project": "Bring a removed project back through live HTTP conformance.",
+    "move_card_to_project": "Move a card with a child between two projects through live HTTP conformance.",
     "use_project_as_home": "Refuse a project that isn't a Home through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
     "trash_conflict_copy": "Exercise guarded cleanup of a seeded conflict through live HTTP conformance.",

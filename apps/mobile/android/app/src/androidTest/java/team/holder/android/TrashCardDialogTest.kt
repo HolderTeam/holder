@@ -92,6 +92,26 @@ class TrashCardDialogTest {
     }
 
     @Test
+    fun list_canMoveACardWithItsChildToAnotherProject() {
+        val shopping = HolderNative.createProject("Shopping")
+        val parent = createCard("Parent")
+        createCard("Child", parent)
+        showList()
+
+        awaitText(parent.title)
+        composeRule.onNodeWithText(parent.title).performTouchInput { longClick() }
+        awaitText("Move to another project…")
+        composeRule.onNodeWithText("Move to another project…").performClick()
+        awaitText("Shopping")
+        composeRule.onNodeWithText("Shopping").performClick()
+
+        composeRule.waitUntil(15_000) { trashedIds().size == 2 }
+        val moved = HolderNative.listCards(shopping.projectId).associateBy { it.title }
+        assertEquals(setOf("Parent", "Child"), moved.keys)
+        assertEquals(moved.getValue("Parent").cardId, moved.getValue("Child").parentCardId)
+    }
+
+    @Test
     fun viewer_canTrashTheEntireSubtree() {
         val parent = createCard("Parent")
         val child = createCard("Child", parent)
