@@ -61,7 +61,8 @@ static std::vector<SearchCard> card_matches(
            row.updated_at,
            row.created_at,
            std::move(row.snippet),
-           row.rank}
+           row.rank,
+           std::move(row.card_type)}
       );
     }
     return items;

@@ -2179,6 +2179,8 @@ jobs:
         PATH="$(pwd)/out/artifacts/windows-desktop/bin:$(cygpath -u "${SYSTEMROOT}")/System32" \
           "./${smoke_exe}"
         rm -f "${smoke_exe}"
+    - name: Start the packaged app twice
+      run: python3 tests/windows_second_launch_test.py out/artifacts/windows-desktop
     - name: Upload desktop artifact
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:

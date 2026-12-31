@@ -333,7 +333,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         set_references(resource, references);
     }
 
-    // Each live card in the project, by ID: its title and when it last changed.
+    // Each live card in the project, AI cards and threads included, by ID: its title and when it last changed.
     private static async Gee.HashMap<string, Json.Object> live_cards(ApiClient client,
                                                                      string project_id) throws Error {
         var cards = new Gee.HashMap<string, Json.Object>();
@@ -341,6 +341,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         do {
             var query = new HashTable<string, string>(str_hash, str_equal);
             query.insert("limit", "5000");
+            query.insert("card_type", "any");
             if (cursor != null) query.insert("cursor", (!) cursor);
             var root = yield client.request_json(
                 "GET", "/projects/%s/cards".printf(Uri.escape_string(project_id)), null, query

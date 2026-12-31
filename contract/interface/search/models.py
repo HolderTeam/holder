@@ -24,6 +24,8 @@ class SearchCard(Record):
     """A highlighted excerpt from the match."""
     rank: Float64
     """The FTS relevance score; lower scores rank first."""
+    card_type: str | None
+    """What kind of card this is, as on the card: null for a plain card."""
 
 
 class SearchMessage(Record):

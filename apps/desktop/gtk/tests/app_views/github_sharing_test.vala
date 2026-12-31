@@ -207,6 +207,8 @@ internal class SharingFilePicker : Object, HolderLinux.IFilePicker {
 
 internal class SharingClipboard : Object, HolderLinux.ITextClipboard {
     public string text = "";
+    public bool clears = true;
+    public bool clears_secrets { get { return clears; } }
     public bool set_text(string text) {
         this.text = text;
         return true;
@@ -300,7 +302,7 @@ internal class SharingFixture : Object {
 
     public void fill(string login, string password) {
         invite_dialog.who_entry.text = login;
-        invite_dialog.password_entry.text = password;
+        if (password != "") ((!) invite_dialog.password_field).entry.buffer.text = password;
         assert(invite_dialog.go_btn.sensitive);
         invite_dialog.go_btn.clicked();
     }
@@ -357,15 +359,19 @@ private void test_inviting_makes_a_file_to_send() {
     fill_people(f.api);
     f.open(f.notes);
     f.expect("Everyone here can read, change and delete cards.");
-    f.invite("not a name", "two words");
+    f.invite("not a name", "three quiet words");
     f.expect("That isn't a GitHub username.");
-    f.fill(" @erin ", "two words");
+    f.fill(" @erin ", "three quiet words");
     f.expect("The project file");
     f.expect("Never with the file.");
+    f.expect("three quiet words");
+    f.invite_dialog.password_copy_btn.clicked();
+    assert(f.clipboard.text == "three quiet words");
+    f.expect("Copied. Holder clears it again in a minute.");
     assert(f.invite_dialog.title == "Now Send It to erin");
     assert(f.api.calls.contains("invite erin"));
     assert(string.joinv(",", f.api.calls.to_array()).contains("people p1,invite erin,sharing p1")); // read again
-    assert(f.api.last_export_pin == "two words");
+    assert(f.api.last_export_pin == "three quiet words");
     f.click("Save…");
     f.expect("Saved as My notes.holder. Attach it to your message.");
     assert(f.picker.suggested == "My notes.holder");
@@ -382,11 +388,39 @@ private void test_inviting_makes_a_file_to_send() {
     // Again, for someone who lost it. Nobody is invited twice, and the password can be another.
     f.pick("carol", "Send the File Again…");
     assert(wait_for_condition(() => f.invite_dialog.title == "A File for carol"));
-    assert(!f.invite_dialog.who_entry.visible);
-    f.invite_dialog.password_entry.text = "other words";
+    assert(!f.invite_dialog.who_entry.get_mapped());
+    ((!) f.invite_dialog.password_field).entry.buffer.text = "other quiet words";
     f.click("Make the File");
     assert(wait_for_condition(() => f.invite_dialog.title == "Now Send It to carol"));
-    assert(f.api.last_export_pin == "other words" && !f.api.calls.contains("invite carol"));
+    assert(f.api.last_export_pin == "other quiet words" && !f.api.calls.contains("invite carol"));
+    f.done();
+}
+
+private void test_an_invitation_comes_with_a_password() {
+    var f = new SharingFixture();
+    fill_people(f.api);
+    f.open(f.notes);
+    f.click("Invite Someone…");
+    assert(wait_for_condition(() => f.invite_dialog.shown_page() == "ask" &&
+                                    ((!) f.invite_dialog.password_field).text == f.api.made_password));
+    var field = (!) f.invite_dialog.password_field;
+    f.invite_dialog.who_entry.text = "erin";
+    assert(f.invite_dialog.go_btn.sensitive && !field.own);
+    // Nothing that Core would refuse can be sent.
+    field.entry.buffer.text = "too short";
+    assert(!f.invite_dialog.go_btn.sensitive);
+    f.expect("Use at least 12 characters.");
+    f.click("Make One for Me");
+    assert(wait_for_condition(() => f.invite_dialog.go_btn.sensitive));
+    // Words that come too late change neither the file nor what is shown to send.
+    var used = f.api.made_password;
+    f.api.made_password = "gravel harp igloo jigsaw kettle lemon";
+    f.api.make_password_ms = 30;
+    f.api.export_ms = 150;
+    f.click("Different Words");
+    f.invite_dialog.go_btn.clicked();
+    f.expect(used);
+    assert(f.api.last_export_pin == used);
     f.done();
 }
 
@@ -426,7 +460,7 @@ private void test_a_project_only_here_is_shared_in_one_go() {
     f.api.login = "alice";
     f.api.sign_in_status = "connected";
     assert(wait_for_condition(() => f.invite_dialog.shown_page() == "ask"));
-    assert(!f.invite_dialog.password_entry.visible);
+    assert(f.invite_dialog.password_field == null);
     f.api.refused_syncs = 1;
     f.fill("bob", "");
     assert(wait_for_condition(() => f.invite_dialog.title == "Now Send It to bob"));
@@ -507,7 +541,7 @@ private void test_a_file_that_fails_is_retried_without_inviting_again() {
     var f = new SharingFixture();
     f.open(f.notes);
     f.api.export_failure = "disk full";
-    f.invite("carol", "two words");
+    f.invite("carol", "three quiet words");
     f.expect("Couldn't make the project's file");
     f.api.export_failure = null;
     f.click("Invite");
@@ -529,7 +563,7 @@ private void test_nobody_is_sent_a_file_they_cant_use() {
     var f = new SharingFixture();
     f.open(f.notes);
     f.api.outcome = "no_such_account";
-    f.invite("nobody", "two words");
+    f.invite("nobody", "three quiet words");
     f.expect("GitHub has no account called nobody.");
     assert(f.api.last_export_pin == null);
     f.api.failure = "GitHub is limiting requests.";
@@ -566,7 +600,7 @@ private void test_inviting_carries_on_without_its_window() {
     var f = new SharingFixture();
     f.open(f.notes);
     f.expect("Everyone here can read");
-    f.invite("carol", "two words");
+    f.invite("carol", "three quiet words");
     f.api.held = true;
     assert(wait_for_condition(() => f.api.calls.contains("invite carol") || f.api.sync_project_git_calls > 0));
     f.expect("You can close this. Holder carries on.");
@@ -588,7 +622,7 @@ private void test_a_window_opened_later_shows_the_steps() {
     f.open(f.notes);
     f.expect("Everyone here can read");
     f.api.held_at = "invite carol";
-    f.invite("carol", "two words");
+    f.invite("carol", "three quiet words");
     assert(wait_for_condition(() => f.api.calls.contains("invite carol")));
     f.close(f.invite_dialog);
     f.click("Invite Someone…");
@@ -1066,6 +1100,7 @@ public void register_github_sharing_tests() {
     av_add_test("/app_views/github_sharing/join-stopped", test_what_stops_someone_joining);
     av_add_test("/app_views/github_sharing/join-closed", test_closing_the_window_stops_joining);
     av_add_test("/app_views/github_sharing/home", test_home_is_not_shared);
+    av_add_test("/app_views/github_sharing/made-password", test_an_invitation_comes_with_a_password);
     av_add_test("/app_views/github_sharing/first-time", test_a_project_only_here_is_shared_in_one_go);
     av_add_test("/app_views/github_sharing/allow-holder", test_sharing_waits_for_holder_to_be_allowed);
     av_add_test("/app_views/github_sharing/never-empty", test_nobody_is_invited_to_an_empty_project);

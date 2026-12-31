@@ -31,6 +31,7 @@ def search_payload(index=0):
         "updated_at": 2,
         "snippet": "Some [research] notes",
         "rank": -1.0 / (index + 1),
+        "card_type": None,
     }
 
 
