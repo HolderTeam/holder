@@ -395,6 +395,7 @@ std::map<std::string, std::string> CardStore::create_batch(
     card.card_id = id_remap.at(item.card_id);
     card.project_id = project_id;
     card.title = item.title;
+    card.card_type = item.card_type;
     card.rel_path = holder::core::card_rel_path(card.card_id);
     if (parents[index]) card.parent_card_id = id_remap.at(*parents[index]);
     card.created_at = item.created_at;
@@ -463,7 +464,14 @@ std::map<std::string, std::string> CardStore::create_batch(
 
     card_repo_.create(card);
     if (fts_) {
-      fts_->upsert_card(card.card_id, card.project_id, card.title, item.content, item.tags);
+      fts_->upsert_card(
+          card.card_id,
+          card.project_id,
+          card.title,
+          item.content,
+          item.tags,
+          item.prompted
+      );
     }
     tag_repo_.set_tags_for_card(
         project_id,
@@ -480,7 +488,10 @@ std::map<std::string, std::string> CardStore::create_batch(
     if (write_immediately) {
       git_->write_file(
           card.rel_path,
-          render_card_bytes(project, {card, links, milestones, item.tags, item.content, {}})
+          render_card_bytes(
+              project,
+              {card, links, milestones, item.tags, item.content, {}, item.prompted}
+          )
       );
       staged_paths.push_back(card.rel_path);
     } else {
@@ -507,7 +518,10 @@ std::map<std::string, std::string> CardStore::create_batch(
       paths.push_back(card.rel_path);
       writes.emplace_back(
           card.rel_path,
-          render_card_bytes(project, {card, links, milestones, item.tags, item.content, {}})
+          render_card_bytes(
+              project,
+              {card, links, milestones, item.tags, item.content, {}, item.prompted}
+          )
       );
     }
     commit_project_mutation(*fs_, *git_, project, tx, paths, {}, writes, commit_message);
@@ -519,7 +533,10 @@ std::map<std::string, std::string> CardStore::create_batch(
     const auto& item = read(order[i]);
     git_->write_file(
         card.rel_path,
-        render_card_bytes(project, {card, links, milestones, item.tags, item.content, {}})
+        render_card_bytes(
+            project,
+            {card, links, milestones, item.tags, item.content, {}, item.prompted}
+        )
     );
     staged_paths.push_back(card.rel_path);
   }

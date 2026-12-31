@@ -11,7 +11,7 @@ from typing import Annotated, Literal
 
 from authoring import MISSING, Field, Float64, Int64, Record, Timestamp
 
-from ..cards.models import CardId
+from ..cards.models import CardId, CardPrompt
 from ..links.models import LinkKind, LinkTargetId, LinkTargetType
 from ..locations.models import LocationConfiguration, LocationId, LocationProvider
 from ..milestones.models import MilestoneDate, MilestonePerson, MilestoneResolution
@@ -145,6 +145,11 @@ class RecoverySnapshotCard(Record):
     """The card's body."""
     tags: list[str]
     """The tags kept with the card, normalized. Tags written in its content are not listed."""
+    card_type: str | None
+    """What kind of card this is, such as ai or thread; null for a plain card. Snapshots before version 5 hold
+    only plain cards."""
+    prompted: CardPrompt | None
+    """What an AI card was asked and how that ended; null for other cards."""
     parent_card_id: CardId | None
     """The card's parent; null for a root card. Restore keeps a parent it also restores, and otherwise makes
     the card a root."""

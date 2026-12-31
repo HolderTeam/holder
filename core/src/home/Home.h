@@ -56,6 +56,12 @@ void update_home_mark(
 // project that can't be changed now; the next start tries again.
 void settle_home(holder::platform::Db& db, holder::git::GitOps& git);
 
+// In a Home: the one it became part of, by ID, as in the list of projects. The other devices that
+// have it follow (home/FollowHome.h).
+inline constexpr const char* kMovedRecords = "moved";
+// In the Home that was kept: those it took in from a server, and which commit of each.
+inline constexpr const char* kTakenInRecords = "taken-in";
+
 struct HomeRecord {
   std::string id;
   nlohmann::json body;

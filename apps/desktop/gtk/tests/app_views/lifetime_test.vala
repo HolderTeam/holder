@@ -58,7 +58,10 @@ private void test_project_settings_are_freed() {
     var api = new FakeGitHubApi();
     var project = SharingFixture.project("p1", "Notes", "plain", null);
     var sharing = new HolderLinux.SharingSettings(api, project);
-    lt_check("ProjectSettingsDialog", new HolderLinux.ProjectSettingsDialog(project, (owned) sharing));
+    var settings = new Settings.with_backend(HolderLinux.AppSettings.SCHEMA_ID, SettingsBackend.memory_settings_backend_new());
+    HolderLinux.ProjectOverrides.set_boolean(settings, project.project_id, HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS, true);
+    lt_check("ProjectSettingsDialog",
+             new HolderLinux.ProjectSettingsDialog(api, project, (owned) sharing, settings));
     var encrypted = SharingFixture.project("p2", "Diary", "encrypted_git", null);
     lt_check("RecoveryFileDialog", new HolderLinux.RecoveryFileDialog(
         new HolderLinux.RecoveryController(new RecoveryFileContext()), project, "", new SharingFilePicker(),
