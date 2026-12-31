@@ -84,6 +84,7 @@ add_executable(holder_daemon_tests
   HttpAiRuns_test.cpp
   AiRunQueryRoutes_test.cpp
   HttpAiRunEvents_test.cpp
+  AiTagAssignments_test.cpp
   HttpAiRunnerPullEvents_test.cpp
   HttpAiRunnerPullRoutes_test.cpp
   AiRunnerRoutes_test.cpp
@@ -214,6 +215,8 @@ add_executable(holder_daemon_tests
   ../src/api/AiRuns.cpp
   ../src/api/AiCardDecision.cpp
   ../src/api/AiPlanDecision.cpp
+  ../src/api/AiAssignmentUndo.cpp
+  ../src/api/AiTagAssignments.cpp
   ../src/api/AiStatus.cpp
   ../src/api/AiThreadRead.cpp
   ../src/api/AiThreadWrite.cpp

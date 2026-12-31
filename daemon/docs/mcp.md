@@ -196,15 +196,148 @@ The selection is checked by its digest. Card bodies, titles, tag text and
 reasons are not copied into the approval log. Reviewing, applying, retrying
 and undoing make no additional provider requests.
 
+### Delegate existing tags once
+
+**Plan changes** still asks you to review proposals. To let the Assistant
+save tags while you work elsewhere, select an assistant and choose
+**Delegate tags…**. Pick 1–16 saved plain notes from this project and
+1–8 tags already in use here. Check the project, notes, tags, runner,
+model, account and deadline. Only **Allow once and start** authorizes work.
+No saved preference starts an assignment.
+
+Holder can add one permitted tag per note, up to 12 saves and one model
+call per selected note. The ten minutes start at preview and include any
+pause. The assignment stays in its original project when you switch views
+or edit another project. Saves can sync to other devices.
+
+- Choose the built-in local runner for on-device inference. A cloud API
+  key or a named subscription model sends the selected note’s saved title
+  and body with the allowed tags to that provider, one note at a time.
+  This job has no conversation context, lookup tools or provider fallback.
+- An on-device model may only answer with one of the allowed tags or “none of these”.
+  Small models still pick wrong ones more often. The first note gets up to
+  three minutes, as a large model can take a while to load, and later ones 45
+  seconds. Replacing the model under the same name ends the assignment.
+- Holder skips changed notes. A title and body over 4,096 bytes together,
+  a doubtful result or an answer outside the list is left for review.
+  Check the saved tags too. An assistant can still pick the wrong allowed tag.
+- **Stop** in the Assistant or **Revoke** under **Preferences → Privacy**
+  ends permission. A request already sent can finish, but its answer is
+  discarded. Blocking cloud AI for the project ends cloud delegation.
+  Local MCP access is independent and exposes no delegation operations.
+- A Git lock can pause the assignment. After resolving it, **Resume…**
+  uses the same answer, selection, budget and deadline. An unconfirmed
+  save ends the run. Check History before deciding what to do next.
+  A daemon restart also ends permission. Start a new selection for any
+  remaining notes.
+
+The authenticated daemon holds one active permission in memory.
+`POST /ai/tag-assignments/preview` resolves the scope without calling
+the model. Confirm with `POST /ai/tag-assignments/{assignment_id}/run`.
+While that request is in progress, use `GET /ai/tag-assignments` to read
+progress and `POST /ai/tag-assignments/{assignment_id}/stop` to stop or
+revoke. A duplicate confirmation cannot repeat a call or save.
+
+### Delegate links to one destination
+
+Choose an assistant and select **Delegate links…**. Pick one destination
+and 1–16 other saved plain notes in this project. The destination needs
+a title of up to 512 bytes. For example, choose **Allotment planting
+plan** as the destination and select notes about
+seeds and planting dates as sources. Check the direction of the links,
+the titles and the card IDs, especially when two notes share a name.
+Only **Allow once and start** authorizes the assignment. Use **Plan
+changes** if you prefer to approve suggestions before saving.
+
+The assistant can add one ordinary reference from each matching source
+to that destination. It cannot pick a different destination, change the
+text or remove an existing link. Holder skips a source that already links
+to the destination without asking the model. A changed source is left for
+review. If the destination changes, the assignment stops, including when
+a paused save resumes.
+
+- The model receives one saved source title and body at a time, plus the
+  destination title. The destination body, card IDs and other notes stay
+  out of the prompt. A cloud assistant sends that prompt to the selected
+  provider. Blocking cloud AI for the project ends a cloud assignment.
+- Holder asks for a brief description of the connection and a decision.
+  It discards the description. Only an explicit match can add a link.
+  A model can still miss useful links or link unrelated notes.
+- Holder allows one active assignment at a time. It can add
+  up to 12 links in ten minutes including pauses, with one model call per
+  selected source. A source over 4,096 bytes for title and body together
+  is left for review without a model call. Use **Stop** or **Revoke**
+  to end permission. Already saved changes can sync.
+- The authenticated daemon uses `POST /ai/link-assignments/preview`,
+  `POST /ai/link-assignments/{assignment_id}/run`,
+  `GET /ai/link-assignments` and
+  `POST /ai/link-assignments/{assignment_id}/stop`. A tag confirmation
+  cannot start a link assignment or vice versa. These operations are
+  unavailable through local MCP and assistant lookup tools.
+
+### Create summary cards under one parent
+
+Choose an assistant and **Create summaries…**. Pick a saved parent note
+and 1–8 different saved plain notes in this project. For example, choose
+**Meeting briefs** as the parent and select the minutes from three meetings.
+Check the source titles, parent, provider, model, account and limits, then
+choose **Allow once and start**. The assistant can create one short summary
+per source without further approval. Existing cards stay unchanged. Check
+the results for mistakes before relying on them.
+
+- Holder names each child **Summary of** followed by the source title.
+  It skips a title already in use by a live child of that parent, including
+  a summary just created for another source with the same title.
+- Each call sends only one source’s saved title and body as project data.
+  The parent, card IDs, other notes and conversation stay out of the prompt.
+  A cloud assistant sends that data to the selected provider. The project
+  cloud block applies before and during the assignment.
+- Holder asks for a single sentence. It accepts one JSON field, `summary`,
+  with up to 512 bytes of single-line text. It rejects extra fields, tags
+  and Markdown links. The assistant cannot set the title, parent or metadata.
+  Holder skips sources over 4,096 bytes including the title, empty titles,
+  generated titles over 512 bytes and changes that would reorder other cards.
+- A changed source is skipped. A changed parent ends the run. The ten-minute
+  limit starts at preview and includes pauses. **Resume…** after a Git lock
+  reuses the pending answer. **Stop**, **Revoke** or a restart ends permission.
+  Completed Git saves remain and can sync to other devices.
+- The authenticated daemon provides `POST /ai/summary-assignments/preview`,
+  `POST /ai/summary-assignments/{assignment_id}/run`,
+  `GET /ai/summary-assignments` and
+  `POST /ai/summary-assignments/{assignment_id}/stop`. Only a summary
+  confirmation can start or resume this work. Local MCP and assistant
+  lookup tools cannot start assignments.
+
 ### Inspect an Assistant assignment
 
 Select the project without selecting an individual card. Open **History** and
 choose **Assistant assignments** from the filter. Each newly approved
-**Plan changes** selection appears once, even after a retry or restart.
+**Plan changes** selection or delegated assignment appears once, even
+after a retry or restart.
 The entry shows the assistant, the local profile that approved the work,
 when it was approved and how many changes and distinct cards were saved.
 
-Choose **Inspect assignment** to see each result in review order. Expand a
+For delegated tags, **Inspect changes** groups notes by the tag added in
+each recorded Git save. The titles come from those saves, so a later rename
+or edit cannot move a note into another group. For example, if **#garden**
+includes both **Peas** and **Invoice**, you can select just the save for
+**Invoice**. Skipped notes and saves that Holder cannot verify appear under
+**Other outcomes**. When a skipped note is still available, Holder labels
+its current title separately because the assignment made no save for it.
+
+For delegated links, **Inspect changes** shows source notes under the
+destination with both ends named as they were at the save. If a save
+cannot be loaded, use **Refresh History** to try again. To correct one
+misplaced link, select its source and choose **Undo selected…**. The
+preview shows current titles alongside the IDs. Removing the link leaves
+the destination and unrelated links alone.
+
+For summaries, **Inspect changes** groups new cards under the chosen parent
+as it appeared at each save. Each row identifies its source separately.
+Expand the change to read the saved text. **Undo selected…** offers to move
+eligible new cards to Trash. The sources and parent stay in place.
+
+For reviewed plans, choose **Inspect assignment**. Expand any individual
 save to inspect its Git ID and the exact change to the card, including tags
 and link destinations. If you used **Undo plan**, its saves appear alongside
 the original changes. A blocked, skipped or unconfirmed change is labelled
@@ -226,6 +359,59 @@ Pass the previous page’s `next_cursor` as `cursor` for older assignments.
 Each page holds up to 20 assignments. The endpoint is unavailable to MCP
 clients and assistant lookup tools. History does not extend the time during
 which an open review can apply or undo a plan.
+
+### Undo an Assistant assignment from History
+
+On the device and local profile that approved the work, open **Inspect
+assignment** or **Inspect changes**. Stop active work before undoing it.
+Tick individual saves and choose **Undo selected…**, or choose
+**Undo assignment…** to review all remaining confirmed saves. The original
+conversation can be closed or deleted. You can do this offline.
+
+Read the preview before choosing **Confirm undo**. For a link, the preview
+shows the destination's current title when available and its stable card ID
+so you can distinguish cards with the same name. Expand a save to see the
+original change. **Compare later changes** shows why Holder left a changed
+card alone. If the project changed since the preview, refresh and preview
+again. **Cancel** leaves the project alone.
+
+- Holder can remove an added tag or link while keeping a later text edit. If
+  someone removed the addition and put it back, Holder leaves it in place.
+  This can also happen after sync. For example, another device may have
+  edited the same note before it received the new tag. If the combined
+  history includes that version without the tag, Holder may be unable to
+  verify that the tag stayed on the note. Check the note before removing
+  the tag by hand. Restoring an earlier body requires the Assistant's
+  replacement text to have remained intact.
+- New cards stay in the project unless you explicitly tick **Move … to
+  Trash** for each one in the preview. If a creation depends on reversing
+  other steps, cancel and select those steps too. Holder never adds them
+  automatically. Later work, children, attachments and incoming links can
+  prevent moving a card to Trash.
+- Each reversal makes a new Git save, so it syncs like an ordinary edit.
+  **Refresh History** to see those saves with the original assignment.
+  Continue a partial undo here. The original review can no longer resume it.
+- If Git is busy, wait for it to finish and preview the remaining saves
+  again. A save interrupted with an unknown outcome needs investigation.
+  Holder won't repeat it. Even if Git created a commit, a later database
+  error may have rolled back the change. History keeps any known commit ID
+  for inspection and marks the outcome unconfirmed.
+- Undo requires the original save to be in the current project's history.
+  After a history rewrite, an old save can still open locally even when
+  Holder can no longer verify what happened since. The preview distinguishes
+  a save outside the current history from an unavailable save. If Holder
+  reaches the search limit (128 saves per card or 2,048 project commits)
+  before finding the original, it reports too many later saves. In each
+  case the change stays in place.
+
+The authenticated daemon accepts `POST /ai/assignments/{assignment_id}/undo`.
+Use `action: preview` with the project ID, selected original Git IDs in
+`saves`, an empty `preview` string and empty `trash` list. For `action: undo`,
+return the same selection, the preview value and only the creation save IDs
+explicitly chosen for Trash. The daemon checks the assignment and current
+versions again under the project lock. It never accepts replacement text or
+new link targets here. Neither action contacts a provider or exposes a tool
+to MCP or an assistant.
 
 ### Suggest tags and links
 

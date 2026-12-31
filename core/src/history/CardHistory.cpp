@@ -561,6 +561,17 @@ std::string describe_attachment(holder::git::GitRepo& repo, const CardHistoryEnt
 
 } // namespace
 
+holder::core::ParsedCardFile read_saved_card(
+    holder::git::GitRepo& repo,
+    const holder::model::Project& project,
+    const std::string& card_id,
+    const std::string& oid
+) {
+  auto snapshot = snapshot_at(repo, project, card_id, oid);
+  if (!snapshot.exists) throw std::runtime_error("Card save unavailable.");
+  return std::move(snapshot.card);
+}
+
 std::vector<CardDiffLine> compare_card_text(
     const std::string& original,
     const std::string& revised,
