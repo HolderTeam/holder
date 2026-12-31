@@ -7,6 +7,7 @@
 
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
@@ -17,6 +18,7 @@
 #include "home/ProjectList.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
+#include "model/ConflictError.h"
 #include "platform/DatabaseRebuild.h"
 #include "platform/Migrations.h"
 #include "privacy/ProjectPrivacy.h"
@@ -472,6 +474,175 @@ TEST_CASE("A project taken off one device stays on the others", "[home][project-
   CHECK(phone.listed(project.project_id).is_object());
   CHECK(laptop.repo().get(project.project_id));
   CHECK_FALSE(phone.repo().get(project.project_id));
+}
+
+TEST_CASE("A project removed from the list goes from it on every device", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto finished = laptop.make("Finished", world.server("finished"));
+  const auto id = finished.project_id;
+  laptop.write_card(finished, "Report");
+  laptop.sync(id);
+  laptop.sync(home_id);
+  const auto folders = [](const std::string&) {
+    return std::vector<fs::path>{};
+  };
+  const auto missing = [&](Device& device, bool removed = false) {
+    return device.use([&] {
+      return home::missing_projects(device.db, folders, removed);
+    });
+  };
+  const auto remove_from_list = [&](Device& device) {
+    return device.use([&] {
+      return home::remove_missing_project(device.db, device.git, id, folders, ++device.now);
+    });
+  };
+  // Not while its cards are here.
+  CHECK_THROWS_AS(remove_from_list(laptop), holder::model::ConflictError);
+
+  SECTION("A new device doesn't open it, and can bring it back") {
+    laptop.remove(id);
+    const auto before = laptop.listed(id);
+    REQUIRE(remove_from_list(laptop));
+    CHECK(missing(laptop).empty());
+    REQUIRE(missing(laptop, true).size() == 1);
+    // Home keeps the key, which may be the only one there is.
+    const auto after = laptop.listed(id);
+    for (const auto& [field, value] : before.items())
+      if (field != "updated_at") CHECK(after.at(field) == value);
+    laptop.sync(home_id);
+
+    world.open_home_on_phone();
+    CHECK_FALSE(phone.repo().get(id));
+    CHECK(missing(phone).empty());
+    REQUIRE(missing(phone, true).size() == 1);
+
+    REQUIRE(phone.use([&] {
+      return home::open_missing_project(phone.db, &phone.fts, phone.git, id, folders, ++phone.now);
+    }));
+    phone.sync(id);
+    CHECK(phone.use([&] {
+      return holder::card::CardRepo(phone.db).list_all(id).size();
+    }) == 1);
+    CHECK(missing(phone, true).empty());
+    phone.sync(home_id);
+    laptop.sync(home_id);
+    CHECK(missing(laptop, true).empty());
+    CHECK(missing(laptop).size() == 1);
+  }
+
+  SECTION("Bringing it back keeps what Home learns meanwhile") {
+    laptop.remove(id);
+    fs::remove_all(finished.root_path);
+    REQUIRE(remove_from_list(laptop));
+    const auto moved = world.server("moved");
+    int syncs = 0;
+    laptop.use([&] {
+      const auto home_syncs = [&](const std::string&) {
+        const auto home_project = *laptop.repo().get(home_id);
+        auto record = *home::get_home_record(home_project, "projects", id);
+        record["git_remote_url"] = moved;
+        home::put_home_record(laptop.git, home_project, "projects", id, record);
+        ++syncs;
+        return std::vector<fs::path>{};
+      };
+      REQUIRE(home::open_missing_project(
+          laptop.db,
+          &laptop.fts,
+          laptop.git,
+          id,
+          home_syncs,
+          ++laptop.now
+      ));
+    });
+    CHECK(syncs == 1);
+    CHECK(laptop.listed(id)["git_remote_url"] == moved);
+    CHECK_FALSE(laptop.listed(id).contains("removed_at"));
+  }
+
+  SECTION("It doesn't come back while Home can't note it") {
+    laptop.remove(id);
+    REQUIRE(remove_from_list(laptop));
+    const auto open = [&] {
+      return laptop.use([&] {
+        return home::open_missing_project(
+            laptop.db,
+            &laptop.fts,
+            laptop.git,
+            id,
+            folders,
+            ++laptop.now
+        );
+      });
+    };
+    const auto lock = fs::path(laptop.repo().get(home_id)->root_path) / ".git/index.lock";
+    std::ofstream(lock).put(' ');
+    CHECK_THROWS(open());
+    CHECK_FALSE(laptop.repo().get(id));
+    CHECK(missing(laptop, true).size() == 1);
+    fs::remove(lock);
+    CHECK(open());
+    CHECK_FALSE(laptop.listed(id).contains("removed_at"));
+  }
+
+  SECTION("One that only another device has is listed again once it syncs") {
+    const auto recipes = laptop.make("Recipes");
+    laptop.sync(home_id);
+    world.open_home_on_phone();
+    REQUIRE(phone.use([&] {
+      return home::remove_missing_project(
+          phone.db,
+          phone.git,
+          recipes.project_id,
+          folders,
+          ++phone.now
+      );
+    }));
+    phone.sync(home_id);
+    laptop.sync(home_id);
+    laptop.settle();
+    CHECK(laptop.listed(recipes.project_id).contains("removed_at"));
+    laptop.set_remote(recipes.project_id, world.server("recipes"));
+    laptop.sync(recipes.project_id);
+    laptop.sync(home_id);
+    CHECK_FALSE(laptop.listed(recipes.project_id).contains("removed_at"));
+    phone.sync(home_id);
+    CHECK(phone.repo().get(recipes.project_id));
+  }
+
+  SECTION("A device that has it keeps it, without listing it again") {
+    world.open_home_on_phone();
+    phone.sync(id);
+    phone.sync(home_id);
+    laptop.sync(home_id);
+    laptop.remove(id);
+    REQUIRE(remove_from_list(laptop));
+    laptop.sync(home_id);
+    phone.sync(home_id);
+    phone.settle();
+    CHECK(phone.repo().get(id));
+    phone.sync(home_id);
+    laptop.sync(home_id);
+    laptop.settle();
+    CHECK(missing(laptop).empty());
+    CHECK_FALSE(laptop.repo().get(id));
+    // Nor when it goes from there too.
+    phone.remove(id);
+    phone.settle();
+    CHECK(missing(phone).empty());
+  }
+
+  SECTION("Opened from a file, it is listed again") {
+    laptop.remove(id);
+    REQUIRE(remove_from_list(laptop));
+    laptop.use([&] {
+      laptop.repo().create(finished);
+    });
+    laptop.settle();
+    laptop.remove(id);
+    CHECK(missing(laptop, true).empty());
+    CHECK(missing(laptop).size() == 1);
+  }
 }
 
 TEST_CASE("The other devices follow a project to a new address", "[home][project-list]") {

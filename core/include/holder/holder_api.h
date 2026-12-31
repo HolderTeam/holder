@@ -5448,11 +5448,13 @@ int holder_list_project_activity(
 /* List the person's projects whose cards aren't on this device, by name, and why.
  * Home lists every project its person has. A device that has a Home opens the ones that have synced
  * by itself, so what is left here needs someone to know about it. On a device without a Home, only
- * projects waiting for their first sync are listed. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ * projects waiting for their first sync are listed. removed: List the projects the person removed
+ * from their list instead. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_list_missing_projects(
     holder_context* context,
+    bool removed,
     holder_arena* arena,
     const holder_missing_project_list** out_missing_project_list,
     holder_error** out_error
@@ -5462,15 +5464,33 @@ int holder_list_missing_projects(
  * A project whose folder is still here comes back with the cards in it, those that never synced
  * included. Otherwise its cards come with its next sync. A project that isn't in Home's list is
  * NotFound. One that is here already, that only another device has, or whose record can't be used,
- * is a Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
- * HOLDER_ERROR_REPOSITORY_LOCKED.
+ * is a Conflict. One that was removed from the list is in it again. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_open_missing_project(
     holder_context* context,
     const char* project_id,
     holder_arena* arena,
     const holder_project** out_project,
+    holder_error** out_error
+);
+
+/* Remove a project from Home's list, on all of the person's devices.
+ * For a project they are finished with, that isn't on this device. No device lists it or opens it
+ * by itself any more; one that has its cards keeps them. Nothing is deleted from a server. Home
+ * keeps the project's key, so open_missing_project can still bring it back.
+ *
+ * A project that isn't in Home's list is NotFound. One that is on this device, or whose record
+ * can't be read, is a Conflict. Doing it again changes nothing. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_remove_missing_project(
+    holder_context* context,
+    const char* project_id,
+    holder_arena* arena,
+    const holder_missing_project** out_missing_project,
     holder_error** out_error
 );
 

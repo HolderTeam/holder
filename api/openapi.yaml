@@ -4504,6 +4504,13 @@ paths:
         for their
 
         first sync are listed.'
+      parameters:
+      - name: removed
+        in: query
+        required: false
+        schema: {type: boolean, description: List the projects the person removed from their list instead.,
+          default: false, title: Removed}
+        description: List the projects the person removed from their list instead.
       responses:
         '200':
           description: Successful Response
@@ -4549,7 +4556,10 @@ paths:
         Otherwise its cards come with its next sync. A project that isn''t in Home''s list is NotFound.
         One that is here
 
-        already, that only another device has, or whose record can''t be used, is a Conflict.'
+        already, that only another device has, or whose record can''t be used, is a Conflict. One that
+        was removed from
+
+        the list is in it again.'
       parameters:
       - name: project_id
         in: path
@@ -4561,6 +4571,74 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ProjectResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose. An encrypted project''s key is not on this device; the project''s
+            recovery token restores it. Git''s lock files stop Holder changing the project: another program
+            is using its repository, or one stopped before it finished and left them behind. The change
+            is not saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /missing-projects/{project_id}/remove:
+    post:
+      summary: Remove a project from Home's list, on all of the person's devices.
+      description: 'For a project they are finished with, that isn''t on this device. No device lists
+        it or opens it by itself any
+
+        more; one that has its cards keeps them. Nothing is deleted from a server. Home keeps the project''s
+        key, so
+
+        open_missing_project can still bring it back.
+
+
+        A project that isn''t in Home''s list is NotFound. One that is on this device, or whose record
+        can''t be read, is
+
+        a Conflict. Doing it again changes nothing.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MissingProjectResponse'}
         '400':
           description: Invalid argument.
           content:
@@ -19239,6 +19317,13 @@ components:
       type: object
       required: [ok, data]
       title: MissingProjectListResponse
+    MissingProjectResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/MissingProject'}
+      type: object
+      required: [ok, data]
+      title: MissingProjectResponse
     MovedCard:
       properties:
         old_card_id: {$ref: '#/components/schemas/CardId', description: 'The card''s ID in the project

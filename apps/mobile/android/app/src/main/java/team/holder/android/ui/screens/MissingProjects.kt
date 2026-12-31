@@ -3,6 +3,7 @@ package team.holder.android.ui.screens
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -58,28 +59,45 @@ fun whyMissing(project: MissingProject): String = when (project.reason) {
     MissingProjectReason.CANNOT_OPEN -> if (project.canBeOpened) "Holder couldn't open it here yet." else UNREADABLE
 }
 
+/** Why one the person removed from their list can or can't come back. */
+fun whyRemoved(project: MissingProject): String =
+    if (project.canBeOpened) "You removed it from your list." else whyMissing(project)
+
+/** Whether it can be removed from the list: not one whose record can't be read. */
+fun canBeRemoved(project: MissingProject): Boolean =
+    project.reason != MissingProjectReason.NOT_FETCHED && project.name != null
+
 /** The dialog, with reading the list and bringing one back. [onChanged] runs after one came back. */
 @Composable
 fun MissingProjects(onChanged: suspend () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var missing by remember { mutableStateOf<List<MissingProject>?>(null) }
+    var removed by remember { mutableStateOf<List<MissingProject>>(emptyList()) }
+    var toRemove by remember { mutableStateOf<MissingProject?>(null) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
     val localNetwork = rememberLocalNetworkPermission()
     LocalNetworkPermissionDialog(localNetwork)
 
     suspend fun refresh() {
-        runCatching { withContext(Dispatchers.IO) { HolderNative.listMissingProjects() } }
-            .onSuccess { missing = notInTheList(it) }
+        runCatching {
+            withContext(Dispatchers.IO) { HolderNative.listMissingProjects() to HolderNative.listRemovedProjects() }
+        }
+            .onSuccess { (listed, those) ->
+                missing = notInTheList(listed)
+                removed = those
+            }
             .onFailure { problem = "Couldn't look for your projects: ${it.message}" }
     }
     LaunchedEffect(Unit) { refresh() }
 
     MissingProjectsDialog(
         missing = missing,
+        removed = removed,
         busy = busy,
         problem = problem,
+        onRemove = { toRemove = it },
         onBringBack = { project ->
             if (!busy) {
                 busy = true
@@ -100,16 +118,52 @@ fun MissingProjects(onChanged: suspend () -> Unit, onDismiss: () -> Unit) {
         },
         onDismiss = onDismiss,
     )
+
+    toRemove?.let { project ->
+        AlertDialog(
+            onDismissRequest = { toRemove = null },
+            title = { Text("Remove “${project.name}” from your projects?") },
+            text = {
+                Text(
+                    "None of your devices will list it any more. A device that has its cards keeps them, and a copy on " +
+                        "a server isn't deleted.\n\nYou can bring it back later, from this list.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    toRemove = null
+                    if (busy) return@TextButton
+                    busy = true
+                    problem = null
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) { HolderNative.removeMissingProject(project.projectId) }
+                        }
+                            .onSuccess {
+                                onChanged()
+                                refresh()
+                            }
+                            .onFailure { problem = "Couldn't remove it from your projects: ${it.message}" }
+                        busy = false
+                    }
+                }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { toRemove = null }) { Text("Cancel") } },
+        )
+    }
 }
 
 @Composable
 fun MissingProjectsDialog(
     missing: List<MissingProject>?,
+    removed: List<MissingProject>,
     busy: Boolean,
     problem: String?,
     onBringBack: (MissingProject) -> Unit,
+    onRemove: (MissingProject) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var showRemoved by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Not on this device") },
@@ -121,10 +175,29 @@ fun MissingProjectsDialog(
                     Column {
                         Text(project.name ?: "A project whose name can't be read", style = MaterialTheme.typography.titleMedium)
                         Text(whyMissing(project), style = MaterialTheme.typography.bodyMedium)
-                        if (project.canBeOpened) {
-                            TextButton(enabled = !busy, onClick = { onBringBack(project) }) {
-                                Text(if (project.reason == MissingProjectReason.REMOVED_HERE) "Bring back" else "Try again")
+                        Row {
+                            if (project.canBeOpened) {
+                                TextButton(enabled = !busy, onClick = { onBringBack(project) }) {
+                                    Text(if (project.reason == MissingProjectReason.REMOVED_HERE) "Bring back" else "Try again")
+                                }
                             }
+                            if (canBeRemoved(project)) {
+                                TextButton(enabled = !busy, onClick = { onRemove(project) }) { Text("Remove…") }
+                            }
+                        }
+                    }
+                }
+                if (removed.isNotEmpty()) {
+                    TextButton(onClick = { showRemoved = !showRemoved }) {
+                        Text(if (showRemoved) "Hide removed projects" else "Show removed projects")
+                    }
+                }
+                if (showRemoved) removed.forEach { project ->
+                    Column {
+                        Text(project.name ?: "A project whose name can't be read", style = MaterialTheme.typography.titleMedium)
+                        Text(whyRemoved(project), style = MaterialTheme.typography.bodyMedium)
+                        if (project.canBeOpened) {
+                            TextButton(enabled = !busy, onClick = { onBringBack(project) }) { Text("Bring back") }
                         }
                     }
                 }

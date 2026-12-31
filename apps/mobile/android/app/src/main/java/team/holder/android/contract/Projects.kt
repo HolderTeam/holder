@@ -272,18 +272,34 @@ object Projects {
      */
     external fun listMissingProjects(
         contextHandle: Long,
+        removed: Boolean = false,
     ): List<MissingProject>
 
     /**
      * Open a project from Home's list on this device, such as one that was taken off it.
      * A project whose folder is still here comes back with the cards in it, those that never synced included.
      * Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One that is here
-     * already, that only another device has, or whose record can't be used, is a Conflict.
+     * already, that only another device has, or whose record can't be used, is a Conflict. One that was removed from
+     * the list is in it again.
      */
     external fun openMissingProject(
         contextHandle: Long,
         projectId: String,
     ): Project
+
+    /**
+     * Remove a project from Home's list, on all of the person's devices.
+     * For a project they are finished with, that isn't on this device. No device lists it or opens it by itself any
+     * more; one that has its cards keeps them. Nothing is deleted from a server. Home keeps the project's key, so
+     * open_missing_project can still bring it back.
+     *
+     * A project that isn't in Home's list is NotFound. One that is on this device, or whose record can't be read, is
+     * a Conflict. Doing it again changes nothing.
+     */
+    external fun removeMissingProject(
+        contextHandle: Long,
+        projectId: String,
+    ): MissingProject
 
     /**
      * Make the Home a person already has, from another device, this device's Home too.

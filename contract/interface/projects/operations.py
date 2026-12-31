@@ -78,7 +78,9 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/missing-projects", errors=[KeyringUnavailable, KeyMissing, DataCorrupted])
-    def list_missing_projects() -> list[MissingProject]:
+    def list_missing_projects(
+        removed: Annotated[bool, Query(description="List the projects the person removed from their list instead.")] = False,
+    ) -> list[MissingProject]:
         """List the person's projects whose cards aren't on this device, by name, and why.
 
         Home lists every project its person has. A device that has a Home opens the ones that have synced by itself, so
@@ -94,7 +96,22 @@ def register(contract: Contract) -> None:
 
         A project whose folder is still here comes back with the cards in it, those that never synced included.
         Otherwise its cards come with its next sync. A project that isn't in Home's list is NotFound. One that is here
-        already, that only another device has, or whose record can't be used, is a Conflict.
+        already, that only another device has, or whose record can't be used, is a Conflict. One that was removed from
+        the list is in it again.
+        """
+
+
+    @contract.route("POST", "/missing-projects/{project_id}/remove",
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def remove_missing_project(project_id: Annotated[ProjectId, Path()]) -> MissingProject:
+        """Remove a project from Home's list, on all of the person's devices.
+
+        For a project they are finished with, that isn't on this device. No device lists it or opens it by itself any
+        more; one that has its cards keeps them. Nothing is deleted from a server. Home keeps the project's key, so
+        open_missing_project can still bring it back.
+
+        A project that isn't in Home's list is NotFound. One that is on this device, or whose record can't be read, is
+        a Conflict. Doing it again changes nothing.
         """
 
 
