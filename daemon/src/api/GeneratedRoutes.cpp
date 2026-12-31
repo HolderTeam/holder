@@ -12,6 +12,7 @@
 #include "api/generated/ContractRoutes.h"
 #include "api/generated/DaemonRoutes.h"
 #include "api/support/HttpResponses.h"
+#include "api/support/StorageProviders.h"
 #include "api/support/StreamServer.h"
 #include "capi/Context.h"
 #include "index/FtsIndexer.h"
@@ -326,6 +327,11 @@ bool dispatch_generated_routes(
     const auto paths = holder::core::Paths::resolve("holder");
     core.projects_root = holder::core::default_projects_root();
     core.registry_path = paths.project_registry_path();
+    if (secret_store != nullptr)
+      core.host_storage = {
+          support::storage_opener(*secret_store),
+          paths.cache_dir / "asset-staging"
+      };
     if (const auto answered = contract_http::dispatch(method, path, req.body(), core)) {
       res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       return true;

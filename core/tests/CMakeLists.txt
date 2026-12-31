@@ -160,6 +160,7 @@ add_executable(holder_core_tests
   Tokenize_test.cpp
   Keyphrases_test.cpp
   ContractAssets_test.cpp
+  ContractMoveCards_test.cpp
   TimeZones_test.cpp
   CardFrontMatter_test.cpp
   CardPaths_test.cpp

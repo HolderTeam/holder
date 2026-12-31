@@ -400,4 +400,45 @@ void AssetImportService::retrieve(
   }
 }
 
+holder::model::Asset AssetImportService::copy(
+    const SelectedAsset& selected,
+    const holder::model::Placement& placement,
+    StorageProvider& source,
+    const holder::model::Project& project,
+    const holder::model::Location& location,
+    StorageProvider& destination,
+    const std::string& resource_id,
+    long long now
+) {
+  auto asset = selected.asset;
+  asset.asset_id = uuid_v4_();
+  asset.resource_id = resource_id;
+  asset.placements.clear();
+  std::filesystem::create_directories(staging_root_);
+  const auto plain = staging_root_ / (asset.asset_id + ".moving");
+  const auto staging_file = staging_root_ / (asset.asset_id + ".staged");
+  try {
+    retrieve(selected, placement, source, plain);
+    const auto staged = stage_asset_file(plain, staging_file, project, resource_id, asset.asset_id);
+    remove_quietly(plain);
+    holder::model::Placement stored;
+    stored.placement_id = uuid_v4_();
+    stored.asset_id = asset.asset_id;
+    stored.location_id = location.location_id;
+    stored.object_key = object_key_for(location, project.project_id, asset.asset_id);
+    stored.encoding = staged.encoding;
+    stored.stored_byte_size = staged.stored.byte_size;
+    stored.stored_sha256 = staged.stored.sha256;
+    stored.created_at = now;
+    destination.put(stored.object_key, staging_file, staged.stored.byte_size, staged.stored.sha256);
+    asset.placements.push_back(std::move(stored));
+  } catch (...) {
+    remove_quietly(plain);
+    remove_quietly(staging_file);
+    throw;
+  }
+  remove_quietly(staging_file);
+  return asset;
+}
+
 } // namespace holder::resource

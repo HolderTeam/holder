@@ -258,6 +258,37 @@ class CardMove(Record):
     cards; omit for its current parent. Ignored by the other intents."""
 
 
+class CardMoveToProject(Record):
+    """The project a card moves to, and where that project keeps the files attached to it."""
+
+    project_id: ProjectId
+    """The project to move the card to."""
+    location_id: Annotated[str, Field(min_length=1)] | MISSING = MISSING
+    """The storage location, in that project, for the attached files. May be left out when it has only one, or when
+    nothing is attached."""
+
+
+class MovedCard(Record):
+    """The ID a card had, and the one it has in its new project."""
+
+    old_card_id: CardId
+    """The card's ID in the project it came from, where it is in the trash."""
+    new_card_id: CardId
+    """The card's ID in the project it moved to."""
+
+
+class CardsMoved(Record):
+    """A card in its new project, with what came along and what didn't."""
+
+    card: Card
+    """The card, in the project it moved to."""
+    moved: list[MovedCard]
+    """The card and every card below it, parents before their children."""
+    people_left_behind: list[str]
+    """The IDs of people the cards were linked to. They are only known in the project the cards came from, so those
+    links stayed there."""
+
+
 class TagCount(Record):
     """A tag and how many of a project's live cards carry it."""
 

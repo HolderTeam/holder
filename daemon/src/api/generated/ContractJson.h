@@ -1752,6 +1752,14 @@ template <> struct codec<holder::contract::KeptCardVersions> {
   static json encode(const holder::contract::KeptCardVersions& value);
   static holder::contract::KeptCardVersions decode(const json& value);
 };
+template <> struct codec<holder::contract::MovedCard> {
+  static json encode(const holder::contract::MovedCard& value);
+  static holder::contract::MovedCard decode(const json& value);
+};
+template <> struct codec<holder::contract::CardsMoved> {
+  static json encode(const holder::contract::CardsMoved& value);
+  static holder::contract::CardsMoved decode(const json& value);
+};
 template <> struct codec<holder::contract::TagCount> {
   static json encode(const holder::contract::TagCount& value);
   static holder::contract::TagCount decode(const json& value);
@@ -2387,6 +2395,10 @@ template <> struct codec<holder::contract::CardVersionToKeep> {
 template <> struct codec<holder::contract::CardMove> {
   static json encode(const holder::contract::CardMove& value);
   static holder::contract::CardMove decode(const json& value);
+};
+template <> struct codec<holder::contract::CardMoveToProject> {
+  static json encode(const holder::contract::CardMoveToProject& value);
+  static holder::contract::CardMoveToProject decode(const json& value);
 };
 template <> struct codec<holder::contract::NewLink> {
   static json encode(const holder::contract::NewLink& value);
@@ -4412,6 +4424,80 @@ inline holder::contract::KeptCardVersions codec<holder::contract::KeptCardVersio
     out.copy_card = codec<holder::contract::Card>::decode(item);
   } else if (!value.contains("copy_card")) {
     throw std::invalid_argument("copy_card is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::MovedCard>::encode(const holder::contract::MovedCard& value) {
+  json result = json::object();
+  result["old_card_id"] = codec<std::string>::encode(value.old_card_id);
+  result["new_card_id"] = codec<std::string>::encode(value.new_card_id);
+  return result;
+}
+inline holder::contract::MovedCard codec<holder::contract::MovedCard>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a MovedCard object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "old_card_id" && it.key() != "new_card_id")
+      throw std::invalid_argument("MovedCard has no field " + it.key());
+  holder::contract::MovedCard out;
+  if (value.contains("old_card_id") && !value.at("old_card_id").is_null()) {
+    const auto& item = value.at("old_card_id");
+    out.old_card_id = check_text(
+        decode_field<std::string>(item, "old_card_id"),
+        "old_card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("old_card_id is required and must not be null");
+  }
+  if (value.contains("new_card_id") && !value.at("new_card_id").is_null()) {
+    const auto& item = value.at("new_card_id");
+    out.new_card_id = check_text(
+        decode_field<std::string>(item, "new_card_id"),
+        "new_card_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("new_card_id is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardsMoved>::encode(const holder::contract::CardsMoved& value) {
+  json result = json::object();
+  result["card"] = codec<holder::contract::Card>::encode(value.card);
+  result["moved"] = codec<std::vector<holder::contract::MovedCard>>::encode(value.moved);
+  result["people_left_behind"] = codec<std::vector<std::string>>::encode(value.people_left_behind);
+  return result;
+}
+inline holder::contract::CardsMoved codec<holder::contract::CardsMoved>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a CardsMoved object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card" && it.key() != "moved" && it.key() != "people_left_behind")
+      throw std::invalid_argument("CardsMoved has no field " + it.key());
+  holder::contract::CardsMoved out;
+  if (value.contains("card") && !value.at("card").is_null()) {
+    const auto& item = value.at("card");
+    out.card = codec<holder::contract::Card>::decode(item);
+  } else {
+    throw std::invalid_argument("card is required and must not be null");
+  }
+  if (value.contains("moved") && !value.at("moved").is_null()) {
+    const auto& item = value.at("moved");
+    out.moved = decode_field<std::vector<holder::contract::MovedCard>>(item, "moved");
+  } else {
+    throw std::invalid_argument("moved is required and must not be null");
+  }
+  if (value.contains("people_left_behind") && !value.at("people_left_behind").is_null()) {
+    const auto& item = value.at("people_left_behind");
+    out.people_left_behind = check_text_items(
+        decode_field<std::vector<std::string>>(item, "people_left_behind"),
+        "people_left_behind"
+    );
+  } else {
+    throw std::invalid_argument("people_left_behind is required and must not be null");
   }
   return out;
 }
@@ -14212,6 +14298,47 @@ inline holder::contract::CardMove codec<holder::contract::CardMove>::decode(cons
     );
   } else if (value.contains("parent_card_id")) {
     out.parent_card_id.emplace();
+  }
+  return out;
+}
+
+inline json codec<holder::contract::CardMoveToProject>::encode(
+    const holder::contract::CardMoveToProject& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  if (value.location_id) result["location_id"] = codec<std::string>::encode(*value.location_id);
+  return result;
+}
+inline holder::contract::CardMoveToProject codec<holder::contract::CardMoveToProject>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a CardMoveToProject object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "location_id")
+      throw std::invalid_argument("CardMoveToProject has no field " + it.key());
+  holder::contract::CardMoveToProject out;
+  if (value.contains("project_id") && !value.at("project_id").is_null()) {
+    const auto& item = value.at("project_id");
+    out.project_id = check_text(
+        decode_field<std::string>(item, "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_id is required and must not be null");
+  }
+  if (value.contains("location_id") && !value.at("location_id").is_null()) {
+    const auto& item = value.at("location_id");
+    out.location_id = check_text(
+        decode_field<std::string>(item, "location_id"),
+        "location_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (value.contains("location_id")) {
+    throw std::invalid_argument("location_id must not be null");
   }
   return out;
 }
