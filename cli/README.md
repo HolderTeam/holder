@@ -45,7 +45,8 @@ holderctl ai provider logout chadjeopardy
 
 `set-key` asks for the key without showing it, or reads it from standard input, for example from a password
 manager. A run uses the plan or the key, whichever `ai run --auth plan|api_key` names, and never falls back
-to the other. The sign-in and keys belong to the daemon, so the desktop app has the same ones.
+to the other. The sign-in and keys belong to the daemon, so the desktop app has the same ones. If the plan's
+sign-in can't be read, `status` says why and still shows the key; with `--json` the reason is in `plan.error`.
 
 ## Card hierarchy
 
