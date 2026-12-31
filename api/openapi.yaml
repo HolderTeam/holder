@@ -4023,6 +4023,34 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /passwords/generate:
+    post:
+      summary: Make up a password for a recovery file or an invitation.
+      description: 'Six words chosen at random, which is too many to guess and few enough to write down.
+        Each call
+
+        gives another. It is not logged or stored.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GeneratedPasswordResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ping:
     get:
       summary: Liveness check returning plain text, unauthenticated.
@@ -15208,6 +15236,22 @@ components:
       required: [resource_id, asset_id, plaintext_sha256]
       title: ExtractionSource
       description: The exact asset bytes from which text was extracted.
+    GeneratedPassword:
+      properties:
+        password: {type: string, title: Password, description: 'Six ordinary words in lower case, with
+            a space between each. Nothing keeps a copy, so show it to the user.'}
+      additionalProperties: false
+      type: object
+      required: [password]
+      title: GeneratedPassword
+      description: A password Core made up.
+    GeneratedPasswordResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/GeneratedPassword'}
+      type: object
+      required: [ok, data]
+      title: GeneratedPasswordResponse
     GitHubAccount:
       properties:
         account_id: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,

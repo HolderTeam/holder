@@ -301,4 +301,6 @@ RecoveryTokenGlobalImportResult import_recovery_token_global(
   });
 }
 
+GeneratedPassword generate_password() { return {holder::privacy::generate_password()}; }
+
 } // namespace holder::contract

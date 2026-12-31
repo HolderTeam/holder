@@ -106,6 +106,10 @@ A file can be attacked offline for years, so the password alone has to hold.
   `core/tests/data/password_vectors.json` has examples.
 - A new file needs 12 characters after that. Opening one has no minimum.
 
+`POST /passwords/generate` makes a password up: six words from a list of 7,776,
+about 77 bits. No word starts with another, so it still means the same words
+without its spaces.
+
 ## Trust Model
 
 - `project_id` is authoritative identity.

@@ -7,6 +7,13 @@ from authoring import Field, Record
 from ..projects.ids import ProjectId
 
 
+class GeneratedPassword(Record):
+    """A password Core made up."""
+
+    password: str
+    """Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user."""
+
+
 class RecoveryTokenExportRequest(Record):
     """Password for the file, and who the file is for."""
 

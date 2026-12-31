@@ -12,6 +12,7 @@ from ..projects.ids import ProjectId
 from ..projects.models import Project, ProjectName
 from .errors import RecoveryTokenFromAnotherVersion, RecoveryTokenInvalid
 from .models import (
+    GeneratedPassword,
     ProjectRecoveryTokenExportResult,
     ProjectRecoveryTokenImportResult,
     RecoveryTokenExportRequest,
@@ -83,6 +84,14 @@ def register(contract: Contract) -> None:
         An empty project returns zero bytes. The download includes plaintext names, claims and
         Markdown even for encrypted projects. It includes linked and cited resource declarations
         but omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.
+        """
+
+    @contract.route("POST", "/passwords/generate", context="none")
+    def generate_password() -> GeneratedPassword:
+        """Make up a password for a recovery file or an invitation.
+
+        Six words chosen at random, which is too many to guess and few enough to write down. Each call
+        gives another. It is not logged or stored.
         """
 
     @contract.route("POST", "/projects/{project_id}/recovery-token/export",
