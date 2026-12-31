@@ -17,6 +17,11 @@ if curl -fsSL --retry 3 -o "$dir/packages.sha256" "$url/packages.sha256"; then
     # GitHub stores release assets with ~ as ., so fetch that name and keep the package's own.
     curl -fsSL --retry 3 -o "$dir/$name" "$url/${name//\~/.}"
   done < "$dir/packages.sha256"
+  # Not every sha256sum refuses an empty list.
+  if [[ ! -s "$dir/packages.sha256" ]]; then
+    echo 'Empty package manifest' >&2
+    exit 1
+  fi
   (cd "$dir" && sha256sum -c packages.sha256)
   found=true
   echo "Took Ubuntu runtime packages from $key"

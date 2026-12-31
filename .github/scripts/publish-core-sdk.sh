@@ -56,7 +56,7 @@ jq --arg repo "$repo" --arg tag "$tag" --arg run "$RUN_URL" '
 
 # Every archive the index lists must be here, and nothing else.
 diff <(jq -r '.assets[].name' "$assets/sdk-index.json" | sort) \
-     <(find "$assets" -maxdepth 1 -type f ! -name sdk-index.json -printf '%f\n' | sort)
+     <(cd "$assets" && find . -maxdepth 1 -type f ! -name sdk-index.json | sed 's|^\./||' | sort)
 
 notes="Holder core's SDK (libholder), built from HolderTeam/holder commit $commit (core tree $tree) by $RUN_URL.
 
