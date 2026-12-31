@@ -14,7 +14,7 @@ private Json.Object parse_json_object(string payload) {
 
 private void test_parse_git_test_remote_result_full_and_defaults() {
     var full = parse_json_object(
-        "{\"project_id\":\"p1\",\"remote_url\":\"git@example/repo.git\",\"status\":\"ok\",\"remote_has_head\":true,\"error_message\":null,\"server\":{\"trusted_elsewhere\":true}}"
+        "{\"project_id\":\"p1\",\"remote_url\":\"git@example/repo.git\",\"status\":\"ok\",\"remote_has_head\":true,\"error_message\":null,\"server\":{\"key\":\"ssh-ed25519 AAAA\",\"trusted_elsewhere\":true}}"
     );
     var full_result = HolderLinux.ApiParsersGit.parse_git_test_remote_result(full);
     assert(full_result.project_id == "p1");
@@ -22,7 +22,7 @@ private void test_parse_git_test_remote_result_full_and_defaults() {
     assert(full_result.status == "ok");
     assert(full_result.remote_has_head);
     assert(full_result.error_message == "");
-    assert(full_result.trusted_elsewhere);
+    assert(full_result.trusted_elsewhere && full_result.server_key == "ssh-ed25519 AAAA");
 
     var defaults = parse_json_object("{\"project_id\":\"p2\"}");
     var defaults_result = HolderLinux.ApiParsersGit.parse_git_test_remote_result(defaults);
@@ -30,7 +30,7 @@ private void test_parse_git_test_remote_result_full_and_defaults() {
     assert(defaults_result.remote_url == "");
     assert(defaults_result.status == "");
     assert(!defaults_result.remote_has_head);
-    assert(!defaults_result.trusted_elsewhere);
+    assert(!defaults_result.trusted_elsewhere && defaults_result.server_key == "");
     assert(defaults_result.error_message == "");
 }
 

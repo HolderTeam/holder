@@ -315,6 +315,7 @@ class Cards(RuleBasedStateMachine):
         assert created["project_id"] == project
         assert created["title"] == card["title"]
         assert created["content"] == card.get("content", "")
+        assert created["written_by_ai"] == card.get("written_by_ai", False)
         assert created["parent_card_id"] == parent
         assert created["deleted_at"] is None
         assert created["card_id"] not in self.cards
@@ -374,7 +375,7 @@ class Cards(RuleBasedStateMachine):
             self.conforms("get_card_metadata", metadata)
             assert metadata == {key: value for key, value in self.cards[card_id].items()
                                 if key not in {"content", "revision", "tags", "tag_occurrences", "removable_tags",
-                                               "prompted"}}
+                                               "prompted", "written_by_ai"}}
 
     @rule(data=st.data())
     def list_cards(self, data):
@@ -477,6 +478,8 @@ class Cards(RuleBasedStateMachine):
             return
         self.conforms("update_card", updated)
         old = self.cards[card_id]
+        text_changed = any(updated[k] != old[k] for k in ("title", "content"))
+        assert updated["written_by_ai"] == (old["written_by_ai"] and not text_changed)
         expected = {**old, **{k: update[k] for k in ("title", "content", "sort_key", "parent_card_id") if k in update}}
         for name in ("card_id", "project_id", "rel_path", "title", "content", "parent_card_id", "created_at",
                      "deleted_at"):
@@ -1597,7 +1600,7 @@ def test_text_that_is_not_utf8_is_rejected_over_http(text):
 CARD = {"card_id": "c1", "project_id": "p1", "title": "A card", "rel_path": "a-card.md", "parent_card_id": None,
         "sort_key": 1.5, "created_at": 1700000000, "updated_at": 1700000000, "deleted_at": None,
         "card_type": None, "prompted": None, "content": "#idea", "revision": "0" * 40, "tags": ["idea"], "tag_occurrences": [{"tag": "idea", "byte_start": 0, "byte_end": 5}],
-        "removable_tags": []}
+        "removable_tags": [], "written_by_ai": False}
 
 
 def failure(code: str) -> dict:

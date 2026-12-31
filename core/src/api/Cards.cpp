@@ -49,7 +49,8 @@ Card full_card(holder::card::CardStore& store, const holder::model::Card& card) 
       {},
       {},
       {},
-      std::move(text->prompted)
+      std::move(text->prompted),
+      text->written_by_ai
   };
   // The file's own, as the revision has it, when it was edited outside Holder.
   if (!text->title.empty()) out.title = std::move(text->title);
@@ -201,7 +202,15 @@ Card create(holder_context& context, const std::string& project_id, const NewCar
 
   auto store = card_store(context);
   try {
-    store.create(card, request.content, request.sort_key);
+    store.create(
+        card,
+        request.content,
+        request.sort_key,
+        {},
+        {},
+        {},
+        holder::core::ai_text_fields(card.title, request.content, request.written_by_ai)
+    );
   } catch (const holder::card::CardPlacementError& error) {
     if (error.code() == holder::card::CardPlacementErrorCode::TargetNotFound)
       throw NotFound("parent card not found: " + request.parent_card_id.value_or(""));
@@ -297,7 +306,8 @@ Card update(
     holder_context& context,
     const std::string& project_id,
     const std::string& card_id,
-    const CardUpdate& update
+    const CardUpdate& update,
+    holder::core::AiCredit credit = holder::core::AiCredit::None
 ) {
   const ProjectHold hold(context, project_id);
   auto store = card_store(context);
@@ -318,7 +328,7 @@ Card update(
     if (rewrite && !store.save_text(
                        project_id,
                        card_id,
-                       {update.title, update.content, update.base_revision, updated_at}
+                       {update.title, update.content, update.base_revision, updated_at, credit}
                    ))
       throw NotFound("card not found: " + card_id);
     if (reparent || resort) {
@@ -563,6 +573,18 @@ Page<CardListItem> list_cards(
 Card create_card(holder_context& context, std::string project_id, const NewCard& request) {
   return with_contract_errors([&] {
     return create(context, project_id, request);
+  });
+}
+
+Card save_assistant_text(
+    holder_context& context,
+    const std::string& project_id,
+    const std::string& card_id,
+    const CardUpdate& change,
+    holder::core::AiCredit credit
+) {
+  return with_contract_errors([&] {
+    return update(context, project_id, card_id, change, credit);
   });
 }
 

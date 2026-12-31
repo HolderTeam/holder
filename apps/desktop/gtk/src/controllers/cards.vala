@@ -65,7 +65,8 @@ internal class CardsController : Object {
                 project_id,
                 title,
                 content,
-                parent_card_id
+                parent_card_id,
+                from_message_id != null
             );
             var toast = success_toast;
             if (from_message_id != null) {

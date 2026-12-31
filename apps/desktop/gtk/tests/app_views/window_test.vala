@@ -695,6 +695,24 @@ private void test_the_window_menu_opens_its_pages_and_dialogs() {
     f.destroy();
 }
 
+private void test_ai_credit_stays_outside_the_card_text() {
+    var f = new WindowFixture();
+    f.api.written_by_ai = true;
+    f.open_loaded();
+    f.open_card("c1");
+    var credit = (!) av_find_label(f.window, "Written by AI");
+    assert(credit.visible);
+    assert(f.editor_text() == "# Card 1\n\nBody");
+
+    set_editor_text(f, "# Card 1\n\nMy edit");
+    assert(!credit.visible);
+    f.window.handle_save_action();
+    assert(wait_for_condition(() => f.api.update_card_calls == 1));
+    assert(f.api.last_updated_content == "# Card 1\n\nMy edit");
+    assert(!credit.visible);
+    f.destroy();
+}
+
 private void test_card_actions_work_on_the_selected_card() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -4737,6 +4755,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
     av_add_test("/app_views/window/project_overrides", test_the_editor_follows_the_projects_own_settings);
     av_add_test("/app_views/window/menu_pages", test_the_window_menu_opens_its_pages_and_dialogs);
+    av_add_test("/app_views/window/ai_credit", test_ai_credit_stays_outside_the_card_text);
     av_add_test("/app_views/window/card_actions", test_card_actions_work_on_the_selected_card);
     av_add_test("/app_views/window/closing", test_closing_saves_the_window_and_says_goodbye);
     av_add_test("/app_views/window/merged_save", test_a_merged_save_keeps_the_cursor_in_place);

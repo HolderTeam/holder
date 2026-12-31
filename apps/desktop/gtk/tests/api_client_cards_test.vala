@@ -32,7 +32,7 @@ private void test_list_cards_and_context_and_get_card() {
     );
     transport.enqueue_read(
         200,
-        "{\"ok\":true,\"data\":{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"Card One\",\"content\":\"Hello\",\"updated_at\":10}}"
+        "{\"ok\":true,\"data\":{\"card_id\":\"c1\",\"project_id\":\"p1\",\"title\":\"Card One\",\"content\":\"Hello\",\"updated_at\":10,\"written_by_ai\":true}}"
     );
     var client = make_client(transport);
 
@@ -74,6 +74,7 @@ private void test_list_cards_and_context_and_get_card() {
     assert(transport.last_uri.contains("/projects/p1/cards/c1"));
     assert(card.card_id == "c1");
     assert(card.content == "Hello");
+    assert(card.written_by_ai);
 }
 
 private void test_tree_listing_follows_cursor() {
@@ -288,7 +289,7 @@ private void test_create_update_position_and_move_card_success() {
 
     bool done_create = false;
     string created = "";
-    client.create_card.begin("p1", "Title", "Body", "parent-1", (obj, res) => {
+    client.create_card.begin("p1", "Title", "Body", "parent-1", true, (obj, res) => {
         try { created = client.create_card.end(res); } catch (Error e) { created = ""; }
         done_create = true;
     });

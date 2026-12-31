@@ -13,7 +13,7 @@ class ConflictScreensTest {
     private fun card(id: String, title: String, content: String) = Card(
         cardId = id, projectId = "p", title = title, relPath = "cards/$id.md", sortKey = 1.0,
         createdAt = 1, updatedAt = 2, content = content, revision = "0".repeat(40), tags = emptyList(), tagOccurrences = emptyList(),
-        removableTags = emptyList(),
+        removableTags = emptyList(), writtenByAi = false,
     )
 
     private fun comparison(

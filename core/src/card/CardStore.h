@@ -35,6 +35,7 @@ struct CardText {
   std::optional<std::string> card_type;
   std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
   std::vector<holder::model::Milestone> milestones{};
+  bool written_by_ai = false;
 };
 
 // New text for a card, saved by CardStore::save_text.
@@ -44,6 +45,7 @@ struct CardTextChange {
   // The revision the new text was written from; unset replaces whatever is there.
   std::optional<std::string> base_revision;
   long long updated_at = 0;
+  holder::core::AiCredit credit = holder::core::AiCredit::None;
 };
 
 /// [card]'s text from its file under [project]'s root, decrypted for an encrypted project, or
@@ -107,6 +109,7 @@ struct BatchCardInput {
   std::vector<holder::core::OtherCardField> other_fields{};
   std::optional<std::string> card_type = std::nullopt;
   std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
+  bool written_by_ai = false;
 };
 
 // Cards that were copied to another project, with their new IDs by the old ones.
