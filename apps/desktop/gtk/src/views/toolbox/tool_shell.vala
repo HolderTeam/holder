@@ -14,7 +14,12 @@ public class ToolShell : Object {
 
         header_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         breadcrumbs.widget.set_hexpand(true);
-        header_row.append(breadcrumbs.widget);
+        // The trail gives way when the window is narrow, so it doesn't push the side panels out.
+        var trail = new Gtk.ScrolledWindow();
+        trail.set_policy(Gtk.PolicyType.EXTERNAL, Gtk.PolicyType.NEVER);
+        trail.set_hexpand(true);
+        trail.set_child(breadcrumbs.widget);
+        header_row.append(trail);
         header_row.append(switcher);
         root.append(header_row);
 

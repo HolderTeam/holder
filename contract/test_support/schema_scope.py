@@ -41,6 +41,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Calendar day/instant formats and the milestone date-or-instant rule apply."
     if operation == "list_identity_milestones" and "counterpart_id" in query:
         yield "A counterpart requires a specific milestone role."
+    if operation == "propose_identity_match" and "other_id" in body:
+        yield "The two Identity IDs must be different."
     if operation == "get_identity_briefing":
         yield "RFC 3339 bounds must be ordered by both instant and day, and the viewer must be another person."
     if {"oid", "to_oid", "from_oid"} & query:
@@ -53,7 +55,7 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "The project must have a saved extraction with translatable text and both languages must contain text."
     if operation in {"install_translation_pack", "install_ocr_pack"}:
         yield "The ID must be in the daemon's configured model catalog."
-    if operation == "set_primary_translation_language" and "language" in body:
+    if operation in {"set_primary_translation_language", "set_project_translation_language"} and "language" in body:
         yield "The language must be among the supported targets returned by the daemon."
     if "recovery_token" in body:
         yield "A recovery token must have a valid format and recovery prerequisites."

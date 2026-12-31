@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -429,6 +429,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                                           string content) throws Error {
         return yield ApiClientCardsEndpoints.keep_both_card_versions(
             this, project_id, card_id, replaced_revision, title, content);
+    }
+
+    public async CardsMoved move_card_to_project(string project_id,
+                                                 string card_id,
+                                                 string target_project_id) throws Error {
+        return yield ApiClientCardsEndpoints.move_card_to_project(this, project_id, card_id, target_project_id);
     }
 
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
@@ -1022,7 +1028,30 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         var supported = translation_strings(root, "supported_languages");
         if (language == "" || !(language in supported))
             throw new ApiError.PARSE("Holder received an unreadable Primary language setting.");
-        return new PrimaryTranslationSettings(language, supported);
+        Gee.HashMap<string, string>? own = null;
+        if (root.has_member("project_languages")) {
+            own = new Gee.HashMap<string, string>();
+            var projects = root.get_array_member("project_languages");
+            for (uint i = 0; projects != null && i < projects.get_length(); i++) {
+                var item = projects.get_object_element(i);
+                ((!) own)[item.get_string_member("project_id")] = item.get_string_member("language");
+            }
+        }
+        return new PrimaryTranslationSettings(language, supported, own);
+    }
+
+    public async PrimaryTranslationSettings set_project_translation_language(string project_id,
+                                                                             string? language) throws Error {
+        var object = new Json.Object();
+        if (language == null) object.set_null_member("language");
+        else object.set_string_member("language", (!) language);
+        var body = new Json.Node(Json.NodeType.OBJECT);
+        body.set_object(object);
+        var root = yield request_json("PUT", "/projects/%s/translation-language".printf(Uri.escape_string(project_id)),
+                                      Json.to_string(body, false), null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        if (data == null) throw new ApiError.PARSE("Holder received an unreadable Primary language setting.");
+        return parse_primary_translation_settings((!) data);
     }
 
     private static string[] translation_strings(Json.Object object, string field) throws Error {
@@ -1131,6 +1160,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientTransport.post_slow_json(
             transport, base_url, auth_token, path, request_body, query, (line) => { request_failed(line); }
         );
+    }
+
+    // For work that can take any time, such as copying large files.
+    internal async Json.Object request_json_without_limit(string method, string path, string request_body) throws Error {
+        return yield ApiClientTransport.request_json_without_limit(
+            transport, base_url, auth_token, method, path, request_body, (line) => { request_failed(line); });
     }
 
     internal async Json.Object request_json_unwrapped(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

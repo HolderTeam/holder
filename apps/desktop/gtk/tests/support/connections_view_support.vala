@@ -169,16 +169,6 @@ public Gtk.Fixed cv_nodes_layer(Gtk.Widget root) {
     assert_not_reached();
 }
 
-public Gtk.ScrolledWindow cv_relations_scroller(Gtk.Widget root) {
-    foreach (var widget in cv_descendants(root)) {
-        var scroller = widget as Gtk.ScrolledWindow;
-        if (scroller != null && ((!) scroller).get_min_content_width() == 320) {
-            return (!) scroller;
-        }
-    }
-    assert_not_reached();
-}
-
 public Gee.ArrayList<string> cv_dropdown_items(Gtk.DropDown dropdown) {
     var items = new Gee.ArrayList<string>();
     var model = dropdown.get_model() as Gtk.StringList;
@@ -290,19 +280,6 @@ public int cv_drawn_pixels(Gtk.DrawingArea canvas, int width, int height) {
     return drawn;
 }
 
-public Gtk.Paned? cv_find_paned(Gtk.Widget widget) {
-    if (widget is Gtk.Paned) {
-        return (Gtk.Paned) widget;
-    }
-    for (var child = widget.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
-        var found = cv_find_paned((!) child);
-        if (found != null) {
-            return found;
-        }
-    }
-    return null;
-}
-
 // Hosts a ConnectionsToolView in a real (never presented) Adw.Window so dialogs have a root to
 // attach to, and records everything the view reports.
 public class ConnectionsViewHarness : Object {
@@ -312,6 +289,7 @@ public class ConnectionsViewHarness : Object {
     public TestScheduler scheduler = new TestScheduler();
     public HolderLinux.ConnectionsToolView view;
     public Adw.Window window = new Adw.Window();
+    private Gtk.Box shown;
     public GLib.ListStore project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     public GLib.ListStore card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
     public Gtk.SingleSelection projects;
@@ -322,7 +300,6 @@ public class ConnectionsViewHarness : Object {
     public Gee.ArrayList<string> card_opens = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> project_overviews = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> child_requests = new Gee.ArrayList<string>();
-    public int projects_root_requests { get; set; default = 0; }
 
     public ConnectionsViewHarness() {
         view = new HolderLinux.ConnectionsToolView(scheduler);
@@ -337,8 +314,11 @@ public class ConnectionsViewHarness : Object {
         view.card_open_requested.connect((card_id) => { card_opens.add(card_id); });
         view.project_overview_requested.connect((project_id) => { project_overviews.add(project_id); });
         view.card_create_child_requested.connect((card_id) => { child_requests.add(card_id); });
-        view.projects_root_requested.connect(() => { projects_root_requests++; });
-        window.set_content(view.widget);
+        // The graph and the card's links side by side, as the window has them.
+        shown = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+        shown.append(view.widget);
+        shown.append(view.links_widget);
+        window.set_content(shown);
     }
 
     // Binds the selection models and shows the tool, which triggers the first refresh.
@@ -351,7 +331,7 @@ public class ConnectionsViewHarness : Object {
     }
 
     public Gtk.Widget content() {
-        return view.get_content_widget();
+        return shown;
     }
 
     // Like wait_for_condition, but fires the pending refresh debounce on every poll. The longer
@@ -429,20 +409,18 @@ public class ConnectionsViewHarness : Object {
         assert(actions != null);
         foreach (var widget in cv_descendants((!) actions)) {
             var button = widget as Gtk.Button;
-            if (button != null && ((!) button).get_tooltip_text() == "Add graph connection") {
+            if (button != null && ((!) button).get_tooltip_text() == "Add Link…") {
                 return (!) button;
             }
         }
         assert_not_reached();
     }
 
-    public Gtk.ToggleButton relations_toggle() {
-        var actions = view.get_actions_widget();
-        assert(actions != null);
-        foreach (var widget in cv_descendants((!) actions)) {
-            var toggle = widget as Gtk.ToggleButton;
-            if (toggle != null) {
-                return (!) toggle;
+    public Gtk.Button links_button(string label) {
+        foreach (var widget in cv_descendants(view.links_widget)) {
+            var button = widget as Gtk.Button;
+            if (button != null && ((!) button).get_label() == label) {
+                return (!) button;
             }
         }
         assert_not_reached();

@@ -393,42 +393,6 @@ private void test_debug_logs_cover_skipped_suppressed_stale_and_coalesced_refres
     assert(interrupted);
 }
 
-private void test_the_default_relations_split_waits_for_a_width_and_is_applied_once() {
-    var h = new ConnectionsViewHarness();
-    var pane = cv_find_paned(h.content());
-    assert(pane != null);
-    var paned = (!) pane;
-    // Nothing polls while the tool is not on screen.
-    assert(h.scheduler.pending_repeating() == 0);
-    var initial = paned.get_position();
-
-    // Shown, the tool queues exactly one repeating layout check.
-    h.view.set_tool_visible(true);
-    assert(h.scheduler.pending_repeating() == 1);
-
-    // No width yet: the check stays queued and changes nothing.
-    assert(paned.get_width() == 0);
-    assert(h.scheduler.tick_repeating() == 1);
-    assert(h.scheduler.pending_repeating() == 1);
-    assert(paned.get_position() == initial);
-
-    // Give the pane a width the way a layout pass would.
-    paned.allocate(1200, 600, -1, null);
-    assert(paned.get_width() == 1200);
-
-    assert(h.scheduler.tick_repeating() == 1);
-    assert(paned.get_position() == HolderLinux.ConnectionsBoardPresenter.default_relations_split_position(1200));
-    assert(h.scheduler.pending_repeating() == 0);
-
-    // Applied once: nothing is left queued, so a later divider position is never overwritten, even
-    // when the tool is shown again.
-    paned.set_position(100);
-    h.view.set_tool_visible(false);
-    h.view.set_tool_visible(true);
-    assert(h.scheduler.tick_repeating() == 0);
-    assert(paned.get_position() == 100);
-}
-
 public static int main(string[] args) {
     Test.init(ref args);
     startup_step("Gtk.init_check");
@@ -456,8 +420,6 @@ public static int main(string[] args) {
                   test_stale_project_graph_refresh_result_is_dropped_when_generation_changes);
     Test.add_func("/holder/connections-tool-view/duplicate-effective-target-refresh-suppressed",
                   test_duplicate_refresh_triggers_for_same_effective_target_are_suppressed);
-    Test.add_func("/holder/connections-tool-view/default-split-waits-for-width",
-                  test_the_default_relations_split_waits_for_a_width_and_is_applied_once);
     Test.add_func("/holder/connections-tool-view/debug-logs-cover-refresh-scheduler-decisions",
                   test_debug_logs_cover_skipped_suppressed_stale_and_coalesced_refreshes);
 

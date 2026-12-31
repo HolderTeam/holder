@@ -1,7 +1,17 @@
 namespace HolderLinux {
 
 public class SidebarPane : Object {
+    private static bool css_installed = false;
     public Gtk.Widget widget { get; private set; }
+    private Gtk.ListView project_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.ListView card_list; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // Vala's binding calls it deprecated, which GTK doesn't.
+    [CCode(cname = "gtk_style_context_add_provider_for_display", cheader_filename = "gtk/gtk.h")]
+    private static extern void gtk_style_context_add_provider_for_display(
+        Gdk.Display display, Gtk.StyleProvider provider, uint priority
+    );
+
+    private string? open_place = null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label threads_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ScrolledWindow thread_scroll; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button missing_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -12,11 +22,17 @@ public class SidebarPane : Object {
     public signal void card_context_selection_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
     public signal void card_email_requested(string card_id);
+    public signal void card_move_to_project_requested(string card_id);
     public signal void project_settings_requested(string project_id);
+    public signal void place_requested(string place_id);
+    // Clicked, even if it was already the open one.
+    public signal void project_clicked(string project_id);
+    public signal void card_clicked(string card_id);
 
     public SidebarPane(Gtk.SelectionModel project_selection,
                        Gtk.SelectionModel card_selection,
                        Gtk.SelectionModel ai_thread_selection) {
+        ensure_css();
         widget = build_ui(project_selection, card_selection, ai_thread_selection);
         ai_thread_selection.items_changed.connect((position, removed, added) => {
             update_ai_threads_visibility(ai_thread_selection);
@@ -51,36 +67,33 @@ public class SidebarPane : Object {
         var project_factory = new Gtk.SignalListItemFactory();
         project_factory.setup.connect((item) => {
             var list_item = (Gtk.ListItem) item;
-            var line = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
-            var row = new Gtk.Box(Gtk.Orientation.VERTICAL, 0) { hexpand = true, valign = Gtk.Align.CENTER };
-            var label = new Gtk.Label("") { xalign = 0.0f, ellipsize = Pango.EllipsizeMode.END };
-            label.add_css_class("title-4");
-            row.append(label);
-            var note = new Gtk.Label("Only on this device") { xalign = 0.0f };
-            note.add_css_class("caption");
-            note.add_css_class("dim-label");
-            row.append(note);
-            line.append(row);
-            var more = new Gtk.MenuButton() { icon_name = "view-more-symbolic", valign = Gtk.Align.CENTER };
-            more.add_css_class("flat");
-            line.append(more);
-            list_item.set_child(line);
+            var row = new ProjectRow();
+            unowned Gtk.ListItem shown = list_item;
+            row.project_clicked.connect(() => {
+                var project = shown.get_item() as Project;
+                if (project != null) project_clicked(((!) project).project_id);
+            });
+            row.place_requested.connect((place_id) => { place_requested(place_id); });
+            list_item.set_child(row);
+            list_item.notify["selected"].connect((changed, _) => {
+                var changed_item = (Gtk.ListItem) changed;
+                ((ProjectRow) changed_item.get_child()).set_open(changed_item.selected);
+            });
         });
         project_factory.bind.connect((item) => {
             var list_item = (Gtk.ListItem) item;
             var project = list_item.get_item() as Project;
-            var row = list_item.get_child().get_first_child() as Gtk.Box;
-            var label = row.get_first_child() as Gtk.Label;
-            label.set_text(project != null ? project.label : "");
-            var more = (Gtk.MenuButton) row.get_next_sibling();
-            more.menu_model = project != null ? project_menu((!) project) : null;
-            more.update_property(Gtk.AccessibleProperty.LABEL, "More for %s".printf(label.label), -1);
-            // A quiet note, not a warning: keeping a project here only is fine.
-            var note = label.get_next_sibling();
-            note.set_visible(project != null && ((!) project).is_only_here);
+            var row = (ProjectRow) list_item.get_child();
+            row.set_project(
+                project != null ? ((!) project).label : "",
+                project != null && ((!) project).is_only_here,
+                project != null ? project_menu((!) project) : null
+            );
+            row.set_open(list_item.selected);
+            row.set_open_place(open_place);
             if (project != null) {
                 var watch = ((!) project).notify["git-remote-url"].connect((changed, _) => {
-                    note.set_visible(((Project) changed).is_only_here);
+                    row.set_only_here(((Project) changed).is_only_here);
                 });
                 list_item.set_data<ulong>("server-watch", watch);
             }
@@ -98,12 +111,17 @@ public class SidebarPane : Object {
         project_actions.add_action(settings_action);
         box.insert_action_group("project", project_actions);
 
-        var project_list = new Gtk.ListView(project_selection, project_factory);
+        project_list = new Gtk.ListView(project_selection, project_factory);
+        project_list.add_css_class("project-list");
         project_list.set_vexpand(false);
+        project_list.activate.connect((position) => {
+            var project = project_selection.get_item(position) as Project;
+            if (project != null) project_clicked(((!) project).project_id);
+        });
 
         var project_scroll = new Gtk.ScrolledWindow();
         project_scroll.set_propagate_natural_height(true);
-        project_scroll.set_max_content_height(336);
+        project_scroll.set_max_content_height(460);
         project_scroll.set_vexpand(false);
         project_scroll.set_child(project_list);
         box.append(project_scroll);
@@ -210,6 +228,14 @@ public class SidebarPane : Object {
                 show_card_menu_at(row, card_id, x, y);
             });
             row.add_controller(context_click);
+
+            // Choosing the card that is already chosen changes no selection, but can lead back to it.
+            var click = new Gtk.GestureClick();
+            click.set_button(Gdk.BUTTON_PRIMARY);
+            click.released.connect((gesture, n_press, x, y) => {
+                card_clicked(gesture.get_widget().get_data<string>("sidebar-card-id") ?? "");
+            });
+            row.add_controller(click);
         });
         card_factory.bind.connect((item) => {
             var list_item = (Gtk.ListItem) item;
@@ -228,8 +254,13 @@ public class SidebarPane : Object {
             row.set_data<string>("sidebar-card-id", card.card_id);
         });
 
-        var card_list = new Gtk.ListView(card_selection, card_factory);
+        card_list = new Gtk.ListView(card_selection, card_factory);
         card_list.set_vexpand(true);
+        card_list.add_css_class("sidebar-cards");
+        card_list.activate.connect((position) => {
+            var card = card_selection.get_item(position) as CardSummary;
+            if (card != null) card_clicked(((!) card).card_id);
+        });
 
         var card_scroll = new Gtk.ScrolledWindow();
         card_scroll.set_vexpand(true);
@@ -269,6 +300,45 @@ public class SidebarPane : Object {
             menu.append_item(entry);
         }
         return menu;
+    }
+
+    // Which of the open project's places is on show, or null for a card. The card can be there too.
+    public void set_open_place(string? place_id, bool card_in_view = false) {
+        open_place = place_id;
+        for (var item = project_list.get_first_child(); item != null; item = item.get_next_sibling()) {
+            var row = item.get_first_child() as ProjectRow;
+            if (row != null) ((!) row).set_open_place(place_id);
+        }
+        if (place_id != null && !card_in_view) {
+            card_list.add_css_class("at-place");
+        } else {
+            card_list.remove_css_class("at-place");
+        }
+    }
+
+    private static void ensure_css() {
+        if (css_installed) return;
+        var display = Gdk.Display.get_default();
+        if (display == null) return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the sidebar's tests need a display, or they skip
+        var provider = new Gtk.CssProvider();
+        provider.load_from_string("""
+            .project-list > row, .project-list > row:hover, .project-list > row:selected {
+                background: none;
+                padding: 0;
+            }
+            .project-line {
+                padding: 6px 8px;
+                border-radius: 6px;
+            }
+            .project-line:hover { background-color: alpha(currentColor, 0.05); }
+            .project-line.open { background-color: alpha(currentColor, 0.1); }
+            .project-line.open.at-place { background: none; }
+            .project-places { margin: 2px 0 6px 12px; }
+            .project-places > button { padding: 4px 10px; font-weight: normal; }
+            .sidebar-cards.at-place > row:selected { background: none; }
+        """);
+        gtk_style_context_add_provider_for_display(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+        css_installed = true;
     }
 
     // Says that some projects aren't here, or nothing for "".
@@ -326,6 +396,14 @@ public class SidebarPane : Object {
             card_email_requested(card_id);
         });
         menu_box.append(email_btn);
+
+        var move_to_project_btn = new Gtk.Button.with_label("Move to Another Project…");
+        move_to_project_btn.add_css_class("flat");
+        move_to_project_btn.clicked.connect(() => {
+            popover.popdown();
+            card_move_to_project_requested(card_id);
+        });
+        menu_box.append(move_to_project_btn);
 
         var trash_btn = new Gtk.Button.with_label("Move to Trash");
         trash_btn.add_css_class("flat");

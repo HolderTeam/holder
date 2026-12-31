@@ -46,7 +46,7 @@ private class NavigatorFixture : WorkspaceFixture {
             ),
             new HolderLinux.SelectionController(controller),
             controller,
-            new HolderLinux.FlowboardController(project_store, project_selection, card_store),
+            new HolderLinux.FlowboardController(project_selection, card_store),
             project_selection,
             card_selection,
             thread_selection,
@@ -269,7 +269,8 @@ private void test_a_saved_tag_shows_the_tags_tool() {
 
     assert(f.ctrl_enter());
 
-    assert(f.workspace.toolbox.is_showing_tool("tags"));
+    assert(f.workspace.is_card_details_visible());
+    assert(f.workspace.toolbox.card_details.page_name() == "tags");
     f.destroy();
 }
 

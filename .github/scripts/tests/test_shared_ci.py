@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -399,6 +400,8 @@ class SharedCITests(unittest.TestCase):
             git = directory / 'git'
             git.write_text('#!/bin/bash\nprintf "%s\\n" "' + 'a' * 40 + '"\n')
             git.chmod(0o755)
+            # The runners have it under this name; a Mac may only have python3.
+            (directory / 'python').symlink_to(sys.executable)
             env = {**os.environ, 'PATH': str(directory) + os.pathsep + os.environ['PATH']}
             for tree, valid in [('a' * 40, True), ('b' * 40, False), (None, False)]:
                 (directory / 'out/core-selection.json').write_text(json.dumps({'core_tree': tree}))

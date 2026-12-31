@@ -27,7 +27,7 @@ private void fpi_test_leaf_and_container_tiles_render_from_the_presenter() {
 
 private void fpi_test_a_folder_with_one_item_uses_the_singular() {
     var h = new FlowboardPaneHarness();
-    h.add(new HolderLinux.FlowboardTile("card:c1", "One", 100, true, "c1", null, null, 1, 0, 1));
+    h.add(new HolderLinux.FlowboardTile("card:c1", "One", 100, true, "c1", null, 1, 0, 1));
 
     assert(fv_meta_label(h.row("c1")).get_text().has_prefix("1 item | "));
 }
@@ -350,7 +350,7 @@ private void fpi_test_right_clicking_a_card_opens_its_menu() {
     var popover = fv_popover(row);
     assert(popover != null);
     assert(fv_join(fv_button_labels((!) popover), ",") ==
-           "Open,Create Child Card,Move Up a Level,Move to Trash,Move Left,Move Right,Move to Start,Move to End");
+           "Open,Create Child Card,Move Up a Level,Move to Another Project…,Move to Trash,Move Left,Move Right,Move to Start,Move to End");
 
     foreach (var label in new string[] { "Open", "Create Child Card", "Move Up a Level", "Move to Trash",
                                          "Move Left", "Move Right", "Move to Start", "Move to End" }) {

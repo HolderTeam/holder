@@ -428,6 +428,25 @@ TEST_CASE("Session prepare_request classifies links reads as background lane", "
   REQUIRE(prepared->lane == holder::api::Session::RequestLane::Background);
 }
 
+TEST_CASE("Moving a card to another project holds up no saves", "[session]") {
+  const auto lane = [](const std::string& path) {
+    SocketPair pair;
+    boost::asio::write(
+        pair.client,
+        boost::asio::buffer(
+            "POST " + path + " HTTP/1.1\r\nHost: localhost\r\nContent-Length: 0\r\n" +
+            "Connection: close\r\n\r\n"
+        )
+    );
+    auto prepared = holder::api::Session::prepare_request(std::move(pair.server));
+    REQUIRE(prepared.has_value());
+    return prepared->lane;
+  };
+  using Lane = holder::api::Session::RequestLane;
+  CHECK(lane("/projects/project-123/cards/card-123/move-to-project") == Lane::Background);
+  CHECK(lane("/projects/project-123/cards/card-123/move") == Lane::Save);
+}
+
 TEST_CASE("Session prepare_request classifies history reads as foreground lane", "[session]") {
   for (const auto& path :
        {"/projects/project-123/history", "/projects/project-123/history/cards/card-123"}) {

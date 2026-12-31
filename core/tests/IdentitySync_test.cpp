@@ -213,6 +213,107 @@ TEST_CASE("Two devices keep independent evidence and namesakes on sync", "[sync]
   }
 }
 
+TEST_CASE(
+    "Opposite decisions on two devices leave a disputed match after sync",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto a = laptop.people.create(id, 1).identity_id;
+  const auto b = laptop.people.create(id, 2).identity_id;
+  const auto proposal = contract::propose_identity_match(here, id, a, {b, {}, a});
+  devices.share();
+
+  using Decision = contract::IdentityMatchReviewDecision;
+  using State = contract::IdentityMatchState;
+  const auto yes =
+      contract::decide_identity_match(here, id, proposal.claim_id, {Decision::Confirm, {}, a});
+  const auto no =
+      contract::decide_identity_match(there, id, proposal.claim_id, {Decision::Decline, {}, b});
+  REQUIRE(contract::get_identity_group(here, id, a).identity_ids.size() == 2);
+  REQUIRE(contract::get_identity_group(there, id, a).identity_ids.size() == 1);
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* context : {&here, &there}) {
+    const auto group = contract::get_identity_group(*context, id, b);
+    CHECK(group.identity_ids == std::vector<std::string>{b});
+    REQUIRE(group.matches.size() == 1);
+    const auto& pair = group.matches.front();
+    CHECK(pair.state == State::Disputed);
+    CHECK(pair.proposal_ids == std::vector<std::string>{proposal.claim_id});
+    CHECK(pair.confirmation_ids == std::vector<std::string>{yes.claim_id});
+    CHECK(pair.decline_ids == std::vector<std::string>{no.claim_id});
+    CHECK(contract::get_claim(*context, id, no.claim_id).asserted_by == b);
+  }
+
+  contract::withdraw_claim(here, id, no.claim_id);
+  devices.share();
+  REQUIRE(contract::get_identity_group(there, id, b).identity_ids.size() == 2);
+  contract::withdraw_claim(here, id, proposal.claim_id);
+  devices.converge();
+  const auto split = contract::get_identity_group(there, id, b);
+  CHECK(split.identity_ids == std::vector<std::string>{b});
+  CHECK(split.matches.empty());
+  CHECK(contract::get_claim(there, id, yes.claim_id).asserted_by == a);
+}
+
+TEST_CASE(
+    "Resource credits and their corrections follow a project across devices",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto alice = laptop.people.create(id, 1).identity_id;
+  const auto namesake = laptop.people.create(id, 2).identity_id;
+  contract::NewResource paper;
+  paper.type = "paper";
+  paper.label = "Catalogue";
+  paper.metadata.emplace()["author"] = {"A. Smith", "B. Jones"};
+  const auto resource = contract::create_resource(here, id, paper).resource_id;
+
+  contract::NewResourceAttribution match;
+  match.identity_id = namesake;
+  match.role = contract::NewResourceAttributionRole::Creator;
+  match.credit = contract::ResourceCredit{"author", 0, "A. Smith"};
+  const auto original = contract::add_resource_attribution(here, id, resource, match);
+  REQUIRE(original.source);
+  devices.share();
+  REQUIRE(contract::list_identity_attributions(there, id, namesake, {}, 10, {}).items.size() == 1);
+
+  match.identity_id = alice;
+  match.replaces = original.claim_id;
+  match.credit.reset();
+  match.source = original.source;
+  const auto fixed = contract::add_resource_attribution(here, id, resource, match);
+  devices.share();
+  const auto check = [&](holder_context& context) {
+    const auto saved = contract::list_resource_attributions(context, id, resource, {}, 10, {});
+    REQUIRE(saved.items.size() == 1);
+    CHECK(saved.items.front().claim_id == fixed.claim_id);
+    CHECK(saved.items.front().corrects == original.claim_id);
+    CHECK(contract::get_claim(context, id, original.claim_id).withdrawn);
+    REQUIRE(saved.items.front().source);
+    const auto quote = contract::get_claim(context, id, saved.items.front().source->object_id);
+    CHECK(std::get<contract::ClaimText>(quote.value).text == "A. Smith");
+    CHECK(contract::list_identity_attributions(context, id, namesake, {}, 10, {}).items.empty());
+    REQUIRE(contract::list_identity_attributions(context, id, alice, {}, 10, {}).items.size() == 1);
+    CHECK(contract::get_resource(context, id, resource).metadata == *paper.metadata);
+  };
+  check(there);
+  devices.converge();
+  check(here);
+  check(there);
+}
+
 TEST_CASE("A promise keeps its direction across devices", "[sync][identities][milestones]") {
   TwoDevices devices(GENERATE(false, true));
   auto& laptop = devices.laptop;

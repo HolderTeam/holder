@@ -52,6 +52,10 @@ internal class LanguagesSettings : Object {
     private bool loading_gpu;
     private string? requested;
     private string shown_rows = "";
+    private Project[] projects = {};
+    private Adw.ActionRow[] own_rows = {};
+    // To see what a project has differently.
+    internal signal void overrides_requested(string project_id);
 
     // Lent to the Preferences dialog while that is open.
     public Adw.PreferencesPage page { get; private set; }
@@ -353,7 +357,35 @@ internal class LanguagesSettings : Object {
         primary_row.visible = true;
         translation.visible = true;
         rebuilding_primary = false;
+        show_own_languages();
         note_rows();
+    }
+
+    internal void show_projects(Project[] projects) {
+        this.projects = projects;
+        show_own_languages();
+    }
+
+    // The projects with a language of their own, right below the primary language.
+    private void show_own_languages() {
+        foreach (var row in own_rows) translation.remove(row);
+        own_rows = {};
+        if (primary_settings == null) return;
+        foreach (var project in projects) {
+            var own = ((!) primary_settings).own_language(project.project_id);
+            if (own == null) continue;
+            var row = new ProjectOverrideRow(project, target_name((!) own));
+            row.activated.connect(on_own_activated);
+            translation.add(row);
+            own_rows += row;
+        }
+        // Rows can only be added at the end.
+        translation.remove(gpu_row);
+        translation.add(gpu_row);
+    }
+
+    private void on_own_activated(Adw.ActionRow row) {
+        overrides_requested(((ProjectOverrideRow) row).project_id);
     }
 
     private async void load_gpu() {
@@ -402,8 +434,8 @@ internal class LanguagesSettings : Object {
 
     private string target_name(string code) {
         switch (code) {
-        case "en": return "English";
-        case "fr": return "French";
+        case "en":
+        case "fr": return PrimaryTranslationSettings.name_of(code);
         default: return translations.packs[code]?.source_name ?? code;
         }
     }
@@ -444,7 +476,8 @@ internal class LanguagesSettings : Object {
     }
 
     private void note_rows() {
-        var rows = "%s|%s|%s".printf(primary_row.visible.to_string(), gpu_row.visible.to_string(), languages.order);
+        var rows = "%s|%s|%s".printf(primary_row.visible.to_string(), gpu_row.visible.to_string(),
+                                    languages.order + "|%d".printf(own_rows.length));
         if (rows == shown_rows) return;
         shown_rows = rows;
         rows_changed();

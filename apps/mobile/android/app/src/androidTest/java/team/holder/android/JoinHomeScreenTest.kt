@@ -37,6 +37,7 @@ class JoinHomeScreenTest {
                 step = step, hasCamera = hasCamera, cameraRefused = refused,
                 onBack = { calls += "back" }, onScan = { calls += "scan" }, onUseFile = { calls += "file" },
                 onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onMyOwnCode = { calls += "own code" }, onSignIn = { calls += "sign in" },
+                onShareKey = { calls += it }, onKeyIsThere = { calls += "key is there" },
                 onTryAgain = { calls += "again" }, onStartOver = { calls += "over" }, onGiveUp = { calls += "give up" }, onItWasAdded = { calls += "added" }, onOpenUrl = { calls += it },
                 camera = { Text("a picture") },
             )
@@ -88,6 +89,24 @@ class JoinHomeScreenTest {
         sees("bob and carol can use alices-club/home")
         tap("Yes, It's From My Computer")
         assertEquals(listOf("own code"), calls)
+    }
+
+    @Test
+    fun aServerOfYourOwnNeedsThePhonesKey() {
+        step = JoinHomeStep.IsItYours("git.example.com", "git@git.example.com:alice/home.git", null, 1)
+        show()
+        sees("It's on git.example.com.")
+        sees("Holder can't tell whose it is there")
+        tap("Yes, It's From My Computer")
+        step = JoinHomeStep.AddKey("git.example.com", "ecdsa-sha2-nistp256 AAAA holder-android", "The Git server doesn't know this device yet.", tried = false)
+        sees("Add this phone's key to your account on git.example.com")
+        sees("doesn't know this device yet")
+        compose.onNodeWithContentDescription("Copy public key").assertIsDisplayed()
+        tap("Share Key")
+        tap("I've Added It")
+        step = (step as JoinHomeStep.AddKey).copy(tried = true)
+        sees("That didn't work yet")
+        assertEquals(listOf("mine", "ecdsa-sha2-nistp256 AAAA holder-android", "key is there"), calls)
     }
 
     @Test

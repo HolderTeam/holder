@@ -85,12 +85,12 @@ public class CardSuggestionsPresenter : Object {
         return false;
     }
 
-    // The language to read cards in: the primary language, or English when it can't be read.
-    public static async string primary_language(Object api) {
+    // The language to read the project's cards in: its primary language, or English when that can't be read.
+    public static async string primary_language(Object api, string project_id) {
         var translation = api as IPrimaryTranslationApi;
         if (translation != null) {
             try {
-                return (yield ((!) translation).get_primary_translation_settings()).language;
+                return (yield ((!) translation).get_primary_translation_settings()).language_in(project_id);
             } catch (Error e) {
                 // Fall back below: suggestions still help in the default language.
             }

@@ -70,6 +70,20 @@ class AssetImportService {
       const std::filesystem::path& destination
   );
 
+  // Stores [selected]'s file again for [project], with that project's key, as [asset_id] of
+  // [resource_id]. Gives the asset to save in its manifest. The caller removes the stored object
+  // when it doesn't get that far.
+  holder::model::Asset copy(
+      const SelectedAsset& selected,
+      const holder::model::Placement& placement,
+      StorageProvider& source,
+      const holder::model::Project& project,
+      const holder::model::Location& location,
+      StorageProvider& destination,
+      const std::string& resource_id,
+      long long now
+  );
+
  private:
   struct ImportTarget {
     holder::model::Project project;

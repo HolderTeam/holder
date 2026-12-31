@@ -87,8 +87,8 @@ private void test_the_dialog_offers_the_other_cards_and_the_default_kinds() {
 
     var dialog = cvd_open_dialog(h);
 
-    assert(cv_eq(dialog.get_heading(), "Add Graph Connection"));
-    assert(cv_eq(dialog.get_body(), "Create an explicit card-to-card connection."));
+    assert(cv_eq(dialog.get_heading(), "Add Link"));
+    assert(cv_eq(dialog.get_body(), "Link this card to another one."));
     assert(dialog.has_response("cancel") && dialog.has_response("add"));
     assert(cv_eq(dialog.get_default_response(), "add"));
     assert(cv_eq(dialog.get_close_response(), "cancel"));
@@ -348,20 +348,16 @@ private void test_clearing_the_selected_card_disables_the_add_button() {
     assert(h.add_button().get_sensitive());
 }
 
-private void test_the_projects_overview_has_no_add_button_and_leaving_it_restores_it() {
+private void test_the_whole_project_has_no_add_button() {
     var h = cvd_harness();
     assert(h.add_button().get_sensitive());
 
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(wait_for_condition(() => done));
-    assert(!h.add_button().get_sensitive());
+    // A link starts at a card, and the whole project isn't about one.
+    h.view.show_whole_project(true);
+    assert(!h.add_button().get_visible());
 
-    h.cards.set_selected(1);
-    assert(h.add_button().get_sensitive());
+    h.view.show_whole_project(false);
+    assert(h.add_button().get_visible());
 }
 
 private void test_the_add_button_follows_the_card_store_under_the_selection() {
@@ -385,6 +381,7 @@ private void test_the_add_button_follows_the_card_store_under_the_selection() {
 public void register_connections_view_addlink_tests() {
     var prefix = "/holder/connections-tool-view/add-link/";
     Test.add_func(prefix + "button-needs-targets", test_the_add_button_needs_a_selected_card_with_other_cards_to_link);
+    Test.add_func(prefix + "button-whole-project", test_the_whole_project_has_no_add_button);
     Test.add_func(prefix + "button-needs-api", test_the_add_button_needs_an_api_connection);
     Test.add_func(prefix + "dialog-content", test_the_dialog_offers_the_other_cards_and_the_default_kinds);
     Test.add_func(prefix + "custom-entry-toggle", test_choosing_custom_reveals_the_kind_entry_and_leaving_it_clears_the_text);
@@ -401,7 +398,6 @@ public void register_connections_view_addlink_tests() {
     Test.add_func(prefix + "api-lost", test_losing_the_api_while_the_dialog_is_open_creates_nothing);
     Test.add_func(prefix + "button-follows-api-loss", test_losing_the_api_after_the_board_is_drawn_disables_the_add_button);
     Test.add_func(prefix + "button-follows-selection-clear", test_clearing_the_selected_card_disables_the_add_button);
-    Test.add_func(prefix + "button-follows-projects-overview", test_the_projects_overview_has_no_add_button_and_leaving_it_restores_it);
     Test.add_func(prefix + "button-follows-card-store", test_the_add_button_follows_the_card_store_under_the_selection);
 }
 

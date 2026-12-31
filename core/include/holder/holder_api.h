@@ -37,6 +37,10 @@ typedef struct holder_arena holder_arena;
 /* The recovery token was made by an older or newer Holder. The message says which, and what to do,
  * for the user. */
 #define HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION 4003
+/* The Git server answered, but doesn't let this device do it: it doesn't know the device's key or
+ * sign-in, only lets it read, or shows it no such repository. Trying again helps only once that is
+ * changed on the server. */
+#define HOLDER_ERROR_ACCESS_DENIED 4030
 /* The thing asked for does not exist, or is in the trash. */
 #define HOLDER_ERROR_NOT_FOUND 4040
 /* The request conflicts with what exists: what would be created already exists, such as a card with
@@ -723,6 +727,14 @@ typedef struct holder_card_move {
                          place it, null for the root cards; omit for its current parent. Ignored by
                          the other intents. Zero keeps it. */
 } holder_card_move;
+
+/* The project a card moves to, and where that project keeps the files attached to it. */
+typedef struct holder_card_move_to_project {
+  const char* project_id; /* The project to move the card to. */
+  const char*
+      location_id; /* The storage location, in that project, for the attached files. May be left out
+                      when it has only one, or when nothing is attached. NULL when absent. */
+} holder_card_move_to_project;
 
 /* What the link points at. */
 typedef enum holder_new_link_target_type {
@@ -1441,6 +1453,60 @@ typedef struct holder_new_claim {
                            available independently. May be NULL. */
 } holder_new_claim;
 
+/* Ask whether two existing records in this project describe the same person. */
+typedef struct holder_identity_match_proposal {
+  const char* other_id; /* The second Identity, distinct from the first. */
+  const holder_claim_reference*
+      source; /* Evidence for the proposal, such as a card or a letter. May be NULL. */
+  const char* asserted_by; /* Who proposed the match, if known. May be NULL. */
+} holder_identity_match_proposal;
+
+/* Confirm or decline the proposed association. */
+typedef enum holder_identity_match_review_decision {
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_CONFIRM = 1,
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_DECLINE = 2,
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_identity_match_review_decision;
+
+/* One independent decision about a particular proposal. */
+typedef struct holder_identity_match_review {
+  holder_identity_match_review_decision decision; /* Confirm or decline the proposed association. */
+  const holder_claim_reference* source; /* Evidence for this decision. May be NULL. */
+  const char* asserted_by; /* Who made this decision, if known. May be NULL. */
+} holder_identity_match_review;
+
+/* A specific entry in the Resource metadata the caller inspected. */
+typedef struct holder_resource_credit {
+  const char* field; /* The metadata name, such as author. */
+  int32_t index; /* Zero-based position in that field's ordered values. */
+  const char*
+      text; /* The exact spelling at this position. A change before saving causes a conflict. */
+} holder_resource_credit;
+
+/* This person's role on this Resource. */
+typedef enum holder_new_resource_attribution_role {
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_CREATOR = 1,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_SENDER = 2,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_RECIPIENT = 3,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_new_resource_attribution_role;
+
+/* An explicit match between a Resource and one person in this project. */
+typedef struct holder_new_resource_attribution {
+  const char* identity_id; /* The person the caller has identified. */
+  holder_new_resource_attribution_role role; /* This person's role on this Resource. */
+  const holder_resource_credit* credit; /* Quote a metadata entry in a separate text claim cited by
+                                           this attribution. May be NULL. */
+  const holder_claim_reference* source; /* Supporting evidence. With a credit, the credit claim
+                                           cites this source. May be NULL. */
+  const char* asserted_by; /* Who made this assertion, if known. May be NULL. */
+  const char* replaces; /* Withdraw this live attribution for the same Resource and role as part of
+                           saving its correction. May be NULL. */
+} holder_new_resource_attribution;
+
 /* Terms to count across one project's cards, in one language. */
 typedef struct holder_term_statistics_request {
   const char* project_id; /* The project whose cards to count. */
@@ -1925,6 +1991,33 @@ typedef struct holder_kept_card_versions {
   const holder_card* copy_card; /* A new card holding the version that was replaced; null when the
                                    new text is what the card already had. May be NULL. */
 } holder_kept_card_versions;
+
+/* The ID a card had, and the one it has in its new project. */
+typedef struct holder_moved_card {
+  const char*
+      old_card_id; /* The card's ID in the project it came from, where it is in the trash. */
+  const char* new_card_id; /* The card's ID in the project it moved to. */
+} holder_moved_card;
+
+typedef struct holder_moved_card_list {
+  const holder_moved_card* items;
+  size_t count;
+} holder_moved_card_list;
+
+/* A card in its new project, with what came along and what didn't. */
+typedef struct holder_cards_moved {
+  holder_card card; /* The card, in the project it moved to. */
+  holder_moved_card_list
+      moved; /* The card and every card below it, parents before their children. */
+  holder_string_list
+      people_left_behind; /* The IDs of people the cards were linked to, or who are credited on
+                             their attached files. They are only known in the project the cards came
+                             from, so those links stayed there. */
+  int32_t text_links_left_behind; /* How many [[links]] in cards' text no longer find their card,
+                                     because it is now in another project than the text, or because
+                                     the other project had a card with that title already. The text
+                                     is as it was. */
+} holder_cards_moved;
 
 /* A tag and how many of a project's live cards carry it. */
 typedef struct holder_tag_count {
@@ -3506,6 +3599,45 @@ typedef struct holder_claim_page {
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_claim_page;
 
+/* Only a confirmed pair connects records. Active confirmations and declines together mean disputed.
+ */
+typedef enum holder_identity_match_state {
+  HOLDER_IDENTITY_MATCH_STATE_PROPOSED = 1,
+  HOLDER_IDENTITY_MATCH_STATE_CONFIRMED = 2,
+  HOLDER_IDENTITY_MATCH_STATE_DECLINED = 3,
+  HOLDER_IDENTITY_MATCH_STATE_DISPUTED = 4,
+  HOLDER_IDENTITY_MATCH_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_identity_match_state;
+
+/* Live evidence for one unordered pair. Open each claim ID with get_claim. */
+typedef struct holder_identity_match {
+  const char* first_id; /* The smaller Identity ID in lexical order. */
+  const char* second_id; /* The other Identity ID. */
+  holder_identity_match_state state; /* Only a confirmed pair connects records. Active confirmations
+                                        and declines together mean disputed. */
+  holder_string_list
+      proposal_ids; /* Unwithdrawn same_person_as claims in either direction, by ID. */
+  holder_string_list confirmation_ids; /* Live confirmations of those proposals, by ID. Each
+                                          decision's subject identifies its proposal. */
+  holder_string_list decline_ids; /* Live declines of those proposals, by ID. */
+} holder_identity_match;
+
+typedef struct holder_identity_match_list {
+  const holder_identity_match* items;
+  size_t count;
+} holder_identity_match_list;
+
+/* The records connected by confirmed matches in one project snapshot. */
+typedef struct holder_identity_group {
+  const char* project_id; /* The project that owns all the records and evidence. */
+  const char* identity_id; /* The starting record. */
+  holder_string_list identity_ids; /* The starting record and everyone reachable through confirmed
+                                      pairs, once each in ID order. */
+  holder_identity_match_list matches; /* All pairs touching these records, including unresolved
+                                         proposals, ordered by first and second ID. */
+} holder_identity_group;
+
 /* The kind of item. */
 typedef enum holder_trash_item_type {
   HOLDER_TRASH_ITEM_TYPE_CARD = 1,
@@ -4422,6 +4554,34 @@ int holder_move_card(
     const holder_card_move* move,
     holder_arena* arena,
     const holder_card** out_card,
+    holder_error** out_error
+);
+
+/* Move a card, and the cards below it, to another project.
+ * They go to the end of that project's top level, with their text, tags, milestones and attached
+ * files. Each gets a new ID, and its history there starts now. The originals go to the trash of the
+ * project they came from, whose history still has them, so anyone who shares that project can still
+ * read them.
+ *
+ * Links between these cards and others keep working, in both directions. [[Links]] in the text only
+ * do so between cards that move together, as they can't lead to another project. Links to people
+ * and to conversations with the Assistant stay behind, and so does text read from an attached file,
+ * which can be read again.
+ *
+ * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
+ * project has nowhere to keep it or several places and location_id doesn't say which, or when a
+ * conversation with the Assistant is among the cards. Moving a card to the project it is in is an
+ * InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_INVALID_MOVE,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_move_card_to_project(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    const holder_card_move_to_project* destination,
+    holder_arena* arena,
+    const holder_cards_moved** out_cards_moved,
     holder_error** out_error
 );
 
@@ -6190,6 +6350,8 @@ int holder_set_preferred_name(
  * Names must contain a non-whitespace character. Holder keeps the original spelling.
  * References must be in this project. A correction cites the original without withdrawing it.
  * Record independent accounts separately, even when they agree.
+ * Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+ * These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
  */
@@ -6246,6 +6408,137 @@ int holder_list_claims(
     holder_list_claims_object_type object_type,
     const char* object_id,
     holder_list_claims_scope scope,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* Propose that two project records describe one person. This records a same_person_as claim.
+ * A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or
+ * withdraw it. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_propose_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const holder_identity_match_proposal* proposal,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Record an explicit confirmation or decline of a live same_person_as proposal.
+ * Never infer a decision from a name, email address or account. Conflicting decisions stay
+ * disputed. Use withdraw_claim on a decision to undo it or on its proposal to retire all its
+ * decisions. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_decide_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    const holder_identity_match_review* review,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Find the records currently treated as one person and the evidence for each link.
+ * Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that
+ * direct pair, even with a confirmation. Other confirmed paths can still connect its endpoints. Use
+ * get_claim to inspect sources. Read each member separately for its original cards and commitments.
+ * Grouping changes no IDs, private choices, attribution or permissions.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_identity_group(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_arena* arena,
+    const holder_identity_group** out_identity_group,
+    holder_error** out_error
+);
+
+/* Record one person's role on a Resource without editing the Resource.
+ * Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+ * A cited credit must match the current metadata. Open the returned source claim for its exact
+ * text. For disputed authorship add independent claims. Supply replaces only to correct a specific
+ * match. The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract
+ * without replacing. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_add_resource_attribution(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const holder_new_resource_attribution* attribution,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+typedef enum holder_list_resource_attributions_role {
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_NONE = 0, /* null */
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_CREATOR = 1,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_SENDER = 2,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_RECIPIENT = 3,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_resource_attributions_role;
+
+/* List active attributions on this Resource in claim ID order, one per assertion.
+ * Open each target Identity and follow source for evidence. Independent assertions may disagree.
+ * Read the Resource itself for the original credit order.
+ * role: Only this role. The zero value is null.
+ * limit: NULL for 100.
+ * cursor: Continue for the same Resource and role. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_resource_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_list_resource_attributions_role role,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+typedef enum holder_list_identity_attributions_role {
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_NONE = 0, /* null */
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_CREATOR = 1,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_SENDER = 2,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_RECIPIENT = 3,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_attributions_role;
+
+/* List this person's active Resource attributions in claim ID order, one per assertion.
+ * Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+ * unavailable Resources are absent. Use list_claims for the full history.
+ * role: Only this role. The zero value is null.
+ * limit: NULL for 100.
+ * cursor: Continue for the same person and role. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identity_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_attributions_role role,
     const int32_t* limit,
     const char* cursor,
     holder_arena* arena,
@@ -6533,7 +6826,9 @@ int holder_read_home_code(
  * Not ready to use: the fixes for its security review haven't been checked yet. After an error,
  * asking again with the same code is safe. A new code ends the earlier attempt. The attempt is this
  * context's, and goes with it. A Git server that shows another key than the code has is a Conflict.
- * Errors: HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ * AccessDenied means that the server is the right one, but the person has to let this device in
+ * there first. Errors: HOLDER_ERROR_ACCESS_DENIED, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE.
  */
 int holder_ask_to_join_home(
     holder_context* context,

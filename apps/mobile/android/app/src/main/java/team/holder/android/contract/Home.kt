@@ -40,7 +40,8 @@ object Home {
      * Ask the device that showed the code to let this one join, and wait for the network.
      * Not ready to use: the fixes for its security review haven't been checked yet. After an error, asking again with the same code is
      * safe. A new code ends the earlier attempt. The attempt is this context's, and goes with it. A Git server that
-     * shows another key than the code has is a Conflict.
+     * shows another key than the code has is a Conflict. AccessDenied means that the server is the right one, but the
+     * person has to let this device in there first.
      */
     external fun askToJoinHome(
         contextHandle: Long,

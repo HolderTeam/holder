@@ -7,8 +7,10 @@
 #include "platform/Db.h"
 #include "platform/Fs.h"
 
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <string>
 #include <variant>
@@ -18,6 +20,25 @@ namespace holder::identity {
 
 struct NotFound : std::runtime_error {
   using std::runtime_error::runtime_error;
+};
+
+struct MatchEvidence {
+  std::set<std::string> proposals;
+  std::set<std::string> confirmations;
+  std::set<std::string> declines;
+
+  bool connects() const { return !confirmations.empty() && declines.empty(); }
+};
+
+struct PersonGroup {
+  std::set<std::string> members;
+  std::map<std::pair<std::string, std::string>, MatchEvidence> matches;
+};
+
+struct ResourceCredit {
+  std::string field;
+  int index;
+  std::string text;
 };
 
 struct SearchPosition {
@@ -126,6 +147,20 @@ class IdentityStore {
   );
   // Assign an ID and check new references under the same project lock as the write.
   model::Claim add_claim(model::Claim claim);
+  PersonGroup group(const std::string& project_id, const std::string& identity_id);
+  // Check the credit against the locked Resource and commit the quotation, match and
+  // any withdrawal together. Generic add_claim never withdraws an earlier assertion.
+  model::Claim add_resource_attribution(
+      model::Claim claim,
+      const std::optional<ResourceCredit>& credit
+  );
+  std::vector<model::Claim> attributions(
+      const std::string& project_id,
+      const model::ClaimReference& endpoint,
+      const std::optional<std::string>& role,
+      const std::string& after,
+      int limit
+  );
   model::Claim withdraw(const std::string& project_id, const std::string& id);
   std::vector<model::Identity> list(
       const std::string& project_id,

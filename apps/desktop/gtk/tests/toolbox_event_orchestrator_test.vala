@@ -3,31 +3,21 @@ using GLib;
 namespace HolderLinux {
 
 public class ToolboxBreadcrumbController : Object {
-    public delegate void OpenCardFunc(string card_id);
     public delegate void ShowToolHelpFunc(string tool_id);
 
     public string last_tool_id = "";
     public int last_segment_index = -1;
     public string? last_project_id = "unset";
-    public string? last_card_id = "unset";
-    public string callback_card_id = "callback-card";
     public string callback_tool_id = "callback-tool";
-    public bool invoke_open_card = false;
     public bool invoke_show_tool_help = false;
 
     public async void navigate(string tool_id,
                                int segment_index,
                                string? project_id,
-                               string? card_id,
-                               owned OpenCardFunc open_card,
                                owned ShowToolHelpFunc show_tool_help) {
         last_tool_id = tool_id;
         last_segment_index = segment_index;
         last_project_id = project_id;
-        last_card_id = card_id;
-        if (invoke_open_card) {
-            open_card(callback_card_id);
-        }
         if (invoke_show_tool_help) {
             show_tool_help(callback_tool_id);
         }
@@ -390,18 +380,12 @@ private void test_breadcrumb_navigation_passes_callbacks_through_orchestrator() 
 
     orchestrator.bind();
 
-    breadcrumbs.invoke_open_card = true;
-    breadcrumbs.callback_card_id = "card-breadcrumb";
     source.emit_breadcrumb_navigation_requested("connections", 2, "proj-1", "card-1");
     wait_for_idle();
     assert(breadcrumbs.last_tool_id == "connections");
     assert(breadcrumbs.last_segment_index == 2);
     assert(breadcrumbs.last_project_id == "proj-1");
-    assert(breadcrumbs.last_card_id == "card-1");
-    assert(selection.last_open_card_id == "card-breadcrumb");
-    assert(selection.last_open_reason == "toolbox-breadcrumb-card-open");
 
-    breadcrumbs.invoke_open_card = false;
     breadcrumbs.invoke_show_tool_help = true;
     breadcrumbs.callback_tool_id = "resources";
     source.emit_breadcrumb_navigation_requested("flowboard", 0, null, null);

@@ -2512,6 +2512,29 @@ private void test_clean_editor_state_cancels_pending_retry_when_view_changes() {
     assert(controller.get_autosave_retry_attempts() == 0);
 }
 
+private void test_a_late_overview_leaves_a_card_opened_meanwhile() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+    reload_everything_and_wait(controller);
+    harness.card_selection.set_selected_index(0);
+
+    bool opened = false;
+    api.list_resources_before_complete_hook = (project_id) => {
+        load_selected_card_from_store(controller, harness.card_selection, harness.card_store);
+        opened = wait_for_condition(() => controller.get_current_card() != null);
+    };
+    bool done = false;
+    controller.show_project_overview.begin((obj, res) => {
+        controller.show_project_overview.end(res);
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+
+    assert(opened && controller.get_current_card() != null);
+    assert(!harness.editor_text.value.contains("## Overview"));
+}
+
 private void test_retry_callback_resets_attempts_when_editor_is_clean() {
     var api = new MainControllerFakeApi();
     api.fail_update_card = true;
@@ -3838,6 +3861,10 @@ int main(string[] args) {
     Test.add_func(
         "/main_controller/repeated_manual_autosave_failure_replaces_existing_retry_timer",
         test_repeated_manual_autosave_failure_replaces_existing_retry_timer
+    );
+    Test.add_func(
+        "/main_controller/late_overview_leaves_card",
+        test_a_late_overview_leaves_a_card_opened_meanwhile
     );
     Test.add_func(
         "/main_controller/clean_editor_state_cancels_pending_retry_when_view_changes",
