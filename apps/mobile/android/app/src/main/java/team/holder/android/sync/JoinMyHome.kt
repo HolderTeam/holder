@@ -4,7 +4,9 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
 import team.holder.android.contract.ConflictException
@@ -92,6 +94,7 @@ suspend fun joinMyHome(
                 withContext(Dispatchers.IO) { step() }?.let { return it }
                 report(trouble(null))
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive() // Once cancelled, it doesn't matter what went wrong.
                 if (!canPass(error)) throw error
                 report(trouble(reasonOf(error)))
             }
@@ -135,6 +138,7 @@ suspend fun joinMyHome(
                 withContext(Dispatchers.IO) { steps.fetch(home) }
                 break
             } catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
                 if (!canPass(error)) {
                     if (error !is CancellationException && home !in before) removeAgain()
                     throw error

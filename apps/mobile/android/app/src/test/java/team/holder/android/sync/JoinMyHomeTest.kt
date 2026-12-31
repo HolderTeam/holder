@@ -2,6 +2,8 @@ package team.holder.android.sync
 
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,9 +26,11 @@ class JoinMyHomeTest {
         val here: Set<String> = setOf("own"),
     ) : JoinSteps {
         val calls = mutableListOf<String>()
+        var during: (String) -> Unit = {}
         private fun <T> next(name: String, from: List<T>): T {
             val done = calls.count { it == name }
             calls += name
+            during(name)
             return from[minOf(done, from.lastIndex)]
         }
 
@@ -128,6 +132,23 @@ class JoinMyHomeTest {
                 runBlocking { join(steps) { if ("fetch" in steps.calls) throw why } }
             }
             assertEquals(why is JoiningGivenUp, "remove home" in steps.calls)
+        }
+    }
+
+    @Test
+    fun `what goes wrong after a cancel isn't told any more`() = runBlocking<Unit> {
+        for (name in listOf("ask", "fetch")) {
+            val off = listOf(IOException("no network"))
+            val steps = if (name == "ask") Steps(asks = off) else Steps(fetches = off)
+            val seen = mutableListOf<JoinState>()
+            val job = launch(start = CoroutineStart.LAZY) {
+                joinMyHome("code", "Pixel", 0, steps, { clock }, {}) { seen += it }
+            }
+            // As when the person taps Cancel while it runs.
+            steps.during = { if (it == name) job.cancel(JoiningGivenUp()) }
+            job.join()
+            assertEquals(if (name == "ask") JoinState.Asking() else JoinState.Fetching(), seen.last())
+            assertEquals(name == "fetch", "remove home" in steps.calls)
         }
     }
 
