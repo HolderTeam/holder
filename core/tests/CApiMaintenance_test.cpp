@@ -1031,7 +1031,7 @@ TEST_CASE(
       ) == HOLDER_OK
   );
   using Provider = holder::git::EcdsaDerSigningCredentialProvider;
-  auto* provider = dynamic_cast<Provider*>(host.context.credential_provider.get());
+  Provider* provider = host.context.credential_provider.get();
   REQUIRE(provider != nullptr);
   void* payload = provider;
   const unsigned char challenge[] = {0, 1, 255, 0, 17};

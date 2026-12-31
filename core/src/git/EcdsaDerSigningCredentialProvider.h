@@ -52,6 +52,11 @@ class EcdsaDerSigningCredentialProvider final : public GitCredentialProvider {
       EcdsaDerSignFn sign_raw
   );
 
+  void begin_operation() override { offered_ = false; }
+
+  // Offers the key once for each operation: libgit2 asks again after a server refused it, and
+  // GitHub takes some fifty more tries before it hangs up. Operations that may run at the same time
+  // need a copy each.
   bool acquire(
       git_credential** out,
       const char* url,
@@ -92,6 +97,7 @@ class EcdsaDerSigningCredentialProvider final : public GitCredentialProvider {
   std::string default_username_;
   std::vector<unsigned char> public_key_blob_;
   EcdsaDerSignFn sign_raw_;
+  bool offered_ = false;
 };
 
 } // namespace holder::git
