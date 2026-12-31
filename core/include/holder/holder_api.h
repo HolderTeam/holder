@@ -3416,6 +3416,63 @@ typedef struct holder_identity_search_hit_page {
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_identity_search_hit_page;
 
+/* One live card link, including the recorded reason for showing the card. */
+typedef struct holder_briefing_card {
+  const char* card_id; /* Open this card in the briefing's project. */
+  const char* title; /* The card title. */
+  const char* role; /* The link kind as recorded, such as mentions or authored_by. */
+  int64_t updated_at; /* When the card changed. This says nothing about when the people met. */
+} holder_briefing_card;
+
+typedef struct holder_briefing_card_list {
+  const holder_briefing_card* items;
+  size_t count;
+} holder_briefing_card_list;
+
+/* One unwithdrawn assertion about a person and a Resource, including correspondence. */
+typedef struct holder_briefing_resource {
+  const char* resource_id; /* Open this Resource in the briefing's project. */
+  const char* label; /* The Resource label. */
+  const char* claim_id; /* Open this claim to check its source, attribution and validity. */
+  const char* role; /* The recorded relationship property, such as sender or recipient. */
+  int64_t updated_at; /* When the Resource changed. Delivery and reading status are unknown. */
+} holder_briefing_resource;
+
+typedef struct holder_briefing_resource_list {
+  const holder_briefing_resource* items;
+  size_t count;
+} holder_briefing_resource_list;
+
+/* Evidence about a person, with independent limits for each section. */
+typedef struct holder_identity_briefing {
+  const char* project_id; /* The project in which every source ID must be opened. */
+  const char* identity_id; /* The person the briefing concerns. */
+  const char* viewer_id; /* The explicitly requested other person, or null for any counterpart. May
+                            be NULL. */
+  holder_briefing_card_list
+      recent_cards; /* Live links by card update descending, then card ID and link kind. */
+  holder_briefing_resource_list recent_resources; /* Resource claims by Resource update descending,
+                                                     then Resource ID and claim ID. */
+  holder_milestone_list
+      recorded_days; /* Meetings with an occurred day, latest matching day first. */
+  holder_milestone_list
+      recorded_instants; /* Meetings with an occurred instant, latest matching instant first. */
+  holder_milestone_list unconfirmed_days; /* Outstanding meetings with a start day before the as_of
+                                             day, latest matching day first. */
+  holder_milestone_list unconfirmed_instants; /* Outstanding meetings with a start instant before
+                                                 as_of, latest matching instant first. */
+  holder_milestone_list
+      upcoming_days; /* Outstanding meetings with a start day, earliest matching day first. */
+  holder_milestone_list upcoming_instants; /* Outstanding meetings with a start instant, earliest
+                                              matching instant first. */
+  holder_milestone_list responsible; /* Open work this person owes, newest creation first. The
+                                        viewer, if supplied, is promised_to. */
+  holder_milestone_list promised_to; /* Open work promised to this person, newest creation first.
+                                        The viewer, if supplied, is responsible. */
+  holder_string_list more; /* Names of sections with omitted results. Increase limit or use the
+                              underlying reads to explore further. */
+} holder_identity_briefing;
+
 /* One assertion. Independent assertions keep distinct IDs even when their contents agree. */
 typedef struct holder_claim {
   const char*
@@ -6026,6 +6083,41 @@ int holder_search_identities(
     const char* cursor,
     holder_arena* arena,
     const holder_identity_search_hit_page** out_page,
+    holder_error** out_error
+);
+
+/* Catch up on one person from explicit project records.
+ * Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+ * Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+ * and a matching occurred or start date. Neither participation nor a scheduled start proves
+ * attendance. For outstanding meetings without any occurred date, starts from since up to but
+ * excluding as_of are unconfirmed. Starts from as_of through until are upcoming. A start today
+ * without a time stays upcoming all day. Check both recorded_days and recorded_instants for the
+ * latest recorded meeting. Compare matching dates in the caller's time zone. A calendar day has no
+ * time of day. Open responsibilities and promises include overdue and undated work outside the
+ * window. Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+ *
+ * Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+ * caller is the other party. Open the returned cards, Resources and claims to check the evidence.
+ * since: Start of recent activity, inclusive.
+ * as_of: End of recent activity and start of upcoming meetings, inclusive.
+ * until: End of upcoming meetings, inclusive.
+ * viewer_id: Require this co-participant or opposite promise role. May be NULL.
+ * limit: Maximum items in each section. NULL for 5.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_identity_briefing(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const char* since,
+    const char* as_of,
+    const char* until,
+    const char* viewer_id,
+    const int32_t* limit,
+    holder_arena* arena,
+    const holder_identity_briefing** out_identity_briefing,
     holder_error** out_error
 );
 

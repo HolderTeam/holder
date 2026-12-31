@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field, fields
+from datetime import datetime, timedelta
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, Self, cast, override
 
@@ -20,6 +21,7 @@ from ..generated.api.default import (
     get_projects,
     get_projects_project_id,
     get_projects_project_id_encryption_check,
+    get_projects_project_id_identities_identity_id_briefing,
     patch_projects_project_id,
     post_projects,
     post_projects_project_id_recovery_token_export,
@@ -30,6 +32,7 @@ from ..generated.api.default import (
 from ..generated.models import (
     GetProjectsOrderType0,
     HierarchyRepairRequest,
+    IdentityBriefing,
     NewProject,
     NewProjectIdScheme,
     PrivacyMode,
@@ -288,6 +291,42 @@ class Project:
     def milestones(self) -> ProjectMilestones:
         """Search labelled milestone dates across this project."""
         return ProjectMilestones(self)
+
+    def briefing(
+        self,
+        identity_id: str,
+        *,
+        since: datetime,
+        as_of: datetime,
+        until: datetime,
+        viewer_id: str | None = None,
+        limit: int = 5,
+    ) -> IdentityBriefing:
+        """Read recent evidence, meetings and open promises involving one person.
+
+        Use aware datetimes at whole seconds. The dates as written bound all-day
+        meetings. Supply viewer_id to restrict meetings and promises to the pair.
+        Unconfirmed meetings have a past start but no recorded occurrence.
+        The result's more list names sections with additional matches.
+        """
+        for bound in (since, as_of, until):
+            if not isinstance(bound, datetime):
+                raise TypeError("briefing bounds must be datetimes")
+            offset = bound.utcoffset()
+            if offset is None or offset % timedelta(minutes=1) or bound.microsecond:
+                raise ValueError("use whole seconds with explicit minute offsets")
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= 20:
+            raise ValueError("limit must be an integer between 1 and 20")
+        return self._holder._call(
+            get_projects_project_id_identities_identity_id_briefing,
+            self.id,
+            identity_id,
+            since=since.isoformat(),
+            as_of=as_of.isoformat(),
+            until=until.isoformat(),
+            viewer_id=viewer_id if viewer_id is not None else UNSET,
+            limit=limit,
+        )
 
     @cached_property
     def activity(self) -> ProjectActivityCollection:

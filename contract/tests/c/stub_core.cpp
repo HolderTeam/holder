@@ -835,6 +835,9 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& c
 }
 
 Identity create_identity(holder_context&, std::string) { return {}; }
+IdentityBriefing get_identity_briefing(holder_context&, std::string, std::string, std::string,
+                                        std::string, std::string, std::optional<std::string>,
+                                        std::int32_t) { return {}; }
 Identity get_identity(holder_context&, std::string, std::string) { return {}; }
 Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::string, std::int32_t,
                                           std::optional<std::string>) { return {}; }

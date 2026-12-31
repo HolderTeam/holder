@@ -1074,6 +1074,68 @@ inline nlohmann::json invoke_tool(
          )}
     };
   }
+  if (tool_name == "get_identity_briefing") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "since" &&
+          it.key() != "as_of" && it.key() != "until" && it.key() != "viewer_id" &&
+          it.key() != "limit")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("since")) throw std::invalid_argument("since is required");
+    auto since =
+        check_text(decode_field<std::string>(arguments.at("since"), "since"), "since", 20, 25);
+    if (!arguments.contains("as_of")) throw std::invalid_argument("as_of is required");
+    auto as_of =
+        check_text(decode_field<std::string>(arguments.at("as_of"), "as_of"), "as_of", 20, 25);
+    if (!arguments.contains("until")) throw std::invalid_argument("until is required");
+    auto until =
+        check_text(decode_field<std::string>(arguments.at("until"), "until"), "until", 20, 25);
+    std::optional<std::string> viewer_id;
+    if (const auto value = arguments.find("viewer_id");
+        value != arguments.end() && !value->is_null())
+      viewer_id = check_text(
+          decode_field<std::string>(*value, "viewer_id"),
+          "viewer_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(5)), "limit"),
+        "limit",
+        1,
+        20
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_identity_briefing(
+             context,
+             std::move(project_id),
+             std::move(identity_id),
+             std::move(since),
+             std::move(as_of),
+             std::move(until),
+             std::move(viewer_id),
+             limit
+         ))}
+    };
+  }
   if (tool_name == "get_resource") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "resource_id")

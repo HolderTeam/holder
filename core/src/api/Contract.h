@@ -2451,6 +2451,53 @@ struct IdentitySearchHit {
   }; ///< The total number of distinct live cards matching this query for this person.
 };
 
+/// One live card link, including the recorded reason for showing the card.
+struct BriefingCard {
+  std::string card_id; ///< Open this card in the briefing's project.
+  std::string title; ///< The card title.
+  std::string role; ///< The link kind as recorded, such as mentions or authored_by.
+  long long updated_at{}; ///< When the card changed. This says nothing about when the people met.
+};
+
+/// One unwithdrawn assertion about a person and a Resource, including correspondence.
+struct BriefingResource {
+  std::string resource_id; ///< Open this Resource in the briefing's project.
+  std::string label; ///< The Resource label.
+  std::string claim_id; ///< Open this claim to check its source, attribution and validity.
+  std::string role; ///< The recorded relationship property, such as sender or recipient.
+  long long updated_at{}; ///< When the Resource changed. Delivery and reading status are unknown.
+};
+
+/// Evidence about a person, with independent limits for each section.
+struct IdentityBriefing {
+  std::string project_id; ///< The project in which every source ID must be opened.
+  std::string identity_id; ///< The person the briefing concerns.
+  std::optional<std::string>
+      viewer_id; ///< The explicitly requested other person, or null for any counterpart.
+  std::vector<BriefingCard>
+      recent_cards; ///< Live links by card update descending, then card ID and link kind.
+  std::vector<BriefingResource> recent_resources; ///< Resource claims by Resource update
+                                                  ///< descending, then Resource ID and claim ID.
+  std::vector<Milestone>
+      recorded_days; ///< Meetings with an occurred day, latest matching day first.
+  std::vector<Milestone>
+      recorded_instants; ///< Meetings with an occurred instant, latest matching instant first.
+  std::vector<Milestone> unconfirmed_days; ///< Outstanding meetings with a start day before the
+                                           ///< as_of day, latest matching day first.
+  std::vector<Milestone> unconfirmed_instants; ///< Outstanding meetings with a start instant before
+                                               ///< as_of, latest matching instant first.
+  std::vector<Milestone>
+      upcoming_days; ///< Outstanding meetings with a start day, earliest matching day first.
+  std::vector<Milestone> upcoming_instants; ///< Outstanding meetings with a start instant, earliest
+                                            ///< matching instant first.
+  std::vector<Milestone> responsible; ///< Open work this person owes, newest creation first. The
+                                      ///< viewer, if supplied, is promised_to.
+  std::vector<Milestone> promised_to; ///< Open work promised to this person, newest creation first.
+                                      ///< The viewer, if supplied, is responsible.
+  std::vector<std::string> more; ///< Names of sections with omitted results. Increase limit or use
+                                 ///< the underlying reads to explore further.
+};
+
 /// One assertion. Independent assertions keep distinct IDs even when their contents agree.
 struct Claim {
   std::string
@@ -4278,6 +4325,36 @@ Page<IdentitySearchHit> search_identities(
     std::string q,
     std::int32_t limit,
     std::optional<std::string> cursor
+);
+
+/// Catch up on one person from explicit project records.
+/// Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+/// Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+/// and a matching occurred or start date. Neither participation nor a scheduled start proves
+/// attendance. For outstanding meetings without any occurred date, starts from since up to but
+/// excluding as_of are unconfirmed. Starts from as_of through until are upcoming. A start today
+/// without a time stays upcoming all day. Check both recorded_days and recorded_instants for the
+/// latest recorded meeting. Compare matching dates in the caller's time zone. A calendar day has no
+/// time of day. Open responsibilities and promises include overdue and undated work outside the
+/// window. Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+///
+/// Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+/// caller is the other party. Open the returned cards, Resources and claims to check the evidence.
+/// @param since Start of recent activity, inclusive.
+/// @param as_of End of recent activity and start of upcoming meetings, inclusive.
+/// @param until End of upcoming meetings, inclusive.
+/// @param viewer_id Require this co-participant or opposite promise role.
+/// @param limit Maximum items in each section.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+IdentityBriefing get_identity_briefing(
+    holder_context& context,
+    std::string project_id,
+    std::string identity_id,
+    std::string since,
+    std::string as_of,
+    std::string until,
+    std::optional<std::string> viewer_id,
+    std::int32_t limit
 );
 
 /// Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name.

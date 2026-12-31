@@ -209,6 +209,9 @@ class WorkspaceObjects:
         elif endpoint in _WORKSPACE_ROUTES:
             method, response = _WORKSPACE_ROUTES[endpoint]
             data = getattr(self._workspace, method)(*args, **params)
+        elif endpoint is routes.get_projects_project_id_identities_identity_id_briefing:
+            data = self._workspace._call("get_identity_briefing", *args, **params)
+            response = models.IdentityBriefingResponse
         elif endpoint is identity_milestones_route:
             data = self._workspace._call("list_identity_milestones", *args, **params)
             response = models.MilestonePageResponse

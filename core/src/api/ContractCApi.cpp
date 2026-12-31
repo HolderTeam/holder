@@ -1488,6 +1488,17 @@ holder_identity_search_hit_page to_c(
     holder_arena* arena,
     const contract::Page<contract::IdentitySearchHit>& value
 );
+holder_briefing_card to_c(holder_arena* arena, const contract::BriefingCard& value);
+holder_briefing_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::BriefingCard>& values
+);
+holder_briefing_resource to_c(holder_arena* arena, const contract::BriefingResource& value);
+holder_briefing_resource_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::BriefingResource>& values
+);
+holder_identity_briefing to_c(holder_arena* arena, const contract::IdentityBriefing& value);
 holder_claim_reference to_c(holder_arena* arena, const contract::ClaimReference& value);
 holder_claim_text to_c(holder_arena* arena, const contract::ClaimText& value);
 holder_claim_account to_c(holder_arena* arena, const contract::ClaimAccount& value);
@@ -3576,6 +3587,64 @@ holder_identity_search_hit_page to_c(
   holder_identity_search_hit_page out{};
   out.items = to_c_list(arena, value.items);
   out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_briefing_card to_c(holder_arena* arena, const contract::BriefingCard& value) {
+  holder_briefing_card out{};
+  out.card_id = copy(arena, value.card_id);
+  out.title = copy(arena, value.title);
+  out.role = copy(arena, value.role);
+  out.updated_at = value.updated_at;
+  return out;
+}
+
+holder_briefing_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::BriefingCard>& values
+) {
+  auto* items = make<holder_briefing_card>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_briefing_resource to_c(holder_arena* arena, const contract::BriefingResource& value) {
+  holder_briefing_resource out{};
+  out.resource_id = copy(arena, value.resource_id);
+  out.label = copy(arena, value.label);
+  out.claim_id = copy(arena, value.claim_id);
+  out.role = copy(arena, value.role);
+  out.updated_at = value.updated_at;
+  return out;
+}
+
+holder_briefing_resource_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::BriefingResource>& values
+) {
+  auto* items = make<holder_briefing_resource>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_identity_briefing to_c(holder_arena* arena, const contract::IdentityBriefing& value) {
+  holder_identity_briefing out{};
+  out.project_id = copy(arena, value.project_id);
+  out.identity_id = copy(arena, value.identity_id);
+  out.viewer_id = copy_text(arena, value.viewer_id);
+  out.recent_cards = to_c_list(arena, value.recent_cards);
+  out.recent_resources = to_c_list(arena, value.recent_resources);
+  out.recorded_days = to_c_list(arena, value.recorded_days);
+  out.recorded_instants = to_c_list(arena, value.recorded_instants);
+  out.unconfirmed_days = to_c_list(arena, value.unconfirmed_days);
+  out.unconfirmed_instants = to_c_list(arena, value.unconfirmed_instants);
+  out.upcoming_days = to_c_list(arena, value.upcoming_days);
+  out.upcoming_instants = to_c_list(arena, value.upcoming_instants);
+  out.responsible = to_c_list(arena, value.responsible);
+  out.promised_to = to_c_list(arena, value.promised_to);
+  out.more = copy_strings(arena, value.more);
   return out;
 }
 
@@ -8867,6 +8936,49 @@ int holder_search_identities(
         contract::search_identities(*context, project_id_value, q_value, limit_value, cursor_value)
     );
     *out_page = out;
+  });
+}
+
+int holder_get_identity_briefing(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const char* since,
+    const char* as_of,
+    const char* until,
+    const char* viewer_id,
+    const int32_t* limit,
+    holder_arena* arena,
+    const holder_identity_briefing** out_identity_briefing,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_identity_briefing != nullptr, "out_identity_briefing must not be null");
+    *out_identity_briefing = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    const auto since_value = text(since, "since", 20, 25);
+    const auto as_of_value = text(as_of, "as_of", 20, 25);
+    const auto until_value = text(until, "until", 20, 25);
+    const auto viewer_id_value = optional_text(viewer_id, "viewer_id", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 20) : std::int32_t{5});
+    auto* out = make<holder_identity_briefing>(arena);
+    *out = to_c(
+        arena,
+        contract::get_identity_briefing(
+            *context,
+            project_id_value,
+            identity_id_value,
+            since_value,
+            as_of_value,
+            until_value,
+            viewer_id_value,
+            limit_value
+        )
+    );
+    *out_identity_briefing = out;
   });
 }
 
