@@ -308,12 +308,15 @@ struct Runtime {
       const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
           job.deadline - job.now()
       );
+      holder::llm::SuggestionOptions suggestion{answer_format(job.scope)};
+      // A short sentence in Georgian or Tamil can take more tokens than a tag or title.
+      if (job.scope.summaries()) suggestion.max_tokens = 256;
       return target.local->generate_local_suggestion(
           prompt,
           job.cancelled,
           target.model,
           std::min(remaining, first ? first_answer : next_answer),
-          answer_format(job.scope)
+          suggestion
       );
     }
     if (!target.client_id.empty()) {

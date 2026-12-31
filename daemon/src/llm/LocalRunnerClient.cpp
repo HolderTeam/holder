@@ -60,11 +60,10 @@ std::optional<std::string> LocalRunnerClient::generate_local_suggestion(
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
     std::chrono::milliseconds timeout,
-    std::string_view format
+    const SuggestionOptions& suggestion
 ) {
-  return runner_
-             ? runner_->generate_local_suggestion(prompt, stop, preferred_model, timeout, format)
-             : std::nullopt;
+  if (!runner_) return std::nullopt;
+  return runner_->generate_local_suggestion(prompt, stop, preferred_model, timeout, suggestion);
 }
 
 } // namespace holder::llm

@@ -1022,13 +1022,9 @@ class PdfTitleRunner final : public holder::llm::RunnerClient {
   }
   std::vector<holder::llm::RunnerPullJob> list_pulls() const override { return {}; }
 
-  std::optional<std::string> generate_local_suggestion(
-      const std::string&,
-      const std::atomic<bool>&,
-      std::optional<std::string_view> preferred_model,
-      std::chrono::milliseconds,
-      std::string_view
-  ) override {
+  std::optional<std::string>
+  generate_local_suggestion(const std::string&, const std::atomic<bool>&, std::optional<std::string_view> preferred_model, std::chrono::milliseconds, const holder::llm::SuggestionOptions&)
+      override {
     requested_model.set_value(
         preferred_model ? std::optional<std::string>(*preferred_model) : std::nullopt
     );

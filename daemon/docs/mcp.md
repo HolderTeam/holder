@@ -316,7 +316,9 @@ unchanged. Check the results for mistakes before relying on them.
   The parent, card IDs, other notes and conversation stay out of the prompt.
   A cloud assistant sends that data to the selected provider. The project
   cloud block applies before and during the assignment.
-- Holder asks for a single sentence. It accepts one JSON field, `summary`,
+- Holder asks for a single sentence. On this device the model gets up to
+  256 tokens to finish the reply, including its JSON punctuation.
+  Holder accepts one JSON field, `summary`,
   with up to 512 Unicode characters of single-line text. It rejects extra
   fields, tags and Markdown links. The assistant cannot set the title,
   parent or metadata.

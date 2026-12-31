@@ -966,7 +966,7 @@ private void exercise_destination_picker(bool allow, bool summaries, bool too_lo
     var confirm = (Adw.AlertDialog) window.get_visible_dialog();
     if (too_long && !allow) {
         assert(confirm.heading == "No notes fit the summary limit");
-        assert(!confirm.has_response("ok") && confirm.body.contains("4,096 bytes"));
+        assert(!confirm.has_response("ok") && confirm.body.contains("about 4,000 characters"));
         confirm.response("close");
         settle();
         assert(api.launches == 0 && !panel.cloud_notice_seen);

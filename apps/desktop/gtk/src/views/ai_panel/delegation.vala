@@ -310,6 +310,9 @@ internal class DelegationView : Gtk.Box {
         return names;
     }
 
+    private const string SUMMARY_LIMIT = "The limit is about 4,000 characters including the title, " +
+        "or fewer in some languages.";
+
     private async void confirm(AssignmentPermission grant) {
         var service = api;
         var retry = grant.status == "locked";
@@ -318,8 +321,7 @@ internal class DelegationView : Gtk.Box {
         int skipped = grant.too_long_card_ids.length;
         if (grant.summaries() && grant.max_calls == 0) {
             var notice = new Adw.AlertDialog("No notes fit the summary limit",
-                "Choose shorter notes. Each title and body together can use up to 4,096 bytes. " +
-                "Nothing has been sent to the assistant.");
+                "Choose shorter notes. " + SUMMARY_LIMIT + " Nothing has been sent to the assistant.");
             notice.add_response("close", "Close");
             notice.set_close_response("close");
             yield notice.choose(this.get_parent(), null);
@@ -346,7 +348,7 @@ internal class DelegationView : Gtk.Box {
         if (skipped > 0) {
             string warning = skipped == 1 ? "One note is too long and will be skipped."
                 : "%d notes are too long and will be skipped.".printf(skipped);
-            details = warning + " The title and body together can use up to 4,096 bytes.\n\n" + details;
+            details = warning + " " + SUMMARY_LIMIT + "\n\n" + details;
         }
         var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?", details, contents,
             retry ? "Resume" : "Allow once and start");

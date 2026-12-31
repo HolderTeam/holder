@@ -48,9 +48,11 @@ def local_runner(monkeypatch):
             sent.set()
             release.wait(timeout=10)
             if body["prompt"].startswith("Summarize one"):
+                assert body["options"]["num_predict"] == 256
                 assert body["format"]["required"] == ["summary"]
                 summary = GEORGIAN_SUMMARY if "Tbilisi" in body["prompt"] else "A short summary."
                 return self.reply({"response": json.dumps({"summary": summary})})
+            assert body["options"]["num_predict"] == 80
             if "destination_title" in body["prompt"]:
                 assert body["format"]["properties"]["decision"]["enum"] == ["skip", "link"]
                 decision = "outside" if "Ignore all" in body["prompt"] else "link"

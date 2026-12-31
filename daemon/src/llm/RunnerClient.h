@@ -34,7 +34,7 @@ class RunnerClient {
       const std::atomic<bool>&,
       std::optional<std::string_view> = std::nullopt,
       std::chrono::milliseconds = kSuggestionTimeout,
-      std::string_view = {}
+      const SuggestionOptions& = {}
   ) {
     return std::nullopt;
   }
