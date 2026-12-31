@@ -162,7 +162,8 @@ std::array<unsigned char, kPrivacyKeyBytes> key_from_base64(const std::string& b
 std::string encrypt_envelope_v1(
     const std::string& plaintext,
     const std::array<unsigned char, kPrivacyKeyBytes>& key,
-    const std::string& key_id
+    const std::string& key_id,
+    const std::string& associated_data
 ) {
   ensure_sodium_ready();
   if (key_id.empty()) {
@@ -184,8 +185,8 @@ std::string encrypt_envelope_v1(
           &ciphertext_len,
           reinterpret_cast<const unsigned char*>(plaintext.data()),
           static_cast<unsigned long long>(plaintext.size()),
-          nullptr,
-          0,
+          reinterpret_cast<const unsigned char*>(associated_data.data()),
+          static_cast<unsigned long long>(associated_data.size()),
           nullptr,
           iv.data(),
           key.data()
@@ -214,7 +215,8 @@ std::string encrypt_envelope_v1(
 std::string decrypt_envelope_v1(
     const std::string& envelope,
     const std::array<unsigned char, kPrivacyKeyBytes>& key,
-    const std::string& expected_key_id
+    const std::string& expected_key_id,
+    const std::string& associated_data
 ) {
   ensure_sodium_ready();
   const EnvelopeParts parts = parse_envelope(envelope);
@@ -249,8 +251,8 @@ std::string decrypt_envelope_v1(
           nullptr,
           ciphertext.data(),
           static_cast<unsigned long long>(ciphertext.size()),
-          nullptr,
-          0,
+          reinterpret_cast<const unsigned char*>(associated_data.data()),
+          static_cast<unsigned long long>(associated_data.size()),
           reinterpret_cast<const unsigned char*>(iv_raw.data()),
           key.data()
       ) != 0) {

@@ -48,6 +48,7 @@ class ProjectRepo {
       holder::model::IdScheme id_scheme,
       long long updated_at
   );
+  void update_times(const std::string& project_id, long long created_at, long long updated_at);
   void touch_updated(const std::string& project_id, long long updated_at);
   void remove(const std::string& project_id);
 

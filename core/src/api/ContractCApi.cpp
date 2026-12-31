@@ -218,6 +218,12 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_HISTORY_RESPONSE_TOO_LARGE, e.what());
   } catch (const contract::RebuildFailed& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_REBUILD_FAILED, e.what());
+  } catch (const contract::RecoveryTokenFromAnotherVersion& e) {
+    return contract::detail::fail(
+        out_error,
+        HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION,
+        e.what()
+    );
   } catch (const contract::RecoveryTokenInvalid& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_RECOVERY_TOKEN_INVALID, e.what());
   } catch (const contract::NotTrashed& e) {
@@ -1321,6 +1327,7 @@ holder_recovery_snapshot_page to_c(
     holder_arena* arena,
     const contract::RecoverySnapshotPage& value
 );
+holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value);
 holder_project_recovery_token_export_result to_c(
     holder_arena* arena,
     const contract::ProjectRecoveryTokenExportResult& value
@@ -2843,6 +2850,12 @@ holder_recovery_snapshot_page to_c(
   return out;
 }
 
+holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value) {
+  holder_generated_password out{};
+  out.password = copy(arena, value.password);
+  return out;
+}
+
 holder_project_recovery_token_export_result to_c(
     holder_arena* arena,
     const contract::ProjectRecoveryTokenExportResult& value
@@ -3755,6 +3768,7 @@ holder_search_card to_c(holder_arena* arena, const contract::SearchCard& value) 
   out.created_at = value.created_at;
   out.snippet = copy(arena, value.snippet);
   out.rank = value.rank;
+  out.card_type = copy_text(arena, value.card_type);
   return out;
 }
 
@@ -6113,6 +6127,7 @@ int holder_list_cards(
     const char* cursor,
     bool include_content,
     bool include_child_count,
+    holder_list_cards_card_type card_type,
     holder_arena* arena,
     const holder_card_list_item_page** out_page,
     holder_error** out_error
@@ -6164,6 +6179,22 @@ int holder_list_cards(
     const auto cursor_value = optional_text(cursor, "cursor", 1, 8192);
     const auto include_content_value = include_content;
     const auto include_child_count_value = include_child_count;
+    std::optional<contract::ListCardsCardType> card_type_value;
+    switch (card_type) {
+    case HOLDER_LIST_CARDS_CARD_TYPE_NONE:
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_ANY:
+      card_type_value = contract::ListCardsCardType::Any;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_AI:
+      card_type_value = contract::ListCardsCardType::Ai;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_THREAD:
+      card_type_value = contract::ListCardsCardType::Thread;
+      break;
+    default:
+      throw ArgumentError("card_type is not a holder_list_cards_card_type value");
+    }
     auto* out = make<holder_card_list_item_page>(arena);
     *out = to_c(
         arena,
@@ -6176,7 +6207,8 @@ int holder_list_cards(
             limit_value,
             cursor_value,
             include_content_value,
-            include_child_count_value
+            include_child_count_value,
+            card_type_value
         )
     );
     *out_page = out;
@@ -7962,6 +7994,20 @@ int holder_restore_recovery_snapshot_file(
         )
     );
     *out_project = out;
+  });
+}
+
+int holder_generate_password(
+    holder_arena* arena,
+    const holder_generated_password** out_generated_password,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(out_generated_password != nullptr, "out_generated_password must not be null");
+    *out_generated_password = nullptr;
+    auto* out = make<holder_generated_password>(arena);
+    *out = to_c(arena, contract::generate_password());
+    *out_generated_password = out;
   });
 }
 

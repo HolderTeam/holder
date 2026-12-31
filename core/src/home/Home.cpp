@@ -237,6 +237,11 @@ void settle_home(holder::platform::Db& db, holder::git::GitOps& git) {
       return false;
     }
   };
+  // Which is the older can't be told yet.
+  if (homes.size() > 1 && std::ranges::any_of(homes, [](const Project& home) {
+        return holder::project::is_unread(home.root_path);
+      }))
+    return;
   if (!homes.empty()) {
     // One that was removed from this device and came back, after another took its place.
     for (auto home = homes.begin() + 1; home != homes.end(); ++home) {
@@ -251,7 +256,8 @@ void settle_home(holder::platform::Db& db, holder::git::GitOps& git) {
     return;
   }
   for (const auto& project : projects) {
-    if (!encrypted(project) || !is_called_home(project.name) || waits_for_first_pull(project))
+    if (!encrypted(project) || !is_called_home(project.name) || waits_for_first_pull(project) ||
+        holder::project::is_unread(project.root_path))
       continue;
     bool made = false;
     attempt(project, [&] {

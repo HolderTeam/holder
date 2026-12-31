@@ -17,7 +17,7 @@ class ProjectCardActivity:
 
     Attributes:
         project_id (str):
-        card_count (int): The project's live cards.
+        card_count (int): The project's live cards, without AI cards and threads.
         last_card_change_at (int | Unset): When a card in the project last changed, moving one to the trash included;
             absent when it has no cards.
     """

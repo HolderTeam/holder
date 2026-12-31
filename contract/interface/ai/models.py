@@ -344,6 +344,55 @@ class AiAssignmentPage(Record):
     """Pass this value for older entries. Empty at the end."""
 
 
+class AiAssignmentUndoRequest(Record):
+    """Preview or confirm a selection from a local assignment. No card contents are accepted."""
+
+    project_id: str
+    """Project containing the assignment."""
+    action: Literal["preview", "undo"]
+    """Preview without writing, or confirm the preview."""
+    saves: list[str]
+    """Full original Git commit IDs to consider, at most sixteen. Never expanded automatically."""
+    trash: list[str]
+    """Creation saves explicitly chosen for Trash at confirmation. Empty during preview."""
+    preview: str
+    """Empty during preview. Echo the returned preview for the same selection to confirm."""
+
+
+class AiAssignmentUndoChange(Record):
+    """One requested save in the original plan order."""
+
+    commit_oid: str
+    """Original Git commit ID."""
+    status: str
+    """ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,
+    uncertain, locked or stale. Only ready and explicitly confirmed trash steps can write."""
+    title: str
+    """Current card title for local review, empty if unavailable."""
+    value: str
+    """Tag or link target for local review, empty otherwise."""
+
+
+class AiAssignmentUndo(Record):
+    """Result for the selected saves. Show the original changes and any later work in History."""
+
+    preview: str
+    """Identifies the reviewed state and selection. Empty after confirmation."""
+    head_oid: str
+    """Project revision used for the preview, for comparing later changes."""
+    changes: list[AiAssignmentUndoChange]
+    """One outcome per selected save in the assignment's order."""
+
+
+class AiAssignmentUndoResponse(Record):
+    """Local preview or recorded undo outcomes."""
+
+    ok: bool
+    """Whether the request was processed. Check each individual outcome."""
+    data: AiAssignmentUndo
+    """Selection and review state."""
+
+
 class AiCardOutcome(Record):
     """One result in the order of the approved selection."""
 

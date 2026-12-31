@@ -13,6 +13,7 @@
 #include "project/ProjectRepo.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/StorageProvider.h"
+#include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
 
@@ -187,6 +188,8 @@ holder_context* holder::contract::context_open(
   if (schema_sql && !schema_sql->empty()) {
     context->db.exec(*schema_sql);
   }
+  // A rebuild has just tried them, and each try can ask the person to unlock the keyring.
+  if (!needs_rebuild) holder::sync::read_unread_projects(context->db, &context->fts);
   try {
     const auto managed = std::filesystem::weakly_canonical(context->projects_root);
     for (const auto& project : holder::project::ProjectRepo(context->db).list()) {

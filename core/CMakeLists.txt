@@ -231,6 +231,7 @@ set(HOLDER_CORE_SOURCES
   src/git/GitErrors.cpp
   src/git/GitRepo.cpp
   src/git/GitSocketStream.cpp
+  src/git/RefMessages.cpp
   src/git/RemoteGit.cpp
   src/git/GitHubHostTrust.cpp
   src/git/RepoLocks.cpp
@@ -238,6 +239,7 @@ set(HOLDER_CORE_SOURCES
   src/git/RevisionReferenceResolver.cpp
   src/git/SshAgentAndFileCredentialProvider.cpp
   src/history/CardHistory.cpp
+  src/history/FirstPush.cpp
   src/history/HistoryNames.cpp
   src/history/ProjectHistory.cpp
   src/identity/IdentityManifest.cpp
@@ -270,11 +272,16 @@ set(HOLDER_CORE_SOURCES
   src/platform/UserWork.cpp
   src/platform/time_zone/TimeZones.cpp
   src/privacy/CryptoService.cpp
+  src/privacy/Password.cpp
+  src/privacy/PasswordWords.cpp
   src/privacy/PlatformKeyring.cpp
   src/privacy/ProjectPrivacy.cpp
   src/privacy/SecretStore.cpp
   src/project/DefaultProject.cpp
   src/home/AddDevice.cpp
+  src/home/DeviceMessages.cpp
+  src/home/HomeDevices.cpp
+  src/home/ShareHome.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp
   src/home/MergeHome.cpp
@@ -309,6 +316,7 @@ set(HOLDER_CORE_SOURCES
   src/sync/RecordMerge.cpp
   src/sync/ProjectFileMerge.cpp
   src/sync/PullConflictResolution.cpp
+  src/sync/UnreadProject.cpp
 )
 
 # The built-in time-zone provider (src/platform/time_zone/TimeZones.h): std::chrono where the C++

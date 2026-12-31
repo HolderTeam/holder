@@ -463,13 +463,13 @@ def test_saved_pdf_text_is_searchable_by_attachment_and_page(tmp_path):
     assert rebuilt["pdf_page"] == hit["pdf_page"]
     assert rebuilt["snippet"] == hit["snippet"]
 
-    token = api.call("export_project_recovery_token", project_id=project, request={"pin": "1234"})
+    token = api.call("export_project_recovery_token", project_id=project, request={"pin": "velvet badger lantern"})
     shutil.copytree(source["root_path"], remote)
     receiver = Daemon(binary)
     try:
         received = Http(ir, contract, receiver)
         recovered = received.call("import_recovery_token_global", request={
-            "pin": "1234", "recovery_token": token["recovery_token"],
+            "pin": "velvet badger lantern", "recovery_token": token["recovery_token"],
         })
         assert recovered["pull_status"] == "succeeded", recovered
         synced, = received.call("search_pdf_pages", project_id=project, q='"cross-references"', limit=1)
@@ -1582,7 +1582,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         extraction_path, = root.glob(f"resources/**/{reviewed_document}.json")
         relative = extraction_path.relative_to(root).as_posix()
         extraction_commit = git("log", "-1", "--format=%H", "--", relative)
-        token = api.call("export_project_recovery_token", project_id=project, request={"pin": "1234"})
+        token = api.call("export_project_recovery_token", project_id=project, request={"pin": "velvet badger lantern"})
         shutil.copytree(root, remote)
         api.call("create_card", project_id=project, card={"title": "Unrelated write before translating"})
         reviewed_revision = git("rev-parse", "HEAD")
@@ -1660,7 +1660,7 @@ def test_background_french_pdf_translation_survives_restart_and_respects_deletio
         try:
             received = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), receiver)
             recovered = received.call("import_recovery_token_global", request={
-                "pin": "1234", "recovery_token": token["recovery_token"],
+                "pin": "velvet badger lantern", "recovery_token": token["recovery_token"],
             })
             assert recovered["pull_status"] == "succeeded", recovered
 

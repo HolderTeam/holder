@@ -108,7 +108,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/projects/{project_id}/milestones/days",
-                    authority=ProjectAuthority("read"), errors=[NotFound])
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def list_milestones_by_day(
         project_id: Annotated[ProjectId, Path()],
         first_day: Annotated[Day, Query()],
@@ -124,7 +125,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/projects/{project_id}/milestones/instants",
-                    authority=ProjectAuthority("read"), errors=[NotFound])
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def list_milestones_by_instant(
         project_id: Annotated[ProjectId, Path()],
         first_instant: Annotated[Timestamp, Query()],
@@ -140,7 +142,8 @@ def register(contract: Contract) -> None:
 
 
     @contract.route("GET", "/projects/{project_id}/calendar",
-                    authority=ProjectAuthority("read"), errors=[NotFound])
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
     def get_calendar(
         project_id: Annotated[ProjectId, Path()],
         first_day: Annotated[Day, Query()],

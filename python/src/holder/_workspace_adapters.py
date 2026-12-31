@@ -157,6 +157,9 @@ from .generated.models.get_ai_messages_message_id_backlinks_include_deleted impo
 from .generated.models.get_projects_project_id_cards_card_id_backlinks_scope import (
     GetProjectsProjectIdCardsCardIdBacklinksScope as CardBacklinkScope,
 )
+from .generated.models.get_projects_project_id_cards_card_type_type_0 import (
+    GetProjectsProjectIdCardsCardTypeType0 as CardPageType,
+)
 from .generated.models.get_projects_project_id_cards_order import (
     GetProjectsProjectIdCardsOrder as CardPageOrder,
 )
@@ -623,6 +626,7 @@ def read_card_page(
     cursor: str | None = None,
     include_content: bool = False,
     include_child_count: bool = False,
+    card_type: str | None = None,
 ) -> CardListItemPage:
     return call(
         card_page_route,
@@ -634,6 +638,7 @@ def read_card_page(
         cursor=cursor,
         include_content=include_content,
         include_child_count=include_child_count,
+        card_type=None if card_type is None else CardPageType(card_type),
     )
 
 

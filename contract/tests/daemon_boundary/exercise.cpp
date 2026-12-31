@@ -421,6 +421,13 @@ AiAssignmentPage get_ai_assignments(
   return {true, {}, project_id + cursor.value_or("")};
 }
 
+AiAssignmentUndoResponse undo_ai_assignment(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    std::string, AiAssignmentUndoRequest
+) {
+  return {true, {}};
+}
+
 AiCardDecisionResponse decide_ai_plan(
     holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
     std::string, AiPlanDecision

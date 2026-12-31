@@ -30,10 +30,13 @@ typedef struct holder_arena holder_arena;
 #define HOLDER_ERROR_RUNTIME 5000
 #define HOLDER_ERROR_ALLOCATION 5001
 
-/* The recovery token or its PIN is invalid, or the token belongs to another project. */
+/* The recovery token or its password is invalid, or the token belongs to another project. */
 #define HOLDER_ERROR_RECOVERY_TOKEN_INVALID 4001
 /* A project's files cannot be read back into the database. */
 #define HOLDER_ERROR_REBUILD_FAILED 4002
+/* The recovery token was made by an older or newer Holder. The message says which, and what to do,
+ * for the user. */
+#define HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION 4003
 /* The thing asked for does not exist, or is in the trash. */
 #define HOLDER_ERROR_NOT_FOUND 4040
 /* The request conflicts with what exists: what would be created already exists, such as a card with
@@ -1087,20 +1090,22 @@ typedef enum holder_recovery_token_export_request_purpose {
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_recovery_token_export_request_purpose;
 
-/* PIN used to wrap the project key, and who the file is for. */
+/* Password for the file, and who the file is for. */
 typedef struct holder_recovery_token_export_request {
-  const char* pin; /* User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
-                      for a plain project, whose file holds no key. */
+  const char* pin; /* Password that will open the file, as typed: Core ignores spaces, invisible
+                      characters and the case of A to Z. At least 12 characters without those.
+                      Ignored, and may be empty, for a plain project, whose file holds no key. */
   holder_recovery_token_export_request_purpose
       purpose; /* Share for a file someone else will open, which a Home never has: a Conflict.
                   Recover for one its owner keeps, to open the project again on a device of their
                   own. Zero for the default, share. */
 } holder_recovery_token_export_request;
 
-/* PIN and recovery key message to restore. */
+/* Password and recovery key message to restore. */
 typedef struct holder_recovery_token_import_request {
-  const char* pin; /* PIN the key was wrapped with. Ignored, and may be empty, for a plain project,
-                      whose file holds no key. */
+  const char*
+      pin; /* Password the file was made with, as typed; Core ignores the same differences as when
+              exporting. Ignored, and may be empty, for a plain project, whose file holds no key. */
   const char* recovery_token; /* A Holder Message (.holder) of type recovery.key. */
 } holder_recovery_token_import_request;
 
@@ -2043,10 +2048,11 @@ typedef struct holder_calendar {
   holder_calendar_milestone_list
       milestones; /* The milestones with a date in the window, as a day in its days or an instant in
                      its instants, each once, by when they were made and then by ID. */
+  holder_card_metadata_list created_cards; /* The live cards made in the window, without AI cards
+                                              and threads, by when they were made and then by ID. */
   holder_card_metadata_list
-      created_cards; /* The live cards made in the window, by when they were made and then by ID. */
-  holder_card_metadata_list updated_cards; /* The live cards last changed in the window, other than
-                                              by being made, by when and then by ID. */
+      updated_cards; /* The live cards last changed in the window, other than by being made, without
+                        AI cards and threads, by when and then by ID. */
 } holder_calendar;
 
 /* What importing a local file made or reused. */
@@ -2311,10 +2317,10 @@ typedef struct holder_project_list_item {
                    Its name doesn't decide it. A device may have none. */
   bool can_be_shared; /* False for a Home, this device's or one that another device made: every way
                          of sharing it is refused. */
-  const int32_t*
-      card_count; /* The project's live cards; present when asked for. NULL when absent. */
-  const int32_t* root_card_count; /* The project's live root cards; present when asked for. NULL
-                                     when absent. */
+  const int32_t* card_count; /* The project's live cards, without AI cards and threads; present when
+                                asked for. NULL when absent. */
+  const int32_t* root_card_count; /* The project's live root cards, without AI cards and threads;
+                                     present when asked for. NULL when absent. */
 } holder_project_list_item;
 
 typedef struct holder_project_list_item_list {
@@ -2325,7 +2331,7 @@ typedef struct holder_project_list_item_list {
 /* How much a project holds and when it last changed, for showing projects in a list. */
 typedef struct holder_project_card_activity {
   const char* project_id; /* The project's ID. */
-  int32_t card_count; /* The project's live cards. */
+  int32_t card_count; /* The project's live cards, without AI cards and threads. */
   const int64_t*
       last_card_change_at; /* When a card in the project last changed, moving one to the trash
                               included; absent when it has no cards. NULL when absent. */
@@ -2616,6 +2622,12 @@ typedef struct holder_recovery_snapshot_page {
   const char*
       next_cursor; /* Pass back to read the next page; null on the last page. May be NULL. */
 } holder_recovery_snapshot_page;
+
+/* A password Core made up. */
+typedef struct holder_generated_password {
+  const char* password; /* Six ordinary words in lower case, with a space between each. Nothing
+                           keeps a copy, so show it to the user. */
+} holder_generated_password;
 
 /* A portable encrypted project key. */
 typedef struct holder_project_recovery_token_export_result {
@@ -3536,6 +3548,8 @@ typedef struct holder_search_card {
   int64_t created_at; /* When the card was created. */
   const char* snippet; /* A highlighted excerpt from the match. */
   double rank; /* The FTS relevance score; lower scores rank first. */
+  const char* card_type; /* What kind of card this is, as on the card: null for a plain card. May be
+                            NULL. */
 } holder_search_card;
 
 typedef struct holder_search_card_list {
@@ -4046,7 +4060,8 @@ int holder_register_text_segmenter(
 
 /* List a project's storage declarations, with this device's binding status and preferred location.
  * Locations are most recently updated first. A project with none, or one this device does not have,
- * lists none. The daemon serves this as GET /locations.
+ * lists none. The daemon serves this as GET /locations. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_storage_locations(
     holder_context* context,
@@ -4157,8 +4172,9 @@ int holder_get_card_breadcrumbs(
 );
 
 /* Read the cards around a live card: edited just before and after it, and beside it among its
- * siblings. Lets a client offer next and previous cards without listing the project. A missing or
- * trashed card is not found. Errors: HOLDER_ERROR_NOT_FOUND.
+ * siblings. Lets a client offer next and previous cards without listing the project. For a card the
+ * main views show, these are other cards they show; for an AI card or a thread, others of its type.
+ * A missing or trashed card is not found. Errors: HOLDER_ERROR_NOT_FOUND.
  */
 int holder_get_card_neighbours(
     holder_context* context,
@@ -4215,7 +4231,20 @@ typedef enum holder_list_cards_order {
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_list_cards_order;
 
+typedef enum holder_list_cards_card_type {
+  HOLDER_LIST_CARDS_CARD_TYPE_NONE = 0, /* null */
+  HOLDER_LIST_CARDS_CARD_TYPE_ANY = 1,
+  HOLDER_LIST_CARDS_CARD_TYPE_AI = 2,
+  HOLDER_LIST_CARDS_CARD_TYPE_THREAD = 3,
+  HOLDER_LIST_CARDS_CARD_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_cards_card_type;
+
 /* Page through a project's live cards.
+ * By default this is what the main views show: plain cards, and with tag also the AI cards and
+ * threads someone gave that tag. Pass card_type for the others, such as a conversation's cards with
+ * its ID as parent.
+ *
  * Tag result views use updated_desc, which puts the latest card update first and breaks ties by
  * descending card ID. Rebuilding the projection from the same card files preserves this order.
  *
@@ -4227,9 +4256,11 @@ typedef enum holder_list_cards_order {
  * compared on the first 1,024 bytes) and breaks ties by card ID. limit: At most 1000 when
  * include_content is true. NULL for 200. cursor: The previous page's next_cursor. Keep the project,
  * filters and order unchanged. May be NULL. include_content: Include each card's body.
- * include_child_count: Include each card's count of live children.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * include_child_count: Include each card's count of live children: those the main views show, or
+ * every one when card_type is given. card_type: Omit for the cards the main views show; any selects
+ * every card, including types this Holder doesn't know; ai and thread select only that type. The
+ * zero value is null. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_cards(
     holder_context* context,
@@ -4241,6 +4272,7 @@ int holder_list_cards(
     const char* cursor,
     bool include_content,
     bool include_child_count,
+    holder_list_cards_card_type card_type,
     holder_arena* arena,
     const holder_card_list_item_page** out_page,
     holder_error** out_error
@@ -4405,7 +4437,8 @@ int holder_remove_card_tag(
 
 /* List a project's tags.
  * Each tag carried by a live card in the project, with how many carry it, by descending count and
- * then by tag. Errors: HOLDER_ERROR_NOT_FOUND.
+ * then by tag. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_project_tags(
     holder_context* context,
@@ -4652,7 +4685,8 @@ int holder_list_identity_milestones(
  * The range holds first_day, last_day and the days between; it is empty when first_day is after
  * last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones on
  * cards in the trash are left out. role: Only dates with this role; omit for any. May be NULL.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_milestones_by_day(
     holder_context* context,
@@ -4669,7 +4703,9 @@ int holder_list_milestones_by_day(
  * The range holds first_instant, last_instant and the instants between; it is empty when
  * first_instant is after last_instant. A milestone is listed once, by its first instant in the
  * range and then by ID. Milestones on cards in the trash are left out. role: Only dates with this
- * role; omit for any. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND.
+ * role; omit for any. May be NULL. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_milestones_by_instant(
     holder_context* context,
@@ -4692,7 +4728,8 @@ int holder_list_milestones_by_instant(
  * are empty, for a client that wants only the milestones over a long window. time_zone: The zone
  * the days are in, such as Europe/London; omit for this device's zone. May be NULL. include_cards:
  * Whether to list the cards made and changed in the window; false for milestones only. NULL for
- * true. Errors: HOLDER_ERROR_NOT_FOUND.
+ * true. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_get_calendar(
     holder_context* context,
@@ -4745,7 +4782,8 @@ int holder_retrieve_asset_file(
 
 /* List a project's resources.
  * By when they last changed, latest first, then by ID.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_resources(
     holder_context* context,
@@ -5374,7 +5412,8 @@ int holder_reindex_search(
  * card previews. The daemon serves the complete snapshot separately.
  * cursor: May be NULL.
  * limit: NULL for 500.
- * Errors: HOLDER_ERROR_NOT_FOUND.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_read_recovery_snapshot(
     holder_context* context,
@@ -5436,13 +5475,23 @@ int holder_restore_recovery_snapshot_file(
     holder_error** out_error
 );
 
-/* Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
- * without any user or password in it. A plain project's token holds no key and needs no PIN: it
- * names the project and its Git remote, so another device with access to that remote can add the
- * project. A plain project without a remote is InvalidArgument, as is an encrypted project with an
- * empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict. Errors:
- * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+/* Make up a password for a recovery file or an invitation.
+ * Six words chosen at random, which is too many to guess and few enough to write down. Each call
+ * gives another. It is not logged or stored.
+ */
+int holder_generate_password(
+    holder_arena* arena,
+    const holder_generated_password** out_generated_password,
+    holder_error** out_error
+);
+
+/* Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
+ * travels without any user or password in it. A plain project's token holds no key and needs no
+ * password: it names the project and its Git remote, so another device with access to that remote
+ * can add the project. A plain project without a remote is InvalidArgument, as is an encrypted
+ * project with a password under 12 characters. A Home can only be exported to recover it: otherwise
+ * it is a Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
  */
 int holder_export_project_recovery_token(
     holder_context* context,
@@ -5455,8 +5504,8 @@ int holder_export_project_recovery_token(
 
 /* Restore an encrypted project's key from a token for that project. A plain project's token holds
  * no key, so it's RecoveryTokenInvalid. Errors: HOLDER_ERROR_NOT_FOUND,
- * HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * HOLDER_ERROR_RECOVERY_TOKEN_INVALID, HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_project_recovery_token(
     holder_context* context,
@@ -5471,10 +5520,11 @@ int holder_import_project_recovery_token(
  * If the token names a Git remote, configure it and attempt a pull. A project this device already
  * has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
  * reported in the result. Returns 201 when the project was created, otherwise 200. A plain
- * project's token needs no PIN; one for a project this device holds in the other privacy mode is
- * RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
+ * project's token needs no password; one for a project this device holds in the other privacy mode
+ * is RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_RECOVERY_TOKEN_INVALID,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_import_recovery_token_global(
     holder_context* context,
@@ -6173,6 +6223,8 @@ int holder_withdraw_claim(
  * A project that is not registered has an empty Trash.
  * project_id: The project whose Trash is listed.
  * type: card, ai_message, or all; an unknown type lists nothing. May be NULL.
+ * Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_trash(
     holder_context* context,

@@ -166,6 +166,30 @@ void require_valid(const ServerKey& server) {
     throw std::invalid_argument("not a server's key");
 }
 
+// The file without the server's keys, or without only [key].
+std::string without(
+    const fs::path& file,
+    const std::string& name,
+    const std::optional<std::string>& key
+) {
+  std::string kept;
+  for (const auto& text : lines_of(file)) {
+    const auto line = parse(text);
+    if (line && line->names_server(name) && (!key || line->key == *key)) {
+      // Its other names keep their key.
+      std::string others;
+      std::istringstream each(line->names);
+      for (std::string one; std::getline(each, one, ',');)
+        if (!(one.starts_with("|1|") ? is_hash_of(one, name) : lowered(one) == name))
+          others += (others.empty() ? "" : ",") + one;
+      if (!others.empty()) kept += others + " " + line->key + "\n";
+      continue;
+    }
+    kept += text + "\n";
+  }
+  return kept;
+}
+
 // Two changes at once would lose each other's servers.
 std::mutex& one_change_at_a_time() {
   static std::mutex mutex;
@@ -227,21 +251,7 @@ void trust_server(const fs::path& file, const ServerKey& server) {
   require_valid(server);
   const std::scoped_lock lock(one_change_at_a_time());
   const auto name = name_in_file(server);
-  std::string kept;
-  for (const auto& text : lines_of(file)) {
-    const auto line = parse(text);
-    if (line && line->names_server(name)) {
-      // Its other names keep their key.
-      std::string others;
-      std::istringstream each(line->names);
-      for (std::string one; std::getline(each, one, ',');)
-        if (!(one.starts_with("|1|") ? is_hash_of(one, name) : lowered(one) == name))
-          others += (others.empty() ? "" : ",") + one;
-      if (!others.empty()) kept += others + " " + line->key + "\n";
-      continue;
-    }
-    kept += text + "\n";
-  }
+  const auto kept = without(file, name, std::nullopt);
   fs::create_directories(file.parent_path());
   holder::core::RealFs().write_file(file, kept + name + " " + server.key + "\n");
 }
@@ -289,6 +299,13 @@ void trust_new_server(
   if (fs::create_directories(file.parent_path()))
     fs::permissions(file.parent_path(), fs::perms::owner_all);
   holder::core::RealFs().write_file(file, added);
+}
+
+void forget_server_key(const fs::path& file, const ServerKey& server) {
+  require_valid(server);
+  const std::scoped_lock lock(one_change_at_a_time());
+  if (known_by_this_key(file, server))
+    holder::core::RealFs().write_file(file, without(file, name_in_file(server), server.key));
 }
 
 } // namespace holder::git

@@ -332,6 +332,10 @@ NATIVE = {
     },
     "get_event_cursor": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Checkpoint and restart recovery"),
     "stream_changes": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Replay, authorization and restart/resync"),
+    "undo_ai_assignment": (
+        "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
+        "Recheck selected saves, dependencies and retries when undoing a reviewed assignment from history",
+    ),
     "get_ai_assignments": (
         "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
         "Retain exact saves and partial outcomes across retries and page only the selected project's approvals",
@@ -374,7 +378,7 @@ database_rebuild repair_project_hierarchy rebuild_project reindex_search
 """,
     "Exercise valid device state, unavailable keys, and retry after interrupted recovery.": """
 check_project_encryption read_recovery_snapshot restore_recovery_snapshot restore_recovery_snapshot_file restore_recovery_bundle
-download_recovery_snapshot export_project_recovery_token
+download_recovery_snapshot generate_password export_project_recovery_token
 import_project_recovery_token import_recovery_token_global
 """,
     "Exercise provider authorization and callback state with a controlled provider fixture.": """
@@ -476,7 +480,7 @@ BEHAVIOR_LIMITS = {
 SCENARIOS = (
     *(("test_assistant_history", f"test_assignment_saves_are_independent_of_the_conversation[{mode}]",
        "Inspect a reviewed plan after a later edit, conversation deletion and an offline restart",
-       ("HTTP",), ("get_ai_assignments", "decide_ai_plan", "compare_card_history", "list_project_history"))
+       ("HTTP",), ("get_ai_assignments", "undo_ai_assignment", "decide_ai_plan", "compare_card_history", "list_project_history"))
       for mode in ("plain", "encrypted_git")),
     ("test_people", "test_my_identity[{transport}]",
      "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),

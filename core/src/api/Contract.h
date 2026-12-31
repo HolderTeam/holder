@@ -137,7 +137,13 @@ struct RebuildFailed : Error {
   using Error::Error;
 };
 
-/// The recovery token or its PIN is invalid, or the token belongs to another project.
+/// The recovery token was made by an older or newer Holder. The message says which, and what to do,
+/// for the user.
+struct RecoveryTokenFromAnotherVersion : Error {
+  using Error::Error;
+};
+
+/// The recovery token or its password is invalid, or the token belongs to another project.
 struct RecoveryTokenInvalid : Error {
   using Error::Error;
 };
@@ -717,10 +723,11 @@ struct RecoverySnapshotRestore {
 /// owner keeps, to open the project again on a device of their own.
 enum class RecoveryTokenExportRequestPurpose { Share, Recover };
 
-/// PIN used to wrap the project key, and who the file is for.
+/// Password for the file, and who the file is for.
 struct RecoveryTokenExportRequest {
-  std::string pin; ///< User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty,
-                   ///< for a plain project, whose file holds no key.
+  std::string pin; ///< Password that will open the file, as typed: Core ignores spaces, invisible
+                   ///< characters and the case of A to Z. At least 12 characters without those.
+                   ///< Ignored, and may be empty, for a plain project, whose file holds no key.
   RecoveryTokenExportRequestPurpose purpose =
       RecoveryTokenExportRequestPurpose::Share; ///< Share for a file someone else will open, which
                                                 ///< a Home never has: a Conflict. Recover for one
@@ -728,10 +735,11 @@ struct RecoveryTokenExportRequest {
                                                 ///< device of their own.
 };
 
-/// PIN and recovery key message to restore.
+/// Password and recovery key message to restore.
 struct RecoveryTokenImportRequest {
-  std::string pin; ///< PIN the key was wrapped with. Ignored, and may be empty, for a plain
-                   ///< project, whose file holds no key.
+  std::string
+      pin; ///< Password the file was made with, as typed; Core ignores the same differences as when
+           ///< exporting. Ignored, and may be empty, for a plain project, whose file holds no key.
   std::string recovery_token; ///< A Holder Message (.holder) of type recovery.key.
 };
 
@@ -1416,10 +1424,11 @@ struct Calendar {
   std::vector<CalendarMilestone>
       milestones; ///< The milestones with a date in the window, as a day in its days or an instant
                   ///< in its instants, each once, by when they were made and then by ID.
+  std::vector<CardMetadata> created_cards; ///< The live cards made in the window, without AI cards
+                                           ///< and threads, by when they were made and then by ID.
   std::vector<CardMetadata>
-      created_cards; ///< The live cards made in the window, by when they were made and then by ID.
-  std::vector<CardMetadata> updated_cards; ///< The live cards last changed in the window, other
-                                           ///< than by being made, by when and then by ID.
+      updated_cards; ///< The live cards last changed in the window, other than by being made,
+                     ///< without AI cards and threads, by when and then by ID.
 };
 
 /// What importing a local file made or reused.
@@ -1614,15 +1623,16 @@ struct HomeProject {
 
 /// A project in a listing.
 struct ProjectListItem : Project {
-  std::optional<std::int32_t> card_count; ///< The project's live cards; present when asked for.
-  std::optional<std::int32_t>
-      root_card_count; ///< The project's live root cards; present when asked for.
+  std::optional<std::int32_t> card_count; ///< The project's live cards, without AI cards and
+                                          ///< threads; present when asked for.
+  std::optional<std::int32_t> root_card_count; ///< The project's live root cards, without AI cards
+                                               ///< and threads; present when asked for.
 };
 
 /// How much a project holds and when it last changed, for showing projects in a list.
 struct ProjectCardActivity {
   std::string project_id; ///< The project's ID.
-  std::int32_t card_count{}; ///< The project's live cards.
+  std::int32_t card_count{}; ///< The project's live cards, without AI cards and threads.
   std::optional<long long>
       last_card_change_at; ///< When a card in the project last changed, moving one to the trash
                            ///< included; absent when it has no cards.
@@ -1826,6 +1836,12 @@ struct RecoverySnapshotPage {
                                   ///< those without a card preview.
   std::optional<std::string>
       next_cursor; ///< Pass back to read the next page; null on the last page.
+};
+
+/// A password Core made up.
+struct GeneratedPassword {
+  std::string password; ///< Six ordinary words in lower case, with a space between each. Nothing
+                        ///< keeps a copy, so show it to the user.
 };
 
 /// A portable encrypted project key.
@@ -2535,6 +2551,8 @@ struct SearchCard {
   long long created_at{}; ///< When the card was created.
   std::string snippet; ///< A highlighted excerpt from the match.
   double rank{}; ///< The FTS relevance score; lower scores rank first.
+  std::optional<std::string>
+      card_type; ///< What kind of card this is, as on the card: null for a plain card.
 };
 
 /// An AI message matching a full-text query.
@@ -2991,6 +3009,7 @@ void register_text_segmenter(std::shared_ptr<TextSegmenter> provider);
 /// List a project's storage declarations, with this device's binding status and preferred location.
 /// Locations are most recently updated first. A project with none, or one this device does not
 /// have, lists none. The daemon serves this as GET /locations.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 StorageLocationList list_storage_locations(holder_context& context, std::string project_id);
 
 /// Get a storage declaration and this device's binding status.
@@ -3051,8 +3070,9 @@ std::vector<CardBreadcrumb> get_card_breadcrumbs(
 );
 
 /// Read the cards around a live card: edited just before and after it, and beside it among its
-/// siblings. Lets a client offer next and previous cards without listing the project. A missing or
-/// trashed card is not found.
+/// siblings. Lets a client offer next and previous cards without listing the project. For a card
+/// the main views show, these are other cards they show; for an AI card or a thread, others of its
+/// type. A missing or trashed card is not found.
 /// @throws NotFound
 CardNeighbours get_card_neighbours(
     holder_context& context,
@@ -3077,8 +3097,13 @@ CardReferenceCandidatePage list_card_reference_candidates(
 struct ListCardsParentRoots {};
 using ListCardsParent = std::variant<ListCardsParentRoots, std::string>;
 enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, TitleAsc };
+enum class ListCardsCardType { Any, Ai, Thread };
 
 /// Page through a project's live cards.
+/// By default this is what the main views show: plain cards, and with tag also the AI cards and
+/// threads someone gave that tag. Pass card_type for the others, such as a conversation's cards
+/// with its ID as parent.
+///
 /// Tag result views use updated_desc, which puts the latest card update first and breaks ties by
 /// descending card ID. Rebuilding the projection from the same card files preserves this order.
 ///
@@ -3092,7 +3117,10 @@ enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, Tit
 /// @param limit At most 1000 when include_content is true.
 /// @param cursor The previous page's next_cursor. Keep the project, filters and order unchanged.
 /// @param include_content Include each card's body.
-/// @param include_child_count Include each card's count of live children.
+/// @param include_child_count Include each card's count of live children: those the main views
+/// show, or every one when card_type is given.
+/// @param card_type Omit for the cards the main views show; any selects every card, including types
+/// this Holder doesn't know; ai and thread select only that type.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<CardListItem> list_cards(
     holder_context& context,
@@ -3103,7 +3131,8 @@ Page<CardListItem> list_cards(
     std::int32_t limit,
     std::optional<std::string> cursor,
     bool include_content,
-    bool include_child_count
+    bool include_child_count,
+    std::optional<ListCardsCardType> card_type
 );
 
 /// Create a card.
@@ -3215,7 +3244,7 @@ Card remove_card_tag(
 /// List a project's tags.
 /// Each tag carried by a live card in the project, with how many carry it, by descending count and
 /// then by tag.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<TagCount> list_project_tags(holder_context& context, std::string project_id);
 
 /// List the link kinds Holder knows, with their labels.
@@ -3380,7 +3409,7 @@ Page<Milestone> list_identity_milestones(
 /// last_day. A milestone is listed once, by its first day in the range and then by ID. Milestones
 /// on cards in the trash are left out.
 /// @param role Only dates with this role; omit for any.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> list_milestones_by_day(
     holder_context& context,
     std::string project_id,
@@ -3394,7 +3423,7 @@ std::vector<Milestone> list_milestones_by_day(
 /// first_instant is after last_instant. A milestone is listed once, by its first instant in the
 /// range and then by ID. Milestones on cards in the trash are left out.
 /// @param role Only dates with this role; omit for any.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Milestone> list_milestones_by_instant(
     holder_context& context,
     std::string project_id,
@@ -3414,7 +3443,7 @@ std::vector<Milestone> list_milestones_by_instant(
 /// @param time_zone The zone the days are in, such as Europe/London; omit for this device's zone.
 /// @param include_cards Whether to list the cards made and changed in the window; false for
 /// milestones only.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Calendar get_calendar(
     holder_context& context,
     std::string project_id,
@@ -3449,7 +3478,7 @@ AssetFile retrieve_asset_file(
 
 /// List a project's resources.
 /// By when they last changed, latest first, then by ID.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<Resource> list_resources(holder_context& context, std::string project_id);
 
 /// Fetch a resource.
@@ -3854,7 +3883,7 @@ ReindexResult reindex_search(holder_context& context);
 /// Read up to limit records of a project's recovery snapshot.
 /// Store every line until next_cursor is null. People and claims have their own lines without
 /// card previews. The daemon serves the complete snapshot separately.
-/// @throws NotFound
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 RecoverySnapshotPage read_recovery_snapshot(
     holder_context& context,
     std::string project_id,
@@ -3896,11 +3925,17 @@ Project restore_recovery_snapshot_file(
     std::optional<std::string> asset_directory
 );
 
-/// Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote
+/// Make up a password for a recovery file or an invitation.
+/// Six words chosen at random, which is too many to guess and few enough to write down. Each call
+/// gives another. It is not logged or stored.
+GeneratedPassword generate_password();
+
+/// Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
 /// travels without any user or password in it. A plain project's token holds no key and needs no
-/// PIN: it names the project and its Git remote, so another device with access to that remote can
-/// add the project. A plain project without a remote is InvalidArgument, as is an encrypted project
-/// with an empty PIN. A Home can only be exported to recover it: otherwise it is a Conflict.
+/// password: it names the project and its Git remote, so another device with access to that remote
+/// can add the project. A plain project without a remote is InvalidArgument, as is an encrypted
+/// project with a password under 12 characters. A Home can only be exported to recover it:
+/// otherwise it is a Conflict.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted
 ProjectRecoveryTokenExportResult export_project_recovery_token(
     holder_context& context,
@@ -3910,7 +3945,8 @@ ProjectRecoveryTokenExportResult export_project_recovery_token(
 
 /// Restore an encrypted project's key from a token for that project. A plain project's token holds
 /// no key, so it's RecoveryTokenInvalid.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
+/// @throws NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+/// DataCorrupted, RepositoryLocked
 ProjectRecoveryTokenImportResult import_project_recovery_token(
     holder_context& context,
     std::string project_id,
@@ -3921,9 +3957,10 @@ ProjectRecoveryTokenImportResult import_project_recovery_token(
 /// If the token names a Git remote, configure it and attempt a pull. A project this device already
 /// has keeps its own remote: the token's only fills in a missing one. Remote and pull failures are
 /// reported in the result. Returns 201 when the project was created, otherwise 200. A plain
-/// project's token needs no PIN; one for a project this device holds in the other privacy mode is
-/// RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
-/// @throws NotFound, RecoveryTokenInvalid, KeyringUnavailable, DataCorrupted, RepositoryLocked
+/// project's token needs no password; one for a project this device holds in the other privacy mode
+/// is RecoveryTokenInvalid. A project removed from this device while the import waited is NotFound.
+/// @throws NotFound, RecoveryTokenInvalid, RecoveryTokenFromAnotherVersion, KeyringUnavailable,
+/// DataCorrupted, RepositoryLocked
 RecoveryTokenGlobalImportResult import_recovery_token_global(
     holder_context& context,
     const RecoveryTokenImportRequest& request
@@ -4355,6 +4392,7 @@ Claim withdraw_claim(holder_context& context, std::string project_id, std::strin
 /// A project that is not registered has an empty Trash.
 /// @param project_id The project whose Trash is listed.
 /// @param type card, ai_message, or all; an unknown type lists nothing.
+/// @throws KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 std::vector<TrashItem> list_trash(
     holder_context& context,
     std::string project_id,

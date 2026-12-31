@@ -58,6 +58,8 @@ private void test_list_resources_parses_results_and_query() {
     assert(references[1].card_id == "c2");
     assert(transport.last_method == "GET");
     assert(transport.last_uri.contains("/projects/p1/resources/r1/backlinks"));
+    // An AI card can link to a resource too.
+    assert(transport.uris[1].contains("/projects/p1/cards") && transport.uris[1].contains("card_type=any"));
 }
 
 private void test_create_resource_with_and_without_desc() {

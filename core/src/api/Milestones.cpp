@@ -181,6 +181,7 @@ std::vector<Milestone> by_day(
   checked_day(first_day, "first_day");
   checked_day(last_day, "last_day");
   require_project(context, project_id);
+  require_read(context, project_id);
   return to_milestones(holder::card::MilestoneRepo(context.db)
                            .list_days_in_range(project_id, role, first_day, last_day));
 }
@@ -193,6 +194,7 @@ std::vector<Milestone> by_instant(
     const std::optional<std::string>& role
 ) {
   require_project(context, project_id);
+  require_read(context, project_id);
   return to_milestones(holder::card::MilestoneRepo(context.db)
                            .list_instants_in_range(project_id, role, first_instant, last_instant));
 }
@@ -234,6 +236,7 @@ Calendar calendar(
   checked_day(first_day, "first_day");
   checked_day(last_day, "last_day");
   require_project(context, project_id);
+  require_read(context, project_id);
   const auto [first_instant, last_instant] = instant_window(first_day, last_day, time_zone);
   Calendar out;
   holder::card::CardRepo cards(context.db);

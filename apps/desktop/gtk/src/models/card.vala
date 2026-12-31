@@ -609,6 +609,32 @@ public class AssistantAssignment : Object {
     }
 }
 
+public class AssignmentUndoChange : Object {
+    public string commit_oid;
+    public string status;
+    public string title;
+    public string value;
+
+    public AssignmentUndoChange(string commit_oid, string status, string title, string value) {
+        this.commit_oid = commit_oid;
+        this.status = status;
+        this.title = title;
+        this.value = value;
+    }
+}
+
+public class AssignmentUndo : Object {
+    public string preview;
+    public string head_oid;
+    public AssignmentUndoChange[] changes;
+
+    public AssignmentUndo(string preview, string head_oid, AssignmentUndoChange[] changes) {
+        this.preview = preview;
+        this.head_oid = head_oid;
+        this.changes = changes;
+    }
+}
+
 public class AssignmentPage : Object {
     public AssistantAssignment[] entries;
     public string next_cursor;

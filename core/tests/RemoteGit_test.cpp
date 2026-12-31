@@ -117,6 +117,19 @@ TEST_CASE("Remote Git reports progress, and needs only the repository's folder",
   CHECK_THROWS_AS(remote_git->push(elsewhere, "cards"), holder::git::RemoteChangedError);
 }
 
+TEST_CASE("Changes the server refuses aren't pushed", "[git][remote]") {
+  Shared shared;
+  commit_file(shared.repo, "card.md", "one");
+  REQUIRE(shared.repo.push_branch("origin", "main/old", false).status == PushStatus::Pushed);
+
+  // The server can't have "main" beside "main/old", and says so only about that branch.
+  const auto refused = shared.repo.push_branch("origin", "main", true);
+  CHECK(refused.status == PushStatus::UnknownError);
+  CHECK(refused.error_message.starts_with("The Git server refused the changes: "));
+  CHECK(contents(shared.root / "project" / ".git" / "config").find("[branch") == std::string::npos);
+  CHECK(shared.repo.push_branch("origin", "cards", false).status == PushStatus::Pushed);
+}
+
 TEST_CASE("GitRepo leaves the network to the remote Git it's given", "[git][remote]") {
   Shared shared;
   commit_file(shared.repo, "card.md", "one");

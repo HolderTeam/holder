@@ -57,7 +57,8 @@ test_only() {
   local schema_dir="${PWD}/${BUILD_DIR}/data"
 
   # Meson prints 100 lines of a failed test by default, which would cut off a startup stall report.
-  GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="${schema_dir}" \
+  # The tests need no D-Bus, and would hang on one that was started with a different home folder.
+  DBUS_SESSION_BUS_ADDRESS=disabled: GSETTINGS_BACKEND=memory GSETTINGS_SCHEMA_DIR="${schema_dir}" \
     meson test -C "${BUILD_DIR}" --print-errorlogs --max-lines 1000
 }
 
@@ -67,7 +68,9 @@ run_app() {
   local schema_dir="${PWD}/${BUILD_DIR}/data"
   local app_path="./${BUILD_DIR}/holder-desktop.exe"
 
-  GSETTINGS_SCHEMA_DIR="${schema_dir}" "${app_path}"
+  # Its own name, or it would only bring up an installed Holder that's open.
+  HOLDER_DESKTOP_APPLICATION_ID="${HOLDER_DESKTOP_APPLICATION_ID:-team.holder.Holder.Devel}" \
+    GSETTINGS_SCHEMA_DIR="${schema_dir}" "${app_path}"
 }
 
 case "${MODE}" in

@@ -39,6 +39,14 @@ public class ApiClientProjectsEndpoints : Object { // LCOV_EXCL_BR_LINE: declara
         return data.get_string_member("project_id"); // LCOV_EXCL_BR_LINE: call/return branch artifact
     }
 
+    public static async string generate_password(ApiClient client) throws Error {
+        var root = yield client.request_json("POST", "/passwords/generate", null, null);
+        var password = root.has_member("data")
+            ? ApiParsersCommon.string_member_or_empty(root.get_object_member("data"), "password") : "";
+        if (password == "") throw new ApiError.PROTOCOL("Missing password");
+        return password;
+    }
+
     public static async ProjectRecoveryTokenExport export_project_recovery_token( // LCOV_EXCL_BR_LINE: async declaration branch artifact
         ApiClient client,
         string project_id,

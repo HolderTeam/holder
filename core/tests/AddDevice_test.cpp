@@ -27,8 +27,9 @@ using Request = DeviceInvitation::Request;
 using Typed = DeviceInvitation::Typed;
 
 constexpr long long kNow = 1'000'000;
-const std::string kFingerprint = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU";
-const HomeToJoin kHome{"ssh://git@git.example.com:2222/alice/home.git", {kFingerprint}};
+const std::string kServerKey =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+const HomeToJoin kHome{"ssh://git@git.example.com:2222/alice/home.git", {kServerKey}};
 const std::string kOpensHome = "what opens Home";
 
 std::string wrong(std::string number) {
@@ -58,7 +59,7 @@ TEST_CASE("A new device gets Home's key once its number is typed", "[home][add-d
   DeviceInvitation laptop(kHome, kNow);
   DeviceJoining phone(laptop.code());
   CHECK(phone.home().address == kHome.address);
-  CHECK(phone.home().server_fingerprints == kHome.server_fingerprints);
+  CHECK(phone.home().server_keys == kHome.server_keys);
   CHECK(phone.id() == laptop.id());
 
   std::string answer;
@@ -435,7 +436,7 @@ TEST_CASE("What a code may say", "[home][add-device]") {
     CHECK_THROWS_AS(DeviceJoining(missing.dump()), std::invalid_argument);
   }
   auto changed = nlohmann::json::parse(code);
-  changed["server"] = {"SHA256:short"};
+  changed["server"] = {"ssh-ed25519 AAAA"};
   CHECK_THROWS_AS(DeviceJoining(changed.dump()), std::invalid_argument);
   // A public key that would make the shared one the same for everybody.
   changed = nlohmann::json::parse(code);
