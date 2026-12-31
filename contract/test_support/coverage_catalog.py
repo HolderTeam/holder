@@ -233,6 +233,10 @@ NATIVE = {
         "C", "core/tests/ContractUseHome_test.cpp",
         "The Home a person already has takes the place of an unused one",
     ),
+    **{
+        name: ("C", "core/tests/ShareHome_test.cpp", "Every device lists itself in Home, and can be taken off the list")
+        for name in ("list_home_devices", "remove_home_device", "name_this_device")
+    },
     "read_home_code": (
         "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
     ),
@@ -492,6 +496,8 @@ OTHER_TRANSPORT_GAPS = {
     "get_project_settings": "Read the default settings through live HTTP conformance.",
     "update_project_settings": "Turn card titles in Git's history on and off through live HTTP conformance.",
     "open_missing_project": "Bring a removed project back through live HTTP conformance.",
+    "list_home_devices": "List this computer in a Home that syncs through live HTTP conformance.",
+    "remove_home_device": "Refuse a device that isn't in the list through live HTTP conformance.",
     "use_project_as_home": "Refuse a project that isn't a Home through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
     "trash_conflict_copy": "Exercise guarded cleanup of a seeded conflict through live HTTP conformance.",

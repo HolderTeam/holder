@@ -352,6 +352,8 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_device import HomeDevice
+from .home_device_list_response import HomeDeviceListResponse
 from .home_invitation import HomeInvitation
 from .home_invitation_number import HomeInvitationNumber
 from .home_invitation_response import HomeInvitationResponse
@@ -429,6 +431,7 @@ from .new_resource import NewResource
 from .new_resource_attribution import NewResourceAttribution
 from .new_storage_location import NewStorageLocation
 from .new_translation import NewTranslation
+from .none_type_response import NoneTypeResponse
 from .ocr_pack import OcrPack
 from .ocr_pack_catalog import OcrPackCatalog
 from .ocr_pack_catalog_response import OcrPackCatalogResponse
@@ -924,6 +927,8 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeDevice",
+    "HomeDeviceListResponse",
     "HomeInvitation",
     "HomeInvitationNumber",
     "HomeInvitationResponse",
@@ -1001,6 +1006,7 @@ __all__ = (
     "NewResourceAttribution",
     "NewStorageLocation",
     "NewTranslation",
+    "NoneTypeResponse",
     "OcrPack",
     "OcrPackCatalog",
     "OcrPackCatalogResponse",

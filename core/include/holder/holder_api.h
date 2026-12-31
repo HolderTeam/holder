@@ -3907,6 +3907,23 @@ typedef struct holder_card_connections {
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
 
+/* A device that uses the person's Home. */
+typedef struct holder_home_device {
+  const char* device_id; /* Its ID in Home. */
+  const char* name; /* What it calls itself. It can be empty. */
+  int64_t added_at; /* When it was added, in seconds since the Unix epoch. */
+  const int64_t* joined_at; /* When it first had Home's cards; null for one that never finished,
+                               which may still be able to open Home. May be NULL. */
+  const char* ssh_key; /* The fingerprint of its own SSH key, as in SHA256:…, to find it by on a Git
+                          server; null when it has none. May be NULL. */
+  bool this_device; /* Whether it's the one asked. */
+} holder_home_device;
+
+typedef struct holder_home_device_list {
+  const holder_home_device* items;
+  size_t count;
+} holder_home_device_list;
+
 /* Where a scanned code would have this device join a Home. */
 typedef struct holder_home_to_join {
   const char* address; /* Home's Git address. */
@@ -6722,6 +6739,41 @@ int holder_suggest_card_connections(
     const holder_card_connections_request* request,
     holder_arena* arena,
     const holder_card_connections** out_card_connections,
+    holder_error** out_error
+);
+
+/* List the devices that use the person's Home, oldest first.
+ * Each lists itself when Home syncs, so there are none before that, or without a Home. Those that
+ * were taken off the list aren't here. Errors: HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED.
+ */
+int holder_list_home_devices(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+);
+
+/* Take a device off the list, on all of the person's devices once Home has synced.
+ * That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the
+ * person has to block it on the Git server. The device this is asked on is a Conflict. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_remove_home_device(
+    holder_context* context,
+    const char* device_id,
+    holder_error** out_error
+);
+
+/* Say what this device calls itself, for the list of devices in Home.
+ * Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the
+ * fingerprint of the device's own SSH key, if it has one. ssh_key: May be NULL.
+ */
+int holder_name_this_device(
+    holder_context* context,
+    const char* name,
+    const char* ssh_key,
     holder_error** out_error
 );
 

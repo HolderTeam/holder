@@ -491,6 +491,12 @@ HomeProject ensure_home_project(holder_context& context) {
   return {create_project(context, home)};
 }
 
+std::vector<HomeDevice> list_home_devices(holder_context&) { return {}; }
+
+void remove_home_device(holder_context&, std::string) {}
+
+void name_this_device(holder_context&, std::string, std::optional<std::string>) {}
+
 HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin{code, code}; }
 
 void ask_to_join_home(holder_context&, std::string, std::string) {}

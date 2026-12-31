@@ -1058,6 +1058,7 @@ jobject to_java_holder_similar_cards(JNIEnv* env, const holder_similar_cards& va
 jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& value);
 jobject to_java_holder_suggested_link(JNIEnv* env, const holder_suggested_link& value);
 jobject to_java_holder_card_connections(JNIEnv* env, const holder_card_connections& value);
+jobject to_java_holder_home_device(JNIEnv* env, const holder_home_device& value);
 jobject to_java_holder_home_to_join(JNIEnv* env, const holder_home_to_join& value);
 jobject to_java_holder_home_join_progress(JNIEnv* env, const holder_home_join_progress& value);
 bool from_java_holder_language_sample(JNIEnv* env, jobject object, holder_language_sample& out, Keep& keep);
@@ -4358,6 +4359,26 @@ jobject to_java_holder_card_connections(JNIEnv* env, const holder_card_connectio
   if (env->ExceptionCheck()) return nullptr;
   args[6].l = locals.add(to_java_list(env, (value.links).items, (value.links).count, [&](const auto& item) -> jobject { return to_java_holder_suggested_link(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_home_device(JNIEnv* env, const holder_home_device& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HomeDevice");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;JLjava/lang/Long;Ljava/lang/String;Z)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[6] = {};
+  args[0].l = locals.add(string(env, value.device_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].j = static_cast<jlong>(value.added_at);
+  args[3].l = locals.add((value.joined_at ? box_int64(env, *value.joined_at) : nullptr));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.ssh_key));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].z = static_cast<jboolean>(value.this_device ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -10759,6 +10780,49 @@ Java_team_holder_android_contract_Search_suggestCardConnections(JNIEnv* env, job
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_card_connections(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Home_listHomeDevices(JNIEnv* env, jobject, jlong context_handle) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_home_device_list* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_home_devices(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_list(env, ((*out)).items, ((*out)).count, [&](const auto& item) -> jobject { return to_java_holder_home_device(env, item); });
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Home_removeHomeDevice(JNIEnv* env, jobject, jlong context_handle, jstring a_device_id) {
+  if (!context_handle) { fail(env, "context is required"); return ; }
+  Keep keep;
+  const char* p_device_id = nullptr;
+  if (!c_text(env, a_device_id, keep, p_device_id)) return ;
+  holder_error* error = nullptr;
+  const int status = holder_remove_home_device(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_device_id,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Home_nameThisDevice(JNIEnv* env, jobject, jlong context_handle, jstring a_name, jstring a_ssh_key) {
+  if (!context_handle) { fail(env, "context is required"); return ; }
+  Keep keep;
+  const char* p_name = nullptr;
+  if (!c_text(env, a_name, keep, p_name)) return ;
+  const char* p_ssh_key = nullptr;
+  if (!c_text(env, a_ssh_key, keep, p_ssh_key)) return ;
+  holder_error* error = nullptr;
+  const int status = holder_name_this_device(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_name,
+      p_ssh_key,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
 }
 
 extern "C" JNIEXPORT jobject JNICALL
