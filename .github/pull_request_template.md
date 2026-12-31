@@ -22,7 +22,7 @@
 
 ### Review & Integration
 
-- [ ] I agree that AI coding agents may review, test and help improve my contribution, prepare it for human review and assist with merging. I will retain full credit for my contribution.
+- [ ] I agree that AI coding agents may review, test, improve and merge my contribution, under the direction of a human maintainer. I will retain full credit for my contribution.
 
 ## Description
 
