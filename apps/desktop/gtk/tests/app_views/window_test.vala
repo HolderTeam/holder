@@ -4093,6 +4093,48 @@ private void test_a_phone_is_added_once_home_syncs() {
     f.destroy();
 }
 
+private void test_preferences_offer_to_add_a_phone() {
+    var f = new WindowFixture();
+    var api = new FakeHomeInvitationApi();
+    f.api = api;
+    f.open_loaded();
+    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) {
+        is_home = true, git_remote_url = "git@git.example.com:alice/home.git"
+    };
+    f.controller().reload_everything.begin();
+    av_settle();
+    var before = Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    assert(av_find_label((!) f.window.get_visible_dialog(), HolderLinux.AddDeviceText.ROW) == null);
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
+
+    Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", "1", true);
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
+    // Closing the code goes back to where it was asked for.
+    api.becomes("waiting_for_device");
+    wt_click(preferences, "Add…");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == preferences;
+    }));
+    // The search finds it.
+    preferences.search.text = "phone";
+    assert(wait_for_condition(() => av_find_label(preferences, "Sync · Devices") != null));
+
+    if (before == null) Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    else Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", (!) before, true);
+    f.destroy();
+}
+
 private void test_the_recovery_file_is_always_homes() {
     var f = new WindowFixture();
     var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
@@ -4736,6 +4778,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
     av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_syncs);
+    av_add_test("/app_views/window/add_device/preferences", test_preferences_offer_to_add_a_phone);
     av_add_test("/app_views/window/home_that_went",
                 test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);

@@ -74,6 +74,20 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
     }
 }
 
+// Preferences, under Sync: where else someone uses Holder.
+public class DevicesGroup : Adw.PreferencesGroup {
+    public signal void add_phone_requested();
+
+    public DevicesGroup() {
+        Object(title: "Devices");
+        var row = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
+        var add_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER };
+        add_btn.clicked.connect(() => { add_phone_requested(); });
+        row.add_suffix(add_btn);
+        add(row);
+    }
+}
+
 // Preferences, under Sync: every project here, and how its syncing is going.
 public class ProjectSyncGroup : Adw.PreferencesGroup {
     private class ProjectRow : Adw.ActionRow {
