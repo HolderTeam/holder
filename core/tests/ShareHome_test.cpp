@@ -1,6 +1,7 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -11,16 +12,20 @@
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
+#include "git/GitRepo.h"
 #include "git/KnownServers.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
+#include "home/DeviceMessages.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/UseHome.h"
 #include "model/ConflictError.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <fstream>
@@ -29,6 +34,7 @@
 namespace fs = std::filesystem;
 namespace contract = holder::contract;
 using holder::home::DeviceInvitation;
+using holder::home::DeviceMessages;
 using holder::home::HomeInvitation;
 using holder::home::HomeJoining;
 using Step = HomeInvitation::Step;
@@ -48,19 +54,35 @@ const std::string kEcdsaKey =
 class Network : public holder::git::RemoteGit {
  public:
   bool off = false;
+  bool cant_push = false;
+  bool cant_send_home = false;
   std::vector<std::string> server_keys{kServerKey};
   std::shared_ptr<holder::git::GitCredentialProvider> used;
   int probes = 0;
+  // What probing always says, without a key.
+  std::optional<holder::git::RemoteProbeStatus> says;
+  // Nothing may be trusted before the server was asked.
+  std::vector<std::string> known_when_probed;
 
   std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
     if (off) throw std::runtime_error("no network");
     return git_->fetch(transfer);
   }
+  std::vector<std::string> list(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& prefix
+  ) override {
+    if (off) throw std::runtime_error("no network");
+    return git_->list(transfer, prefix);
+  }
   holder::git::PushResult push(
       const holder::git::RemoteTransfer& transfer,
       const std::string& branch
   ) override {
-    if (off) throw std::runtime_error("no network");
+    const bool sends_home = std::ranges::any_of(transfer.refspecs, [](const std::string& refspec) {
+      return refspec.ends_with("/home");
+    });
+    if (off || cant_push || (cant_send_home && sends_home)) throw std::runtime_error("no network");
     used = transfer.access.credentials;
     return git_->push(transfer, branch);
   }
@@ -68,6 +90,12 @@ class Network : public holder::git::RemoteGit {
       override {
     ++probes;
     holder::git::RemoteProbeResult out;
+    known_when_probed =
+        holder::git::known_keys(holder::git::known_servers_file(), "git.example.com", 22);
+    if (says) {
+      out.status = *says;
+      return out;
+    }
     if (off) {
       out.status = holder::git::RemoteProbeStatus::NetworkError;
       return out;
@@ -240,6 +268,15 @@ struct World {
       return joining.number();
     });
   }
+  // As far as the phone showing its number, and the laptop knowing it too.
+  std::string meet(HomeInvitation& invitation, HomeJoining& joining) {
+    ask(joining);
+    REQUIRE(check(invitation) == Step::WaitingForDevice);
+    const auto shown = number(joining);
+    REQUIRE(shown);
+    REQUIRE(check(invitation) == Step::WaitingForNumber);
+    return *shown;
+  }
   std::optional<holder::model::Project> receive(HomeJoining& joining) {
     return phone.use([&] {
       return joining.receive(
@@ -250,6 +287,37 @@ struct World {
           kNow
       );
     });
+  }
+
+  // Commits one file more to Home on the server.
+  void push_as_another_device() {
+    const auto copy = root / "tablet";
+    git_repository* cloned = nullptr;
+    REQUIRE(
+        git_clone(
+            &cloned,
+            (root / "servers/home.git").generic_string().c_str(),
+            copy.generic_string().c_str(),
+            nullptr
+        ) == 0
+    );
+    git_repository_free(cloned);
+    holder::git::GitRepo git;
+    git.open_or_init(copy);
+    git.write_file("from-the-tablet.txt", "hello");
+    git.stage_path("from-the-tablet.txt");
+    git.commit("From the tablet");
+    REQUIRE(git.push_branch("origin", "", false).status == holder::git::PushStatus::Pushed);
+  }
+
+  static std::string head_of(const fs::path& where) {
+    git_repository* opened = nullptr;
+    REQUIRE(git_repository_open(&opened, where.generic_string().c_str()) == 0);
+    git_oid id{};
+    const int rc = git_reference_name_to_id(&id, opened, "HEAD");
+    git_repository_free(opened);
+    REQUIRE(rc == 0);
+    return git_oid_tostr_s(&id);
   }
 
   bool has_messages() const {
@@ -299,11 +367,17 @@ TEST_CASE("A new device joins Home and gets the person's projects", "[home][shar
 
   world.ask(joining);
   CHECK_FALSE(world.number(joining));
-  CHECK(world.check(*invitation) == Step::WaitingForNumber);
-  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
   CHECK(invitation->device_name() == "Alice's Pixel");
+  // No number is shown that the laptop can't know yet.
+  world.network->cant_push = true;
+  CHECK_THROWS(world.number(joining));
+  world.network->cant_push = false;
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
   const auto number = world.number(joining);
   REQUIRE(number);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
   CHECK(world.number(joining) == number);
   CHECK_FALSE(world.receive(joining));
   CHECK(laptop.devices().empty());
@@ -316,11 +390,12 @@ TEST_CASE("A new device joins Home and gets the person's projects", "[home][shar
   CHECK(laptop.devices()[0].added_at == kNow);
   CHECK_FALSE(laptop.devices()[0].joined_at);
   CHECK_THROWS(world.check(*invitation));
+  CHECK(invitation->is_sending());
   world.network->off = false;
   CHECK_FALSE(world.receive(joining));
   CHECK(world.check(*invitation) == Step::Sent);
   CHECK(world.check(*invitation) == Step::Sent);
-  world.sync_laptop();
+  CHECK_FALSE(invitation->is_sending());
 
   const auto received = world.receive(joining);
   REQUIRE(received);
@@ -357,9 +432,7 @@ TEST_CASE("Wrong numbers give a new device nothing", "[home][share-home]") {
   world.sync_laptop();
   const auto invitation = world.invite();
   HomeJoining joining(invitation->code());
-  world.ask(joining);
-  REQUIRE(world.check(*invitation) == Step::WaitingForNumber);
-  const auto number = world.number(joining).value();
+  const auto number = world.meet(*invitation, joining);
   const std::string wrong = number == "000000" ? "000001" : "000000";
   CHECK(world.confirm(*invitation, "12") == DeviceInvitation::Typed::NotANumber);
   CHECK(world.confirm(*invitation, wrong) == DeviceInvitation::Typed::Wrong);
@@ -383,9 +456,7 @@ TEST_CASE("A right number is good until the device can be noted", "[home][share-
   world.sync_laptop();
   const auto invitation = world.invite();
   HomeJoining joining(invitation->code());
-  world.ask(joining);
-  REQUIRE(world.check(*invitation) == Step::WaitingForNumber);
-  const auto number = world.number(joining).value();
+  const auto number = world.meet(*invitation, joining);
 
   // Another program is using Home's repository.
   const auto lock = fs::path(world.laptop.home().root_path) / ".git" / "index.lock";
@@ -405,13 +476,35 @@ TEST_CASE("Two devices with the same code both get nothing", "[home][share-home]
   const auto invitation = world.invite();
   HomeJoining joining(invitation->code());
   HomeJoining stranger(invitation->code());
-  world.ask(joining);
-  REQUIRE(world.check(*invitation) == Step::WaitingForNumber);
-  const auto number = world.number(joining).value();
+  const auto number = world.meet(*invitation, joining);
   world.ask(stranger);
   CHECK(world.check(*invitation) == Step::Ended);
+  CHECK(invitation->reason() == DeviceInvitation::Reason::TwoDevices);
   CHECK(world.confirm(*invitation, number) == DeviceInvitation::Typed::Ended);
   CHECK(world.laptop.devices().empty());
+}
+
+TEST_CASE("Other devices list a new one before it has Home's key", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  const auto number = world.meet(*invitation, joining);
+  // A tablet changed Home meanwhile, so the laptop has to pull before it can push.
+  world.push_as_another_device();
+  const auto on_server = [&] {
+    return World::head_of(world.root / "servers/home.git");
+  };
+  const auto before = on_server();
+  world.network->cant_send_home = true;
+  CHECK_THROWS(world.confirm(*invitation, number));
+  CHECK(on_server() != before);
+  CHECK(on_server() == World::head_of(world.laptop.home().root_path));
+  CHECK(world.laptop.devices().size() == 1);
+  CHECK_FALSE(world.receive(joining));
+  world.network->cant_send_home = false;
+  CHECK(world.check(*invitation) == Step::Sent);
+  CHECK(world.receive(joining));
 }
 
 TEST_CASE("Only a Home that has synced can be shared", "[home][share-home]") {
@@ -421,6 +514,10 @@ TEST_CASE("Only a Home that has synced can be shared", "[home][share-home]") {
   CHECK_NOTHROW(world.invite());
   world.network->off = true;
   CHECK_THROWS(world.invite());
+  world.network->off = false;
+  holder::project::ProjectRepo(world.laptop.db)
+      .update_git_remote(world.laptop.home().project_id, "http://git.example.com/home.git", kNow);
+  CHECK_THROWS_AS(world.invite(), holder::model::ConflictError);
 }
 
 TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-home]") {
@@ -441,7 +538,9 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
   SECTION("the one the other device knows") {
     world.ask(joining);
     CHECK(known() == std::vector<std::string>{kServerKey});
-    CHECK(world.check(*invitation) == Step::WaitingForNumber);
+    CHECK(world.network->known_when_probed.empty());
+    CHECK(world.check(*invitation) == Step::WaitingForDevice);
+    CHECK(world.number(joining));
   }
   SECTION("another one") {
     world.network->server_keys = {other};
@@ -449,10 +548,15 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     CHECK(known().empty());
     CHECK(world.check(*invitation) == Step::WaitingForDevice);
   }
-  SECTION("one of several, though the server would show a new device another") {
+  SECTION("another kind of key, which the other device can't vouch for") {
     world.network->server_keys = {kEcdsaKey, kServerKey};
+    CHECK_THROWS_AS(world.ask(joining), holder::model::ConflictError);
+    CHECK(known().empty());
+  }
+  SECTION("not when it never showed a key, whatever went wrong") {
+    world.network->says = holder::git::RemoteProbeStatus::AuthFailed;
     world.ask(joining);
-    CHECK(known() == std::vector<std::string>{kServerKey});
+    CHECK(known().empty());
   }
   SECTION("nothing is trusted while the server can't be reached") {
     world.network->off = true;
@@ -461,7 +565,7 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     world.network->off = false;
     world.ask(joining);
     CHECK(known() == std::vector<std::string>{kServerKey});
-    CHECK(world.check(*invitation) == Step::WaitingForNumber);
+    CHECK(world.check(*invitation) == Step::WaitingForDevice);
   }
   SECTION("a server this device has a key for keeps it") {
     world.phone.use([&] {
@@ -470,6 +574,18 @@ TEST_CASE("A new device trusts Home's SSH server by the code", "[home][share-hom
     world.ask(joining);
     CHECK(world.network->probes == 0);
     CHECK(known() == std::vector{other});
+  }
+}
+
+TEST_CASE("No code brings a key for GitHub", "[home][share-home]") {
+  World world;
+  for (const std::string address :
+       {"git@github.com:alice/home.git", "ssh://git@ssh.github.com:443/alice/home.git"}) {
+    HomeJoining joining(DeviceInvitation({address, {kServerKey}}, kNow).code());
+    world.network->off = true; // It would go to the real one.
+    CHECK_THROWS(world.ask(joining));
+    CHECK(world.network->probes == 0);
+    CHECK_FALSE(fs::exists(world.phone.known_servers()));
   }
 }
 
@@ -507,10 +623,9 @@ TEST_CASE("Asking again can use another way to sign in", "[home][share-home]") {
     joining.ask({chosen}, world.root / "again", "Alice's Pixel", kNow);
   });
   CHECK(world.network->used == chosen);
-  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
   // The same request, so it isn't another device.
-  world.ask(joining);
-  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  world.meet(*invitation, joining);
 }
 
 TEST_CASE("An app joins Home, and is stopped before its cards are here", "[home][share-home]") {
@@ -553,10 +668,11 @@ TEST_CASE("An app joins Home, and is stopped before its cards are here", "[home]
   ask(); // The same request, or the laptop would take it for a second device.
   CHECK_FALSE(fs::exists(phone.context.data_dir / "joining-home" / "old"));
   CHECK_FALSE(check().number);
-  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
   const auto shown = check();
   REQUIRE(shown.number);
   CHECK_FALSE(shown.project);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
 
   CHECK(world.confirm(*invitation, *shown.number) == DeviceInvitation::Typed::Right);
   const auto joined = check();
@@ -604,4 +720,155 @@ TEST_CASE("An app hears early that it can't join Home", "[home][share-home]") {
     CHECK_THROWS_AS(contract::read_home_code(phone.context, code), contract::Conflict);
     CHECK_THROWS_AS(contract::ask_to_join_home(phone.context, code, ""), contract::Conflict);
   });
+  // As when somebody scans a second code, not sure that the first one worked.
+  holder::project::ProjectRepo(phone.db)
+      .update_git_remote(phone.home().project_id, "https://git.example.com/home.git", kNow);
+  phone.use([&] {
+    CHECK_THROWS_WITH(
+        contract::read_home_code(phone.context, code),
+        Catch::Matchers::ContainsSubstring("already has this Home")
+    );
+  });
+}
+
+namespace {
+
+// Whoever made the code the phone scanned, who can send it anything.
+struct Stranger {
+  World& world;
+  const std::string address = "https://git.example.com/home.git";
+  DeviceInvitation invitation{{address, {}}, kNow};
+  DeviceMessages messages{world.root / "stranger", address, invitation.id(), {}};
+  std::string request;
+
+  void send(HomeJoining& joining, const nlohmann::json& home) {
+    world.ask(joining);
+    const auto asked = messages.asked();
+    REQUIRE(asked.size() == 1);
+    request = asked[0].request;
+    std::string answer;
+    REQUIRE(
+        invitation.receive_request(request, answer, kNow) == DeviceInvitation::Request::Answered
+    );
+    messages.send(request, DeviceMessages::Kind::Answer, answer, kNow);
+    const auto number = world.number(joining).value();
+    REQUIRE(
+        invitation.receive_value(messages.asked()[0].value.value(), kNow) ==
+        DeviceInvitation::Request::Answered
+    );
+    std::string message;
+    REQUIRE(
+        invitation.confirm(number, home.dump(), message, kNow) == DeviceInvitation::Typed::Right
+    );
+    messages.send(request, DeviceMessages::Kind::Home, message, kNow);
+  }
+};
+
+} // namespace
+
+TEST_CASE("No code replaces a key this device has", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  const auto here = phone.home();
+  const auto key_of = [](Device& device) {
+    const auto home = device.home();
+    return device.use([&] {
+      return holder::privacy::export_project_key(home.project_id, *home.project_key_id);
+    });
+  };
+  const auto own = key_of(phone);
+  const auto theirs = key_of(world.laptop);
+  // Anybody can read a project's two IDs in its repository.
+  nlohmann::json home{
+      {"project_id", here.project_id},
+      {"project_key_id", *here.project_key_id},
+      {"key", theirs},
+      {"id_scheme", holder::model::to_string(here.id_scheme)},
+      {"name", "Home"},
+      {"device_id", "00000000-0000-4000-8000-000000000000"},
+  };
+  Stranger stranger{world};
+  HomeJoining joining(stranger.invitation.code());
+  const auto projects = holder::project::ProjectRepo(phone.db).list().size();
+  const auto refused = [&] {
+    stranger.send(joining, home);
+    CHECK_THROWS_AS(world.receive(joining), holder::model::ConflictError);
+    CHECK_THROWS_AS(world.receive(joining), holder::model::ConflictError);
+    CHECK(holder::project::ProjectRepo(phone.db).list().size() == projects);
+  };
+
+  SECTION("for a project that is here") { refused(); }
+  SECTION("nor gives one to a project that lost its own") {
+    fs::remove_all(phone.root / "keys");
+    fs::create_directories(phone.root / "keys");
+    refused();
+    CHECK(fs::is_empty(phone.root / "keys"));
+    return;
+  }
+  SECTION("nor joins a project that is here, though those who share it have its key") {
+    home["key"] = own;
+    const auto [address, joining_already] = GENERATE(
+        std::pair{"https://git.example.com/shared.git", false},
+        std::pair{"https://git.example.com/shared.git", true},
+        std::pair{"https://git.example.com/home.git", false}
+    );
+    REQUIRE(joining.home().address == "https://git.example.com/home.git");
+    holder::project::ProjectRepo(phone.db).update_git_remote(here.project_id, address, kNow);
+    const auto note = fs::path(here.root_path) / holder::home::kJoinedHomePath;
+    if (joining_already) std::ofstream(note).flush();
+    refused();
+    CHECK(fs::exists(note) == joining_already);
+  }
+  SECTION("but goes on with the one it was joining when Holder was stopped") {
+    home["key"] = own;
+    holder::project::ProjectRepo(phone.db)
+        .update_git_remote(here.project_id, joining.home().address, kNow);
+    std::ofstream(fs::path(here.root_path) / holder::home::kJoinedHomePath).flush();
+    stranger.send(joining, home);
+    CHECK(world.receive(joining).value().project_id == here.project_id);
+  }
+  SECTION("for a project that has gone") {
+    home["project_id"] = "11111111-1111-4111-8111-111111111111";
+    phone.use([&] {
+      holder::privacy::import_project_key(home["project_id"], *here.project_key_id, own);
+    });
+    refused();
+    CHECK(phone.use([&] {
+      return holder::privacy::export_project_key(home["project_id"], *here.project_key_id);
+    }) == own);
+  }
+  SECTION("and what isn't a Home stores nothing") {
+    const auto* const field = GENERATE("project_id", "project_key_id", "device_id");
+    home["project_id"] = "11111111-1111-4111-8111-111111111111";
+    home[field] = "../../elsewhere";
+    refused();
+  }
+  SECTION("and a very long name is cut short") {
+    home["project_id"] = "11111111-1111-4111-8111-111111111111";
+    home["project_key_id"] = "22222222-2222-4222-8222-222222222222";
+    home["name"] = std::string(5000, 'x');
+    stranger.send(joining, home);
+    CHECK(world.receive(joining).value().name.size() == 200);
+  }
+  CHECK(key_of(phone) == own);
+}
+
+TEST_CASE("The key this device already has is no reason to refuse", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto home = world.laptop.home();
+  world.phone.use([&] {
+    const auto key = world.laptop.use([&] {
+      return holder::privacy::export_project_key(home.project_id, *home.project_key_id);
+    });
+    const holder::test::EnvGuard keys(
+        "HOLDER_TEST_KEYSTORE_DIR",
+        (world.phone.root / "keys").string()
+    );
+    holder::privacy::import_project_key(home.project_id, *home.project_key_id, key);
+  });
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  world.confirm(*invitation, world.meet(*invitation, joining));
+  CHECK(world.receive(joining));
 }

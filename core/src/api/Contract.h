@@ -4491,22 +4491,25 @@ CardConnections suggest_card_connections(
 
 /// Read where a code scanned from another device leads, without the network.
 /// Ask the person whether that is their own Home before joining it: what is on this device would
-/// move into it. A Conflict if this device's own Home syncs somewhere, as it can't become part of
-/// another. What isn't one of these codes is InvalidArgument.
+/// move into it. A Conflict if this device already has this Home, or its own syncs somewhere, as
+/// that can't become part of another. What isn't one of these codes is InvalidArgument.
 /// @throws Conflict, KeyringUnavailable
 HomeToJoin read_home_code(holder_context& context, std::string code);
 
 /// Ask the device that showed the code to let this one join, and wait for the network.
-/// Not ready to use: the exchange hasn't been checked yet. After an error, asking again with the
-/// same code is safe. A new code ends the earlier attempt. The attempt is this context's, and goes
-/// with it. A Git server that shows another key than the code has is a Conflict.
+/// Not ready to use: the fixes for its security review haven't been checked yet. After an error,
+/// asking again with the same code is safe. A new code ends the earlier attempt. The attempt is
+/// this context's, and goes with it. A Git server that shows another key than the code has is a
+/// Conflict.
 /// @throws Conflict, KeyringUnavailable
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name);
 
 /// Look for the other device's answer, and wait for the network. Call it every few seconds.
 /// Once it returns the project, the attempt is over: sync that project, then call
 /// use_project_as_home. If the app is stopped in between, ensure_home_project does the last step
-/// when the cards are here. A Conflict when this context isn't joining a Home.
+/// when the cards are here. A Conflict when this context isn't joining a Home, when somebody else
+/// answered the code too, or when what came isn't a Home this device can take: it never replaces a
+/// key that is here.
 /// @throws Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 HomeJoinProgress check_joining_home(holder_context& context);
 

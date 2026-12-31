@@ -176,6 +176,8 @@ private void test_why_a_phone_was_not_added_is_said() {
         f.dialog.again_btn.clicked();
         assert(wait_for_condition(() => f.dialog.qr.visible));
     }
+    assert(HolderLinux.AddDeviceText.ended(new HolderLinux.HomeInvitationState("i1", "cancelled")) ==
+           "This was stopped. Nothing was added.");
     // As when the daemon started again, and knows nothing of this one.
     f.api.failure = "404";
     assert(wait_for_condition(() => f.dialog.note_text == HolderLinux.AddDeviceText.LOST));

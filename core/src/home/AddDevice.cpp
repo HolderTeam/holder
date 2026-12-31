@@ -10,10 +10,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <iterator>
 #include <stdexcept>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 namespace holder::home {
@@ -29,8 +31,8 @@ static_assert(SecretBytes::size() == crypto_kdf_KEYBYTES);
 static_assert(SecretBytes::size() == crypto_aead_xchacha20poly1305_ietf_KEYBYTES);
 
 // Changing anything about the messages changes these.
-constexpr int kVersion = 1;
-constexpr std::string_view kLabel = "holder add device 1";
+constexpr int kVersion = 2;
+constexpr std::string_view kLabel = "holder add device 2";
 constexpr const char* kKeyContext = "HldrAddD";
 static_assert(std::string_view(kKeyContext).size() == crypto_kdf_CONTEXTBYTES);
 
@@ -38,13 +40,13 @@ constexpr std::size_t kIdBytes = 16;
 constexpr std::size_t kLongestCode = 4096;
 constexpr std::size_t kLongestName = 100;
 // Every message of a kind is as long as the others, so that its length says nothing.
-constexpr std::size_t kRequestText = 128;
-constexpr std::size_t kNumberText = 16;
+constexpr std::size_t kRequestText = 160;
+constexpr std::size_t kValueText = 48;
 constexpr std::size_t kHomeText = 8192;
 constexpr std::size_t kNumberDigits = 6;
 
 // Each message has a key of its own.
-enum class Message { Request = 1, Number = 2, Home = 3 };
+enum class Message { Request = 1, Answer = 2, Value = 3, Home = 4 };
 
 void require_sodium() {
   if (sodium_init() < 0) throw std::runtime_error("libsodium couldn't start");
@@ -94,6 +96,13 @@ std::string hash(std::string_view text) {
   return out;
 }
 
+std::string hash_of(const SecretBytes& value) {
+  auto text = std::string(kLabel) + std::string(view(value.data(), SecretBytes::size()));
+  auto out = hash(text);
+  erase(text);
+  return out;
+}
+
 bool only(std::string_view text, std::string_view also) {
   return std::ranges::all_of(text, [&](char c) {
     return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
@@ -101,14 +110,46 @@ bool only(std::string_view text, std::string_view also) {
   });
 }
 
+// A name, or an IPv4 address written the usual way: 2130706433, 0x7f.1 and 127.1 are addresses too,
+// but nobody would recognise them.
+bool is_plain_host(std::string_view host) {
+  if (!only(host, "._-") || host.ends_with('.')) return false;
+  const auto dot = host.rfind('.');
+  const auto last = dot == std::string_view::npos ? host : host.substr(dot + 1);
+  const bool number = std::ranges::all_of(last, [](char c) {
+    return c >= '0' && c <= '9';
+  });
+  if (!number && !last.starts_with("0x") && !last.starts_with("0X")) return true;
+  int parts = 0;
+  for (std::size_t start = 0; start <= host.size(); ++parts) {
+    const auto end = std::min(host.find('.', start), host.size());
+    const auto part = host.substr(start, end - start);
+    int value = 0;
+    const auto [read, error] = std::from_chars(part.data(), part.data() + part.size(), value);
+    if (error != std::errc() || read != part.data() + part.size() || value > 255 ||
+        (part.size() > 1 && part[0] == '0'))
+      return false;
+    start = end + 1;
+  }
+  return parts == 4;
+}
+
+bool is_port(std::string_view port) {
+  int value = 0;
+  const auto [read, error] = std::from_chars(port.data(), port.data() + port.size(), value);
+  return error == std::errc() && read == port.data() + port.size() && port[0] != '0' && value > 0 &&
+         value <= 65535;
+}
+
 // The server an address reaches, with any port. Nothing for one of the device's own folders, or for
 // an address that programs or people could take for another server's: a code can come from anybody.
+// Nor for http, as anybody on the way could read the person's password.
 std::optional<std::string> server_of(const std::string& address) {
   if (address.size() > 1024 || !std::ranges::all_of(address, [](unsigned char c) {
         return c > ' ' && c < 0x7F;
       }))
     return std::nullopt;
-  const bool web = address.starts_with("https://") || address.starts_with("http://");
+  const bool web = address.starts_with("https://");
   if (!web && !holder::git::ssh_server(address)) return std::nullopt;
   std::string_view server = address;
   if (const auto scheme = server.find("://"); scheme != std::string_view::npos) {
@@ -129,20 +170,18 @@ std::optional<std::string> server_of(const std::string& address) {
     if (end == std::string_view::npos) return std::nullopt;
     host = server.substr(1, end - 1);
     port = server.substr(end + 1);
-    if (!only(host, web ? ":." : ":.%")) return std::nullopt;
+    // Only for an IPv6 address.
+    if (host.find(':') == std::string_view::npos || !only(host, web ? ":." : ":.%"))
+      return std::nullopt;
   } else {
     if (const auto colon = server.find(':'); colon != std::string_view::npos) {
       host = server.substr(0, colon);
       port = server.substr(colon);
     }
-    if (!only(host, "._-")) return std::nullopt;
+    if (!is_plain_host(host)) return std::nullopt;
   }
   if (host.empty() || host.starts_with('-')) return std::nullopt;
-  if (!port.empty() && (port.size() < 2 || port.size() > 6 || port[0] != ':' ||
-                        !std::ranges::all_of(port.substr(1), [](char c) {
-                          return c >= '0' && c <= '9';
-                        })))
-    return std::nullopt;
+  if (!port.empty() && (port[0] != ':' || !is_port(port.substr(1)))) return std::nullopt;
   return std::string(server);
 }
 
@@ -231,6 +270,37 @@ SecretBytes combine(
   return shared;
 }
 
+// The six digits that both sides work out by themselves.
+std::string number_from(
+    const SecretBytes& new_devices_value,
+    const SecretBytes& value,
+    const PublicKey& new_device,
+    const PublicKey& device_with_home,
+    const std::string& code_hash
+) {
+  constexpr std::string_view what = "number";
+  std::array<unsigned char, crypto_generichash_BYTES> hashed{};
+  crypto_generichash_state state;
+  crypto_generichash_init(&state, nullptr, 0, hashed.size());
+  crypto_generichash_update(&state, bytes(kLabel), kLabel.size());
+  crypto_generichash_update(&state, bytes(what), what.size());
+  crypto_generichash_update(&state, new_devices_value.data(), SecretBytes::size());
+  crypto_generichash_update(&state, value.data(), SecretBytes::size());
+  crypto_generichash_update(&state, new_device.data(), new_device.size());
+  crypto_generichash_update(&state, device_with_home.data(), device_with_home.size());
+  crypto_generichash_update(&state, bytes(code_hash), code_hash.size());
+  crypto_generichash_final(&state, hashed.data(), hashed.size());
+  sodium_memzero(&state, sizeof state);
+  // Eight bytes make every number as likely as the others, near enough.
+  std::uint64_t large = 0;
+  for (std::size_t i = 0; i < sizeof large; ++i)
+    large = (large << 8U) | hashed[i];
+  sodium_memzero(hashed.data(), hashed.size());
+  auto number = std::to_string(large % 1'000'000);
+  number.insert(0, kNumberDigits - number.size(), '0');
+  return number;
+}
+
 SecretBytes key_for(Message message, const SecretBytes& shared) {
   SecretBytes key;
   crypto_kdf_derive_from_key(
@@ -309,6 +379,29 @@ std::optional<std::string> unlock(
   return text;
 }
 
+std::string lock_value(
+    Message message,
+    const SecretBytes& shared,
+    const SecretBytes& value,
+    const std::string& before
+) {
+  return lock(message, shared, view(value.data(), SecretBytes::size()), kValueText, before);
+}
+
+std::optional<SecretBytes> unlock_value(
+    Message message,
+    const SecretBytes& shared,
+    std::string_view locked,
+    const std::string& before
+) {
+  auto text = unlock(message, shared, locked, kValueText, before);
+  if (!text || text->size() != SecretBytes::size()) return std::nullopt;
+  SecretBytes value;
+  std::copy_n(bytes(*text), SecretBytes::size(), value.fill());
+  erase(*text);
+  return value;
+}
+
 } // namespace
 
 SecretBytes::SecretBytes(SecretBytes&& other) noexcept
@@ -361,6 +454,7 @@ DeviceInvitation::DeviceInvitation(HomeToJoin home, long long now)
   };
   if (!home.server_keys.empty()) code["server"] = home.server_keys;
   code_ = code.dump();
+  code_hash_ = hash(code_);
   erase(code["secret"].get_ref<std::string&>());
 }
 
@@ -389,27 +483,49 @@ DeviceInvitation::Request DeviceInvitation::receive_request(
           theirs.data()
       ) != 0)
     return Request::NotValid;
-  auto shared = combine(to_them, from_them, theirs, hash(code_), secret_);
-  const auto name = unlock(
+  auto shared = combine(to_them, from_them, theirs, code_hash_, secret_);
+  const auto asked = unlock(
       Message::Request,
       shared,
       std::string_view(message).substr(theirs.size()),
       kRequestText,
       ""
   );
-  if (!name) return Request::NotValid;
+  if (!asked || asked->size() < crypto_generichash_BYTES) return Request::NotValid;
   // Somebody else has the code too, and there's no telling which of them is the person's.
   if (!request_.empty()) {
-    end();
+    end(Reason::TwoDevices);
     return Request::Ended;
   }
   shared_ = std::move(shared);
+  their_public_key_ = theirs;
   request_ = message;
-  device_name_ = plain_name(*name);
-  number_ = std::to_string(randombytes_uniform(1'000'000));
-  number_.insert(0, kNumberDigits - number_.size(), '0');
-  answer_ = lock(Message::Number, shared_, number_, kNumberText, request_);
+  value_hash_ = asked->substr(0, crypto_generichash_BYTES);
+  device_name_ = plain_name(asked->substr(crypto_generichash_BYTES));
+  // Only now that the other value is settled.
+  randombytes_buf(value_.fill(), SecretBytes::size());
+  answer_ = lock_value(Message::Answer, shared_, value_, request_);
   answer = answer_;
+  return Request::Answered;
+}
+
+DeviceInvitation::Request DeviceInvitation::receive_value(
+    const std::string& message,
+    long long now
+) {
+  if (ended(now)) return Request::Ended;
+  if (request_.empty()) return Request::NotValid;
+  if (!value_message_.empty() && message == value_message_) return Request::Answered;
+  const auto theirs = unlock_value(Message::Value, shared_, message, request_ + answer_);
+  if (!theirs) return Request::NotValid;
+  // Whoever asked says two things, or not what they had settled on.
+  if (!value_message_.empty() || hash_of(*theirs) != value_hash_) {
+    end(Reason::TwoDevices);
+    return Request::Ended;
+  }
+  value_message_ = message;
+  number_ = number_from(*theirs, value_, their_public_key_, public_key_, code_hash_);
+  value_.erase();
   return Request::Answered;
 }
 
@@ -429,29 +545,33 @@ DeviceInvitation::Typed DeviceInvitation::confirm(
         return c >= '0' && c <= '9';
       }))
     return Typed::NotANumber;
-  // Without a request there's no number, so nothing typed can be right.
+  // Before the other device's value there's no number, so nothing typed can be right.
   if (number_.empty() || sodium_memcmp(digits.data(), number_.data(), kNumberDigits) != 0) {
     if (++tries_ < kNumberTries) return Typed::Wrong;
-    end();
+    end(Reason::WrongNumbers);
     return Typed::Ended;
   }
-  message = lock(Message::Home, shared_, opens_home, kHomeText, request_ + answer_);
-  end();
+  message =
+      lock(Message::Home, shared_, opens_home, kHomeText, request_ + answer_ + value_message_);
+  end(Reason::Sent);
   return Typed::Right;
 }
 
-void DeviceInvitation::end() {
+void DeviceInvitation::end(Reason reason) {
+  if (!ended_) reason_ = reason;
   ended_ = true;
   private_key_.erase();
   secret_.erase();
   shared_.erase();
+  value_.erase();
   erase(number_);
   erase(code_);
 }
 
 bool DeviceInvitation::ended(long long now) {
   // A clock that was put back would make the code last longer.
-  if (!ended_ && (now < latest_ || now - made_at_ >= kCodeLastsSeconds)) end();
+  if (now < latest_) end(Reason::ClockChanged);
+  if (now - made_at_ >= kCodeLastsSeconds) end(Reason::TooLate);
   latest_ = now;
   return ended_;
 }
@@ -480,45 +600,56 @@ DeviceJoining::DeviceJoining(const std::string& code) {
 
 const std::string& DeviceJoining::request(const std::string& device_name) {
   if (!request_.empty()) return request_;
-  PublicKey ours{};
   SecretBytes private_key;
-  crypto_kx_keypair(ours.data(), private_key.fill());
+  crypto_kx_keypair(public_key_.data(), private_key.fill());
   SecretBytes from_them;
   SecretBytes to_them;
   if (crypto_kx_client_session_keys(
           from_them.fill(),
           to_them.fill(),
-          ours.data(),
+          public_key_.data(),
           private_key.data(),
           their_public_key_.data()
       ) != 0)
     throw std::invalid_argument("not a whole code");
-  shared_ = combine(from_them, to_them, ours, code_hash_, secret_);
+  shared_ = combine(from_them, to_them, public_key_, code_hash_, secret_);
   secret_.erase();
-  request_ = std::string(view(ours.data(), ours.size())) +
+  randombytes_buf(value_.fill(), SecretBytes::size());
+  request_ = std::string(view(public_key_.data(), public_key_.size())) +
              lock(
                  Message::Request,
                  shared_,
-                 holder::text::utf8_prefix(device_name, kLongestName),
+                 hash_of(value_) + holder::text::utf8_prefix(device_name, kLongestName),
                  kRequestText,
                  ""
              );
   return request_;
 }
 
-std::optional<std::string> DeviceJoining::receive_number(const std::string& message) {
-  if (finished_ || request_.empty() || (!answer_.empty() && message != answer_))
+std::optional<std::string> DeviceJoining::receive_answer(const std::string& message) {
+  if (ended_ || request_.empty()) return std::nullopt;
+  if (!answer_.empty() && message == answer_) return value_message_;
+  const auto theirs = unlock_value(Message::Answer, shared_, message, request_);
+  if (!theirs) return std::nullopt;
+  if (!answer_.empty()) {
+    ended_ = true;
+    shared_.erase();
+    erase(number_);
     return std::nullopt;
-  auto number = unlock(Message::Number, shared_, message, kNumberText, request_);
-  if (number) answer_ = message;
-  return number;
+  }
+  answer_ = message;
+  value_message_ = lock_value(Message::Value, shared_, value_, request_ + answer_);
+  number_ = number_from(value_, *theirs, public_key_, their_public_key_, code_hash_);
+  value_.erase();
+  return value_message_;
 }
 
 std::optional<std::string> DeviceJoining::receive_home(const std::string& message) {
-  if (finished_ || answer_.empty()) return std::nullopt;
-  auto opens_home = unlock(Message::Home, shared_, message, kHomeText, request_ + answer_);
+  if (ended_ || answer_.empty()) return std::nullopt;
+  auto opens_home =
+      unlock(Message::Home, shared_, message, kHomeText, request_ + answer_ + value_message_);
   if (opens_home) {
-    finished_ = true;
+    ended_ = true;
     shared_.erase();
   }
   return opens_home;

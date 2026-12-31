@@ -1,8 +1,8 @@
 // Adding a device to Home from this one (#1014): the daemon runs home/ShareHome.h's side with Home
 // on a thread of its own, and a window follows it.
 //
-// NOTHING MAY TURN THIS ON YET, except to work on it. First, a person who knows cryptography has to
-// check the exchange (home/AddDevice.h).
+// NOTHING MAY TURN THIS ON YET, except to work on it. First, the fixes for the security review on
+// #1014 have to be checked.
 #pragma once
 
 #include "git/GitCredentialProvider.h"

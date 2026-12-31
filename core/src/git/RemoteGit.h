@@ -29,6 +29,13 @@ class TransferStoppedError : public std::runtime_error {
       : std::runtime_error("Holder closed before syncing finished.") {}
 };
 
+// A fetch brought more than RemoteTransfer::most_bytes, and was stopped.
+class TransferTooBigError : public std::runtime_error {
+ public:
+  TransferTooBigError()
+      : std::runtime_error("The Git server sent far more than was expected.") {}
+};
+
 // What a connection to a server uses.
 struct RemoteAccess {
   std::shared_ptr<GitCredentialProvider> credentials;
@@ -51,6 +58,8 @@ struct RemoteTransfer {
   // leave out where to put it, and then it's only noted in FETCH_HEAD. So can one of everything
   // under a name, "refs/a/*", up to kMostRefs.
   std::vector<std::string> refspecs = {};
+  // Stops a fetch once the server has sent more than this. Without it there's no limit.
+  std::optional<std::size_t> most_bytes = std::nullopt;
 };
 
 // Everything Git does over a network, and nothing it does without one. It takes a repository's
@@ -63,6 +72,12 @@ class RemoteGit {
   // Brings the remote's commits and updates refs/remotes/<remote>/*. Returns the remote's default
   // branch, or nothing when it names none.
   virtual std::optional<std::string> fetch(const RemoteTransfer& transfer) = 0;
+
+  // The names on the server that start with [prefix], up to kMostRefs. Brings nothing.
+  virtual std::vector<std::string> list(
+      const RemoteTransfer& transfer,
+      const std::string& prefix
+  ) = 0;
 
   // Pushes HEAD to [branch], unless the transfer has refspecs of its own.
   virtual PushResult push(const RemoteTransfer& transfer, const std::string& branch) = 0;
