@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.history_attribution import HistoryAttribution
+
 
 T = TypeVar("T", bound="HistoryAuthor")
 
@@ -16,14 +22,16 @@ class HistoryAuthor:
     Attributes:
         name (str): The author's name.
         email (str): The author's email address.
-        username (None | str): Their username on the service the project syncs with, when the address is one it gives
-            accounts to stand for
-            them, as GitHub and GitLab do; null otherwise.
+        username (None | str): A username suggested by a recognised no-reply address, or null. This does not establish
+            account ownership.
+        attribution (HistoryAttribution | Unset): The project's current interpretation of a Git author. It confers no
+            access or proof of authorship.
     """
 
     name: str
     email: str
     username: None | str
+    attribution: HistoryAttribution | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         name = self.name
@@ -32,6 +40,10 @@ class HistoryAuthor:
 
         username: None | str
         username = self.username
+
+        attribution: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.attribution, Unset):
+            attribution = self.attribution.to_dict()
 
         field_dict: dict[str, Any] = {}
 
@@ -42,11 +54,15 @@ class HistoryAuthor:
                 "username": username,
             }
         )
+        if attribution is not UNSET:
+            field_dict["attribution"] = attribution
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.history_attribution import HistoryAttribution
+
         d = dict(src_dict)
         name = d.pop("name")
 
@@ -59,10 +75,18 @@ class HistoryAuthor:
 
         username = _parse_username(d.pop("username"))
 
+        _attribution = d.pop("attribution", UNSET)
+        attribution: HistoryAttribution | Unset
+        if isinstance(_attribution, Unset):
+            attribution = UNSET
+        else:
+            attribution = HistoryAttribution.from_dict(_attribution)
+
         history_author = cls(
             name=name,
             email=email,
             username=username,
+            attribution=attribution,
         )
 
         return history_author

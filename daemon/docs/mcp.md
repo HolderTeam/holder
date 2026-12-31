@@ -518,6 +518,13 @@ records were linked. Keep the original ID when citing each source.
 The group read returns all links together. For an unusually large group
 that exceeds the MCP result limit, use the project HTTP endpoint.
 
+For `list_project_history`, `list_card_history` and `list_resource_history`,
+check `author.attribution`. Use the project Identity ID only when the
+state is `resolved`. A display name can change. Keep the commit ID and
+recorded name and email when citing a save. For a `mixed` card entry
+inspect each save's own attribution and author time. If attribution is
+absent, leave the contributor undecided.
+
 Use `list_git_authors` to review the recorded author on each commit. Pass
 the original `name`, `email` and `authored_at` to `resolve_git_author`.
 Cite the commit ID and inspect the returned claim IDs with `get_claim`.

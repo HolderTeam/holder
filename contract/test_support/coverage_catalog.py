@@ -60,6 +60,14 @@ STORAGE_NATIVE = [
 # Transport, test file, scenario. These links describe native coverage independently
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
+    "list_project_history": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Refresh the author of a saved commit after a preferred name or claim changes on another device",
+    ),
+    "list_card_history": (
+        "C", "core/tests/CApiHistory_test.cpp",
+        "Preserve the recorded author and unknown attribution on the entry and exact save",
+    ),
     **{
         name: ("C", "core/tests/ProjectList_test.cpp",
                "Remember the owner's chosen person on another device through encrypted Home")
@@ -453,7 +461,7 @@ ensure_home_project import_project
 sync_project_if_due
 """,
     "Exercise revision lookup, comparisons and restoration against independently observed Git history.": """
-list_project_history list_card_history compare_card_history get_card_history_snapshot restore_card_history_snapshot
+compare_card_history get_card_history_snapshot restore_card_history_snapshot
 """,
     "Exercise deletion scope and durable results across reopen.": """
 list_trash empty_trash delete_trash_item delete_project_trash_item
@@ -604,6 +612,12 @@ SCENARIOS = (
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),
+    ("test_people", "test_git_author_history[{transport}]",
+     "Refresh exact Git authorship on all history views through rename, disagreement and withdrawal",
+     ("C", "HTTP"), ("list_project_history", "list_card_history", "list_resource_history")),
+    ("test_people", "test_git_author_autosave_handover[{transport}]",
+     "Resolve exact saves on either side of a handover without changing grouping or cursors",
+     ("C", "HTTP"), ("list_card_history",)),
     ("test_people", "test_git_author_observations[{transport}]",
      "Page exact author details and times on real commits with distinct committer details",
      ("C", "HTTP"), ("list_git_authors",)),

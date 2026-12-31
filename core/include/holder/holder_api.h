@@ -3222,13 +3222,38 @@ typedef struct holder_remote_test_result {
                  server_changed; null otherwise. May be NULL. */
 } holder_remote_test_result;
 
+/* One matching person, competing people, no match, or different answers among grouped card saves.
+ */
+typedef enum holder_history_attribution_state {
+  HOLDER_HISTORY_ATTRIBUTION_STATE_RESOLVED = 1,
+  HOLDER_HISTORY_ATTRIBUTION_STATE_AMBIGUOUS = 2,
+  HOLDER_HISTORY_ATTRIBUTION_STATE_UNKNOWN = 3,
+  HOLDER_HISTORY_ATTRIBUTION_STATE_MIXED = 4,
+  HOLDER_HISTORY_ATTRIBUTION_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_history_attribution_state;
+
+/* The project's current interpretation of a Git author. It confers no access or proof of
+ * authorship. */
+typedef struct holder_history_attribution {
+  holder_history_attribution_state state; /* One matching person, competing people, no match, or
+                                             different answers among grouped card saves. */
+  const char*
+      identity_id; /* The project Identity for a resolved author, otherwise null. May be NULL. */
+  const char* display_name; /* The resolved person's current live preferred name, or null if none is
+                               selected. May be NULL. */
+} holder_history_attribution;
+
 /* The author recorded on a Git commit. */
 typedef struct holder_history_author {
   const char* name; /* The author's name. */
   const char* email; /* The author's email address. */
-  const char* username; /* Their username on the service the project syncs with, when the address is
-                           one it gives accounts to stand for them, as GitHub and GitLab do; null
-                           otherwise. May be NULL. */
+  const char* username; /* A username suggested by a recognised no-reply address, or null. This does
+                           not establish account ownership. May be NULL. */
+  const holder_history_attribution*
+      attribution; /* Explicit project matches for the original name and email at author time.
+                      Absent on older servers and when the evidence is unavailable. For mixed
+                      autosaves inspect each save's attribution. NULL when absent. */
 } holder_history_author;
 
 /* A changed path with any display details found in its historical version. */
@@ -3303,6 +3328,9 @@ typedef struct holder_card_history_save {
   int64_t committed_at; /* When the commit was committed. */
   const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
                           storage location, this has its name. */
+  const holder_history_attribution*
+      attribution; /* The entry's recorded author resolved at this save's own authored_at, when
+                      evidence is available. NULL when absent. */
 } holder_card_history_save;
 
 typedef struct holder_card_history_save_list {
@@ -3407,6 +3435,8 @@ typedef struct holder_resource_history_revision {
   int64_t committed_at; /* When the revision was committed. */
   const char* message; /* The commit message. Where Git's history has only the ID of a card, file or
                           storage location, this has its name. */
+  const int64_t* authored_at; /* Git author time used for attribution. Older servers return
+                                 committed_at only. NULL when absent. */
 } holder_resource_history_revision;
 
 typedef struct holder_resource_history_revision_list {

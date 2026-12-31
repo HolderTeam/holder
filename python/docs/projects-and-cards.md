@@ -58,6 +58,13 @@ first parent. `cards.restore_card_history_snapshot(project_id, card_id, oid)`
 restores a saved state in a new commit and returns the new commit ID as
 `result_oid`.
 
+On project, card and resource history records, read
+`row["author"].get("attribution")` for the current project match. Only a
+`resolved` match has an `identity_id`. A missing or withdrawn preferred
+name leaves `display_name` as `None`. For grouped card edits check
+`save.get("attribution")` at each save's author time. See the
+[history example](scripting.md#browse-activity-and-recover-a-saved-card-version).
+
 Use `session.list_project_history(project_id)` for commits across the project.
 Each activity groups changed paths by object kind and includes historical
 titles or details when available. Pass `kind="resource"`, for example, to

@@ -981,6 +981,31 @@ template <> struct codec<holder::contract::RemoteTestResultStatus> {
   }
 };
 
+template <> struct codec<holder::contract::HistoryAttributionState> {
+  static json encode(holder::contract::HistoryAttributionState value) {
+    switch (value) {
+    case holder::contract::HistoryAttributionState::Resolved:
+      return "resolved";
+    case holder::contract::HistoryAttributionState::Ambiguous:
+      return "ambiguous";
+    case holder::contract::HistoryAttributionState::Unknown:
+      return "unknown";
+    case holder::contract::HistoryAttributionState::Mixed:
+      return "mixed";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::HistoryAttributionState decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "resolved") return holder::contract::HistoryAttributionState::Resolved;
+    if (text == "ambiguous") return holder::contract::HistoryAttributionState::Ambiguous;
+    if (text == "unknown") return holder::contract::HistoryAttributionState::Unknown;
+    if (text == "mixed") return holder::contract::HistoryAttributionState::Mixed;
+    throw std::invalid_argument("must be one of resolved, ambiguous, unknown, mixed");
+  }
+};
+
 template <> struct codec<holder::contract::HistoryAffectedObjectKind> {
   static json encode(holder::contract::HistoryAffectedObjectKind value) {
     switch (value) {
@@ -2220,6 +2245,10 @@ template <> struct codec<holder::contract::GitServerKey> {
 template <> struct codec<holder::contract::RemoteTestResult> {
   static json encode(const holder::contract::RemoteTestResult& value);
   static holder::contract::RemoteTestResult decode(const json& value);
+};
+template <> struct codec<holder::contract::HistoryAttribution> {
+  static json encode(const holder::contract::HistoryAttribution& value);
+  static holder::contract::HistoryAttribution decode(const json& value);
 };
 template <> struct codec<holder::contract::HistoryAuthor> {
   static json encode(const holder::contract::HistoryAuthor& value);
@@ -10136,6 +10165,56 @@ inline holder::contract::RemoteTestResult codec<holder::contract::RemoteTestResu
   return out;
 }
 
+inline json codec<holder::contract::HistoryAttribution>::encode(
+    const holder::contract::HistoryAttribution& value
+) {
+  json result = json::object();
+  result["state"] = codec<holder::contract::HistoryAttributionState>::encode(value.state);
+  result["identity_id"] = value.identity_id ? codec<std::string>::encode(*value.identity_id)
+                                            : json(nullptr);
+  result["display_name"] = value.display_name ? codec<std::string>::encode(*value.display_name)
+                                              : json(nullptr);
+  return result;
+}
+inline holder::contract::HistoryAttribution codec<holder::contract::HistoryAttribution>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a HistoryAttribution object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "state" && it.key() != "identity_id" && it.key() != "display_name")
+      throw std::invalid_argument("HistoryAttribution has no field " + it.key());
+  holder::contract::HistoryAttribution out;
+  if (value.contains("state") && !value.at("state").is_null()) {
+    const auto& item = value.at("state");
+    out.state = decode_field<holder::contract::HistoryAttributionState>(item, "state");
+  } else {
+    throw std::invalid_argument("state is required and must not be null");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("identity_id")) {
+    throw std::invalid_argument("identity_id is required");
+  }
+  if (value.contains("display_name") && !value.at("display_name").is_null()) {
+    const auto& item = value.at("display_name");
+    out.display_name = check_text(
+        decode_field<std::string>(item, "display_name"),
+        "display_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("display_name")) {
+    throw std::invalid_argument("display_name is required");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::HistoryAuthor>::encode(
     const holder::contract::HistoryAuthor& value
 ) {
@@ -10143,6 +10222,8 @@ inline json codec<holder::contract::HistoryAuthor>::encode(
   result["name"] = codec<std::string>::encode(value.name);
   result["email"] = codec<std::string>::encode(value.email);
   result["username"] = value.username ? codec<std::string>::encode(*value.username) : json(nullptr);
+  if (value.attribution)
+    result["attribution"] = codec<holder::contract::HistoryAttribution>::encode(*value.attribution);
   return result;
 }
 inline holder::contract::HistoryAuthor codec<holder::contract::HistoryAuthor>::decode(
@@ -10150,7 +10231,8 @@ inline holder::contract::HistoryAuthor codec<holder::contract::HistoryAuthor>::d
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a HistoryAuthor object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "name" && it.key() != "email" && it.key() != "username")
+    if (it.key() != "name" && it.key() != "email" && it.key() != "username" &&
+        it.key() != "attribution")
       throw std::invalid_argument("HistoryAuthor has no field " + it.key());
   holder::contract::HistoryAuthor out;
   if (value.contains("name") && !value.at("name").is_null()) {
@@ -10185,6 +10267,12 @@ inline holder::contract::HistoryAuthor codec<holder::contract::HistoryAuthor>::d
     );
   } else if (!value.contains("username")) {
     throw std::invalid_argument("username is required");
+  }
+  if (value.contains("attribution") && !value.at("attribution").is_null()) {
+    const auto& item = value.at("attribution");
+    out.attribution = codec<holder::contract::HistoryAttribution>::decode(item);
+  } else if (value.contains("attribution")) {
+    throw std::invalid_argument("attribution must not be null");
   }
   return out;
 }
@@ -10441,6 +10529,8 @@ inline json codec<holder::contract::CardHistorySave>::encode(
   result["authored_at"] = codec<long long>::encode(value.authored_at);
   result["committed_at"] = codec<long long>::encode(value.committed_at);
   result["message"] = codec<std::string>::encode(value.message);
+  if (value.attribution)
+    result["attribution"] = codec<holder::contract::HistoryAttribution>::encode(*value.attribution);
   return result;
 }
 inline holder::contract::CardHistorySave codec<holder::contract::CardHistorySave>::decode(
@@ -10449,7 +10539,7 @@ inline holder::contract::CardHistorySave codec<holder::contract::CardHistorySave
   if (!value.is_object()) throw std::invalid_argument("expected a CardHistorySave object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "oid" && it.key() != "parent_oids" && it.key() != "authored_at" &&
-        it.key() != "committed_at" && it.key() != "message")
+        it.key() != "committed_at" && it.key() != "message" && it.key() != "attribution")
       throw std::invalid_argument("CardHistorySave has no field " + it.key());
   holder::contract::CardHistorySave out;
   if (value.contains("oid") && !value.at("oid").is_null()) {
@@ -10494,6 +10584,12 @@ inline holder::contract::CardHistorySave codec<holder::contract::CardHistorySave
     );
   } else {
     throw std::invalid_argument("message is required and must not be null");
+  }
+  if (value.contains("attribution") && !value.at("attribution").is_null()) {
+    const auto& item = value.at("attribution");
+    out.attribution = codec<holder::contract::HistoryAttribution>::decode(item);
+  } else if (value.contains("attribution")) {
+    throw std::invalid_argument("attribution must not be null");
   }
   return out;
 }
@@ -11059,6 +11155,7 @@ inline json codec<holder::contract::ResourceHistoryRevision>::encode(
   result["author"] = codec<holder::contract::HistoryAuthor>::encode(value.author);
   result["committed_at"] = codec<long long>::encode(value.committed_at);
   result["message"] = codec<std::string>::encode(value.message);
+  if (value.authored_at) result["authored_at"] = codec<long long>::encode(*value.authored_at);
   return result;
 }
 inline holder::contract::ResourceHistoryRevision codec<
@@ -11066,7 +11163,7 @@ inline holder::contract::ResourceHistoryRevision codec<
   if (!value.is_object()) throw std::invalid_argument("expected a ResourceHistoryRevision object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "oid" && it.key() != "author" && it.key() != "committed_at" &&
-        it.key() != "message")
+        it.key() != "message" && it.key() != "authored_at")
       throw std::invalid_argument("ResourceHistoryRevision has no field " + it.key());
   holder::contract::ResourceHistoryRevision out;
   if (value.contains("oid") && !value.at("oid").is_null()) {
@@ -11102,6 +11199,12 @@ inline holder::contract::ResourceHistoryRevision codec<
     );
   } else {
     throw std::invalid_argument("message is required and must not be null");
+  }
+  if (value.contains("authored_at") && !value.at("authored_at").is_null()) {
+    const auto& item = value.at("authored_at");
+    out.authored_at = decode_field<long long>(item, "authored_at");
+  } else if (value.contains("authored_at")) {
+    throw std::invalid_argument("authored_at must not be null");
   }
   return out;
 }

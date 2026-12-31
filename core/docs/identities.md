@@ -497,6 +497,60 @@ login or identifies the server used in the past. Author confirmations have
 no effect on sign-in, access, signatures, future Git author settings or
 the original author fields in history.
 
+### Reading the contributor in History
+
+Project activities, card entries and Resource revisions keep Git's original
+`author.name`, `author.email` and `author.username` fields. Look at
+`author.attribution` for the project's current answer. For example, two
+commits with different Git addresses can now show the same person.
+
+```json
+{
+  "name": "Bob Jones",
+  "email": "2+bob@users.noreply.github.com",
+  "username": "bob",
+  "attribution": {
+    "state": "resolved",
+    "identity_id": "abcd0251-d601-49e8-809e-e3ff5a1df101",
+    "display_name": "Robert Jones"
+  }
+}
+```
+
+| State | How to read the result |
+| --- | --- |
+| `resolved` | Open `identity_id` in the project. Use the current preferred name if available. |
+| `ambiguous` | Several Identity records have applicable claims. Leave the contributor undecided. |
+| `unknown` | No applicable person, including the reserved fallback. Show the original Git author. |
+| `mixed` | The saves in this card entry have different answers. Check each save separately. |
+
+Only a resolved result supplies an Identity ID. A person without a live
+preferred name still has an ID and a null `display_name`. Older daemons
+omit attribution. So do encrypted projects when the key or the manifest
+needed to authenticate claims is missing and Git metadata is still
+readable. If a damaged record prevents indexing, People reports the
+error and History omits attribution. In each case, retain the recorded
+author.
+
+Two records linked as the same person can still have competing claims.
+Show both records and their evidence so the user can withdraw a mistaken
+association or narrow its dates. Removing a contributor's access leaves
+the claims and their earlier work intact.
+
+To explain a result, pass the original name, email and `authored_at` to
+`resolve_git_author` and inspect its claim IDs. Resource revisions include
+`authored_at` alongside `committed_at` for this purpose. On a card, use
+each exact save's `authored_at` and `attribution`. For example, two
+consecutive edits from the same editorial address can fall on opposite
+sides of a handover. The editing session stays together and each save
+keeps its own author time, commit ID and match.
+
+Core reads one authenticated Identity snapshot for the page. It looks up
+only author pairs present in the results and shares the evidence for
+repeated pairs. A new read sees changes to the claims and preferred names,
+including changes from another device. History uses no signed-in account
+and needs no current remote to explain older work.
+
 ## Who is credited on a Resource
 
 A paper lists `["A. Smith", "Bob Jones"]` under `author`. Another credits

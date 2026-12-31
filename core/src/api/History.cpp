@@ -11,6 +11,7 @@
 #include "history/CardHistory.h"
 #include "history/HistoryNames.h"
 #include "history/ProjectHistory.h"
+#include "identity/IdentityStore.h"
 #include "model/CardFileError.h"
 #include "model/GitLockedError.h"
 #include "privacy/ProjectPrivacy.h"
@@ -21,6 +22,7 @@
 #include "resource/ResourceStore.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <cctype>
@@ -38,16 +40,102 @@ namespace {
 
 constexpr std::size_t max_history_response_bytes = 2 * 1024 * 1024;
 
+// Open the Identity projection only for the returned page. An unavailable project
+// key must not expose a cached name or prevent an otherwise readable Git listing.
+class PageAuthors {
+ public:
+  PageAuthors(holder_context& context, const std::string& project_id)
+      : store_(context.db, context.git),
+        project_id_(project_id) {}
+
+  std::optional<HistoryAttribution> resolve(
+      const std::string& name,
+      const std::string& email,
+      long long authored_at
+  ) {
+    identity::GitAuthorMatch match;
+    std::optional<std::string> display;
+    try {
+      if (!opened_) {
+        opened_ = true;
+        reader_.emplace(store_, project_id_);
+      }
+      if (!reader_) return {};
+      match = reader_->resolve(name, email, authored_at);
+      if (match.identity_id) display = reader_->preferred_name(*match.identity_id);
+    } catch (const holder::privacy::PrivacyError&) {
+      return unavailable("project metadata could not be authenticated");
+    } catch (const model::IdentityRecordError&) {
+      return unavailable("damaged identity or claim record");
+    } catch (const std::exception&) {
+      return unavailable(reader_ ? "identity lookup failed" : "cannot open the identity index");
+    }
+    using Status = HistoryAttributionState;
+    if (match.identity_id) {
+      if (display) {
+        if (display->size() > remaining_)
+          throw HistoryResponseTooLarge("History response exceeds the 2 MiB limit.");
+        remaining_ -= display->size();
+      }
+      return HistoryAttribution{Status::Resolved, match.identity_id, std::move(display)};
+    }
+    const auto disputed = match.reason == identity::GitAuthorMatch::Reason::Competing;
+    return HistoryAttribution{disputed ? Status::Ambiguous : Status::Unknown, {}, {}};
+  }
+
+ private:
+  std::optional<HistoryAttribution> unavailable(const char* reason) {
+    // Discard partial evidence. People reports the underlying error, which can contain
+    // private paths or record contents. Log only the category once per page.
+    reader_.reset();
+    spdlog::warn("Skipping author attribution for this history page: {}", reason);
+    return {};
+  }
+
+  identity::IdentityStore store_;
+  const std::string& project_id_;
+  bool opened_ = false;
+  std::optional<identity::IdentityStore::GitAuthorReader> reader_;
+  std::size_t remaining_ = max_history_response_bytes;
+};
+
 HistoryAuthor author_of(const std::string& name, const std::string& email) {
-  return {name, email, holder::git::username_in(email)};
+  return {name, email, holder::git::username_in(email), {}};
+}
+
+const char* state_name(HistoryAttributionState state) {
+  switch (state) {
+  case HistoryAttributionState::Resolved:
+    return "resolved";
+  case HistoryAttributionState::Unknown:
+    return "unknown";
+  case HistoryAttributionState::Ambiguous:
+    return "ambiguous";
+  case HistoryAttributionState::Mixed:
+    return "mixed";
+  }
+  throw HistoryUnavailable("unknown author attribution state");
+}
+
+void add_attribution(nlohmann::json& object, const std::optional<HistoryAttribution>& match) {
+  if (!match) return;
+  object["attribution"] = {
+      {"state", state_name(match->state)},
+      {"identity_id",
+       match->identity_id ? nlohmann::json(*match->identity_id) : nlohmann::json(nullptr)},
+      {"display_name",
+       match->display_name ? nlohmann::json(*match->display_name) : nlohmann::json(nullptr)}
+  };
 }
 
 nlohmann::json author_json(const HistoryAuthor& author) {
-  return {
+  nlohmann::json object = {
       {"name", author.name},
       {"email", author.email},
       {"username", author.username ? nlohmann::json(*author.username) : nlohmann::json(nullptr)}
   };
+  add_attribution(object, author.attribution);
+  return object;
 }
 
 holder::history::ProjectHistoryObjectKind to_core(ListProjectHistoryKind kind) {
@@ -133,6 +221,7 @@ ProjectHistoryPage read(
       kind ? std::optional(to_core(*kind)) : std::nullopt
   );
   ProjectHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
+  PageAuthors authors(context, project_id);
   for (const auto& activity : page.activities) {
     ProjectActivity item{
         activity.oid,
@@ -144,6 +233,11 @@ ProjectHistoryPage read(
         {},
         activity.is_merge
     };
+    item.author.attribution = authors.resolve(
+        activity.missing_author_name ? "" : activity.author_name,
+        activity.author_email,
+        activity.authored_at
+    );
     for (const auto& object : activity.affected_objects) {
       HistoryAffectedObject affected{to_contract(object.kind), {}, {}};
       for (const auto& path : object.items) {
@@ -413,6 +507,7 @@ CardHistoryPage list_card_history(
         card_attachments(context.db, project_id)
     );
     CardHistoryPage out{page.head_oid, {}, page.next_cursor, page.scan_limited};
+    PageAuthors authors(context, project_id);
     nlohmann::json entries = nlohmann::json::array();
     for (const auto& entry : page.entries) {
       CardHistoryEntry item{
@@ -435,8 +530,26 @@ CardHistoryPage list_card_history(
       };
       nlohmann::json saves = nlohmann::json::array();
       for (const auto& save : entry.saves) {
+        auto match = authors.resolve(
+            save.missing_author_name ? "" : entry.author_name,
+            entry.author_email,
+            save.authored_at
+        );
+        // Grouping is a property of Git history. Do not split a session or assign
+        // the whole session to one person when a mapping changes between saves.
+        auto& group = item.author.attribution;
+        if (item.saves.empty() || !match)
+          group = match;
+        else if (group &&
+                 (group->state != match->state || group->identity_id != match->identity_id))
+          group = HistoryAttribution{HistoryAttributionState::Mixed, {}, {}};
         item.saves.push_back(
-            {save.oid, save.parent_oids, save.authored_at, save.committed_at, save.message}
+            {save.oid,
+             save.parent_oids,
+             save.authored_at,
+             save.committed_at,
+             save.message,
+             std::move(match)}
         );
         saves.push_back(
             {{"oid", save.oid},
@@ -445,6 +558,7 @@ CardHistoryPage list_card_history(
              {"committed_at", save.committed_at},
              {"message", save.message}}
         );
+        add_attribution(saves.back(), item.saves.back().attribution);
       }
       entries.push_back(
           {{"first_oid", item.first_oid},
@@ -663,6 +777,7 @@ ResourceHistoryPage list_resource_history(
       page.next_cursor = batch.scan_cursor;
     }
 
+    PageAuthors authors(context, project_id);
     nlohmann::json revisions = nlohmann::json::array();
     const auto restore_prefix = resource_restore_message_prefix(resource_id);
     for (const auto& commit : batch.commits) {
@@ -684,15 +799,16 @@ ResourceHistoryPage list_resource_history(
           commit.parent_oids,
           commit.message
       );
+      auto author = author_of(commit.author_name, commit.author_email);
+      author.attribution =
+          authors.resolve(commit.author_name, commit.author_email, commit.authored_at);
       page.revisions.push_back(
-          {commit.oid,
-           author_of(commit.author_name, commit.author_email),
-           commit.committed_at,
-           message}
+          {commit.oid, std::move(author), commit.committed_at, message, commit.authored_at}
       );
       revisions.push_back(
           {{"oid", commit.oid},
-           {"author", author_json(author_of(commit.author_name, commit.author_email))},
+           {"author", author_json(page.revisions.back().author)},
+           {"authored_at", commit.authored_at},
            {"committed_at", commit.committed_at},
            {"message", message}}
       );

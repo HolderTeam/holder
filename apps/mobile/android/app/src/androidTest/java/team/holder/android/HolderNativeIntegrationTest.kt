@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.contract.Cards
 import team.holder.android.contract.ConflictException
+import team.holder.android.contract.HistoryAttributionState
 import team.holder.android.contract.NewCard
 import team.holder.android.contract.Milestones
 import team.holder.android.contract.MilestoneDate
@@ -1555,6 +1556,9 @@ class HolderNativeIntegrationTest {
         val firstPage = HolderNative.listCardHistory(project.projectId, card.cardId)
         assertEquals(1, firstPage.entries.size)
         assertEquals("created", firstPage.entries.single().kind)
+        val creation = firstPage.entries.single()
+        assertEquals(HistoryAttributionState.UNKNOWN, creation.attribution?.state)
+        assertEquals(creation.attribution, creation.saves.single().attribution)
         assertNotNull(firstPage.headOid)
         val creationOid = firstPage.entries.single().lastOid
 

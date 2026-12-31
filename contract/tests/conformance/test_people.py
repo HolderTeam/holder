@@ -198,16 +198,54 @@ def test_damaged_claim_is_not_an_argument_error(call):
 
 
 def test_damaged_record_during_first_index(call):
+    card = call("create_card", card={"title": "Notes"})["card_id"]
+    paper = call("create_resource", resource={"type": "book", "label": "Book"})["resource_id"]
+
+    def history():
+        return (
+            call("list_project_history")["activities"][0],
+            call("list_card_history", card_id=card)["entries"][0],
+            call("list_resource_history", resource_id=paper)["revisions"][0],
+        )
+
+    before = history()
     cid = "abcd0251-d601-49e8-809e-e3ff5a1df101"
     path = Path(call("get_project")["root_path"]) / "claims" / "ab" / "cd" / f"{cid}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"{")
     try:
         refused("DataCorrupted", call, "list_identities")
+        # No partial matches, and the Git history needed to investigate is still readable.
+        damaged = history()
+        for row, previous in zip(damaged, before, strict=True):
+            assert row["author"] == {k: v for k, v in previous["author"].items() if k != "attribution"}
+        assert "attribution" not in damaged[1]["saves"][0]
         assert path.read_bytes() == b"{"
     finally:
         path.unlink()
     assert call("list_identities")["items"] == []
+    assert history() == before
+
+
+def test_history_when_people_refuses_a_symlink(call):
+    root = Path(call("get_project")["root_path"])
+    before = call("list_project_history")["activities"][0]
+    link = root / "claims" / "link"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        link.symlink_to(root / "missing.json")
+    except OSError as error:
+        if sys.platform == "win32":
+            pytest.skip(f"Windows did not permit creating a symlink: {error}")
+        raise
+    try:
+        row = call("list_project_history")["activities"][0]
+        assert row["oid"] == before["oid"]
+        assert "attribution" not in row["author"]
+        assert link.is_symlink()
+    finally:
+        link.unlink()
+    assert call("list_project_history")["activities"][0] == before
 
 
 def test_independent_claims_and_corrections(call):
@@ -744,6 +782,123 @@ def test_project_scope_and_invalid_edits(transport, call):
     assert call("list_claims", **ref(local))["items"] == []
 
 
+def test_git_author_history(call):
+    root = call("get_project")["root_path"]
+    early = {"name": "Bob Jones", "email": "2+bob@users.noreply.github.com"}
+    later = {"name": "B. Jones", "email": "work@example.org"}
+    fallback = {"name": "Holder", "email": "holder@localhost"}
+    unknown = {"state": "unknown", "identity_id": None, "display_name": None}
+
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], text=True, check=True, capture_output=True).stdout.strip()
+
+    def configure(author):
+        git("config", "user.name", author["name"])
+        git("config", "user.email", author["email"])
+
+    def date_fixture(when):
+        # Reproduce imported saves whose author and committer times differ in this disposable project.
+        git("commit", "--amend", "--no-edit", "--no-gpg-sign", "--date", f"{when} +0000")
+        return git("rev-parse", "HEAD")
+
+    configure(early)
+    card = call("create_card", card={"title": "Notes"})["card_id"]
+    c1 = date_fixture(1700000000)
+    paper = call("create_resource", resource={"type": "book", "label": "First"})["resource_id"]
+    r1 = date_fixture(1700000001)
+    configure(later)
+    call("update_card", card_id=card, update={"title": "Work", "overwrite": True})
+    c2 = date_fixture(1700000002)
+    call("update_resource", resource_id=paper, update={"label": "Work"})
+    r2 = date_fixture(1700000003)
+    configure(fallback)
+    call("update_card", card_id=card, update={"title": "Last", "overwrite": True})
+    c3 = git("rev-parse", "HEAD")
+    call("update_resource", resource_id=paper, update={"label": "Last"})
+    r3 = git("rev-parse", "HEAD")
+
+    def history(first, second):
+        head = git("rev-parse", "HEAD")
+        project = {row["oid"]: row for row in call("list_project_history")["activities"]}
+        cards = call("list_card_history", card_id=card)["entries"]
+        works = call("list_resource_history", resource_id=paper)["revisions"]
+        assert [row["last_oid"] for row in cards] == [c3, c2, c1]
+        assert [row["oid"] for row in works] == [r3, r2, r1]
+        for entry, work, raw, expected in zip(cards, works, (fallback, later, early), (unknown, second, first), strict=True):
+            save, = entry["saves"]
+            assert entry["author"] == project[save["oid"]]["author"] == work["author"] == project[work["oid"]]["author"]
+            assert entry["author"]["name"] == raw["name"]
+            assert entry["author"]["email"] == raw["email"]
+            assert entry["author"]["attribution"] == save["attribution"] == expected
+            assert work["authored_at"] == project[work["oid"]]["authored_at"]
+        assert works[2]["authored_at"] == 1700000001
+        assert works[2]["committed_at"] != works[2]["authored_at"]
+        assert cards[2]["author"]["username"] == "bob"
+        assert git("rev-parse", "HEAD") == head
+
+    history(unknown, unknown)
+    bob = named(call, "Robert Jones")
+    person = bob["identity_id"]
+    resolved = {"state": "resolved", "identity_id": person, "display_name": "Robert Jones"}
+    period = {"kind": "until", "valid_until": 1700000002}
+    old = call("confirm_git_author", confirmation={**early, "identity_id": person, "validity": period})
+    call("confirm_git_author", confirmation={**later, "identity_id": person})
+    history(resolved, resolved)
+    other = call("create_identity")["identity_id"]
+    disputed = call("confirm_git_author", confirmation={**later, "identity_id": other})
+    history(resolved, {**unknown, "state": "ambiguous"})
+    call("withdraw_claim", claim_id=disputed["claim_id"])
+    replacement = call("add_claim", claim=name(bob, "Bob"))
+    call("set_preferred_name", identity_id=person, choice={
+        "expected_claim_id": bob["preferred_name_claim_id"], "claim_id": replacement["claim_id"]})
+    renamed = {**resolved, "display_name": "Bob"}
+    history(renamed, renamed)
+    call("withdraw_claim", claim_id=old["claim_id"])
+    history(unknown, renamed)
+    call("withdraw_claim", claim_id=replacement["claim_id"])
+    history(unknown, {**renamed, "display_name": None})
+
+
+def test_git_author_autosave_handover(call):
+    root = call("get_project")["root_path"]
+
+    def git(*args):
+        return subprocess.run(["git", "-C", root, *args], text=True, check=True, capture_output=True).stdout.strip()
+
+    git("config", "user.name", "Editor")
+    git("config", "user.email", "desk@example.org")
+    card = call("create_card", card={"title": "Article"})["card_id"]
+    oids = []
+    for when, title in ((1700000000, "Draft"), (1700000001, "Final")):
+        call("update_card", card_id=card, update={"title": title, "overwrite": True})
+        git("commit", "--amend", "--no-edit", "--no-gpg-sign", "--date", f"{when} +0000")
+        oids.append(git("rev-parse", "HEAD"))
+
+    def page(**args):
+        return call("list_card_history", card_id=card, limit=1, **args)
+
+    before = page()
+    grouped, = before["entries"]
+    assert grouped["commit_count"] == 2
+    assert [s["oid"] for s in grouped["saves"]] == oids
+    assert before["next_cursor"]
+    older = page(cursor=before["next_cursor"])["entries"][0]["last_oid"]
+    authors = []
+    for label, validity in (("Alice", {"kind": "until", "valid_until": 1700000001}),
+                            ("Bob", {"kind": "from", "valid_from": 1700000001, "duration_seconds": None})):
+        person = named(call, label)["identity_id"]
+        call("confirm_git_author", confirmation={"name": "Editor", "email": "desk@example.org",
+                                                 "identity_id": person, "validity": validity})
+        authors.append({"state": "resolved", "identity_id": person, "display_name": label})
+    after = page()
+    entry, = after["entries"]
+    assert entry["author"]["attribution"] == {"state": "mixed", "identity_id": None, "display_name": None}
+    assert [s["attribution"] for s in entry["saves"]] == authors
+    assert [s["oid"] for s in entry["saves"]] == oids
+    assert entry["first_oid"] == oids[0] and entry["last_oid"] == oids[1] and entry["commit_count"] == 2
+    assert page(cursor=before["next_cursor"])["entries"][0]["last_oid"] == older
+
+
 def test_git_author_observations(transport, call):
     project = call("get_project")
     other = transport.create_project("Another history")
@@ -797,6 +952,11 @@ def test_a_git_author_that_is_not_utf8(transport, call):
     assert call("list_git_authors", limit=1, cursor=first["next_cursor"])["items"][0]["oid"] == parent.decode()
     activity = call("list_project_history")["activities"][0]
     assert (activity["author"]["name"], activity["message"].strip()) == ("Amélie", "Mis à jour")
+    person = named(call, "Amélie")["identity_id"]
+    call("confirm_git_author", confirmation={"identity_id": person, "name": first["items"][0]["name"],
+                                             "email": first["items"][0]["email"]})
+    older = next(row for row in call("list_project_history")["activities"] if row["oid"] == oid.decode())
+    assert older["author"]["attribution"] == {"state": "resolved", "identity_id": person, "display_name": "Amélie"}
 
 
 def test_git_author_associations(call, transport):
@@ -1250,9 +1410,13 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
     alice = transport.call("create_identity", project_id=pid)
     saved = transport.call("add_claim", project_id=pid, claim=name(alice, "Alice"))
     transport.call("set_my_identity", project_id=pid, choice={"expected_identity_id": None, "identity_id": alice["identity_id"]})
+    assert transport.call("list_project_history", project_id=pid)["activities"][0]["author"]["attribution"]
     key = keys / (project["project_key_id"] + ".key")
     key.rename(key.with_suffix(".away"))
     try:
+        # Raw Git metadata is still available. The cached Identity projection must stay private.
+        history = transport.call("list_project_history", project_id=pid)["activities"]
+        assert history and all("attribution" not in row["author"] for row in history)
         for op, fields in (("get_identity", {"identity_id": alice["identity_id"]}), ("list_identities", {}),
                            ("get_my_identity", {}),
                            ("set_my_identity", {"choice": {"expected_identity_id": alice["identity_id"], "identity_id": None}}),
