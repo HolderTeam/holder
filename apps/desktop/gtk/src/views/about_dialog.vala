@@ -10,6 +10,7 @@ public class AboutDialog : SettingsDialog {
     private LocalInfoFlowController? info;
     private bool at_newest = true;
     private uint following = 0;
+    private double last_place = 0;
     internal Gtk.ScrolledWindow log_scroll { get; private set; }
     internal Adw.ExpanderRow info_row { get; private set; }
     internal Gtk.Label info_text { get; private set; }
@@ -66,7 +67,7 @@ public class AboutDialog : SettingsDialog {
         info_row = new Adw.ExpanderRow() {
             use_markup = false, title = "Holder %s on %s".printf(VERSION, system_name()), subtitle = "Looking…"
         };
-        copy_info_btn = new Gtk.Button.with_label("Copy") { valign = Gtk.Align.CENTER, sensitive = false };
+        copy_info_btn = new Gtk.Button.with_label("Copy") { valign = Gtk.Align.CENTER };
         copy_info_btn.clicked.connect(copy_info);
         info_row.add_suffix(copy_info_btn);
         info_text = new Gtk.Label("") {
@@ -74,6 +75,7 @@ public class AboutDialog : SettingsDialog {
             margin_top = 12, margin_bottom = 12, margin_start = 12, margin_end = 12
         };
         info_row.add_row(new Adw.PreferencesRow() { child = info_text, activatable = false });
+        show_details("Its service hasn't answered yet.\n");
         this_holder.add(info_row);
         page.add(this_holder);
 
@@ -152,13 +154,17 @@ public class AboutDialog : SettingsDialog {
             details = "The service didn't answer: %s\n".printf(result.error_details);
             break;
         }
+        show_details(details);
+    }
+
+    // What this program knows by itself comes first, and can be copied while the service is silent.
+    private void show_details(string details) {
         info_text.label = "# Holder %s\n\n- System: `%s`\n- GTK: `%u.%u.%u`\n- libadwaita: `%u.%u.%u`\n\n%s".printf(
             VERSION, system_name(),
             Gtk.get_major_version(), Gtk.get_minor_version(), Gtk.get_micro_version(),
             Adw.get_major_version(), Adw.get_minor_version(), Adw.get_micro_version(),
             details
         ).strip();
-        copy_info_btn.sensitive = true;
     }
 
     private void copy_info() {
@@ -178,18 +184,23 @@ public class AboutDialog : SettingsDialog {
     // Stays at the newest line until somebody scrolls up. The view measures its lines bit by bit and
     // moves the scrollbar meanwhile, so this waits until it is done.
     private void follow_newest() {
+        // When the view itself moves the place, it says so here first.
+        last_place = log_scroll.vadjustment.value;
         if (at_newest && following == 0) following = Idle.add(go_to_newest, Priority.LOW);
     }
 
     private bool go_to_newest() {
         following = 0;
-        log_scroll.vadjustment.value = log_scroll.vadjustment.upper;
+        if (at_newest) log_scroll.vadjustment.value = log_scroll.vadjustment.upper;
         return Source.REMOVE;
     }
 
     private void note_scrolling() {
-        if (following != 0) return;
         var place = log_scroll.vadjustment;
+        // While the view is measured, only a place that goes up by itself is somebody scrolling.
+        var went_up = place.value < last_place;
+        last_place = place.value;
+        if (following != 0 && !went_up) return;
         at_newest = place.value >= place.upper - place.page_size - 1;
     }
 }
