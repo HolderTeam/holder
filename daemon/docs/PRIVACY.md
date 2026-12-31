@@ -144,9 +144,9 @@ The flow is a release.
 ## Recovery Token
 
 - Recovery token export/import is supported via API:
-  - export wraps project key material under user PIN-derived wrapping key.
+  - export wraps project key material under a key derived from the user's password.
   - import validates token/project and restores key material into keyring.
-- Wrong PIN / invalid token returns HTTP error `recovery_token_invalid`.
+- Wrong password / invalid token returns HTTP error `recovery_token_invalid`.
 - The token travels as a Holder Message (a `.holder` file) of type `recovery.key`, whose envelope
   names no project; see `contract/interface/messages`.
 - Detailed restore scenarios and the token's shape are documented in:

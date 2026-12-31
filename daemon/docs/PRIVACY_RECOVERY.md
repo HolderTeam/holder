@@ -16,7 +16,7 @@ project name or ID, so the token's own rules on cleartext metadata still hold.
 Target flow:
 
 1. User chooses **I Already Use Holder…** in the ☰ menu and chooses the `.holder` file.
-2. User enters PIN.
+2. User enters the password.
 3. Holder decrypts wrapped metadata from the token.
 4. Holder reads `project_id` from decrypted metadata.
 5. If local project with that `project_id` exists, Holder reuses it.
@@ -44,7 +44,7 @@ the database has the full path of each project's folder.
 
 Must have:
 - Token format/version marker.
-- PIN-wrapped payload containing:
+- password-wrapped payload containing:
   - `project_id`
   - project key material
   - KDF/cipher metadata needed to unwrap
@@ -60,16 +60,18 @@ Should have in wrapped payload:
 Design decision:
 - Do not keep project metadata in cleartext.
 - Keep only minimum format/version information clear.
-- Put project metadata inside the PIN-wrapped payload.
+- Put project metadata inside the password-wrapped payload.
 
 Conceptual structure:
 
 ```json
 {
-  "version": 3,
+  "version": 2,
   "kdf": {
-    "name": "PBKDF2-HMAC-SHA256",
-    "iterations": 210000,
+    "name": "Argon2id",
+    "memory_kib": 65536,
+    "passes": 3,
+    "lanes": 1,
     "salt_b64": "..."
   },
   "cipher": {
@@ -79,13 +81,30 @@ Conceptual structure:
 }
 ```
 
-Wrapped payload contents (decrypted after PIN):
+Wrapped payload contents (decrypted with the password):
 - `project_id` (authoritative)
 - `project_name` (hint only)
 - `project_key` / key material
 - `git_remote_url` (hint only)
 - `default_branch` (optional)
 - `exported_at` (optional)
+
+`version`, `kdf` and the cipher's name are authenticated with the encrypted
+payload, so a file with any of them changed doesn't open. Other fields may be
+added beside them, such as `github_invitation_id`. This is the only version
+Holder opens.
+
+## The Password
+
+A file can be attacked offline for years, so the password alone has to hold.
+
+- The key is made with Argon2id: 64 MiB of memory, 3 passes, 1 lane. A file may
+  ask for up to 256 MiB and 10 passes. Anything else is refused before any work.
+- Core normalises the password when making and when opening a file, and apps pass
+  on what was typed. White space and invisible characters go, A to Z become lower
+  case, and accents are composed (NFKC). Digits and punctuation count.
+  `core/tests/data/password_vectors.json` has examples.
+- A new file needs 12 characters after that. Opening one has no minimum.
 
 ## Trust Model
 
@@ -96,7 +115,7 @@ Wrapped payload contents (decrypted after PIN):
 ## Suggested UI Flow
 
 1. User chooses the `.holder` file.
-2. User enters PIN.
+2. User enters the password.
 3. Holder decrypts metadata.
 4. Holder auto-matches or auto-creates local project by `project_id`.
 5. Holder applies remote hint and attempts sync.

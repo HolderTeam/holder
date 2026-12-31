@@ -1227,11 +1227,14 @@ TEST_CASE("holderctl parser errors do not require daemon metadata", "[holderctl]
   REQUIRE(run_command(bin + " recovery-token export --pin >/dev/null 2>/dev/null") == 1);
   REQUIRE(run_command(bin + " recovery-token export --pin '' >/dev/null 2>/dev/null") == 1);
   REQUIRE(
-      run_command(bin + " recovery-token import --pin 1234 --out x >/dev/null 2>/dev/null") == 1
+      run_command(
+          bin + " recovery-token import --pin velvetbadgerlantern --out x >/dev/null 2>/dev/null"
+      ) == 1
   );
   REQUIRE(
       run_command(
-          bin + " recovery-token import --pin 1234 --file x --out y >/dev/null 2>/dev/null"
+          bin +
+          " recovery-token import --pin velvetbadgerlantern --file x --out y >/dev/null 2>/dev/null"
       ) == 1
   );
 }
@@ -3831,13 +3834,18 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   REQUIRE(created["data"]["project_key_id"].is_string());
 
   const std::string bin = std::string("\"") + HOLDER_CTL_PATH + "\"";
-  REQUIRE(run_command(bin + " recovery-token export --pin 1234 >/dev/null 2>/dev/null") == 1);
+  REQUIRE(
+      run_command(
+          bin + " recovery-token export --pin velvetbadgerlantern >/dev/null 2>/dev/null"
+      ) == 1
+  );
   REQUIRE(run_command(bin + " use encrypted-project >/dev/null") == 0);
 
   const auto stdout_token_path = xdg_root / "stdout-token.holder";
   REQUIRE(
       run_command(
-          bin + " recovery-token export --pin 1234 > \"" + stdout_token_path.string() + "\""
+          bin + " recovery-token export --pin velvetbadgerlantern > \"" +
+          stdout_token_path.string() + "\""
       ) == 0
   );
   const auto stdout_token = nlohmann::json::parse(read_text(stdout_token_path));
@@ -3847,8 +3855,8 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   const auto export_file_out = xdg_root / "export-file.out";
   REQUIRE(
       run_command(
-          bin + " recovery-token export --pin 1234 --out \"" + token_path.string() + "\" > \"" +
-          export_file_out.string() + "\""
+          bin + " recovery-token export --pin velvetbadgerlantern --out \"" + token_path.string() +
+          "\" > \"" + export_file_out.string() + "\""
       ) == 0
   );
   REQUIRE(
@@ -3867,8 +3875,8 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   const auto import_out = xdg_root / "import.out";
   REQUIRE(
       run_command(
-          bin + " recovery-token import --pin 1234 --file \"" + token_path.string() + "\" > \"" +
-          import_out.string() + "\""
+          bin + " recovery-token import --pin velvetbadgerlantern --file \"" + token_path.string() +
+          "\" > \"" + import_out.string() + "\""
       ) == 0
   );
   REQUIRE(read_text(import_out) == "Recovery token imported for project: encrypted-project\n");
@@ -3884,7 +3892,7 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   const auto import_token_out = xdg_root / "import-token.out";
   REQUIRE(
       run_command(
-          bin + " recovery-token import --pin 1234 --token '" +
+          bin + " recovery-token import --pin velvetbadgerlantern --token '" +
           token_arg.substr(0, token_arg.size() - 1) + "' > \"" + import_token_out.string() + "\""
       ) == 0
   );
@@ -3907,8 +3915,8 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   const auto global_out = xdg_root / "global-import.out";
   REQUIRE(
       run_command(
-          bin + " recovery-token import-global --pin 1234 --file \"" + token_path.string() +
-          "\" > \"" + global_out.string() + "\""
+          bin + " recovery-token import-global --pin velvetbadgerlantern --file \"" +
+          token_path.string() + "\" > \"" + global_out.string() + "\""
       ) == 0
   );
   const auto global_text = read_text(global_out);
@@ -3919,16 +3927,20 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   REQUIRE(global_text.find("Project created: yes\n") != std::string::npos);
 
   REQUIRE(run_command(bin + " recovery-token export >/dev/null 2>/dev/null") == 1);
-  REQUIRE(run_command(bin + " recovery-token import --pin 1234 >/dev/null 2>/dev/null") == 1);
   REQUIRE(
       run_command(
-          bin + " recovery-token import-global --pin 1234 --file \"" + token_path.string() +
-          "\" --token x >/dev/null 2>/dev/null"
+          bin + " recovery-token import --pin velvetbadgerlantern >/dev/null 2>/dev/null"
       ) == 1
   );
   REQUIRE(
       run_command(
-          bin + " recovery-token import --pin 1234 --file \"" +
+          bin + " recovery-token import-global --pin velvetbadgerlantern --file \"" +
+          token_path.string() + "\" --token x >/dev/null 2>/dev/null"
+      ) == 1
+  );
+  REQUIRE(
+      run_command(
+          bin + " recovery-token import --pin velvetbadgerlantern --file \"" +
           (xdg_root / "missing.holder").string() + "\" >/dev/null 2>/dev/null"
       ) == 1
   );
@@ -3939,19 +3951,21 @@ TEST_CASE("holderctl recovery-token exports and imports encrypted project tokens
   }
   REQUIRE(
       run_command(
-          bin + " recovery-token import --pin 1234 --file \"" + empty_token_path.string() +
-          "\" >/dev/null 2>/dev/null"
+          bin + " recovery-token import --pin velvetbadgerlantern --file \"" +
+          empty_token_path.string() + "\" >/dev/null 2>/dev/null"
       ) == 1
   );
   REQUIRE(
-      run_command(bin + " recovery-token import --pin 1234 --token '   ' >/dev/null 2>/dev/null") ==
-      1
+      run_command(
+          bin +
+          " recovery-token import --pin velvetbadgerlantern --token '   ' >/dev/null 2>/dev/null"
+      ) == 1
   );
   const auto out_dir = xdg_root / "token-out-dir";
   std::filesystem::create_directories(out_dir);
   REQUIRE(
       run_command(
-          bin + " recovery-token export --pin 1234 --out \"" + out_dir.string() +
+          bin + " recovery-token export --pin velvetbadgerlantern --out \"" + out_dir.string() +
           "\" >/dev/null 2>/dev/null"
       ) == 1
   );

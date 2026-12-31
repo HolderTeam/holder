@@ -590,6 +590,13 @@ inline std::optional<response> dispatch(
       return failure(404, "not_found", error.what(), "import_recovery_token_global");
     } catch (const holder::contract::RecoveryTokenInvalid& error) {
       return failure(400, "recovery_token_invalid", error.what(), "import_recovery_token_global");
+    } catch (const holder::contract::RecoveryTokenFromAnotherVersion& error) {
+      return failure(
+          400,
+          "recovery_token_from_another_version",
+          error.what(),
+          "import_recovery_token_global"
+      );
     } catch (const holder::contract::KeyringUnavailable& error) {
       return failure(503, "keyring_unavailable", error.what(), "import_recovery_token_global");
     } catch (const holder::contract::DataCorrupted& error) {
@@ -2524,6 +2531,13 @@ inline std::optional<response> dispatch(
       return failure(404, "not_found", error.what(), "import_project_recovery_token");
     } catch (const holder::contract::RecoveryTokenInvalid& error) {
       return failure(400, "recovery_token_invalid", error.what(), "import_project_recovery_token");
+    } catch (const holder::contract::RecoveryTokenFromAnotherVersion& error) {
+      return failure(
+          400,
+          "recovery_token_from_another_version",
+          error.what(),
+          "import_project_recovery_token"
+      );
     } catch (const holder::contract::KeyringUnavailable& error) {
       return failure(503, "keyring_unavailable", error.what(), "import_project_recovery_token");
     } catch (const holder::contract::DataCorrupted& error) {

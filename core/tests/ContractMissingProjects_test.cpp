@@ -171,14 +171,17 @@ TEST_CASE("The folder a project had last is brought back", "[contract][projects]
   if (!has_registry) host.context.registry_path.clear();
   const auto garden = host.make("Garden", (host.dir / "nowhere.git").string());
   add_card(garden.project_id, "First folder");
-  const auto token =
-      contract::export_project_recovery_token(host.context, garden.project_id, {.pin = "123456"});
+  const auto token = contract::export_project_recovery_token(
+      host.context,
+      garden.project_id,
+      {.pin = "velvet badger lantern"}
+  );
   contract::delete_project(host.context, garden.project_id);
 
   // Opened from its file, it gets another folder.
   contract::import_recovery_token_global(
       host.context,
-      {.pin = "123456", .recovery_token = token.recovery_token}
+      {.pin = "velvet badger lantern", .recovery_token = token.recovery_token}
   );
   const auto second = contract::get_project(host.context, garden.project_id);
   REQUIRE_FALSE(fs::equivalent(second.root_path, garden.root_path));

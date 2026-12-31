@@ -105,7 +105,7 @@ struct Fixture {
         holder_context_open(data_dir.string().c_str(), schema.c_str(), &source, &error) == HOLDER_OK
     );
     project_id = "project-1";
-    holder_recovery_token_export_request export_request{"1234"};
+    holder_recovery_token_export_request export_request{"velvet badger lantern"};
     const holder_project_recovery_token_export_result* exported = nullptr;
     REQUIRE(
         holder_export_project_recovery_token(
@@ -133,7 +133,7 @@ struct Fixture {
   }
 
   const holder_recovery_token_global_import_result* restore() {
-    holder_recovery_token_import_request request{"1234", token.c_str()};
+    holder_recovery_token_import_request request{"velvet badger lantern", token.c_str()};
     const holder_recovery_token_global_import_result* result = nullptr;
     const auto status =
         holder_import_recovery_token_global(target, &request, arena, &result, &error);
@@ -428,11 +428,13 @@ TEST_CASE("Offline recovery preserves the scheme for new cards", "[capi][privacy
   source_repo.update_git_remote(f.project_id, std::nullopt, 21);
   if (legacy_token) {
     const auto project = source_repo.get(f.project_id).value();
-    f.token = as_message(
-        holder::privacy::export_recovery_token(f.project_id, *project.project_key_id, "1234")
-    );
+    f.token = as_message(holder::privacy::export_recovery_token(
+        f.project_id,
+        *project.project_key_id,
+        "velvet badger lantern"
+    ));
   } else {
-    const holder_recovery_token_export_request request{"1234"};
+    const holder_recovery_token_export_request request{"velvet badger lantern"};
     const holder_project_recovery_token_export_result* exported = nullptr;
     REQUIRE(
         holder_export_project_recovery_token(
@@ -491,7 +493,7 @@ TEST_CASE(
   f.token = as_message(holder::privacy::export_recovery_token(
       f.project_id,
       *source.project_key_id,
-      "1234",
+      "velvet badger lantern",
       source.name,
       source.git_remote_url
   ));
@@ -579,10 +581,15 @@ TEST_CASE(
 
   // A token exported before the remote was configured must not start local history.
   REQUIRE(project.project_key_id.has_value());
-  const auto earlier_token = as_message(
-      holder::privacy::export_recovery_token(f.project_id, *project.project_key_id, "1234")
-  );
-  const holder_recovery_token_import_request earlier_request{"1234", earlier_token.c_str()};
+  const auto earlier_token = as_message(holder::privacy::export_recovery_token(
+      f.project_id,
+      *project.project_key_id,
+      "velvet badger lantern"
+  ));
+  const holder_recovery_token_import_request earlier_request{
+      "velvet badger lantern",
+      earlier_token.c_str()
+  };
   REQUIRE(
       holder_import_recovery_token_global(f.target, &earlier_request, f.arena, &result, &f.error) ==
       HOLDER_OK
@@ -892,7 +899,7 @@ TEST_CASE(
 ) {
   Fixture f;
   const auto id = f.add_card();
-  holder_recovery_token_import_request request{"1234", f.token.c_str()};
+  holder_recovery_token_import_request request{"velvet badger lantern", f.token.c_str()};
   const holder_project_recovery_token_import_result* result = nullptr;
   REQUIRE(
       holder_import_project_recovery_token(
@@ -971,7 +978,7 @@ TEST_CASE("Generated explicit sync pulls and pushes through a local remote", "[c
       opened,
       holder_context_destroy
   );
-  holder_recovery_token_import_request request{"1234", f.token.c_str()};
+  holder_recovery_token_import_request request{"velvet badger lantern", f.token.c_str()};
   const holder_recovery_token_global_import_result* recovered = nullptr;
   REQUIRE(
       holder_import_recovery_token_global(
