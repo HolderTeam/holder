@@ -43,6 +43,8 @@ class Card:
             content stays until the content is edited.
         prompted (CardPrompt | None): The prompt behind the card's content; null for a card with none, such as a plain
             one.
+        written_by_ai (bool): Whether the title and body still match text credited to an assistant. An attribution,
+            never a permission.
     """
 
     card_id: str
@@ -61,6 +63,7 @@ class Card:
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
     prompted: CardPrompt | None
+    written_by_ai: bool
 
     def to_dict(self) -> dict[str, Any]:
         from ..models.card_prompt import CardPrompt
@@ -107,6 +110,8 @@ class Card:
         else:
             prompted = self.prompted
 
+        written_by_ai = self.written_by_ai
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -127,6 +132,7 @@ class Card:
                 "tag_occurrences": tag_occurrences,
                 "removable_tags": removable_tags,
                 "prompted": prompted,
+                "written_by_ai": written_by_ai,
             }
         )
 
@@ -203,6 +209,8 @@ class Card:
 
         prompted = _parse_prompted(d.pop("prompted"))
 
+        written_by_ai = d.pop("written_by_ai")
+
         card = cls(
             card_id=card_id,
             project_id=project_id,
@@ -220,6 +228,7 @@ class Card:
             tag_occurrences=tag_occurrences,
             removable_tags=removable_tags,
             prompted=prompted,
+            written_by_ai=written_by_ai,
         )
 
         return card

@@ -437,6 +437,8 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.git_conflict_card_open_requested.connect(() => { place_visit.choose_card(); });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
+        sidebar.card_move_to_project_requested.connect(choose_project_for_card);
+        toolbox.flowboard_card_move_to_project_requested.connect(choose_project_for_card);
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -2083,6 +2085,7 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void set_editor_state(string text, bool editable) {
         editor_renderer.set_editor_state(text, editable);
         var card = controller.get_current_card();
+        workspace.show_ai_credit(editable && card != null && card.written_by_ai && card.content == text);
         if (card != null && card.content == text) {
             workspace.set_validated_tag_occurrences(card.tag_occurrences);
         } else {
@@ -2100,6 +2103,8 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void set_editor_save_state_text(string text) {
         editor_renderer.set_save_state_text(text);
+        var card = controller.get_current_card();
+        workspace.show_ai_credit(card != null && card.written_by_ai && !controller.has_unsaved_editor_changes());
     }
 
     internal void refresh_milestones_after_card_save() {
@@ -2522,6 +2527,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 return;
             }
             controller.current_card = pulled_card;
+            workspace.show_ai_credit(pulled_card.written_by_ai);
             if (previous_content != pulled_card.content) {
                 controller.set_loaded_card_editor_state(pulled_card);
             }
@@ -2804,6 +2810,24 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
+    private void choose_project_for_card(string card_id) {
+        var current = project_selection.get_selected_item() as Project;
+        if (current == null || WindowPresenter.is_blank(card_id)) return;
+        var others = new Gee.ArrayList<Project>();
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (project.project_id != ((!) current).project_id) others.add(project);
+        }
+        card_action_dialog_adapter.choose_project_to_move_to(
+            WindowPresenter.card_title_for_id(card_store, card_id),
+            WindowPresenter.child_count_for_id(card_store, card_id),
+            ((!) current).can_be_shared && !((!) current).is_only_here,
+            ((!) current).privacy_mode == "encrypted_git",
+            others,
+            (target) => { controller.move_card_to_project.begin(card_id, target); }
+        );
+    }
+
     internal void reload_card_after_history_restore(string card_id) {
         controller.load_card_by_id.begin(card_id);
     }
@@ -2818,6 +2842,13 @@ public class MainWindow : Adw.ApplicationWindow {
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
+        Adw.PreferencesGroup[] sync_groups = { safe_group };
+        if (AddDeviceText.offered()) {
+            var devices = new DevicesGroup();
+            devices.add_phone_requested.connect(show_add_device);
+            sync_groups += devices;
+        }
+        sync_groups += new ProjectSyncGroup(sync_overview);
         var dialog = window_actions_adapter.show_preferences(
             editor_buffer,
             editor_view,
@@ -2825,7 +2856,7 @@ public class MainWindow : Adw.ApplicationWindow {
             settings,
             editor_font_style,
             workspace.languages.page,
-            { safe_group, new ProjectSyncGroup(sync_overview) },
+            sync_groups,
             listed_projects()
         );
         dialog.privacy_page.add(ai_panel.assignments.permissions());

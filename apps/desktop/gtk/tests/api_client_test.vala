@@ -1520,7 +1520,7 @@ private void test_create_and_update_card_payloads() {
 
     bool done_create = false;
     string card_id = "";
-    client.create_card.begin("p1", "Title", "Body", null, (obj, res) => {
+    client.create_card.begin("p1", "Title", "Body", null, false, (obj, res) => {
         try {
             card_id = client.create_card.end(res);
         } catch (Error e) {
@@ -1558,7 +1558,7 @@ private void test_create_card_with_parent_id_succeeds() {
 
     bool done = false;
     string card_id = "";
-    client.create_card.begin("p1", "Child", "Body", "parent-1", (obj, res) => {
+    client.create_card.begin("p1", "Child", "Body", "parent-1", false, (obj, res) => {
         try {
             card_id = client.create_card.end(res);
         } catch (Error e) {

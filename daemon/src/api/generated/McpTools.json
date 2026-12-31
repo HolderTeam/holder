@@ -828,6 +828,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -848,7 +853,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -3372,6 +3378,12 @@
                 "format": "int64",
                 "title": "Updated At",
                 "description": "When the card was last changed, for imports; omit to use created_at."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Credit an assistant for this card's initial text.",
+                "default": false
               }
             },
             "additionalProperties": false,
@@ -3545,6 +3557,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -3565,7 +3582,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -6745,6 +6763,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -6765,7 +6788,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -10049,6 +10073,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -10069,7 +10098,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -16892,6 +16922,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -16912,7 +16947,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -18137,6 +18173,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -18157,7 +18198,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -18722,6 +18764,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -18742,7 +18789,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -21020,6 +21068,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -21040,7 +21093,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."
@@ -21396,6 +21450,11 @@
                   }
                 ],
                 "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+              },
+              "written_by_ai": {
+                "type": "boolean",
+                "title": "Written By Ai",
+                "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
               }
             },
             "additionalProperties": false,
@@ -21416,7 +21475,8 @@
               "tags",
               "tag_occurrences",
               "removable_tags",
-              "prompted"
+              "prompted",
+              "written_by_ai"
             ],
             "title": "Card",
             "description": "A card, with its content and tags."

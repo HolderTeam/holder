@@ -405,8 +405,9 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
     public async string create_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
-        return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
+        return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id, written_by_ai); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
     public async CardDetail update_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
@@ -425,6 +426,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                                           string content) throws Error {
         return yield ApiClientCardsEndpoints.keep_both_card_versions(
             this, project_id, card_id, replaced_revision, title, content);
+    }
+
+    public async CardsMoved move_card_to_project(string project_id,
+                                                 string card_id,
+                                                 string target_project_id) throws Error {
+        return yield ApiClientCardsEndpoints.move_card_to_project(this, project_id, card_id, target_project_id);
     }
 
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
@@ -1150,6 +1157,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientTransport.post_slow_json(
             transport, base_url, auth_token, path, request_body, query, (line) => { request_failed(line); }
         );
+    }
+
+    // For work that can take any time, such as copying large files.
+    internal async Json.Object request_json_without_limit(string method, string path, string request_body) throws Error {
+        return yield ApiClientTransport.request_json_without_limit(
+            transport, base_url, auth_token, method, path, request_body, (line) => { request_failed(line); });
     }
 
     internal async Json.Object request_json_unwrapped(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

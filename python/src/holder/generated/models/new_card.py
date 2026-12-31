@@ -22,6 +22,7 @@ class NewCard:
         sort_key (float | Unset): The card's place among its siblings; omit to let Holder choose.
         created_at (int | Unset): When the card was created, for imports; omit for now.
         updated_at (int | Unset): When the card was last changed, for imports; omit to use created_at.
+        written_by_ai (bool | Unset): Credit an assistant for this card's initial text. Default: False.
     """
 
     title: str
@@ -30,6 +31,7 @@ class NewCard:
     sort_key: float | Unset = UNSET
     created_at: int | Unset = UNSET
     updated_at: int | Unset = UNSET
+    written_by_ai: bool | Unset = False
 
     def to_dict(self) -> dict[str, Any]:
         title = self.title
@@ -48,6 +50,8 @@ class NewCard:
 
         updated_at = self.updated_at
 
+        written_by_ai = self.written_by_ai
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -65,6 +69,8 @@ class NewCard:
             field_dict["created_at"] = created_at
         if updated_at is not UNSET:
             field_dict["updated_at"] = updated_at
+        if written_by_ai is not UNSET:
+            field_dict["written_by_ai"] = written_by_ai
 
         return field_dict
 
@@ -90,6 +96,8 @@ class NewCard:
 
         updated_at = d.pop("updated_at", UNSET)
 
+        written_by_ai = d.pop("written_by_ai", UNSET)
+
         new_card = cls(
             title=title,
             content=content,
@@ -97,6 +105,7 @@ class NewCard:
             sort_key=sort_key,
             created_at=created_at,
             updated_at=updated_at,
+            written_by_ai=written_by_ai,
         )
 
         return new_card

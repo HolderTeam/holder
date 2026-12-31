@@ -1706,6 +1706,7 @@ daily."]
     var plan = (!) proposal.plan;
     assert(plan.incomplete && plan.rows.size == 2 && plan.selected_count() == 1);
     assert(!plan.replacement.included && plan.replacement.content == "Summary");
+    plan.rows[0].title = "Spring sowing";
     try {
         var parser = new Json.Parser();
         parser.load_from_data(proposal.decision_body(false));
@@ -1713,6 +1714,7 @@ daily."]
         assert(request.get_string_member("before") == "");
         var changes = request.get_array_member("changes");
         assert(changes.get_length() == 1 && changes.get_object_element(0).get_string_member("kind") == "create");
+        assert(changes.get_object_element(0).get_boolean_member("edited_by_user"));
     } catch (Error e) {
         assert_not_reached();
     }
@@ -1910,6 +1912,7 @@ private void test_review_preserves_code_and_manual_fences() {
         var parser = new Json.Parser();
         parser.load_from_data(proposal.decision_body(false));
         assert(parser.get_root().get_object().get_string_member("after") == sample);
+        assert(parser.get_root().get_object().get_boolean_member("edited_by_user"));
     } catch (Error e) {
         assert_not_reached();
     }

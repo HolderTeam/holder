@@ -534,7 +534,8 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
                                            string project_id,
                                            string title,
                                            string content,
-                                           string? parent_card_id = null) throws Error {
+                                           string? parent_card_id = null,
+                                           bool written_by_ai = false) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("title");
@@ -545,6 +546,7 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
             body.set_member_name("parent_card_id");
             body.add_string_value(parent_card_id);
         }
+        if (written_by_ai) body.set_member_name("written_by_ai").add_boolean_value(true);
         body.end_object();
 
         var root = yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact
@@ -617,6 +619,31 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         }
         return new KeptCardVersions(
             ApiParsersCards.parse_card_detail_data(data.get_object_member("card")), copy_id);
+    }
+
+    public static async CardsMoved move_card_to_project(ApiClient client,
+                                                        string project_id,
+                                                        string card_id,
+                                                        string target_project_id) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id");
+        body.add_string_value(target_project_id);
+        body.end_object();
+
+        // Attached files are fetched and stored again.
+        var root = yield client.request_json_without_limit(
+            "POST", card_path(project_id, card_id) + "/move-to-project", client.json_string_from_builder(body));
+        if (!root.has_member("data")) {
+            throw new ApiError.PROTOCOL("Missing data for the moved card");
+        }
+        var data = root.get_object_member("data");
+        return new CardsMoved(
+            data.get_object_member("card").get_string_member("card_id"),
+            (int) data.get_array_member("moved").get_length(),
+            (int) data.get_array_member("people_left_behind").get_length(),
+            (int) data.get_int_member("text_links_left_behind")
+        );
     }
 
     public static async string? merge_text(ApiClient client,

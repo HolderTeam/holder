@@ -65,7 +65,8 @@ internal class CardsController : Object {
                 project_id,
                 title,
                 content,
-                parent_card_id
+                parent_card_id,
+                from_message_id != null
             );
             var toast = success_toast;
             if (from_message_id != null) {
@@ -197,6 +198,37 @@ internal class CardsController : Object {
             );
             owner.error_reported("Move card failed", e.message);
             owner.reload_selected_project_cards_data.begin();
+        }
+    }
+
+    public async void move_card_to_project(string card_id, Project target) {
+        if (owner.api == null || owner.current_project == null) return;
+        var project_id = ((!) owner.current_project).project_id;
+        var card_title = loaded_card_title(card_id) ?? "card";
+        // What is being written goes along.
+        yield owner.save_before_navigation();
+        if (owner.has_unsaved_editor_changes()) {
+            owner.error_reported("Move card failed", "Save your changes first, then move the card.");
+            return;
+        }
+        owner.status_changed("Moving the card…");
+        try {
+            var moved = yield ((!) owner.api).move_card_to_project(project_id, card_id, target.project_id);
+            var message = moved.describe(card_title, target.label);
+            owner.emit_activity("result.card.move", message, project_id, card_id);
+            owner.status_changed("Moved card");
+            owner.toast_requested(message);
+            if (owner.current_project == null || ((!) owner.current_project).project_id != project_id) return;
+            yield owner.reload_cards_for_selected_project();
+            owner.card_trashed(card_id);
+        } catch (Error e) {
+            owner.emit_activity(
+                "result.card.move_failed",
+                "Move card failed: %s".printf(e.message),
+                project_id,
+                card_id
+            );
+            owner.error_reported("Move card failed", e.message);
         }
     }
 

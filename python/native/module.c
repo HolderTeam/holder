@@ -203,6 +203,7 @@ full_card_record(const holder_card *card)
     if (result < 0 || put_text(record, "revision", card->revision) < 0 ||
         put_string_list(record, "tags", card->tags) < 0 ||
         put_string_list(record, "removable_tags", card->removable_tags) < 0 ||
+        PyDict_SetItemString(record, "written_by_ai", card->written_by_ai ? Py_True : Py_False) < 0 ||
         put_prompt(record, card->prompted) < 0) {
         Py_DECREF(record);
         return NULL;
@@ -556,14 +557,16 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
     double sort_key = 0;
     long long created_timestamp = 0;
     long long updated_timestamp = 0;
+    int written_by_ai_flag = 0;
     static char *keywords[] = {
-        "project_id", "title", "content", "parent_card_id", "sort_key", "created_at", "updated_at", NULL
+        "project_id", "title", "content", "parent_card_id", "sort_key", "created_at", "updated_at",
+        "written_by_ai", NULL
     };
 
     if (!PyArg_ParseTupleAndKeywords(
             args,
             kwargs,
-            "ss|zz$dLL:create_card",
+            "ss|zz$dLLp:create_card",
             keywords,
             &project_id,
             &title,
@@ -571,7 +574,8 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
             &parent_card_id,
             &sort_key,
             &created_timestamp,
-            &updated_timestamp)) {
+            &updated_timestamp,
+            &written_by_ai_flag)) {
         return NULL;
     }
     if (!ensure_context_open(self)) {
@@ -581,6 +585,8 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
     holder_arena *arena = holder_arena_new();
     if (arena == NULL) return PyErr_NoMemory();
     holder_new_card request = {0};
+    const bool written_by_ai = written_by_ai_flag != 0;
+    request.written_by_ai = &written_by_ai;
     request.title = title;
     request.content = content;
     request.parent_card_id = parent_card_id;

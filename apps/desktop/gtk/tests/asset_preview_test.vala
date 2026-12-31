@@ -307,7 +307,8 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
     public async string create_card(string project_id,
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async HolderLinux.CardDetail update_card(string project_id,
@@ -323,6 +324,11 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                                                       string replaced_revision,
                                                                       string? title,
                                                                       string content) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
+    public async HolderLinux.CardsMoved move_card_to_project(string project_id,
+                                                             string card_id,
+                                                             string target_project_id) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {

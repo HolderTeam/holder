@@ -197,12 +197,17 @@ class Card(
     content stays until the content is edited."""
     prompted: CardPrompt | None
     """The prompt behind the card's content; null for a card with none, such as a plain one."""
+    written_by_ai: Annotated[
+        bool,
+        ResourceField(create=Input(default=False, doc="Credit an assistant for this card's initial text.")),
+    ]
+    """Whether the title and body still match text credited to an assistant. An attribution, never a permission."""
 
 
 NewCard = Card.create_record(
     "NewCard",
     doc="A card to create.",
-    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at"),
+    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at", "written_by_ai"),
 )
 
 
@@ -256,6 +261,40 @@ class CardMove(Record):
     parent_card_id: CardId | None | MISSING = MISSING
     """For left, right, to_start and to_end: the parent among whose children to place it, null for the root
     cards; omit for its current parent. Ignored by the other intents."""
+
+
+class CardMoveToProject(Record):
+    """The project a card moves to, and where that project keeps the files attached to it."""
+
+    project_id: ProjectId
+    """The project to move the card to."""
+    location_id: Annotated[str, Field(min_length=1)] | MISSING = MISSING
+    """The storage location, in that project, for the attached files. May be left out when it has only one, or when
+    nothing is attached."""
+
+
+class MovedCard(Record):
+    """The ID a card had, and the one it has in its new project."""
+
+    old_card_id: CardId
+    """The card's ID in the project it came from, where it is in the trash."""
+    new_card_id: CardId
+    """The card's ID in the project it moved to."""
+
+
+class CardsMoved(Record):
+    """A card in its new project, with what came along and what didn't."""
+
+    card: Card
+    """The card, in the project it moved to."""
+    moved: list[MovedCard]
+    """The card and every card below it, parents before their children."""
+    people_left_behind: list[str]
+    """The IDs of people the cards were linked to, or who are credited on their attached files. They are only known in
+    the project the cards came from, so those links stayed there."""
+    text_links_left_behind: Annotated[Int32, Field(ge=0)]
+    """How many [[links]] in cards' text no longer find their card, because it is now in another project than the text,
+    or because the other project had a card with that title already. The text is as it was."""
 
 
 class TagCount(Record):

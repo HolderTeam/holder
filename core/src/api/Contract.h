@@ -77,6 +77,13 @@ struct Conflict : Error {
   using Error::Error;
 };
 
+/// The Git server answered, but doesn't let this device do it: it doesn't know the device's key or
+/// sign-in, only lets it read, or shows it no such repository. Trying again helps only once that is
+/// changed on the server.
+struct AccessDenied : Error {
+  using Error::Error;
+};
+
 /// The keyring that holds an encrypted project's key cannot be used: it is locked, or this device
 /// has none.
 struct KeyringUnavailable : Error {
@@ -392,6 +399,7 @@ struct NewCard {
   std::optional<long long> created_at; ///< When the card was created, for imports; omit for now.
   std::optional<long long>
       updated_at; ///< When the card was last changed, for imports; omit to use created_at.
+  bool written_by_ai = false; ///< Credit an assistant for this card's initial text.
 };
 
 /// Changes to a card. Each field left out keeps its value.
@@ -434,6 +442,14 @@ struct CardMove {
   Change<std::string> parent_card_id; ///< For left, right, to_start and to_end: the parent among
                                       ///< whose children to place it, null for the root cards; omit
                                       ///< for its current parent. Ignored by the other intents.
+};
+
+/// The project a card moves to, and where that project keeps the files attached to it.
+struct CardMoveToProject {
+  std::string project_id; ///< The project to move the card to.
+  std::optional<std::string>
+      location_id; ///< The storage location, in that project, for the attached files. May be left
+                   ///< out when it has only one, or when nothing is attached.
 };
 
 /// What the link points at.
@@ -1339,6 +1355,8 @@ struct Card : CardMetadata {
                                            ///< the content stays until the content is edited.
   std::optional<CardPrompt> prompted; ///< The prompt behind the card's content; null for a card
                                       ///< with none, such as a plain one.
+  bool written_by_ai{}; ///< Whether the title and body still match text credited to an assistant.
+                        ///< An attribution, never a permission.
 };
 
 /// Whether this step names the project or a card.
@@ -1412,6 +1430,27 @@ struct KeptCardVersions {
   Card card; ///< The card, with the new text.
   std::optional<Card> copy_card; ///< A new card holding the version that was replaced; null when
                                  ///< the new text is what the card already had.
+};
+
+/// The ID a card had, and the one it has in its new project.
+struct MovedCard {
+  std::string old_card_id; ///< The card's ID in the project it came from, where it is in the trash.
+  std::string new_card_id; ///< The card's ID in the project it moved to.
+};
+
+/// A card in its new project, with what came along and what didn't.
+struct CardsMoved {
+  Card card; ///< The card, in the project it moved to.
+  std::vector<MovedCard>
+      moved; ///< The card and every card below it, parents before their children.
+  std::vector<std::string>
+      people_left_behind; ///< The IDs of people the cards were linked to, or who are credited on
+                          ///< their attached files. They are only known in the project the cards
+                          ///< came from, so those links stayed there.
+  std::int32_t text_links_left_behind{
+  }; ///< How many [[links]] in cards' text no longer find their card, because it is now in another
+     ///< project than the text, or because the other project had a card with that title already.
+     ///< The text is as it was.
 };
 
 /// A tag and how many of a project's live cards carry it.
@@ -1884,6 +1923,7 @@ struct RecoverySnapshotCard {
   std::vector<RecoverySnapshotResource> resources; ///< The resources the card links to.
   std::vector<RecoverySnapshotLocation>
       locations; ///< The storage locations those resources' assets are placed in.
+  bool written_by_ai{}; ///< Whether the saved title and body are credited to an assistant.
 };
 
 /// One page of a project's recovery snapshot.
@@ -3353,6 +3393,30 @@ Card move_card(
     std::string project_id,
     std::string card_id,
     const CardMove& move
+);
+
+/// Move a card, and the cards below it, to another project.
+/// They go to the end of that project's top level, with their text, tags, milestones and attached
+/// files. Each gets a new ID, and its history there starts now. The originals go to the trash of
+/// the project they came from, whose history still has them, so anyone who shares that project can
+/// still read them.
+///
+/// Links between these cards and others keep working, in both directions. [[Links]] in the text
+/// only do so between cards that move together, as they can't lead to another project. Links to
+/// people and to conversations with the Assistant stay behind, and so does text read from an
+/// attached file, which can be read again.
+///
+/// Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
+/// project has nowhere to keep it or several places and location_id doesn't say which, or when a
+/// conversation with the Assistant is among the cards. Moving a card to the project it is in is an
+/// InvalidMove.
+/// @throws NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted,
+/// RepositoryLocked
+CardsMoved move_card_to_project(
+    holder_context& context,
+    std::string project_id,
+    std::string card_id,
+    const CardMoveToProject& destination
 );
 
 /// Tag a card.
@@ -4833,8 +4897,9 @@ HomeToJoin read_home_code(holder_context& context, std::string code);
 /// Not ready to use: the fixes for its security review haven't been checked yet. After an error,
 /// asking again with the same code is safe. A new code ends the earlier attempt. The attempt is
 /// this context's, and goes with it. A Git server that shows another key than the code has is a
-/// Conflict.
-/// @throws Conflict, KeyringUnavailable
+/// Conflict. AccessDenied means that the server is the right one, but the person has to let this
+/// device in there first.
+/// @throws AccessDenied, Conflict, KeyringUnavailable
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name);
 
 /// Look for the other device's answer, and wait for the network. Call it every few seconds.

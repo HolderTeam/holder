@@ -1,6 +1,8 @@
 package team.holder.android
 
 import android.content.Context
+import team.holder.android.contract.CardMoveToProject
+import team.holder.android.contract.CardsMoved
 import team.holder.android.contract.Home
 import team.holder.android.contract.HomeJoinProgress
 import team.holder.android.contract.HomeToJoin
@@ -575,7 +577,8 @@ object HolderNative {
      * - [backgroundLane]: Git network work, history, backup snapshots, encryption and opening
      *   attachments (whose storage provider may be on the network), so none of it blocks the
      *   others.
-     * - [uploadLane]: storing attachments, one at a time. A large one on a slow connection takes
+     * - [uploadLane]: storing attachments, and moving cards that have them to another project, one
+     *   at a time. A large one on a slow connection takes
      *   minutes, which sync and history mustn't wait for.
      * - [derivedLane]: derived data, such as term statistics and keyphrases, at a low thread
      *   priority. Core stops its work between small pieces while the save lane is busy (see
@@ -1246,6 +1249,18 @@ object HolderNative {
         return HolderCardMoveResult(cardId = card.cardId, parentCardId = card.parentCardId, sortKey = card.sortKey)
     }
 
+    /** Moves a card, with the cards below it, to another project, where each gets a new ID.
+     * Attached files are fetched and stored again, so it runs on the upload lane, once what was
+     * being saved is. */
+    fun moveCardToProject(projectId: String, cardId: String, targetProjectId: String): CardsMoved {
+        saveLane.callWithoutChange { }
+        val moved = uploadLane.call {
+            Cards.moveCardToProject(it, projectId, cardId, CardMoveToProject(targetProjectId))
+        }
+        onLocalChange?.invoke()
+        return moved
+    }
+
     /** Soft-deletes (trashes) a card; it stops appearing in listCards until restored or purged. */
     fun deleteCard(
         projectId: String,
@@ -1790,7 +1805,8 @@ object HolderNative {
         saveLane.call { Projects.removeProjectDevice(it, projectId, deployKeyId) }
     }
 
-    /** Re-registers the background lane's native git signer with [projectId]'s own key --
+    /** Re-registers the background lane's native git signer with the key [projectId] uses at [remote], or
+     * at its own address --
      * must only ever be called on the background lane, immediately before the one native call
      * it's preparing for, in the same lane call. The context holds one signer, not one per
      * project, so selecting and using it in one lane call is what stops another project's
@@ -1798,13 +1814,16 @@ object HolderNative {
      * Keystore hiccup here shouldn't crash a sync, it should just fail that one push/pull with
      * whatever auth error the native side reports -- same failure shape as a real key mismatch
      * would produce. */
-    private fun selectGitSignerForProject(contextHandle: Long, projectId: String) {
+    private fun selectGitSignerForProject(contextHandle: Long, projectId: String, remote: String? = null) {
         val dir = dataDir ?: return
         runCatching {
             team.holder.android.git.GitIdentity.registerWithNative(
                 contextHandle,
                 dir,
-                alias = team.holder.android.git.GitIdentity.aliasForProject(projectId),
+                alias = team.holder.android.git.GitIdentity.aliasFor(
+                    projectId,
+                    remote ?: Projects.getProject(contextHandle, projectId).gitRemoteUrl,
+                ),
             )
         }
     }
@@ -1825,7 +1844,7 @@ object HolderNative {
 
     fun probeRemoteUrl(projectId: String, url: String): GitTestRemoteResult {
         val result = backgroundLane.call {
-            selectGitSignerForProject(it, projectId)
+            selectGitSignerForProject(it, projectId, url)
             Git.testProjectRemote(it, projectId, RemoteTest(remoteUrl = url))
         }
         return GitTestRemoteResult(
@@ -2252,7 +2271,7 @@ object HolderNative {
     )
 
     private fun storedCard(card: Card) =
-        StoredCard(card.cardId, CardText(card.title, card.content), card.revision, card.updatedAt)
+        StoredCard(card.cardId, CardText(card.title, card.content), card.revision, card.updatedAt, card.writtenByAi)
 
     private fun fromContractCard(card: Card) = HolderCard(
         card.cardId, card.projectId, card.title, card.parentCardId,

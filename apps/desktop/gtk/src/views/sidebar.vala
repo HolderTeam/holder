@@ -22,6 +22,7 @@ public class SidebarPane : Object {
     public signal void card_context_selection_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
     public signal void card_email_requested(string card_id);
+    public signal void card_move_to_project_requested(string card_id);
     public signal void project_settings_requested(string project_id);
     public signal void place_requested(string place_id);
     // Clicked, even if it was already the open one.
@@ -395,6 +396,14 @@ public class SidebarPane : Object {
             card_email_requested(card_id);
         });
         menu_box.append(email_btn);
+
+        var move_to_project_btn = new Gtk.Button.with_label("Move to Another Project…");
+        move_to_project_btn.add_css_class("flat");
+        move_to_project_btn.clicked.connect(() => {
+            popover.popdown();
+            card_move_to_project_requested(card_id);
+        });
+        menu_box.append(move_to_project_btn);
 
         var trash_btn = new Gtk.Button.with_label("Move to Trash");
         trash_btn.add_css_class("flat");

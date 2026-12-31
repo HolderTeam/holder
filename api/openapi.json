@@ -11564,6 +11564,122 @@
         }
       }
     },
+    "/projects/{project_id}/cards/{card_id}/move-to-project": {
+      "post": {
+        "summary": "Move a card, and the cards below it, to another project.",
+        "description": "They go to the end of that project's top level, with their text, tags, milestones and attached files. Each gets\na new ID, and its history there starts now. The originals go to the trash of the project they came from, whose\nhistory still has them, so anyone who shares that project can still read them.\n\nLinks between these cards and others keep working, in both directions. [[Links]] in the text only do so between\ncards that move together, as they can't lead to another project. Links to people and to conversations\nwith the Assistant stay behind, and so does text read from an attached file, which can be read again.\n\nNothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has\nnowhere to keep it or several places and location_id doesn't say which, or when a conversation with the\nAssistant is among the cards. Moving a card to the project it is in is an InvalidMove.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardMoveToProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardsMovedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A card cannot go where it was asked to: under itself or one of its descendants, beside a card that cannot be its sibling, or up a level from the top.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/cards/{card_id}/neighbours": {
       "get": {
         "summary": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.",
@@ -23306,6 +23422,12 @@
             "type": "string",
             "title": "Content",
             "description": "The reviewed Markdown body, up to 32 KiB."
+          },
+          "edited_by_user": {
+            "type": "boolean",
+            "title": "Edited By User",
+            "description": "The reviewer changed the proposed title or body before saving.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -23362,6 +23484,12 @@
             "type": "string",
             "title": "After",
             "description": "The complete reviewed replacement body. Repeat on retry and undo."
+          },
+          "edited_by_user": {
+            "type": "boolean",
+            "title": "Edited By User",
+            "description": "The reviewer changed the suggested replacement before saving.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -24821,6 +24949,12 @@
             "type": "string",
             "title": "Target Revision",
             "description": "Reviewed revision of that destination. Empty otherwise."
+          },
+          "edited_by_user": {
+            "type": "boolean",
+            "title": "Edited By User",
+            "description": "The reviewer changed the proposed title or body before saving.",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -28407,6 +28541,11 @@
               }
             ],
             "description": "The prompt behind the card's content; null for a card with none, such as a plain one."
+          },
+          "written_by_ai": {
+            "type": "boolean",
+            "title": "Written By Ai",
+            "description": "Whether the title and body still match text credited to an assistant. An attribution, never a permission."
           }
         },
         "additionalProperties": false,
@@ -28427,7 +28566,8 @@
           "tags",
           "tag_occurrences",
           "removable_tags",
-          "prompted"
+          "prompted",
+          "written_by_ai"
         ],
         "title": "Card",
         "description": "A card, with its content and tags."
@@ -29966,6 +30106,27 @@
         "title": "CardMove",
         "description": "Where to move a card, relative to another card or among its siblings."
       },
+      "CardMoveToProject": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project to move the card to."
+          },
+          "location_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Location Id",
+            "description": "The storage location, in that project, for the attached files. May be left out when it has only one, or when\nnothing is attached."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "title": "CardMoveToProject",
+        "description": "The project a card moves to, and where that project keeps the files attached to it."
+      },
       "CardNeighbours": {
         "properties": {
           "newer": {
@@ -30472,6 +30633,66 @@
         ],
         "title": "CardVersionToKeep",
         "description": "New text for a card, and the version of the card it replaces."
+      },
+      "CardsMoved": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/Card",
+            "description": "The card, in the project it moved to."
+          },
+          "moved": {
+            "items": {
+              "$ref": "#/components/schemas/MovedCard"
+            },
+            "type": "array",
+            "title": "Moved",
+            "description": "The card and every card below it, parents before their children."
+          },
+          "people_left_behind": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People Left Behind",
+            "description": "The IDs of people the cards were linked to, or who are credited on their attached files. They are only known in\nthe project the cards came from, so those links stayed there."
+          },
+          "text_links_left_behind": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Text Links Left Behind",
+            "description": "How many [[links]] in cards' text no longer find their card, because it is now in another project than the text,\nor because the other project had a card with that title already. The text is as it was."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card",
+          "moved",
+          "people_left_behind",
+          "text_links_left_behind"
+        ],
+        "title": "CardsMoved",
+        "description": "A card in its new project, with what came along and what didn't."
+      },
+      "CardsMovedResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CardsMoved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "CardsMovedResponse"
       },
       "CasteInfo": {
         "properties": {
@@ -35769,6 +35990,26 @@
         ],
         "title": "MissingProjectListResponse"
       },
+      "MovedCard": {
+        "properties": {
+          "old_card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "The card's ID in the project it came from, where it is in the trash."
+          },
+          "new_card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "The card's ID in the project it moved to."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "old_card_id",
+          "new_card_id"
+        ],
+        "title": "MovedCard",
+        "description": "The ID a card had, and the one it has in its new project."
+      },
       "MyIdentity": {
         "properties": {
           "project_id": {
@@ -35900,6 +36141,12 @@
             "format": "int64",
             "title": "Updated At",
             "description": "When the card was last changed, for imports; omit to use created_at."
+          },
+          "written_by_ai": {
+            "type": "boolean",
+            "title": "Written By Ai",
+            "description": "Credit an assistant for this card's initial text.",
+            "default": false
           }
         },
         "additionalProperties": false,

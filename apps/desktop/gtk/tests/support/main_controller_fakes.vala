@@ -234,6 +234,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string last_created_project_name = "";
     public string last_created_title = "";
     public string last_created_content = "";
+    public bool last_created_by_ai = false;
     public string? last_created_parent_card_id = null;
     public string last_updated_title = "";
     public string last_updated_content = "";
@@ -658,6 +659,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             removable_card_tags
         );
         card.revision = "read-%d".printf(get_card_calls);
+        card.written_by_ai = written_by_ai;
         return card;
     }
 
@@ -1222,7 +1224,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public async string create_card(string project_id,
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
         if (fail_create_card) {
             throw new IOError.FAILED("create card failed");
         }
@@ -1230,6 +1233,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_created_project_id = project_id;
         last_created_title = title;
         last_created_content = content;
+        last_created_by_ai = written_by_ai;
         last_created_parent_card_id = parent_card_id;
         if (slow_create_card) {
             var loop = new MainLoop();
@@ -1250,6 +1254,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool last_title_was_sent = false;
     // The text get_card returns, when another app changed it.
     public string? content_elsewhere = null;
+    public bool written_by_ai = false;
     public bool clash_next_update = false;
     public int keep_both_calls = 0;
     public int keep_both_clashes = 0;
@@ -1285,6 +1290,18 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_title_was_sent = title != null;
         return new HolderLinux.KeptCardVersions(
             saved_card(project_id, card_id, title, content, 30, "kept-%d".printf(keep_both_calls)), "c-copy");
+    }
+
+    public string last_moved_to = "";
+    public int people_left_behind = 0;
+    public string? move_to_project_problem = null;
+
+    public async HolderLinux.CardsMoved move_card_to_project(string project_id,
+                                                             string card_id,
+                                                             string target_project_id) throws Error {
+        if (move_to_project_problem != null) throw new HolderLinux.ApiError.CONFLICT((!) move_to_project_problem);
+        last_moved_to = "%s/%s to %s".printf(project_id, card_id, target_project_id);
+        return new HolderLinux.CardsMoved("moved-" + card_id, 1, people_left_behind, 0);
     }
 
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {

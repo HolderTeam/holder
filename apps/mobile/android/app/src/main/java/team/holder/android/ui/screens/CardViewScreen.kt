@@ -116,6 +116,7 @@ fun CardViewScreen(
     val separateTitle by HolderSettings.separateTitleEnabled(context).collectAsState(initial = true)
     var state by remember(cardId, refreshKey) { mutableStateOf<LoadState<String>>(LoadState.Loading) }
     var showDeleteDialog by remember(projectId, cardId) { mutableStateOf(false) }
+    var showMoveToProject by remember(projectId, cardId) { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
     var cardMeta by remember(cardId, refreshKey) { mutableStateOf<HolderCard?>(null) }
     // Where the card is: the project's name, then any cards it sits inside.
@@ -261,6 +262,13 @@ fun CardViewScreen(
                                     )
                                 }
                                 DropdownMenuItem(
+                                    text = { Text("Move to another project…") },
+                                    onClick = {
+                                        showOverflowMenu = false
+                                        showMoveToProject = true
+                                    },
+                                )
+                                DropdownMenuItem(
                                     text = { Text("History") },
                                     onClick = {
                                         showOverflowMenu = false
@@ -352,6 +360,9 @@ fun CardViewScreen(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                       Column {
+                        if (stored?.writtenByAi == true && stored?.text?.content == current.value) {
+                            AiCredit()
+                        }
                         if (!focusMode) {
                             CardTags(
                                 projectId = projectId,
@@ -431,6 +442,19 @@ fun CardViewScreen(
                 }
             }
         }
+    }
+
+    if (showMoveToProject) {
+        MoveToProjectDialog(
+            projectId = projectId,
+            cardId = cardId,
+            cardTitle = cardTitle.ifEmpty { "this card" },
+            onDismiss = { showMoveToProject = false },
+            onMoved = {
+                showMoveToProject = false
+                onDeleted()
+            },
+        )
     }
 
     if (showDeleteDialog) {

@@ -1503,6 +1503,7 @@ private fun HolderNavHost(
                 initialTitle = card.text.title,
                 initialContent = card.text.content,
                 initialRevision = card.revision,
+                writtenByAi = card.writtenByAi,
                 initialCursorOffset = pendingEditCursorOffset,
                 projectId = projectId,
                 cardId = cardId,

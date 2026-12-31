@@ -394,6 +394,7 @@ private void test_sync_groups_are_freed() {
     var f = new SyncOverviewFixture();
     lt_check("SafetyLine", new HolderLinux.SafetyLine(f.overview));
     lt_check("KeepSafeGroup", new HolderLinux.KeepSafeGroup(f.overview));
+    lt_check("DevicesGroup", new HolderLinux.DevicesGroup());
     lt_check("ProjectSyncGroup", new HolderLinux.ProjectSyncGroup(f.overview));
 }
 

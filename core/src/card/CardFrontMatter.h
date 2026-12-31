@@ -42,6 +42,20 @@ struct ParsedCardFile {
   bool has_updated_at = false;
 };
 
+// An annotation on ordinary text, independent of card type, account and permissions.
+// Older clients preserve it with the other extension fields.
+enum class AiCredit { None, Written, Edited };
+AiCredit ai_credit(const ParsedCardFile& file);
+inline bool written_by_ai(const ParsedCardFile& file) {
+  return ai_credit(file) == AiCredit::Written;
+}
+std::vector<OtherCardField> ai_text_fields(
+    const std::string& title,
+    const std::string& body,
+    bool credit
+);
+void set_ai_credit(ParsedCardFile& file, AiCredit credit);
+
 // Invalid front matter returns the original body with no partially parsed metadata.
 // Allocation failure propagates instead of reclassifying valid metadata as body text.
 // Give the ID of the card the file is for, when a file that can't be read must not be taken for

@@ -2,6 +2,7 @@
 
 #include "ai/TitleText.h"
 #include "api/AiTagAssignments.h"
+#include "api/CardAccess.h"
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
@@ -67,6 +68,7 @@ json selection(const AiPlanDecision& request) {
     changes.push_back(json::array(
         {row.kind, row.source, row.title, row.value, row.target_id, row.target_revision}
     ));
+    if (row.edited_by_user) changes.back().push_back(true);
   }
   if (!edit && !request.before.empty()) throw std::invalid_argument("Unexpected original body.");
   return {
@@ -125,7 +127,11 @@ std::string apply_row(
     json& item
 ) {
   if (row.kind == "create") {
-    const auto card = contract::create_card(core, project, {row.title, row.value, {}, {}, {}, {}});
+    const auto card = contract::create_card(
+        core,
+        project,
+        {row.title, row.value, {}, {}, {}, {}, !row.edited_by_user}
+    );
     cards[row.source] = snapshot(card);
     item["card_id"] = card.card_id;
     item["revision"] = card.revision;
@@ -139,7 +145,14 @@ std::string apply_row(
     contract::CardUpdate update;
     update.content = row.value;
     update.base_revision = source->revision;
-    const auto saved = contract::update_card(core, project, id, update);
+    item["before_ai"] = source->written_by_ai;
+    const auto saved = contract::save_assistant_text(
+        core,
+        project,
+        id,
+        update,
+        review::edit_credit(*source, row.edited_by_user)
+    );
     cards[row.source] = snapshot(saved);
     item["revision"] = saved.revision;
     return "updated";
@@ -243,7 +256,13 @@ std::string undo_row(
     contract::CardUpdate update;
     update.content = request.before;
     update.base_revision = current->revision;
-    const auto restored = contract::update_card(core, project, id, update);
+    const auto restored = contract::save_assistant_text(
+        core,
+        project,
+        id,
+        update,
+        review::restored_credit(item.value("before_ai", false))
+    );
     cards[row.source] = snapshot(restored);
     item["undo_revision"] = restored.revision;
   } else {

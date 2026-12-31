@@ -196,6 +196,8 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_NOT_FOUND, e.what());
   } catch (const contract::Conflict& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_CONFLICT, e.what());
+  } catch (const contract::AccessDenied& e) {
+    return contract::detail::fail(out_error, HOLDER_ERROR_ACCESS_DENIED, e.what());
   } catch (const contract::KeyringUnavailable& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_KEYRING_UNAVAILABLE, e.what());
   } catch (const contract::KeyMissing& e) {
@@ -1020,6 +1022,7 @@ contract::NewCard from_c(const holder_new_card& value);
 contract::CardUpdate from_c(const holder_card_update& value);
 contract::CardVersionToKeep from_c(const holder_card_version_to_keep& value);
 contract::CardMove from_c(const holder_card_move& value);
+contract::CardMoveToProject from_c(const holder_card_move_to_project& value);
 contract::NewLink from_c(const holder_new_link& value);
 contract::MilestoneDate from_c(const holder_milestone_date& value);
 contract::MilestonePerson from_c(const holder_milestone_person& value);
@@ -1176,6 +1179,12 @@ holder_card_list_item_page to_c(
     const contract::Page<contract::CardListItem>& value
 );
 holder_kept_card_versions to_c(holder_arena* arena, const contract::KeptCardVersions& value);
+holder_moved_card to_c(holder_arena* arena, const contract::MovedCard& value);
+holder_moved_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MovedCard>& values
+);
+holder_cards_moved to_c(holder_arena* arena, const contract::CardsMoved& value);
 holder_tag_count to_c(holder_arena* arena, const contract::TagCount& value);
 holder_tag_count_list to_c_list(holder_arena* arena, const std::vector<contract::TagCount>& values);
 holder_link_kind_labels to_c(holder_arena* arena, const contract::LinkKindLabels& value);
@@ -1866,6 +1875,7 @@ holder_card to_c(holder_arena* arena, const contract::Card& value) {
   out.prompted = copy_optional<holder_card_prompt>(arena, value.prompted, [&](const auto& item) {
     return to_c(arena, item);
   });
+  out.written_by_ai = value.written_by_ai;
   return out;
 }
 
@@ -2045,6 +2055,32 @@ holder_kept_card_versions to_c(holder_arena* arena, const contract::KeptCardVers
   out.copy_card = copy_optional<holder_card>(arena, value.copy_card, [&](const auto& item) {
     return to_c(arena, item);
   });
+  return out;
+}
+
+holder_moved_card to_c(holder_arena* arena, const contract::MovedCard& value) {
+  holder_moved_card out{};
+  out.old_card_id = copy(arena, value.old_card_id);
+  out.new_card_id = copy(arena, value.new_card_id);
+  return out;
+}
+
+holder_moved_card_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::MovedCard>& values
+) {
+  auto* items = make<holder_moved_card>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_cards_moved to_c(holder_arena* arena, const contract::CardsMoved& value) {
+  holder_cards_moved out{};
+  out.card = to_c(arena, value.card);
+  out.moved = to_c_list(arena, value.moved);
+  out.people_left_behind = copy_strings(arena, value.people_left_behind);
+  out.text_links_left_behind = value.text_links_left_behind;
   return out;
 }
 
@@ -2904,6 +2940,7 @@ holder_recovery_snapshot_card to_c(
   out.milestones = to_c_list(arena, value.milestones);
   out.resources = to_c_list(arena, value.resources);
   out.locations = to_c_list(arena, value.locations);
+  out.written_by_ai = value.written_by_ai;
   return out;
 }
 
@@ -4715,6 +4752,7 @@ contract::NewCard from_c(const holder_new_card& value) {
                       : std::nullopt);
   out.created_at = (value.created_at ? std::optional<long long>(*value.created_at) : std::nullopt);
   out.updated_at = (value.updated_at ? std::optional<long long>(*value.updated_at) : std::nullopt);
+  out.written_by_ai = (value.written_by_ai ? *value.written_by_ai : bool{false});
   return out;
 }
 
@@ -4774,6 +4812,14 @@ contract::CardMove from_c(const holder_card_move& value) {
   }
   out.target_card_id = optional_text(value.target_card_id, "card_move.target_card_id", 1, SIZE_MAX);
   out.parent_card_id = changed_text(value.parent_card_id, "card_move.parent_card_id", 1, SIZE_MAX);
+  return out;
+}
+
+contract::CardMoveToProject from_c(const holder_card_move_to_project& value) {
+  contract::CardMoveToProject out;
+  out.project_id = text(value.project_id, "card_move_to_project.project_id", 1, SIZE_MAX);
+  out.location_id =
+      optional_text(value.location_id, "card_move_to_project.location_id", 1, SIZE_MAX);
   return out;
 }
 
@@ -6625,6 +6671,32 @@ int holder_move_card(
     auto* out = make<holder_card>(arena);
     *out = to_c(arena, contract::move_card(*context, project_id_value, card_id_value, move_value));
     *out_card = out;
+  });
+}
+
+int holder_move_card_to_project(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    const holder_card_move_to_project* destination,
+    holder_arena* arena,
+    const holder_cards_moved** out_cards_moved,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_cards_moved != nullptr, "out_cards_moved must not be null");
+    *out_cards_moved = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto card_id_value = text(card_id, "card_id", 1, SIZE_MAX);
+    require(destination != nullptr, "destination must not be null");
+    const auto destination_value = from_c(*destination);
+    auto* out = make<holder_cards_moved>(arena);
+    *out = to_c(
+        arena,
+        contract::move_card_to_project(*context, project_id_value, card_id_value, destination_value)
+    );
+    *out_cards_moved = out;
   });
 }
 

@@ -49,6 +49,13 @@ public class WorkspacePane : Object {
     public Gtk.Widget widget { get; private set; }
     public GtkSource.Buffer editor_buffer { get; private set; }
     public GtkSource.View editor_view { get; private set; }
+    private Gtk.Label ai_credit = new Gtk.Label("Written by AI") {
+        xalign = 0, margin_start = 12, margin_top = 4, margin_bottom = 4, visible = false
+    };
+
+    public void show_ai_credit(bool credit) {
+        ai_credit.visible = credit;
+    }
     public EditorSpellcheckController editor_spellcheck { get; private set; }
     public Gtk.SearchEntry search_entry { get; private set; }
     public Gtk.Stack content_stack { get; private set; }
@@ -705,10 +712,7 @@ public class WorkspacePane : Object {
         project_section.append("Open Shared Project…", "win.open-shared-project");
         project_section.append("Projects Not on This Device…", "win.show-missing-projects");
         project_section.append("I Already Use Holder…", "win.use-my-home");
-        // Off until the fixes for the security review have been checked (#1014). The daemon has the same switch.
-        if (Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE") == "1") {
-            project_section.append("Add Your Phone…", "win.add-device");
-        }
+        if (AddDeviceText.offered()) project_section.append(AddDeviceText.TITLE + "…", "win.add-device");
         project_section.append("Save Recovery File…", "win.save-recovery-file");
         var editing_section = new GLib.Menu();
         editing_section.append("Find/Replace", "win.find-replace");
@@ -903,7 +907,13 @@ public class WorkspacePane : Object {
         content_stack.set_hhomogeneous(false);
         content_stack.set_vhomogeneous(false);
         content_stack.set_size_request(MIN_CARD_WIDTH, -1);
-        content_stack.add_named(editor_scroll, "editor");
+        // Keep attribution with the live card, outside the editable and copied text.
+        var editor_page = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+        ai_credit.add_css_class("caption");
+        ai_credit.add_css_class("dim-label");
+        editor_page.append(ai_credit);
+        editor_page.append(editor_scroll);
+        content_stack.add_named(editor_page, "editor");
         content_stack.add_named(search_page, "search");
         content_stack.set_visible_child_name("editor");
 

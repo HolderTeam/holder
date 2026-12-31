@@ -100,6 +100,11 @@ Card move_card(holder_context& context, std::string, std::string, const CardMove
   context.invoke("move_card");
   return {};
 }
+CardsMoved
+move_card_to_project(holder_context& context, std::string, std::string, const CardMoveToProject&) {
+  context.invoke("move_card_to_project");
+  return {};
+}
 Card add_card_tag(holder_context& context, std::string, std::string, std::string) {
   context.invoke("add_card_tag");
   return {};
@@ -1309,6 +1314,47 @@ TEST_CASE(
             404,
             [] {
               throw holder::contract::NotFound("operation rejected");
+            }},
+           {"invalid_move",
+            422,
+            [] {
+              throw holder::contract::InvalidMove("operation rejected");
+            }},
+           {"keyring_unavailable",
+            503,
+            [] {
+              throw holder::contract::KeyringUnavailable("operation rejected");
+            }},
+           {"key_missing",
+            409,
+            [] {
+              throw holder::contract::KeyMissing("operation rejected");
+            }},
+           {"data_corrupted",
+            500,
+            [] {
+              throw holder::contract::DataCorrupted("operation rejected");
+            }},
+           {"repository_locked",
+            409,
+            [] {
+              throw holder::contract::RepositoryLocked("operation rejected");
+            }},
+       }},
+      {"move_card_to_project",
+       "POST",
+       "/projects/a/cards/a/move-to-project",
+       "{\"project_id\":\"b\"}",
+       {
+           {"not_found",
+            404,
+            [] {
+              throw holder::contract::NotFound("operation rejected");
+            }},
+           {"conflict",
+            409,
+            [] {
+              throw holder::contract::Conflict("operation rejected");
             }},
            {"invalid_move",
             422,

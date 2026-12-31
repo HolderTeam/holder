@@ -9,9 +9,18 @@ internal class AiDraftCard : Object {
     public string status = "";
     public string card_id = "";
 
+    private string proposed_title;
+    private string proposed_body;
+
     public AiDraftCard(string title, string content) {
+        proposed_title = title;
+        proposed_body = content;
         this.title = title;
         this.content = content;
+    }
+
+    public bool edited(bool include_title) {
+        return (include_title && title != proposed_title) || content != proposed_body;
     }
 
     public bool valid() {
@@ -189,6 +198,7 @@ internal class AiCardProposal : Object {
                 selected.add_string_value(card.title);
                 selected.set_member_name("content");
                 selected.add_string_value(card.content);
+                if (card.edited(edit == null)) selected.set_member_name("edited_by_user").add_boolean_value(true);
                 selected.end_object();
             }
             selected.end_array();
@@ -227,7 +237,10 @@ internal class AiCardProposal : Object {
                 request.set_member_name("before");
                 request.add_string_value(edit.before);
                 request.set_member_name("after");
-                request.add_string_value(((!) selection).get_array().get_object_element(0).get_string_member("content"));
+                var replacement = ((!) selection).get_array().get_object_element(0);
+                request.add_string_value(replacement.get_string_member("content"));
+                if (replacement.has_member("edited_by_user"))
+                    request.set_member_name("edited_by_user").add_boolean_value(true);
             }
         }
         request.end_object();
