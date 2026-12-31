@@ -488,21 +488,22 @@ TEST_CASE(
   std::ofstream(source) << "asset";
 
   f.put("local_directory", {}, {{"root_path", (f.root / "objects").string()}});
-  CHECK(
-      f.call(
-           http::verb::post,
-           "/imports",
-           {{"project_id", "project"},
-            {"card_id", "card"},
-            {"location_id", "location"},
-            {"source_path", (f.root / "missing").string()}},
-           "project",
-           true,
-           {},
-           &git
-      )
-          .result() == http::status::bad_request
-  );
+  for (const auto& name : {std::string("missing"), std::string(300, 'x')}) {
+    const auto response = f.call(
+        http::verb::post,
+        "/imports",
+        {{"project_id", "project"},
+         {"card_id", "card"},
+         {"location_id", "location"},
+         {"source_path", (f.root / name).string()}},
+        "project",
+        true,
+        {},
+        &git
+    );
+    CHECK(response.result() == http::status::bad_request);
+    CHECK(response.body().find(name) == std::string::npos);
+  }
   CHECK(
       f.call(
            http::verb::post,

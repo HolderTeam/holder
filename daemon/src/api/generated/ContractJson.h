@@ -1976,6 +1976,10 @@ template <> struct codec<holder::contract::RecoverySnapshotPage> {
   static json encode(const holder::contract::RecoverySnapshotPage& value);
   static holder::contract::RecoverySnapshotPage decode(const json& value);
 };
+template <> struct codec<holder::contract::GeneratedPassword> {
+  static json encode(const holder::contract::GeneratedPassword& value);
+  static holder::contract::GeneratedPassword decode(const json& value);
+};
 template <> struct codec<holder::contract::ProjectRecoveryTokenExportResult> {
   static json encode(const holder::contract::ProjectRecoveryTokenExportResult& value);
   static holder::contract::ProjectRecoveryTokenExportResult decode(const json& value);
@@ -8064,6 +8068,35 @@ inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySn
     );
   } else if (!value.contains("next_cursor")) {
     throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::GeneratedPassword>::encode(
+    const holder::contract::GeneratedPassword& value
+) {
+  json result = json::object();
+  result["password"] = codec<std::string>::encode(value.password);
+  return result;
+}
+inline holder::contract::GeneratedPassword codec<holder::contract::GeneratedPassword>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GeneratedPassword object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "password")
+      throw std::invalid_argument("GeneratedPassword has no field " + it.key());
+  holder::contract::GeneratedPassword out;
+  if (value.contains("password") && !value.at("password").is_null()) {
+    const auto& item = value.at("password");
+    out.password = check_text(
+        decode_field<std::string>(item, "password"),
+        "password",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("password is required and must not be null");
   }
   return out;
 }

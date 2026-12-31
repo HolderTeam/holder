@@ -1182,6 +1182,8 @@ public class MainWindow : Adw.ApplicationWindow {
         if (decision != WindowCloseDecision.BLOCK) {
             asset_preview.close_ocr_review();
             asset_preview.close_translation();
+            var app = application as App;
+            if (app != null) ((!) app).closing();
             controller.leave_backend();
         }
         return decision == WindowCloseDecision.BLOCK;
@@ -2844,7 +2846,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     // The keys open only a copy of the folder, so say where it is and what else that takes.
-    private void show_folder_to_copy() {
+    private string folder_to_copy() {
         var folder = Discovery.data_folder();
         var inside = File.new_for_path(folder);
         string[] elsewhere = {};
@@ -2856,15 +2858,23 @@ public class MainWindow : Adw.ApplicationWindow {
         var body = "Quit Holder first, then copy this whole folder:\n%s\n\n".printf(folder) +
             "To use the copy, put it back in exactly the same place, under the same username.";
         if (elsewhere.length > 0) body += "\n\nThese projects are somewhere else, so copy them too:\n" + string.joinv("\n", elsewhere);
-        var dialog = new Adw.AlertDialog("Now Copy Your Holder Folder", body);
-        dialog.add_response("close", "Close");
-        dialog.add_response("show", "Show Folder");
-        dialog.set_response_appearance("show", Adw.ResponseAppearance.SUGGESTED);
-        dialog.set_default_response("show");
-        dialog.set_close_response("close");
+        return body;
+    }
+
+    private void request_save_recovery_file(Project project, bool from_setup, string warning = "", bool for_own_copy = false) {
+        var dialog = new RecoveryFileDialog(recovery_controller, project, warning, file_picker, null,
+                                            for_own_copy ? folder_to_copy() : "");
         var handlers = SignalScope.until_closed(dialog);
-        handlers.add(dialog, dialog.response.connect((response) => {
-            if (response != "show") return;
+        handlers.add(dialog, dialog.saved.connect(() => {
+            if (project.is_home) sync_overview.note_recovery_file(project);
+            // Under the dialog, for when it closes.
+            for (uint i = 0; i < dialogs.get_n_items(); i++) {
+                var setup = dialogs.get_item(i) as KeepSafeDialog;
+                if (from_setup && setup != null) ((!) setup).recovery_file_saved();
+            }
+        }));
+        handlers.add(dialog, dialog.folder_requested.connect(() => {
+            var folder = Discovery.data_folder();
             try {
                 uri_launcher.launch(File.new_for_path(folder).get_uri());
             } catch (Error e) {
@@ -2874,44 +2884,9 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.present(this);
     }
 
-    private void request_save_recovery_file(Project? project, bool from_setup, string warning = "", bool for_own_copy = false) {
-        recovery_dialog_adapter.request_pin(
-            "Save Recovery File",
-            (warning != "" ? warning + "\n\n" : "") +
-            "Choose a password. You need both the file and its password to open your cards.\n\n" +
-            "Keep them to yourself, as they open all your projects. To share one project, use Share Project… in its menu.",
-            (pin) => {
-                save_recovery_file.begin(project, pin, from_setup, for_own_copy);
-            },
-            RecoveryDialogPin.ADVICE
-        );
-    }
-
     internal void request_import_recovery_key() {
         recovery_dialog_adapter.open_import_dialog((pin, recovery_token) => {
             import_recovery_key_payload.begin(pin, recovery_token);
-        });
-    }
-
-    private async void save_recovery_file(Project? project, string pin, bool from_setup, bool for_own_copy) {
-        var prepared = yield recovery_ui_controller.prepare_export_save(
-            project,
-            pin
-        );
-        if (prepared == null) {
-            return;
-        }
-
-        recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
-            var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
-            if (!saved) return;
-            if (project != null && ((!) project).is_home) sync_overview.note_recovery_file((!) project);
-            if (for_own_copy) show_folder_to_copy();
-            // Its toast would be behind the dialog.
-            var settings_dialog = get_visible_dialog() as SettingsDialog;
-            if (settings_dialog != null) ((!) settings_dialog).show_message("Saved the recovery file.");
-            var setup_dialog = get_visible_dialog() as KeepSafeDialog;
-            if (from_setup && setup_dialog != null) ((!) setup_dialog).recovery_file_saved();
         });
     }
 

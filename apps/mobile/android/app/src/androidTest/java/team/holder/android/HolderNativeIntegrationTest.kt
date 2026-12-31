@@ -588,12 +588,14 @@ class HolderNativeIntegrationTest {
     fun recoveryTokenExportAndImport_roundTripThroughJni() {
         initialize()
         val project = HolderNative.createProject("Recovery 🚀", "encrypted_git")
-        val pin = "1234-秘密"
+        val pin = "velvet badger-秘密"
         val exported = HolderNative.exportRecoveryToken(project.projectId, pin, team.holder.android.contract.RecoveryTokenExportRequestPurpose.SHARE)
         assertEquals(project.projectId, exported.projectId)
         assertTrue(exported.keyId.isNotEmpty())
 
         HolderNative.importRecoveryToken(project.projectId, pin, exported.recoveryToken)
+        // Naming whoever was invited mustn't keep it from opening.
+        HolderNative.importRecoveryToken(project.projectId, pin, OpenedFile.withInvitation(exported.recoveryToken, 40))
         val global = HolderNative.importRecoveryTokenGlobal(pin, exported.recoveryToken)
         assertEquals(project.projectId, global.projectId)
         assertFalse(global.projectCreated)
@@ -606,7 +608,7 @@ class HolderNativeIntegrationTest {
     fun globalRecoveryImport_createsProjectOnFreshDevice() {
         initialize()
         val project = HolderNative.createProject("New device recovery", "encrypted_git")
-        val pin = "9876"
+        val pin = "velvet badger lantern"
         val token = HolderNative.exportRecoveryToken(project.projectId, pin, team.holder.android.contract.RecoveryTokenExportRequestPurpose.SHARE).recoveryToken
         val originalDataDir = dataDir
         HolderNative.close()
@@ -631,7 +633,7 @@ class HolderNativeIntegrationTest {
         val sourceDir = dataDir
         val remote = sourceDir.resolve("remote-repo")
         HolderNative.updateProjectGitRemote(project.projectId, remote.absolutePath)
-        val pin = "9876"
+        val pin = "velvet badger lantern"
         val token = HolderNative.exportRecoveryToken(project.projectId, pin, team.holder.android.contract.RecoveryTokenExportRequestPurpose.SHARE).recoveryToken
         HolderNative.close()
         dataDir = context.cacheDir.resolve("holder-jni-retry-${UUID.randomUUID()}")

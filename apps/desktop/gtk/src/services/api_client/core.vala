@@ -53,6 +53,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientProjectsEndpoints.create_project(this, name, privacy_mode); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
+    public async string generate_password() throws Error {
+        return yield ApiClientProjectsEndpoints.generate_password(this);
+    }
+
     public async ProjectRecoveryTokenExport export_project_recovery_token( // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         string project_id,
         string pin,

@@ -1,14 +1,5 @@
 namespace HolderLinux {
 
-internal class RecoverySavePreparation : Object {
-    public string payload { get; construct; }
-    public string default_filename { get; construct; }
-
-    public RecoverySavePreparation(string payload, string default_filename) {
-        Object(payload: payload, default_filename: default_filename);
-    }
-}
-
 internal class RecoveryUiController : Object, IRecoveryDialogOps {
     private RecoveryController recovery_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field declaration-only coverage artifact
 
@@ -33,41 +24,6 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
         }
         toast_requested("Password is required.");
         return false;
-    }
-
-    public async RecoverySavePreparation? prepare_export_save(Project? project, string pin) {
-        if (project == null) {
-            toast_requested("Select a project first.");
-            return null;
-        }
-        try {
-            var payload = yield recovery_controller.export_recovery_token(project.project_id, pin);
-            return new RecoverySavePreparation(
-                payload,
-                recovery_controller.build_default_filename(project.name)
-            );
-        } catch (Error e) {
-            error_reported("Couldn't save the recovery file", e.message);
-            return null;
-        }
-    }
-
-    public bool save_payload_to_path(string? path, string payload) {
-        if (accepted_path(path) == null) {
-            error_reported(
-                "Couldn't save the recovery file",
-                "Please choose a local filesystem path."
-            );
-            return false;
-        }
-        try {
-            recovery_controller.save_payload_to_path(path, payload);
-            toast_requested("Saved the recovery file.");
-            return true;
-        } catch (Error e) {
-            error_reported("Couldn't save the recovery file", e.message);
-            return false;
-        }
     }
 
     public string? load_import_payload_from_path(string? path) {

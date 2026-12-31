@@ -27,13 +27,13 @@ struct RecoveryTokenOptions {
 
 std::string recovery_token_usage(const std::string& subcommand) {
   if (subcommand == "export") {
-    return "Usage: holderctl recovery-token export --pin <pin> [--out <file>]";
+    return "Usage: holderctl recovery-token export --pin <password> [--out <file>]";
   }
   if (subcommand == "import") {
-    return "Usage: holderctl recovery-token import --pin <pin> (--file <file> | --token <token>)";
+    return "Usage: holderctl recovery-token import --pin <password> (--file <file> | --token <token>)";
   }
   if (subcommand == "import-global") {
-    return "Usage: holderctl recovery-token import-global --pin <pin> (--file <file> | --token <token>)";
+    return "Usage: holderctl recovery-token import-global --pin <password> (--file <file> | --token <token>)";
   }
   return "Usage: holderctl recovery-token <export|import|import-global> ...";
 }
