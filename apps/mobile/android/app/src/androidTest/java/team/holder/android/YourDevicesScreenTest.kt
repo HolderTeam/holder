@@ -1,0 +1,63 @@
+package team.holder.android
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import team.holder.android.contract.HomeDevice
+import team.holder.android.ui.screens.YourDevicesContent
+
+/** The list of devices, and what it asks before taking one off. */
+@RunWith(AndroidJUnit4::class)
+class YourDevicesScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var devices by mutableStateOf<List<HomeDevice>?>(emptyList())
+    private val calls = mutableListOf<String>()
+
+    @Test
+    fun takingADeviceOffTheList() {
+        compose.setContent {
+            MaterialTheme {
+                YourDevicesContent(
+                    devices = devices, servers = listOf("GitHub", "git.example.com"), busy = false, problem = null,
+                    snackbar = SnackbarHostState(), onBack = {}, onOpenUrl = { calls += it }, onRemove = { calls += it.deviceId },
+                )
+            }
+        }
+        compose.onNodeWithText("Your devices are listed here once Home has synced.").assertIsDisplayed()
+
+        devices = listOf(
+            HomeDevice("d1", "Alice's Pixel", 1, 1, null, true),
+            HomeDevice("d2", "Old tablet", 1, null, "SHA256:abc", false),
+        )
+        compose.onNodeWithText("This device").assertIsDisplayed()
+        // Only the other one can go.
+        compose.onAllNodesWithText("Remove…").assertCountEquals(1)
+        compose.onNodeWithText("Remove…").performClick()
+        compose.onNodeWithText("Remove “Old tablet”?").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(emptyList<String>(), calls)
+
+        compose.onNodeWithText("Remove…").performClick()
+        compose.onNodeWithText("SHA256:abc").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Holder's Access on GitHub").performScrollTo().performClick()
+        compose.onNodeWithText("Remove from List").performClick()
+        assertEquals(listOf("https://github.com/settings/apps/authorizations", "d2"), calls)
+    }
+}

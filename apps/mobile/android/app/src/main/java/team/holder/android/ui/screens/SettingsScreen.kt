@@ -26,7 +26,7 @@ import androidx.compose.ui.Modifier
 /**
  * The Settings index -- one row per subpage, each its own screen/back-stack entry
  * (AppearanceSettingsScreen, EditorSettingsScreen, BackupSettingsScreen, SyncSettingsScreen,
- * StorageSettingsScreen, PrivacySettingsScreen, LanguagesSettingsScreen, DevelopersSettingsScreen, AboutSettingsScreen). Split out of what used to be one long scrolling
+ * StorageSettingsScreen, YourDevicesScreen, PrivacySettingsScreen, LanguagesSettingsScreen, DevelopersSettingsScreen, AboutSettingsScreen). Split out of what used to be one long scrolling
  * screen once it grew too long to navigate comfortably -- Theme, Font, Editor prefs, Backup,
  * GitHub, Google Drive and S3 all stacked in a single Column. Each subpage now owns its own
  * scroll position and remembered dialog/menu state instead of all of it living together
@@ -47,6 +47,7 @@ fun SettingsScreen(
     onAboutClick: () -> Unit,
     onRecoverProjectClick: () -> Unit,
     onUseMyHomeClick: () -> Unit,
+    onDevicesClick: () -> Unit,
 ) {
     var showMissing by rememberSaveable { mutableStateOf(false) }
     if (showMissing) MissingProjects(onChanged = {}, onDismiss = { showMissing = false })
@@ -70,6 +71,7 @@ fun SettingsScreen(
             SettingsIndexRow("Sync", "Background git sync, GitHub", onSyncClick)
             SettingsIndexRow("Storage", "Google Drive, S3-compatible storage", onStorageClick)
             SettingsIndexRow("Import Project", "Import an existing project", onRecoverProjectClick)
+            SettingsIndexRow("Your Devices", "See which use your Home, or remove one", onDevicesClick)
             SettingsIndexRow("I Already Use Holder", "Import my existing data", onUseMyHomeClick)
             SettingsIndexRow("Projects Not on This Device", "See why, or bring one back") { showMissing = true }
             SettingsIndexRow("Privacy", "Text and language features", onPrivacyClick)
