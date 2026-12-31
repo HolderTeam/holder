@@ -23,14 +23,17 @@ std::array<unsigned char, kPrivacyKeyBytes> key_from_base64(const std::string& b
 std::string encrypt_envelope_v1(
     const std::string& plaintext,
     const std::array<unsigned char, kPrivacyKeyBytes>& key,
-    const std::string& key_id
+    const std::string& key_id,
+    const std::string& associated_data = ""
 );
+// associated_data isn't stored: decryption fails unless it is given the same again.
 // iv here means the 24-byte unique per-message value for XChaCha20-Poly1305.
 
 std::string decrypt_envelope_v1(
     const std::string& envelope,
     const std::array<unsigned char, kPrivacyKeyBytes>& key,
-    const std::string& expected_key_id
+    const std::string& expected_key_id,
+    const std::string& associated_data = ""
 );
 
 } // namespace holder::privacy

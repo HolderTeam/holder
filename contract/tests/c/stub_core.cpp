@@ -1012,6 +1012,10 @@ RebuildResult rebuild_project(holder_context& context, const RebuildRequest& req
   return {request.project_id, 1, 2, 3, 4};
 }
 
+GeneratedPassword generate_password() {
+  return {"six words"};
+}
+
 ReindexResult reindex_search(holder_context& context) {
   (void)context;
   return {"Reindex complete."};

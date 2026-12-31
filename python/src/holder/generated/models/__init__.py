@@ -247,6 +247,8 @@ from .extraction_preview_response import ExtractionPreviewResponse
 from .extraction_provenance import ExtractionProvenance
 from .extraction_response import ExtractionResponse
 from .extraction_source import ExtractionSource
+from .generated_password import GeneratedPassword
+from .generated_password_response import GeneratedPasswordResponse
 from .get_ai_messages_include_deleted import GetAiMessagesIncludeDeleted
 from .get_ai_messages_message_id_backlinks_include_deleted import (
     GetAiMessagesMessageIdBacklinksIncludeDeleted,
@@ -792,6 +794,8 @@ __all__ = (
     "ExtractionProvenance",
     "ExtractionResponse",
     "ExtractionSource",
+    "GeneratedPassword",
+    "GeneratedPasswordResponse",
     "GetAiMessagesIncludeDeleted",
     "GetAiMessagesMessageIdBacklinksIncludeDeleted",
     "GetAiMessagesMessageIdLinksIncludeDeleted",

@@ -103,6 +103,7 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
     public async string create_project(string name, string privacy_mode = "encrypted_git") throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
+    public async string generate_password() throws Error { throw new IOError.NOT_SUPPORTED("unused"); }
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id, string pin, string purpose
     ) throws Error { throw new IOError.NOT_SUPPORTED("unused"); }

@@ -343,6 +343,10 @@ RebuildResult rebuild_project(holder_context& context, const RebuildRequest&) {
   context.invoke("rebuild_project");
   return {};
 }
+GeneratedPassword generate_password() {
+  dispatching->invoke("generate_password");
+  return {"six words"};
+}
 ReindexResult reindex_search(holder_context& context) {
   context.invoke("reindex_search");
   return {};
@@ -1940,6 +1944,7 @@ TEST_CASE(
             }},
        }},
       {"reindex_search", "POST", "/reindex", "", {}},
+      {"generate_password", "POST", "/passwords/generate", "", {}},
       {"export_project_recovery_token",
        "POST",
        "/projects/a/recovery-token/export",
@@ -1981,6 +1986,11 @@ TEST_CASE(
             [] {
               throw holder::contract::RecoveryTokenInvalid("operation rejected");
             }},
+           {"recovery_token_from_another_version",
+            400,
+            [] {
+              throw holder::contract::RecoveryTokenFromAnotherVersion("operation rejected");
+            }},
            {"keyring_unavailable",
             503,
             [] {
@@ -2006,6 +2016,11 @@ TEST_CASE(
             400,
             [] {
               throw holder::contract::RecoveryTokenInvalid("operation rejected");
+            }},
+           {"recovery_token_from_another_version",
+            400,
+            [] {
+              throw holder::contract::RecoveryTokenFromAnotherVersion("operation rejected");
             }},
            {"keyring_unavailable",
             503,

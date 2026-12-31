@@ -58,7 +58,7 @@ struct Host {
   }
   std::string export_token(const std::string& id) {
     const holder_project_recovery_token_export_result* result = nullptr;
-    const holder_recovery_token_export_request request{"1234"};
+    const holder_recovery_token_export_request request{"velvet badger lantern"};
     REQUIRE(
         holder_export_project_recovery_token(
             &context,
@@ -145,7 +145,7 @@ TEST_CASE(
   holder::git::GitRepo repository;
   repository.open_existing(project.root_path);
   const auto head = repository.head_oid();
-  const holder_recovery_token_export_request request{"1234"};
+  const holder_recovery_token_export_request request{"velvet badger lantern"};
   const holder_project_recovery_token_export_result* result = nullptr;
   {
     InjectFailure fault(failure);
@@ -163,7 +163,8 @@ TEST_CASE(
   }
   CHECK(result == nullptr);
   REQUIRE(host.error != nullptr);
-  CHECK(std::string(holder_error_message(host.error)) == "recovery token cryptography failed");
+  CHECK(std::string(holder_error_message(host.error))
+            .starts_with("recovery token cryptography failed"));
   const auto stored = holder::project::ProjectRepo(host.db).get(project.project_id);
   REQUIRE(stored.has_value());
   CHECK(stored->project_key_id == project.project_key_id);
@@ -174,7 +175,7 @@ TEST_CASE(
   CHECK(repository.head_oid() == head);
   CHECK(
       holder::privacy::inspect_recovery_token(
-          "1234",
+          "velvet badger lantern",
           holder::message::read(original_token).payload.dump()
       )
           .project_id == project.project_id
@@ -201,7 +202,7 @@ TEST_CASE(
   repository.open_existing(project.root_path);
   const auto head = repository.head_oid();
   Host target;
-  const holder_recovery_token_import_request request{"1234", token.c_str()};
+  const holder_recovery_token_import_request request{"velvet badger lantern", token.c_str()};
   const holder_recovery_token_global_import_result* imported = nullptr;
   const holder_project_recovery_token_import_result* local = nullptr;
   Host& host = global ? target : source;
@@ -222,7 +223,7 @@ TEST_CASE(
                                     &local,
                                     &host.error
                                 );
-    CHECK(status == HOLDER_ERROR_RECOVERY_TOKEN_INVALID);
+    CHECK(status == HOLDER_ERROR_DATA_CORRUPTED);
     CHECK(fault.consumed());
   }
   CHECK(imported == nullptr);
