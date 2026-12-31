@@ -400,6 +400,53 @@ ProjectSyncResult sync_once(
   return result;
 }
 
+// Two Homes that became one may have listed the project at different addresses. The listed one is
+// used if it works, and gets what is at the other. If it's gone, the one that works is listed.
+ProjectSyncResult sync_every_address(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const ProjectSyncRequest& request
+) {
+  auto result = sync_once(db, fts, git, project_id, request);
+  if (!request.pull) return result;
+  const auto probe = [&](const std::string& address) {
+    const auto adapter = git.lock_adapter();
+    return git.probe_remote_url(address).status;
+  };
+  const auto never_works = [](holder::git::RemoteProbeStatus status) {
+    return status == holder::git::RemoteProbeStatus::NotFound ||
+           status == holder::git::RemoteProbeStatus::InvalidRemoteUrl;
+  };
+  try {
+    // There and back for each of two, which is more than there will ever be.
+    for (int step = 0; step < 4; ++step) {
+      const bool pulled = result.pull.status == PullPhaseStatus::Succeeded;
+      const auto other =
+          holder::home::other_address(db, git, project_id, step == 0 && !pulled, request.now);
+      if (!other) break;
+      const auto status = probe(other->address);
+      if (status == holder::git::RemoteProbeStatus::Reachable) {
+        const bool moved =
+            other->listed
+                ? holder::home::use_listed_address(db, git, project_id, *other, pulled, request.now)
+                : holder::home::visit_other_address(db, git, project_id, *other, request.now);
+        if (!moved) break;
+        result = sync_once(db, fts, git, project_id, request);
+      } else if (other->listed && pulled && never_works(status)) {
+        holder::home::list_address_here(db, git, project_id, *other, request.now);
+        break;
+      } else if (other->listed) {
+        break; // Offline, for example. Until it answers, the project stays where it is.
+      }
+    }
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't look for project {} elsewhere yet: {}", project_id, error.what());
+  }
+  return result;
+}
+
 } // namespace
 
 ProjectSyncResult run_project_sync(
@@ -417,7 +464,7 @@ ProjectSyncResult run_project_sync(
       spdlog::warn("Can't finish merging Home before it syncs: {}", error.what());
     }
   }
-  auto result = sync_once(db, fts, git, project_id, request);
+  auto result = sync_every_address(db, fts, git, project_id, request);
   if (!request.finish_home || result.pull.status != PullPhaseStatus::Succeeded ||
       holder::home::home_to_finish(db) != project_id)
     return result;
