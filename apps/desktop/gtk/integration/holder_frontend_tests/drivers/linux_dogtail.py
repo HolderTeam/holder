@@ -376,8 +376,7 @@ class LinuxDogtailDriver(FrontendDriver):
         )
 
     def toggle_find_replace_panel(self) -> None:
-        self._click_named_control("More for this card")
-        self._click_app_named_control("Find and Replace")
+        self._activate_window_action("find-replace")
 
     def find_replace_panel_is_visible(self) -> bool:
         try:
