@@ -307,6 +307,14 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
   context.invoke("list_project_activity");
   return {};
 }
+std::vector<HomeDevice> list_home_devices(holder_context& context) {
+  context.invoke("list_home_devices");
+  return {};
+}
+std::vector<HomeDevice> remove_home_device(holder_context& context, std::string) {
+  context.invoke("remove_home_device");
+  return {};
+}
 std::vector<MissingProject> list_missing_projects(holder_context& context, bool) {
   context.invoke("list_missing_projects");
   return {};
@@ -661,6 +669,38 @@ Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
   return {};
 }
+Page<GitAuthorObservation>
+list_git_authors(holder_context& context, std::string, std::int32_t limit, std::optional<std::string>) {
+  REQUIRE(limit == 2);
+  context.invoke("list_git_authors");
+  return {};
+}
+Claim confirm_git_author(holder_context& context, std::string, const GitAuthorConfirmation& match) {
+  REQUIRE(match.identity_id == "i");
+  REQUIRE(match.name == "Bob");
+  REQUIRE(match.email == "bob@example.org");
+  context.invoke("confirm_git_author");
+  return {};
+}
+Page<Claim>
+list_git_author_claims(holder_context& context, std::string, std::optional<std::string> person, std::int32_t, std::optional<std::string>) {
+  REQUIRE(person == "i");
+  context.invoke("list_git_author_claims");
+  return {};
+}
+GitAuthorResolution resolve_git_author(
+    holder_context& context,
+    std::string,
+    std::string name,
+    std::string email,
+    long long when
+) {
+  REQUIRE(name == "Bob");
+  REQUIRE(email == "bob@example.org");
+  REQUIRE(when == 42);
+  context.invoke("resolve_git_author");
+  return {};
+}
 Claim propose_identity_match(
     holder_context& context,
     std::string,
@@ -768,6 +808,10 @@ TEST_CASE(
          throw holder::contract::RepositoryLocked("operation rejected");
        }},
   };
+  auto author_read = identity_read;
+  author_read.push_back({"history_unavailable", 503, [] {
+                           throw holder::contract::HistoryUnavailable("operation rejected");
+                         }});
   auto identity_write = identity_read;
   identity_write.push_back({"conflict", 409, [] {
                               throw holder::contract::Conflict("operation rejected");
@@ -818,6 +862,22 @@ TEST_CASE(
       {"list_claims",
        "GET",
        "/projects/a/claims?object_type=identity&object_id=i",
+       "",
+       identity_read},
+      {"list_git_authors", "GET", "/projects/a/git-authors?limit=2", "", author_read},
+      {"confirm_git_author",
+       "POST",
+       "/projects/a/git-authors/claims",
+       R"({"identity_id":"i","name":"Bob","email":"bob@example.org"})",
+       identity_write},
+      {"list_git_author_claims",
+       "GET",
+       "/projects/a/git-authors/claims?identity_id=i",
+       "",
+       identity_read},
+      {"resolve_git_author",
+       "GET",
+       "/projects/a/git-authors/resolve?name=Bob&email=bob@example.org&authored_at=42",
        "",
        identity_read},
       {"propose_identity_match",

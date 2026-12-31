@@ -299,6 +299,14 @@ from .get_projects_project_id_identities_identity_id_milestones_outcome import (
 from .get_projects_project_id_identities_identity_id_milestones_role import (
     GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole,
 )
+from .git_author_confirmation import GitAuthorConfirmation
+from .git_author_observation import GitAuthorObservation
+from .git_author_observation_page import GitAuthorObservationPage
+from .git_author_observation_page_response import GitAuthorObservationPageResponse
+from .git_author_resolution import GitAuthorResolution
+from .git_author_resolution_reason import GitAuthorResolutionReason
+from .git_author_resolution_response import GitAuthorResolutionResponse
+from .git_author_resolution_state import GitAuthorResolutionState
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
@@ -355,6 +363,8 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_device import HomeDevice
+from .home_device_list_response import HomeDeviceListResponse
 from .home_invitation import HomeInvitation
 from .home_invitation_number import HomeInvitationNumber
 from .home_invitation_response import HomeInvitationResponse
@@ -876,6 +886,14 @@ __all__ = (
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
     "GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome",
     "GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole",
+    "GitAuthorConfirmation",
+    "GitAuthorObservation",
+    "GitAuthorObservationPage",
+    "GitAuthorObservationPageResponse",
+    "GitAuthorResolution",
+    "GitAuthorResolutionReason",
+    "GitAuthorResolutionResponse",
+    "GitAuthorResolutionState",
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",
@@ -932,6 +950,8 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeDevice",
+    "HomeDeviceListResponse",
     "HomeInvitation",
     "HomeInvitationNumber",
     "HomeInvitationResponse",

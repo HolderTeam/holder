@@ -990,7 +990,7 @@ ProjectListChanges settle_project_list(
     if (!home) return {};
     settle_home_keys(*home);
     const auto changes = ProjectList(db, git, *home, now).settle();
-    note_this_device_joined(git, *home, now);
+    list_this_device(git, *home, db.path().parent_path(), now);
     return changes;
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());

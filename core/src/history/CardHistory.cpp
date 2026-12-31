@@ -610,6 +610,9 @@ CardHistoryPage CardHistoryService::list(
   auto raw_cursor = cursor;
   std::optional<std::string> last_consumed_oid;
   bool source_has_more = true;
+  // The save read last, and whether AI wrote or edited it. Reading one in an encrypted project
+  // is slow, and each is compared with the saves on both sides.
+  std::pair<std::string, bool> last_credit;
   // One budget for the whole request: skipped commits about other resources count too.
   auto budget = max_scanned_commits_;
   while (source_has_more) {
@@ -645,17 +648,22 @@ CardHistoryPage CardHistoryService::list(
       // An encrypted project's ordinary commit messages reveal no AI attribution.
       // Check the card locally before grouping adjacent text saves.
       const auto credited_update = [&](const std::string& oid, const std::string& message) {
-        return project.privacy_mode == "encrypted_git" && message.starts_with("Update card ") &&
-               holder::core::ai_credit(snapshot_at(repo, project, card_id, oid).card) !=
-                   holder::core::AiCredit::None;
+        if (project.privacy_mode != "encrypted_git" || !message.starts_with("Update card "))
+          return false;
+        if (last_credit.first != oid) {
+          const auto saved = snapshot_at(repo, project, card_id, oid);
+          last_credit = {oid, holder::core::ai_credit(saved.card) != holder::core::AiCredit::None};
+        }
+        return last_credit.second;
       };
       // Only the card's own edits group; attachment events always stand alone.
       if (!page.entries.empty() && card_commit && !page.entries.back().resource_id &&
-          may_group(page.entries.back(), commit) && !credited_update(commit.oid, commit.message) &&
+          may_group(page.entries.back(), commit) &&
           !credited_update(
               page.entries.back().first_oid,
               page.entries.back().saves.front().message
-          )) {
+          ) &&
+          !credited_update(commit.oid, commit.message)) {
         auto& entry = page.entries.back();
         entry.first_oid = commit.oid;
         entry.started_at = commit.committed_at;

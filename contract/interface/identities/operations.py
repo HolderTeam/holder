@@ -4,10 +4,11 @@ from typing import Annotated, Literal
 
 from fastapi import Body, Path, Query
 
-from authoring import Contract, Int32, McpTool, ProjectAuthority
+from authoring import Contract, Int32, McpTool, ProjectAuthority, Timestamp
 from authoring.routes import ResourceOperation
 
 from ..errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from ..history.errors import HistoryUnavailable
 from ..links.models import Link
 from ..milestones.models import DateTime
 from ..pagination.models import Page
@@ -17,6 +18,9 @@ from .briefing import IdentityBriefing
 from .models import (
     Claim,
     ClaimId,
+    GitAuthorConfirmation,
+    GitAuthorObservation,
+    GitAuthorResolution,
     Identity,
     IdentityGroup,
     IdentityId,
@@ -171,6 +175,7 @@ def register(contract: Contract) -> None:
         Names must contain a non-whitespace character. Holder keeps the original spelling.
         References must be in this project. A correction cites the original without withdrawing it.
         Record independent accounts separately, even when they agree.
+        Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
         Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
         These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
         """
@@ -195,6 +200,58 @@ def register(contract: Contract) -> None:
 
         Pages are ordered by claim ID, including withdrawn assertions and references to unavailable objects.
         A relationship to the same object appears once.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/git-authors",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=50),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable])
+    def list_git_authors(
+        project_id: Annotated[ProjectId, Path()],
+        limit: Annotated[Int32, Query(ge=1, le=200)] = 50,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue the same project's commit walk.")] = None,
+    ) -> Page[GitAuthorObservation]:
+        """Review recorded Git authors, one observation per commit, newest first in project history order.
+
+        Repeated authors retain their individual commit IDs and author times. No host lookup is made.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/git-authors/claims",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
+    def confirm_git_author(
+        project_id: Annotated[ProjectId, Path()],
+        confirmation: Annotated[GitAuthorConfirmation, Body()],
+    ) -> Claim:
+        """Record the user's explicit Git author association. This creates a git_author text claim on the person.
+
+        Use the exact name and email from list_git_authors. Both must be nonblank with no angle brackets or
+        line breaks. Never infer consent or account ownership from an address. Use withdraw_claim to undo.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/git-authors/claims",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_git_author_claims(
+        project_id: Annotated[ProjectId, Path()],
+        identity_id: Annotated[IdentityId | None, Query(description="Only this person's associations.")] = None,
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue the same listing.")] = None,
+    ) -> Page[Claim]:
+        """Inspect unwithdrawn Git author associations in claim ID order, including past and future periods."""
+
+    @contract.route("GET", "/projects/{project_id}/git-authors/resolve",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def resolve_git_author(
+        project_id: Annotated[ProjectId, Path()],
+        name: Annotated[str, Query(description="Exact Git author name.")],
+        email: Annotated[str, Query(description="Exact Git author email.")],
+        authored_at: Annotated[Timestamp, Query(description="Author time in Unix seconds.")],
+    ) -> GitAuthorResolution:
+        """Resolve the exact author pair at the commit's author time using only explicit project claims.
+
+        Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
+        Contact details, host logins, the current remote and same-person links never assign commits.
         """
 
     @contract.route("POST", "/projects/{project_id}/identities/{identity_id}/matches",

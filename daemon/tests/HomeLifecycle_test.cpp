@@ -105,6 +105,16 @@ bool route_project(
 
 } // namespace
 
+TEST_CASE("The daemon says what this computer is called", "[home]") {
+  HomeLifecycle world;
+  world.create_home();
+  const auto named = nlohmann::json::parse(
+      read_lifecycle_file(world.paths.db_path().parent_path() / "this-device.json")
+  );
+  CHECK_FALSE(named.at("name").get<std::string>().empty());
+  CHECK(named.at("name").get<std::string>().find('.') == std::string::npos);
+}
+
 TEST_CASE("Encrypted Home survives restart and schema upgrade", "[home-lifecycle][upgrade]") {
   HomeLifecycle fixture;
   const auto original = fixture.create_home();

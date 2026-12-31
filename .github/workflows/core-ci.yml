@@ -255,7 +255,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             cmake catch2 ninja-build pkg-config libssl-dev nlohmann-json3-dev \
             libyaml-cpp-dev libspdlog-dev libsqlite3-dev libsodium-dev \
-            libgit2-dev libmd4c-dev libutf8proc-dev libstemmer-dev libsecret-1-dev lcov gcovr
+            libgit2-dev libmd4c-dev libutf8proc-dev libstemmer-dev libsecret-1-dev lcov
+
+      - name: Install gcovr
+        # Ubuntu 24.04 has 7.0, which can't read coverage of files with 10,000 lines or more.
+        run: pipx install gcovr==7.2
 
       - name: Restore coverage compiler cache
         id: compiler-cache

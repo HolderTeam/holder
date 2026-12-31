@@ -651,6 +651,20 @@ UPDATE schema_version SET version = 26 WHERE version = 25;
   tx.commit();
 }
 
+void migrate_v26_to_v27(Db& db) {
+  Tx tx(db);
+  db.exec(R"SQL(
+CREATE INDEX IF NOT EXISTS idx_claims_git_author
+  ON claims(project_id, json_extract(record_json, '$.value.text'), claim_id)
+  WHERE subject_type = 'identity' AND property = 'git_author';
+CREATE INDEX IF NOT EXISTS idx_claims_git_listing
+  ON claims(project_id, claim_id)
+  WHERE subject_type = 'identity' AND property = 'git_author';
+UPDATE schema_version SET version = 27 WHERE version = 26;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -822,6 +836,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 25:
       migrate_v25_to_v26(db);
       version = 26;
+      migrated = true;
+      break;
+    case 26:
+      migrate_v26_to_v27(db);
+      version = 27;
       migrated = true;
       break;
     default:

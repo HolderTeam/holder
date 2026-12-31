@@ -1,4 +1,4 @@
--- schema.sql (schema version 26)
+-- schema.sql (schema version 27)
 -- Local-first Holder schema: projects, identities, claims, cards, links, milestones, resources, AI and FTS5.
 -- The app/server is responsible for keeping FTS tables in sync (no triggers in v0.1).
 
@@ -52,6 +52,12 @@ CREATE INDEX IF NOT EXISTS idx_claims_target
   ON claims(project_id, target_type, target_id, property) WHERE target_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_claims_name
   ON claims(project_id, name_key, subject_id) WHERE name_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_claims_git_author
+  ON claims(project_id, json_extract(record_json, '$.value.text'), claim_id)
+  WHERE subject_type = 'identity' AND property = 'git_author';
+CREATE INDEX IF NOT EXISTS idx_claims_git_listing
+  ON claims(project_id, claim_id)
+  WHERE subject_type = 'identity' AND property = 'git_author';
 
 -- At offset zero store the whole name search key. Later rows hold its words.
 -- Byte offsets are in claims.name_key and the search key respectively.
@@ -646,7 +652,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 26 if empty
+-- Initialize schema version to 27 if empty
 INSERT INTO schema_version(version)
-SELECT 26
+SELECT 27
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

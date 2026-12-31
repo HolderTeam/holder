@@ -1295,6 +1295,66 @@ TEST_CASE("Card history decrypts encrypted project versions", "[history][git][pr
   CHECK(comparison.to.body == "Second secret\n");
 }
 
+TEST_CASE(
+    "Encrypted card history keeps AI saves apart from the edits around them",
+    "[history][git][privacy][ai-credit]"
+) {
+  const auto root = history_temp_dir();
+  holder::test::EnvGuard keystore_env("HOLDER_TEST_KEYSTORE_DIR", (root / "keystore").string());
+  const std::string id = "abcd-encrypted-credit";
+  holder::model::Project project;
+  project.project_id = "project-history";
+  project.root_path = (root / "repo").string();
+  project.privacy_mode = "encrypted_git";
+  project.created_at = 1;
+  project.updated_at = 1;
+  auto db = holder::test::open_db_with_schema(root / "holder.db");
+  holder::project::ProjectRepo projects(db);
+  projects.create(project);
+  project.project_key_id = holder::privacy::ensure_project_key_material(
+      projects,
+      project.project_id,
+      std::nullopt,
+      2,
+      []() {
+        return std::string("history-key");
+      }
+  );
+
+  holder::git::GitRepo repo;
+  repo.open_or_init(project.root_path);
+  // Git's messages say nothing about AI here; only the saved cards do.
+  const auto save = [&](const std::string& body, holder::core::AiCredit credit) {
+    auto file = holder::core::parse_card_file(card_file(id, "Notes", body));
+    holder::core::set_ai_credit(file, credit);
+    const auto path = holder::core::card_rel_path(id);
+    repo.write_file(
+        path,
+        holder::privacy::encrypt_project_blob(
+            project.project_id,
+            *project.project_key_id,
+            holder::core::render_card_file(file)
+        )
+    );
+    repo.stage_path(path);
+    repo.commit("Update card Notes");
+  };
+  using enum holder::core::AiCredit;
+  save("1", None);
+  save("2", None);
+  save("3", None);
+  save("4", Edited);
+  save("5", Edited);
+  save("6", None);
+  save("7", None);
+
+  const auto page = holder::history::CardHistoryService().list(project, id);
+  std::vector<std::size_t> saves;
+  for (const auto& entry : page.entries)
+    saves.push_back(entry.saves.size());
+  CHECK(saves == std::vector<std::size_t>{2, 1, 1, 3});
+}
+
 TEST_CASE("Card history fails closed for a damaged encrypted envelope", "[history][git][privacy]") {
   const auto root = history_temp_dir();
   holder::test::EnvGuard keystore_env("HOLDER_TEST_KEYSTORE_DIR", (root / "keystore").string());

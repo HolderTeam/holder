@@ -7,11 +7,36 @@ from fastapi import Body, Path
 from authoring import Contract, Field
 from authoring.routes import ErrorResponse
 
-from ..errors import AccessDenied, Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, RepositoryLocked
-from .models import HomeInvitation, HomeInvitationNumber, HomeJoinProgress, HomeToJoin
+from ..errors import AccessDenied, Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from .models import HomeDevice, HomeInvitation, HomeInvitationNumber, HomeJoinProgress, HomeToJoin
 
 
 def register(contract: Contract) -> None:
+    @contract.route("GET", "/home/devices", errors=[KeyringUnavailable, KeyMissing, DataCorrupted])
+    def list_home_devices() -> list[HomeDevice]:
+        """List the devices that use the person's Home, oldest first.
+
+        Each lists itself when Home syncs, so there are none before that, or without a Home. Those that were taken off
+        the list aren't here.
+        """
+
+    @contract.route("DELETE", "/home/devices/{device_id}",
+                    errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def remove_home_device(device_id: Annotated[str, Path(min_length=1)]) -> list[HomeDevice]:
+        """Take a device off the list, on all of the person's devices once Home has synced. Returns those that are left.
+
+        That doesn't lock it out, and it keeps what it has. To keep a lost one from getting more, the person has to block
+        it on the Git server. The device this is asked on is a Conflict.
+        """
+
+    @contract.core_operation(errors=[])
+    def name_this_device(name: str, ssh_key: str | None) -> None:
+        """Say what this device calls itself, for the list of devices in Home.
+
+        Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the fingerprint of
+        the device's own SSH key, if it has one.
+        """
+
     @contract.route("POST", "/home/invitations", core=False, responses={
         503: {"model": ErrorResponse, "description": "Adding a device isn't turned on"},
     })
