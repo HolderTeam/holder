@@ -2034,15 +2034,15 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     // From one of the project's places, or from help. Clicking another project opens it anyway.
-    private void back_to_project() {
-        var project_id = controller.selected_project_id();
-        if (page_shown && project_id != null) {
+    internal void back_to_project(string project_id) {
+        if (controller.selected_project_id() != project_id) return;
+        if (page_shown) {
             page_shown = false;
             var card_id = controller.selected_card_id();
             if (card_id != null) {
                 controller.load_card_by_id.begin((!) card_id);
             } else {
-                selection_intent_orchestrator.select_project_with_transition.begin((!) project_id);
+                selection_intent_orchestrator.select_project_with_transition.begin(project_id);
             }
         }
         if (workspace.open_place != null) {

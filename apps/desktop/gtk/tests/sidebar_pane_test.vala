@@ -497,6 +497,14 @@ private void test_the_open_project_lists_its_places() {
     h.pane.set_open_place("trash");
     for (int i = 0; i < places.size; i++) assert(places[i].get_active() == (i == places.size - 1));
 
+    // Enter on a project does what a click on its name does.
+    string? clicked = null;
+    h.pane.project_clicked.connect((project_id) => { clicked = project_id; });
+    var lists = new Gee.ArrayList<Gtk.ListView>();
+    sb_collect_list_views(h.pane.widget, lists);
+    lists[0].activate(1);
+    assert(clicked == "p2");
+
     // They follow the open project.
     var before = places[0];
     ((Gtk.SingleSelection) h.project_selection).set_selected(1);

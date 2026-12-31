@@ -244,6 +244,13 @@ private void test_a_place_stays_until_something_is_chosen() {
     f.window.show_loaded_card();
     assert(workspace.open_place == "history");
 
+    // Nor is a click on another project's name, before that project is there.
+    f.window.back_to_project("p-other");
+    assert(workspace.open_place == "history");
+    f.window.back_to_project("p1");
+    assert(workspace.open_place == null);
+    workspace.show_place("history");
+
     // Clicking the card that is open behind it is.
     workspace.toolbox.history_card_open_requested("c1");
     assert(wait_for_condition(() => workspace.open_place == null));
