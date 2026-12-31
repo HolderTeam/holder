@@ -42,8 +42,17 @@ void use_home(
     const std::function<void()>& send = {}
 );
 
-// The Home that was taking in another when Holder was stopped, if there is one. Give it to use_home
-// at startup, before anything reads or syncs it: some cards are in both.
+// Whether this device's Home syncs somewhere, so use_home would refuse to replace it. Not one whose
+// key is gone.
+bool home_stays(holder::platform::Db& db);
+
+// In a project that this device joined as its person's Home, until use_home has made it so. It
+// never leaves the device.
+inline constexpr const char* kJoinedHomePath = ".git/holder-joined-home";
+
+// What Holder was stopped in the middle of, if anything: a Home that was taking in another, or one
+// this device joined, once it has its cards. Give it to use_home at startup, before anything reads
+// or syncs it: some cards can be in both.
 std::optional<std::string> home_to_finish(holder::platform::Db& db);
 
 // Notes that [home] is to take in the one called [from], once it has been fetched.

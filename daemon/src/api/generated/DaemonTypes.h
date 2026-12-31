@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon boundary records and handler signatures.
 #pragma once
@@ -40,6 +40,9 @@ class SessionManager;
 namespace holder::github {
 struct GitHubSharing;
 }
+namespace holder::home {
+class DeviceInvitations;
+}
 
 namespace holder::api::support {
 class EventService;
@@ -49,6 +52,20 @@ struct RequestSocket;
 namespace holder::api {
 class TranslationPreviewJobs;
 class TagAssignments;
+struct HomeInvitation {
+  std::string invitation_id{};
+  std::string status{};
+  std::optional<std::string> code{};
+  std::optional<std::string> device_name{};
+  bool wrong_number{};
+  std::optional<long long> expires_at{};
+  std::optional<std::string> message{};
+};
+
+struct HomeInvitationNumber {
+  std::string number{};
+};
+
 struct GitHubAccount {
   long long account_id{};
   std::string login{};
@@ -1248,6 +1265,26 @@ struct ExtractionDecision {
 struct ExtractionPreviewDiscard {
   bool discarded{};
 };
+
+holder::api::HomeInvitation start_home_invitation(
+    holder::home::DeviceInvitations* device_invitations
+);
+
+holder::api::HomeInvitation get_home_invitation(
+    holder::home::DeviceInvitations* device_invitations,
+    std::string invitation_id
+);
+
+holder::api::HomeInvitation type_home_invitation_number(
+    holder::home::DeviceInvitations* device_invitations,
+    std::string invitation_id,
+    holder::api::HomeInvitationNumber request
+);
+
+holder::api::HomeInvitation cancel_home_invitation(
+    holder::home::DeviceInvitations* device_invitations,
+    std::string invitation_id
+);
 
 holder::api::GitHubAccountStatus get_github_account(holder::github::GitHubSharing* github_sharing);
 
