@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -29,7 +28,7 @@ import team.holder.android.ui.screens.YourDevicesScreen
 @RunWith(AndroidJUnit4::class)
 class YourDevicesScreenTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = holderAndroidComposeRule<ComponentActivity>()
 
     private var devices by mutableStateOf<List<HomeDevice>?>(emptyList())
     private val calls = mutableListOf<String>()

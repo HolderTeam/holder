@@ -13,7 +13,8 @@ public class LetInDialog : Adw.Dialog {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true
     };
     internal Gtk.Button key_btn { get { return key_row.button; } }
-    internal Gtk.Button trust_btn { get; private set; }
+    private ServerQuestion question;
+    internal Gtk.Button trust_btn { get { return question.trust_btn; } }
     internal Gtk.Button continue_btn { get; private set; }
 
     // The server lets this computer in now.
@@ -40,8 +41,8 @@ public class LetInDialog : Adw.Dialog {
         key_row.said.connect(say);
         var group = new Adw.PreferencesGroup();
         group.add(key_row);
-        trust_btn = new Gtk.Button.with_label("Trust This Server") { halign = Gtk.Align.START };
-        trust_btn.clicked.connect(trust_server);
+        question = new ServerQuestion();
+        question.trusted.connect(trust_server);
         continue_btn = new Gtk.Button.with_label("Continue");
         continue_btn.add_css_class("suggested-action");
         continue_btn.add_css_class("pill");
@@ -53,7 +54,7 @@ public class LetInDialog : Adw.Dialog {
         box.append(explanation);
         box.append(group);
         box.append(note);
-        box.append(trust_btn);
+        box.append(question);
         box.append(continue_btn);
         var view = new Adw.ToolbarView() { content = box };
         view.add_top_bar(new Adw.HeaderBar());
@@ -64,7 +65,7 @@ public class LetInDialog : Adw.Dialog {
     private void say(string text) {
         note.label = text;
         note.visible = text != "";
-        trust_btn.visible = access.stranger != null && !checking;
+        question.ask(checking ? null : access.stranger);
         // Trusting the server is what comes next, when that's being asked.
         continue_btn.sensitive = !checking && access.stranger == null;
     }

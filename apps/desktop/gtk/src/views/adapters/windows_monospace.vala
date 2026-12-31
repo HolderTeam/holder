@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-// Gives text views a monospace face: GTK's own monospace switch elsewhere, and a Cascadia/Consolas
+// Gives text a monospace face: GTK's own monospace switch elsewhere, and a Cascadia/Consolas
 // stack on Windows where the generic monospace alias resolves poorly.
 public class WindowsMonospace { // LCOV_EXCL_LINE: declaration-only coverage artifact
     private const string CSS_CLASS = "holder-windows-monospace";
@@ -15,6 +15,15 @@ public class WindowsMonospace { // LCOV_EXCL_LINE: declaration-only coverage art
 
     public static void apply(Gtk.TextView view) {
         apply_for_platform(view, Path.DIR_SEPARATOR_S == "\\", Gdk.Display.get_default());
+    }
+
+    public static void apply_to_label(Gtk.Label label) {
+        if (Path.DIR_SEPARATOR_S != "\\") {
+            label.add_css_class("monospace");
+            return;
+        }
+        ensure_css(Gdk.Display.get_default());
+        label.add_css_class(CSS_CLASS);
     }
 
     // The platform and display are parameters so both branches can be exercised on any host.
