@@ -74,6 +74,9 @@ class KeysToAskFor {
   std::filesystem::path file_;
 };
 
+// Takes out what a crash left of KeysToAskFor.
+void forget_keys_to_ask_for(const std::filesystem::path& file);
+
 // Takes this very key for the server out of [file] again.
 void forget_server_key(const std::filesystem::path& file, const ServerKey& server);
 

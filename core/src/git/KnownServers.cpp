@@ -355,6 +355,11 @@ KeysToAskFor::~KeysToAskFor() {
   }
 }
 
+void forget_keys_to_ask_for(const fs::path& file) {
+  const std::scoped_lock lock(one_change_at_a_time());
+  forget_asked_for(file);
+}
+
 void forget_server_key(const fs::path& file, const ServerKey& server) {
   require_valid(server);
   const std::scoped_lock lock(one_change_at_a_time());

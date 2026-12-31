@@ -215,7 +215,7 @@ class Connection {
     callbacks.certificate_check = [](git_cert* shown, int valid, const char* host, void* self) {
       const int trusted = check_github_host_certificate(shown, valid, host, nullptr);
       if (trusted != GIT_PASSTHROUGH) return trusted;
-      // By another name, libgit2 can find a line that was only for asking.
+      // By another name, libgit2 can find a key that is only being asked for.
       if (valid != 0 && !of(self).known_as_) return trusted;
       const int known = of(self).check_unknown(shown);
       return known == GIT_PASSTHROUGH && valid != 0 ? static_cast<int>(GIT_ECERTIFICATE) : known;
@@ -306,6 +306,8 @@ class Connection {
       return pushes ? git_remote_set_instance_pushurl(remote, address.c_str())
                     : git_remote_set_instance_url(remote, address.c_str());
     };
+    // It may have been one of these names, and then libgit2 asks only for that kind of key.
+    forget_keys_to_ask_for(known_servers_file());
     known_as_ = ssh_server(url);
     saw_key_ = false;
     int rc = GIT_ERROR;
