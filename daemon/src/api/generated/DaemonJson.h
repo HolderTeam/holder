@@ -770,6 +770,18 @@ template <> struct codec<holder::api::AiTagStop> {
   static json encode(const holder::api::AiTagStop& value);
   static holder::api::AiTagStop decode(const json& value);
 };
+template <> struct codec<holder::api::AiLinkSelection> {
+  static json encode(const holder::api::AiLinkSelection& value);
+  static holder::api::AiLinkSelection decode(const json& value);
+};
+template <> struct codec<holder::api::AiLinkPermission> {
+  static json encode(const holder::api::AiLinkPermission& value);
+  static holder::api::AiLinkPermission decode(const json& value);
+};
+template <> struct codec<holder::api::AiLinkPermissions> {
+  static json encode(const holder::api::AiLinkPermissions& value);
+  static holder::api::AiLinkPermissions decode(const json& value);
+};
 template <> struct codec<holder::api::AiAssignmentChange> {
   static json encode(const holder::api::AiAssignmentChange& value);
   static holder::api::AiAssignmentChange decode(const json& value);
@@ -5404,6 +5416,256 @@ inline holder::api::AiTagStop codec<holder::api::AiTagStop>::decode(const json& 
   if (!value.contains("revoke")) throw std::invalid_argument("revoke must be a boolean");
   if (value.contains("revoke")) {
     result.revoke = decode_field<bool>(value.at("revoke"), "revoke");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiLinkSelection>::encode(const holder::api::AiLinkSelection& value) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["card_ids"] = codec<std::vector<std::string>>::encode(value.card_ids);
+  result["target_id"] = codec<std::string>::encode(value.target_id);
+  result["runner_id"] = codec<std::string>::encode(value.runner_id);
+  result["model"] = codec<std::string>::encode(value.model);
+  return result;
+}
+inline holder::api::AiLinkSelection codec<holder::api::AiLinkSelection>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "card_ids" && it.key() != "target_id" &&
+        it.key() != "runner_id" && it.key() != "model")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiLinkSelection result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("card_ids")) throw std::invalid_argument("card_ids must be an array");
+  if (value.contains("card_ids")) {
+    result.card_ids = decode_field<std::vector<std::string>>(value.at("card_ids"), "card_ids");
+  }
+  if (!value.contains("target_id")) throw std::invalid_argument("target_id must be a string");
+  if (value.contains("target_id")) {
+    result.target_id = check_text(
+        decode_field<std::string>(value.at("target_id"), "target_id"),
+        "target_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("runner_id")) throw std::invalid_argument("runner_id must be a string");
+  if (value.contains("runner_id")) {
+    result.runner_id = check_text(
+        decode_field<std::string>(value.at("runner_id"), "runner_id"),
+        "runner_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("model")) throw std::invalid_argument("model must be a string");
+  if (value.contains("model")) {
+    result.model = check_text(
+        decode_field<std::string>(value.at("model"), "model"),
+        "model",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiLinkPermission>::encode(const holder::api::AiLinkPermission& value
+) {
+  json result = json::object();
+  result["assignment_id"] = codec<std::string>::encode(value.assignment_id);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["project_name"] = codec<std::string>::encode(value.project_name);
+  result["card_ids"] = codec<std::vector<std::string>>::encode(value.card_ids);
+  result["source_titles"] = codec<std::vector<std::string>>::encode(value.source_titles);
+  result["target_id"] = codec<std::string>::encode(value.target_id);
+  result["target_title"] = codec<std::string>::encode(value.target_title);
+  result["runner_id"] = codec<std::string>::encode(value.runner_id);
+  result["model"] = codec<std::string>::encode(value.model);
+  result["account"] = codec<std::string>::encode(value.account);
+  result["expires_at"] = codec<long long>::encode(value.expires_at);
+  result["max_calls"] = codec<long long>::encode(value.max_calls);
+  result["max_changes"] = codec<long long>::encode(value.max_changes);
+  result["calls"] = codec<long long>::encode(value.calls);
+  result["changed"] = codec<long long>::encode(value.changed);
+  result["processed"] = codec<long long>::encode(value.processed);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["confirmation"] = codec<std::string>::encode(value.confirmation);
+  return result;
+}
+inline holder::api::AiLinkPermission codec<holder::api::AiLinkPermission>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "assignment_id" && it.key() != "project_id" && it.key() != "project_name" &&
+        it.key() != "card_ids" && it.key() != "source_titles" && it.key() != "target_id" &&
+        it.key() != "target_title" && it.key() != "runner_id" && it.key() != "model" &&
+        it.key() != "account" && it.key() != "expires_at" && it.key() != "max_calls" &&
+        it.key() != "max_changes" && it.key() != "calls" && it.key() != "changed" &&
+        it.key() != "processed" && it.key() != "status" && it.key() != "confirmation")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiLinkPermission result{};
+  if (!value.contains("assignment_id"))
+    throw std::invalid_argument("assignment_id must be a string");
+  if (value.contains("assignment_id")) {
+    result.assignment_id = check_text(
+        decode_field<std::string>(value.at("assignment_id"), "assignment_id"),
+        "assignment_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("project_name")) throw std::invalid_argument("project_name must be a string");
+  if (value.contains("project_name")) {
+    result.project_name = check_text(
+        decode_field<std::string>(value.at("project_name"), "project_name"),
+        "project_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("card_ids")) throw std::invalid_argument("card_ids must be an array");
+  if (value.contains("card_ids")) {
+    result.card_ids = decode_field<std::vector<std::string>>(value.at("card_ids"), "card_ids");
+  }
+  if (!value.contains("source_titles"))
+    throw std::invalid_argument("source_titles must be an array");
+  if (value.contains("source_titles")) {
+    result.source_titles =
+        decode_field<std::vector<std::string>>(value.at("source_titles"), "source_titles");
+  }
+  if (!value.contains("target_id")) throw std::invalid_argument("target_id must be a string");
+  if (value.contains("target_id")) {
+    result.target_id = check_text(
+        decode_field<std::string>(value.at("target_id"), "target_id"),
+        "target_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("target_title")) throw std::invalid_argument("target_title must be a string");
+  if (value.contains("target_title")) {
+    result.target_title = check_text(
+        decode_field<std::string>(value.at("target_title"), "target_title"),
+        "target_title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("runner_id")) throw std::invalid_argument("runner_id must be a string");
+  if (value.contains("runner_id")) {
+    result.runner_id = check_text(
+        decode_field<std::string>(value.at("runner_id"), "runner_id"),
+        "runner_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("model")) throw std::invalid_argument("model must be a string");
+  if (value.contains("model")) {
+    result.model = check_text(
+        decode_field<std::string>(value.at("model"), "model"),
+        "model",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("account")) throw std::invalid_argument("account must be a string");
+  if (value.contains("account")) {
+    result.account = check_text(
+        decode_field<std::string>(value.at("account"), "account"),
+        "account",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("expires_at")) throw std::invalid_argument("expires_at must be an integer");
+  if (value.contains("expires_at")) {
+    result.expires_at = decode_field<long long>(value.at("expires_at"), "expires_at");
+  }
+  if (!value.contains("max_calls")) throw std::invalid_argument("max_calls must be an integer");
+  if (value.contains("max_calls")) {
+    result.max_calls = decode_field<long long>(value.at("max_calls"), "max_calls");
+  }
+  if (!value.contains("max_changes")) throw std::invalid_argument("max_changes must be an integer");
+  if (value.contains("max_changes")) {
+    result.max_changes = decode_field<long long>(value.at("max_changes"), "max_changes");
+  }
+  if (!value.contains("calls")) throw std::invalid_argument("calls must be an integer");
+  if (value.contains("calls")) {
+    result.calls = decode_field<long long>(value.at("calls"), "calls");
+  }
+  if (!value.contains("changed")) throw std::invalid_argument("changed must be an integer");
+  if (value.contains("changed")) {
+    result.changed = decode_field<long long>(value.at("changed"), "changed");
+  }
+  if (!value.contains("processed")) throw std::invalid_argument("processed must be an integer");
+  if (value.contains("processed")) {
+    result.processed = decode_field<long long>(value.at("processed"), "processed");
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_text(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("confirmation")) throw std::invalid_argument("confirmation must be a string");
+  if (value.contains("confirmation")) {
+    result.confirmation = check_text(
+        decode_field<std::string>(value.at("confirmation"), "confirmation"),
+        "confirmation",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiLinkPermissions>::encode(
+    const holder::api::AiLinkPermissions& value
+) {
+  json result = json::object();
+  result["ok"] = codec<bool>::encode(value.ok);
+  result["data"] = codec<std::vector<holder::api::AiLinkPermission>>::encode(value.data);
+  return result;
+}
+inline holder::api::AiLinkPermissions codec<holder::api::AiLinkPermissions>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "ok" && it.key() != "data")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiLinkPermissions result{};
+  if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
+  if (value.contains("ok")) {
+    result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (value.contains("data")) {
+    result.data =
+        decode_field<std::vector<holder::api::AiLinkPermission>>(value.at("data"), "data");
   }
   return result;
 }

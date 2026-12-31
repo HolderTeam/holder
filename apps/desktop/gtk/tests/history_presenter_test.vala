@@ -57,6 +57,20 @@ private void test_undo_names_targets_and_explains_history_limits() {
     assert(HolderLinux.ProjectHistoryPresenter.undo_description(entry, link, result).contains("Too many later saves"));
 }
 
+private void test_delegated_summary_keeps_uncertainty_visible() {
+    var saved = new HolderLinux.AssignmentChange("tag", "a", "", "added", "save", "", "");
+    var skipped = new HolderLinux.AssignmentChange("tag", "b", "", "review", "", "", "");
+    var entry = new HolderLinux.AssistantAssignment("example", "Local", "alex", 1, {saved, skipped});
+    entry.delegation_status = "completed";
+    var summary = HolderLinux.ProjectHistoryPresenter.assignment_summary(entry);
+    assert(summary.contains("1 left for review") && !summary.contains("Needs attention"));
+    saved.undo_status = "uncertain";
+    assert(HolderLinux.ProjectHistoryPresenter.assignment_summary(entry).contains("1 left for review · Needs attention"));
+    saved.undo_status = "";
+    saved.commit_oid = "";
+    assert(HolderLinux.ProjectHistoryPresenter.assignment_summary(entry).contains("1 left for review · Needs attention"));
+}
+
 private void test_project_kind_filter_indexes() {
     assert(HolderLinux.HistoryPresenter.project_kind_for_index(0) == null);
     assert(HolderLinux.HistoryPresenter.project_kind_for_index(1) == "card");
@@ -458,6 +472,7 @@ private void test_path_id_requires_the_owning_kind_folder_and_suffix() {
 
 public static int main(string[] args) {
     Test.init(ref args);
+    Test.add_func("/holder/history/delegated-summary", test_delegated_summary_keeps_uncertainty_visible);
     Test.add_func("/holder/history-presenter/short-oid", test_short_oid_handles_missing_short_and_long_oids);
     Test.add_func("/holder/history-presenter/format-when", test_format_when_uses_the_local_timestamp_format);
     Test.add_func("/holder/history-presenter/undo-explanations", test_undo_names_targets_and_explains_history_limits);

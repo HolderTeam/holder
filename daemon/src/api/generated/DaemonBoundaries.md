@@ -3,7 +3,7 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-115 complete daemon-only HTTP boundaries.
+119 complete daemon-only HTTP boundaries.
 
 ## Complete boundaries
 
@@ -76,6 +76,10 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_ai_tags` | `GET /ai/tag-assignments` | `holder::api::get_ai_tags` | db, tag_assignments |
 | `run_ai_tags` | `POST /ai/tag-assignments/{assignment_id}/run` | `holder::api::run_ai_tags` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
 | `stop_ai_tags` | `POST /ai/tag-assignments/{assignment_id}/stop` | `holder::api::stop_ai_tags` | db, tag_assignments |
+| `preview_ai_links` | `POST /ai/link-assignments/preview` | `holder::api::preview_ai_links` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `get_ai_links` | `GET /ai/link-assignments` | `holder::api::get_ai_links` | db, tag_assignments |
+| `run_ai_links` | `POST /ai/link-assignments/{assignment_id}/run` | `holder::api::run_ai_links` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `stop_ai_links` | `POST /ai/link-assignments/{assignment_id}/stop` | `holder::api::stop_ai_links` | db, tag_assignments |
 | `get_ai_assignments` | `GET /ai/assignments` | `holder::api::get_ai_assignments` | db, tag_assignments |
 | `undo_ai_assignment` | `POST /ai/assignments/{assignment_id}/undo` | `holder::api::undo_ai_assignment` | db, fts, git_ops, tag_assignments |
 | `decide_ai_plan` | `POST /ai/runs/{run_id}/plan` | `holder::api::decide_ai_plan` | db, fts, git_ops |

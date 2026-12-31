@@ -816,16 +816,16 @@ private void test_the_run_target_selection_survives_a_status_refresh() {
     assert(panel.get_selected_model_name() == null);
 }
 
-private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.ITagAssignmentApi {
-    public HolderLinux.TagPermission grant = new HolderLinux.TagPermission();
+private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationApi {
+    public HolderLinux.AssignmentPermission grant = new HolderLinux.AssignmentPermission();
     public string revoked = "";
     public int launches = 0;
 
-    public async HolderLinux.TagPermission? tag_permission() throws Error {
+    public async HolderLinux.AssignmentPermission? assignment_permission() throws Error {
         return grant.status == null || grant.status == "preview" ? null : grant;
     }
 
-    public async HolderLinux.TagPermission preview_tags(string project_id, string[] cards, string[] tags,
+    public async HolderLinux.AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
                                                         string runner_id, string model) throws Error {
         assert(cards.length == 1 && cards[0] == "c1" && tags.length == 1 && tags[0] == "garden");
         grant.project_id = project_id;
@@ -841,7 +841,25 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.ITagAssignme
         return grant;
     }
 
-    public async HolderLinux.TagPermission run_tags(HolderLinux.TagPermission grant) throws Error {
+    public async HolderLinux.AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
+                                                                string runner_id, string model) throws Error {
+        assert(cards.length == 1 && cards[0] == "c1" && target_id == "c2");
+        grant.project_id = project_id;
+        grant.project_name = "Garden";
+        grant.runner_id = runner_id;
+        grant.model = model;
+        grant.account = "API key 1234";
+        grant.card_ids = cards;
+        grant.source_titles = {"Peas"};
+        grant.target_id = target_id;
+        grant.target_title = "Plants";
+        grant.assignment_id = "links";
+        grant.status = "preview";
+        grant.confirmation = "token";
+        return grant;
+    }
+
+    public async HolderLinux.AssignmentPermission run_assignment(HolderLinux.AssignmentPermission grant) throws Error {
         assert(grant.confirmation == "token");
         launches++;
         grant.status = "completed";
@@ -849,9 +867,9 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.ITagAssignme
         return grant;
     }
 
-    public async HolderLinux.TagPermission stop_tags(string id, bool revoke) throws Error {
+    public async HolderLinux.AssignmentPermission stop_assignment(HolderLinux.AssignmentPermission permission, bool revoke) throws Error {
         assert(revoke);
-        revoked = id;
+        revoked = permission.assignment_id;
         grant.status = "revoked";
         return grant;
     }
@@ -888,7 +906,54 @@ private void test_tag_picker_requires_confirmation() {
     window.destroy();
 }
 
-private void test_tag_permission_survives_project_selection() {
+private Gtk.CheckButton? source_choice(Gtk.Widget widget, string title) {
+    if (widget is Gtk.CheckButton && find_label_with_prefix(widget, title) != null)
+        return (Gtk.CheckButton) widget;
+    for (var child = widget.get_first_child(); child != null; child = child.get_next_sibling()) {
+        var found = source_choice(child, title);
+        if (found != null) return found;
+    }
+    return null;
+}
+
+private void test_link_picker_binds_destination() {
+    var api = new TagAssignmentApi() { include_card2 = true };
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("home");
+    var window = new Adw.Window() { default_width = 520, default_height = 680, content = panel.widget };
+    window.present();
+    assert(find_button_with_label(panel.widget, "Delegate links…") != null);
+    panel.assignments.select_notes.begin(api, "home", "key:example", "acorn", true);
+    assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+    var picker = (Adw.AlertDialog) window.get_visible_dialog();
+    var dropdowns = new Gee.ArrayList<Gtk.DropDown>();
+    collect_dropdowns(picker, dropdowns);
+    var target = dropdowns[0];
+    assert(target.selected == 0);
+    var source = (!) source_choice(picker, "Card 1");
+    source.active = true;
+    assert(!picker.get_response_enabled("ok"));
+    target.selected = 1;
+    assert(!source.active && !source.sensitive);
+    target.selected = 2;
+    source.active = true;
+    assert(picker.get_response_enabled("ok"));
+    picker.response("ok");
+    assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
+                                    window.get_visible_dialog() is Adw.AlertDialog));
+    var confirm = (Adw.AlertDialog) window.get_visible_dialog();
+    assert(((!) find_label_with_prefix(confirm, "The selected cloud provider")).label.contains("destination title"));
+    assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("“Plants” · c2"));
+    assert(find_label_with_prefix(confirm, "“Peas” · c1") != null);
+    assert(api.launches == 0 && !panel.cloud_notice_seen);
+    confirm.response("cancel");
+    settle();
+    assert(api.launches == 0 && !panel.cloud_notice_seen);
+    window.destroy();
+}
+
+private void test_assignment_permission_survives_project_selection() {
     var api = new TagAssignmentApi();
     api.grant.project_id = "p";
     api.grant.project_name = "Garden";
@@ -1971,7 +2036,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
     Test.add_func("/holder/ai-panel/tag-picker", test_tag_picker_requires_confirmation);
-    Test.add_func("/holder/ai-panel/tag-permission", test_tag_permission_survives_project_selection);
+    Test.add_func("/holder/ai-panel/link-picker", test_link_picker_binds_destination);
+    Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);

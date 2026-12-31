@@ -592,7 +592,7 @@ public class AssignmentChange : Object {
     }
 }
 
-public class TagPermission : Object {
+public class AssignmentPermission : Object {
     public string assignment_id;
     public string project_id;
     public string project_name;
@@ -601,6 +601,13 @@ public class TagPermission : Object {
     public string account;
     public string[] card_ids = {};
     public string[] tags = {};
+    public string target_id = "";
+    public string target_title = "";
+    public string[] source_titles = {};
+
+    public bool links() {
+        return target_id != "";
+    }
     public int64 expires_at;
     public int max_calls;
     public int max_changes;
@@ -624,6 +631,7 @@ public class TagPermission : Object {
             case "access_lost": return "Access changed";
             case "locked": return "Paused by a Git lock";
             case "expired": return "Permission expired";
+            case "target_changed": return "Destination changed. Review the remaining notes.";
             case "model_failed": return "Assistant unavailable";
             case "uncertain": return "Save unconfirmed";
             default: return "Interrupted";

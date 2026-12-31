@@ -592,12 +592,14 @@ public interface IHistoryApi : Object {
                                                     string oid) throws Error;
 }
 
-public interface ITagAssignmentApi : Object {
-    public abstract async TagPermission preview_tags(string project_id, string[] cards, string[] tags,
+public interface IDelegationApi : Object {
+    public abstract async AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
                                                      string runner_id, string model) throws Error;
-    public abstract async TagPermission? tag_permission() throws Error;
-    public abstract async TagPermission run_tags(TagPermission grant) throws Error;
-    public abstract async TagPermission stop_tags(string assignment_id, bool revoke) throws Error;
+    public abstract async AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
+                                                               string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission? assignment_permission() throws Error;
+    public abstract async AssignmentPermission run_assignment(AssignmentPermission grant) throws Error;
+    public abstract async AssignmentPermission stop_assignment(AssignmentPermission grant, bool revoke) throws Error;
 }
 
 public interface IAssignmentHistoryApi : Object {

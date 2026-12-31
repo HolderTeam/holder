@@ -213,11 +213,11 @@ private void test_slow_work_can_outlast_normal_requests() {
     var asset = new HolderLinux.ResourceAsset("pdf", "res", "History.pdf", "application/pdf", 1, "current");
     bool normal_timed_out = false;
     HolderLinux.PdfOcrPreview? preview = null;
-    HolderLinux.TagPermission? tagged = null;
-    var grant = new HolderLinux.TagPermission() { assignment_id = "task", project_id = "project-1", confirmation = "yes" };
-    client.run_tags.begin(grant, (obj, result) => {
+    HolderLinux.AssignmentPermission? tagged = null;
+    var grant = new HolderLinux.AssignmentPermission() { assignment_id = "task", project_id = "project-1", confirmation = "yes" };
+    client.run_assignment.begin(grant, (obj, result) => {
         try {
-            tagged = client.run_tags.end(result);
+            tagged = client.run_assignment.end(result);
         } catch (Error e) {
             assert_not_reached();
         }

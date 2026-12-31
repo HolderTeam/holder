@@ -628,7 +628,8 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
   const bool is_conversation_route = path.starts_with("/ai/threads") ||
                                      path.starts_with("/ai/messages") || is_run_read;
   const bool is_model_route = !is_get_like &&
-                              (path == "/ai/runs" || (path.starts_with("/ai/tag-assignments/") &&
+                              (path == "/ai/runs" || ((path.starts_with("/ai/tag-assignments/") ||
+                                                       path.starts_with("/ai/link-assignments/")) &&
                                                       path.ends_with("/run")));
   const bool is_extraction_preview = path.ends_with("/extractions/preview");
   const bool is_ocr_pack_route = path == "/ocr-packs" ||

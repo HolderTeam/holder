@@ -16,6 +16,8 @@ from .models import (
     AiCardDecisionResponse,
     AiCardEditDecision,
     AiConnectionDecision,
+    AiLinkPermissions,
+    AiLinkSelection,
     AiLocalModelConfigResponse,
     AiLocalModelConfigUpdateRequest,
     AiMessageCaptureRequest,
@@ -396,6 +398,35 @@ def register(contract: Contract) -> None:
         assignment_id: Annotated[str, Path()],
         request: Annotated[AiTagStop, Body()],
     ) -> AiTagPermissions:
+        """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
+
+
+    @contract.route("POST", "/ai/link-assignments/preview", core=False, raw_media_type="application/json")
+    def preview_ai_links(request: Annotated[AiLinkSelection, Body()]) -> AiLinkPermissions:
+        """Bind selected sources and a single destination without authorizing calls or writes."""
+
+
+    @contract.route("GET", "/ai/link-assignments", core=False, raw_media_type="application/json")
+    def get_ai_links() -> AiLinkPermissions:
+        """Inspect this device's current link permission and progress without starting work."""
+
+
+    @contract.route("POST", "/ai/link-assignments/{assignment_id}/run", core=False, raw_media_type="application/json")
+    def run_ai_links(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagConfirmation, Body()],
+    ) -> AiLinkPermissions:
+        """Confirm one displayed link assignment or resume after a repository lock.
+
+        Runs on a model worker. Read progress or stop from another request.
+        Never starts automatically, including after a restart."""
+
+
+    @contract.route("POST", "/ai/link-assignments/{assignment_id}/stop", core=False, raw_media_type="application/json")
+    def stop_ai_links(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagStop, Body()],
+    ) -> AiLinkPermissions:
         """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
 
 

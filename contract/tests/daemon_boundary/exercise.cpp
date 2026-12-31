@@ -433,6 +433,24 @@ AiTagPermissions stop_ai_tags(holder::platform::Db&, TagAssignments*, std::strin
   return {true, {}};
 }
 
+AiLinkPermissions preview_ai_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiLinkSelection
+) { return {true, {}}; }
+
+AiLinkPermissions get_ai_links(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiLinkPermissions run_ai_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiLinkPermissions stop_ai_links(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
 AiAssignmentPage get_ai_assignments(
     holder::platform::Db&, TagAssignments*, std::string project_id, std::optional<std::string> cursor
 ) {

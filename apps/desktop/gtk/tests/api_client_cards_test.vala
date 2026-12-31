@@ -577,7 +577,7 @@ private void test_tag_assignment_endpoints() {
         "max_calls":2,"max_changes":2,"calls":0,"changed":0,"processed":0,"status":"preview","confirmation":"yes"
     }]}""";
     transport.enqueue_read(200, response);
-    HolderLinux.TagPermission? grant = null;
+    HolderLinux.AssignmentPermission? grant = null;
     bool done = false;
     client.preview_tags.begin("garden", {"peas","rose"}, {"green"}, "auto-local", "acorn", (obj, res) => {
         try { grant = client.preview_tags.end(res); } catch (Error e) { assert_not_reached(); }
@@ -589,28 +589,58 @@ private void test_tag_assignment_endpoints() {
     assert(grant.confirmation == "yes" && grant.status == "preview" && grant.max_calls == 2);
     transport.enqueue_read(200, response.replace("preview", "locked"));
     done = false;
-    client.run_tags.begin((!) grant, (obj, res) => {
-        try { grant = client.run_tags.end(res); } catch (Error e) { assert_not_reached(); }
+    client.run_assignment.begin((!) grant, (obj, res) => {
+        try { grant = client.run_assignment.end(res); } catch (Error e) { assert_not_reached(); }
         done = true;
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.has_suffix("/ai/tag-assignments/one%20task/run") && grant.active());
     transport.enqueue_read(200, response.replace("preview", "revoked"));
     done = false;
-    client.stop_tags.begin(grant.assignment_id, true, (obj, res) => {
-        try { grant = client.stop_tags.end(res); } catch (Error e) { assert_not_reached(); }
+    client.stop_assignment.begin((!) grant, true, (obj, res) => {
+        try { grant = client.stop_assignment.end(res); } catch (Error e) { assert_not_reached(); }
         done = true;
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.has_suffix("/ai/tag-assignments/one%20task/stop") && !grant.active());
     transport.enqueue_read(200, """{"ok":true,"data":[]}""");
     done = false;
-    client.tag_permission.begin((obj, res) => {
-        try { grant = client.tag_permission.end(res); } catch (Error e) { assert_not_reached(); }
+    transport.enqueue_read(200, """{"ok":true,"data":[]}""");
+    client.assignment_permission.begin((obj, res) => {
+        try { grant = client.assignment_permission.end(res); } catch (Error e) { assert_not_reached(); }
         done = true;
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_method == "GET" && grant == null);
+    assert(transport.last_uri.has_suffix("/ai/link-assignments"));
+
+    var link_response = response.replace("\"tags\":[\"green\"]",
+        "\"target_id\":\"dest\",\"target_title\":\"Plants\",\"source_titles\":[\"Peas\",\"Rose\"]");
+    transport.enqueue_read(200, link_response);
+    done = false;
+    client.preview_links.begin("garden", {"peas", "rose"}, "dest", "auto-local", "acorn", (obj, res) => {
+        try { grant = client.preview_links.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/link-assignments/preview") && grant.links());
+    assert(grant.source_titles[1] == "Rose" && grant.target_id == "dest" && grant.target_title == "Plants");
+    transport.enqueue_read(200, link_response.replace("preview", "locked"));
+    done = false;
+    client.run_assignment.begin((!) grant, (obj, res) => {
+        try { grant = client.run_assignment.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/link-assignments/one%20task/run") && grant.active());
+    transport.enqueue_read(200, link_response.replace("preview", "revoked"));
+    done = false;
+    client.stop_assignment.begin((!) grant, true, (obj, res) => {
+        try { grant = client.stop_assignment.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/link-assignments/one%20task/stop") && !grant.active());
 }
 
 private void test_assignment_history_endpoint() {
