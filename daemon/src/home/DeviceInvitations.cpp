@@ -8,6 +8,7 @@
 #include "identity/Uuid.h"
 #include "platform/Db.h"
 
+#include <sodium.h>
 #include <spdlog/spdlog.h>
 
 #include <atomic>
@@ -120,7 +121,7 @@ class DeviceInvitations::Attempt {
         progress_.expires_at = expires_at;
       }
     }
-    follow(invitation, expires_at, stop);
+    follow(invitation, stop);
     if (closing_) return;
     try {
       invitation.cancel();
@@ -129,19 +130,14 @@ class DeviceInvitations::Attempt {
     }
   }
 
-  void follow(HomeInvitation& invitation, long long expires_at, const std::stop_token& stop) {
+  void follow(HomeInvitation& invitation, const std::stop_token& stop) {
     std::string not_checked; // Why the number wasn't, so that the person can type it again.
     while (!stop.stop_requested()) {
       if (auto number = take_number()) {
         try {
           const auto result = invitation.confirm(*number, options_.now());
           if (result == DeviceInvitation::Typed::Wrong) number_was_wrong();
-          if (result == DeviceInvitation::Typed::Ended)
-            return end(
-                options_.now() >= expires_at ? InvitationStatus::Expired
-                                             : InvitationStatus::WrongNumbers,
-                {}
-            );
+          if (result == DeviceInvitation::Typed::Ended) return end_with(invitation.reason());
           not_checked.clear();
         } catch (const std::exception& error) {
           not_checked = for_the_person(error);
@@ -158,11 +154,7 @@ class DeviceInvitations::Attempt {
         case HomeInvitation::Step::Sent:
           return end(InvitationStatus::Sent, {});
         case HomeInvitation::Step::Ended:
-          return end(
-              options_.now() >= expires_at ? InvitationStatus::Expired
-                                           : InvitationStatus::TwoDevices,
-              {}
-          );
+          return end_with(invitation.reason());
         }
       } catch (const std::exception& error) {
         spdlog::info("Can't look for a device to add yet: {}", error.what());
@@ -173,7 +165,28 @@ class DeviceInvitations::Attempt {
         return typed_.has_value();
       });
     }
-    end(InvitationStatus::Cancelled, {});
+    end(InvitationStatus::Cancelled,
+        invitation.is_sending()
+            ? "This was stopped while your phone was being added, so it may have been added."
+            : "");
+  }
+
+  void end_with(DeviceInvitation::Reason reason) {
+    using Reason = DeviceInvitation::Reason;
+    switch (reason) {
+    case Reason::TooLate:
+      return end(InvitationStatus::Expired, {});
+    case Reason::WrongNumbers:
+      return end(InvitationStatus::WrongNumbers, {});
+    case Reason::TwoDevices:
+      return end(InvitationStatus::TwoDevices, {});
+    case Reason::ClockChanged:
+      return end(InvitationStatus::Failed, "this computer's clock was put back, so the code ended");
+    case Reason::Sent:
+    case Reason::Closed: // LCOV_EXCL_LINE - neither ends an attempt that is followed.
+      break;
+    }
+    end(InvitationStatus::Cancelled, {}); // LCOV_EXCL_LINE
   }
 
   std::optional<std::string> take_number() {
@@ -208,6 +221,7 @@ class DeviceInvitations::Attempt {
   }
   void end_locked(InvitationStatus status, const std::string& message) {
     progress_.status = status;
+    sodium_memzero(progress_.code.data(), progress_.code.size());
     progress_.code.clear();
     progress_.message = message;
   }

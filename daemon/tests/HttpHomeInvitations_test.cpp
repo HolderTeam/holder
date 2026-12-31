@@ -188,11 +188,11 @@ TEST_CASE("A device is added to Home over HTTP by the number it shows", "[http][
 
   home::HomeJoining joining(found["code"].get<std::string>());
   f.ask(joining, "Pixel");
+  const auto number = f.number(joining);
   found = f.after(attempt, "waiting_for_device");
   CHECK(found["status"] == "waiting_for_number");
   CHECK(found["device_name"] == "Pixel");
   CHECK(found["wrong_number"] == false);
-  const auto number = f.number(joining);
 
   f.call(http::verb::post, attempt + "/number", {{"number", "12"}}, http::status::bad_request);
   const std::string wrong = number == "000000" ? "000001" : "000000";
@@ -241,6 +241,15 @@ TEST_CASE("Adding a device says why it ended", "[http][share-home]") {
     f.now += 601;
     CHECK(f.after(attempt, "waiting_for_device")["status"] == "expired");
   }
+  SECTION("the clock was put back") {
+    Fixture f;
+    const auto attempt = f.start();
+    REQUIRE(f.after(attempt, "starting")["status"] == "waiting_for_device");
+    f.now -= 5;
+    const auto found = f.after(attempt, "waiting_for_device");
+    CHECK(found["status"] == "failed");
+    CHECK(found["message"] == "this computer's clock was put back, so the code ended");
+  }
   SECTION("two devices") {
     Fixture f;
     const auto attempt = f.start();
@@ -248,6 +257,7 @@ TEST_CASE("Adding a device says why it ended", "[http][share-home]") {
     home::HomeJoining first(code);
     home::HomeJoining second(code);
     f.ask(first, "one");
+    f.number(first);
     REQUIRE(f.after(attempt, "waiting_for_device")["status"] == "waiting_for_number");
     f.ask(second, "two");
     CHECK(f.after(attempt, "waiting_for_number")["status"] == "two_devices");

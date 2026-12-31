@@ -4,12 +4,15 @@
 #include "api/CoreErrors.h"
 #include "capi/Context.h"
 #include "git/GitOps.h"
+#include "git/RemoteAddress.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
+#include "home/Home.h"
 #include "home/ShareHome.h"
 #include "home/UseHome.h"
 #include "identity/Uuid.h"
 #include "project/ProjectRepo.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -32,7 +35,13 @@ std::shared_ptr<HomeJoining> read(const std::string& code) {
 }
 
 // Now rather than once the other device has sent Home's key.
-void check_home_can_go(holder_context& context) {
+void check_home_can_go(holder_context& context, const std::string& address) {
+  const auto projects = holder::project::ProjectRepo(context.db).list();
+  const auto home = std::ranges::find_if(projects, holder::home::is_home);
+  if (home != projects.end() && home->git_remote_url &&
+      holder::git::same_repository(*home->git_remote_url, address) &&
+      holder::home::home_stays(context.db))
+    throw Conflict("this device already has this Home");
   if (holder::home::home_stays(context.db))
     throw Conflict(
         "this device's Home syncs somewhere of its own, so it can't become part of another"
@@ -49,7 +58,7 @@ void stop(holder_context& context) {
 HomeToJoin read_home_code(holder_context& context, std::string code) {
   return with_contract_errors([&] {
     const auto joining = read(code);
-    check_home_can_go(context);
+    check_home_can_go(context, joining->home().address);
     return HomeToJoin{joining->home().address, joining->server()};
   });
 }
@@ -62,7 +71,7 @@ void ask_to_join_home(holder_context& context, std::string code, std::string dev
       context.home_joining = std::move(joining);
       context.home_joining_code = code;
     }
-    check_home_can_go(context);
+    check_home_can_go(context, context.home_joining->home().address);
     // One from before Holder was stopped would only be in the way.
     const auto folders = context.data_dir / "joining-home";
     std::error_code ignored;
