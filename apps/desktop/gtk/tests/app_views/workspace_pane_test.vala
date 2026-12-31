@@ -343,7 +343,7 @@ private void test_panels_open_at_their_remembered_widths() {
     ai_split.set_position(ai_split.get_width() - 450);
     assert(f.workspace.get_ai_panel_width_for_persist() == 450);
     f.workspace.set_ai_panel_visible(false);
-    var asset_split = (Gtk.Paned) (!) f.workspace.asset_preview.widget.get_parent();
+    var asset_split = (Gtk.Paned) (!) ((!) f.workspace.asset_preview.widget.get_parent()).get_parent();
     // With the Intelligence panel closed, the asset split takes the whole width on the next layout.
     assert(wait_for_condition(() => asset_split.get_width() == ai_split.get_width()));
 
@@ -387,7 +387,7 @@ private void test_card_details_open_beside_the_card() {
     f.toggle("Card Details: links, tags and history").set_active(true);
     assert(w.is_card_details_visible() && details.widget.get_visible());
     av_settle();
-    var split = (Gtk.Paned) (!) details.widget.get_parent();
+    var split = (Gtk.Paned) (!) ((!) details.widget.get_parent()).get_parent();
     assert(wait_for_condition(() => split.get_width() - split.get_position() == 400));
     split.set_position(split.get_width() - 420);
     assert(w.get_card_details_width_for_persist() == 420);
@@ -414,6 +414,69 @@ private void test_card_details_open_beside_the_card() {
     w.toolbox.history_tool.version_opened();
     w.set_card_details_visible(false);
     assert(!w.is_showing_version() && !details.widget.get_visible());
+    f.destroy();
+}
+
+// Opening Intelligence used to push the other two out of sight.
+private void test_card_details_preview_and_intelligence_fit_together() {
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    // Any width will do inside a scroller, however small the test's screen is.
+    var scroller = new Gtk.ScrolledWindow();
+    f.window.set_content(null);
+    scroller.set_child(f.toast_overlay);
+    f.window.set_content(scroller);
+    f.present();
+    var panels = (Gtk.Paned) (!) w.asset_preview.widget.get_parent();
+    var card_split = (Gtk.Paned) (!) panels.get_parent();
+    w.set_card_details_visible(true);
+    w.set_asset_preview_visible(true);
+    w.set_ai_panel_visible(true);
+
+    // Not enough room for four side by side: the preview goes above Card Details.
+    w.widget.set_size_request(1100, 700);
+    assert(wait_for_condition(() => w.ai_split.get_width() == 1100));
+    av_settle();
+    assert(panels.get_orientation() == Gtk.Orientation.VERTICAL);
+    assert(w.ai_split.get_width() - w.ai_split.get_position() == 380);
+    assert(card_split.get_width() - card_split.get_position() == 320);
+    assert(w.asset_preview.widget.get_height() > 0 && w.toolbox.card_details.widget.get_height() > 0);
+    // None of that was dragged, so nothing is remembered.
+    assert(w.get_ai_panel_width_for_persist() == 0);
+    assert(w.get_card_details_width_for_persist() == 0);
+    assert(w.get_asset_preview_width_for_persist() == 0);
+
+    // How the column is divided lasts while the window changes.
+    panels.set_position(panels.get_height() / 4);
+    w.widget.set_size_request(1120, 700);
+    assert(wait_for_condition(() => w.ai_split.get_width() == 1120));
+    av_settle();
+    assert((panels.get_position() - panels.get_height() / 4).abs() <= 2);
+
+    w.widget.set_size_request(1500, 700);
+    assert(wait_for_condition(() => w.ai_split.get_width() == 1500));
+    assert(wait_for_condition(() => panels.get_orientation() == Gtk.Orientation.HORIZONTAL));
+    av_settle();
+    assert(w.get_card_details_width_for_persist() == 0);
+    assert(card_split.get_position() >= 400);
+
+    // A wider Intelligence panel takes from the card, not from the panels in between.
+    assert(wait_for_condition(() => card_split.get_width() == w.ai_split.get_position()));
+    var beside = card_split.get_width() - card_split.get_position();
+    w.ai_split.set_position(w.ai_split.get_position() - 40);
+    assert(wait_for_condition(() => card_split.get_width() == w.ai_split.get_position()));
+    assert(card_split.get_width() - card_split.get_position() == beside);
+    assert(w.get_card_details_width_for_persist() == 0);
+
+    // The preview is next to the card and takes that divider's change; the one between moves both.
+    var details_width = w.toolbox.card_details.widget.get_width();
+    var panels_width = panels.get_width();
+    card_split.set_position(card_split.get_position() - 30);
+    assert(wait_for_condition(() => panels.get_width() == panels_width + 30));
+    assert(w.toolbox.card_details.widget.get_width() == details_width);
+    assert(w.get_asset_preview_width_for_persist() > 300);
+    panels.set_position(panels.get_position() - 10);
+    assert(w.get_card_details_width_for_persist() > details_width);
     f.destroy();
 }
 
@@ -610,6 +673,7 @@ internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/find_replace", test_find_and_replace_shows_hides_and_asks);
     av_add_test("/app_views/workspace/dropped_images", test_dropped_images_are_inserted_at_their_mark);
     av_add_test("/app_views/workspace/card_details", test_card_details_open_beside_the_card);
+    av_add_test("/app_views/workspace/three_panels", test_card_details_preview_and_intelligence_fit_together);
     av_add_test("/app_views/workspace/tag_highlights", test_saved_tags_are_highlighted_until_cleared);
     av_add_test("/app_views/workspace/tag_style", test_the_tag_style_follows_the_colour_scheme);
     av_add_test("/app_views/workspace/tidy_and_spelling", test_tidying_and_spell_checking_reach_the_editor);

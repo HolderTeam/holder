@@ -405,24 +405,31 @@ public class HistoryToolView : Object, IToolShellAdapter {
         detail_meta.add_css_class("dim-label");
         detail.append(detail_meta);
 
-        var copy_actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        // They wrap, so the card can be narrow while panels are open beside it.
+        var copy_actions = new Gtk.FlowBox() {
+            selection_mode = Gtk.SelectionMode.NONE,
+            column_spacing = 6,
+            row_spacing = 6,
+            max_children_per_line = 4,
+            halign = Gtk.Align.START
+        };
         copy_as_card_button = new Gtk.Button.with_label("Copy as card");
         copy_as_card_button.set_sensitive(false);
         copy_as_card_button.clicked.connect(copy_detail_as_card);
-        copy_actions.append(copy_as_card_button);
+        copy_actions.append(new Gtk.FlowBoxChild() { child = copy_as_card_button, focusable = false });
         copy_text_button = new Gtk.Button.with_label("Copy text");
         copy_text_button.set_sensitive(false);
         copy_text_button.clicked.connect(copy_detail_text);
-        copy_actions.append(copy_text_button);
+        copy_actions.append(new Gtk.FlowBoxChild() { child = copy_text_button, focusable = false });
         copy_commit_button = new Gtk.Button.with_label("Copy commit ID");
         copy_commit_button.set_sensitive(false);
         copy_commit_button.clicked.connect(copy_commit_id);
-        copy_actions.append(copy_commit_button);
+        copy_actions.append(new Gtk.FlowBoxChild() { child = copy_commit_button, focusable = false });
         restore_version_button = new Gtk.Button.with_label("Restore this version");
         restore_version_button.set_sensitive(false);
         restore_version_button.add_css_class("suggested-action");
         restore_version_button.clicked.connect(confirm_restore_selected_version);
-        copy_actions.append(restore_version_button);
+        copy_actions.append(new Gtk.FlowBoxChild() { child = restore_version_button, focusable = false });
         detail.append(copy_actions);
 
         var git_details = new Gtk.Expander("Git details");

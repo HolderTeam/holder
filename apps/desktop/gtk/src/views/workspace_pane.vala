@@ -1,6 +1,10 @@
 namespace HolderLinux {
 
 public class WorkspacePane : Object {
+    // Enough for a few words a line.
+    private const int MIN_CARD_WIDTH = 240;
+    // The width of a divider.
+    private const int HANDLE_ROOM = 6;
 
     private Gtk.Label title_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton explorer_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -22,8 +26,17 @@ public class WorkspacePane : Object {
     private Gtk.Entry find_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Entry replace_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Paned content_paned; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Paned asset_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Paned details_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // The card, and the panels about it.
+    private Gtk.Paned card_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // The preview and Card Details, side by side or one above the other.
+    private Gtk.Paned card_panels; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private SizeReporter panels_area; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // The width of what is between the card and the Intelligence panel.
+    private int beside_card = 0;
+    // How much of a shared column the preview gets.
+    private double preview_share = 0.5;
+    private bool arranging = false;
+    private uint arrange_idle_id = 0;
     private Gtk.TextTag validated_tag_style; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private TagHighlightingController tag_highlighting_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private MarkdownEditingController markdown_editing_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -248,11 +261,10 @@ public class WorkspacePane : Object {
     private void apply_card_details_visible(bool visible) {
         toolbox.card_details.widget.set_visible(visible);
         toolbox.card_details.set_shown(visible);
-        if (visible) {
-            apply_initial_card_details_position(true);
-        } else if (is_showing_version()) {
+        if (!visible && is_showing_version()) {
             show_editor_mode();
         }
+        arrange_panels();
     }
 
     public void set_card_details_width(int width) {
@@ -276,9 +288,7 @@ public class WorkspacePane : Object {
     public void set_ai_panel_visible(bool visible) {
         ai_panel_visible = visible;
         ai_panel.widget.set_visible(visible);
-        if (visible) {
-            apply_initial_ai_panel_position(true);
-        }
+        arrange_panels();
     }
 
     internal void show_ai_assistant() {
@@ -304,7 +314,7 @@ public class WorkspacePane : Object {
         if (asset_preview_toggle_btn.get_active() != visible) {
             asset_preview_toggle_btn.set_active(visible);
         }
-        if (visible) apply_initial_asset_preview_position(true);
+        arrange_panels();
     }
 
     public bool is_asset_preview_visible() {
@@ -338,75 +348,104 @@ public class WorkspacePane : Object {
         ));
     }
 
-    private void apply_initial_ai_panel_position(bool allow_defer) {
-        var split_width = ai_split.get_width();
-        if (split_width <= 0) {
-            if (allow_defer) {
-                Idle.add(() => {
-                    apply_initial_ai_panel_position(false);
-                    return Source.REMOVE;
-                });
-            }
-            return;
-        }
+    // Closing one panel or opening another moves the rest, so they are always placed together.
+    private void arrange_panels() {
+        arrange_panels_in(ai_split.get_width(), ai_split.get_height());
+    }
 
-        var target_start = ai_panel_width.initial_position(
-            split_width,
-            ai_split.min_position,
-            ai_split.max_position
+    private void arrange_panels_in(int width, int height) {
+        if (width <= 0) {
+            return; // Not on screen yet: the first layout asks again.
+        }
+        var details_on = toolbox.card_details.widget.get_visible();
+        var preview_on = asset_preview.widget.get_visible();
+        int card_least;
+        content_paned.measure(Gtk.Orientation.HORIZONTAL, -1, out card_least, null, null, null);
+        var plan = WorkspaceLayout.plan_side_panels(
+            width,
+            card_least,
+            details_on ? card_details_width.wanted_width(width) : 0,
+            preview_on ? asset_preview_width.wanted_width(width) : 0,
+            ai_panel_visible ? ai_panel_width.wanted_width(width) : 0
         );
-        ai_panel_width.suppress_persist = true;
-        ai_split.set_position(target_start);
-        Idle.add(() => {
-            ai_panel_width.suppress_persist = false;
-            return Source.REMOVE;
-        });
-    }
-
-    private void apply_initial_asset_preview_position(bool allow_defer) {
-        var split_width = asset_split.get_width();
-        if (split_width <= 0) {
-            if (allow_defer) {
-                Idle.add(() => {
-                    apply_initial_asset_preview_position(false);
+        if (plan.stacked == panels_side_by_side() && panels_area.laying_out) {
+            // Turning them needs another layout, which can't be asked for during this one.
+            if (arrange_idle_id == 0) {
+                arrange_idle_id = Idle.add(() => {
+                    arrange_idle_id = 0;
+                    arrange_panels();
                     return Source.REMOVE;
                 });
             }
             return;
         }
-        asset_preview_width.suppress_persist = true;
-        asset_split.set_position(asset_preview_width.initial_position(
-            split_width,
-            asset_split.min_position,
-            asset_split.max_position
-        ));
-        Idle.add(() => {
-            asset_preview_width.suppress_persist = false;
-            return Source.REMOVE;
-        });
+        arranging = true;
+        card_panels.set_visible(details_on || preview_on);
+        card_panels.set_orientation(plan.stacked ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL);
+        ai_split.set_position(width - plan.ai);
+        beside_card = plan.beside_card();
+        card_split.set_position(width - plan.ai - beside_card);
+        card_panels.set_position(plan.stacked ? (int) (height * preview_share) : plan.preview - HANDLE_ROOM);
+        arranging = false;
     }
 
-    private void apply_initial_card_details_position(bool allow_defer) {
-        var split_width = details_split.get_width();
-        if (split_width <= 0) {
-            if (allow_defer) {
-                Idle.add(() => {
-                    apply_initial_card_details_position(false);
-                    return Source.REMOVE;
-                });
-            }
+    private bool panels_side_by_side() {
+        return card_panels.get_orientation() == Gtk.Orientation.HORIZONTAL;
+    }
+
+    private bool both_card_panels_open() {
+        return toolbox.card_details.widget.get_visible() && asset_preview.widget.get_visible();
+    }
+
+    private bool divider_was_dragged() {
+        return !arranging && !panels_area.laying_out;
+    }
+
+    // Each width counts the divider before the panel.
+    private void remember_ai_panel() {
+        if (!divider_was_dragged() || !ai_panel_visible) {
             return;
         }
-        card_details_width.suppress_persist = true;
-        details_split.set_position(card_details_width.initial_position(
-            split_width,
-            details_split.min_position,
-            details_split.max_position
-        ));
-        Idle.add(() => {
-            card_details_width.suppress_persist = false;
-            return Source.REMOVE;
-        });
+        ai_panel_width.on_dragged_to(ai_split.get_width() - ai_split.get_position());
+        // The card gives way, not the panels beside it.
+        arranging = true;
+        card_split.set_position(int.max(0, ai_split.get_position() - beside_card));
+        arranging = false;
+    }
+
+    private void remember_beside_card() {
+        if (!divider_was_dragged() || !card_panels.get_visible()) {
+            return;
+        }
+        var column = card_split.get_width() - card_split.get_position();
+        if (both_card_panels_open() && panels_side_by_side()) {
+            // The preview is next to the card, so it takes the change.
+            var preview = card_panels.get_position() + column - beside_card;
+            asset_preview_width.on_dragged_to(preview + HANDLE_ROOM);
+            arranging = true;
+            card_panels.set_position(int.max(0, preview));
+            arranging = false;
+        } else {
+            if (toolbox.card_details.widget.get_visible()) {
+                card_details_width.on_dragged_to(column);
+            } else {
+                asset_preview_width.on_dragged_to(column);
+            }
+        }
+        beside_card = column;
+    }
+
+    private void remember_between_panels() {
+        if (!divider_was_dragged() || !both_card_panels_open()) {
+            return;
+        }
+        var position = card_panels.get_position();
+        if (panels_side_by_side()) {
+            asset_preview_width.on_dragged_to(position + HANDLE_ROOM);
+            card_details_width.on_dragged_to(card_panels.get_width() - position);
+        } else if (card_panels.get_height() > 0) {
+            preview_share = (double) position / card_panels.get_height();
+        }
     }
 
     private void maybe_move_cursor_for_context_menu(Gtk.GestureClick click, int n_press, double x, double y) {
@@ -741,6 +780,9 @@ public class WorkspacePane : Object {
         content_stack = new Gtk.Stack();
         content_stack.set_vexpand(true);
         content_stack.set_hexpand(true);
+        // A page that isn't on show must not keep the card wide.
+        content_stack.set_hhomogeneous(false);
+        content_stack.set_size_request(MIN_CARD_WIDTH, -1);
         content_stack.add_named(editor_scroll, "editor");
         content_stack.add_named(search_page, "search");
         content_stack.set_visible_child_name("editor");
@@ -767,43 +809,31 @@ public class WorkspacePane : Object {
         asset_preview.close_requested.connect(() => {
             asset_preview_toggle_btn.set_active(false);
         });
-        asset_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        asset_split.set_start_child(content_paned);
-        asset_split.set_end_child(asset_preview.widget);
-        asset_split.set_resize_start_child(true);
-        asset_split.set_resize_end_child(false);
-        asset_split.set_shrink_start_child(false);
-        asset_split.set_shrink_end_child(true);
-        asset_split.set_wide_handle(true);
-        asset_preview.widget.set_visible(false);
-        asset_split.set_vexpand(true);
-        asset_split.set_hexpand(true);
-        asset_split.notify["position"].connect(() => {
-            asset_preview_width.on_position_changed(
-                asset_preview.widget.get_visible(),
-                asset_split.get_width(),
-                asset_split.get_position()
-            );
-        });
-
-        details_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        details_split.set_start_child(asset_split);
-        details_split.set_end_child(toolbox.card_details.widget);
-        details_split.set_resize_start_child(true);
-        details_split.set_resize_end_child(false);
-        details_split.set_shrink_start_child(false);
-        details_split.set_shrink_end_child(true);
-        details_split.set_wide_handle(true);
+        card_panels = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
+        card_panels.set_start_child(asset_preview.widget);
+        card_panels.set_end_child(toolbox.card_details.widget);
+        // GTK then leaves the divider where arrange_panels put it.
+        card_panels.set_resize_start_child(false);
+        card_panels.set_resize_end_child(true);
+        card_panels.set_shrink_start_child(true);
+        card_panels.set_shrink_end_child(true);
+        card_panels.set_wide_handle(true);
         toolbox.card_details.widget.set_visible(false);
-        details_split.set_vexpand(true);
-        details_split.set_hexpand(true);
-        details_split.notify["position"].connect(() => {
-            card_details_width.on_position_changed(
-                toolbox.card_details.widget.get_visible(),
-                details_split.get_width(),
-                details_split.get_position()
-            );
-        });
+        asset_preview.widget.set_visible(false);
+        card_panels.set_visible(false);
+        card_panels.notify["position"].connect(() => { remember_between_panels(); });
+
+        card_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
+        card_split.set_start_child(content_paned);
+        card_split.set_end_child(card_panels);
+        card_split.set_resize_start_child(false);
+        card_split.set_resize_end_child(true);
+        card_split.set_shrink_start_child(false);
+        card_split.set_shrink_end_child(true);
+        card_split.set_wide_handle(true);
+        card_split.set_vexpand(true);
+        card_split.set_hexpand(true);
+        card_split.notify["position"].connect(() => { remember_beside_card(); });
 
         languages.offers_gpu = PLATFORM == "darwin";
         ai_panel = new AiPanel();
@@ -813,25 +843,21 @@ public class WorkspacePane : Object {
             automatic_translation_settings_changed();
         });
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        ai_split.set_start_child(details_split);
+        ai_split.set_start_child(card_split);
         ai_split.set_end_child(ai_panel.widget);
-        ai_split.set_resize_start_child(true);
-        ai_split.set_resize_end_child(false);
+        ai_split.set_resize_start_child(false);
+        ai_split.set_resize_end_child(true);
         ai_split.set_shrink_start_child(false);
         ai_split.set_shrink_end_child(true);
         ai_split.set_wide_handle(true);
         ai_panel.widget.set_visible(false);
         ai_split.set_vexpand(true);
         ai_split.set_hexpand(true);
-        ai_split.notify["position"].connect(() => {
-            ai_panel_width.on_position_changed(
-                ai_panel.widget.get_visible(),
-                ai_split.get_width(),
-                ai_split.get_position()
-            );
-        });
+        ai_split.notify["position"].connect(() => { remember_ai_panel(); });
+        panels_area = new SizeReporter(ai_split);
+        panels_area.resizing.connect((width, height) => { arrange_panels_in(width, height); });
 
-        outer.append(ai_split);
+        outer.append(panels_area);
         footer = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
         outer.append(footer);
         return outer;

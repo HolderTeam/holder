@@ -263,6 +263,7 @@ sources = [
   'src/views/adapters/window_workspace_events.vala',
   'src/views/adapters/window_state_events.vala',
   'src/views/card_details_pane.vala',
+  'src/views/panel_dividers.vala',
   'src/views/toolbox.vala',
   'src/controllers/card_suggestions.vala',
   'src/views/toolbox/tags_tool_view.vala',

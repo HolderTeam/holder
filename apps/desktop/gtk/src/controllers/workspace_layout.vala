@@ -1,5 +1,19 @@
 namespace HolderLinux {
 
+// How wide the panels beside the card are. Zero for one that is closed.
+internal struct SidePanels {
+    // The preview above Card Details in one column, as there isn't room for both side by side.
+    public bool stacked;
+    public int details;
+    public int preview;
+    public int ai;
+
+    // The column, or two, between the card and the Intelligence panel.
+    public int beside_card() {
+        return stacked ? int.max(details, preview) : details + preview;
+    }
+}
+
 internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only coverage artifact
     private const double DEFAULT_TOOLBOX_FRACTION = 0.5;
     private const int MIN_AI_PANEL_WIDTH = 360;
@@ -11,6 +25,7 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
     private const int MIN_CARD_DETAILS_WIDTH = 280;
     private const int MAX_CARD_DETAILS_WIDTH = 600;
     private const int DEFAULT_CARD_DETAILS_WIDTH = 320;
+    private const int COMFORTABLE_CARD_WIDTH = 400;
 
     public static int clamp_ai_panel_width(int width) {
         if (width < MIN_AI_PANEL_WIDTH) {
@@ -27,17 +42,6 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
         return clamp_ai_panel_width(width);
     }
 
-    public static int initial_ai_panel_position(int split_width,
-                                                int last_ai_panel_width,
-                                                bool ai_panel_width_user_set,
-                                                int min_start,
-                                                int max_start) {
-        var desired_width = ai_panel_width_user_set && last_ai_panel_width > 0
-            ? clamp_ai_panel_width(last_ai_panel_width)
-            : default_ai_panel_width(split_width);
-        return clamp_position(split_width - desired_width, min_start, max_start);
-    }
-
     public static int clamp_asset_preview_width(int width) {
         if (width < MIN_ASSET_PREVIEW_WIDTH) return MIN_ASSET_PREVIEW_WIDTH;
         if (width > MAX_ASSET_PREVIEW_WIDTH) return MAX_ASSET_PREVIEW_WIDTH;
@@ -48,30 +52,51 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
         return clamp_asset_preview_width((int) ((double) split_width * DEFAULT_ASSET_PREVIEW_FRACTION));
     }
 
-    public static int initial_asset_preview_position(int split_width,
-                                                     int last_preview_width,
-                                                     bool preview_width_user_set,
-                                                     int min_start,
-                                                     int max_start) {
-        var desired_width = preview_width_user_set && last_preview_width > 0
-            ? clamp_asset_preview_width(last_preview_width)
-            : default_asset_preview_width(split_width);
-        return clamp_position(split_width - desired_width, min_start, max_start);
+    // Fits the open panels in [available]. Each gets the width it wants while the card keeps a
+    // comfortable one. After that the panels shrink, the preview and Card Details share a column,
+    // and then the card gives way down to [card_least], so opening one panel never hides another.
+    public static SidePanels plan_side_panels(int available, int card_least, int details, int preview, int ai) {
+        SidePanels plan = { false, details, preview, ai };
+        var least_details = details > 0 ? MIN_CARD_DETAILS_WIDTH : 0;
+        var least_preview = preview > 0 ? MIN_ASSET_PREVIEW_WIDTH : 0;
+        var least_ai = ai > 0 ? MIN_AI_PANEL_WIDTH : 0;
+        var room = available - int.max(card_least, COMFORTABLE_CARD_WIDTH);
+        if (details > 0 && preview > 0 && least_details + least_preview + least_ai > room) {
+            plan.stacked = true;
+            var column = int.max(MIN_ASSET_PREVIEW_WIDTH, details);
+            var over = column + ai - room;
+            take(ref plan.ai, least_ai, ref over);
+            take(ref column, MIN_ASSET_PREVIEW_WIDTH, ref over);
+            plan.details = plan.preview = column;
+        } else {
+            var over = details + preview + ai - room;
+            take(ref plan.preview, least_preview, ref over);
+            take(ref plan.ai, least_ai, ref over);
+            take(ref plan.details, least_details, ref over);
+        }
+        // Too narrow even so: they share what there is.
+        var most = int.max(0, available - card_least);
+        var needed = plan.beside_card() + plan.ai;
+        if (needed > most) {
+            plan.details = plan.details * most / needed;
+            plan.preview = plan.preview * most / needed;
+            plan.ai = plan.ai * most / needed;
+        }
+        return plan;
+    }
+
+    private static void take(ref int width, int least, ref int over) {
+        var taken = int.max(0, int.min(over, width - least));
+        width -= taken;
+        over -= taken;
     }
 
     public static int clamp_card_details_width(int width) {
         return width.clamp(MIN_CARD_DETAILS_WIDTH, MAX_CARD_DETAILS_WIDTH);
     }
 
-    public static int initial_card_details_position(int split_width,
-                                                    int last_width,
-                                                    bool width_user_set,
-                                                    int min_start,
-                                                    int max_start) {
-        var desired_width = width_user_set && last_width > 0
-            ? clamp_card_details_width(last_width)
-            : DEFAULT_CARD_DETAILS_WIDTH;
-        return clamp_position(split_width - desired_width, min_start, max_start);
+    public static int default_card_details_width() {
+        return DEFAULT_CARD_DETAILS_WIDTH;
     }
 
     public static int initial_toolbox_position(int paned_height, int min_top, int max_top) {
