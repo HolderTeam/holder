@@ -91,6 +91,7 @@ class Card(CardMetadata):
     tag_occurrences: list[TagOccurrence]
     removable_tags: list[str]
     prompted: CardPrompt | None
+    written_by_ai: bool
 
 
 class NewCard(TypedDict):
@@ -102,6 +103,7 @@ class NewCard(TypedDict):
     sort_key: NotRequired[float]
     created_at: NotRequired[int]
     updated_at: NotRequired[int]
+    written_by_ai: NotRequired[bool]
 
 
 class CardUpdate(TypedDict):

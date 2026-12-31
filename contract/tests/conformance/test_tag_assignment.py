@@ -280,6 +280,7 @@ def exercise_summaries(daemon, privacy, prompts, sent, release):
         card = read(cid)
         assert card["parent_card_id"] == parent and card["title"] == "Summary of " + titles[i]
         assert card["content"] == "A short summary."
+        assert card["written_by_ai"]
         assert not card["tags"] and not api.call("list_card_links", project_id=project, card_id=cid)
 
     # Protect later edits, references and children. Only an explicit Trash choice removes a new card.
@@ -295,6 +296,14 @@ def exercise_summaries(daemon, privacy, prompts, sent, release):
     result = api.call("undo_ai_assignment", assignment_id=grant["assignment_id"], request=undo)
     assert [s["status"] for s in result["changes"]] == ["changed", "kept", "kept", "undone", "not_selected"]
     assert read(made[0])["content"] == "Human"
+    assert not read(made[0])["written_by_ai"]
+    assert read(made[1])["written_by_ai"] and read(made[2])["written_by_ai"]
+    activity = api.call("list_project_history", project_id=project)["activities"]
+    messages = {entry["oid"]: entry["message"] for entry in activity}
+    assert all(messages[save] == "Assistant plan added a card" for save in saves)
+    entries = api.call("list_card_history", project_id=project, card_id=made[0])["entries"]
+    assert entries[-1]["summary"].startswith("Written by AI")
+    assert "Written by AI" not in entries[0]["summary"]
     assert read(made[4])["content"] == "A short summary."
     assert [read(cid) for cid in [parent, *ids]] == original
     assert len(prompts) == 5

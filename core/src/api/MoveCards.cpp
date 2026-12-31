@@ -100,6 +100,7 @@ BatchCardInput read_leaving(
   BatchCardInput out;
   out.card_id = card.card_id;
   out.title = file.card.title.empty() ? card.title : file.card.title;
+  out.written_by_ai = holder::core::written_by_ai(file);
   out.content = std::move(file.body);
   out.created_at = card.created_at;
   out.updated_at = card.updated_at;

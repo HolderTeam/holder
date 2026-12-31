@@ -216,6 +216,28 @@ TEST_CASE("A card moves to another project with everything below it", "[move-car
   CHECK(contract::restore_card(host.context, host.home, list).content == "Bring #cake");
 }
 
+TEST_CASE(
+    "Moving a card keeps AI credit when the move rewrites a link",
+    "[move-cards][ai-credit]"
+) {
+  Host host;
+  const auto parent = host.card(host.home, "Trip");
+  contract::NewCard child;
+  child.title = "Packing";
+  child.content = "For [[" + parent + "]]";
+  child.parent_card_id = parent;
+  child.written_by_ai = true;
+  const auto draft = contract::create_card(host.context, host.home, child);
+  REQUIRE(draft.written_by_ai);
+
+  const auto moved = host.move(parent);
+  REQUIRE(moved.moved.size() == 2);
+  CHECK_FALSE(moved.card.written_by_ai);
+  const auto copy = host.get(host.shared, moved.moved.at(1).new_card_id);
+  CHECK(copy.content == "For [[" + moved.card.card_id + "]]");
+  CHECK(copy.written_by_ai);
+}
+
 TEST_CASE("A card goes to the end of the other project's cards", "[move-cards]") {
   Host host;
   const auto milk = host.card(host.shared, "Milk");

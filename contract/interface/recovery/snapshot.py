@@ -167,6 +167,8 @@ class RecoverySnapshotCard(Record):
     """The resources the card links to."""
     locations: list[RecoverySnapshotLocation]
     """The storage locations those resources' assets are placed in."""
+    written_by_ai: bool
+    """Whether the saved title and body are credited to an assistant."""
 
 
 class RecoverySnapshotPage(Record):

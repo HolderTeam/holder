@@ -8,20 +8,24 @@ public class GitTestRemoteResult : Object {
     public string error_message { get; construct; }
     // Whether another of the person's devices already trusts the key the server showed.
     public bool trusted_elsewhere { get; construct; }
+    // That key, as its type and base64, when this device doesn't trust it. Otherwise empty.
+    public string server_key { get; construct; }
 
     public GitTestRemoteResult(string project_id,
                                string remote_url,
                                string status,
                                bool remote_has_head,
                                string error_message,
-                               bool trusted_elsewhere = false) {
+                               bool trusted_elsewhere = false,
+                               string server_key = "") {
         Object(
             project_id: project_id,
             remote_url: remote_url,
             status: status,
             remote_has_head: remote_has_head,
             error_message: error_message,
-            trusted_elsewhere: trusted_elsewhere
+            trusted_elsewhere: trusted_elsewhere,
+            server_key: server_key
         );
     }
 }

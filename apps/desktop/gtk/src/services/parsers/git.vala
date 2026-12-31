@@ -9,7 +9,8 @@ public class ApiParsersGit { // LCOV_EXCL_LINE: declaration-only coverage artifa
             ApiParsersCommon.string_member_or_empty(data, "status"),
             data.has_member("remote_has_head") ? data.get_boolean_member("remote_has_head") : false,
             ApiParsersCommon.string_member_or_empty(data, "error_message"),
-            server != null && ((!) server).get_boolean_member_with_default("trusted_elsewhere", false)
+            server != null && ((!) server).get_boolean_member_with_default("trusted_elsewhere", false),
+            server != null ? ApiParsersCommon.string_member_or_empty((!) server, "key") : ""
         );
     }
 

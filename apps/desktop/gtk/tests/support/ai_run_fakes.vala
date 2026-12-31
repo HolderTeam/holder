@@ -538,7 +538,8 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public async string create_card(string project_id,
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
         return "c1";
     }
     public async HolderLinux.CardDetail update_card(string project_id,

@@ -125,6 +125,8 @@ data class Card(
     val removableTags: List<String>,
     /** The prompt behind the card's content; null for a card with none, such as a plain one. */
     val prompted: CardPrompt? = null,
+    /** Whether the title and body still match text credited to an assistant. An attribution, never a permission. */
+    val writtenByAi: Boolean,
 )
 
 /** Everything about a card except its content. */
@@ -317,6 +319,8 @@ data class NewCard(
     val createdAt: Long? = null,
     /** When the card was last changed, for imports; omit to use created_at. */
     val updatedAt: Long? = null,
+    /** Credit an assistant for this card's initial text. */
+    val writtenByAi: Boolean = false,
 )
 
 /** Changes to a card. Each field left out keeps its value. */

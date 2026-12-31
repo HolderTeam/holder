@@ -304,7 +304,8 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
     public async string create_card(string project_id,
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async HolderLinux.CardDetail update_card(string project_id,

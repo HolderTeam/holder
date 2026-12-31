@@ -7,6 +7,7 @@ from attrs import define as _attrs_define
 from typing_extensions import Self
 
 from ..models.ai_card_edit_decision_action import AiCardEditDecisionAction
+from ..types import UNSET, Unset
 
 T = TypeVar("T", bound="AiCardEditDecision")
 
@@ -25,6 +26,7 @@ class AiCardEditDecision:
         base_revision (str): The revision used for the most recently reviewed comparison.
         before (str): The complete original body at base_revision. Repeat on retry and undo.
         after (str): The complete reviewed replacement body. Repeat on retry and undo.
+        edited_by_user (bool | Unset): The reviewer changed the suggested replacement before saving. Default: False.
     """
 
     project_id: str
@@ -35,6 +37,7 @@ class AiCardEditDecision:
     base_revision: str
     before: str
     after: str
+    edited_by_user: bool | Unset = False
 
     def to_dict(self) -> dict[str, Any]:
         project_id = self.project_id
@@ -53,6 +56,8 @@ class AiCardEditDecision:
 
         after = self.after
 
+        edited_by_user = self.edited_by_user
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -67,6 +72,8 @@ class AiCardEditDecision:
                 "after": after,
             }
         )
+        if edited_by_user is not UNSET:
+            field_dict["edited_by_user"] = edited_by_user
 
         return field_dict
 
@@ -89,6 +96,8 @@ class AiCardEditDecision:
 
         after = d.pop("after")
 
+        edited_by_user = d.pop("edited_by_user", UNSET)
+
         ai_card_edit_decision = cls(
             project_id=project_id,
             thread_id=thread_id,
@@ -98,6 +107,7 @@ class AiCardEditDecision:
             base_revision=base_revision,
             before=before,
             after=after,
+            edited_by_user=edited_by_user,
         )
 
         return ai_card_edit_decision
