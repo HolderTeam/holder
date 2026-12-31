@@ -73,7 +73,7 @@ void ask_to_join_home(holder_context& context, std::string code, std::string dev
       credentials = std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();
     context.home_joining->ask(
         {.credentials = std::move(credentials)},
-        folders / holder::identity::uuid_v4(),
+        folders / holder::identity::uuid_v4().substr(0, 8), // Short, for Windows' limit on paths.
         device_name,
         now_epoch_seconds()
     );
