@@ -1,6 +1,7 @@
 // Read a project's recovery records page by page and restore them alongside the original.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #else
 #include <catch2/catch.hpp>
@@ -780,6 +781,37 @@ TEST_CASE("Recovery keeps AI cards' types and prompts", "[recovery][ai-cards]") 
     });
     CHECK(host.project_count() == before);
   }
+}
+
+TEST_CASE("A prompt on a card without a type doesn't stop a backup", "[recovery][ai-cards]") {
+  // Holder doesn't write one, but somebody editing the file can.
+  Host host;
+  const auto& id = host.project_id;
+  const auto edited = host.card("Edited by hand", std::nullopt, 1.0, "The text");
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  const auto add_fields = [&](const std::string& card_id, const std::string& fields) {
+    const auto path = std::filesystem::path(project.root_path) /
+                      holder::core::card_rel_path(card_id);
+    std::ifstream in(path, std::ios::binary);
+    std::string file{std::istreambuf_iterator<char>(in), {}};
+    in.close();
+    REQUIRE(file.starts_with("---\n"));
+    std::ofstream(path, std::ios::binary) << file.insert(4, fields);
+  };
+  add_fields(edited, "prompted:\n  prompt: How?\n");
+  const bool has_ai_card = GENERATE(false, true);
+  INFO("The project also has an AI card: " << has_ai_card);
+  if (has_ai_card) add_fields(host.card("Reply"), "card_type: ai\nprompted:\n  prompt: Why?\n");
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+
+  const auto lines = host.lines(id, 1);
+  CHECK(json::parse(lines.front()).at("version") == (has_ai_card ? 5 : 1));
+  CHECK_NOTHROW(contract::capture_recovery_snapshot(host.context, id, 1 << 20));
+  const auto card = host.by_title(host.restore(lines).project_id).at("Edited by hand");
+  CHECK(card.content == "The text");
+  CHECK_FALSE(card.card_type);
+  // Only the version for AI cards has room for a prompt.
+  CHECK(card.prompted.has_value() == has_ai_card);
 }
 
 TEST_CASE(

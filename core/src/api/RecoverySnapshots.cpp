@@ -261,8 +261,13 @@ RecoverySnapshotCard to_snapshot(
   out.title = card.title;
   out.content = std::move(text.content);
   out.tags = std::move(text.tags);
-  if (version < WITH_CARD_TYPES && (text.card_type || text.prompted))
-    throw InvalidArgument("a card's type changed during backup, restart the snapshot");
+  if (version < WITH_CARD_TYPES) {
+    if (text.card_type)
+      throw InvalidArgument("a card's type changed during backup, restart the snapshot");
+    // Somebody added this to the file by hand. Without a type it isn't an AI card, and it mustn't
+    // stop the backup.
+    text.prompted.reset();
+  }
   out.card_type = std::move(text.card_type);
   out.prompted = std::move(text.prompted);
   out.parent_card_id = card.parent_card_id;
