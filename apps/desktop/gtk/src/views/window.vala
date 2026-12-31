@@ -667,6 +667,11 @@ public class MainWindow : Adw.ApplicationWindow {
                 ai_panel.refresh_nudges(project_id, controller.selected_card_id());
             }
         });
+        ((!) controller.presence).project_removed.connect((project_id) => {
+            project_revisions.unset(project_id);
+            if (controller.selected_project_id() == project_id) leave_removed_project.begin();
+            else if (controller.has_project_summary(project_id)) refresh_project_list.begin();
+        });
         sync_overview = new SyncOverview(project_store, settings);
         new_project_sync = new NewProjectSync(settings);
         new_project_sync.ended.connect(new_project_sync_ended);
@@ -2506,6 +2511,33 @@ public class MainWindow : Adw.ApplicationWindow {
         } catch (Error e) {
             log_debug_line("PROJECTS could not refresh the list: %s".printf(e.message));
         }
+    }
+
+    // What was open has gone from this device. A Home that became part of another took its cards along,
+    // so the same one opens there. Text not saved yet is kept, and offered when that card opens.
+    private async void leave_removed_project() {
+        var card_id = controller.selected_card_id();
+        try {
+            controller.save_emergency_recovery_draft();
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not keep the text that wasn't saved: %s".printf(e.message));
+        }
+        string? home = null;
+        var api = controller.get_api_client();
+        if (api == null) return;
+        try {
+            var projects = yield ((!) api).list_projects();
+            var found = projects.first_match((project) => project.is_home);
+            if (found != null) home = found.project_id;
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not refresh the list: %s".printf(e.message));
+        }
+        yield controller.reload_everything_with_selection(home, null);
+        refresh_missing_projects.begin();
+        // Opening a project closes the card that was open, so only once that is done.
+        if (home != null) yield selection_intent_orchestrator.select_project_with_transition((!) home);
+        if (card_id != null && controller.selected_project_id() == home && controller.selected_card_id() == null &&
+            controller.has_card_summary((!) card_id)) request_card_selection(card_id);
     }
 
     private bool is_home_project(string project_id) {

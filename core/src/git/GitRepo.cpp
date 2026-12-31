@@ -948,15 +948,19 @@ std::optional<std::string> GitRepo::effective_remote_url(const std::string& name
   return result;
 }
 
-void GitRepo::visit_head_files(
+namespace {
+
+// False when there is no such tree. [prefix] goes before each path.
+bool visit_tree(
     const fs::path& repo_dir,
-    const std::string& folder,
+    const std::string& tree,
+    const std::string& prefix,
     const std::function<void(const std::string& path, std::string_view bytes)>& visit
 ) {
   struct Walk {
     git_repository* repo = nullptr;
     git_object* tree = nullptr;
-    std::string folder;
+    std::string prefix;
     const std::function<void(const std::string&, std::string_view)>* visit = nullptr;
     std::exception_ptr error;
 
@@ -969,7 +973,7 @@ void GitRepo::visit_head_files(
     Walk(const Walk&) = delete;
     Walk& operator=(const Walk&) = delete;
   } walk;
-  walk.folder = folder;
+  walk.prefix = prefix;
   walk.visit = &visit;
   int rc = git_repository_open_ext(
       &walk.repo,
@@ -977,12 +981,12 @@ void GitRepo::visit_head_files(
       GIT_REPOSITORY_OPEN_NO_SEARCH,
       nullptr
   );
-  if (rc == GIT_ENOTFOUND) return;
+  if (rc == GIT_ENOTFOUND) return false;
   if (rc != 0) throw git_err("git_repository_open failed", rc);
-  rc = git_revparse_single(&walk.tree, walk.repo, ("HEAD:" + folder).c_str());
-  if (rc == GIT_ENOTFOUND) return;
+  rc = git_revparse_single(&walk.tree, walk.repo, tree.c_str());
+  if (rc == GIT_ENOTFOUND) return false;
   if (rc != 0) throw git_err("git_revparse_single failed", rc);
-  if (git_object_type(walk.tree) != GIT_OBJECT_TREE) return;
+  if (git_object_type(walk.tree) != GIT_OBJECT_TREE) return false;
   rc = git_tree_walk(
       reinterpret_cast<git_tree*>(walk.tree),
       GIT_TREEWALK_PRE,
@@ -994,7 +998,7 @@ void GitRepo::visit_head_files(
           return failed;
         try {
           (*found.visit)(
-              found.folder + "/" + parent + git_tree_entry_name(entry),
+              found.prefix + parent + git_tree_entry_name(entry),
               {static_cast<const char*>(git_blob_rawcontent(blob)), git_blob_rawsize(blob)}
           );
         } catch (...) {
@@ -1007,6 +1011,60 @@ void GitRepo::visit_head_files(
   );
   if (walk.error) std::rethrow_exception(walk.error);
   if (rc != 0) throw git_err("git_tree_walk failed", rc);
+  return true;
+}
+
+} // namespace
+
+void GitRepo::visit_head_files(
+    const fs::path& repo_dir,
+    const std::string& folder,
+    const std::function<void(const std::string& path, std::string_view bytes)>& visit
+) {
+  visit_tree(repo_dir, "HEAD:" + folder, folder + "/", visit);
+}
+
+bool GitRepo::visit_files_at(
+    const fs::path& repo_dir,
+    const std::string& commit_oid_hex,
+    const std::function<void(const std::string& path, std::string_view bytes)>& visit
+) {
+  return visit_tree(repo_dir, commit_oid_hex + "^{tree}", "", visit);
+}
+
+void GitRepo::go_to_commit(const std::string& commit_oid_hex) {
+  ensure_open();
+  confirm_symlinks_off();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  git_object* commit = nullptr;
+  int rc = git_revparse_single(&commit, repo, (commit_oid_hex + "^{commit}").c_str());
+  if (rc != 0) throw git_err("git_revparse_single failed", rc);
+  rc = git_reset(repo, commit, GIT_RESET_HARD, nullptr);
+  git_object_free(commit);
+  if (rc != 0) throw git_err("git_reset failed", rc);
+}
+
+std::vector<std::string> GitRepo::uncommitted_files() {
+  ensure_open();
+  git_status_options options{};
+  git_status_options_init(&options, GIT_STATUS_OPTIONS_VERSION);
+  options.show = GIT_STATUS_SHOW_INDEX_AND_WORKDIR;
+  options.flags = GIT_STATUS_OPT_INCLUDE_UNTRACKED | GIT_STATUS_OPT_RECURSE_UNTRACKED_DIRS;
+  git_status_list* raw = nullptr;
+  const int rc = git_status_list_new(&raw, reinterpret_cast<git_repository*>(repo_), &options);
+  if (rc != 0) throw git_err("git_status_list_new failed", rc);
+  const std::unique_ptr<git_status_list, decltype(&git_status_list_free)> found(
+      raw,
+      git_status_list_free
+  );
+  std::vector<std::string> out;
+  for (std::size_t at = 0; at < git_status_list_entrycount(found.get()); ++at) {
+    const auto* entry = git_status_byindex(found.get(), at);
+    if (is_untracked_leftover(*entry)) continue;
+    const auto* delta = entry->index_to_workdir ? entry->index_to_workdir : entry->head_to_index;
+    out.emplace_back(delta->old_file.path);
+  }
+  return out;
 }
 
 std::optional<std::string> GitRepo::saved_remote_url(

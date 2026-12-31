@@ -274,6 +274,12 @@ DueSyncResult convert_due_result(const holder::sync::ProjectSyncResult& result) 
   };
 }
 
+std::function<void(const std::string&)> finish_home(holder_context& context) {
+  return [&context](const std::string& project_id) {
+    (void)use_project_as_home(context, project_id);
+  };
+}
+
 // Pulls, pushes or both through core's one sync operation, which records the outcome.
 SyncResult run(
     holder_context& context,
@@ -301,7 +307,8 @@ SyncResult run(
        .push_after_failed_pull = false,
        .branch = options.branch.value_or(""),
        .set_upstream = options.set_upstream,
-       .now = now_epoch_seconds()}
+       .now = now_epoch_seconds(),
+       .finish_home = finish_home(context)}
   );
   return convert_sync_result(result);
 }
@@ -350,7 +357,8 @@ DueSyncResult run_if_due(
        .branch = "", // LCOV_EXCL_LINE - GCC cleanup-only counter; normal expression is measured on
                      // adjacent lines.
        .set_upstream = true,
-       .now = now}
+       .now = now,
+       .finish_home = finish_home(context)}
   );
   return convert_due_result(result);
 }
