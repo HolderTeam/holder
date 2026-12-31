@@ -75,7 +75,14 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             // A sync after a change or on opening Holder runs whatever is due or not; the
             // periodic one keeps to the user's interval.
             val soon = inputData.getBoolean(SYNC_SOON_KEY, false)
-            if (soon && !HolderSettings.gitBackgroundSyncEnabled(applicationContext).first()) return@runCatching
+            if (soon && !HolderSettings.gitBackgroundSyncEnabled(applicationContext).first()) {
+                // The person asked for this one, whatever the setting.
+                HolderNative.homeBeingJoined()?.let {
+                    HolderNative.gitSyncNow(it)
+                    HolderNative.finishJoiningHome()
+                }
+                return@runCatching
+            }
             val intervalSeconds = if (soon) {
                 1
             } else {

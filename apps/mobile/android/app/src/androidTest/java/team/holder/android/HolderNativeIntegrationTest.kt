@@ -603,7 +603,23 @@ class HolderNativeIntegrationTest {
             val before = HolderNative.listProjects().single { it.isHome }.projectId
             val open = kotlinx.coroutines.runBlocking { HolderCardWriter.create(before, "Shopping", "Milk", null) }
             HolderNative.importRecoveryTokenGlobal("9876", token)
-            HolderNative.useProjectAsHome(theirs.projectId)
+            assertNull(HolderNative.homeBeingJoined())
+            // As Core leaves it when the app is stopped before the cards came.
+            val joined = HolderNative.onContract { team.holder.android.contract.Projects.getProject(it, theirs.projectId) }
+            File(joined.rootPath, ".git/holder-joined-home").writeText("")
+            assertEquals(theirs.projectId, HolderNative.homeBeingJoined())
+            var changes = 0
+            val onChange = HolderNative.onLocalChange
+            HolderNative.onLocalChange = { changes++ }
+            try {
+                HolderNative.finishJoiningHome()
+                assertEquals(1, changes)
+                HolderNative.finishJoiningHome()
+                assertEquals(1, changes)
+            } finally {
+                HolderNative.onLocalChange = onChange
+            }
+            assertNull(HolderNative.homeBeingJoined())
             assertEquals(theirs.projectId, HolderNative.listProjects().single().projectId)
 
             // As after a start, when only the phone's files say what was Home before.
