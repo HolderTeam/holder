@@ -318,6 +318,7 @@ sources = [
   'src/controllers/sync_overview.vala',
   'src/controllers/new_project_sync.vala',
   'src/views/sync_groups.vala',
+  'src/views/components/card_bar.vala',
   'src/views/components/safety_line.vala',
   'src/controllers/server_access.vala',
   'src/views/adapters/file_picker.vala',

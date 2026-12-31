@@ -319,12 +319,16 @@ std::vector<HomeDevice> restore_home_device(holder_context& context, std::string
   context.invoke("restore_home_device");
   return {};
 }
-std::vector<MissingProject> list_missing_projects(holder_context& context) {
+std::vector<MissingProject> list_missing_projects(holder_context& context, bool) {
   context.invoke("list_missing_projects");
   return {};
 }
 Project open_missing_project(holder_context& context, std::string) {
   context.invoke("open_missing_project");
+  return {};
+}
+MissingProject remove_missing_project(holder_context& context, std::string) {
+  context.invoke("remove_missing_project");
   return {};
 }
 Project use_project_as_home(holder_context& context, std::string) {

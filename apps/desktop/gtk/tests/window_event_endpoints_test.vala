@@ -147,6 +147,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_save_recovery_file_requested();
     public abstract void on_new_card_requested();
     public abstract void on_flowboard_new_child_card_requested();
+    public abstract void on_move_card_to_project_requested();
     public abstract void on_move_selected_card_to_trash_requested();
     public abstract void on_toggle_toolbox_requested();
     public abstract void on_find_replace_requested();
@@ -432,6 +433,7 @@ public class MainWindow : Object {
     public int select_ai_thread_from_history_calls = 0;
     public string last_select_ai_thread_from_history_thread_id = "";
     public int send_current_card_as_email_calls = 0;
+    public int handle_move_card_to_project_action_calls = 0;
     public int request_import_recovery_key_calls = 0;
     public int append_text_to_current_card_calls = 0;
     public string last_append_text_to_current_card_text = "";
@@ -792,6 +794,12 @@ public class MainWindow : Object {
         handle_flowboard_new_child_card_action_calls++;
         calls++;
         call_log.add("handle_flowboard_new_child_card_action");
+    }
+
+    public void handle_move_card_to_project_action() {
+        handle_move_card_to_project_action_calls++;
+        calls++;
+        call_log.add("handle_move_card_to_project_action");
     }
 
     public void handle_move_selected_card_to_trash_action() {
@@ -1517,6 +1525,8 @@ private void test_window_action_sink_forwards_every_action() {
     sink.on_find_replace_requested();
     assert(mw.handle_find_replace_action_calls == 1);
 
+    sink.on_move_card_to_project_requested();
+    assert(mw.handle_move_card_to_project_action_calls == 1);
     sink.on_email_card_requested();
     assert(mw.send_current_card_as_email_calls == 1);
     sink.on_print_requested();

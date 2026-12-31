@@ -429,6 +429,7 @@ from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
 from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
+from .missing_project_response import MissingProjectResponse
 from .moved_card import MovedCard
 from .my_identity import MyIdentity
 from .my_identity_choice import MyIdentityChoice
@@ -1015,6 +1016,7 @@ __all__ = (
     "MissingProject",
     "MissingProjectListResponse",
     "MissingProjectReason",
+    "MissingProjectResponse",
     "MovedCard",
     "MyIdentity",
     "MyIdentityChoice",

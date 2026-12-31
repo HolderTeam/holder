@@ -95,7 +95,7 @@ TEST_CASE(
     "[contract][projects][project-list]"
 ) {
   Host host;
-  CHECK(contract::list_missing_projects(host.context).empty());
+  CHECK(contract::list_missing_projects(host.context, false).empty());
   const auto garden = host.make("Garden");
   contract::NewCard card;
   card.title = "Tomatoes";
@@ -106,7 +106,7 @@ TEST_CASE(
   );
 
   contract::delete_project(host.context, garden.project_id);
-  auto missing = contract::list_missing_projects(host.context);
+  auto missing = contract::list_missing_projects(host.context, false);
   REQUIRE(missing.size() == 1);
   CHECK(missing[0].project_id == garden.project_id);
   CHECK(missing[0].name == "Garden");
@@ -119,7 +119,7 @@ TEST_CASE(
   CHECK(fs::equivalent(back.root_path, garden.root_path));
   CHECK(back.name == "Garden");
   CHECK(host.titles(garden.project_id) == std::vector<std::string>{"Tomatoes"});
-  CHECK(contract::list_missing_projects(host.context).empty());
+  CHECK(contract::list_missing_projects(host.context, false).empty());
   // Looking for projects finds it again.
   const auto found = holder::core::ProjectRegistry(host.context.registry_path)
                          .discover_roots(host.dir / "projects");
@@ -130,7 +130,7 @@ TEST_CASE(
   // Without its folder there is nothing left here to bring back.
   contract::delete_project(host.context, garden.project_id);
   fs::remove_all(garden.root_path);
-  missing = contract::list_missing_projects(host.context);
+  missing = contract::list_missing_projects(host.context, false);
   REQUIRE(missing.size() == 1);
   CHECK(missing[0].reason == Reason::RemovedHere);
   CHECK_FALSE(missing[0].can_be_opened);
@@ -140,16 +140,49 @@ TEST_CASE(
   );
 }
 
+TEST_CASE(
+    "A project the person is finished with can be removed from their list",
+    "[contract][projects][project-list]"
+) {
+  Host host;
+  const auto garden = host.make("Garden");
+  contract::NewCard card;
+  card.title = "Tomatoes";
+  contract::create_card(host.context, garden.project_id, card);
+  const auto remove = [&](const std::string& id) {
+    return contract::remove_missing_project(host.context, id);
+  };
+  CHECK_THROWS_AS(remove(garden.project_id), contract::Conflict);
+  CHECK_THROWS_AS(remove(host.home_id), contract::Conflict);
+  CHECK_THROWS_AS(remove("unknown"), contract::NotFound);
+
+  contract::delete_project(host.context, garden.project_id);
+  CHECK(contract::list_missing_projects(host.context, true).empty());
+  CHECK(remove(garden.project_id).name == "Garden");
+  CHECK(remove(garden.project_id).project_id == garden.project_id);
+  CHECK(contract::list_missing_projects(host.context, false).empty());
+  const auto removed = contract::list_missing_projects(host.context, true);
+  REQUIRE(removed.size() == 1);
+  CHECK(removed[0].can_be_opened);
+
+  contract::open_missing_project(host.context, garden.project_id);
+  CHECK(host.titles(garden.project_id) == std::vector<std::string>{"Tomatoes"});
+  CHECK(contract::list_missing_projects(host.context, true).empty());
+  // It is as if it had never been removed.
+  contract::delete_project(host.context, garden.project_id);
+  CHECK(contract::list_missing_projects(host.context, false).size() == 1);
+}
+
 TEST_CASE("A project with nothing in it isn't offered back", "[contract][projects][project-list]") {
   Host host;
   const auto empty = host.make("Empty");
   contract::delete_project(host.context, empty.project_id);
-  CHECK(contract::list_missing_projects(host.context).empty());
+  CHECK(contract::list_missing_projects(host.context, false).empty());
   // A file the person put in its folder is theirs, whatever it is.
   std::ofstream(fs::path(empty.root_path) / ".DS_Store") << "x";
-  CHECK(contract::list_missing_projects(host.context).empty());
+  CHECK(contract::list_missing_projects(host.context, false).empty());
   std::ofstream(fs::path(empty.root_path) / "notes.txt") << "mine";
-  CHECK(contract::list_missing_projects(host.context).size() == 1);
+  CHECK(contract::list_missing_projects(host.context, false).size() == 1);
 
   // With a server, there may be cards to fetch.
   contract::NewProject request;
@@ -157,7 +190,7 @@ TEST_CASE("A project with nothing in it isn't offered back", "[contract][project
   request.git_remote_url = (host.dir / "nowhere.git").string();
   const auto garden = contract::create_project(host.context, request);
   contract::delete_project(host.context, garden.project_id);
-  CHECK(contract::list_missing_projects(host.context).size() == 2);
+  CHECK(contract::list_missing_projects(host.context, false).size() == 2);
 }
 
 TEST_CASE("The folder a project had last is brought back", "[contract][projects][project-list]") {
@@ -229,7 +262,7 @@ TEST_CASE("A phone finds the folder a project had", "[contract][projects][projec
 
   // Its key may have gone since; Home has it.
   if (!synced) REQUIRE(fs::remove(dir / "keys" / (*garden.project_key_id + ".key")));
-  const auto missing = contract::list_missing_projects(*context);
+  const auto missing = contract::list_missing_projects(*context, false);
   REQUIRE(missing.size() == 1);
   CHECK(missing[0].reason == Reason::RemovedHere);
   CHECK(missing[0].can_be_opened);
@@ -274,7 +307,7 @@ TEST_CASE(
   const auto back = contract::open_missing_project(host.context, garden.project_id);
   CHECK(back.git_remote_url == address);
   CHECK(back.project_key_id == garden.project_key_id);
-  auto missing = contract::list_missing_projects(host.context);
+  auto missing = contract::list_missing_projects(host.context, false);
   REQUIRE(missing.size() == 1);
   CHECK(missing[0].reason == Reason::NotFetched);
   CHECK_FALSE(missing[0].can_be_opened);
@@ -289,7 +322,7 @@ TEST_CASE(
       {.pull = true, .push = false, .branch = "", .now = 5}
   );
   REQUIRE_FALSE(synced.succeeded());
-  missing = contract::list_missing_projects(host.context);
+  missing = contract::list_missing_projects(host.context, false);
   REQUIRE(missing.size() == 1);
   CHECK(missing[0].name == "Garden");
   CHECK(missing[0].error == synced.pull.error_message);
@@ -335,7 +368,7 @@ TEST_CASE(
   std::ofstream(fs::path(host.home().root_path) / ".holder/home/projects" / (damaged + ".json"))
       << "not encrypted";
 
-  const auto missing = contract::list_missing_projects(host.context);
+  const auto missing = contract::list_missing_projects(host.context, false);
   REQUIRE(missing.size() == 3);
   CHECK_FALSE(missing[0].name);
   CHECK(missing[0].project_id == damaged);
@@ -377,5 +410,48 @@ TEST_CASE(
   host.make("Garden");
   fs::remove_all(host.dir / "keys");
   fs::create_directories(host.dir / "keys");
-  CHECK_THROWS_AS(contract::list_missing_projects(host.context), contract::KeyMissing);
+  CHECK_THROWS_AS(contract::list_missing_projects(host.context, false), contract::KeyMissing);
+}
+
+TEST_CASE(
+    "A snapshot of Home, and a project restored from it, have none of its private records",
+    "[contract][projects][project-list][recovery]"
+) {
+  Host host;
+  contract::NewCard card;
+  card.title = "Diary";
+  contract::create_card(host.context, host.home_id, card);
+  host.list_from_elsewhere(
+      "elsewhere",
+      {{"name", "Secret garden"},
+       {"privacy_mode", "encrypted_git"},
+       {"git_remote_url", "ssh://git@secret.example/garden.git"},
+       {"project_key_id", "k1"},
+       {"key:k1", "secret-key-material"}}
+  );
+  std::string snapshot;
+  std::optional<std::string> cursor;
+  do {
+    const auto page = contract::read_recovery_snapshot(host.context, host.home_id, cursor, 100);
+    for (const auto& line : page.lines)
+      snapshot += line + "\n";
+    cursor = page.next_cursor;
+  } while (cursor);
+  REQUIRE(snapshot.find("Diary") != std::string::npos);
+  for (const auto* text : {"garden", "secret", "k1", ".holder/home"}) {
+    CAPTURE(text);
+    CHECK(snapshot.find(text) == std::string::npos);
+  }
+
+  contract::RecoverySnapshotRestore request;
+  request.project_name = "Copy";
+  request.privacy_mode = contract::RecoverySnapshotRestorePrivacyMode::EncryptedGit;
+  request.snapshot = snapshot;
+  request.commit_message = "Restore";
+  const auto copy = contract::restore_recovery_snapshot(host.context, request);
+  CHECK(host.titles(copy.project_id) == std::vector<std::string>{"Welcome to Holder", "Diary"});
+  // Nor is it a Home, so it can be shared.
+  CHECK_FALSE(copy.is_home);
+  CHECK(copy.can_be_shared);
+  CHECK_FALSE(fs::exists(fs::path(copy.root_path) / holder::home::kHomeDir));
 }
