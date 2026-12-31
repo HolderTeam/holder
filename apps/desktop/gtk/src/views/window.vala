@@ -2906,7 +2906,20 @@ public class MainWindow : Adw.ApplicationWindow {
             ((!) sharing).new_project_requested.connect(leave_settings_for_new_project);
             project_sharing.set(project_id, (!) sharing);
         }
-        var dialog = new ProjectSettingsDialog((!) api, (!) project, (!) sharing, settings);
+        var sync = new SyncSettings((!) api, (!) project, server_access());
+        sync.said.connect(say_in_front);
+        sync.keep_safe_requested.connect(() => { show_keep_safe(); });
+        sync.changed.connect(() => { toolbox.git_sync_tool.refresh_servers.begin(); });
+        sync.pulled.connect(() => { toolbox.git_project_pulled(project_id); });
+        sync.card_open_requested.connect((card_id) => {
+            leave_settings_for_card.begin(project_id, () => { request_card_selection(card_id); });
+        });
+        sync.compare_requested.connect((original_id, copy_id) => {
+            leave_settings_for_card.begin(project_id, () => { compare_conflict_cards(project_id, original_id, copy_id); });
+        });
+        var storage = new StorageSettings((!) api, (!) project, null, null, file_picker);
+        storage.said.connect(say_in_front);
+        var dialog = new ProjectSettingsDialog((!) api, (!) project, (!) sharing, sync, storage, settings);
         // Here rather than in the dialog, which can be closed before the answer comes.
         dialog.card_titles.error_reported.connect((title, details) => {
             say_in_front("%s: %s".printf(title, details));
@@ -2920,6 +2933,18 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.show_category(category);
         dialog.present(this);
         return dialog;
+    }
+
+    private delegate void InProject();
+
+    // Settings can be open for a project that isn't.
+    private async void leave_settings_for_card(string project_id, owned InProject then) {
+        var open = get_visible_dialog() as ProjectSettingsDialog;
+        if (open != null) ((!) open).close();
+        if (controller.selected_project_id() != project_id) {
+            yield selection_intent_orchestrator.select_project_with_transition(project_id);
+        }
+        if (controller.selected_project_id() == project_id) then();
     }
 
     private void leave_settings_for_new_project() {

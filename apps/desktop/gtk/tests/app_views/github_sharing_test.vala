@@ -232,6 +232,7 @@ internal class SharingFixture : Object {
     public GLib.ListStore projects = new GLib.ListStore(typeof(HolderLinux.Project));
     public Gtk.SingleSelection selection;
     public HolderLinux.SharingSettings sharing;
+    public HolderLinux.SyncSettings sync;
     public HolderLinux.ProjectSettingsDialog dialog;
     public Gee.ArrayList<string> toasts = new Gee.ArrayList<string>();
     public Adw.Window window = new Adw.Window();
@@ -250,10 +251,17 @@ internal class SharingFixture : Object {
     public void open(HolderLinux.Project project) {
         sharing = new HolderLinux.SharingSettings(api, project, new HolderLinux.GitHubAccountBox(launcher, 1),
                                                   picker, clipboard, launcher, 1, 1);
-        dialog = new HolderLinux.ProjectSettingsDialog(api, project, sharing, null);
+        sync = new HolderLinux.SyncSettings(api, project, no_access(), null, launcher, clipboard);
+        sync.said.connect((message) => { toasts.add(message); });
+        dialog = new HolderLinux.ProjectSettingsDialog(api, project, sharing, sync,
+                                                       new HolderLinux.StorageSettings(api, project), null);
         sharing.said.connect((message) => { toasts.add(message); });
         dialog.present(window);
         assert(wait_for_condition(() => dialog.get_mapped()));
+    }
+
+    public static HolderLinux.ServerAccess no_access() {
+        return new HolderLinux.ServerAccess(new HolderLinux.GitSyncController(), null);
     }
 
     public static HolderLinux.Project project(string id, string name, string privacy, string? remote) {

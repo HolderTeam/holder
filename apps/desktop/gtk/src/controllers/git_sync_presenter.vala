@@ -241,7 +241,7 @@ internal class GitSyncPresenter : Object { // LCOV_EXCL_LINE: declaration-only c
         return value.has_suffix(".git") ? value.substring(0, value.length - 4) : value;
     }
 
-    private static bool is_failed_status(string status) {
+    internal static bool is_failed_status(string status) {
         return status.contains("fail") || status.contains("error") ||
                status.contains("denied") || status.contains("conflict");
     }
