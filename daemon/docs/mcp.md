@@ -263,7 +263,7 @@ a paused save resumes.
 - Holder asks for a brief description of the connection and a decision.
   It discards the description. Only an explicit match can add a link.
   A model can still miss useful links or link unrelated notes.
-- Holder allows one active assignment across tags and links. It can add
+- Holder allows one active assignment at a time. It can add
   up to 12 links in ten minutes including pauses, with one model call per
   selected source. A source over 4,096 bytes for title and body together
   is left for review without a model call. Use **Stop** or **Revoke**
@@ -274,6 +274,39 @@ a paused save resumes.
   `POST /ai/link-assignments/{assignment_id}/stop`. A tag confirmation
   cannot start a link assignment or vice versa. These operations are
   unavailable through local MCP and assistant lookup tools.
+
+### Create summary cards under one parent
+
+Choose an assistant and **Create summaries…**. Pick a saved parent note
+and 1–8 different saved plain notes in this project. For example, choose
+**Meeting briefs** as the parent and select the minutes from three meetings.
+Check the source titles, parent, provider, model, account and limits, then
+choose **Allow once and start**. The assistant can create one short summary
+per source without further approval. Existing cards stay unchanged. Check
+the results for mistakes before relying on them.
+
+- Holder names each child **Summary of** followed by the source title.
+  It skips a title already in use by a live child of that parent, including
+  a summary just created for another source with the same title.
+- Each call sends only one source’s saved title and body as project data.
+  The parent, card IDs, other notes and conversation stay out of the prompt.
+  A cloud assistant sends that data to the selected provider. The project
+  cloud block applies before and during the assignment.
+- Holder asks for a single sentence. It accepts one JSON field, `summary`,
+  with up to 512 bytes of single-line text. It rejects extra fields, tags
+  and Markdown links. The assistant cannot set the title, parent or metadata.
+  Holder skips sources over 4,096 bytes including the title, empty titles,
+  generated titles over 512 bytes and changes that would reorder other cards.
+- A changed source is skipped. A changed parent ends the run. The ten-minute
+  limit starts at preview and includes pauses. **Resume…** after a Git lock
+  reuses the pending answer. **Stop**, **Revoke** or a restart ends permission.
+  Completed Git saves remain and can sync to other devices.
+- The authenticated daemon provides `POST /ai/summary-assignments/preview`,
+  `POST /ai/summary-assignments/{assignment_id}/run`,
+  `GET /ai/summary-assignments` and
+  `POST /ai/summary-assignments/{assignment_id}/stop`. Only a summary
+  confirmation can start or resume this work. Local MCP and assistant
+  lookup tools cannot start assignments.
 
 ### Inspect an Assistant assignment
 
@@ -298,6 +331,11 @@ cannot be loaded, use **Refresh History** to try again. To correct one
 misplaced link, select its source and choose **Undo selected…**. The
 preview shows current titles alongside the IDs. Removing the link leaves
 the destination and unrelated links alone.
+
+For summaries, **Inspect changes** groups new cards under the chosen parent
+as it appeared at each save. Each row identifies its source separately.
+Expand the change to read the saved text. **Undo selected…** offers to move
+eligible new cards to Trash. The sources and parent stay in place.
 
 For reviewed plans, choose **Inspect assignment**. Expand any individual
 save to inspect its Git ID and the exact change to the card, including tags

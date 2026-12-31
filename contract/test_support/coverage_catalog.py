@@ -327,7 +327,7 @@ NATIVE = {
     **{f"{action}_ai_{kind}": (
         "HTTP", "daemon/tests/AiTagAssignments_test.cpp",
         "Exercise one temporary grant, progress, cancellation and bounded saves",
-    ) for kind in ("tags", "links") for action in ("preview", "get", "run", "stop")},
+    ) for kind in ("tags", "links", "summaries") for action in ("preview", "get", "run", "stop")},
     "undo_ai_assignment": (
         "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
         "Recheck selected saves, dependencies and retries when undoing a reviewed assignment from history",
@@ -474,6 +474,11 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    *(("test_tag_assignment", f"test_one_summary_parent[{mode}]",
+       "Create only under one parent and protect later work when undoing after restart",
+       ("HTTP",), ("preview_ai_summaries", "get_ai_summaries", "run_ai_summaries",
+                   "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
     *(("test_tag_assignment", f"test_one_link_destination[{mode}]",
        "Bind one destination, skip existing and stale notes and undo only a selected reference after restart",
        ("HTTP",), ("preview_ai_links", "get_ai_links", "run_ai_links", "get_ai_assignments", "undo_ai_assignment"))

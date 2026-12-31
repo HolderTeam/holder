@@ -138,6 +138,12 @@ void Creation::checkpoint(const json& receipt) {
   update.step(SQLITE_DONE);
 }
 
+const char* Creation::assignment_tool(const json& receipt) {
+  if (receipt.contains("summary_parent")) return "delegate_summaries";
+  if (receipt.contains("link_target")) return "delegate_links";
+  return receipt.contains("delegation") ? "delegate_tags" : "plan";
+}
+
 Creation::Creation(
     const std::filesystem::path& ledger,
     const std::string& project,
@@ -159,9 +165,7 @@ Creation::Creation(
       receipt.value("assignment_id", "") != id)
     throw std::invalid_argument("Assignment record unavailable.");
   key_ = lookup.text(0).value();
-  const char* tool = "plan";
-  if (receipt.contains("delegation"))
-    tool = receipt.contains("link_target") ? "delegate_links" : "delegate_tags";
+  const auto* tool = assignment_tool(receipt);
   if (key_ != digest(json::array({"holder", project, tool, receipt.at("run_id")})))
     throw std::invalid_argument("Assignment record unavailable.");
   previous_ = json{{"receipt", receipt}};

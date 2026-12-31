@@ -1982,6 +1982,106 @@ std::optional<response> dispatch(
       return failure(500, error);
     }
   }
+  if (static const std::regex route("^/ai/summary\\-assignments/preview$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_request = daemon_json::decode<holder::api::AiSummarySelection>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::preview_ai_summaries(
+          context.db,
+          context.fts,
+          context.git_ops,
+          context.registry,
+          context.secret_store,
+          context.provider_sessions,
+          context.tag_assignments,
+          std::move(arg_request)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/ai/summary\\-assignments$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::get_ai_summaries(context.db, context.tag_assignments);
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/ai/summary\\-assignments/([^/]+)/run$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_assignment_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "assignment_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_request = daemon_json::decode<holder::api::AiTagConfirmation>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::run_ai_summaries(
+          context.db,
+          context.fts,
+          context.git_ops,
+          context.registry,
+          context.secret_store,
+          context.provider_sessions,
+          context.tag_assignments,
+          std::move(arg_assignment_id),
+          std::move(arg_request)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/ai/summary\\-assignments/([^/]+)/stop$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_assignment_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "assignment_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_request = daemon_json::decode<holder::api::AiTagStop>(contract_http::decode_body(body
+      ));
+      auto result = holder::api::stop_ai_summaries(
+          context.db,
+          context.tag_assignments,
+          std::move(arg_assignment_id),
+          std::move(arg_request)
+      );
+      return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
   if (static const std::regex route("^/ai/assignments$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     try {

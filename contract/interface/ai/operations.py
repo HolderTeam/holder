@@ -59,6 +59,8 @@ from .models import (
     AiRunnerUpdateRequest,
     AiStatusResponse,
     AiStreamResyncData,
+    AiSummaryPermissions,
+    AiSummarySelection,
     AiTagConfirmation,
     AiTagPermissions,
     AiTagSelection,
@@ -427,6 +429,35 @@ def register(contract: Contract) -> None:
         assignment_id: Annotated[str, Path()],
         request: Annotated[AiTagStop, Body()],
     ) -> AiLinkPermissions:
+        """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
+
+
+    @contract.route("POST", "/ai/summary-assignments/preview", core=False, raw_media_type="application/json")
+    def preview_ai_summaries(request: Annotated[AiSummarySelection, Body()]) -> AiSummaryPermissions:
+        """Bind selected sources and one parent for new summaries without authorizing calls or writes."""
+
+
+    @contract.route("GET", "/ai/summary-assignments", core=False, raw_media_type="application/json")
+    def get_ai_summaries() -> AiSummaryPermissions:
+        """Inspect this device's current summary permission and progress without starting work."""
+
+
+    @contract.route("POST", "/ai/summary-assignments/{assignment_id}/run", core=False, raw_media_type="application/json")
+    def run_ai_summaries(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagConfirmation, Body()],
+    ) -> AiSummaryPermissions:
+        """Confirm creating one summary per selected note or resume after a repository lock.
+
+        Runs on a model worker. Read progress or stop from another request.
+        Never starts automatically, including after a restart."""
+
+
+    @contract.route("POST", "/ai/summary-assignments/{assignment_id}/stop", core=False, raw_media_type="application/json")
+    def stop_ai_summaries(
+        assignment_id: Annotated[str, Path()],
+        request: Annotated[AiTagStop, Body()],
+    ) -> AiSummaryPermissions:
         """Stop or revoke one assignment. Discard outstanding answers and keep completed saves."""
 
 

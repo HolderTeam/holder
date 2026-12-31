@@ -985,6 +985,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
             foreach (var change in entry.changes) {
                 CardHistoryComparison? saved = null;
                 string current_title = "";
+                string source = change.source_id == "" ? change.card_id : change.source_id;
                 string heading_text = "";
                 if (client != null && change.saved() && change.card_id != "" && change.commit_oid != "") {
                     try {
@@ -999,14 +1000,15 @@ public class HistoryToolView : Object, IToolShellAdapter {
                                 comparison.removed_tags.length == 0) {
                                 heading_text = "#" + comparison.added_tags[0];
                                 saved = comparison;
-                            } else if (change.kind == "link" && change.target_id != "" &&
+                            } else if ((change.kind == "link" || change.source_id != "") && change.target_id != "" &&
                                        change.card_id != change.target_id) {
                                 // Read both ends at this exact save. A later rename must not relabel it.
                                 var target = yield client.compare_card_history(
                                     project_id, change.target_id, oid, oid, "since"
                                 );
                                 if (target.to_version.oid == oid && target.to_version.exists) {
-                                    heading_text = "Links to “%s” · %s".printf(target.to_version.title, change.target_id);
+                                    string group = change.kind == "create" ? "Summaries under" : "Links to";
+                                    heading_text = "%s “%s” · %s".printf(group, target.to_version.title, change.target_id);
                                     saved = comparison;
                                 }
                             }
@@ -1014,11 +1016,11 @@ public class HistoryToolView : Object, IToolShellAdapter {
                     } catch (Error e) {
                         unavailable = true;
                     }
-                } else if (metadata != null && change.card_id != "" && change.commit_oid == "" &&
+                } else if (metadata != null && source != "" && change.commit_oid == "" &&
                            !change.saved() && change.status != "uncertain") {
                     // Skipped notes have no saved title. Label today's name separately.
                     try {
-                        var card = yield metadata.get_card_metadata(project_id, change.card_id);
+                        var card = yield metadata.get_card_metadata(project_id, source);
                         current_title = card.title;
                     } catch (Error e) {
                         // The ID still identifies a note that is no longer available.
@@ -1073,13 +1075,20 @@ public class HistoryToolView : Object, IToolShellAdapter {
             if (saved != null) {
                 string name = saved.to_version.title;
                 if (name.strip() == "") name = change.card_id;
-                else if (change.kind == "link") name += " · " + change.card_id;
+                else if (change.kind == "link" || change.source_id != "") name += " · " + change.card_id;
                 operation.append(new Gtk.Label(name) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR });
                 known_diff = ProjectHistoryPresenter.assignment_diff(saved);
                 if (change.kind == "link") known_diff += "\nLink target " + change.target_id;
             } else if (current_title.strip() != "") {
                 operation.append(new Gtk.Label("Current title · " + current_title) {
                     xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
+                });
+            }
+            if (change.source_id != "") {
+                string details = "Source · " + change.source_id;
+                if (saved == null) details += " → " + change.target_id;
+                operation.append(new Gtk.Label(details) {
+                    xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true
                 });
             }
             if (entry.delegation_status != "" && change.kind == "link" && saved == null)

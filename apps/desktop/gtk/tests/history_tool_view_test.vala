@@ -20,6 +20,7 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
     public bool wrong_save = false;
     public bool delegated = false;
     public bool linking = false;
+    public bool summaries = false;
 
     public async HolderLinux.CardHistoryPage list_card_history(string project_id,
                                                                string card_id,
@@ -114,13 +115,14 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
                                                                          string to_oid,
                                                                          string mode = "since") throws Error {
         compare_history_calls++;
-        if (linking) {
+        if (linking || summaries) {
             bool destination = card_id == "dest";
             assert(project_id == "p1");
             if (destination) assert(mode == "since" && from_oid == to_oid);
             else assert(mode == "change" && from_oid == null);
             if (card_id == "x") throw new IOError.FAILED("Try again");
             string name = destination ? "Garden" : "Invoice";
+            if (summaries && !destination) name = "Summary of Peas";
             return new HolderLinux.CardHistoryComparison(
                 new HolderLinux.CardHistoryVersion(true, "before", name, ""),
                 new HolderLinux.CardHistoryVersion(true, to_oid, name, ""), "Link", {}, false);
@@ -245,7 +247,7 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
     public async HolderLinux.AssignmentUndo undo_assignment(string project_id, string assignment_id,
                                                             string[] saves, string preview, string[] trash) throws Error {
         assert(project_id == "p1" && assignment_id == "example");
-        assert(saves.length > 0 && saves[0] == "1234567890");
+        assert(saves.length > 0 && saves[0] == (summaries ? "created-save" : "1234567890"));
         assert(preview == "" || preview == "checked");
         bool apply = preview != "";
         if (apply) {
@@ -254,6 +256,12 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
         } else {
             preview_calls++;
             assert(trash.length == 0);
+        }
+        if (summaries) {
+            assert(saves.length == 1 && saves[0] == "created-save");
+            return new HolderLinux.AssignmentUndo("checked", "head", {
+                new HolderLinux.AssignmentUndoChange(saves[0], apply ? "undone" : "trash", "Summary of Peas", "")
+            });
         }
         if (linking) {
             assert(saves.length == 1);
@@ -298,6 +306,14 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
             return new HolderLinux.AssignmentPage({
                 new HolderLinux.AssistantAssignment("missing", "", "", 0, {})
             }, "");
+        }
+        if (summaries) {
+            var batch = new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, {
+                new HolderLinux.AssignmentChange("create", "a", "dest", "created", "created-save", "", "", "b"),
+                new HolderLinux.AssignmentChange("create", "", "dest", "existing", "", "", "", "c")
+            });
+            batch.delegation_status = "completed";
+            return new HolderLinux.AssignmentPage({batch}, "");
         }
         if (linking) {
             var links = new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, {
@@ -824,6 +840,37 @@ private void test_history_undo_preview_and_confirm() {
     filter.set_selected(0);
     old_button.clicked();
     assert(api.undo_calls == 1);
+}
+
+private void test_summary_creation_undo_requires_trash_selection() {
+    var api = new FakeProjectHistoryApi() { summaries = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView();
+    view.set_api_client(api);
+    view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
+    view.set_tool_visible(true);
+    ((!) history_find_dropdown(view.widget)).set_selected(7);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    assert(history_has_label_containing(view.widget, "Summary cards · 1 of 2 saved"));
+    ((!) history_find_expander(view.widget, "Inspect changes")).set_expanded(true);
+    assert(wait_for_condition(() => history_find_label(view.widget, "Other outcomes") != null));
+    var group = ((!) history_find_label(view.widget, "Summaries under “Garden” · dest")).get_parent();
+    assert(history_find_label(group, "Summary of Peas · a") != null);
+    assert(history_find_label(group, "Source · b") != null);
+    assert(history_find_label(view.widget, "Source · c → dest") != null);
+    assert(api.compare_history_calls == 2 && api.card_metadata_calls == 1);
+    ((!) history_find_choice(group, "created-save", false)).active = true;
+    ((!) history_find_button(view.widget, "Undo selected…")).clicked();
+    assert(wait_for_condition(() => api.preview_calls == 1));
+    var trash = (!) history_find_choice(view.widget, "created-save", true);
+    var confirm = (!) history_find_button(view.widget, "Confirm undo");
+    assert(!trash.active && !confirm.sensitive);
+    trash.active = true;
+    confirm.clicked();
+    assert(wait_for_condition(() => api.undo_calls == 1));
+    assert(api.undo_trash.length == 1 && api.undo_trash[0] == "created-save");
 }
 
 private void test_delegated_links_show_both_ends() {
@@ -1913,6 +1960,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/history-tool/no-card", test_history_without_card_does_not_call_api);
     Test.add_func("/holder/history-tool/project-history", test_project_history_renders_without_a_card);
     Test.add_func("/holder/history-tool/undo-assignment", test_history_undo_preview_and_confirm);
+    Test.add_func("/holder/history-tool/delegated-summaries", test_summary_creation_undo_requires_trash_selection);
     Test.add_func("/holder/history-tool/delegated-links", test_delegated_links_show_both_ends);
     Test.add_func("/holder/history-tool/delegated-tags", test_delegated_tags_group_original_saves);
     Test.add_func("/holder/history-tool/assignments", test_project_assignments_inspect_only_recorded_saves);

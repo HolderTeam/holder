@@ -606,13 +606,14 @@ private void test_tag_assignment_endpoints() {
     transport.enqueue_read(200, """{"ok":true,"data":[]}""");
     done = false;
     transport.enqueue_read(200, """{"ok":true,"data":[]}""");
+    transport.enqueue_read(200, """{"ok":true,"data":[]}""");
     client.assignment_permission.begin((obj, res) => {
         try { grant = client.assignment_permission.end(res); } catch (Error e) { assert_not_reached(); }
         done = true;
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_method == "GET" && grant == null);
-    assert(transport.last_uri.has_suffix("/ai/link-assignments"));
+    assert(transport.last_uri.has_suffix("/ai/summary-assignments"));
 
     var link_response = response.replace("\"tags\":[\"green\"]",
         "\"target_id\":\"dest\",\"target_title\":\"Plants\",\"source_titles\":[\"Peas\",\"Rose\"]");
@@ -641,6 +642,43 @@ private void test_tag_assignment_endpoints() {
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.has_suffix("/ai/link-assignments/one%20task/stop") && !grant.active());
+
+    var summary_response = link_response.replace("target_id", "parent_id").replace("target_title", "parent_title");
+    transport.enqueue_read(200, summary_response);
+    done = false;
+    client.preview_summaries.begin("garden", {"peas", "rose"}, "dest", "auto-local", "acorn", (obj, res) => {
+        try { grant = client.preview_summaries.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/summary-assignments/preview") && grant.summaries());
+    assert(grant.target_id == "dest" && grant.target_title == "Plants");
+    transport.enqueue_read(200, summary_response.replace("preview", "locked"));
+    done = false;
+    client.run_assignment.begin((!) grant, (obj, res) => {
+        try { grant = client.run_assignment.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/summary-assignments/one%20task/run") && grant.active());
+    transport.enqueue_read(200, """{"ok":true,"data":[]}""");
+    transport.enqueue_read(200, """{"ok":true,"data":[]}""");
+    transport.enqueue_read(200, summary_response.replace("preview", "locked"));
+    done = false;
+    client.assignment_permission.begin((obj, res) => {
+        try { grant = client.assignment_permission.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(grant.summaries() && grant.active() && grant.target_id == "dest");
+    transport.enqueue_read(200, summary_response.replace("preview", "stopped"));
+    done = false;
+    client.stop_assignment.begin((!) grant, false, (obj, res) => {
+        try { grant = client.stop_assignment.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.last_uri.has_suffix("/ai/summary-assignments/one%20task/stop") && !grant.active());
 }
 
 private void test_assignment_history_endpoint() {
@@ -648,7 +686,10 @@ private void test_assignment_history_endpoint() {
     transport.enqueue_read(200, """{"ok":true,"next_cursor":"next","data":[{
         "assignment_id":"id","assistant":"acorn","approved_by":"alex","approved_at":17000,
         "changes":[{"kind":"link","card_id":"start","target_id":"end","status":"added",
-                    "commit_oid":"first","undo_status":"undone","undo_oid":"second"}]}]}""");
+                    "commit_oid":"first","undo_status":"undone","undo_oid":"second"}]},
+        {"assignment_id":"batch","assistant":"acorn","approved_by":"alex","approved_at":16000,
+         "delegation_status":"completed","changes":[{"kind":"create","card_id":"child","source_id":"original",
+                    "target_id":"parent","status":"created","commit_oid":"third","undo_status":"","undo_oid":""}]}]}""");
     var client = make_client(transport);
     HolderLinux.AssignmentPage? page = null;
     bool done = false;
@@ -659,7 +700,9 @@ private void test_assignment_history_endpoint() {
     assert(wait_for_condition(() => done));
     assert(transport.last_method == "GET" && transport.last_uri.contains("/ai/assignments?"));
     assert(transport.last_uri.contains("project_id=project%20one") && transport.last_uri.contains("cursor=older"));
-    assert(page != null && page.next_cursor == "next" && page.entries.length == 1);
+    assert(page != null && page.next_cursor == "next" && page.entries.length == 2);
+    var creation = page.entries[1].changes[0];
+    assert(creation.card_id == "child" && creation.target_id == "parent" && creation.source_id == "original");
     var entry = page.entries[0];
     assert(entry.assignment_id == "id" && entry.approved_at == 17000 && entry.changes.length == 1);
     var change = entry.changes[0];

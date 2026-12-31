@@ -799,6 +799,40 @@ struct AiLinkPermissions {
   std::vector<holder::api::AiLinkPermission> data{};
 };
 
+struct AiSummarySelection {
+  std::string project_id{};
+  std::vector<std::string> card_ids{};
+  std::string parent_id{};
+  std::string runner_id{};
+  std::string model{};
+};
+
+struct AiSummaryPermission {
+  std::string assignment_id{};
+  std::string project_id{};
+  std::string project_name{};
+  std::vector<std::string> card_ids{};
+  std::vector<std::string> source_titles{};
+  std::string parent_id{};
+  std::string parent_title{};
+  std::string runner_id{};
+  std::string model{};
+  std::string account{};
+  long long expires_at{};
+  long long max_calls{};
+  long long max_changes{};
+  long long calls{};
+  long long changed{};
+  long long processed{};
+  std::string status{};
+  std::string confirmation{};
+};
+
+struct AiSummaryPermissions {
+  bool ok{};
+  std::vector<holder::api::AiSummaryPermission> data{};
+};
+
 struct AiAssignmentChange {
   std::string kind{};
   std::string card_id{};
@@ -807,6 +841,7 @@ struct AiAssignmentChange {
   std::string commit_oid{};
   std::string undo_status{};
   std::string undo_oid{};
+  std::optional<std::optional<std::string>> source_id{};
 };
 
 struct AiAssignment {
@@ -1602,6 +1637,41 @@ holder::api::AiLinkPermissions run_ai_links(
 );
 
 holder::api::AiLinkPermissions stop_ai_links(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagStop request
+);
+
+holder::api::AiSummaryPermissions preview_ai_summaries(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    holder::api::AiSummarySelection request
+);
+
+holder::api::AiSummaryPermissions get_ai_summaries(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments
+);
+
+holder::api::AiSummaryPermissions run_ai_summaries(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagConfirmation request
+);
+
+holder::api::AiSummaryPermissions stop_ai_summaries(
     holder::platform::Db& db,
     holder::api::TagAssignments* tag_assignments,
     std::string assignment_id,
