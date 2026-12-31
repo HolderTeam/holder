@@ -46,23 +46,31 @@ void recover_existing_projects(
   );
 }
 
+void merge_into_home(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer& fts,
+    holder::git::GitOps& git,
+    const holder::core::Paths& paths,
+    holder::privacy::SecretStore& secret_store,
+    const std::string& home
+) {
+  holder_context context{db, fts, &git};
+  context.registry_path = paths.project_registry_path();
+  context.secret_store = &secret_store;
+  holder::contract::use_project_as_home(context, home);
+  spdlog::info("Finished merging another Home into {}", home);
+}
+
 void finish_merging_home(
     holder::platform::Db& db,
     holder::index::FtsIndexer& fts,
     const holder::core::Paths& paths,
     holder::privacy::SecretStore& secret_store
 ) {
-  try {
-    const auto home = holder::home::home_to_finish(db);
-    if (!home) return;
-    holder_context context{db, fts};
-    context.registry_path = paths.project_registry_path();
-    context.secret_store = &secret_store;
-    holder::contract::use_project_as_home(context, *home);
-    spdlog::info("Finished merging another Home into {}", *home);
-  } catch (const std::exception& error) {
-    spdlog::warn("Can't finish merging Home yet: {}", error.what());
-  }
+  holder_context context{db, fts};
+  context.registry_path = paths.project_registry_path();
+  context.secret_store = &secret_store;
+  holder::capi::finish_home_at_start(context);
 }
 
 std::optional<holder::model::Project> bootstrap_default_home_project(

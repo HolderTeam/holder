@@ -123,6 +123,26 @@ bool can_generate_local_suggestion(std::string_view name) {
   });
 }
 
+// The models in Ollama's answer that run on this device.
+std::vector<LocalModel> parse_models(const std::string& body) {
+  std::vector<LocalModel> models;
+  const auto json = nlohmann::json::parse(body);
+  if (!json.contains("models") || !json["models"].is_array()) return models;
+  for (const auto& model : json["models"]) {
+    LocalModel item;
+    if (model.contains("name")) item.name = model["name"].get<std::string>();
+    // A cloud model can be listed by a loopback Ollama server. Never route a
+    // prompt or an automatic title to it as if it ran on this device.
+    if (cloud_model(item.name) || model.contains("remote_model") || model.contains("remote_host"))
+      continue;
+    if (model.contains("digest")) item.digest = model["digest"].get<std::string>();
+    if (model.contains("size")) item.size = model["size"].get<long long>();
+    if (model.contains("modified_at")) item.modified_at = model["modified_at"].get<std::string>();
+    models.push_back(item);
+  }
+  return models;
+}
+
 } // namespace
 
 struct LocalModelRunner::RunnerProcess {
@@ -415,11 +435,37 @@ bool LocalModelRunner::http_json(
   }
 }
 
+std::optional<LocalModel> LocalModelRunner::find_model(const std::string& name) {
+  bool pretend = fake_mode_;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    pretend = pretend || status_override_for_tests_.has_value();
+  }
+  std::vector<LocalModel> models;
+  if (pretend) {
+    const auto known = status();
+    if (known.available) models = known.models;
+  } else {
+    std::string body;
+    if (!http_json("/api/tags", &body, nullptr)) return std::nullopt;
+    try {
+      models = parse_models(body);
+    } catch (const nlohmann::json::exception&) {
+      return std::nullopt;
+    }
+  }
+  const auto found = std::ranges::find_if(models, [&](const LocalModel& model) {
+    return name.empty() ? can_generate_local_suggestion(model.name) : model.name == name;
+  });
+  return found == models.end() ? std::nullopt : std::optional(*found);
+}
+
 std::optional<std::string> LocalModelRunner::generate_local_suggestion(
     const std::string& prompt,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
-    std::chrono::milliseconds timeout
+    std::chrono::milliseconds timeout,
+    std::string_view format
 ) {
   if (stop.load() || timeout.count() <= 0) return std::nullopt;
   std::string model;
@@ -450,7 +496,9 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
     const auto collect = [&title](const std::string& chunk) {
       title += chunk;
     };
-    return override_fn(model, prompt, "{}", collect, nullptr) ? std::optional(title) : std::nullopt;
+    const std::string wanted(format.empty() ? "{}" : format);
+    return override_fn(model, prompt, wanted, collect, nullptr) ? std::optional(title)
+                                                                : std::nullopt;
   }
   if (fake_mode_) return std::nullopt;
 
@@ -516,16 +564,16 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
     std::lock_guard<std::mutex> lock(mu_);
     if (model == last_chat_model_) options["num_ctx"] = chat_context_size(info);
   }
-  const auto parsed = post(
-      "/api/generate",
-      {{"model", model},
-       {"prompt", prompt},
-       {"stream", false},
-       // A reasoning model would otherwise spend every token thinking, and answer with nothing.
-       {"think", false},
-       {"options", std::move(options)}},
-      16384
-  );
+  nlohmann::json request{
+      {"model", model},
+      {"prompt", prompt},
+      {"stream", false},
+      // A reasoning model would otherwise spend every token thinking, and answer with nothing.
+      {"think", false},
+      {"options", std::move(options)}
+  };
+  if (!format.empty()) request["format"] = nlohmann::json::parse(format);
+  const auto parsed = post("/api/generate", request, 16384);
   if (!parsed.is_object() || !parsed.contains("response") || !parsed["response"].is_string())
     return std::nullopt;
   return parsed["response"].get<std::string>();
@@ -821,23 +869,7 @@ void LocalModelRunner::probe(bool allow_spawn) {
   std::string tags_body;
   if (http_json("/api/tags", &tags_body, &err)) {
     try {
-      auto json = nlohmann::json::parse(tags_body);
-      if (json.contains("models") && json["models"].is_array()) {
-        for (const auto& model : json["models"]) {
-          LocalModel item;
-          if (model.contains("name")) item.name = model["name"].get<std::string>();
-          // A cloud model can be listed by a loopback Ollama server. Never route a
-          // prompt or an automatic title to it as if it ran on this device.
-          if (cloud_model(item.name) || model.contains("remote_model") ||
-              model.contains("remote_host"))
-            continue;
-          if (model.contains("digest")) item.digest = model["digest"].get<std::string>();
-          if (model.contains("size")) item.size = model["size"].get<long long>();
-          if (model.contains("modified_at"))
-            item.modified_at = model["modified_at"].get<std::string>();
-          next.models.push_back(item);
-        }
-      }
+      next.models = parse_models(tags_body);
     } catch (const std::exception& ex) {
       next.error = ex.what();
     }
