@@ -14,12 +14,15 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import team.holder.android.contract.HomeDevice
 import team.holder.android.ui.screens.YourDevicesContent
+import team.holder.android.ui.screens.YourDevicesScreen
 
 /** The list of devices, and what it asks before taking one off. */
 @RunWith(AndroidJUnit4::class)
@@ -59,5 +62,29 @@ class YourDevicesScreenTest {
         compose.onNodeWithText("Holder's Access on GitHub").performScrollTo().performClick()
         compose.onNodeWithText("Remove from List").performClick()
         assertEquals(listOf("https://github.com/settings/apps/authorizations", "d2"), calls)
+    }
+
+    @Test
+    fun theListComesWithHomesSync() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataDir = context.cacheDir.resolve("your-devices-${UUID.randomUUID()}").apply { check(mkdirs()) }
+        pinTestStore(dataDir)
+        HolderNative.close()
+        try {
+            HolderNative.initialize(context, dataDir, context.assets.open("schema.sql").bufferedReader().use { it.readText() })
+            compose.setContent { MaterialTheme { YourDevicesScreen(onBack = {}) } }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("Your devices are listed here once Home has synced.").fetchSemanticsNodes().isNotEmpty() }
+
+            val home = HolderNative.listProjects().single { it.isHome }
+            val folder = dataDir.resolve("projects").listFiles().orEmpty().single { it.resolve(".git").exists() }
+            HolderNative.updateProjectGitRemote(home.projectId, folder.absolutePath)
+            HolderNative.gitSyncNow(home.projectId)
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("This device").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText(deviceName(context)).assertIsDisplayed()
+        } finally {
+            HolderNative.close()
+            dataDir.deleteRecursively()
+            unpinTestStore()
+        }
     }
 }

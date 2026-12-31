@@ -26,6 +26,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -93,10 +94,12 @@ fun YourDevicesScreen(onBack: () -> Unit) {
     var servers by remember { mutableStateOf<List<String>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf<String?>(null) }
+    var changes by remember { mutableIntStateOf(0) }
 
     /** Runs one change or reading of the list, and shows what it's like then. */
     suspend fun show(couldnt: String, action: () -> List<HomeDevice>): Boolean {
         busy = true
+        changes++
         problem = null
         return try {
             devices = withContext(Dispatchers.IO) { action() }
@@ -115,6 +118,13 @@ fun YourDevicesScreen(onBack: () -> Unit) {
             withContext(Dispatchers.IO) { serversOf(HolderNative.listProjects().mapNotNull { it.gitRemoteUrl }) }
         }.getOrDefault(emptyList())
         show("Couldn't list your devices") { HolderNative.listHomeDevices() }
+        // Devices come and go with Home's syncs. What is shown stays when the list can't be read.
+        HolderNative.projectDataChanged.collect {
+            val before = changes
+            val now = runCatching { withContext(Dispatchers.IO) { HolderNative.listHomeDevices() } }.getOrNull()
+            // Otherwise it may be from before a removal.
+            if (now != null && before == changes && !busy) devices = now
+        }
     }
 
     YourDevicesContent(
