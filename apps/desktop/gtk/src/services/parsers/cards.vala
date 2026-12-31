@@ -111,21 +111,18 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         if (ids.length == 0 || ids.length > (summary ? 8 : 16))
             throw new ApiError.PROTOCOL("Invalid assignment size");
         string[] skipped = {};
-        // Older daemons count all selected notes and omit the skipped list.
-        if (row.has_member("too_long_card_ids")) {
-            var skipped_node = row.get_member("too_long_card_ids");
-            if (skipped_node.get_node_type() != Json.NodeType.ARRAY)
-                throw new ApiError.PROTOCOL("Invalid skipped assignment sources");
-            var long_ids = skipped_node.get_array();
-            for (uint i = 0; i < long_ids.get_length(); i++) {
-                var element = long_ids.get_element(i);
-                if (element.get_value_type() != typeof(string))
-                    throw new ApiError.PROTOCOL("Invalid skipped assignment ID");
-                var id = element.get_string();
-                if (!(id in ids) || id in skipped)
-                    throw new ApiError.PROTOCOL("Invalid skipped assignment source");
-                skipped += id;
-            }
+        var skipped_node = row.get_member("too_long_card_ids");
+        if (skipped_node == null || skipped_node.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Invalid skipped assignment sources");
+        var long_ids = skipped_node.get_array();
+        for (uint i = 0; i < long_ids.get_length(); i++) {
+            var element = long_ids.get_element(i);
+            if (element.get_value_type() != typeof(string))
+                throw new ApiError.PROTOCOL("Invalid skipped assignment ID");
+            var id = element.get_string();
+            if (!(id in ids) || id in skipped)
+                throw new ApiError.PROTOCOL("Invalid skipped assignment source");
+            skipped += id;
         }
         int eligible = ids.length - skipped.length;
         if (grant.max_calls != eligible || grant.max_changes != int.min(12, eligible))
