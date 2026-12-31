@@ -4,6 +4,7 @@ import android.content.Context
 import team.holder.android.contract.CardMoveToProject
 import team.holder.android.contract.CardsMoved
 import team.holder.android.contract.Home
+import team.holder.android.contract.HomeDevice
 import team.holder.android.contract.HomeJoinProgress
 import team.holder.android.contract.HomeToJoin
 import team.holder.android.contract.Card
@@ -781,6 +782,7 @@ object HolderNative {
             backgroundLane.call {
                 runCatching { team.holder.android.git.GitIdentity.registerWithNative(it, dataDir) }
             }
+            nameThisPhone(context)
         }
         // Opening isn't a change unless it made Home: every sync worker run opens Holder.
         val home = saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
@@ -906,6 +908,25 @@ object HolderNative {
     /** Opens a project from Home's list here, such as one deleted from this device. */
     fun openMissingProject(projectId: String): HolderProject =
         fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })
+
+    /** For the list of devices in Home, which Core adds this phone to when Home syncs. The key is the one
+     * for the person's own servers. When it can't be read, what was said before stays: saying there's none
+     * would take it off the list. */
+    private fun nameThisPhone(context: Context) {
+        runCatching {
+            val key = team.holder.android.git.keyFingerprint(team.holder.android.git.GitIdentity.sshPublicKeyLine())
+            backgroundLane.callWithoutChange { Home.nameThisDevice(it, deviceName(context), key) }
+        }.onFailure { android.util.Log.w("HolderNative", "couldn't note this phone's name: ${it::class.java.simpleName}") }
+    }
+
+    /** The devices that use the person's Home. */
+    fun listHomeDevices(): List<HomeDevice> = readLane.call { Home.listHomeDevices(it) }
+
+    /** Takes one off the list, on all their devices once Home has synced. It doesn't lock it out. */
+    fun removeHomeDevice(deviceId: String): List<HomeDevice> = saveLane.call { Home.removeHomeDevice(it, deviceId) }
+
+    /** Puts one back that was taken off by mistake. */
+    fun restoreHomeDevice(deviceId: String): List<HomeDevice> = saveLane.call { Home.restoreHomeDevice(it, deviceId) }
 
     /** Makes the Home its person already has this phone's Home too. See UseMyHome.kt. */
     fun useProjectAsHome(projectId: String): HolderProject {

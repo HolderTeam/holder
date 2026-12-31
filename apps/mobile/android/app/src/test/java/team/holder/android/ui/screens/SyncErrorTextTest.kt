@@ -122,4 +122,17 @@ class SyncErrorTextTest {
         assertTrue(cardsNotFetchedText("failed to resolve address for github.com").contains("back online"))
         assertTrue(cardsNotFetchedText("remote: Repository not found.").contains("GitHub didn't let Holder"))
     }
+
+    @Test
+    fun onlyAServerOfTheirOwnThatRefusedTheKeyNeedsIt() {
+        val own = "ssh://git@git.example.org/alice/garden.git"
+        assertTrue(needsKeyOnServer(own, SyncErrorKind.AUTH))
+        assertTrue(needsKeyOnServer("git@git.example.org:alice/garden.git", SyncErrorKind.AUTH))
+        assertFalse(needsKeyOnServer(own, SyncErrorKind.OFFLINE))
+        assertFalse(needsKeyOnServer(own, null))
+        // GitHub syncs with the sign-in, and no key helps over https.
+        assertFalse(needsKeyOnServer("git@github.com:alice/garden.git", SyncErrorKind.AUTH))
+        assertFalse(needsKeyOnServer("https://git.example.org/alice/garden.git", SyncErrorKind.AUTH))
+        assertFalse(needsKeyOnServer(null, SyncErrorKind.AUTH))
+    }
 }

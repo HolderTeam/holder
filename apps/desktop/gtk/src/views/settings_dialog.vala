@@ -127,7 +127,11 @@ public class SettingsDialog : Adw.Dialog {
     }
 
     internal void show_message(string message) {
-        toasts.add_toast(new Adw.Toast(message) { use_markup = false });
+        show_toast(new Adw.Toast(message) { use_markup = false });
+    }
+
+    internal void show_toast(Adw.Toast toast) {
+        toasts.add_toast(toast);
     }
 
     private static Gtk.Widget scrolled(Gtk.Widget child) {

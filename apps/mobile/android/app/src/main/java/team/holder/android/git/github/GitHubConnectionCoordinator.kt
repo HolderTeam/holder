@@ -1556,7 +1556,7 @@ object GitHubConnectionCoordinator {
     /** Kept pure so the timeout's domain outcome remains covered without waiting twelve
      * minutes in a JVM test. Ownership is still enforced by [finishConnectOperation]. */
     internal fun timeoutConnectOutcome(): GitHubResult<GitHubStatus> =
-        GitHubResult.Success(GitHubStatus.AuthorizationRequired(null))
+        connectInterrupted(GitHubError.ConnectInterrupted.Reason.TookTooLong)
 
     /** A browser capability decision together with the exact package that made it. Keeping
      * the package makes the capability check and the subsequent launch one decision rather

@@ -10309,6 +10309,24 @@ int holder_remove_home_device(
   });
 }
 
+int holder_restore_home_device(
+    holder_context* context,
+    const char* device_id,
+    holder_arena* arena,
+    const holder_home_device_list** out_home_device_list,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_device_list != nullptr, "out_home_device_list must not be null");
+    *out_home_device_list = nullptr;
+    const auto device_id_value = text(device_id, "device_id", 1, SIZE_MAX);
+    auto* out = make<holder_home_device_list>(arena);
+    *out = to_c_list(arena, contract::restore_home_device(*context, device_id_value));
+    *out_home_device_list = out;
+  });
+}
+
 int holder_name_this_device(
     holder_context* context,
     const char* name,

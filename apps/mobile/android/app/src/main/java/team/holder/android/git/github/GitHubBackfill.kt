@@ -53,20 +53,30 @@ object GitHubBackfill {
      * separately) reports [GitHubStatus.Connected] for the first time -- from whichever
      * screen triggered it, Settings or Recovery alike; both are expected to call this the
      * same way rather than each tracking their own copy of "has this been offered yet."
-     * Returns the projects to offer, or empty if the one-time flag was already set or there's
-     * nothing eligible. Marks the flag as a side effect of calling this, unconditionally --
-     * whether or not anything was eligible, whether or not the caller ends up showing
-     * anything -- so it can never re-fire, matching the "one-time, not an ongoing
-     * detect-drift feature" design. */
-    suspend fun checkAndMarkOfferedOnce(context: Context): List<HolderProject> {
+     * Returns the projects to offer, or empty if it has been offered before or there's
+     * nothing eligible, which counts as offered too. Otherwise it counts only once
+     * [markOffered] is called with the person's answer, so turning the phone or leaving the
+     * screen first doesn't lose it. A "one-time, not an ongoing detect-drift feature" design. */
+    suspend fun projectsToOfferOnce(context: Context): List<HolderProject> {
         val appContext = context.applicationContext
         if (HolderSettings.githubBackfillOfferShown(appContext).first()) return emptyList()
-        HolderSettings.setGithubBackfillOfferShown(appContext, true)
         val allProjects = runCatching {
             withContext(Dispatchers.IO) { HolderNative.listProjects() }
-        }.getOrElse { emptyList() }
-        return eligibleProjects(allProjects)
+        }.getOrElse { return emptyList() }
+        return eligibleProjects(allProjects).ifEmpty {
+            markOffered(appContext)
+            emptyList()
+        }
     }
+
+    /** The person has answered the offer, whichever way. */
+    suspend fun markOffered(context: Context) =
+        HolderSettings.setGithubBackfillOfferShown(context.applicationContext, true)
+
+    /** The same, and nothing for someone who isn't signed in. When their Home is coming to this
+     * phone, only once it's here: this phone's own has no remote either, and moves into it. */
+    suspend fun toOfferIfConnected(context: Context): List<HolderProject> =
+        if (GitHubConnection.status(context) is GitHubStatus.Connected) projectsToOfferOnce(context) else emptyList()
 
     /** Runs [GitHubConnection.ensureProjectRepo] + `HolderNative.updateProjectGitRemote`, then
      * the first sync (a project counts as synced only once that succeeds), for

@@ -192,9 +192,9 @@ class GitHubConnectionCoordinatorTest {
     }
 
     @Test
-    fun oauthTimeoutHasTheOrdinaryAuthorizationRequiredOutcome() {
+    fun oauthTimeoutSaysThatItTookTooLong() {
         assertEquals(
-            GitHubResult.Success(GitHubStatus.AuthorizationRequired(null)),
+            GitHubResult.Failure(GitHubError.ConnectInterrupted(GitHubError.ConnectInterrupted.Reason.TookTooLong)),
             GitHubConnectionCoordinator.timeoutConnectOutcome(),
         )
     }

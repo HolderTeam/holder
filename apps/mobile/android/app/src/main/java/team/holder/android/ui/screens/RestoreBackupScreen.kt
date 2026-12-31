@@ -73,7 +73,7 @@ fun RestoreBackupScreen(onBack: () -> Unit) {
     // least one group actually succeeded". Reuses GitHubBackfillDialog exactly as
     // BACKUP_RESTORE_DESIGN.md describes: "the natural restore UX... is just GitHubBackfill
     // pointed at the one just-restored project" -- not gated by
-    // GitHubBackfill.checkAndMarkOfferedOnce's own one-time flag, since that flag may already
+    // GitHubBackfill.projectsToOfferOnce's own one-time flag, since that flag may already
     // be spent from a previous, unrelated GitHub connection and this is a distinct, always-
     // relevant moment to ask.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }

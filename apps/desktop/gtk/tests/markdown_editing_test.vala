@@ -88,6 +88,21 @@ private void test_cycles_common_heading_levels() {
     assert(apply_line_command("#tag", HolderLinux.MarkdownLineCommand.CYCLE_HEADING) == "# #tag");
 }
 
+private void test_a_new_heading_fits_the_one_above() {
+    string[] cases = {
+        "", "1", "just text\n#tag", "1", "# Title\n", "2", "# Title\n## Part\ntext", "2", "# Title\n## Part\n### Detail\n", "3",
+        "# Title\n#### Deep\n", "3", "# Title\n### Detail\n## Part\n", "2", "## Part\n", "2",
+        "# Title\n```python\n### comment\n```\n", "2",
+        "# Title\n```one``` and more\n### Detail\n", "3", "# Title\n```\n~~~\n```\n### Detail\n", "3",
+        "# Title\n````\n```\n### comment\n````\n", "2"
+    };
+    for (int i = 0; i < cases.length; i += 2) {
+        var level = HolderLinux.MarkdownEditingController.new_heading_level(cases[i].split("\n"));
+        Test.message("%s: %d", cases[i], level);
+        assert(level == int.parse(cases[i + 1]));
+    }
+}
+
 private void test_converts_and_toggles_lists() {
     assert(apply_line_command(
         "alpha\nbeta",
@@ -283,6 +298,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/markdown-editing/plain-text", test_plain_text_keeps_default_return_behavior);
     Test.add_func("/holder/markdown-editing/indent-outdent", test_indents_and_outdents_affected_lines);
     Test.add_func("/holder/markdown-editing/cycle-headings", test_cycles_common_heading_levels);
+    Test.add_func("/holder/markdown-editing/new-heading-level", test_a_new_heading_fits_the_one_above);
     Test.add_func("/holder/markdown-editing/lists", test_converts_and_toggles_lists);
     Test.add_func("/holder/markdown-editing/todo-state", test_todo_conversion_preserves_existing_state);
     Test.add_func("/holder/markdown-editing/blockquotes", test_toggles_one_blockquote_level);

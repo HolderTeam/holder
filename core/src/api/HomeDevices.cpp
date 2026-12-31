@@ -41,6 +41,23 @@ std::vector<HomeDevice> devices_of(const holder::model::Project& home) {
   return out;
 }
 
+std::vector<HomeDevice> change(
+    holder_context& context,
+    const std::string& device_id,
+    decltype(holder::home::remove_home_device)& operation
+) {
+  return with_contract_errors([&] {
+    // A Home that takes this one's place carries nothing over from the list.
+    const auto lock = holder::home::hold_project_list();
+    const auto home = this_devices_home(context);
+    std::optional<holder::git::RealGitOps> own_git;
+    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+    if (!home || !operation(git, *home, device_id, now_epoch_seconds()))
+      throw NotFound("no such device in Home's list");
+    return devices_of(*home);
+  });
+}
+
 } // namespace
 
 std::vector<HomeDevice> list_home_devices(holder_context& context) {
@@ -51,16 +68,11 @@ std::vector<HomeDevice> list_home_devices(holder_context& context) {
 }
 
 std::vector<HomeDevice> remove_home_device(holder_context& context, std::string device_id) {
-  return with_contract_errors([&] {
-    // A Home that takes this one's place carries nothing over from the list.
-    const auto lock = holder::home::hold_project_list();
-    const auto home = this_devices_home(context);
-    std::optional<holder::git::RealGitOps> own_git;
-    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-    if (!home || !holder::home::remove_home_device(git, *home, device_id, now_epoch_seconds()))
-      throw NotFound("no such device in Home's list");
-    return devices_of(*home);
-  });
+  return change(context, device_id, holder::home::remove_home_device);
+}
+
+std::vector<HomeDevice> restore_home_device(holder_context& context, std::string device_id) {
+  return change(context, device_id, holder::home::restore_home_device);
 }
 
 void name_this_device(

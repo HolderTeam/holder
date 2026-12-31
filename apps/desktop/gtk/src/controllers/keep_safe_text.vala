@@ -10,13 +10,16 @@ public class KeepSafeText : Object {
         "This device doesn't know that server, and Holder couldn't read the server's key to show you. " +
         "Check the address, or connect to it once with ssh.";
 
+    // After new_server and the key itself.
+    public const string TRUST_IF =
+        "If that matches what the server's own page or its owner says, trust it. You're only asked once.";
+
     public static bool is_unknown_server(string status) {
         return status == "unknown_server" || status == "server_changed";
     }
 
     public static string new_server(ServerIdentity server) {
-        return ("This device hasn't connected to %s before. The server's key is\n%s\nIf that matches what the server's " +
-            "own page or its owner says, trust it. You're only asked once.").printf(server.host, server.fingerprint);
+        return "This device hasn't connected to %s before. The server's key is:".printf(server.host);
     }
 
     public static string server_changed(string host, bool trusted_elsewhere) {

@@ -453,6 +453,7 @@ add_executable(holderd
   src/platform/ProjectFileRemoval.cpp
   src/platform/ServerInfo.cpp
   src/platform/Signal.cpp
+  src/platform/ComputerName.cpp
   src/platform/ThreadPriority.cpp
   src/platform/TrustedCertificates.cpp
   src/core/SerialExecutor.cpp
@@ -671,6 +672,10 @@ target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
 set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
   COMPILE_DEFINITIONS HOLDER_CTRANSLATE2_VERSION="${ctranslate2_VERSION}")
+if(APPLE)
+  # The computer's name.
+  target_link_libraries(holderd PRIVATE "-framework SystemConfiguration" "-framework CoreFoundation")
+endif()
 target_link_libraries(holderd PRIVATE CTranslate2::ctranslate2 ICU::i18n ICU::uc absl::status
   LibArchive::LibArchive
   "${HOLDER_SENTENCEPIECE_LIBRARY}")

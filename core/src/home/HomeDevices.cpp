@@ -159,4 +159,20 @@ bool remove_home_device(
   return true;
 }
 
+bool restore_home_device(
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    const std::string& id,
+    long long now
+) {
+  if (!holder::identity::is_valid_uuid(id)) return false;
+  auto operation = git.lock_operation(home.root_path);
+  auto record = get_home_record(home, kDeviceRecords, id);
+  if (!record) return false;
+  if (record->erase(kRemovedAt) == 0) return true;
+  (*record)["updated_at"] = now;
+  put_home_record(git, home, kDeviceRecords, id, std::move(*record));
+  return true;
+}
+
 } // namespace holder::home

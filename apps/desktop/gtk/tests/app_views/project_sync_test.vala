@@ -205,6 +205,7 @@ private void test_addresses_name_their_server() {
     }
 }
 
+private const string PS_FINGERPRINT = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU";
 private const string PS_ADDRESS = "git@git.example.com:alice/new.git";
 
 private class ChangeServerFixture : Object {
@@ -243,6 +244,11 @@ private class ChangeServerFixture : Object {
         if (wait_for_condition(() => dialog.note.label.contains(text))) return;
         Test.message("not shown: %s, but: %s", text, dialog.note.label);
         assert_not_reached();
+    }
+
+    public bool shows_key(string fingerprint) {
+        var label = av_find_label(dialog, fingerprint);
+        return label != null && ((!) label).get_mapped();
     }
 
     public string ssh_file(string name) {
@@ -285,15 +291,16 @@ private void test_a_new_server_is_trusted_only_when_asked() {
     c.api.test_project_git_remote_server_key = gs_key_in(GS_STRANGER);
     c.try_to_connect();
     // GitHub's own published key and its fingerprint, as a known answer.
-    c.expect("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU");
+    c.expect("hasn't connected to git.example.com before");
+    assert(wait_for_condition(() => c.shows_key(PS_FINGERPRINT)));
     assert(c.dialog.trust_btn.visible && c.read("known_hosts") == "");
     // Another address isn't the server that was asked about.
     c.dialog.address_entry.text = "git@elsewhere.example:notes.git";
-    assert(!c.dialog.trust_btn.visible);
+    assert(!c.dialog.trust_btn.visible && !c.shows_key(PS_FINGERPRINT));
 
     c.dialog.address_entry.text = PS_ADDRESS;
     c.try_to_connect();
-    c.expect("SHA256:");
+    c.expect("The server's key is");
     // What's already in the file stays, even without a last newline.
     c.write("known_hosts", "old.example ssh-rsa AAAA");
     c.answers("reachable");
@@ -310,7 +317,7 @@ private void test_the_question_is_in_sight_in_a_low_window() {
     c.try_to_connect();
     // Closing it now would look like stopping it.
     assert(!c.dialog.can_close);
-    c.expect("SHA256:");
+    c.expect("The server's key is");
     assert(c.dialog.can_close);
     var scroll = (!) c.dialog.trust_btn.get_ancestor(typeof(Gtk.ScrolledWindow));
     assert(wait_for_condition(() => {

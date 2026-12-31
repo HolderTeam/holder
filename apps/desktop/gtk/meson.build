@@ -250,6 +250,7 @@ sources = [
   'src/utils/text_utils.vala',
   'src/views/project_row.vala',
   'src/views/sidebar.vala',
+  'src/views/components/code_block_colours.vala',
   'src/views/components/markdown_highlighting.vala',
   'src/views/ai_panel/conversation_view.vala',
   'src/models/ai_card_proposal.vala',
@@ -285,6 +286,7 @@ sources = [
   'src/views/adapters/repository_lock_dialog.vala',
   'src/views/adapters/missing_projects_dialog.vala',
   'src/views/add_device_dialog.vala',
+  'src/views/devices_group.vala',
   'src/views/components/qr_code.vala',
   'src/views/adapters/project_create_dialog.vala',
   'src/views/adapters/recovery_dialog.vala',
@@ -319,6 +321,7 @@ sources = [
   'src/views/sync_groups.vala',
   'src/views/components/card_bar.vala',
   'src/views/components/safety_line.vala',
+  'src/views/components/server_question.vala',
   'src/controllers/server_access.vala',
   'src/views/adapters/file_picker.vala',
   'src/views/adapters/font_picker.vala',
@@ -4416,6 +4419,7 @@ app_views_test_env.set(
   'HOLDER_MARKDOWN_LANGUAGE_DIR',
   meson.project_source_root() / 'data' / 'gtksourceview-5' / 'language-specs',
 )
+app_views_test_env.set('HOLDER_CODE_EXAMPLES', meson.project_source_root() / 'tests' / 'fixtures' / 'code-examples.md')
 if host_machine.system() not in ['darwin', 'linux']
   app_views_test_env.set('GTK_A11Y', 'none')
 endif

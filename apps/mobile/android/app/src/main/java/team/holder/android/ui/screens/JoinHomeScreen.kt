@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -66,7 +65,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.HolderNative
+import team.holder.android.HolderProject
 import team.holder.android.git.GitIdentity
+import team.holder.android.git.github.GitHubBackfill
 import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
@@ -77,7 +78,9 @@ import team.holder.android.shareText
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.sync.JoinState
 import team.holder.android.sync.joinMyHome
+import team.holder.android.deviceName
 import team.holder.android.sync.syncNow
+import team.holder.android.ui.GitHubBackfillDialog
 import team.holder.android.ui.LocalNetworkPermissionDialog
 import team.holder.android.ui.QrScanner
 import team.holder.android.ui.githubCheckFailureReason
@@ -166,10 +169,6 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
 private val GitHubStatus.isSignedOut: Boolean
     get() = this is GitHubStatus.NotConnected || this is GitHubStatus.AuthorizationRequired
 
-/** What the person called this phone, for the list of devices in their Home. */
-private fun deviceName(context: Context): String =
-    Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.takeIf { it.isNotBlank() } ?: Build.MODEL
-
 /** "I already use Holder": this phone joins the Home of the person's computer by its code. */
 @Composable
 fun JoinHomeScreen(
@@ -195,10 +194,23 @@ fun JoinHomeScreen(
     val localNetwork = rememberLocalNetworkPermission()
     LocalNetworkPermissionDialog(localNetwork)
     val joined = (step as? JoinHomeStep.Joining)?.state is JoinState.Joined
+    // The projects that were only on this phone, offered once.
+    var toOffer by remember { mutableStateOf(emptyList<HolderProject>()) }
     LaunchedEffect(joined) {
         if (!joined) return@LaunchedEffect
+        // Beside the sync: neither waits for the other, and both can be slow.
+        launch { toOffer = GitHubBackfill.toOfferIfConnected(context) }
         val projects = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrDefault(emptyList())
         syncNow(projects, localNetwork)
+    }
+    if (toOffer.isNotEmpty()) {
+        GitHubBackfillDialog(
+            projects = toOffer,
+            onFinished = {
+                toOffer = emptyList()
+                scope.launch { GitHubBackfill.markOffered(context) }
+            },
+        )
     }
 
     // The person looks from one screen to the other, and types on neither for a while.

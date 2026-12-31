@@ -67,6 +67,26 @@ std::optional<RefMessages::Message> message_at(git_repository* repo, const git_o
   };
 }
 
+// Another device, or an earlier exchange here, can remove a message between Git's listing it and
+// asking for it. Windows also refuses a file for a moment while it's being removed.
+template <typename Look> void try_again(const Look& look) {
+  for (int tries = 1;; ++tries) {
+    try {
+      look();
+      return;
+    } catch (const TransferStoppedError&) {
+      throw;
+    } catch (const TransferTooBigError&) {
+      throw;
+    } catch (const std::runtime_error& error) {
+      const auto why = classify_remote_probe_error(error.what());
+      if (tries == 3 || why == RemoteProbeStatus::NetworkError ||
+          why == RemoteProbeStatus::AuthFailed)
+        throw;
+    }
+  }
+}
+
 } // namespace
 
 RefMessages::RefMessages(
@@ -171,24 +191,10 @@ std::map<std::string, git_oid> RefMessages::fetch(const std::string& part) {
   // Into no refs of this repository, only the list that Git makes of what it fetched: as files, two
   // names that differ only in case would be one on a Mac or Windows.
   const auto wanted = transfer({prefix_ + "/" + (part.empty() ? "" : part + "/") + "*"});
-  for (int tries = 1;; ++tries) {
+  try_again([&] {
     std::filesystem::remove(folder_ / "FETCH_HEAD");
-    try {
-      remote_git_->fetch(wanted);
-      break;
-    } catch (const TransferStoppedError&) {
-      throw;
-    } catch (const TransferTooBigError&) {
-      throw;
-    } catch (const std::runtime_error& error) {
-      // Another device, or an earlier exchange here, can remove a message between Git's listing it
-      // and asking for it.
-      const auto why = classify_remote_probe_error(error.what());
-      if (tries == 3 || why == RemoteProbeStatus::NetworkError ||
-          why == RemoteProbeStatus::AuthFailed)
-        throw;
-    }
-  }
+    remote_git_->fetch(wanted);
+  });
   struct Found {
     const std::string prefix;
     std::map<std::string, git_oid> names;
@@ -228,7 +234,10 @@ std::map<std::string, RefMessages::Message> RefMessages::read(const std::string&
 }
 
 std::vector<std::string> RefMessages::names() {
-  auto out = remote_git_->list(transfer({}), prefix_ + "/");
+  std::vector<std::string> out;
+  try_again([&] {
+    out = remote_git_->list(transfer({}), prefix_ + "/");
+  });
   for (auto& name : out)
     name.erase(0, prefix_.size() + 1);
   return out;
