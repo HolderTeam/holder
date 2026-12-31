@@ -286,6 +286,8 @@ class Attachments {
       const auto source = selected.find_location(context_.db, placement);
       if (!source) continue;
       try {
+        // The one it comes from first, so that a problem there is what the person is told.
+        const auto from_provider = open(*source, nullptr);
         const auto provider = open(location, new_location_ ? &*source : nullptr);
         auto copied = holder::resource::AssetImportService(
                           context_.db,
@@ -299,7 +301,7 @@ class Attachments {
                           .copy(
                               selected,
                               placement,
-                              *open(*source, nullptr),
+                              *from_provider,
                               to_,
                               location,
                               *provider,
