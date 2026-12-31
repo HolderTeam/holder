@@ -37,8 +37,11 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
+#include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string_view>
@@ -52,16 +55,28 @@ using holder::model::Project;
 using holder::model::ResourceBundle;
 using Files = std::map<std::string, std::string>; // Text by path.
 
+// In a Home that is getting the changes of one it took in before. It never leaves the device.
+constexpr const char* kCopyingPath = ".git/holder-copying-into-home.json";
+
 bool below(std::string_view path, std::string_view folder) { return path.starts_with(folder); }
 
 // Made for every project, or handled with the list of projects.
 bool belongs_to_the_project(const std::string& path) {
   return path == ".holder/README.md" || path == holder::project::kProjectBootstrapPath ||
          path == holder::project::kProjectManifestPath || path == kHomeMarkPath ||
-         below(path, std::string(kHomeDir) + "/" + kProjectRecords + "/") ||
-         below(path, std::string(kHomeDir) + "/" + kKeyRecords + "/") ||
-         // Those devices don't have the other Home's key.
-         below(path, std::string(kHomeDir) + "/" + kDeviceRecords + "/");
+         std::ranges::any_of(
+             // The other devices of one Home don't have the other's key, so theirs stay behind.
+             std::array{
+                 kProjectRecords,
+                 kKeyRecords,
+                 kMovedRecords,
+                 kTakenInRecords,
+                 kDeviceRecords
+             },
+             [&](const char* kind) {
+               return below(path, std::string(kHomeDir) + "/" + kind + "/");
+             }
+         );
 }
 
 // What the daemon works out for itself, and does again when it's needed. No other device relies on
@@ -120,6 +135,20 @@ Files files_of(const Project& home) {
       );
     out.emplace(path, opened(home, path, holder::core::RealFs().read_file(entry->path())));
   }
+  return out;
+}
+
+// None when the repository doesn't have that commit.
+std::optional<Files> files_at(const Project& home, const std::string& commit) {
+  Files out;
+  if (!holder::git::GitRepo::visit_files_at(
+          home.root_path,
+          commit,
+          [&](const std::string& path, std::string_view bytes) {
+            if (can_be_moved(path)) out.emplace(path, opened(home, path, std::string(bytes)));
+          }
+      ))
+    return std::nullopt;
   return out;
 }
 
@@ -278,17 +307,37 @@ struct Writer {
   std::vector<std::string> written; // Since the last commit.
   std::vector<std::string> added;
   std::vector<std::filesystem::path> gone;
+  std::unique_ptr<holder::git::GitRepo> repo_ = nullptr; // Opened when it's needed.
 
   void put(const std::string& path, const std::string& text) {
     holder::core::require_no_link_below(to.root_path, path);
     const fs::path file = fs::path(to.root_path) / path;
     const bool there = fs::exists(file);
-    if (there && !replaces) return;
+    if (there && !replaces && repo().path_is_clean(path)) return;
     // Encrypting it again would change every file, though nothing in them had.
-    if (there && opened(to, path, holder::core::RealFs().read_file(file)) == text) return;
-    git.write_file(path, locked(to, text));
+    const bool same = there && opened(to, path, holder::core::RealFs().read_file(file)) == text;
+    // Stopped after writing it, Holder may not have saved it in Git.
+    if (same && repo().path_is_clean(path)) return;
+    if (!same) git.write_file(path, locked(to, text));
     written.push_back(path);
     if (!there) added.push_back(path);
+  }
+
+  void remove(const std::string& path) {
+    const bool there = fs::exists(fs::path(to.root_path) / path);
+    const auto head = repo().head_oid();
+    if (!there && (!head || !repo().blob_oid_at(*head, path))) return;
+    holder::core::require_no_link_below(to.root_path, path);
+    fs::remove(fs::path(to.root_path) / path);
+    gone.emplace_back(path);
+  }
+
+  holder::git::GitRepo& repo() {
+    if (!repo_) {
+      repo_ = std::make_unique<holder::git::GitRepo>();
+      repo_->open_existing(to.root_path);
+    }
+    return *repo_;
   }
 
   void commit() {
@@ -301,6 +350,14 @@ struct Writer {
     gone.clear();
   }
 };
+
+bool is_on_server(holder::git::GitRepo& repo, const std::string& commit) {
+  try {
+    return repo.fetched_remote_oid_hex("origin") == commit;
+  } catch (const std::runtime_error&) {
+    return false; // Nothing was ever fetched.
+  }
+}
 
 // The path of a card or message on the other side of the Trash.
 std::string other_side(const std::string& path) {
@@ -496,6 +553,28 @@ bool may_be_elsewhere(holder::platform::Db& db, const Project& home) {
   return sync && (sync->last_pull_at || sync->last_push_at);
 }
 
+std::vector<ResourceBundle> bundles_in(const Files& files) {
+  std::vector<ResourceBundle> out;
+  for (const auto& [path, text] : files)
+    if (below(path, "resources/")) out.push_back(holder::resource::parse_resource_manifest(text));
+  return out;
+}
+
+using NewIds = std::vector<std::pair<std::string, std::string>>;
+
+// What changed in a Home since it was taken in.
+struct Changes {
+  std::set<std::string> changed;
+  std::set<std::string> gone;
+  NewIds ids;
+};
+
+std::string path_in_other(std::string path, const NewIds& ids) {
+  for (const auto& [before, after] : ids)
+    replace_all(path, before, after);
+  return path;
+}
+
 // [has_key] is false for files from the database: a file that is in [to] already may say more.
 std::vector<std::string> copy_files_into(
     holder::git::GitOps& git,
@@ -503,19 +582,22 @@ std::vector<std::string> copy_files_into(
     const Project& to,
     Files files,
     bool has_key,
-    long long now
+    long long now,
+    const Changes* only = nullptr
 ) {
-  std::vector<ResourceBundle> bundles;
-  for (const auto& [path, text] : files)
-    if (below(path, "resources/"))
-      bundles.push_back(holder::resource::parse_resource_manifest(text));
-  const auto ids = new_ids(bundles, from, to);
+  auto bundles = bundles_in(files);
+  const auto ids = only ? only->ids : new_ids(bundles, from, to);
+  if (only)
+    std::erase_if(bundles, [&](const auto& bundle) {
+      return !only->changed.contains(holder::resource::resource_rel_path(bundle.resource.resource_id
+      ));
+    });
 
   // Read before anything is written, so that a file that can't be moved stops all of them.
   Files copies;
   std::vector<ResourceBundle> translations;
   for (auto& [path, text] : files) {
-    if (below(path, "resources/")) continue;
+    if (below(path, "resources/") || (only && !only->changed.contains(path))) continue;
     std::string moved;
     if (below(path, "cards/") || below(path, "trash/cards/")) {
       moved = moved_card(path, text, from, to);
@@ -579,12 +661,20 @@ std::vector<std::string> copy_files_into(
       if (!has_key && fs::exists(fs::path(to.root_path) / other_side(path))) continue;
       writer.put(path, text);
       // Put in the Trash, or taken out of it, since this was last tried.
-      if (const auto other = other_side(path);
-          !copies.contains(other) && fs::exists(fs::path(to.root_path) / other)) {
-        fs::remove(fs::path(to.root_path) / other);
-        writer.gone.emplace_back(other);
-      }
+      if (const auto other = other_side(path); !copies.contains(other)) writer.remove(other);
     }
+    if (only)
+      for (const auto& path : only->gone) {
+        const auto there = path_in_other(path, ids);
+        if (!copies.contains(there)) writer.remove(there);
+      }
+    // What is there already stays as it is.
+    const auto put_record = [&](const char* kind, const std::string& id, nlohmann::json record) {
+      if (only) {
+        if (auto there = get_home_record(to, kind, id)) record = std::move(*there);
+      }
+      writer.put(std::string(kHomeDir) + "/" + kind + "/" + id + ".json", record.dump());
+    };
     if (needs_key) {
       nlohmann::json record{
           {"version", 1},
@@ -595,17 +685,11 @@ std::vector<std::string> copy_files_into(
       // Without it, this still says which key opens those files, should it turn up.
       if (has_key)
         record["key"] = holder::privacy::export_project_key(from.project_id, *from.project_key_id);
-      writer.put(
-          std::string(kHomeDir) + "/" + kKeyRecords + "/" + from.project_id + ".json",
-          record.dump()
-      );
+      put_record(kKeyRecords, from.project_id, std::move(record));
     }
     // This Home may have taken in others before.
     for (auto& record : list_home_records(from, kKeyRecords).records)
-      writer.put(
-          std::string(kHomeDir) + "/" + kKeyRecords + "/" + record.id + ".json",
-          record.body.dump()
-      );
+      put_record(kKeyRecords, record.id, std::move(record.body));
     writer.commit();
     // A translation names the version of the text it was made from. That is now the one just saved.
     if (!translations.empty()) {
@@ -619,6 +703,18 @@ std::vector<std::string> copy_files_into(
             holder::resource::render_resource_manifest(translation)
         );
       }
+      writer.commit();
+    }
+    // Last, so that it's only there once everything else is. Other devices start from it.
+    if (has_key && !only && from.git_remote_url && !from.git_remote_url->empty() && old_head) {
+      put_record(
+          kTakenInRecords,
+          from.project_id,
+          {{"version", 1},
+           {"project_id", from.project_id},
+           {"commit", *old_head},
+           {"updated_at", now}}
+      );
       writer.commit();
     }
   } catch (...) {
@@ -647,6 +743,113 @@ std::vector<std::string> copy_home_into(
   for (const auto& path : left_out)
     files.erase(path);
   return copy_files_into(git, from, to, std::move(files), true, now);
+}
+
+bool is_copying(const Project& to) { return fs::exists(fs::path(to.root_path) / kCopyingPath); }
+
+void forget_copying(const Project& to) { fs::remove(fs::path(to.root_path) / kCopyingPath); }
+
+std::optional<std::string> commit_taken_in(const Project& from, const Project& to) {
+  const auto record = get_home_record(to, kTakenInRecords, from.project_id);
+  if (!record) return std::nullopt;
+  // One that isn't in Git yet is from a merge here that was stopped, which has to be done again.
+  holder::git::GitRepo repo;
+  repo.open_existing(to.root_path);
+  if (!repo.path_is_clean(
+          std::string(kHomeDir) + "/" + kTakenInRecords + "/" + from.project_id + ".json"
+      ))
+    return std::nullopt;
+  return record->at("commit").get<std::string>();
+}
+
+void check_can_be_moved(const Project& home) { (void)files_of(home); }
+
+void check_is_saved(const Project& home) {
+  holder::git::GitRepo repo;
+  repo.open_existing(home.root_path);
+  const auto files = repo.uncommitted_files();
+  if (const auto file = std::ranges::find_if(files, can_be_moved); file != files.end())
+    throw holder::model::ConflictError(
+        "this device's Home has a change that isn't saved in Git: " + *file
+    );
+}
+
+void check_is_sent(const Project& home) {
+  check_is_saved(home);
+  holder::git::GitRepo repo;
+  repo.open_existing(home.root_path);
+  const auto head = repo.head_oid();
+  if (!head || !is_on_server(repo, *head)) throw NotSentYet();
+}
+
+std::vector<std::string> copy_changes_into(
+    holder::git::GitOps& git,
+    const Project& from,
+    const Project& to,
+    const std::string& taken_in,
+    long long now
+) {
+  if (!from.project_key_id || !to.project_key_id)
+    throw std::invalid_argument("both Homes have to be encrypted");
+  auto files = files_of(from);
+  const auto before = files_at(from, taken_in);
+  if (!before)
+    throw holder::model::ConflictError(
+        "this device's Home has to sync once more before it can become part of another"
+    );
+  Changes changes;
+  for (const auto& [path, text] : files)
+    if (const auto then = before->find(path); then == before->end() || then->second != text)
+      changes.changed.insert(path);
+  for (const auto& [path, text] : *before)
+    if (!files.contains(path)) changes.gone.insert(path);
+  if (changes.changed.empty() && changes.gone.empty()) return {};
+  auto bundles = bundles_in(files);
+  std::ranges::move(bundles_in(*before), std::back_inserter(bundles));
+  changes.ids = new_ids(bundles, from, to);
+
+  // Where [to] was when it had just taken [from] in: the record came last.
+  holder::git::GitRepo there;
+  there.open_existing(to.root_path);
+  const auto record = std::string(kHomeDir) + "/" + kTakenInRecords + "/" + from.project_id +
+                      ".json";
+  const auto then = there.current_blob_revision(record);
+  const auto head = there.head_oid();
+  if (!then || !head) throw std::runtime_error("Home doesn't say when it took the other in");
+  const auto text_then = [&](const std::string& path) -> std::optional<std::string> {
+    const auto raw = there.read_blob_at(*then, path);
+    return raw ? std::make_optional(opened(to, path, *raw)) : std::nullopt;
+  };
+  const auto text_now = [&](const std::string& path) -> std::optional<std::string> {
+    const auto file = fs::path(to.root_path) / path;
+    if (!fs::exists(file)) return std::nullopt;
+    return opened(to, path, holder::core::RealFs().read_file(file));
+  };
+  const auto changed_there = [&](const std::string& path) {
+    const auto name = path_in_other(path, changes.ids);
+    return text_then(name) != text_now(name) ||
+           text_then(other_side(name)) != text_now(other_side(name));
+  };
+  // [head] is where it has to go back from, or empty if it needn't.
+  const holder::core::RealFs disk;
+  const auto note = fs::path(to.root_path) / kCopyingPath;
+  if (!fs::exists(note)) {
+    const bool go_back = *then != *head && (std::ranges::any_of(changes.changed, changed_there) ||
+                                            std::ranges::any_of(changes.gone, changed_there));
+    if (go_back && !is_on_server(there, *head))
+      throw holder::model::ConflictError(
+          "the Home that is kept has to sync before this device's can become part of it"
+      );
+    if (const auto unsaved = there.uncommitted_files(); go_back && !unsaved.empty())
+      throw holder::model::ConflictError(
+          "the Home that is kept has a file that Holder didn't save, so move it somewhere else: " +
+          unsaved.front()
+      );
+    disk.write_file(note, nlohmann::json{{"then", *then}, {"head", go_back ? *head : ""}}.dump());
+  }
+  const auto copying = nlohmann::json::parse(disk.read_file(note));
+  if (copying.at("head") == *head) there.go_to_commit(copying.at("then").get<std::string>());
+  return copy_files_into(git, from, to, std::move(files), true, now, &changes);
 }
 
 std::vector<std::string> save_readable_into(

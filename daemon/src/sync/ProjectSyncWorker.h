@@ -1,6 +1,9 @@
 #pragma once
 
 #include "git/GitCredentialProvider.h"
+#include "git/GitOps.h"
+#include "index/FtsIndexer.h"
+#include "platform/Db.h"
 #include "platform/Signal.h"
 
 #include <filesystem>
@@ -25,13 +28,22 @@ using SomebodyHere = std::function<bool()>;
 // Makes the credentials for one GitOps. Without it, Git uses its default.
 using MakeCredentials = std::function<std::shared_ptr<holder::git::GitCredentialProvider>()>;
 
+// Finishes a Home that has been fetched to take in this device's own (sync/ProjectSyncOperation.h).
+using FinishHome = std::function<void(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer& fts,
+    holder::git::GitOps& git,
+    const std::string& project_id
+)>;
+
 class ProjectSyncWorker {
  public:
   explicit ProjectSyncWorker(
       std::filesystem::path db_path,
       ProjectSyncWorkerIntervals intervals = {},
       MakeCredentials make_credentials = {},
-      SomebodyHere somebody_here = {}
+      SomebodyHere somebody_here = {},
+      FinishHome finish_home = {}
   );
 
   void run(const holder::core::SignalHandler& signals);
@@ -52,6 +64,11 @@ class ProjectSyncWorker {
   // or a project last opened by an older version.
   void run_startup_repair_pass();
   int run_push_cycle(bool final_push = false);
+  std::function<void(const std::string&)> finish_home(
+      holder::platform::Db& db,
+      holder::index::FtsIndexer& fts,
+      holder::git::GitOps& git
+  ) const;
 
   std::filesystem::path db_path_;
   MakeCredentials make_credentials_;
@@ -61,6 +78,7 @@ class ProjectSyncWorker {
   int changes_push_interval_seconds_ = 30;
   int open_pull_interval_seconds_ = 60;
   SomebodyHere somebody_here_;
+  FinishHome finish_home_;
 };
 
 } // namespace holder::sync
