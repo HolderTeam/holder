@@ -193,6 +193,192 @@ private void test_the_search_entry_raises_its_requests() {
     f.destroy();
 }
 
+private string ws_colour(GtkSource.Buffer buffer, string text) {
+    Gtk.TextIter start;
+    Gtk.TextIter end;
+    buffer.get_bounds(out start, out end);
+    Gtk.TextIter found;
+    Gtk.TextIter found_end;
+    assert(start.forward_search(text, 0, out found, out found_end, null));
+    // The last one with a colour is what shows.
+    string? shown = null;
+    foreach (var tag in found.get_tags()) if (tag.foreground_set) shown = tag.foreground_rgba.to_string();
+    return shown ?? "";
+}
+
+private void test_code_blocks_are_coloured_by_their_language() {
+    HolderLinux.CodeBlockColours.wait_ms = 1;
+    var f = new RecordingWorkspace();
+    f.present();
+    var buffer = f.workspace.editor_buffer;
+    buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita");
+    // The quote, the bracket and the backticks inside would run on past the block's end.
+    f.workspace.set_editor_state("# Title\n\n```python\ndef greet():\n    return 'hello' + (1 # note\n```\n\n" +
+                                 "after\n\n```sh\necho \"open\n```\n\nlast\n\n```nonsense\nsame\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "def") != ws_colour(buffer, "same")));
+    assert(ws_colour(buffer, "def") != ws_colour(buffer, "'hello'"));
+    assert(ws_colour(buffer, "# note") != ws_colour(buffer, "'hello'"));
+    assert(wait_for_condition(() => ws_colour(buffer, "echo") != ws_colour(buffer, "same")));
+    assert(ws_colour(buffer, "after") == "" && ws_colour(buffer, "last") == "");
+
+    // Typing in a block, and changing its language.
+    var of_text = ws_colour(buffer, "'hello'");
+    Gtk.TextIter at;
+    buffer.get_iter_at_line(out at, 3);
+    buffer.insert(ref at, "x = 'new'\n", -1);
+    assert(wait_for_condition(() => ws_colour(buffer, "'new'") == of_text));
+    f.workspace.set_editor_state("```nonsense\ndef same\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "def") == ws_colour(buffer, "same")));
+
+    // Pasted text can have other line ends.
+    f.workspace.set_editor_state("one\rtwo\xe2\x80\xa9three\n```py\ns = 'text'\n```\nafter 'this'\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") == of_text));
+    assert(ws_colour(buffer, "three") == "" && ws_colour(buffer, "'this'") == "");
+
+    // Another theme brings its own colours.
+    f.workspace.set_editor_state("```py\ns = 'text'\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") == of_text));
+    buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita-dark");
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") != of_text));
+    f.workspace.set_editor_state("", true);
+    HolderLinux.CodeBlockColours.wait_ms = 30;
+}
+
+// The colours a line shows, each once. "" is for text without one.
+private Gee.HashSet<string> ws_line_colours(GtkSource.Buffer buffer, int line) {
+    var colours = new Gee.HashSet<string>();
+    Gtk.TextIter at;
+    buffer.get_iter_at_line(out at, line);
+    while (!at.ends_line()) {
+        string? shown = null;
+        foreach (var tag in at.get_tags()) if (tag.foreground_set) shown = tag.foreground_rgba.to_string();
+        if (!at.get_char().isspace()) colours.add(shown ?? "");
+        at.forward_char();
+    }
+    return colours;
+}
+
+private void test_typing_and_long_code_stay_quick() {
+    HolderLinux.CodeBlockColours.wait_ms = 1;
+    HolderLinux.CodeBlockColours.typing_wait_ms = 600;
+    var f = new RecordingWorkspace();
+    f.present();
+    var buffer = f.workspace.editor_buffer;
+    buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita");
+    f.workspace.set_editor_state("```nonsense\nsame\n```\n```py\n# note\nx = 1\n```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "# note") != ws_colour(buffer, "same")));
+    var comment = ws_colour(buffer, "# note");
+
+    // Each letter starts the wait again.
+    Gtk.TextIter at;
+    foreach (var letter in new string[] { "#", "w", "w", "w" }) {
+        buffer.get_iter_at_line(out at, 5);
+        at.forward_to_line_end();
+        buffer.insert(ref at, letter, -1);
+        var passed = false;
+        Timeout.add(200, () => { passed = true; return Source.REMOVE; });
+        assert(wait_for_condition(() => passed));
+        if (letter == "w") assert(ws_colour(buffer, "w") != comment);
+    }
+    assert(wait_for_condition(() => ws_colour(buffer, "w") == comment));
+
+    // Too long a block, and a card with too much code: the rest still gets its colours.
+    var line = "value = 'text'\n";
+    var most = string.nfill(HolderLinux.CodeBlockColours.MAX_BLOCK_CHARS - 1000, ' ').replace(" ", "#");
+    f.workspace.set_editor_state("```py\nlong = 'x'\n#" + most + most + "\n```\n```py\n#" + most + "\n```\n```py\n#a" +
+                                 most + "\n```\n```py\nlast = 'x'\n#b" + most + "\n```\n```py\n" + line + "```\n", true);
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") != ws_colour(buffer, "value")));
+    assert(ws_colour(buffer, "'x'") == ws_colour(buffer, "long"));
+    assert(ws_colour(buffer, "last") == ws_colour(buffer, "long"));
+    f.workspace.set_editor_state("", true);
+    HolderLinux.CodeBlockColours.wait_ms = 30;
+    HolderLinux.CodeBlockColours.typing_wait_ms = 300;
+}
+
+// tests/fixtures/code-examples.md is a card with code in many languages. It is good for trying things
+// by hand as well: paste it into a card.
+private void test_the_example_card_is_coloured() {
+    HolderLinux.CodeBlockColours.wait_ms = 1;
+    string text;
+    try {
+        FileUtils.get_contents((!) Environment.get_variable("HOLDER_CODE_EXAMPLES"), out text);
+    } catch (FileError e) {
+        error("%s", e.message);
+    }
+    var f = new RecordingWorkspace();
+    f.present();
+    var buffer = f.workspace.editor_buffer;
+    buffer.style_scheme = GtkSource.StyleSchemeManager.get_default().get_scheme("Adwaita");
+    f.workspace.set_editor_state(text, true);
+    // The last block is the last one to get its colours.
+    assert(wait_for_condition(() => ws_colour(buffer, "**bold**") != ws_colour(buffer, "holder/")));
+
+    string[] lines = text.split("\n");
+    var in_block = new Gee.HashSet<int>();
+    var languages = 0;
+    foreach (var block in HolderLinux.CodeBlockColours.find_blocks(lines)) {
+        var colours = new Gee.HashSet<string>();
+        for (var line = block.first_line; line < block.end_line; line++) {
+            in_block.add(line);
+            colours.add_all(ws_line_colours(buffer, line));
+        }
+        Test.message("%s: %d colours", block.word, colours.size);
+        if (block.word == "text") {
+            assert(colours.size == 1);
+        } else {
+            languages++;
+            assert(colours.size > 1);
+        }
+    }
+    assert(languages == 25);
+
+    // No block changes the headings after it.
+    var heading = ws_line_colours(buffer, 0);
+    assert(heading.size == 1);
+    for (var line = 0; line < lines.length; line++) {
+        if (in_block.contains(line) || !lines[line].has_prefix("### ")) continue;
+        var colours = ws_line_colours(buffer, line);
+        Test.message("%s", lines[line]);
+        assert(colours.size == 1 && colours.contains(heading.to_array()[0]));
+    }
+    f.workspace.set_editor_state("", true);
+    HolderLinux.CodeBlockColours.wait_ms = 30;
+}
+
+private void test_a_closed_card_is_not_coloured() {
+    HolderLinux.CodeBlockColours.wait_ms = 1;
+    var buffer = new GtkSource.Buffer(null);
+    HolderLinux.CodeBlockColours.attach(buffer);
+    buffer.set_text("```c\nint a;\n```\n", -1);
+    WeakRef gone = WeakRef(buffer);
+    buffer = null;
+    assert(gone.get() == null);
+    // Its timer still runs out.
+    var later = false;
+    Timeout.add(20, () => { later = true; return Source.REMOVE; });
+    assert(wait_for_condition(() => later));
+    HolderLinux.CodeBlockColours.wait_ms = 30;
+}
+
+private void test_finding_code_blocks_and_their_language() {
+    var text = "```python\na\n```\n~~~~ js {x}\n~~~\nb\n~~~~\n```one``` line\n```\nno word\n```\n```c\n```\n```go\nstill typing";
+    var blocks = HolderLinux.CodeBlockColours.find_blocks(text.split("\n"));
+    assert(blocks.size == 2);
+    assert(blocks[0].word == "python" && blocks[0].first_line == 1 && blocks[0].end_line == 2);
+    assert(blocks[1].word == "js" && blocks[1].first_line == 4 && blocks[1].end_line == 6);
+
+    string[] words = {
+        "python", "python3", "Python", "python3", "py", "python3", "javascript", "js", "bash", "sh", "yml", "yaml",
+        "c++", "cpp", "rs", "rust", "C#", "c-sharp", "vala", "vala"
+    };
+    for (int i = 0; i < words.length; i += 2) {
+        var language = HolderLinux.CodeBlockColours.find_language(words[i]);
+        Test.message("%s: %s", words[i], language?.id ?? "none");
+        assert(language != null && ((!) language).id == words[i + 1]);
+    }
+    assert(HolderLinux.CodeBlockColours.find_language("nonsense") == null);
+}
+
 private void test_the_cards_bar_formats_the_text() {
     var f = new RecordingWorkspace();
     var bar = f.workspace.card_bar;
@@ -219,6 +405,19 @@ private void test_the_cards_bar_formats_the_text() {
     bar.buttons[0].clicked();
     bar.buttons[0].clicked();
     assert(f.editor_text() == "word");
+
+    // Under the card's title a heading starts one lower.
+    f.set_text_and_select("# Title\n\nword", 9, 9);
+    bar.buttons[3].clicked();
+    assert(f.editor_text() == "# Title\n\n## word");
+    bar.buttons[3].clicked();
+    assert(f.editor_text() == "# Title\n\n### word");
+    // Under a third-level heading, the next second-level one is two presses away.
+    f.set_text_and_select("# Title\n### Detail\nword", 20, 20);
+    foreach (var expected in new string[] { "### word", "## word", "word", "### word" }) {
+        bar.buttons[3].clicked();
+        assert(f.editor_text() == "# Title\n### Detail\n" + expected);
+    }
 
     // Nothing to format in text that can't be changed.
     f.workspace.set_editor_state("word", false);
@@ -721,6 +920,11 @@ internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/app_message", test_an_app_message_offers_the_debug_panel);
     av_add_test("/app_views/workspace/search_entry", test_the_search_entry_raises_its_requests);
     av_add_test("/app_views/workspace/find_replace", test_find_and_replace_shows_hides_and_asks);
+    av_add_test("/app_views/workspace/code_blocks", test_code_blocks_are_coloured_by_their_language);
+    av_add_test("/app_views/workspace/code_blocks_examples", test_the_example_card_is_coloured);
+    av_add_test("/app_views/workspace/code_blocks_quick", test_typing_and_long_code_stay_quick);
+    av_add_test("/app_views/workspace/code_blocks_closed", test_a_closed_card_is_not_coloured);
+    av_add_test("/app_views/workspace/code_blocks_finding", test_finding_code_blocks_and_their_language);
     av_add_test("/app_views/workspace/card_bar", test_the_cards_bar_formats_the_text);
     av_add_test("/app_views/workspace/dropped_images", test_dropped_images_are_inserted_at_their_mark);
     av_add_test("/app_views/workspace/card_details", test_card_details_open_beside_the_card);

@@ -250,6 +250,7 @@ sources = [
   'src/utils/text_utils.vala',
   'src/views/project_row.vala',
   'src/views/sidebar.vala',
+  'src/views/components/code_block_colours.vala',
   'src/views/components/markdown_highlighting.vala',
   'src/views/ai_panel/conversation_view.vala',
   'src/models/ai_card_proposal.vala',
@@ -4417,6 +4418,7 @@ app_views_test_env.set(
   'HOLDER_MARKDOWN_LANGUAGE_DIR',
   meson.project_source_root() / 'data' / 'gtksourceview-5' / 'language-specs',
 )
+app_views_test_env.set('HOLDER_CODE_EXAMPLES', meson.project_source_root() / 'tests' / 'fixtures' / 'code-examples.md')
 if host_machine.system() not in ['darwin', 'linux']
   app_views_test_env.set('GTK_A11Y', 'none')
 endif

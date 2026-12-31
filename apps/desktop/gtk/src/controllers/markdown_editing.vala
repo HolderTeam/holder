@@ -1,5 +1,24 @@
 namespace HolderLinux {
 
+// The lines of backticks or tildes around a block of code.
+internal class MarkdownFence { // LCOV_EXCL_LINE: declaration-only coverage artifact
+    // The fence a line opens a block with, or "".
+    public static string opened_by(string line) {
+        var text = line.chug();
+        if (line.length - text.length > 3 || !(text.has_prefix("```") || text.has_prefix("~~~"))) return "";
+        var length = 3;
+        while (text[length] == text[0]) length++;
+        // Code between backticks within one line.
+        if (text[0] == '`' && text.index_of_char('`', length) >= 0) return "";
+        return text.substring(0, length);
+    }
+
+    public static bool closes(string line, string fence) {
+        var own = opened_by(line);
+        return own.has_prefix(fence) && line.strip() == own;
+    }
+}
+
 internal enum MarkdownListAction {
     NONE,
     CONTINUE,
@@ -157,8 +176,28 @@ internal class MarkdownEditingController : Object {
         return new MarkdownListDecision(MarkdownListAction.NONE);
     }
 
+    // A new heading goes beside the one above it, or right under the card's title.
+    public static int new_heading_level(string[] lines_above) {
+        var level = 0;
+        var fence = "";
+        foreach (var line in lines_above) {
+            if (fence != "") {
+                if (MarkdownFence.closes(line, fence)) fence = "";
+                continue;
+            }
+            fence = MarkdownFence.opened_by(line);
+            var text = line.strip();
+            var marks = 0;
+            while (text[marks] == '#') marks++;
+            if (marks >= 1 && marks <= 6 && (text[marks] == ' ' || text[marks] == '\t')) level = marks;
+        }
+        // The command goes three deep.
+        return level == 0 ? 1 : level.clamp(2, 3);
+    }
+
     public MarkdownPrefixEdit[] decide_line_edits(string[] lines,
-                                                   MarkdownLineCommand command) {
+                                                   MarkdownLineCommand command,
+                                                   int new_heading_level = 1) {
         var edits = new MarkdownPrefixEdit[lines.length];
         var remove_target = line_command_should_toggle_off(lines, command);
         var number = 1;
@@ -172,7 +211,7 @@ internal class MarkdownEditingController : Object {
                     edits[index] = decide_outdent(line);
                     break;
                 case MarkdownLineCommand.CYCLE_HEADING:
-                    edits[index] = decide_heading(line);
+                    edits[index] = decide_heading(line, new_heading_level);
                     break;
                 case MarkdownLineCommand.NUMBERED_LIST:
                     edits[index] = decide_list(
@@ -291,7 +330,7 @@ internal class MarkdownEditingController : Object {
         return new MarkdownPrefixEdit(spaces, "");
     }
 
-    private MarkdownPrefixEdit decide_heading(string line) {
+    private MarkdownPrefixEdit decide_heading(string line, int new_level) {
         var heading = match_line(line, "^([ \\t]*)(#{1,6})(?:[ \\t]+(.*))?$");
         if (heading != null) {
             var indentation = heading.fetch(1);
@@ -299,14 +338,19 @@ internal class MarkdownEditingController : Object {
             var content = heading.fetch(3) ?? "";
             var prefix_chars = line.char_count() - content.char_count();
             var level = marker.length;
-            var replacement = level >= 3 ? indentation : indentation + string.nfill(level + 1, '#') + " ";
+            // One level deeper each time, then none. Below a third level it goes up first, for the next
+            // second-level heading.
+            var next = level >= 3 ? 0 : level + 1;
+            if (new_level == 3 && level == 3) next = 2;
+            if (new_level == 3 && level == 2) next = 0;
+            var replacement = next == 0 ? indentation : indentation + string.nfill(next, '#') + " ";
             return new MarkdownPrefixEdit(prefix_chars, replacement);
         }
 
         var plain = parse_list_line(line);
         return new MarkdownPrefixEdit(
             plain.indentation.char_count(),
-            plain.indentation + "# "
+            plain.indentation + string.nfill(new_level, '#') + " "
         );
     }
 

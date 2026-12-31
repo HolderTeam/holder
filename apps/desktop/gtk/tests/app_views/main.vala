@@ -9,6 +9,8 @@ private extern void add_test_with_data(string path,
                                       owned TestDataFunc test_case);
 
 internal void av_add_test(string path, TestFunc test_case) {
+    // The groups in meson.build run their own level only, so a deeper test would never run.
+    if (path.has_prefix("/app_views/")) assert(path.split("/").length == 4);
     add_test_with_data(path, () => {
         Test.message("Running %s", path);
         var started = get_monotonic_time();
