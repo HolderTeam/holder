@@ -46,7 +46,7 @@ class JoinMyHomeTest {
 
     private suspend fun join(steps: Steps, pause: (Long) -> Unit = { clock += it }): List<JoinState> {
         val seen = mutableListOf<JoinState>()
-        joinMyHome("code", "Pixel", steps, { clock }, { pause(it) }) { if (seen.lastOrNull() != it) seen += it }
+        joinMyHome("code", "Pixel", 0, steps, { clock }, { pause(it) }) { if (seen.lastOrNull() != it) seen += it }
         return seen
     }
 
@@ -78,9 +78,24 @@ class JoinMyHomeTest {
     @Test
     fun `nobody types the number`() = runBlocking<Unit> {
         val steps = Steps(checks = listOf(answered))
-        assertEquals(JoinState.TooLate, join(steps).last())
-        assertTrue(clock >= JOIN_LASTS_MS)
+        // The number goes with the code, and the last message gets another minute.
+        assertEquals(
+            listOf(
+                JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Waiting(),
+                JoinState.TooLate,
+            ),
+            join(steps),
+        )
+        assertTrue(clock > CODE_LASTS_MS)
         assertEquals("stop", steps.calls.last())
+    }
+
+    @Test
+    fun `an old code isn't used`() = runBlocking<Unit> {
+        clock = CODE_LASTS_MS
+        val steps = Steps()
+        assertEquals(JoinState.TooLate, join(steps).last())
+        assertEquals(listOf("stop"), steps.calls)
     }
 
     @Test

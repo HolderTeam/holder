@@ -53,25 +53,31 @@ object NativeJoinSteps : JoinSteps {
     override fun remove(projectId: String) = HolderNative.deleteProject(projectId)
 }
 
-/** The other device's code lasts ten minutes, and what it sends last can take a moment. */
-internal const val JOIN_LASTS_MS = 11 * 60_000L
+/** How long the other device's code lasts, as in Core. */
+internal const val CODE_LASTS_MS = 10 * 60_000L
+/** What it sends last can still be on its way when the code has run out. */
+private const val LAST_MESSAGE_MS = 60_000L
 private const val LOOK_EVERY_MS = 3_000L
 
-/** Joins the Home that [code] leads to. Only after the person said that it is theirs, and signed in to
+/** Milliseconds that also go on while the phone sleeps. */
+internal fun sinceBoot(): Long = android.os.SystemClock.elapsedRealtime()
+
+/** Joins the Home that [code] leads to, which was scanned at [scannedAt]. Only after the person said that it is theirs, and signed in to
  * its server. Tries again after anything that can pass, such as a lost connection. Cancelling it
  * before Home is here forgets the attempt. */
 suspend fun joinMyHome(
     code: String,
     deviceName: String,
+    scannedAt: Long,
     steps: JoinSteps = NativeJoinSteps,
-    now: () -> Long = { System.nanoTime() / 1_000_000 },
+    now: () -> Long = ::sinceBoot,
     pause: suspend (Long) -> Unit = { delay(it) },
     report: (JoinState) -> Unit,
 ) {
-    val until = now() + JOIN_LASTS_MS
+    val codeEnds = scannedAt + CODE_LASTS_MS
 
     /** What [step] gives, or null once it is too late. */
-    suspend fun <T : Any> keepTrying(trouble: (String?) -> JoinState, step: () -> T?): T? {
+    suspend fun <T : Any> keepTrying(until: Long, trouble: (String?) -> JoinState, step: () -> T?): T? {
         while (now() < until) {
             try {
                 withContext(Dispatchers.IO) { step() }?.let { return it }
@@ -92,10 +98,14 @@ suspend fun joinMyHome(
         try {
             before = withContext(Dispatchers.IO) { steps.projectIds() }
             report(JoinState.Asking())
-            keepTrying(JoinState::Asking) { steps.ask(code, deviceName) } ?: return
+            keepTrying(codeEnds, JoinState::Asking) { steps.ask(code, deviceName) } ?: return
             report(JoinState.Waiting())
             var number: String? = null
-            home = keepTrying({ trouble -> number?.let { JoinState.ShowNumber(it, trouble) } ?: JoinState.Waiting(trouble) }) {
+            val shown = { trouble: String? ->
+                // An old number could be typed for another code.
+                number?.takeIf { now() < codeEnds }?.let { JoinState.ShowNumber(it, trouble) } ?: JoinState.Waiting(trouble)
+            }
+            home = keepTrying(codeEnds + LAST_MESSAGE_MS, shown) {
                 val progress = steps.check()
                 number = progress.number ?: number
                 progress.project?.projectId
