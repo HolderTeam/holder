@@ -60,6 +60,12 @@ object Home {
         deviceId: String,
     ): List<HomeDevice>
 
+    /** Put a device back on the list, when it was taken off by mistake. Returns the whole list. */
+    external fun restoreHomeDevice(
+        contextHandle: Long,
+        deviceId: String,
+    ): List<HomeDevice>
+
     /**
      * Say what this device calls itself, for the list of devices in Home.
      * Call it whenever the app starts. Core then lists the device at Home's next sync. ssh_key is the fingerprint of

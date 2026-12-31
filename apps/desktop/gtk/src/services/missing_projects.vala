@@ -57,6 +57,36 @@ public interface IHomeInvitationApi : Object {
     public abstract async HomeInvitationState cancel_home_invitation(string invitation_id) throws Error;
 }
 
+// A device that uses the person's Home.
+public class HomeDevice : Object {
+    public string device_id { get; construct; }
+    // What it calls itself, which can be anything.
+    public string name { get; construct; }
+    public int64 added_at { get; construct; }
+    public bool has_joined { get; construct; }
+    // The fingerprint of its own SSH key; empty when it hasn't said.
+    public string ssh_key { get; construct; }
+    public bool this_device { get; construct; }
+
+    public HomeDevice(string device_id, string name, int64 added_at, bool has_joined = true, string ssh_key = "",
+                      bool this_device = false) {
+        Object(device_id: device_id, name: name, added_at: added_at, has_joined: has_joined, ssh_key: ssh_key,
+               this_device: this_device);
+    }
+
+    public bool same_as(HomeDevice other) {
+        return device_id == other.device_id && name == other.name && added_at == other.added_at &&
+               has_joined == other.has_joined && ssh_key == other.ssh_key && this_device == other.this_device;
+    }
+}
+
+public interface IHomeDevicesApi : Object {
+    public abstract async Gee.ArrayList<HomeDevice> list_home_devices() throws Error;
+    // Both return the list as it is then.
+    public abstract async Gee.ArrayList<HomeDevice> remove_home_device(string device_id) throws Error;
+    public abstract async Gee.ArrayList<HomeDevice> restore_home_device(string device_id) throws Error;
+}
+
 // "I already use Holder": bringing the Home a person already has to a new device.
 public class UseMyHomeText : Object {
     public const string TITLE = "Import My Existing Data";

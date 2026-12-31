@@ -315,6 +315,10 @@ std::vector<HomeDevice> remove_home_device(holder_context& context, std::string)
   context.invoke("remove_home_device");
   return {};
 }
+std::vector<HomeDevice> restore_home_device(holder_context& context, std::string) {
+  context.invoke("restore_home_device");
+  return {};
+}
 std::vector<MissingProject> list_missing_projects(holder_context& context) {
   context.invoke("list_missing_projects");
   return {};

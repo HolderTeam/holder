@@ -231,6 +231,30 @@ public class ApiClientMissingProjectsEndpoints : Object {
     }
 }
 
+public class ApiClientHomeDevicesEndpoints : Object {
+    public static async Gee.ArrayList<HomeDevice> request(ApiClient client, string method, string device_id = "",
+                                                          string action = "") throws Error {
+        var path = "/home/devices" + (device_id == "" ? "" : "/" + Uri.escape_string(device_id)) + action;
+        var root = yield client.request_json(method, path, null, null);
+        if (!root.has_member("data") || root.get_member("data").get_node_type() != Json.NodeType.ARRAY) {
+            throw new ApiError.PROTOCOL("Missing data for the devices that use Home");
+        }
+        var result = new Gee.ArrayList<HomeDevice>();
+        foreach (var node in root.get_array_member("data").get_elements()) {
+            var item = node.get_object();
+            result.add(new HomeDevice(
+                ApiParsersCommon.string_member_or_empty(item, "device_id"),
+                ApiParsersCommon.string_member_or_empty(item, "name"),
+                item.get_int_member_with_default("added_at", 0),
+                item.has_member("joined_at") && !item.get_null_member("joined_at"),
+                ApiParsersCommon.nullable_string_member_or_null(item, "ssh_key") ?? "",
+                item.get_boolean_member_with_default("this_device", false)
+            ));
+        }
+        return result;
+    }
+}
+
 public class ApiClientProjectSettingsEndpoints : Object {
     public static async bool get_card_titles(ApiClient client, string project_id) throws Error {
         return card_titles(yield client.request_json("GET", path(project_id), null, null));

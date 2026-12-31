@@ -528,6 +528,26 @@ TEST_CASE(
     REQUIRE(listed(*device).size() == 1);
     CHECK(listed(*device)[0].name == "alice-laptop");
   }
+
+  // It was a mistake.
+  const auto restore = [&](const std::string& id) {
+    return laptop.use([&] {
+      return contract::restore_home_device(laptop.context, id);
+    });
+  };
+  CHECK_THROWS_AS(restore(holder::identity::uuid_v4()), contract::NotFound);
+  CHECK(restore(pixel.device_id).size() == 2);
+  CHECK(restore(pixel.device_id).size() == 2);
+  laptop.sync(home.project_id);
+  phone.sync(home.project_id);
+  laptop.sync(home.project_id);
+  for (auto* device : {&laptop, &phone}) {
+    const auto all = listed(*device);
+    REQUIRE(all.size() == 2);
+    CHECK(std::ranges::any_of(all, [](const auto& one) {
+      return one.name == "Somebody's Pixel";
+    }));
+  }
 }
 
 TEST_CASE("A device taken off the list doesn't list itself again", "[home][share-home]") {

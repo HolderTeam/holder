@@ -2838,13 +2838,9 @@ public class MainWindow : Adw.ApplicationWindow {
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
-        Adw.PreferencesGroup[] sync_groups = { safe_group };
-        if (AddDeviceText.offered()) {
-            var devices = new DevicesGroup();
-            devices.add_phone_requested.connect(show_add_device);
-            sync_groups += devices;
-        }
-        sync_groups += new ProjectSyncGroup(sync_overview);
+        var devices = new DevicesGroup(controller.get_api_client() as IHomeDevicesApi, sync_overview,
+                                       AddDeviceText.offered());
+        devices.add_phone_requested.connect(show_add_device);
         var dialog = window_actions_adapter.show_preferences(
             editor_buffer,
             editor_view,
@@ -2852,9 +2848,10 @@ public class MainWindow : Adw.ApplicationWindow {
             settings,
             editor_font_style,
             workspace.languages.page,
-            sync_groups,
+            { safe_group, devices, new ProjectSyncGroup(sync_overview) },
             listed_projects()
         );
+        devices.said.connect(dialog.show_toast);
         dialog.privacy_page.add(ai_panel.assignments.permissions());
         dialog.inline_image_previews_changed.connect((enabled) => {
             // Otherwise the changed setting is applied, unless the project shown has its own.
@@ -3145,6 +3142,8 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         var dialog = new AddDeviceDialog((!) api);
         dialog.sync_requested.connect(show_keep_safe);
+        // The list of devices may have one more.
+        dialog.closed.connect(() => { sync_overview.changed(); });
         dialog.present(this);
         dialog.start.begin();
     }
