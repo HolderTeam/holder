@@ -3128,6 +3128,41 @@ private void test_changes_show_at_once_and_save_in_order() {
     assert(api.list_cards_calls == list_cards_before + 1);
 }
 
+private void test_a_move_to_another_project_waits_its_turn() {
+    var api = new MainControllerFakeApi();
+    var harness = make_harness(api, new TestScheduler(), new FakeClock());
+    var controller = harness.controller;
+    reload_everything_and_wait(controller);
+
+    string settled = "";
+    controller.card_changes_settled.connect((saved) => { settled += saved ? "saved " : "failed "; });
+    var target = new HolderLinux.Project("p2", "Two", "encrypted_git", "/tmp/p2", 11, 11);
+    bool left = false;
+    controller.card_trashed.connect((card_id) => { left = true; });
+    assert(!controller.has_waiting_card_changes());
+    api.hold_next_move = true;
+    controller.move_card_by_intent.begin("c1", "right");
+    controller.move_card_to_project.begin("c1", target);
+    assert(wait_for_condition(() => api.finish_held_move != null));
+    for (int i = 0; i < 20; i++) MainContext.default().iteration(false);
+    assert(api.saved_changes == "");
+    assert(controller.has_waiting_card_changes());
+
+    api.finish_held_move();
+    assert(wait_for_condition(() => left));
+    assert(api.saved_changes == "right to_project ");
+    assert(!controller.has_waiting_card_changes());
+    assert(settled == "saved ");
+
+    // One that fails lets go of the turn, and loads the cards for the ones before it.
+    api.move_to_project_problem = "It has a card with that name.";
+    var loads = api.list_cards_calls;
+    controller.move_card_to_project.begin("c1", target);
+    assert(wait_for_condition(() => settled == "saved failed "));
+    assert(!controller.has_waiting_card_changes());
+    assert(wait_for_condition(() => api.list_cards_calls > loads));
+}
+
 private void test_a_failed_change_lets_the_next_one_save() {
     var api = new MainControllerFakeApi();
     api.fail_update_card_position = true;
@@ -4099,6 +4134,7 @@ int main(string[] args) {
         test_move_card_by_intent_stale_reload_returns_without_reselecting_card
     );
     Test.add_func("/main_controller/changes_show_at_once_and_save_in_order", test_changes_show_at_once_and_save_in_order);
+    Test.add_func("/main_controller/a_move_to_another_project_waits_its_turn", test_a_move_to_another_project_waits_its_turn);
     Test.add_func("/main_controller/a_failed_change_lets_the_next_one_save", test_a_failed_change_lets_the_next_one_save);
     Test.add_func("/main_controller/move_does_not_take_back_a_card_opened_meanwhile", test_move_does_not_take_back_a_card_opened_meanwhile);
     Test.add_func(

@@ -14,7 +14,7 @@ public class FlowboardController : Object {
     private Gee.HashMap<string, int> unsaved_changes = new Gee.HashMap<string, int>();
     // The board's cards before the first of those changes.
     private Gee.ArrayList<CardContextCard>? cards_before_changes = null;
-    private bool change_failed = false;
+    private Gee.HashSet<string> projects_with_a_failure = new Gee.HashSet<string>();
 
     public signal void breadcrumb_segments_changed(Gee.ArrayList<FlowboardBreadcrumbSegment> segments);
     public signal void empty_message_changed(string text);
@@ -51,7 +51,10 @@ public class FlowboardController : Object {
             ? card.card_id
             : normalize_parent(card.parent_card_id);
         rebuild_parent_stack_for_parent(current_parent_card_id);
-        clear_context_cache();
+        // The same board keeps the changes that are still being saved.
+        if (!unsaved_changes.has_key(card.project_id) || !has_matching_context()) {
+            clear_context_cache();
+        }
         refresh();
     }
 
@@ -168,15 +171,14 @@ public class FlowboardController : Object {
 
     // Once nothing is left to save, the board shows what the daemon has.
     public void finish_change(string project_id, bool saved) {
-        if (!saved) change_failed = true;
+        if (!saved) projects_with_a_failure.add(project_id);
         var left = unsaved_changes[project_id] - 1;
         if (left > 0) {
             unsaved_changes[project_id] = left;
             return;
         }
         unsaved_changes.unset(project_id);
-        var failed = change_failed;
-        change_failed = false;
+        var failed = projects_with_a_failure.remove(project_id);
         if (current_project_id != project_id) {
             return;
         }

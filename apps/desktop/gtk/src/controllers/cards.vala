@@ -185,12 +185,17 @@ internal class CardsController : Object {
         yield;
     }
 
-    private void end_turn() {
+    private void end_turn(bool saved) {
         if (waiting_changes.size == 0) {
             saving_change = false;
-            return;
+        } else {
+            waiting_changes.remove_at(0).start();
         }
-        waiting_changes.remove_at(0).start();
+        if (!saved || !saving_change) owner.card_changes_settled(saved);
+    }
+
+    public bool has_waiting_changes() {
+        return saving_change;
     }
 
     public async void move_card_by_intent(string card_id,
@@ -216,7 +221,7 @@ internal class CardsController : Object {
         } catch (Error e) {
             failure = e;
         }
-        end_turn();
+        end_turn(failure == null);
         owner.card_change_finished(selected.project_id, failure == null);
 
         if (failure != null) {
@@ -285,24 +290,38 @@ internal class CardsController : Object {
             return;
         }
         owner.status_changed("Moving the card…");
+        var api = (!) owner.api;
+        yield wait_for_turn();
+        CardsMoved? moved = null;
+        Error? failure = null;
         try {
-            var moved = yield ((!) owner.api).move_card_to_project(project_id, card_id, target.project_id);
-            var message = moved.describe(card_title, target.label);
-            owner.emit_activity("result.card.move", message, project_id, card_id);
-            owner.status_changed("Moved card");
-            owner.toast_requested(message);
-            if (owner.current_project == null || ((!) owner.current_project).project_id != project_id) return;
-            yield owner.reload_cards_for_selected_project();
-            owner.card_trashed(card_id);
+            moved = yield api.move_card_to_project(project_id, card_id, target.project_id);
         } catch (Error e) {
+            failure = e;
+        }
+        end_turn(failure == null);
+
+        if (failure != null) {
+            var details = ((!) failure).message;
             owner.emit_activity(
                 "result.card.move_failed",
-                "Move card failed: %s".printf(e.message),
+                "Move card failed: %s".printf(details),
                 project_id,
                 card_id
             );
-            owner.error_reported("Move card failed", e.message);
+            owner.error_reported("Move card failed", details);
+            // For the changes before this one, which left it to the last.
+            owner.reload_selected_project_cards_data.begin();
+            return;
         }
+
+        var message = ((!) moved).describe(card_title, target.label);
+        owner.emit_activity("result.card.move", message, project_id, card_id);
+        owner.status_changed("Moved card");
+        owner.toast_requested(message);
+        if (owner.current_project == null || ((!) owner.current_project).project_id != project_id) return;
+        yield owner.reload_cards_for_selected_project();
+        owner.card_trashed(card_id);
     }
 
     public async void move_card_to_trash(string card_id, bool trash_subtree = false) {
@@ -334,7 +353,7 @@ internal class CardsController : Object {
         } catch (Error e) {
             failure = e;
         }
-        end_turn();
+        end_turn(failure == null);
         owner.card_change_finished(project_id, failure == null);
 
         if (failure != null) {

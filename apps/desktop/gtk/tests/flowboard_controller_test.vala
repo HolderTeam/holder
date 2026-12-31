@@ -1372,7 +1372,8 @@ private void test_board_waits_for_the_last_change_before_it_loads() {
     assert(shown_cards(controller) == "abcd");
 }
 
-private void test_failed_change_goes_back_without_the_daemon() {
+// A and B at the top of p1, and a daemon that can't be asked for them again.
+private HolderLinux.FlowboardController make_board_without_a_daemon() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
@@ -1383,7 +1384,11 @@ private void test_failed_change_goes_back_without_the_daemon() {
     card_store.append(make_card("b", "p1", "B", 2.0));
     controller.refresh();
     controller.apply_card_context("p1", null, build_context_for_request(project_store, card_store, "p1", null));
+    return controller;
+}
 
+private void test_failed_change_goes_back_without_the_daemon() {
+    var controller = make_board_without_a_daemon();
     controller.show_change("p1", "b", "to_start", null);
     controller.show_change("p1", "a", "trash", null);
     assert(shown_cards(controller) == "b");
@@ -1391,6 +1396,25 @@ private void test_failed_change_goes_back_without_the_daemon() {
     assert(shown_cards(controller) == "b");
     controller.finish_change("p1", true);
     assert(shown_cards(controller) == "ab");
+}
+
+private void test_opening_a_card_keeps_changes_that_are_being_saved() {
+    var controller = make_board_of_four();
+    controller.show_change("p1", "d", "left", null);
+    controller.focus_card("a");
+    assert(shown_cards(controller) == "abdc");
+    controller.finish_change("p1", true);
+    assert(shown_cards(controller) == "abcd");
+}
+
+private void test_a_failure_in_another_project_leaves_the_board() {
+    var controller = make_board_without_a_daemon();
+    controller.show_change("p2", "x", "trash", null);
+    controller.show_change("p2", "y", "trash", null);
+    controller.show_change("p1", "b", "to_start", null);
+    controller.finish_change("p2", false);
+    controller.finish_change("p1", true);
+    assert(shown_cards(controller) == "ba");
 }
 
 private void test_change_in_another_project_leaves_the_board() {
@@ -1673,6 +1697,8 @@ int main(string[] args) {
     Test.add_func("/flowboard/changes_show_before_they_are_saved", test_changes_show_before_they_are_saved);
     Test.add_func("/flowboard/board_waits_for_the_last_change_before_it_loads", test_board_waits_for_the_last_change_before_it_loads);
     Test.add_func("/flowboard/failed_change_goes_back_without_the_daemon", test_failed_change_goes_back_without_the_daemon);
+    Test.add_func("/flowboard/opening_a_card_keeps_changes_that_are_being_saved", test_opening_a_card_keeps_changes_that_are_being_saved);
+    Test.add_func("/flowboard/a_failure_in_another_project_leaves_the_board", test_a_failure_in_another_project_leaves_the_board);
     Test.add_func("/flowboard/change_in_another_project_leaves_the_board", test_change_in_another_project_leaves_the_board);
     Test.add_func("/flowboard/equal_sort_key_preserves_backend_context_order",
                   test_equal_sort_key_preserves_backend_context_order);

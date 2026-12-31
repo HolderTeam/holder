@@ -22,6 +22,7 @@ private void flush_main_context() {
 private class FakeCloseHost : Object, HolderLinux.IWindowCloseHost {
     public bool unsaved = true;
     public bool in_flight = false;
+    public bool changes_waiting = false;
     public bool recovery_result = false;
     public string? recovery_error = null;
     public bool save_result = true;
@@ -37,6 +38,10 @@ private class FakeCloseHost : Object, HolderLinux.IWindowCloseHost {
 
     public bool is_editor_save_in_flight() {
         return in_flight;
+    }
+
+    public bool has_waiting_card_changes() {
+        return changes_waiting;
     }
 
     public bool save_emergency_recovery_draft() throws Error {
@@ -508,6 +513,106 @@ private void test_unsafe_dialog_body_and_constants() {
     assert(HolderLinux.WindowCloseGuard.UNSAFE_DIALOG_TITLE == "This card is not safely stored yet");
 }
 
+private class ChangesFixture : Object {
+    public FakeCloseHost host = new FakeCloseHost();
+    public TestScheduler scheduler = new TestScheduler();
+    public HolderLinux.WindowCloseGuard guard;
+    public string trace = "";
+
+    public ChangesFixture() {
+        host.unsaved = false;
+        host.changes_waiting = true;
+        guard = new HolderLinux.WindowCloseGuard(host, scheduler);
+        guard.close_ready.connect(() => { trace += "close "; });
+        guard.hide_requested.connect(() => { trace += "hide "; });
+        guard.show_requested.connect(() => { trace += "show "; });
+        guard.changes_late.connect(() => { trace += "late "; });
+        guard.unsafe_close_detected.connect(() => { trace += "unsafe "; });
+    }
+
+    public void request_close() {
+        trace += guard.request_close() == HolderLinux.WindowCloseDecision.BLOCK ? "block " : "allow ";
+        flush_main_context();
+    }
+}
+
+private void test_waiting_changes_are_saved_before_closing() {
+    var f = new ChangesFixture();
+    f.request_close();
+    f.request_close();
+    assert(f.trace == "hide block block ");
+    // One is saved and another still waits.
+    f.guard.on_card_changes_settled(true);
+    assert(f.trace == "hide block block ");
+    f.host.changes_waiting = false;
+    f.guard.on_card_changes_settled(true);
+    f.request_close();
+    // The time limit is gone too.
+    f.scheduler.run_all_once();
+    assert(f.trace == "hide block block close allow ");
+}
+
+private void test_a_failed_change_brings_the_window_back() {
+    var f = new ChangesFixture();
+    f.request_close();
+    f.guard.on_card_changes_settled(false);
+    assert(f.trace == "hide block show ");
+    // It stays when the others are saved.
+    f.host.changes_waiting = false;
+    f.guard.on_card_changes_settled(true);
+    f.scheduler.run_all_once();
+    assert(f.trace == "hide block show ");
+    f.request_close();
+    assert(f.trace == "hide block show allow ");
+}
+
+private void test_late_changes_can_be_left_behind() {
+    var f = new ChangesFixture();
+    f.request_close();
+    f.scheduler.run_all_once();
+    assert(f.trace == "hide block show late ");
+    f.request_close();
+    assert(f.trace == "hide block show late allow ");
+    // Once they are saved, the next ones are waited for again.
+    f.host.changes_waiting = false;
+    f.guard.on_card_changes_settled(true);
+    f.host.changes_waiting = true;
+    f.trace = "";
+    f.request_close();
+    assert(f.trace == "hide block ");
+    f.scheduler.drop_pending();
+}
+
+private void test_a_window_shown_again_stays() {
+    var f = new ChangesFixture();
+    f.guard.on_window_shown();
+    f.request_close();
+    f.guard.on_window_shown();
+    f.host.changes_waiting = false;
+    f.guard.on_card_changes_settled(true);
+    f.scheduler.run_all_once();
+    assert(f.trace == "hide block ");
+}
+
+private void test_text_is_saved_before_waiting_for_changes() {
+    var f = new ChangesFixture();
+    f.host.unsaved = true;
+    f.request_close();
+    assert(f.trace == "block close ");
+    f.host.unsaved = false;
+    f.request_close();
+    assert(f.trace == "block close hide block ");
+    // Back again, what is written next is looked after as before.
+    f.guard.on_card_changes_settled(false);
+    f.host.changes_waiting = false;
+    f.host.unsaved = true;
+    f.host.save_result = false;
+    f.trace = "";
+    f.request_close();
+    assert(f.trace == "block unsafe ");
+    f.scheduler.drop_pending();
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/window-close-guard/clean-editor-allows", test_clean_editor_allows_close_without_side_effects);
@@ -533,6 +638,11 @@ public static int main(string[] args) {
     Test.add_func("/window-close-guard/dialog-keep", test_dialog_keep_editing_resets_state);
     Test.add_func("/window-close-guard/dialog-quit", test_dialog_quit_authorizes_the_next_close);
     Test.add_func("/window-close-guard/dialog-body-and-constants", test_unsafe_dialog_body_and_constants);
+    Test.add_func("/window-close-guard/waiting-changes-are-saved-first", test_waiting_changes_are_saved_before_closing);
+    Test.add_func("/window-close-guard/failed-change-brings-the-window-back", test_a_failed_change_brings_the_window_back);
+    Test.add_func("/window-close-guard/late-changes-can-be-left-behind", test_late_changes_can_be_left_behind);
+    Test.add_func("/window-close-guard/shown-again-stays", test_a_window_shown_again_stays);
+    Test.add_func("/window-close-guard/text-before-changes", test_text_is_saved_before_waiting_for_changes);
     return Test.run();
 }
 
