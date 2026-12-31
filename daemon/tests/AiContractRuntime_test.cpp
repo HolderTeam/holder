@@ -219,7 +219,7 @@ TEST_CASE(
   check.operator(
   )<holder::contract::MilestoneDate>({{"role", "due"}, {"date", "2026-12-01"}}, {"role"});
   check.operator()<holder::contract::RecoveryTokenImportRequest>(
-      {{"pin", "1234"}, {"recovery_token", "token"}},
+      {{"pin", "velvet badger lantern"}, {"recovery_token", "token"}},
       {"pin", "recovery_token"}
   );
   check.operator()<holder::contract::LinkKindLabels>(
@@ -233,7 +233,8 @@ TEST_CASE(
   check.operator()<holder::contract::CardMove>({{"intent", "into"}}, {"intent"});
   check.operator()<holder::contract::NewMilestone>({{"dates", json::array()}}, {"dates"});
   check.operator()<holder::contract::NewProject>({{"name", "Project"}}, {"name"});
-  check.operator()<holder::contract::RecoveryTokenExportRequest>({{"pin", "1234"}}, {"pin"});
+  check.operator(
+  )<holder::contract::RecoveryTokenExportRequest>({{"pin", "velvet badger lantern"}}, {"pin"});
 }
 
 TEST_CASE(

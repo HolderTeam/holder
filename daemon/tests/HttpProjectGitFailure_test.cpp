@@ -195,7 +195,7 @@ TEST_CASE("Global recovery import keeps success when git remote setup fails", "[
         token,
         boost::beast::http::verb::post,
         "/projects/proj-1/recovery-token/export",
-        {{"pin", "1234"}},
+        {{"pin", "velvet badger lantern"}},
         boost::beast::http::status::ok
     );
     const std::string recovery_token = exported["data"]["recovery_token"].get<std::string>();
@@ -233,7 +233,7 @@ TEST_CASE("Global recovery import keeps success when git remote setup fails", "[
         token,
         boost::beast::http::verb::post,
         "/recovery-token/import",
-        {{"pin", "1234"}, {"recovery_token", recovery_token}},
+        {{"pin", "velvet badger lantern"}, {"recovery_token", recovery_token}},
         boost::beast::http::status::created
     );
     REQUIRE(imported["ok"] == true);

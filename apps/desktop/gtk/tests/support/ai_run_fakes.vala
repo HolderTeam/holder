@@ -141,6 +141,9 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public async string create_project(string name, string privacy_mode = "encrypted_git") throws Error {
         return "p1";
     }
+    public async string generate_password() throws Error {
+        return "six words";
+    }
     public async HolderLinux.ProjectRecoveryTokenExport export_project_recovery_token(
         string project_id,
         string pin,

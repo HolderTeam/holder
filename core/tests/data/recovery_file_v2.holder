@@ -1,0 +1,23 @@
+{
+  "created_at": 1798653794,
+  "format": "holder-message",
+  "id": "0a7e9c67-2bf8-46ad-9924-1daea278261c",
+  "payload": {
+    "cipher": {
+      "name": "holder-privacy-envelope-v1",
+      "wrapped": "HolderPriv1\n{\"cipher\":\"xchacha20poly1305\",\"iv_b64\":\"47TFPO3IXHgbkIz+H7lsPrqoM6ovLfkc\",\"key_id\":\"holder-recovery-token-v2\",\"version\":1}\n4GgU5iNWrfAenwj5da3gGL28XsmuI9ZIixcD+qJqqvxAUo9Xr+YeNs607XDvLPsk/b/eYPL3idWuhWZsE+yC45sqoe++UTP2LyqHHPlBdBDMjAamK4kEzZIisJ7KQy/mGoCt1VuhHuBfvrcocwYPZFuBSELELMxecoHD1GrJ1492XgSn8EebhgU+smTf0YP/hF2vRbQJ995A6qrxM5yKsaIEheU+5N8dioiZlcDzwkmuu/nSRezo53+GZCv7p0zfRHERoNwlzz5bGFCQycmhUw==\n"
+    },
+    "github_invitation_id": 40,
+    "kdf": {
+      "lanes": 1,
+      "memory_kib": 65536,
+      "name": "Argon2id",
+      "passes": 3,
+      "salt_b64": "oCA//T6rmGDw7C8sMsyMDQ=="
+    },
+    "version": 2
+  },
+  "signature": null,
+  "type": "recovery.key",
+  "version": 1
+}
