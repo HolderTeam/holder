@@ -1256,7 +1256,10 @@ private void test_attach_file_takes_over_pdf_search_preview() {
     api.picked_path = null;
     f.picker.chosen = File.new_for_path(window_write_png());
     var resource_lists = api.list_resources_calls;
-    preview_button(workspace.asset_preview, "Attach File…").clicked();
+    var attach = preview_button(workspace.asset_preview, "Attach File…");
+    // As a cell it would say the button's name twice.
+    assert(attach.get_parent().get_accessible_role() == Gtk.AccessibleRole.GROUP);
+    attach.clicked();
     assert(wait_for_condition(() => f.has_toast("Asset imported and attached to this Card.") &&
         api.list_resources_calls > resource_lists));
     assert(api.imports == 1);
