@@ -25,9 +25,9 @@ and exactly one of these records.
 
 | Field | Snapshot version | Contents |
 | --- | --- | --- |
-| `card` | 1–4 | A live card, links, milestones and portable resource and location declarations. |
-| `identity` | 2–4 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
-| `claim` | 2–4 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
+| `card` | 1–5 | A live card, links, milestones and portable resource and location declarations. |
+| `identity` | 2–5 | One [person](../../../core/docs/identities.md#files-in-a-checkout), including people with no cards. |
+| `claim` | 2–5 | One claim in the same project file format. Sibling `resources` and `locations` arrays describe resources used as subjects, relationship targets or evidence. |
 
 Core selects the oldest version that preserves the project. Card-only
 snapshots use version 1. People and claims require version 2. A live
@@ -41,6 +41,12 @@ version 4. Every milestone in a version 4 card line has an `outcome` string,
 including `outstanding` for open milestones. Earlier versions restore as
 outstanding regardless of their dates. Restore rejects unknown outcomes,
 missing version 4 outcomes and outcomes in earlier versions.
+
+A live card with a type, such as an AI card or a thread, requires version 5.
+Every version 5 card line has `card_type` and `prompted`, both null for a plain
+card. `prompted` holds what an AI card was asked, what answered and how that
+ended. Earlier versions restore as plain cards, and restore rejects either field
+in them.
 
 Every line has the same version so older readers can reject a snapshot
 even if they encounter an unrelated card first. The versions inside person and

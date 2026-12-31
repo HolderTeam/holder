@@ -129,6 +129,8 @@ class CardRepo {
   // Live cards of the types the main views show.
   int count_listed(const std::string& project_id) const;
   int count_listed_roots(const std::string& project_id) const;
+  // Whether any card outside the trash has a type, so isn't a plain card.
+  bool has_types(const std::string& project_id) const;
   /// When a card in the project last changed, its move to the trash included; none without cards.
   std::optional<long long> last_change_at(const std::string& project_id) const;
   int count_listed_children(const std::string& project_id, const std::string& parent_card_id) const;

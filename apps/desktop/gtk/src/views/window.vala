@@ -2722,8 +2722,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private async void show_help(ToolHelpContent help) {
         yield controller.save_before_navigation();
-        show_page(help.markdown);
-        if (!page_shown) return;
+        if (!show_page(help.markdown)) return;
         update_window_title(help.title);
         show_editor_mode();
         set_status(help.status_text);
