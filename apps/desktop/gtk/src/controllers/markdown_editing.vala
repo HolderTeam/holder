@@ -1,5 +1,24 @@
 namespace HolderLinux {
 
+// The lines of backticks or tildes around a block of code.
+internal class MarkdownFence { // LCOV_EXCL_LINE: declaration-only coverage artifact
+    // The fence a line opens a block with, or "".
+    public static string opened_by(string line) {
+        var text = line.chug();
+        if (line.length - text.length > 3 || !(text.has_prefix("```") || text.has_prefix("~~~"))) return "";
+        var length = 3;
+        while (text[length] == text[0]) length++;
+        // Code between backticks within one line.
+        if (text[0] == '`' && text.index_of_char('`', length) >= 0) return "";
+        return text.substring(0, length);
+    }
+
+    public static bool closes(string line, string fence) {
+        var own = opened_by(line);
+        return own.has_prefix(fence) && line.strip() == own;
+    }
+}
+
 internal enum MarkdownListAction {
     NONE,
     CONTINUE,
@@ -160,11 +179,14 @@ internal class MarkdownEditingController : Object {
     // A new heading goes beside the one above it, or right under the card's title.
     public static int new_heading_level(string[] lines_above) {
         var level = 0;
-        var in_code = false;
+        var fence = "";
         foreach (var line in lines_above) {
+            if (fence != "") {
+                if (MarkdownFence.closes(line, fence)) fence = "";
+                continue;
+            }
+            fence = MarkdownFence.opened_by(line);
             var text = line.strip();
-            if (text.has_prefix("```") || text.has_prefix("~~~")) in_code = !in_code;
-            if (in_code) continue;
             var marks = 0;
             while (text[marks] == '#') marks++;
             if (marks >= 1 && marks <= 6 && (text[marks] == ' ' || text[marks] == '\t')) level = marks;

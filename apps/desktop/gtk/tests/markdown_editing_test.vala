@@ -92,7 +92,9 @@ private void test_a_new_heading_fits_the_one_above() {
     string[] cases = {
         "", "1", "just text\n#tag", "1", "# Title\n", "2", "# Title\n## Part\ntext", "2", "# Title\n## Part\n### Detail\n", "3",
         "# Title\n#### Deep\n", "3", "# Title\n### Detail\n## Part\n", "2", "## Part\n", "2",
-        "# Title\n```python\n### comment\n```\n", "2"
+        "# Title\n```python\n### comment\n```\n", "2",
+        "# Title\n```one``` and more\n### Detail\n", "3", "# Title\n```\n~~~\n```\n### Detail\n", "3",
+        "# Title\n````\n```\n### comment\n````\n", "2"
     };
     for (int i = 0; i < cases.length; i += 2) {
         var level = HolderLinux.MarkdownEditingController.new_heading_level(cases[i].split("\n"));

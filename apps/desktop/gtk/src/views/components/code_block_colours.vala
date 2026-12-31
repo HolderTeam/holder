@@ -4,9 +4,13 @@ namespace HolderLinux {
 // buffer of its own and its colours are copied, so a block can't affect the text after it, and a
 // language is only read when a card uses it.
 internal class CodeBlockColours : Object {
-    // Larger ones stay in one colour, so that typing stays quick.
-    private const int MAX_CHARS = 100000;
-    internal static uint wait_ms = 80;
+    // More than this stays in one colour: some languages take 20 ms for a thousand characters, and the
+    // window stands still meanwhile.
+    internal const int MAX_BLOCK_CHARS = 20000;
+    internal const int MAX_CARD_CHARS = 50000;
+    // While somebody types, the colours wait for a pause. A card that opens has them right away.
+    internal static uint typing_wait_ms = 300;
+    internal static uint wait_ms = 30;
 
     internal class Block : Object {
         public string word { get; construct; }
@@ -32,6 +36,7 @@ internal class CodeBlockColours : Object {
     // The timer can outlive the buffer.
     private WeakRef buffer_ref;
     private uint waiting = 0;
+    private int chars = 0;
     private Gee.HashMap<string, Coloured> known = new Gee.HashMap<string, Coloured>();
     private Gee.HashMap<string, Gtk.TextTag> looks = new Gee.HashMap<string, Gtk.TextTag>();
 
@@ -43,20 +48,26 @@ internal class CodeBlockColours : Object {
 
     private CodeBlockColours(GtkSource.Buffer buffer) {
         buffer_ref.set(buffer);
-        buffer.changed.connect(colour_soon);
+        buffer.changed.connect(on_changed);
         buffer.notify["style-scheme"].connect(on_scheme_changed);
         buffer.tag_table.tag_added.connect(keep_on_top);
-        colour_soon();
+        colour_in(wait_ms);
     }
 
     private void on_scheme_changed() {
         known.clear();
-        colour_soon();
+        colour_in(wait_ms);
     }
 
-    private void colour_soon() {
-        if (waiting != 0) return;
-        waiting = Timeout.add(wait_ms, () => {
+    private void on_changed(Gtk.TextBuffer changed) {
+        var before = chars;
+        chars = changed.get_char_count();
+        colour_in((chars - before).abs() > 1 ? wait_ms : typing_wait_ms);
+    }
+
+    private void colour_in(uint ms) {
+        if (waiting != 0) Source.remove(waiting);
+        waiting = Timeout.add(ms, () => {
             waiting = 0;
             var buffer = buffer_ref.get() as GtkSource.Buffer;
             if (buffer != null) colour((!) buffer);
@@ -71,14 +82,17 @@ internal class CodeBlockColours : Object {
         foreach (var look in looks.values) buffer.remove_tag(look, start, end);
         // A slice counts a picture in the text as a character, as the buffer does.
         var used = new Gee.HashMap<string, Coloured>();
-        foreach (var block in find_blocks(buffer.get_slice(start, end, true).split("\n"))) {
+        var left = MAX_CARD_CHARS;
+        foreach (var block in find_blocks(lines_of(buffer))) {
             var language = find_language(block.word);
             if (language == null) continue;
             Gtk.TextIter from;
             Gtk.TextIter to;
             buffer.get_iter_at_line(out from, block.first_line);
             buffer.get_iter_at_line(out to, block.end_line);
-            if (to.get_offset() - from.get_offset() > MAX_CHARS) continue;
+            var size = to.get_offset() - from.get_offset();
+            if (size > MAX_BLOCK_CHARS || size > left) continue;
+            left -= size;
             var code = buffer.get_slice(from, to, true);
             var key = "%s\n%s".printf(((!) language).id, code);
             var coloured = known[key] ?? colours_of(buffer, code, (!) language);
@@ -92,6 +106,19 @@ internal class CodeBlockColours : Object {
             }
         }
         known = used;
+    }
+
+    // By the buffer's own count, as more than a newline ends a line there.
+    private static string[] lines_of(GtkSource.Buffer buffer) {
+        var lines = new string[buffer.get_line_count()];
+        for (var i = 0; i < lines.length; i++) {
+            Gtk.TextIter start;
+            buffer.get_iter_at_line(out start, i);
+            var end = start;
+            if (!end.ends_line()) end.forward_to_line_end();
+            lines[i] = buffer.get_slice(start, end, true);
+        }
+        return lines;
     }
 
     // The editor makes tags of its own as it goes, and the newest one would win.
@@ -152,29 +179,18 @@ internal class CodeBlockColours : Object {
     internal static Gee.ArrayList<Block> find_blocks(string[] lines) {
         var blocks = new Gee.ArrayList<Block>();
         for (var i = 0; i < lines.length; i++) {
-            var fence = fence_of(lines[i]);
+            var fence = MarkdownFence.opened_by(lines[i]);
             if (fence == "") continue;
             var after_fence = lines[i].strip().substring(fence.length).strip();
             string[] words = after_fence.split_set(" \t{,");
             var word = words.length > 0 ? words[0] : "";
             var opened = i;
             for (i++; i < lines.length; i++) {
-                var closing = fence_of(lines[i]);
-                if (closing.has_prefix(fence) && lines[i].strip() == closing) break;
+                if (MarkdownFence.closes(lines[i], fence)) break;
             }
             if (i < lines.length && word != "" && i > opened + 1) blocks.add(new Block(word, opened + 1, i));
         }
         return blocks;
-    }
-
-    private static string fence_of(string line) {
-        var text = line.chug();
-        if (line.length - text.length > 3 || !(text.has_prefix("```") || text.has_prefix("~~~"))) return "";
-        var length = 3;
-        while (text[length] == text[0]) length++;
-        // Code between backticks within one line.
-        if (text[0] == '`' && text.index_of_char('`', length) >= 0) return "";
-        return text.substring(0, length);
     }
 
     // Any name or file ending that the editor's component has, and the few common words it hasn't.

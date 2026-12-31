@@ -4417,6 +4417,7 @@ app_views_test_env.set(
   'HOLDER_MARKDOWN_LANGUAGE_DIR',
   meson.project_source_root() / 'data' / 'gtksourceview-5' / 'language-specs',
 )
+app_views_test_env.set('HOLDER_CODE_EXAMPLES', meson.project_source_root() / 'tests' / 'fixtures' / 'code-examples.md')
 if host_machine.system() not in ['darwin', 'linux']
   app_views_test_env.set('GTK_A11Y', 'none')
 endif
@@ -5675,7 +5676,6 @@ ai_panel_view_test_exe = executable(
     'src/views/ai_panel/narrow_layout.vala',
     'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
-    'src/views/components/code_block_colours.vala',
     'src/views/components/markdown_highlighting.vala',
     'src/controllers/internal_link.vala',
     'src/controllers/markdown_links.vala',
