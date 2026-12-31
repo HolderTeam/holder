@@ -35,6 +35,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Listings with content are limited to 1000 cards."
     if {"first_day", "last_day"} & query or "dates" in body:
         yield "Calendar day/instant formats and the milestone date-or-instant rule apply."
+    if operation == "list_identity_milestones" and "counterpart_id" in query:
+        yield "A counterpart requires a specific milestone role."
     if {"oid", "to_oid", "from_oid"} & query:
         yield "Revisions must resolve in the project's Git history."
     if "resource_id" in params or {"resource_id", "metadata"} & body:

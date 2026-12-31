@@ -1780,6 +1780,10 @@ template <> struct codec<holder::contract::Milestone> {
   static json encode(const holder::contract::Milestone& value);
   static holder::contract::Milestone decode(const json& value);
 };
+template <> struct codec<holder::contract::Page<holder::contract::Milestone>> {
+  static json encode(const holder::contract::Page<holder::contract::Milestone>& value);
+  static holder::contract::Page<holder::contract::Milestone> decode(const json& value);
+};
 template <> struct codec<holder::contract::CalendarMilestone> {
   static json encode(const holder::contract::CalendarMilestone& value);
   static holder::contract::CalendarMilestone decode(const json& value);
@@ -4829,6 +4833,42 @@ inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(co
     out.resolution = codec<holder::contract::MilestoneResolution>::decode(item);
   } else {
     throw std::invalid_argument("resolution is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Page<holder::contract::Milestone>>::encode(
+    const holder::contract::Page<holder::contract::Milestone>& value
+) {
+  json result = json::object();
+  result["items"] = codec<std::vector<holder::contract::Milestone>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Page<holder::contract::Milestone> codec<
+    holder::contract::Page<holder::contract::Milestone>>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Page object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("Page has no field " + it.key());
+  holder::contract::Page<holder::contract::Milestone> out;
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::Milestone>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   return out;
 }

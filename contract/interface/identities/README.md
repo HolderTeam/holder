@@ -122,6 +122,18 @@ than `INT64_MAX - duration_seconds`. An unknown boundary does not establish that
 a claim still holds. Keep approximate dates in the evidence when exact
 boundaries are unknown.
 
+## Meetings and promises
+
+Use [`list_identity_milestones`](../milestones/operations.py) to find a
+person's milestones on live cards. For a promise, `role=responsible` selects
+the person who owes the work and `role=promised_to` selects its recipient.
+Supply `counterpart_id` to require the opposite role on that same milestone.
+With `role=participant`, both people must be participants. Use
+`outcome=outstanding` without date filters to keep undated promises.
+
+See the [query examples](../../../core/docs/identities.md#look-up-a-persons-milestones)
+for the difference between a recorded meeting and a planned date.
+
 ## Validation boundary
 
 The contract checks the shape of individual records, including the alternatives
