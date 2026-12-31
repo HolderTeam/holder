@@ -54,6 +54,10 @@ cached record.
 
 ## The owner's choice
 
+Use [`holderctl me choose`](../../cli/README.md#your-name-in-history) to
+select a person in the current project. Review Git author details separately
+with `holderctl me link`. Only the latter publishes an authorship claim.
+
 Each project has its own answer to “which person am I?”. The ordinary person
 record lives alongside everyone else's. Choosing an existing person leaves
 the shared project untouched. The private `my_identity_id` lives in Home's

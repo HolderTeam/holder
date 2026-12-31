@@ -62,6 +62,42 @@ holderctl repair                       # make them reachable again
 Cards are named by ID, an unambiguous ID prefix or an exact title. Placement, trash and repair rules live in
 Holder Core; holderctl sends the request and reports the result.
 
+## Your name in History
+
+Run `holderctl current` to check the project first. Use `holderctl use PROJECT` to switch projects.
+
+```sh
+holderctl me             # show the person you've chosen here
+holderctl me choose      # choose a person by number, or enter new
+holderctl me link        # review Git authors and confirm one exact name and address
+holderctl history        # see how earlier commits are credited
+holderctl history CARD   # see who saved a particular card
+```
+
+Choosing an existing person is private. Holder remembers the ID in Home, or on
+this device until Home is ready. Two people can have the same name. Check the
+IDs before choosing, type `more` to see another page, or press Return to
+cancel. Creating a new person shares their record and name with the project.
+Use `holderctl me --json` to check the saved ID and whether that person is
+available. A saved person can still be syncing.
+
+**Linking is a separate, shared action.** Check the example commit ID and
+the exact Git name and email before typing `yes`. The claim identifies you
+as the person confirming it. It applies to past and future commits in this
+project. Repeat for each of your addresses. Holder's fallback cannot be
+claimed. If someone else used the same pair, use the [dated Git author
+claims](../core/docs/identities.md#who-wrote-a-git-commit) instead.
+
+History shows the preferred name alongside the Git name when they differ.
+`[ambiguous]` means several records match. `[mixed]` means the saves in a
+single group have different answers. Use `holderctl history CARD --json`
+to check each save. Git commits and author settings are unchanged.
+
+- `holderctl me unlink` withdraws a shared, undated link you made for yourself.
+  The original claim remains in the project history.
+- `holderctl me clear` forgets your private choice. Shared claims stay in place.
+  Use `holderctl me choose` again to correct your choice.
+
 ## Sharing over GitHub
 
 Manage who can work on a project whose Git remote is on GitHub:

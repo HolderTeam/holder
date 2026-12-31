@@ -199,6 +199,22 @@ nlohmann::json resolve_project(const nlohmann::json& projects, const std::string
   throw CliError("not_found", "Project not found: " + query);
 }
 
+// Text other people chose, such as a device's name, without what a terminal would act on.
+std::string printable(const std::string& text) {
+  std::string out;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    const auto byte = static_cast<unsigned char>(text[i]);
+    const auto next = i + 1 < text.size() ? static_cast<unsigned char>(text[i + 1]) : 0;
+    if (byte == 0xC2 && next >= 0x80 && next < 0xA0) {
+      out += '?';
+      ++i;
+    } else {
+      out += byte < 0x20 || byte == 0x7F ? '?' : text[i];
+    }
+  }
+  return out;
+}
+
 std::string url_encode_component(const std::string& value) {
   std::ostringstream out;
   out << std::uppercase << std::hex;

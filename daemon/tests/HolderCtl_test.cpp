@@ -3,6 +3,7 @@
 #include "http_test_helpers.h"
 
 #include "card/LinkRepo.h"
+#include "git/CommitAuthor.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "model/Resource.h"
@@ -2148,6 +2149,186 @@ TEST_CASE(
   server_thread.join();
 }
 
+TEST_CASE(
+    "holderctl me keeps the private choice separate from a shared Git link",
+    "[holderctl][history][identities]"
+) {
+  using Json = nlohmann::json;
+  using Verb = boost::beast::http::verb;
+  const auto root = prepare_xdg_tree();
+  holder::test::EnvGuard data_env("XDG_DATA_HOME", (root / "data").string());
+  holder::test::EnvGuard config_env("XDG_CONFIG_HOME", (root / "config").string());
+  holder::test::EnvGuard cache_env("XDG_CACHE_HOME", (root / "cache").string());
+  holder::test::EnvGuard keys("HOLDER_TEST_KEYSTORE_DIR", (root / "keys").string());
+  auto db = holder::test::open_db_with_schema(root / "holder.db");
+  const std::string project = "12345678-1234-4234-8234-123456789abc";
+  const auto repo = root / "project";
+  std::filesystem::create_directories(repo);
+  holder::test::create_project(db, project, repo.string());
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::git::CommitAuthorScope author([](const std::string&) {
+    return holder::git::CommitAuthor{"B. Jones", "2+bob@users.noreply.github.com"};
+  });
+  const std::string card = "12345678-1111-4111-8111-111111111111";
+  holder::test::create_card_fixture(cards, card, project, "Meeting", "First save", 10);
+  holder::git::GitRepo git;
+  git.open_existing(repo);
+  const auto original = git.head_oid().value();
+
+  const std::string token = "people-token";
+  holder::api::HttpServer server("127.0.0.1", 0, db, token, &cards, &fts);
+  const auto bound = server.start();
+  holder::core::SignalHandler signals;
+  holder::test::HttpServerThreadGuard thread(server, signals);
+  REQUIRE(holder::test::wait_for_http_health_ready(bound.bind, bound.port, token));
+  const auto info = root / "data" / "holder" / "server" / "holder.json";
+  write_server_info(info, 12345, static_cast<int>(bound.port), token);
+#ifndef _WIN32
+  ::chmod(info.parent_path().c_str(), S_IRWXU);
+  ::chmod(info.c_str(), S_IRUSR | S_IWUSR);
+#endif
+
+  const auto run = [&](const std::string& command, const std::string& answers = "", int expected = 0
+                   ) {
+    const auto input = root / "answers";
+    const auto output = root / "out";
+    std::ofstream(input) << answers;
+    const int code = run_command(
+        std::string("\"") + HOLDER_CTL_PATH + "\" " + command + " < \"" + input.string() +
+        "\" > \"" + output.string() + "\" 2>&1"
+    );
+    const auto text = read_text(output);
+    INFO(command);
+    INFO(text);
+    REQUIRE(code == expected);
+    return text;
+  };
+  const auto api = [&](Verb method, const std::string& path, const Json& body = Json::object()) {
+    return holder::test::http_json_request(
+               bound.bind,
+               bound.port,
+               token,
+               method,
+               "/projects/" + project + path,
+               body,
+               boost::beast::http::status::ok
+    )
+        .at("data");
+  };
+  const auto me = [&] {
+    return Json::parse(run("me --json")).at("data");
+  };
+  const auto credit = [&] {
+    const auto page = Json::parse(run("history --kind card --json")).at("data");
+    const auto& row = page.at("activities").at(0);
+    CHECK(row.at("oid") == original);
+    CHECK(row.at("author").at("email") == "2+bob@users.noreply.github.com");
+    return row.at("author").at("attribution");
+  };
+  run("use " + project);
+  CHECK(run("me --help").find("me choose") != std::string::npos);
+  CHECK(Json::parse(run("me choose --json", "", 2)).at("ok") == false);
+  CHECK(me().at("identity_id").is_null());
+  run("me link", "", 1);
+  run("me choose", "new\nRobert Jones\n\n");
+  CHECK(api(Verb::get, "/identities").at("items").empty());
+  CHECK(git.head_oid() == original);
+
+  run("me choose", "new\nRobert Jones\nyes\n");
+  const auto id = me().at("identity_id").get<std::string>();
+  CHECK(run("me").find("Robert Jones") != std::string::npos);
+  const auto private_only = git.head_oid();
+  run("me link", "1\n");
+  CHECK(git.head_oid() == private_only);
+  CHECK(credit().at("state") == "unknown");
+
+  SECTION("Link, clear privately, choose the same person and withdraw") {
+    const auto linked = run("me link", "1\nyes\n");
+    CHECK(linked.find("2+bob@users.noreply.github.com") != std::string::npos);
+    const auto links = api(Verb::get, "/git-authors/claims").at("items");
+    REQUIRE(links.size() == 1);
+    CHECK(links.at(0).at("asserted_by") == id);
+    CHECK(credit().at("identity_id") == id);
+    CHECK(
+        run("history --kind card").find("Robert Jones [Git B. Jones (@bob)]") != std::string::npos
+    );
+    CHECK(run("history " + card).find("Robert Jones [Git B. Jones (@bob)]") != std::string::npos);
+
+    const auto saved = git.head_oid();
+    CHECK(run("me link", "1\nyes\n").find("already linked") != std::string::npos);
+    run("me clear", "yes\n");
+    CHECK(me().at("identity_id").is_null());
+    CHECK(credit().at("identity_id") == id);
+    run("me choose", "1\n");
+    CHECK(me().at("identity_id") == id);
+    run("me unlink", "1\nno\n");
+    CHECK(git.head_oid() == saved);
+    run("me unlink", "1\nyes\n");
+    CHECK(credit().at("state") == "unknown");
+    CHECK(me().at("identity_id") == id);
+    CHECK(api(Verb::get, "/git-authors/claims").at("items").empty());
+  }
+
+  SECTION("An earlier owner blocks a blanket claim even when this commit is unmatched") {
+    const auto other = api(Verb::post, "/identities").at("identity_id");
+    api(Verb::post,
+        "/git-authors/claims",
+        {{"identity_id", other},
+         {"name", "B. Jones"},
+         {"email", "2+bob@users.noreply.github.com"},
+         {"validity", {{"kind", "until"}, {"valid_until", 1}}}});
+    CHECK(credit().at("state") == "unknown");
+    CHECK(run("me link", "1\nyes\n", 1).find("existing claim") != std::string::npos);
+    CHECK(api(Verb::get, "/git-authors/claims").at("items").size() == 1);
+  }
+
+  SECTION("Two people with the same name need an explicit choice, even on later pages") {
+    run("me choose", "new\nRobert Jones\nyes\n");
+    const auto second = me().at("identity_id").get<std::string>();
+    REQUIRE(second != id);
+    const auto listed = run("me choose", "\n");
+    CHECK(listed.find(id) != std::string::npos);
+    CHECK(listed.find(second) != std::string::npos);
+    CHECK(me().at("identity_id") == second);
+    for (int i = 0; i < 9; ++i)
+      api(Verb::post, "/identities");
+    const auto people = api(Verb::get, "/identities").at("items");
+    REQUIRE(people.size() == 11);
+    const auto head = git.head_oid();
+    run("me choose", "11\nmore\n1\n");
+    CHECK(me().at("identity_id") == people.at(10).at("identity_id"));
+    CHECK(git.head_oid() == head);
+  }
+
+  SECTION("A dispute stays open and someone else's assertion cannot be withdrawn here") {
+    const auto other = api(Verb::post, "/identities").at("identity_id").get<std::string>();
+    for (const auto& person : {id, other})
+      api(Verb::post,
+          "/git-authors/claims",
+          {{"identity_id", person},
+           {"name", "B. Jones"},
+           {"email", "2+bob@users.noreply.github.com"},
+           {"asserted_by", other}});
+    CHECK(credit().at("state") == "ambiguous");
+    CHECK(run("history " + card).find("[ambiguous]") != std::string::npos);
+    CHECK(run("me link", "1\nyes\n", 1).find("Several people") != std::string::npos);
+    CHECK(run("me unlink", "1\nyes\n").find("No more links") != std::string::npos);
+    CHECK(api(Verb::get, "/git-authors/claims").at("items").size() == 2);
+  }
+
+  SECTION("A fallback author cannot be claimed") {
+    holder::git::CommitAuthorScope fallback([](const std::string&) {
+      return holder::git::CommitAuthor{"Holder", "holder@localhost"};
+    });
+    git.write_file("author.txt", "Unattributed work");
+    git.stage_path("author.txt");
+    git.commit("Another save");
+    CHECK(run("me link", "1\nyes\n", 1).find("fallback") != std::string::npos);
+    CHECK(api(Verb::get, "/git-authors/claims").at("items").empty());
+  }
+}
+
 TEST_CASE("holderctl history exposes project and card revision workflows", "[holderctl][history]") {
   const auto xdg_root = prepare_xdg_tree();
   holder::test::EnvGuard data_env("XDG_DATA_HOME", (xdg_root / "data").string());
@@ -2291,7 +2472,7 @@ TEST_CASE("holderctl history exposes project and card revision workflows", "[hol
       ) == 0
   );
   const auto card_list = read_text(card_list_path);
-  CHECK(card_list.find("REVISION\tSAVES\tKIND\tUPDATED\tSUMMARY\n") == 0);
+  CHECK(card_list.find("REVISION\tSAVES\tKIND\tUPDATED\tAUTHOR\tSUMMARY\n") == 0);
   CHECK(card_list.find(edit_oid.substr(0, 8)) != std::string::npos);
   CHECK(card_list.find("Next cursor: ") != std::string::npos);
 
