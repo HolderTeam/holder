@@ -206,6 +206,7 @@ class JoinHomeFlow(
     }
 
     fun startOver() {
+        work?.cancel(JoiningGivenUp()) // A Home can arrive at this very moment.
         stop()
         steps.value = JoinHomeStep.Start
     }

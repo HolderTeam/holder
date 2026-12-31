@@ -120,6 +120,34 @@ class JoinHomeFlowTest {
     }
 
     @Test
+    fun `cancelling at the number takes back a Home that comes just then`() = test {
+        val ended = CompletableDeferred<Throwable>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { _, _, _, report ->
+                report(JoinState.ShowNumber("123456"))
+                try {
+                    awaitCancellation()
+                } catch (cancelled: CancellationException) {
+                    ended.complete(cancelled)
+                    throw cancelled
+                }
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining>()
+        flow.startOver()
+        assertEquals(JoinHomeStep.Start, flow.step.value)
+        assertTrue(ended.await() is JoiningGivenUp)
+    }
+
+    @Test
     fun `a late cancel doesn't stop the phone from taking on Home`() = test {
         val switched = CompletableDeferred<Unit>()
         val flow = JoinHomeFlow(

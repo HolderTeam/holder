@@ -136,10 +136,14 @@ class JoinMyHomeTest {
     }
 
     @Test
-    fun `what goes wrong after a cancel isn't told any more`() = runBlocking<Unit> {
-        for (name in listOf("ask", "fetch")) {
+    fun `nothing goes on after a cancel`() = runBlocking<Unit> {
+        for (name in listOf("ask", "check", "fetch")) {
             val off = listOf(IOException("no network"))
-            val steps = if (name == "ask") Steps(asks = off) else Steps(fetches = off)
+            val steps = when (name) {
+                "ask" -> Steps(asks = off)
+                "check" -> Steps(checks = listOf(joined)) // Home arrives just then.
+                else -> Steps(fetches = off)
+            }
             val seen = mutableListOf<JoinState>()
             val job = launch(start = CoroutineStart.LAZY) {
                 joinMyHome("code", "Pixel", 0, steps, { clock }, {}, {}) { seen += it }
@@ -147,8 +151,9 @@ class JoinMyHomeTest {
             // As when the person taps Cancel while it runs.
             steps.during = { if (it == name) job.cancel(JoiningGivenUp()) }
             job.join()
-            assertEquals(if (name == "ask") JoinState.Asking() else JoinState.Fetching(), seen.last())
-            assertEquals(name == "fetch", "remove home" in steps.calls)
+            val last = when (name) { "ask" -> JoinState.Asking(); "check" -> JoinState.Waiting(); else -> JoinState.Fetching() }
+            assertEquals(last, seen.last())
+            assertEquals(name != "ask", "remove home" in steps.calls)
         }
     }
 
