@@ -464,17 +464,28 @@ static int resolve_card_conflicts(
     const auto blob = git.read_blob_at(diverged.local_oid_hex, path);
     if (!blob.has_value()) continue;
 
+    const auto readable = [&](const std::string& stored) {
+      return encrypted ? holder::privacy::decrypt_project_blob(
+                             project.project_id,
+                             *project.project_key_id,
+                             stored
+                         )
+                       : stored;
+    };
     std::string plain;
     try {
-      plain = project.privacy_mode == "encrypted_git" && project.project_key_id.has_value()
-                  ? holder::privacy::decrypt_project_blob(
-                        project.project_id,
-                        *project.project_key_id,
-                        *blob
-                    )
-                  : *blob;
+      plain = readable(*blob);
     } catch (const std::exception&) {
       continue;
+    }
+    // Two devices can add the same card, as when both make one Home part of another. Encrypted, it
+    // looks different each time, but there is nothing to choose between.
+    try {
+      if (const auto theirs = git.read_blob_at(diverged.remote_oid_hex, path);
+          theirs && readable(*theirs) == plain)
+        continue;
+    } catch (const std::exception&) {
+      // Theirs can't be read, so this device's is kept beside it.
     }
 
     const auto parsed = holder::core::parse_card_file(plain);
