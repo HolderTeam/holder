@@ -13,7 +13,8 @@ import org.junit.Test
 import team.holder.android.contract.ConflictException
 import team.holder.android.contract.HomeToJoin
 import team.holder.android.contract.InvalidArgumentException
-import team.holder.android.git.github.JoinOutcome
+import team.holder.android.git.github.GitHubResult
+import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.sync.JoinState
 
 class JoinHomeFlowTest {
@@ -123,10 +124,36 @@ class JoinHomeFlowTest {
         assertTrue(joins.isEmpty())
     }
 
+    private class Repository(
+        val access: RepositoryAccess = RepositoryAccess.Admin,
+        val organisation: Boolean = false,
+        val others: List<String> = emptyList(),
+    ) : HomeRepository {
+        override suspend fun access() = GitHubResult.Success(access)
+        override suspend fun isOrganisations() = GitHubResult.Success(organisation)
+        override suspend fun others() = GitHubResult.Success(others)
+    }
+
+    private fun access(owner: String, login: String?, asks: HomeRepository): HomeAccess =
+        runBlocking { homeAccess(owner, "home", login, asks, "https://settings") }
+
     @Test
-    fun `only an account that can write joins`() {
-        assertNull(homeRefusedText("alice", "home", "alice", JoinOutcome.AlreadyIn))
-        assertTrue("isn't allowed" in homeRefusedText("alice", "home", "Alice", JoinOutcome.NotInvited)!!)
-        assertTrue("signed in to GitHub as bob" in homeRefusedText("alice", "home", "bob", JoinOutcome.ReadOnly)!!)
+    fun `only a Home of one's own is joined`() {
+        assertEquals(HomeAccess.Ready, access("alice", "Alice", Repository()))
+        assertEquals(HomeAccess.Ready, access("alices-club", "alice", Repository(RepositoryAccess.Write, organisation = true, others = listOf("bob"))))
+        // Bob lets Alice write to his, and has her scan his code.
+        val his = access("bob", "alice", Repository(RepositoryAccess.Write)) as HomeAccess.Refused
+        assertTrue("in bob's GitHub account" in his.reason && his.url == null)
+        // Or has access to one of hers, where he could put his own.
+        val shared = access("alice", "alice", Repository(others = listOf("bob"))) as HomeAccess.Refused
+        assertTrue("bob can use alice/home too" in shared.reason)
+    }
+
+    @Test
+    fun `an account that can't write doesn't join`() {
+        val own = access("alice", "alice", Repository(RepositoryAccess.NotVisible)) as HomeAccess.Refused
+        assertTrue("isn't allowed" in own.reason && own.url == "https://settings")
+        val club = access("alices-club", "alice", Repository(RepositoryAccess.Read, organisation = true)) as HomeAccess.Refused
+        assertTrue("alice can't change alices-club/home" in club.reason)
     }
 }

@@ -132,13 +132,17 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
                 "Holder couldn't check your GitHub sign-in (${githubCheckFailureReason(it.reason)}). Try again once you're online.",
             )
         }
-        return when (val joined = GitHubConnection.joinRepository(context, owner, repo)) {
-            is GitHubResult.Failure -> HomeAccess.Refused(githubErrorMessage(joined.error))
-            is GitHubResult.Success ->
-                homeRefusedText(owner, repo, GitHubConnection.signedInLogin(context), joined.value)
-                    ?.let { HomeAccess.Refused(it, (status as? GitHubStatus.Connected)?.installationSettingsUrl) }
-                    ?: HomeAccess.Ready
+        val asks = object : HomeRepository {
+            override suspend fun access() = GitHubConnection.repositoryAccess(context, owner, repo)
+            override suspend fun isOrganisations() = GitHubConnection.isOrganisation(context, owner)
+            override suspend fun others() = when (val all = GitHubConnection.contributors(context, owner, repo)) {
+                is GitHubResult.Failure -> all
+                is GitHubResult.Success ->
+                    GitHubResult.Success(all.value.map { it.login }.filterNot { it.equals(owner, ignoreCase = true) })
+            }
         }
+        val settings = (status as? GitHubStatus.Connected)?.installationSettingsUrl
+        return homeAccess(owner, repo, GitHubConnection.signedInLogin(context), asks, settings)
     }
 }
 
@@ -296,7 +300,7 @@ internal fun JoinHomeContent(
                 }
                 is JoinHomeStep.SignIn -> {
                     Title("Sign in to GitHub")
-                    Text("Your Home is in ${step.owner}'s account. Sign in with a GitHub account that can use ${step.owner}'s repositories.")
+                    Text("Your Home is in ${step.owner}'s account, so sign in as ${step.owner}. If that's an organisation, sign in with an account that can use its repositories.")
                     step.error?.let { Trouble(it) }
                     Button(onClick = onSignIn) { Text("Sign in to GitHub") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }

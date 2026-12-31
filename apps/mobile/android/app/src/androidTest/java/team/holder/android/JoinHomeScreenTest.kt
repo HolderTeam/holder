@@ -59,7 +59,7 @@ class JoinHomeScreenTest {
         sees("https://github.com/alice/home.git")
         tap("Yes, It's Mine")
         step = JoinHomeStep.SignIn("alice")
-        sees("can use alice's repositories")
+        sees("so sign in as alice")
         compose.onNodeWithText("Cancel").assertIsDisplayed()
         step = JoinHomeStep.Joining(JoinState.ShowNumber("012345", "no network"))
         sees("012 345")

@@ -47,8 +47,8 @@ if (holderGitHubMock.isNotEmpty() && !Regex("http://(127\\.0\\.0\\.1|localhost):
     throw GradleException("holder.githubMock must be http://127.0.0.1:<port> or http://localhost:<port>")
 }
 
-// Debug builds only: joining Home by a code from the person's computer. Off until a person who knows
-// cryptography has checked it (#1014). The camera permission is in the debug manifest until then.
+// Debug builds only: joining Home by a code from the person's computer. Off until the
+// fixes for the security review have been checked (#1014). The camera permission is in the debug manifest until then.
 val holderUnreviewedAddDevice = findProperty("holder.unreviewedAddDevice") == "true"
 
 val androidSdkDir = System.getenv("ANDROID_HOME")

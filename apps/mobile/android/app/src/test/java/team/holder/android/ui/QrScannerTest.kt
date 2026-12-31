@@ -32,7 +32,7 @@ class QrScannerTest {
 
     @Test
     fun `a code is read at any angle`() {
-        val code = """{"holder_add_device":1,"home":"https://github.com/alice/home.git"}"""
+        val code = """{"holder_add_device":2,"home":"https://github.com/alice/home.git"}"""
         for (degrees in listOf(0.0, 12.0, 90.0, 200.0)) assertEquals(code, read(code, 400, degrees))
     }
 

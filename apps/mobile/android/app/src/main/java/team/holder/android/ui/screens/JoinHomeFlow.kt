@@ -11,10 +11,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.contract.HomeToJoin
 import team.holder.android.contract.InvalidArgumentException
-import team.holder.android.git.github.JoinOutcome
+import team.holder.android.git.github.GitHubResult
+import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.sync.JoinState
 import team.holder.android.sync.sinceBoot
+import team.holder.android.ui.githubErrorMessage
 
 /** What the screen for joining Home from another device shows. */
 sealed interface JoinHomeStep {
@@ -39,13 +41,54 @@ sealed interface HomeAccess {
     data class Refused(val reason: String, val url: String? = null) : HomeAccess
 }
 
-/** Why the account signed in can't join a Home in [owner]'s repository; null when it can. */
-internal fun homeRefusedText(owner: String, repo: String, login: String?, outcome: JoinOutcome): String? = when {
-    outcome == JoinOutcome.Joined || outcome == JoinOutcome.AlreadyIn -> null
-    login.equals(owner, ignoreCase = true) ->
-        "Holder isn't allowed to use $owner/$repo yet. Open GitHub and add it to the repositories Holder may use."
-    else -> "You're signed in to GitHub as ${login ?: "another account"}, but this Home is in $owner's account. " +
-        "In Settings, under Sync, sign in with one that can use $owner's repositories. Then scan the code again."
+/** What GitHub says about Home's repository, asked as the account signed in. */
+internal interface HomeRepository {
+    suspend fun access(): GitHubResult<RepositoryAccess>
+    suspend fun isOrganisations(): GitHubResult<Boolean>
+    /** Everybody else who can use it, or has been invited to. */
+    suspend fun others(): GitHubResult<List<String>>
+}
+
+/** Whether [login] can join the Home in [owner]'s repository. The code may be somebody else's, and what is on this
+ * phone would go there. So it has to be the person's own account or an organisation's, and nobody else's in their
+ * own. It never accepts an invitation: nobody needs one for their own Home. */
+internal suspend fun homeAccess(owner: String, repo: String, login: String?, asks: HomeRepository, settings: String?): HomeAccess {
+    val own = login.equals(owner, ignoreCase = true)
+    if (!own) {
+        val organisation = asks.isOrganisations().orRefuse { return it }
+        if (!organisation) {
+            return HomeAccess.Refused(
+                "This Home is in $owner's GitHub account, and you're signed in as ${login ?: "somebody else"}. If $owner is " +
+                    "you too, sign in with that account in Settings, under Sync, and scan the code again. If not, it isn't your Home.",
+            )
+        }
+    }
+    if (!asks.access().orRefuse { return it }.canPush) {
+        return HomeAccess.Refused(
+            if (own) {
+                "Holder isn't allowed to use $owner/$repo yet. Open GitHub and add it to the repositories Holder may use."
+            } else {
+                "$login can't change $owner/$repo on GitHub, or Holder isn't allowed to use it there."
+            },
+            settings,
+        )
+    }
+    if (own) {
+        val others = asks.others().orRefuse { return it }
+        if (others.isNotEmpty()) {
+            return HomeAccess.Refused(
+                "${others.joinToString()} can use $owner/$repo too, and Home is only for you. If you made this Home, take them " +
+                    "off that repository on GitHub, and scan the code again.",
+                "https://github.com/$owner/$repo/settings/access",
+            )
+        }
+    }
+    return HomeAccess.Ready
+}
+
+private inline fun <T> GitHubResult<T>.orRefuse(leave: (HomeAccess.Refused) -> Nothing): T = when (this) {
+    is GitHubResult.Failure -> leave(HomeAccess.Refused(githubErrorMessage(error)))
+    is GitHubResult.Success -> value
 }
 
 /** The steps from the code to this phone's Home, without the screen. All of it on one thread. */

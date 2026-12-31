@@ -1,6 +1,7 @@
 package team.holder.android.git.github
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -25,5 +26,14 @@ class RepositoryAccessTest {
     @Test
     fun onlyOwnersAndCollaboratorsCanPush() {
         assertEquals(listOf(RepositoryAccess.Admin, RepositoryAccess.Write), RepositoryAccess.entries.filter { it.canPush })
+    }
+
+    @Test
+    fun `an organisation is told from a person`() {
+        fun isOrganisation(status: Int, body: String) = (GitHubApi.isOrganisationFrom(status, body) as GitHubResult.Success).value
+        assertTrue(isOrganisation(200, """{"login":"alices-club","type":"Organization"}"""))
+        assertFalse(isOrganisation(200, """{"login":"bob","type":"User"}"""))
+        assertFalse(isOrganisation(404, ""))
+        assertTrue(GitHubApi.isOrganisationFrom(500, "oops") is GitHubResult.Failure)
     }
 }
