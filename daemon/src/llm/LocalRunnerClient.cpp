@@ -51,14 +51,20 @@ bool LocalRunnerClient::stream_generate(
          runner_->stream_generate(model, prompt, options_json, on_chunk, error, chat);
 }
 
+std::optional<LocalModel> LocalRunnerClient::find_model(const std::string& name) {
+  return runner_ ? runner_->find_model(name) : std::nullopt;
+}
+
 std::optional<std::string> LocalRunnerClient::generate_local_suggestion(
     const std::string& prompt,
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
-    std::chrono::milliseconds timeout
+    std::chrono::milliseconds timeout,
+    std::string_view format
 ) {
-  return runner_ ? runner_->generate_local_suggestion(prompt, stop, preferred_model, timeout)
-                 : std::nullopt;
+  return runner_
+             ? runner_->generate_local_suggestion(prompt, stop, preferred_model, timeout, format)
+             : std::nullopt;
 }
 
 } // namespace holder::llm
