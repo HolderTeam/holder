@@ -42,7 +42,7 @@ When a card is changed on two devices at once, Holder keeps both versions. They'
 
 ## What is and isn't safe
 
-An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, choose **Save Recovery File…** in the ☰ menu and keep the file somewhere else.
+An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, open **Preferences** in the ☰ menu, choose **Sync**, save a recovery file and keep it somewhere else.
 
 A project that isn't encrypted can be read by anyone who can open its repository.
 
@@ -57,14 +57,14 @@ Before an encrypted project first syncs, Holder takes the names out of its older
 If you already use Holder somewhere else, your new device can take on the same Home, and your projects follow:
 
 1. On the device you already use, make sure Home syncs.
-2. There, choose **Save Recovery File…** in the ☰ menu, choose a password and save the file.
-3. On the new device, choose **I Already Use Holder…** in the ☰ menu, and choose that file.
+2. There, open **Preferences** in the ☰ menu, choose **Sync** and save a recovery file.
+3. On the new device, choose **I already use Holder…** under the projects, and choose that file. If you've already made something there, it's in **Preferences**, under **Sync**.
 
 Only do this with a file you made yourself. Anything you've already written in the new device's own Home moves into it. If that Home already syncs, both Homes sync first, so you need to be online. Your other devices then change to the same Home by themselves the next time they sync, and bring along anything they hadn't sent. The old Home's repository stays on its server: Holder doesn't delete it.
 
 ## Projects that aren't on this device
 
-Home remembers all your projects, so another device that has your Home gets them by itself. **Projects Not on This Device…** in the ☰ menu lists any that aren't here, and why:
+Home remembers all your projects, so another device that has your Home gets them by itself. **Preferences**, under **Sync**, says which aren't here. **Show…** says why:
 
 - **It was taken off this device.** Press **Bring Back**. If its folder is still here, so are its cards, even ones that never synced.
 - **It has never synced.** Its cards are only on the device it was made on. Keep it safe there, and it will come here too.

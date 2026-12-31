@@ -70,6 +70,7 @@ struct Statement {
 struct ProjectCard {
   std::string card_id;
   std::string title;
+  bool listed = true; // Whether the main views show it.
 };
 
 // The project's live cards, most recently changed first, so they are matched first; card IDs
@@ -77,13 +78,22 @@ struct ProjectCard {
 std::vector<ProjectCard> live_cards(sqlite3* db, const std::string& project_id) {
   Statement read(
       db,
-      "SELECT card_id, title FROM cards WHERE project_id = ? AND deleted_at IS NULL "
+      "SELECT card_id, title, card_type FROM cards WHERE project_id = ? AND deleted_at IS NULL "
       "ORDER BY updated_at DESC, card_id DESC;"
   );
   read.bind(1, project_id);
   std::vector<ProjectCard> out;
-  while (read.step())
-    out.push_back({read.text(0), read.text(1)});
+  while (read.step()) {
+    const auto type = read.text(2);
+    out.push_back(
+        {read.text(0),
+         read.text(1),
+         holder::card::has_trait(
+             type.empty() ? std::nullopt : std::optional(type),
+             holder::card::CardTrait::Listed
+         )}
+    );
+  }
   return out;
 }
 
@@ -211,7 +221,7 @@ CardConnections suggest_card_connections(
       if (other.card_id == request.card_id) continue;
       other.title = one_line(std::move(other.title));
       ++same_title[holder::text::caseless_key(other.title)];
-      if (!linked.contains(other.card_id)) cards.push_back(std::move(other));
+      if (other.listed && !linked.contains(other.card_id)) cards.push_back(std::move(other));
     }
     tx.commit();
   }

@@ -361,6 +361,10 @@ public class MainController : Object, IAiRunContext {
         yield cards_controller.move_card_by_intent(card_id, intent, target_card_id, parent_card_id);
     }
 
+    public async int count_card_children(string card_id) {
+        return yield cards_controller.count_card_children(card_id);
+    }
+
     public async void move_card_to_project(string card_id, Project target) {
         yield cards_controller.move_card_to_project(card_id, target);
     }

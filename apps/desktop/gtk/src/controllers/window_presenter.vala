@@ -18,8 +18,8 @@ internal class WindowPresenter : Object { // LCOV_EXCL_LINE: declaration-only co
         return UNKNOWN_CARD_TITLE;
     }
 
-    // Live children in the loaded project cards. The server decides what is trashed; this only
-    // chooses which confirmation to show.
+    // Live children in the loaded project cards, for the question about moving to another project. AI
+    // replies aren't among them, but the server refuses to move a card with any below it.
     public static int child_count_for_id(ListModel cards, string card_id) {
         int count = 0;
         for (uint i = 0; i < cards.get_n_items(); i++) {

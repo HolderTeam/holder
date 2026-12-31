@@ -305,7 +305,7 @@ internal fun JoinHomeContent(
                 JoinHomeStep.Start -> {
                     Text("Your cards can come to this phone from your computer.")
                     if (hasCamera) {
-                        Text("On your computer, open Holder's menu and choose Add Your Phone. Then scan the code it shows. Never scan one that somebody else gives you.")
+                        Text("On your computer, open Holder's Preferences, choose Sync, then Add your phone. Then scan the code it shows. Never scan one that somebody else gives you.")
                         if (cameraRefused) {
                             Trouble("Holder may not use the camera. Allow it in Android's settings, or use a recovery file.")
                             TextButton(onClick = onAppSettings) { Text("Open Settings") }
