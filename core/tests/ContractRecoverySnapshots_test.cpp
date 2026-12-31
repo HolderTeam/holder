@@ -680,6 +680,138 @@ TEST_CASE("Recovery preserves explicit milestone outcomes", "[recovery][mileston
   }
 }
 
+TEST_CASE("Recovery keeps AI cards' types and prompts", "[recovery][ai-cards]") {
+  Host host;
+  const auto& id = host.project_id;
+  const auto thread = host.card("Garden talk");
+  const auto reply = host.card("Leaf mould", thread, 1.0, "Pile it up. #compost");
+  host.card("Plain");
+  const auto page_before = host.read(id, {}, 1);
+  REQUIRE(json::parse(page_before.lines.front()).at("version") == 1);
+
+  // As a Holder that makes AI cards writes them.
+  const auto project = holder::project::ProjectRepo(host.db).get(id).value();
+  const auto add_fields = [&](const std::string& card_id, const std::string& fields) {
+    const auto path = std::filesystem::path(project.root_path) /
+                      holder::core::card_rel_path(card_id);
+    std::ifstream in(path, std::ios::binary);
+    std::string file{std::istreambuf_iterator<char>(in), {}};
+    in.close();
+    REQUIRE(file.starts_with("---\n"));
+    std::ofstream(path, std::ios::binary) << file.insert(4, fields);
+  };
+  add_fields(thread, "card_type: thread\n");
+  add_fields(
+      reply,
+      "card_type: ai\nprompted:\n  prompt: How do I make leaf mould?\n  model: gpt\n"
+      "  outcome: answered\n"
+  );
+  holder::store::Rebuilder(host.db, &host.fts).rebuild_project(project);
+
+  const auto lines = host.lines(id, 1);
+  REQUIRE(lines.size() == 3);
+  for (const auto& line : lines)
+    CHECK(json::parse(line).at("version") == 5);
+
+  const auto check_copy = [&](const std::string& copy) {
+    const auto cards = host.by_title(copy);
+    REQUIRE(cards.size() == 3);
+    CHECK(cards.at("Garden talk").card_type == "thread");
+    CHECK_FALSE(cards.at("Garden talk").prompted);
+    const auto& ai = cards.at("Leaf mould");
+    CHECK(ai.card_type == "ai");
+    CHECK(ai.parent_card_id == cards.at("Garden talk").card_id);
+    REQUIRE(ai.prompted);
+    CHECK(ai.prompted->prompt == "How do I make leaf mould?");
+    CHECK(ai.prompted->model == "gpt");
+    CHECK(ai.prompted->outcome == "answered");
+    CHECK_FALSE(ai.prompted->provider);
+    CHECK_FALSE(cards.at("Plain").card_type);
+    // A tag in a reply is the model's, not the person's.
+    CHECK(contract::get_card(host.context, copy, ai.card_id).tags.empty());
+    const auto found = holder::index::FtsIndexer(host.db).get_body(ai.card_id);
+    CHECK(found == "Pile it up. #compost");
+  };
+  const auto copy = host.restore(lines).project_id;
+  check_copy(copy);
+  // The files hold them too, not only the database.
+  holder::store::Rebuilder(host.db, &host.fts)
+      .rebuild_project(holder::project::ProjectRepo(host.db).get(copy).value());
+  check_copy(copy);
+
+  SECTION("a backup of the whole project at once has them") {
+    const auto captured = contract::capture_recovery_snapshot(host.context, id, 1 << 20);
+    CHECK(captured.find("How do I make leaf mould?") != std::string::npos);
+    CHECK(json::parse(captured.substr(0, captured.find('\n'))).at("version") == 5);
+  }
+
+  SECTION("a backup begun before there were any says to start again") {
+    REQUIRE(page_before.next_cursor);
+    CHECK_THROWS_AS(host.read(id, page_before.next_cursor), contract::InvalidArgument);
+  }
+
+  SECTION("mislabelled and incomplete lines fail before creating a project") {
+    const auto before = host.project_count();
+    const auto refused = [&](const auto& change) {
+      for (const auto& line : lines) {
+        auto row = json::parse(line);
+        if (row["card"]["card_type"] != "ai") continue;
+        change(row);
+        CHECK_THROWS_AS(host.restore({row.dump()}), contract::InvalidArgument);
+      }
+    };
+    refused([](json& row) {
+      row["version"] = 4;
+    });
+    refused([](json& row) {
+      row["card"].erase("card_type");
+    });
+    refused([](json& row) {
+      row["card"].erase("prompted");
+    });
+    refused([](json& row) {
+      row["card"]["card_type"] = "";
+    });
+    refused([](json& row) {
+      row["card"]["prompted"].erase("prompt");
+    });
+    refused([](json& row) {
+      row["card"]["prompted"] = "text";
+    });
+    CHECK(host.project_count() == before);
+  }
+}
+
+TEST_CASE(
+    "Restoring an AI card points its prompt at the restored resource",
+    "[recovery][ai-cards]"
+) {
+  Host host;
+  auto card = bare_card("card-1", "Reply");
+  card["card_type"] = "ai";
+  card["prompted"] = {
+      {"prompt", "What is holder://resource/old-resource about?"},
+      {"provider", nullptr},
+      {"model", nullptr},
+      {"outcome", nullptr},
+      {"failure", nullptr}
+  };
+  card["resources"] = json::array(
+      {{{"resource_id", "old-resource"},
+        {"type", "url"},
+        {"label", "Page"},
+        {"metadata", json::object()},
+        {"assets", json::array()},
+        {"created_at", 1},
+        {"updated_at", 1}}}
+  );
+  const json line = {{"format", "holder-recovery-snapshot"}, {"version", 5}, {"card", card}};
+  const auto restored = host.by_title(host.restore({line.dump()}).project_id).at("Reply");
+  REQUIRE(restored.prompted);
+  CHECK(restored.prompted->prompt.starts_with("What is holder://resource/"));
+  CHECK(restored.prompted->prompt.find("old-resource") == std::string::npos);
+}
+
 TEST_CASE("A mistyped person link does not prevent recovery of the card", "[recovery][people]") {
   Host host;
   const auto& id = host.project_id;
@@ -1231,7 +1363,7 @@ TEST_CASE("Restore refuses a snapshot it cannot read and leaves no project behin
   const auto good = line_of(bare_card("card-1", "Card"));
 
   auto future = json::parse(good);
-  future["version"] = 5;
+  future["version"] = 6;
   auto other_format = json::parse(good);
   other_format["format"] = "something-else";
   auto missing_field = bare_card("card-1", "Card");

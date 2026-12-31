@@ -58,14 +58,16 @@ std::filesystem::path utf8_path(const std::string& path) {
 }
 
 // Use the oldest format that can carry all the data. Mark every line so a
-// reader that cannot preserve milestone roles or outcomes rejects the snapshot.
+// reader that cannot preserve milestone roles, outcomes or card types rejects the snapshot.
 constexpr const char* FORMAT = "holder-recovery-snapshot";
 constexpr int CARDS_ONLY = 1;
 constexpr int WITH_PEOPLE = 2;
 constexpr int WITH_MILESTONE_PEOPLE = 3;
 constexpr int WITH_MILESTONE_OUTCOMES = 4;
+constexpr int WITH_CARD_TYPES = 5;
 
 int snapshot_version(holder_context& context, const std::string& project_id, bool has_people) {
+  if (card::CardRepo(context.db).has_types(project_id)) return WITH_CARD_TYPES;
   card::MilestoneRepo milestones(context.db);
   if (milestones.has_resolutions(project_id)) return WITH_MILESTONE_OUTCOMES;
   if (milestones.has_people(project_id)) return WITH_MILESTONE_PEOPLE;
@@ -259,6 +261,10 @@ RecoverySnapshotCard to_snapshot(
   out.title = card.title;
   out.content = std::move(text.content);
   out.tags = std::move(text.tags);
+  if (version < WITH_CARD_TYPES && (text.card_type || text.prompted))
+    throw InvalidArgument("a card's type changed during backup, restart the snapshot");
+  out.card_type = std::move(text.card_type);
+  out.prompted = std::move(text.prompted);
   out.parent_card_id = card.parent_card_id;
   out.sort_key = card.sort_key;
   out.created_at = card.created_at;
@@ -411,6 +417,18 @@ json to_json(const RecoverySnapshotCard& card, int version) {
        {"links", std::move(links)},
        {"milestones", std::move(milestones)}}
   );
+  if (version >= WITH_CARD_TYPES) {
+    result["card_type"] = optional(card.card_type);
+    auto& prompted = result["prompted"] = nullptr;
+    if (card.prompted)
+      prompted = {
+          {"prompt", card.prompted->prompt},
+          {"provider", optional(card.prompted->provider)},
+          {"model", optional(card.prompted->model)},
+          {"outcome", optional(card.prompted->outcome)},
+          {"failure", optional(card.prompted->failure)}
+      };
+  }
   return result;
 }
 
@@ -637,6 +655,21 @@ RecoverySnapshotCard card_from_json(const json& body, int version) {
     milestone.description = nullable_text(item, "description");
     card.milestones.push_back(std::move(milestone));
   }
+  if (version >= WITH_CARD_TYPES) {
+    card.card_type = nullable_text(body, "card_type");
+    if (card.card_type && card.card_type->empty())
+      throw InvalidArgument("card_type must not be empty");
+    if (const auto& prompted = field(body, "prompted"); !prompted.is_null())
+      card.prompted = CardPrompt{
+          text(prompted, "prompt"),
+          nullable_text(prompted, "provider"),
+          nullable_text(prompted, "model"),
+          nullable_text(prompted, "outcome"),
+          nullable_text(prompted, "failure")
+      };
+  } else if (body.contains("card_type") || body.contains("prompted")) {
+    throw InvalidArgument("card types require recovery snapshot version 5");
+  }
   read_declarations(body, card);
   return card;
 }
@@ -651,7 +684,7 @@ json decode_line(const std::string& line) {
   if (!body.is_object() || body.value("format", json()) != FORMAT)
     throw InvalidArgument("a line is not from a recovery snapshot");
   const auto version = integer(body, "version");
-  if (version < CARDS_ONLY || version > WITH_MILESTONE_OUTCOMES)
+  if (version < CARDS_ONLY || version > WITH_CARD_TYPES)
     throw InvalidArgument("a recovery snapshot line has a version this device cannot read");
   const int kinds = body.contains("card") + body.contains("claim") + body.contains("identity");
   if (kinds != 1 || (version == CARDS_ONLY && !body.contains("card")))
@@ -725,6 +758,8 @@ holder::card::BatchCardInput to_model(RecoverySnapshotCard card) {
   item.title = card.title;
   item.content = std::move(card.content);
   item.tags = std::move(card.tags);
+  item.card_type = std::move(card.card_type);
+  item.prompted = std::move(card.prompted);
   item.created_at = card.created_at;
   item.updated_at = card.updated_at;
   item.parent_card_id = card.parent_card_id;
@@ -775,6 +810,7 @@ RecoverySnapshotPage read(
   // pages must never produce a mixed-version backup. Keep the original bare
   // card cursors for v1 and the people: and cards: prefixes for v2.
   int version = WITH_PEOPLE;
+  if (cursor && cursor->starts_with("v5:")) version = WITH_CARD_TYPES;
   if (cursor && cursor->starts_with("v4:")) version = WITH_MILESTONE_OUTCOMES;
   if (cursor && cursor->starts_with("v3:")) version = WITH_MILESTONE_PEOPLE;
   if (version >= WITH_MILESTONE_PEOPLE) cursor->erase(0, 3);
@@ -1047,8 +1083,12 @@ Project restore(
         cards,
         [&](std::size_t index) -> const holder::card::BatchCardInput& {
           item = to_model(read_card(index));
-          for (const auto& [old_id, new_id] : resource_ids)
-            replace_all(item.content, "holder://resource/" + old_id, "holder://resource/" + new_id);
+          for (const auto& [old_id, new_id] : resource_ids) {
+            const auto from = "holder://resource/" + old_id;
+            const auto to = "holder://resource/" + new_id;
+            replace_all(item.content, from, to);
+            if (item.prompted) replace_all(item.prompted->prompt, from, to);
+          }
           return item;
         },
         holder::identity::uuid_v4,

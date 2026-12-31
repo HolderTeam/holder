@@ -164,6 +164,10 @@ data class RecoverySnapshotCard(
     val content: String,
     /** The tags kept with the card, normalized. Tags written in its content are not listed. */
     val tags: List<String>,
+    /** What kind of card this is, such as ai or thread; null for a plain card. Snapshots before version 5 hold only plain cards. */
+    val cardType: String? = null,
+    /** What an AI card was asked and how that ended; null for other cards. */
+    val prompted: CardPrompt? = null,
     /** The card's parent; null for a root card. Restore keeps a parent it also restores, and otherwise makes the card a root. */
     val parentCardId: String? = null,
     /** The card's place among its siblings; lower comes first. */
