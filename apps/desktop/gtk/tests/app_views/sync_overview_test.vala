@@ -455,8 +455,11 @@ private void test_devices_can_be_taken_off_the_list() {
     f.garden.sync = new HolderLinux.ProjectSyncState(null, 900);
     var how = HolderLinux.DevicesText.how_to_remove(api.devices[1], f.overview.projects());
     assert(how.contains("doesn't lock it out") && how.contains("On GitHub, take away Holder's access"));
-    assert(how.contains("On git.example.com, delete the key SHA256:abc from your account."));
+    assert(how.contains("On git.example.com, delete its key (below) from your account."));
     assert(HolderLinux.DevicesText.how_to_remove(api.devices[2], f.overview.projects()).contains("delete the key it uses"));
+
+    var nowhere = new Gee.ArrayList<HolderLinux.Project>();
+    assert(HolderLinux.DevicesText.how_to_remove(api.devices[1], nowhere).has_suffix("doesn't lock it out."));
 
     var toasts = new Gee.ArrayList<Adw.Toast>();
     group.said.connect((toast) => { toasts.add(toast); });
@@ -468,7 +471,8 @@ private void test_devices_can_be_taken_off_the_list() {
         av_button_with_label(group, "Remove…").clicked();
         assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
         var asking = (Adw.AlertDialog) (!) window.get_visible_dialog();
-        assert(asking.heading == "Remove “Pixel <3”?" && asking.extra_child is Gtk.LinkButton);
+        assert(asking.heading == "Remove “Pixel <3”?" && av_find_label(asking, "SHA256:abc") != null);
+        assert(av_find_label(asking, "Holder's Access on GitHub") != null);
         av_answer(asking, response);
         assert(wait_for_condition(() => window.get_visible_dialog() == null));
     }

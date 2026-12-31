@@ -23,11 +23,11 @@ public class DevicesText : Object {
             if (!said.add(place)) continue;
             steps += place == GITHUB
                 ? "\n\n• On GitHub, take away Holder's access. That signs out Holder on your other devices too."
-                : "\n\n• On %s, delete %s from your account.".printf(place, device.ssh_key != ""
-                    ? "the key %s".printf(device.ssh_key) : "the key it uses");
+                : "\n\n• On %s, delete %s from your account.".printf(
+                    place, device.ssh_key != "" ? "its key (below)" : "the key it uses");
         }
-        return "It keeps the cards it already has, and removing it here doesn't lock it out. If you've lost it, also " +
-               "stop it from getting new cards:" + steps;
+        var keeps = "It keeps the cards it already has, and removing it here doesn't lock it out.";
+        return steps == "" ? keeps : keeps + " If you've lost it, also stop it from getting new cards:" + steps;
     }
 
     public const string GITHUB = "GitHub";
@@ -122,11 +122,7 @@ public class DevicesGroup : Adw.PreferencesGroup {
             "Remove “%s”?".printf(DevicesText.called(device)),
             DevicesText.how_to_remove(device, overview.projects())
         );
-        foreach (var project in overview.projects()) {
-            if (project.is_only_here || SyncOverview.place_of(project) != DevicesText.GITHUB) continue;
-            dialog.extra_child = new Gtk.LinkButton.with_label(DevicesText.GITHUB_ACCESS, "Holder's Access on GitHub");
-            break;
-        }
+        dialog.extra_child = help_with(device);
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("remove", "Remove from List");
         dialog.set_response_appearance("remove", Adw.ResponseAppearance.DESTRUCTIVE);
@@ -137,6 +133,31 @@ public class DevicesGroup : Adw.PreferencesGroup {
             if (response == "remove") take_off.begin(device);
         }));
         dialog.present(this);
+    }
+
+    private Gtk.Widget? help_with(HomeDevice device) {
+        var on_github = false;
+        var elsewhere = false;
+        foreach (var project in overview.projects()) {
+            if (project.is_only_here) continue;
+            if (SyncOverview.place_of(project) == DevicesText.GITHUB) on_github = true;
+            else elsewhere = true;
+        }
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 12);
+        if (elsewhere && device.ssh_key != "") {
+            // To compare with the server's list, so nothing may be added where it wraps.
+            var attributes = new Pango.AttrList();
+            attributes.insert(Pango.attr_insert_hyphens_new(false));
+            var key = new Gtk.Label(device.ssh_key) {
+                selectable = true, wrap = true, wrap_mode = Pango.WrapMode.CHAR, attributes = attributes
+            };
+            key.add_css_class("monospace");
+            box.append(key);
+        }
+        if (on_github) {
+            box.append(new Gtk.LinkButton.with_label(DevicesText.GITHUB_ACCESS, "Holder's Access on GitHub"));
+        }
+        return box.get_first_child() != null ? box : null;
     }
 
     private async void take_off(HomeDevice device) {
