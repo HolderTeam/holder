@@ -272,7 +272,6 @@ public interface ILocalInfoFlowContext : Object {
 public interface ILocalInfoViewSink : Object {
     public abstract void set_editor_state(string text, bool editable);
     public abstract void show_editor_mode();
-    public abstract void show_loaded_card();
     public abstract void update_window_title(string title_text);
     public abstract void set_status(string text);
     public abstract void show_error(string title_text, string details);
@@ -1122,7 +1121,7 @@ private void test_main_controller_signal_sink_forwards_every_event() {
     assert(mw.last_log_error_activity_details == "Broken");
 
     sink.on_show_editor_requested();
-    assert(mw.show_editor_mode_calls == 1);
+    assert(mw.show_loaded_card_calls == 1);
 
     sink.on_show_search_requested();
     assert(mw.show_search_mode_calls == 1);
