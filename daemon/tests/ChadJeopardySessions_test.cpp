@@ -414,6 +414,42 @@ TEST_CASE("An additional sign-in protects the current plan and its grant", "[pro
     CHECK(manager.authorization().access_token == "working-access");
   }
 
+  SECTION("A second connection for the same person is kept, and they are told") {
+    // It may be for another workspace, which nothing in the token says.
+    constexpr char second_client[] = "oaiapp_second";
+    const bool plan_granted = GENERATE(false, true);
+    const auto started = manager.start();
+    const auto params = auth_parameters(started);
+    {
+      std::lock_guard lock(mutex);
+      grant = {
+          {"access_token", "second-access"},
+          {"refresh_token", "second-refresh"},
+          {"id_token",
+           holder::test::chadjeopardy::signed_id_token(second_client, params.at("nonce"), kSubject)
+          },
+          {"scope", plan_granted ? kPlanScope : "openid"},
+          {"expires_in", 600},
+          {"token_type", "Bearer"},
+      };
+    }
+    CHECK(
+        request_callback(
+            params.at("redirect_uri"),
+            "state=" + params.at("state") + "&code=ok&client_id=" + second_client
+        ) == 200
+    );
+    const auto message = manager.progress(started.id)->message;
+    CHECK(message.find("You already had a connection here.") != message.npos);
+    CHECK((message.find("not granted") != message.npos) == !plan_granted);
+    const auto accounts = manager.accounts();
+    REQUIRE(accounts.size() == 2);
+    CHECK(accounts[plan_granted ? 1 : 0].active);
+    CHECK(store.load()->accounts.at(0).tokens.refresh_token == "working-refresh");
+    std::lock_guard lock(mutex);
+    CHECK(revoked.empty());
+  }
+
   SECTION("Declining consent for a working account keeps its sign-in") {
     const auto started = manager.start(std::string(kClient));
     const auto params = auth_parameters(started);

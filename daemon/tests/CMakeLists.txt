@@ -140,6 +140,7 @@ add_executable(holder_daemon_tests
   FatalError_test.cpp
   Cli_test.cpp
   HolderCtl_test.cpp
+  HolderCtlProvider_test.cpp
   HolderCtlSync_test.cpp
   HttpGitHub_test.cpp
   HolderCtlDownload_test.cpp

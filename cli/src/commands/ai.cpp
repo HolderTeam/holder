@@ -3,8 +3,10 @@
 #include "commands/Interrupt.h"
 #include "commands/Support.h"
 
+#include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -18,9 +20,10 @@ using namespace std::chrono_literals;
 Json provider_request(
     const DaemonConnection& connection,
     http::verb method,
-    const std::string& path
+    const std::string& path,
+    const std::optional<Json>& body = std::nullopt
 ) {
-  const auto response = http_json_request(connection, method, path, 40s);
+  const auto response = http_json_request(connection, method, path, 40s, body);
   if (response.status != http::status::ok || !response.payload.value("ok", false)) {
     throw std::runtime_error(api_error_message(response, "Provider request failed."));
   }
@@ -47,6 +50,107 @@ void print_accounts(const Json& accounts, bool as_json) {
       std::cout << " (plan permission missing)";
     std::cout << '\n';
   }
+}
+
+Json api_key_status(const DaemonConnection& connection, const std::string& name) {
+  const auto catalog = provider_request(connection, http::verb::get, "/ai/providers/catalog");
+  const auto& known = catalog.at("providers");
+  const auto found = std::ranges::find_if(known, [&](const Json& item) {
+    return json_string(item, "id") == name;
+  });
+  if (found == known.end()) throw std::runtime_error("Unknown provider: " + name);
+
+  Json key = {{"configured", found->value("configured", false)}, {"enabled", false}};
+  if (key["configured"]) {
+    key["enabled"] = found->value("enabled", false);
+    const auto saved_keys =
+        provider_request(connection, http::verb::get, "/ai/providers/credentials");
+    for (const auto& saved : saved_keys.at("providers"))
+      if (json_string(saved, "provider") == name)
+        key["preview"] = json_string(saved, "api_key_preview");
+  }
+  return key;
+}
+
+// What the provider's requests can use: a connected plan, an API key, both or neither. Each run
+// says which it wants, so neither stands in for the other.
+Json provider_status(const DaemonConnection& connection, const std::string& name) {
+  auto key = api_key_status(connection, name);
+  Json plan = nullptr;
+  if (name == "chadjeopardy") {
+    plan = {
+        {"enabled", true},
+        {"accounts",
+         provider_request(connection, http::verb::get, "/ai/providers/" + name + "/accounts")}
+    };
+    const auto settings = provider_request(connection, http::verb::get, "/ai/providers/settings");
+    for (const auto& setting : settings.at("providers"))
+      if (json_string(setting, "provider") == name + "-plan")
+        plan["enabled"] = setting.value("enabled", true);
+  }
+  return {{"provider", name}, {"plan", std::move(plan)}, {"api_key", std::move(key)}};
+}
+
+void print_api_key(const Json& key) {
+  if (!key.at("configured").get<bool>())
+    std::cout << "API key: not set\n";
+  else
+    std::cout << "API key: " << (key.at("enabled").get<bool>() ? "ready" : "switched off") << " ("
+              << json_string(key, "preview") << ")\n";
+}
+
+void print_status(const Json& status) {
+  const auto& plan = status.at("plan");
+  if (!plan.is_null()) {
+    const auto& accounts = plan.at("accounts");
+    const bool ready = std::ranges::any_of(accounts, [](const Json& account) {
+      return account.value("active", false) && account.value("allows_plan_use", false) &&
+             !account.value("needs_sign_in", false);
+    });
+    std::cout << "Plan: "
+              << (!plan.at("enabled").get<bool>() ? "switched off"
+                  : ready                         ? "ready"
+                  : accounts.empty()              ? "not connected"
+                                                  : "not ready")
+              << '\n';
+    if (!accounts.empty()) print_accounts(accounts, false);
+  }
+  print_api_key(status.at("api_key"));
+}
+
+// Leaves the plan alone, so a problem with its sign-in doesn't get in the way.
+int change_api_key(
+    const DaemonConnection& connection,
+    const std::string& provider,
+    bool remove,
+    bool as_json
+) {
+  const auto name = lower_ascii(provider);
+  // Checks the name before asking for a key.
+  (void)api_key_status(connection, name);
+  if (remove) {
+    provider_request(
+        connection,
+        http::verb::delete_,
+        "/ai/providers/credentials/" + url_encode_component(name)
+    );
+  } else {
+    // Never an argument, which other programs and the shell's history would see.
+    const auto key = read_secret("API key: ");
+    if (key.empty()) throw std::runtime_error("No API key was given.");
+    provider_request(
+        connection,
+        http::verb::put,
+        "/ai/providers/credentials",
+        std::make_optional<Json>({{"provider", name}, {"api_key", key}})
+    );
+  }
+  auto key = api_key_status(connection, name);
+  if (as_json)
+    std::cout << Json{{"provider", name}, {"api_key", std::move(key)}}.dump() << '\n';
+  else
+    print_api_key(key);
+  return 0;
 }
 
 std::string active_account(const Json& accounts) {
@@ -113,7 +217,9 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
   constexpr auto usage =
       "Usage: holderctl ai run --help\n"
       "Usage: holderctl ai provider login|cancel|status|models|use|logout <provider> "
-      "[account-id or attempt-id] [--no-browser] [--consent] [--recover] [--json]";
+      "[account-id or attempt-id] [--no-browser] [--consent] [--recover] [--json]\n"
+      "Usage: holderctl ai provider set-key|remove-key <provider> [--json]\n"
+      "set-key asks for the API key, or reads it from standard input.";
   if ((argc == 3 || argc == 4) && std::string_view(argv[argc - 1]) == "--help") {
     std::cout << usage << '\n';
     return 0;
@@ -144,8 +250,10 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
     }
   }
   if ((action != "login" && action != "status" && action != "models" && action != "use" &&
-       action != "logout" && action != "cancel") ||
-      ((action == "status" || action == "models") && !account.empty()) ||
+       action != "logout" && action != "cancel" && action != "set-key" && action != "remove-key") ||
+      ((action == "status" || action == "models" || action == "set-key" || action == "remove-key"
+       ) &&
+       !account.empty()) ||
       ((action == "use" || action == "cancel" || consent) && account.empty()) ||
       (recover && !account.empty())) {
     throw CliError("invalid_usage", usage, {}, "", 2);
@@ -153,6 +261,16 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
   const auto connection = read_secure_daemon_connection(paths);
   if (action == "login")
     return sign_in(connection, path, account, no_browser, as_json, consent, recover);
+  if (action == "set-key" || action == "remove-key")
+    return change_api_key(connection, argv[4], action == "remove-key", as_json);
+  if (action == "status") {
+    const auto status = provider_status(connection, lower_ascii(argv[4]));
+    if (as_json)
+      std::cout << status.dump() << '\n';
+    else
+      print_status(status);
+    return 0;
+  }
   if (action == "cancel") {
     const auto progress = provider_request(
         connection,
@@ -173,25 +291,21 @@ int command_ai(const holder::core::Paths& paths, int argc, char* argv[]) {
     return 0;
   }
   const auto accounts = path + "/accounts";
-  if (action == "status") {
-    print_accounts(provider_request(connection, http::verb::get, accounts), as_json);
+  if (account.empty())
+    account = active_account(provider_request(connection, http::verb::get, accounts));
+  const auto target = accounts + "/" + url_encode_component(account);
+  if (action == "use") {
+    print_accounts(provider_request(connection, http::verb::put, target + "/active"), as_json);
   } else {
-    if (account.empty())
-      account = active_account(provider_request(connection, http::verb::get, accounts));
-    const auto target = accounts + "/" + url_encode_component(account);
-    if (action == "use") {
-      print_accounts(provider_request(connection, http::verb::put, target + "/active"), as_json);
-    } else {
-      const auto result = provider_request(connection, http::verb::delete_, target);
-      if (as_json)
-        std::cout << result.dump() << '\n';
-      else {
-        if (!result.value("revocation_confirmed", false)) {
-          std::cerr << "Signed out locally. Remote revocation was not confirmed. "
-                       "Manage access in the provider’s settings.\n";
-        }
-        print_accounts(result.at("accounts"), false);
+    const auto result = provider_request(connection, http::verb::delete_, target);
+    if (as_json)
+      std::cout << result.dump() << '\n';
+    else {
+      if (!result.value("revocation_confirmed", false)) {
+        std::cerr << "Signed out locally. Remote revocation was not confirmed. "
+                     "Manage access in the provider’s settings.\n";
       }
+      print_accounts(result.at("accounts"), false);
     }
   }
   return 0;

@@ -108,6 +108,9 @@ jobs:
       - name: Export daemon/ on its own, as the Debian source package sees it
         if: steps.available.outputs.found != 'true'
         run: |
+          # The checkout belongs to another user than the container's root. The action that provides
+          # Core's packages also says this, but doesn't run for core_packages=ppa.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p "$(dirname "${EXPORTED_DAEMON}")"
           cp -a daemon "${EXPORTED_DAEMON}"
           daemon/packaging/linux/prepare-source-tree.sh "${GITHUB_WORKSPACE}" "${EXPORTED_DAEMON}"
