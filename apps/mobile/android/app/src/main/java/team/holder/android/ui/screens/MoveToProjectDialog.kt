@@ -34,14 +34,24 @@ import team.holder.android.HolderProject
 import team.holder.android.homeFirst
 import team.holder.android.ui.LoadState
 
-/** Says where a card went, and that links to people didn't go with it. */
-internal fun movedToProjectMessage(cardTitle: String, projectName: String, peopleLeftBehind: Int): String {
-    val moved = "Moved “$cardTitle” to $projectName."
-    return when (peopleLeftBehind) {
-        0 -> moved
-        1 -> "$moved A link to 1 person stayed behind."
-        else -> "$moved Links to $peopleLeftBehind people stayed behind."
+/** Says where a card went, and which links didn't go with it or no longer work. */
+internal fun movedToProjectMessage(
+    cardTitle: String,
+    projectName: String,
+    peopleLeftBehind: Int,
+    textLinksLeftBehind: Int = 0,
+): String {
+    val people = when (peopleLeftBehind) {
+        0 -> ""
+        1 -> " A link to 1 person stayed behind."
+        else -> " Links to $peopleLeftBehind people stayed behind."
     }
+    val textLinks = when (textLinksLeftBehind) {
+        0 -> ""
+        1 -> " 1 [[link]] in the text no longer works."
+        else -> " $textLinksLeftBehind [[links]] in the text no longer work."
+    }
+    return "Moved “$cardTitle” to $projectName.$people$textLinks"
 }
 
 /** Whether a card moved there would no longer be encrypted. */
@@ -87,7 +97,9 @@ internal fun MoveToProjectDialog(
             } finally {
                 moving = false
             }
-            val message = movedToProjectMessage(cardTitle, target.name, moved.peopleLeftBehind.size)
+            val message = movedToProjectMessage(
+                cardTitle, target.name, moved.peopleLeftBehind.size, moved.textLinksLeftBehind,
+            )
             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             onMoved()
         }

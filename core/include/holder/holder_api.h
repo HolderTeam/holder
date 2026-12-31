@@ -1954,6 +1954,9 @@ typedef struct holder_cards_moved {
   holder_string_list
       people_left_behind; /* The IDs of people the cards were linked to. They are only known in the
                              project the cards came from, so those links stayed there. */
+  int32_t text_links_left_behind; /* How many [[links]] in cards' text no longer find their card,
+                                     because it is now in another project than the text. The text is
+                                     as it was. */
 } holder_cards_moved;
 
 /* A tag and how many of a project's live cards carry it. */
@@ -4374,9 +4377,10 @@ int holder_move_card(
  * project they came from, whose history still has them, so anyone who shares that project can still
  * read them.
  *
- * Links between these cards and others keep working, in both directions. Links to people and to
- * conversations with the Assistant stay behind, and so does text read from an attached file, which
- * can be read again.
+ * Links between these cards and others keep working, in both directions. [[Links]] in the text only
+ * do so between cards that move together, as they can't lead to another project. Links to people
+ * and to conversations with the Assistant stay behind, and so does text read from an attached file,
+ * which can be read again.
  *
  * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
  * project has nowhere to keep it or several places and location_id doesn't say which, or when a

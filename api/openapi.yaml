@@ -5736,8 +5736,10 @@ paths:
         history still has them, so anyone who shares that project can still read them.
 
 
-        Links between these cards and others keep working, in both directions. Links to people and to
-        conversations
+        Links between these cards and others keep working, in both directions. [[Links]] in the text only
+        do so between
+
+        cards that move together, as they can''t lead to another project. Links to people and to conversations
 
         with the Assistant stay behind, and so does text read from an attached file, which can be read
         again.
@@ -14573,9 +14575,14 @@ components:
             the cards came from, so those
 
             links stayed there.'
+        text_links_left_behind: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: Text
+            Links Left Behind, description: 'How many [[links]] in cards'' text no longer find their card,
+            because it is now in another project than the text.
+
+            The text is as it was.'}
       additionalProperties: false
       type: object
-      required: [card, moved, people_left_behind]
+      required: [card, moved, people_left_behind, text_links_left_behind]
       title: CardsMoved
       description: A card in its new project, with what came along and what didn't.
     CardsMovedResponse:

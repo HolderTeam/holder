@@ -111,7 +111,9 @@ def sync_detailed(
     from, whose
     history still has them, so anyone who shares that project can still read them.
 
-    Links between these cards and others keep working, in both directions. Links to people and to
+    Links between these cards and others keep working, in both directions. [[Links]] in the text only do
+    so between
+    cards that move together, as they can't lead to another project. Links to people and to
     conversations
     with the Assistant stay behind, and so does text read from an attached file, which can be read
     again.
@@ -164,7 +166,9 @@ def sync(
     from, whose
     history still has them, so anyone who shares that project can still read them.
 
-    Links between these cards and others keep working, in both directions. Links to people and to
+    Links between these cards and others keep working, in both directions. [[Links]] in the text only do
+    so between
+    cards that move together, as they can't lead to another project. Links to people and to
     conversations
     with the Assistant stay behind, and so does text read from an attached file, which can be read
     again.
@@ -212,7 +216,9 @@ async def asyncio_detailed(
     from, whose
     history still has them, so anyone who shares that project can still read them.
 
-    Links between these cards and others keep working, in both directions. Links to people and to
+    Links between these cards and others keep working, in both directions. [[Links]] in the text only do
+    so between
+    cards that move together, as they can't lead to another project. Links to people and to
     conversations
     with the Assistant stay behind, and so does text read from an attached file, which can be read
     again.
@@ -263,7 +269,9 @@ async def asyncio(
     from, whose
     history still has them, so anyone who shares that project can still read them.
 
-    Links between these cards and others keep working, in both directions. Links to people and to
+    Links between these cards and others keep working, in both directions. [[Links]] in the text only do
+    so between
+    cards that move together, as they can't lead to another project. Links to people and to
     conversations
     with the Assistant stay behind, and so does text read from an attached file, which can be read
     again.

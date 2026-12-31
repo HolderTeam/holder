@@ -84,6 +84,7 @@ internal class CardActionDialogAdapter : Object {
         var choice = new Gtk.DropDown(
             new Gtk.StringList(names), new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string"));
         choice.set_enable_search(projects.size > 10);
+        choice.set_search_match_mode(Gtk.StringFilterMatchMode.SUBSTRING);
         choice.update_property(Gtk.AccessibleProperty.LABEL, "Project", -1);
         dialog.set_extra_child(choice);
         dialog.add_response("move", "Move");

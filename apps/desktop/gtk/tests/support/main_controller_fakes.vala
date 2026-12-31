@@ -1296,7 +1296,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                                              string target_project_id) throws Error {
         if (move_to_project_problem != null) throw new HolderLinux.ApiError.CONFLICT((!) move_to_project_problem);
         last_moved_to = "%s/%s to %s".printf(project_id, card_id, target_project_id);
-        return new HolderLinux.CardsMoved("moved-" + card_id, 1, people_left_behind);
+        return new HolderLinux.CardsMoved("moved-" + card_id, 1, people_left_behind, 0);
     }
 
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {

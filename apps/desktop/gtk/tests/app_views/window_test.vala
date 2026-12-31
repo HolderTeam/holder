@@ -2867,6 +2867,7 @@ private void test_a_card_moves_to_another_project() {
     f.window.sidebar_for_tests.card_move_to_project_requested("c1");
     var alone = f.wait_for_dialog();
     assert(alone.get_extra_child() == null && !alone.has_response("move"));
+    wait_for_dialog_open_frames(alone);
     av_answer(alone, "cancel");
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
 
@@ -2889,6 +2890,7 @@ private void test_a_card_moves_to_another_project() {
     assert(choice.get_expression() != null);
     // The project it is in is encrypted.
     assert(((Gtk.StringObject) choice.get_model().get_item(0)).get_string() == "Shopping · Not encrypted");
+    wait_for_dialog_open_frames(dialog);
     av_answer(dialog, "move");
     assert(wait_for_condition(() => f.api.last_moved_to == "p1/c1 to p2"));
     assert(wait_for_condition(() => f.debug_contains("Links to 2 people stayed behind.")));
@@ -2898,7 +2900,9 @@ private void test_a_card_moves_to_another_project() {
     f.api.move_to_project_problem = "nothing was moved, because the attached file can't be copied";
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
     f.window.workspace_for_tests.toolbox.flowboard_card_move_to_project_requested("c1");
-    av_answer(f.wait_for_dialog(), "move");
+    var refused = f.wait_for_dialog();
+    wait_for_dialog_open_frames(refused);
+    av_answer(refused, "move");
     assert(wait_for_condition(() => f.debug_contains("Move card failed")));
     assert(f.api.last_moved_to == "");
     f.destroy();

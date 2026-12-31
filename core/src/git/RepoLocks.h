@@ -52,4 +52,17 @@ std::shared_ptr<std::mutex> sync_mutex_for(const std::filesystem::path& repo_roo
 // Normalizes a repository root to the key used by repo_mutex_for.
 std::filesystem::path canonical_repo_key(const std::filesystem::path& repo_root);
 
+// Holds two repositories' locks. Always takes them in the same order, so that two threads that need
+// the same pair can't wait for each other. Take it before either one's own lock.
+class TwoRepoLocks {
+ public:
+  TwoRepoLocks(const std::filesystem::path& one, const std::filesystem::path& other);
+
+ private:
+  std::shared_ptr<std::recursive_mutex> first_;
+  std::shared_ptr<std::recursive_mutex> second_;
+  std::unique_lock<std::recursive_mutex> first_lock_;
+  std::unique_lock<std::recursive_mutex> second_lock_;
+};
+
 } // namespace holder::git

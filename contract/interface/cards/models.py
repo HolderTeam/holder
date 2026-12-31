@@ -287,6 +287,9 @@ class CardsMoved(Record):
     people_left_behind: list[str]
     """The IDs of people the cards were linked to. They are only known in the project the cards came from, so those
     links stayed there."""
+    text_links_left_behind: Annotated[Int32, Field(ge=0)]
+    """How many [[links]] in cards' text no longer find their card, because it is now in another project than the text.
+    The text is as it was."""
 
 
 class TagCount(Record):

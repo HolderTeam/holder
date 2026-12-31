@@ -24,11 +24,15 @@ class CardsMoved:
         people_left_behind (list[str]): The IDs of people the cards were linked to. They are only known in the project
             the cards came from, so those
             links stayed there.
+        text_links_left_behind (int): How many [[links]] in cards' text no longer find their card, because it is now in
+            another project than the text.
+            The text is as it was.
     """
 
     card: Card
     moved: list[MovedCard]
     people_left_behind: list[str]
+    text_links_left_behind: int
 
     def to_dict(self) -> dict[str, Any]:
         card = self.card.to_dict()
@@ -40,6 +44,8 @@ class CardsMoved:
 
         people_left_behind = self.people_left_behind
 
+        text_links_left_behind = self.text_links_left_behind
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -47,6 +53,7 @@ class CardsMoved:
                 "card": card,
                 "moved": moved,
                 "people_left_behind": people_left_behind,
+                "text_links_left_behind": text_links_left_behind,
             }
         )
 
@@ -69,10 +76,13 @@ class CardsMoved:
 
         people_left_behind = cast(list[str], d.pop("people_left_behind"))
 
+        text_links_left_behind = d.pop("text_links_left_behind")
+
         cards_moved = cls(
             card=card,
             moved=moved,
             people_left_behind=people_left_behind,
+            text_links_left_behind=text_links_left_behind,
         )
 
         return cards_moved

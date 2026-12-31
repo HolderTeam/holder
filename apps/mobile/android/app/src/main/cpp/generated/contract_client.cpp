@@ -1760,16 +1760,17 @@ jobject to_java_holder_moved_card(JNIEnv* env, const holder_moved_card& value) {
 jobject to_java_holder_cards_moved(JNIEnv* env, const holder_cards_moved& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/CardsMoved");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Card;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Card;Ljava/util/List;Ljava/util/List;I)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[3] = {};
+  jvalue args[4] = {};
   args[0].l = locals.add(to_java_holder_card(env, value.card));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(to_java_list(env, (value.moved).items, (value.moved).count, [&](const auto& item) -> jobject { return to_java_holder_moved_card(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[2].l = locals.add(to_java_list(env, (value.people_left_behind).items, (value.people_left_behind).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
+  args[3].i = static_cast<jint>(value.text_links_left_behind);
   return env->NewObjectA(type, constructor, args);
 }
 

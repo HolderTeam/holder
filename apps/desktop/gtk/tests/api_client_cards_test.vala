@@ -223,7 +223,7 @@ private void test_move_card_to_project() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"card\":{\"card_id\":\"new\"},"
         + "\"moved\":[{\"old_card_id\":\"c1\",\"new_card_id\":\"new\"},{\"old_card_id\":\"c2\",\"new_card_id\":\"n2\"}],"
-        + "\"people_left_behind\":[\"ann\"]}}");
+        + "\"people_left_behind\":[\"ann\"],\"text_links_left_behind\":2}}");
     transport.enqueue_read(409, "{\"ok\":false,\"error\":{\"code\":\"conflict\",\"message\":\"no file\"}}");
     transport.enqueue_read(200, "{\"ok\":true}");
     var client = make_client(transport);
@@ -243,9 +243,11 @@ private void test_move_card_to_project() {
             assert(((!) moved).card_count == 2);
             assert(((!) moved).people_left_behind == 1);
             assert(((!) moved).describe("Plan", "Shopping")
-                   == "Moved \"Plan\" to Shopping. A link to 1 person stayed behind.");
-            assert(new HolderLinux.CardsMoved("new", 1, 0).describe("Plan", "Shopping")
+                   == "Moved \"Plan\" to Shopping. A link to 1 person stayed behind. 2 [[links]] in the text no longer work.");
+            assert(new HolderLinux.CardsMoved("new", 1, 0, 0).describe("Plan", "Shopping")
                    == "Moved \"Plan\" to Shopping.");
+            assert(new HolderLinux.CardsMoved("new", 1, 0, 1).describe("Plan", "Shopping")
+                   == "Moved \"Plan\" to Shopping. 1 [[link]] in the text no longer works.");
         } else {
             assert(i == 1 ? failure is HolderLinux.ApiError.CONFLICT : failure is HolderLinux.ApiError.PROTOCOL);
         }

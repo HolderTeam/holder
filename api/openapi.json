@@ -10453,7 +10453,7 @@
     "/projects/{project_id}/cards/{card_id}/move-to-project": {
       "post": {
         "summary": "Move a card, and the cards below it, to another project.",
-        "description": "They go to the end of that project's top level, with their text, tags, milestones and attached files. Each gets\na new ID, and its history there starts now. The originals go to the trash of the project they came from, whose\nhistory still has them, so anyone who shares that project can still read them.\n\nLinks between these cards and others keep working, in both directions. Links to people and to conversations\nwith the Assistant stay behind, and so does text read from an attached file, which can be read again.\n\nNothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has\nnowhere to keep it or several places and location_id doesn't say which, or when a conversation with the\nAssistant is among the cards. Moving a card to the project it is in is an InvalidMove.",
+        "description": "They go to the end of that project's top level, with their text, tags, milestones and attached files. Each gets\na new ID, and its history there starts now. The originals go to the trash of the project they came from, whose\nhistory still has them, so anyone who shares that project can still read them.\n\nLinks between these cards and others keep working, in both directions. [[Links]] in the text only do so between\ncards that move together, as they can't lead to another project. Links to people and to conversations\nwith the Assistant stay behind, and so does text read from an attached file, which can be read again.\n\nNothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has\nnowhere to keep it or several places and location_id doesn't say which, or when a conversation with the\nAssistant is among the cards. Moving a card to the project it is in is an InvalidMove.",
         "parameters": [
           {
             "name": "project_id",
@@ -26912,6 +26912,14 @@
             "type": "array",
             "title": "People Left Behind",
             "description": "The IDs of people the cards were linked to. They are only known in the project the cards came from, so those\nlinks stayed there."
+          },
+          "text_links_left_behind": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Text Links Left Behind",
+            "description": "How many [[links]] in cards' text no longer find their card, because it is now in another project than the text.\nThe text is as it was."
           }
         },
         "additionalProperties": false,
@@ -26919,7 +26927,8 @@
         "required": [
           "card",
           "moved",
-          "people_left_behind"
+          "people_left_behind",
+          "text_links_left_behind"
         ],
         "title": "CardsMoved",
         "description": "A card in its new project, with what came along and what didn't."

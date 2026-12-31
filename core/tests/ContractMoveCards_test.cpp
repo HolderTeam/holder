@@ -14,8 +14,10 @@
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
+#include "privacy/SecretStore.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
+#include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
 #include "resource/ResourceRepo.h"
 
@@ -322,6 +324,38 @@ TEST_CASE("Attached files move with their card", "[move-cards][assets]") {
   CHECK(fs::is_empty(host.context.data_dir / "server" / "asset-staging"));
 }
 
+TEST_CASE("Files go to the place this device prefers", "[move-cards][assets]") {
+  Host host;
+  const auto secrets = holder::privacy::make_encrypted_file_secret_store_for_tests(
+      host.dir / "secrets"
+  );
+  host.context.secret_store = secrets.get();
+  const auto card = host.card(host.home, "Beach");
+  const auto from = host.location(host.home);
+  const auto one = host.location(host.shared, "One");
+  const auto two = host.location(host.shared, "Two");
+  holder::resource::LocationBindingStore bindings(*secrets);
+  for (const auto& [project, place] :
+       {std::pair{host.home, from}, {host.shared, one}, {host.shared, two}})
+    bindings.bind(
+        project,
+        place,
+        {1, "local_directory", {{"root_path", (host.dir / place).string()}}},
+        "",
+        1
+    );
+  host.attach(host.home, card, from);
+  CHECK_THROWS_WITH(host.move(card), Catch::Matchers::ContainsSubstring("say which one to use"));
+  bindings.set_preferred(host.shared, two, 1);
+  host.move(card);
+  const auto copies = holder::resource::ResourceRepo(host.db).list(host.shared);
+  REQUIRE(copies.size() == 1);
+  const auto stored =
+      holder::resource::ResourceRepo(host.db).get_bundle(copies.front().resource_id)->assets.at(0);
+  CHECK(stored.placements.at(0).location_id == two);
+  host.context.secret_store = nullptr;
+}
+
 TEST_CASE("A file from the cloud never ends up on this device only", "[move-cards][assets]") {
   Host host;
   const auto card = host.card(host.home, "Beach");
@@ -414,6 +448,38 @@ TEST_CASE("A move that can't finish takes its copies back", "[move-cards]") {
   fs::remove(lock);
   CHECK(host.move(card).card.content == "Six");
   CHECK(host.live(host.shared) == 1);
+}
+
+TEST_CASE(
+    "Links in the text follow cards that move together, and the others are counted",
+    "[move-cards]"
+) {
+  Host host;
+  const auto stays = host.card(host.home, "Shopping list");
+  const auto trip = host.card(host.home, "Trip");
+  const auto packing = host.card(host.home, "Packing", "For [[Trip]]", trip);
+  const auto text = "[[" + packing + "]], [[ " + packing.substr(0, 13) +
+                    " ]] and [[packing]]; [[shopping list]], [[" + stays +
+                    "]], [[Nothing]] and [[]] [[a\n]]";
+  contract::CardUpdate update;
+  update.content = text;
+  contract::update_card(host.context, host.home, trip, update);
+  host.card(host.home, "Diary", "[[Trip]], [[trip]], [[" + packing + "]] and [[Shopping list]]");
+  host.card(host.shared, "Else", "[[Trip]]");
+  // One with the same title is another card.
+  host.card(host.shared, "Shopping list");
+
+  const auto moved = host.move(trip);
+
+  const auto now = moved.moved.at(1).new_card_id;
+  CHECK(
+      moved.card.content == "[[" + now + "]], [[" + now +
+                                "]] and [[packing]]; [[shopping list]], [[" + stays +
+                                "]], [[Nothing]] and [[]] [[a\n]]"
+  );
+  CHECK(host.get(host.shared, now).content == "For [[Trip]]");
+  CHECK(moved.text_links_left_behind == 5);
+  CHECK(host.move(host.card(host.home, "Alone")).text_links_left_behind == 0);
 }
 
 TEST_CASE("A move to a project that can't be written to leaves nothing there", "[move-cards]") {

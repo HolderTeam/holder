@@ -4474,12 +4474,14 @@ inline json codec<holder::contract::CardsMoved>::encode(const holder::contract::
   result["card"] = codec<holder::contract::Card>::encode(value.card);
   result["moved"] = codec<std::vector<holder::contract::MovedCard>>::encode(value.moved);
   result["people_left_behind"] = codec<std::vector<std::string>>::encode(value.people_left_behind);
+  result["text_links_left_behind"] = codec<std::int32_t>::encode(value.text_links_left_behind);
   return result;
 }
 inline holder::contract::CardsMoved codec<holder::contract::CardsMoved>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a CardsMoved object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "card" && it.key() != "moved" && it.key() != "people_left_behind")
+    if (it.key() != "card" && it.key() != "moved" && it.key() != "people_left_behind" &&
+        it.key() != "text_links_left_behind")
       throw std::invalid_argument("CardsMoved has no field " + it.key());
   holder::contract::CardsMoved out;
   if (value.contains("card") && !value.at("card").is_null()) {
@@ -4502,6 +4504,17 @@ inline holder::contract::CardsMoved codec<holder::contract::CardsMoved>::decode(
     );
   } else {
     throw std::invalid_argument("people_left_behind is required and must not be null");
+  }
+  if (value.contains("text_links_left_behind") && !value.at("text_links_left_behind").is_null()) {
+    const auto& item = value.at("text_links_left_behind");
+    out.text_links_left_behind = check_range<std::int32_t>(
+        decode_field<std::int32_t>(item, "text_links_left_behind"),
+        "text_links_left_behind",
+        0,
+        std::numeric_limits<std::int32_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("text_links_left_behind is required and must not be null");
   }
   return out;
 }

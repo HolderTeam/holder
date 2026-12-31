@@ -348,7 +348,8 @@ std::map<std::string, std::string> CardStore::create_batch(
     const std::function<std::string()>& uuid_v4,
     const std::string& commit_message,
     const std::map<std::string, std::string>& resource_id_remap,
-    const std::map<std::string, std::string>& identity_id_remap
+    const std::map<std::string, std::string>& identity_id_remap,
+    const std::map<std::string, std::string>& card_ids
 ) {
   const auto project = require_project(project_id);
   auto operation = git_->lock_operation(project.root_path);
@@ -360,7 +361,10 @@ std::map<std::string, std::string> CardStore::create_batch(
   // snapshot's original card_id to the id it was actually written under here.
   std::map<std::string, std::string> id_remap;
   for (const auto& item : placements) {
-    id_remap[item.card_id] = holder::identity::generate_id(project.id_scheme);
+    const auto chosen = card_ids.find(item.card_id);
+    id_remap[item.card_id] = chosen != card_ids.end()
+                                 ? chosen->second
+                                 : holder::identity::generate_id(project.id_scheme);
   }
   const auto [order, parents] = batch_order(placements);
   // An explicit sort key cannot move other siblings. Such a batch (including recovery

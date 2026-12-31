@@ -353,7 +353,8 @@ def register(contract: Contract) -> None:
         a new ID, and its history there starts now. The originals go to the trash of the project they came from, whose
         history still has them, so anyone who shares that project can still read them.
 
-        Links between these cards and others keep working, in both directions. Links to people and to conversations
+        Links between these cards and others keep working, in both directions. [[Links]] in the text only do so between
+        cards that move together, as they can't lead to another project. Links to people and to conversations
         with the Assistant stay behind, and so does text read from an attached file, which can be read again.
 
         Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has

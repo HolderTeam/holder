@@ -3,6 +3,7 @@
 #include "api/Contract.h"
 #include "card/CardFrontMatter.h"
 #include "card/CardRepo.h"
+#include "git/RepoLocks.h"
 #include "home/Home.h"
 #include "home/MergeHome.h"
 #include "home/ProjectList.h"
@@ -218,6 +219,8 @@ void use_home(
   }
   std::vector<std::string> added;
   const bool untouched = [&] {
+    // Both from the start, as a card can be moving between them.
+    const holder::git::TwoRepoLocks both(own->root_path, chosen->root_path);
     // Held until it is gone: a card written meanwhile finds no project, instead of being lost.
     const auto operation = git.lock_operation(own->root_path);
     // Nothing in its folder can be read any more, so it can't sync either, wherever it did.

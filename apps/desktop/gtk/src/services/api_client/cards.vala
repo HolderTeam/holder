@@ -639,7 +639,8 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         return new CardsMoved(
             data.get_object_member("card").get_string_member("card_id"),
             (int) data.get_array_member("moved").get_length(),
-            (int) data.get_array_member("people_left_behind").get_length()
+            (int) data.get_array_member("people_left_behind").get_length(),
+            (int) data.get_int_member("text_links_left_behind")
         );
     }
 

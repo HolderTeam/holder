@@ -7,16 +7,19 @@
 #include "capi/Context.h"
 #include "capi/StorageProviders.h"
 #include "card/CardFrontMatter.h"
+#include "card/CardReferenceResolver.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
+#include "platform/Db.h"
 #include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetImportService.h"
 #include "resource/AssetLookup.h"
+#include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
 #include "resource/LocationStore.h"
 #include "resource/ResourceRepo.h"
@@ -24,17 +27,20 @@
 #include "resource/StorageProvider.h"
 
 #include <spdlog/spdlog.h>
+#include <sqlite3.h>
 
 #include <algorithm>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -46,27 +52,6 @@ using holder::model::Project;
 using holder::model::ResourceBundle;
 
 constexpr std::string_view kResourceUri = "holder://resource/";
-
-// Both projects' repository locks, always taken in the same order, so that two moves in opposite
-// directions can't wait for each other. Taken before the Git adapter's own lock.
-class BothProjects {
- public:
-  BothProjects(const Project& one, const Project& other) {
-    std::filesystem::path first = holder::git::canonical_repo_key(one.root_path);
-    std::filesystem::path second = holder::git::canonical_repo_key(other.root_path);
-    if (second < first) std::swap(first, second);
-    first_ = holder::git::repo_mutex_for(first);
-    second_ = holder::git::repo_mutex_for(second);
-    first_lock_ = std::unique_lock(*first_);
-    second_lock_ = std::unique_lock(*second_);
-  }
-
- private:
-  std::shared_ptr<std::recursive_mutex> first_;
-  std::shared_ptr<std::recursive_mutex> second_;
-  std::unique_lock<std::recursive_mutex> first_lock_;
-  std::unique_lock<std::recursive_mutex> second_lock_;
-};
 
 Project find_project(holder_context& context, const std::string& project_id) {
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
@@ -354,6 +339,14 @@ class Attachments {
       std::erase_if(all, [](const auto& location) {
         return location.provider == "local_directory";
       });
+    if (all.size() > 1 && context_.secret_store) {
+      const auto preferred =
+          holder::resource::LocationBindingStore(*context_.secret_store).preferred(to_.project_id);
+      const auto place = std::ranges::find_if(all, [&](const auto& location) {
+        return location.location_id == preferred;
+      });
+      if (place != all.end()) return locations_.emplace(only_here, *place).first->second;
+    }
     if (all.size() > 1)
       throw Conflict("the other project keeps files in several places, so say which one to use");
     if (all.size() == 1) return locations_.emplace(only_here, all.front()).first->second;
@@ -401,6 +394,129 @@ void rename_resources(std::string& text, const std::map<std::string, std::string
   }
 }
 
+std::string lowercase(std::string text) {
+  for (auto& c : text)
+    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  return text;
+}
+
+// Calls use(at, size, reference) for what is between the brackets of each [[link]] in the text.
+template <class Use> void each_text_link(const std::string& text, const Use& use) {
+  for (auto at = text.find("[["); at != std::string::npos; at = text.find("[[", at)) {
+    at += 2;
+    const auto end = text.find_first_of("]\n", at);
+    if (end == std::string::npos) return;
+    if (end == at || text.compare(end, 2, "]]") != 0) continue;
+    const auto first = text.find_first_not_of(" \t", at);
+    if (first >= end) continue;
+    const auto last = text.find_last_not_of(" \t", end - 1);
+    use(at, end - at, text.substr(first, last + 1 - first));
+  }
+}
+
+// [[Links]] in cards' text, by title or ID. Unlike others, they can only lead to their own project.
+class TextLinks {
+ public:
+  TextLinks(holder_context& context, const Project& from, const Leaving& leaving)
+      : context_(context),
+        cards_(context.db),
+        from_(from) {
+    for (const auto& card : leaving.cards) {
+      moving_.insert(card.card_id);
+      titles_.insert(lowercase(card.title));
+    }
+  }
+
+  // Those by ID to a card that moves as well get its new ID. Returns how many lead to a card that
+  // stays.
+  int follow(std::string& text, const std::map<std::string, std::string>& ids) {
+    int lost = 0;
+    std::vector<std::tuple<std::size_t, std::size_t, std::string>> changes;
+    each_text_link(text, [&](std::size_t at, std::size_t size, const std::string& reference) {
+      const auto& found = resolve(reference);
+      if (std::ranges::any_of(found.candidates, stays()) || (found.card && stays()(*found.card)))
+        ++lost;
+      else if (found.card && (found.match_kind == holder::card::CardReferenceMatchKind::FullId ||
+                              found.match_kind == holder::card::CardReferenceMatchKind::IdPrefix))
+        changes.emplace_back(at, size, ids.at(found.card->card_id));
+    });
+    for (const auto& [at, size, id] : std::views::reverse(changes))
+      text.replace(at, size, id);
+    return lost;
+  }
+
+  // How many in the cards that stay lead to one that moves.
+  int count_in_cards_that_stay() {
+    sqlite3_stmt* raw = nullptr;
+    if (sqlite3_prepare_v2(
+            context_.db.handle(),
+            "SELECT c.card_id, f.body FROM cards_fts f JOIN cards c ON c.card_id = f.card_id "
+            "WHERE f.project_id = ? AND c.deleted_at IS NULL AND instr(f.body, '[[') > 0;",
+            -1,
+            &raw,
+            nullptr
+        ) != SQLITE_OK)
+      throw Error("can't look for links to the card");
+    const std::unique_ptr<sqlite3_stmt, decltype(&sqlite3_finalize)> rows(raw, sqlite3_finalize);
+    sqlite3_bind_text(raw, 1, from_.project_id.c_str(), -1, SQLITE_TRANSIENT);
+    const auto column = [&](int index) {
+      const auto* text = reinterpret_cast<const char*>(sqlite3_column_text(raw, index));
+      return std::string(text ? text : "");
+    };
+    int lost = 0;
+    while (sqlite3_step(raw) == SQLITE_ROW) {
+      if (moving_.contains(column(0))) continue;
+      each_text_link(column(1), [&](std::size_t, std::size_t, const std::string& reference) {
+        if (!may_lead_to_one_that_moves(reference)) return;
+        const auto& found = resolve(reference);
+        if (found.card && !stays()(*found.card)) ++lost;
+      });
+    }
+    return lost;
+  }
+
+ private:
+  std::function<bool(const holder::model::Card&)> stays() const {
+    return [this](const auto& card) {
+      return !moving_.contains(card.card_id);
+    };
+  }
+
+  // Saves looking up every link in a large project.
+  bool may_lead_to_one_that_moves(const std::string& reference) const {
+    const auto wanted = lowercase(reference);
+    return titles_.contains(wanted) ||
+           std::ranges::any_of(
+               wanted,
+               [](char c) {
+                 return static_cast<unsigned char>(c) > 127; // Core compares these its own way.
+               }
+           ) ||
+           std::ranges::any_of(moving_, [&](const auto& id) {
+             return id.starts_with(wanted);
+           });
+  }
+
+  const holder::card::CardReferenceResult& resolve(const std::string& reference) {
+    const auto known = found_.find(reference);
+    if (known != found_.end()) return known->second;
+    return found_
+        .emplace(
+            reference,
+            holder::card::CardReferenceResolver(cards_)
+                .resolve(from_.project_id, reference, holder::model::CardScope::Live)
+        )
+        .first->second;
+  }
+
+  holder_context& context_;
+  holder::card::CardRepo cards_;
+  const Project& from_;
+  std::set<std::string> moving_;
+  std::set<std::string> titles_;
+  std::map<std::string, holder::card::CardReferenceResult> found_;
+};
+
 // Links from every other project follow the cards too. The cards have moved by now, so one that
 // can't be changed is left with its link to the original.
 void follow_from_elsewhere(holder_context& context, const holder::card::MovedCards& moved) {
@@ -432,7 +548,7 @@ CardsMoved move_to_project(
 
   Attachments attachments(context, from, to, move.location_id);
   auto leaving = [&] {
-    const BothProjects locked(from, to);
+    const holder::git::TwoRepoLocks locked(from.root_path, to.root_path);
     return read_leaving(context, from, card_id);
   }();
   for (int tries = 0; tries < 3; ++tries) {
@@ -441,15 +557,22 @@ CardsMoved move_to_project(
     CardsMoved out;
     {
       // Nothing can be saved to either from here until the originals are in the trash.
-      const BothProjects locked(from, to);
+      const holder::git::TwoRepoLocks locked(from.root_path, to.root_path);
       const auto now_to = find_project(context, to.project_id);
       if (now_to.root_path != to.root_path || now_to.privacy_mode != to.privacy_mode ||
           now_to.project_key_id != to.project_key_id)
         throw Conflict("the other project changed while the card was being moved");
       leaving = read_leaving(context, from, card_id);
       if (!attachments.has(leaving.resources)) continue; // Something was just attached.
-      for (auto& card : leaving.cards)
+      std::map<std::string, std::string> new_ids;
+      for (const auto& card : leaving.cards)
+        new_ids[card.card_id] = holder::identity::generate_id(now_to.id_scheme);
+      TextLinks text_links(context, from, leaving);
+      auto text_links_lost = text_links.count_in_cards_that_stay();
+      for (auto& card : leaving.cards) {
         rename_resources(card.content, attachments.ids());
+        text_links_lost += text_links.follow(card.content, new_ids);
+      }
 
       std::vector<holder::card::BatchCardPlacement> places;
       for (const auto& card : leaving.cards)
@@ -467,7 +590,9 @@ CardsMoved move_to_project(
             places.size() == 1
                 ? "Add a card from another project"
                 : "Add " + std::to_string(places.size()) + " cards from another project",
-            attachments.ids()
+            attachments.ids(),
+            {},
+            new_ids
         );
       } catch (...) {
         attachments.undo();
@@ -488,6 +613,7 @@ CardsMoved move_to_project(
       for (const auto& card : leaving.cards)
         out.moved.push_back({card.card_id, moved.ids.at(card.card_id)});
       out.people_left_behind.assign(leaving.people.begin(), leaving.people.end());
+      out.text_links_left_behind = text_links_lost;
     }
     follow_from_elsewhere(context, moved);
     out.card = get_card(context, to.project_id, moved.ids.at(card_id));

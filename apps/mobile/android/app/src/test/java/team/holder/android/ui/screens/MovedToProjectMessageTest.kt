@@ -18,6 +18,14 @@ class MovedToProjectMessageTest {
             "Moved “Plan” to Shopping. Links to 2 people stayed behind.",
             movedToProjectMessage("Plan", "Shopping", 2),
         )
+        assertEquals(
+            "Moved “Plan” to Shopping. 1 [[link]] in the text no longer works.",
+            movedToProjectMessage("Plan", "Shopping", 0, 1),
+        )
+        assertEquals(
+            "Moved “Plan” to Shopping. A link to 1 person stayed behind. 3 [[links]] in the text no longer work.",
+            movedToProjectMessage("Plan", "Shopping", 1, 3),
+        )
     }
 
     @Test

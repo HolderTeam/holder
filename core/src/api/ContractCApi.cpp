@@ -1991,6 +1991,7 @@ holder_cards_moved to_c(holder_arena* arena, const contract::CardsMoved& value) 
   out.card = to_c(arena, value.card);
   out.moved = to_c_list(arena, value.moved);
   out.people_left_behind = copy_strings(arena, value.people_left_behind);
+  out.text_links_left_behind = value.text_links_left_behind;
   return out;
 }
 

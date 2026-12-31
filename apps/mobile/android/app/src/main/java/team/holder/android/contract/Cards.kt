@@ -267,6 +267,8 @@ data class CardsMoved(
     val moved: List<MovedCard>,
     /** The IDs of people the cards were linked to. They are only known in the project the cards came from, so those links stayed there. */
     val peopleLeftBehind: List<String>,
+    /** How many [[links]] in cards' text no longer find their card, because it is now in another project than the text. The text is as it was. */
+    val textLinksLeftBehind: Int,
 )
 
 /** A tag and how many of a project's live cards carry it. */
@@ -555,7 +557,8 @@ object Cards {
      * a new ID, and its history there starts now. The originals go to the trash of the project they came from, whose
      * history still has them, so anyone who shares that project can still read them.
      *
-     * Links between these cards and others keep working, in both directions. Links to people and to conversations
+     * Links between these cards and others keep working, in both directions. [[Links]] in the text only do so between
+     * cards that move together, as they can't lead to another project. Links to people and to conversations
      * with the Assistant stay behind, and so does text read from an attached file, which can be read again.
      *
      * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has
