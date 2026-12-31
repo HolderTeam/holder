@@ -115,9 +115,12 @@ public class DevicesGroup : Adw.PreferencesGroup {
         reading = false;
     }
 
-    // Above the rest, once there's another one than this.
+    // Above the rest, once there's another one than this: also when this one was taken off.
     private void show_devices(Gee.List<HomeDevice> all) {
-        var devices = all.size > 1 ? all : new Gee.ArrayList<HomeDevice>();
+        Gee.List<HomeDevice> devices = new Gee.ArrayList<HomeDevice>();
+        foreach (var device in all) {
+            if (!device.this_device) devices = all;
+        }
         var same = devices.size == rows.size;
         for (var i = 0; same && i < rows.size; i++) same = rows[i].device.same_as(devices[i]);
         if (same) return;
