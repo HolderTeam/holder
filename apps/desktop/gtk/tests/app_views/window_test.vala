@@ -815,6 +815,31 @@ private void test_a_recovery_draft_can_be_restored_or_discarded() {
     f.destroy();
 }
 
+private void test_a_picked_version_stays_open_until_another_card_opens() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    // Comparing right after an edit: the save finishes while the version is open.
+    set_editor_text(f, "# Card 1\n\nEdited");
+    workspace.toolbox.history_tool.version_opened();
+    assert(workspace.is_showing_version());
+    save_from_window(f);
+    av_settle();
+    assert(!f.controller().has_unsaved_editor_changes());
+    assert(workspace.is_showing_version());
+
+    f.window.set_ai_thread_title("Planning");
+    f.window.update_window_title("Renamed");
+    f.window.set_search_summary_text("2 results");
+    assert(workspace.is_showing_version());
+
+    f.open_card("c2");
+    assert(!workspace.is_showing_version());
+    f.destroy();
+}
+
 private void test_the_workspace_panels_follow_their_toggles() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -4377,6 +4402,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/clashing_save", test_a_clashing_save_offers_to_compare_both_versions);
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
+    av_add_test("/app_views/window/picked_version", test_a_picked_version_stays_open_until_another_card_opens);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/document_window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
     av_add_test("/app_views/document_window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
