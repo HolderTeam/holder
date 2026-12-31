@@ -43,7 +43,7 @@ class JoinHomeFlowTest {
             }
         },
         access = { _, _, signIn -> asked += signIn; access },
-        join = { code, _, report -> joins += code; report(JoinState.ShowNumber("123456")); awaitCancellation() },
+        join = { code, _, _, report -> joins += code; report(JoinState.ShowNumber("123456")); awaitCancellation() },
         homeCards = { 3 },
         keep = { code, _ -> kept = code; code?.let { everKept += it } },
         now = { 0 },
@@ -93,7 +93,7 @@ class JoinHomeFlowTest {
             this,
             read = { HomeToJoin(address, "github.com") },
             access = { _, _, _ -> access },
-            join = { _, _, report ->
+            join = { _, _, _, report ->
                 report(JoinState.Fetching("no network"))
                 try {
                     awaitCancellation()
@@ -120,13 +120,79 @@ class JoinHomeFlowTest {
     }
 
     @Test
+    fun `cancelling at the number takes back a Home that comes just then`() = test {
+        val ended = CompletableDeferred<Throwable>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { _, _, _, report ->
+                report(JoinState.ShowNumber("123456"))
+                try {
+                    awaitCancellation()
+                } catch (cancelled: CancellationException) {
+                    ended.complete(cancelled)
+                    throw cancelled
+                }
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining>()
+        flow.startOver()
+        assertEquals(JoinHomeStep.Start, flow.step.value)
+        assertTrue(ended.await() is JoiningGivenUp)
+    }
+
+    @Test
+    fun `a new attempt waits until the one before has ended`() = test {
+        val ended = CompletableDeferred<Unit>()
+        val calls = mutableListOf<String>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { code, _, _, report ->
+                calls += "ask $code"
+                report(JoinState.ShowNumber("123456"))
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) { ended.await() } // It still waits for the network.
+                    calls += "stop $code"
+                }
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("one", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        flow.startOver()
+        flow.open("two", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining>()
+        repeat(5) { yield() }
+        val early = calls.toList()
+        ended.complete(Unit) // First, or a failure here would never end.
+        assertEquals(listOf("ask one"), early)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        assertEquals(listOf("ask one", "stop one", "ask two"), calls)
+    }
+
+    @Test
     fun `a late cancel doesn't stop the phone from taking on Home`() = test {
         val switched = CompletableDeferred<Unit>()
         val flow = JoinHomeFlow(
             this,
             read = { HomeToJoin(address, "github.com") },
             access = { _, _, _ -> access },
-            join = { _, _, report ->
+            join = { _, _, _, report ->
                 report(JoinState.Switching)
                 switched.await()
                 report(JoinState.Joined)
@@ -141,6 +207,36 @@ class JoinHomeFlowTest {
         flow.giveUp()
         assertEquals(JoinHomeStep.Joining(JoinState.Switching), flow.step.value)
         switched.complete(Unit)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.Joined }
+    }
+
+    @Test
+    fun `only the person's word goes on from whether the phone was added`() = test {
+        val typed = CompletableDeferred<Unit>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { _, _, wasAdded, report ->
+                report(JoinState.ShowNumber("123456"))
+                typed.await()
+                report(JoinState.WasItAdded)
+                wasAdded()
+                report(JoinState.Joined)
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        flow.itWasAdded() // Not asked yet.
+        typed.complete(Unit)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.WasItAdded }
+        yield()
+        assertEquals(JoinHomeStep.Joining(JoinState.WasItAdded), flow.step.value)
+        flow.itWasAdded()
         flow.reach<JoinHomeStep.Joining> { it.state is JoinState.Joined }
     }
 

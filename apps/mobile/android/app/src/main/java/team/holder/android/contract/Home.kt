@@ -9,11 +9,13 @@ data class HomeToJoin(
     val server: String,
 )
 
-/** How joining a Home stands. With neither, the other device hasn't answered yet. */
+/** How joining a Home stands. Without a number, the other device hasn't answered yet. */
 data class HomeJoinProgress(
     /** Six digits to show, for the person to type on the other device; null until it has answered. */
     val number: String? = null,
-    /** Home, once the number was typed. Its cards come with its first sync. */
+    /** The number was typed, but this device has cards or projects of its own, which would go to that Home. So ask the person whether their other device says that this one can open Home now. A code from somebody else can look right in every other way. Nothing is here yet, and stopping leaves it so. */
+    val needsConfirming: Boolean,
+    /** Home, once the number was typed, and confirmed if needed. Its cards come with its first sync. */
     val project: Project? = null,
 )
 
@@ -48,6 +50,9 @@ object Home {
 
     /**
      * Look for the other device's answer, and wait for the network. Call it every few seconds.
+     * confirmed is whether the person has said that their other device says this one can open Home now. Pass false until the
+     * progress has needs_confirming.
+     *
      * Once it returns the project, the attempt is over: sync that project, then call use_project_as_home. If the app
      * is stopped in between, ensure_home_project does the last step when the cards are here. A Conflict when this
      * context isn't joining a Home, when somebody else answered the code too, or when what came isn't a Home this
@@ -55,6 +60,7 @@ object Home {
      */
     external fun checkJoiningHome(
         contextHandle: Long,
+        confirmed: Boolean,
     ): HomeJoinProgress
 
     /** Forget the attempt to join a Home, if there is one. The other device's code stays until it's closed. */

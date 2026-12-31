@@ -92,7 +92,9 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
         viewModelScope,
         read = HolderNative::readHomeCode,
         access = ::access,
-        join = { code, scannedAt, report -> joinMyHome(code, deviceName(application), scannedAt, report = report) },
+        join = { code, scannedAt, wasAdded, report ->
+            joinMyHome(code, deviceName(application), scannedAt, wasAdded = wasAdded, report = report)
+        },
         homeCards = {
             HolderNative.listProjects().firstOrNull { it.isHome }?.let { HolderNative.listProjectActivity()[it.projectId]?.cardCount }
         },
@@ -228,6 +230,7 @@ fun JoinHomeScreen(
         },
         onItsMine = model.flow::itsMine,
         onMyOwnCode = model.flow::itsMyOwnCode,
+        onItWasAdded = model.flow::itWasAdded,
         onSignIn = model.flow::signIn,
         onTryAgain = model.flow::tryAgain,
         onStartOver = model.flow::startOver,
@@ -256,6 +259,7 @@ internal fun JoinHomeContent(
     onAppSettings: () -> Unit,
     onItsMine: () -> Unit,
     onMyOwnCode: () -> Unit,
+    onItWasAdded: () -> Unit,
     onSignIn: () -> Unit,
     onTryAgain: () -> Unit,
     onStartOver: () -> Unit,
@@ -335,7 +339,7 @@ internal fun JoinHomeContent(
                     Button(onClick = onMyOwnCode) { Text("Yes, It's From My Computer") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
-                is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver, onGiveUp)
+                is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver, onGiveUp, onItWasAdded)
                 is JoinHomeStep.Stopped -> {
                     Trouble(step.reason)
                     if (hasCamera) Button(onClick = onScan) { Text("Scan Again") }
@@ -347,7 +351,14 @@ internal fun JoinHomeContent(
 }
 
 @Composable
-private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: () -> Unit, onCancel: () -> Unit, onGiveUp: () -> Unit) {
+private fun ColumnScope.Joining(
+    state: JoinState,
+    onDone: () -> Unit,
+    onScan: () -> Unit,
+    onCancel: () -> Unit,
+    onGiveUp: () -> Unit,
+    onItWasAdded: () -> Unit,
+) {
     when (state) {
         is JoinState.Asking, is JoinState.Waiting -> {
             Busy("Waiting for your computer…")
@@ -364,6 +375,12 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
                 modifier = Modifier.semantics { contentDescription = state.number.toList().joinToString(" ") },
             )
             StillTrying(state.trouble)
+            TextButton(onClick = onCancel) { Text("Cancel") }
+        }
+        JoinState.WasItAdded -> {
+            Title("Does your computer say that this phone can open your Home now?")
+            Text("If it doesn't, somebody else's code brought you here. Cancel, and nothing on this phone goes anywhere.")
+            Button(onClick = onItWasAdded) { Text("Yes, It Does") }
             TextButton(onClick = onCancel) { Text("Cancel") }
         }
         is JoinState.Fetching -> {

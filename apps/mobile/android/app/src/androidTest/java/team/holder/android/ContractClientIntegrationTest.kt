@@ -195,12 +195,12 @@ class ContractClientIntegrationTest {
         val code = """{"holder_add_device":2,"home":"https://localhost:1/alice/home.git","id":"to0lF61dTsAhILNR0rdHMQ","key":"tFdOQQn_6n1VDDQeFpinFIhduxG3X9HSh8DIepY_FTQ","secret":"CyUBTT9m7spYMsQz6jhfTljX0icN5X6xJWxqJT6ISfQ"}"""
         assertEquals(HomeToJoin("https://localhost:1/alice/home.git", "localhost:1"), HolderNative.readHomeCode(code))
         assertThrows(InvalidArgumentException::class.java) { HolderNative.readHomeCode("https://example.com") }
-        assertThrows(ConflictException::class.java) { HolderNative.checkJoiningHome() }
+        assertThrows(ConflictException::class.java) { HolderNative.checkJoiningHome(false) }
 
         val offline = assertThrows(ContractException::class.java) { HolderNative.askToJoinHome(code, "Pixel") }
         assertTrue("$offline", offline !is ConflictException && offline !is InvalidArgumentException)
         HolderNative.stopJoiningHome()
-        assertThrows(ConflictException::class.java) { HolderNative.checkJoiningHome() }
+        assertThrows(ConflictException::class.java) { HolderNative.checkJoiningHome(false) }
         HolderNative.finishJoiningHome()
         assertEquals(1, HolderNative.listProjects().size)
     }

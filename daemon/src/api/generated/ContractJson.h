@@ -13206,6 +13206,7 @@ inline json codec<holder::contract::HomeJoinProgress>::encode(
 ) {
   json result = json::object();
   result["number"] = value.number ? codec<std::string>::encode(*value.number) : json(nullptr);
+  result["needs_confirming"] = codec<bool>::encode(value.needs_confirming);
   result["project"] = value.project ? codec<holder::contract::Project>::encode(*value.project)
                                     : json(nullptr);
   return result;
@@ -13215,7 +13216,7 @@ inline holder::contract::HomeJoinProgress codec<holder::contract::HomeJoinProgre
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a HomeJoinProgress object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "number" && it.key() != "project")
+    if (it.key() != "number" && it.key() != "needs_confirming" && it.key() != "project")
       throw std::invalid_argument("HomeJoinProgress has no field " + it.key());
   holder::contract::HomeJoinProgress out;
   if (value.contains("number") && !value.at("number").is_null()) {
@@ -13228,6 +13229,12 @@ inline holder::contract::HomeJoinProgress codec<holder::contract::HomeJoinProgre
     );
   } else if (!value.contains("number")) {
     throw std::invalid_argument("number is required");
+  }
+  if (value.contains("needs_confirming") && !value.at("needs_confirming").is_null()) {
+    const auto& item = value.at("needs_confirming");
+    out.needs_confirming = decode_field<bool>(item, "needs_confirming");
+  } else {
+    throw std::invalid_argument("needs_confirming is required and must not be null");
   }
   if (value.contains("project") && !value.at("project").is_null()) {
     const auto& item = value.at("project");

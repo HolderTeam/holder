@@ -2717,12 +2717,17 @@ struct HomeToJoin {
                       ///< can be made to look like another's.
 };
 
-/// How joining a Home stands. With neither, the other device hasn't answered yet.
+/// How joining a Home stands. Without a number, the other device hasn't answered yet.
 struct HomeJoinProgress {
   std::optional<std::string> number; ///< Six digits to show, for the person to type on the other
                                      ///< device; null until it has answered.
-  std::optional<Project>
-      project; ///< Home, once the number was typed. Its cards come with its first sync.
+  bool needs_confirming{
+  }; ///< The number was typed, but this device has cards or projects of its own, which would go to
+     ///< that Home. So ask the person whether their other device says that this one can open Home
+     ///< now. A code from somebody else can look right in every other way. Nothing is here yet, and
+     ///< stopping leaves it so.
+  std::optional<Project> project; ///< Home, once the number was typed, and confirmed if needed. Its
+                                  ///< cards come with its first sync.
 };
 
 /// The device's time-zone rules, used where core has no native zone database.
@@ -4505,13 +4510,16 @@ HomeToJoin read_home_code(holder_context& context, std::string code);
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name);
 
 /// Look for the other device's answer, and wait for the network. Call it every few seconds.
+/// confirmed is whether the person has said that their other device says this one can open Home
+/// now. Pass false until the progress has needs_confirming.
+///
 /// Once it returns the project, the attempt is over: sync that project, then call
 /// use_project_as_home. If the app is stopped in between, ensure_home_project does the last step
 /// when the cards are here. A Conflict when this context isn't joining a Home, when somebody else
 /// answered the code too, or when what came isn't a Home this device can take: it never replaces a
 /// key that is here.
 /// @throws Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
-HomeJoinProgress check_joining_home(holder_context& context);
+HomeJoinProgress check_joining_home(holder_context& context, bool confirmed);
 
 /// Forget the attempt to join a Home, if there is one. The other device's code stays until it's
 /// closed.

@@ -4243,13 +4243,14 @@ jobject to_java_holder_home_to_join(JNIEnv* env, const holder_home_to_join& valu
 jobject to_java_holder_home_join_progress(JNIEnv* env, const holder_home_join_progress& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/HomeJoinProgress");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/Project;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;ZLteam/holder/android/contract/Project;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[2] = {};
+  jvalue args[3] = {};
   args[0].l = locals.add(string(env, value.number));
   if (env->ExceptionCheck()) return nullptr;
-  args[1].l = locals.add((value.project ? to_java_holder_project(env, *value.project) : nullptr));
+  args[1].z = static_cast<jboolean>(value.needs_confirming ? JNI_TRUE : JNI_FALSE);
+  args[2].l = locals.add((value.project ? to_java_holder_project(env, *value.project) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -10324,14 +10325,16 @@ Java_team_holder_android_contract_Home_askToJoinHome(JNIEnv* env, jobject, jlong
 }
 
 extern "C" JNIEXPORT jobject JNICALL
-Java_team_holder_android_contract_Home_checkJoiningHome(JNIEnv* env, jobject, jlong context_handle) {
+Java_team_holder_android_contract_Home_checkJoiningHome(JNIEnv* env, jobject, jlong context_handle, jboolean a_confirmed) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;
+  const bool p_confirmed = a_confirmed == JNI_TRUE;
   Arena arena;
   if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
   const holder_home_join_progress* out = nullptr;
   holder_error* error = nullptr;
   const int status = holder_check_joining_home(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_confirmed,
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_home_join_progress(env, (*out));

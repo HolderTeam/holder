@@ -14,6 +14,7 @@
 #include <git2.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
@@ -448,6 +449,44 @@ TEST_CASE(
   CHECK(server.asked("a-code-has-22-letters_").size() == 1);
   // Somebody else's.
   CHECK(server.refs(server.root / "server").size() == 3);
+}
+
+TEST_CASE("Messages can be removed while another device looks", "[home][add-device]") {
+  Server server;
+  constexpr int kMany = 100;
+  std::vector<std::string> add, remove;
+  for (int i = 0; i < kMany; ++i) {
+    const auto ref = "refs/holder/join/x/" + std::to_string(i);
+    add.push_back("HEAD:" + ref);
+    remove.push_back(":" + ref);
+  }
+  std::string error;
+  std::atomic<bool> done = false;
+  std::thread looks([&] {
+    holder::git::RefMessages all(server.folder(), server.address, "refs/holder", {});
+    try {
+      while (!done)
+        all.names();
+    } catch (const std::exception& e) {
+      error = e.what();
+    }
+  });
+  {
+    // Also if a push fails. Not std::jthread, which a Mac's library doesn't have for this yet.
+    struct Ends {
+      std::thread& thread;
+      std::atomic<bool>& done;
+      ~Ends() {
+        done = true;
+        thread.join();
+      }
+    } const ends{looks, done};
+    for (int i = 0; i < 10; ++i) {
+      server.push(add);
+      server.push(remove);
+    }
+  }
+  CHECK(error == "");
 }
 
 #ifndef _WIN32

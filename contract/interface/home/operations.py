@@ -72,8 +72,11 @@ def register(contract: Contract) -> None:
         """
 
     @contract.core_operation(errors=[Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
-    def check_joining_home() -> HomeJoinProgress:
+    def check_joining_home(confirmed: bool) -> HomeJoinProgress:
         """Look for the other device's answer, and wait for the network. Call it every few seconds.
+
+        confirmed is whether the person has said that their other device says this one can open Home now. Pass false until the
+        progress has needs_confirming.
 
         Once it returns the project, the attempt is over: sync that project, then call use_project_as_home. If the app
         is stopped in between, ensure_home_project does the last step when the cards are here. A Conflict when this

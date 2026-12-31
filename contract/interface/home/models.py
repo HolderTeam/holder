@@ -52,9 +52,13 @@ class HomeToJoin(Record):
 
 
 class HomeJoinProgress(Record):
-    """How joining a Home stands. With neither, the other device hasn't answered yet."""
+    """How joining a Home stands. Without a number, the other device hasn't answered yet."""
 
     number: str | None
     """Six digits to show, for the person to type on the other device; null until it has answered."""
+    needs_confirming: bool
+    """The number was typed, but this device has cards or projects of its own, which would go to that Home. So ask the
+    person whether their other device says that this one can open Home now. A code from somebody else can look right in every
+    other way. Nothing is here yet, and stopping leaves it so."""
     project: Project | None
-    """Home, once the number was typed. Its cards come with its first sync."""
+    """Home, once the number was typed, and confirmed if needed. Its cards come with its first sync."""

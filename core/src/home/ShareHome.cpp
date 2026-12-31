@@ -293,6 +293,12 @@ std::optional<std::string> HomeJoining::number() {
   return value_sent_ ? std::optional(joining_.number()) : std::nullopt;
 }
 
+bool HomeJoining::has_arrived() {
+  if (messages_ && !opens_home_)
+    if (const auto message = look()) opens_home_ = joining_.receive_home(*message);
+  return opens_home_.has_value();
+}
+
 std::optional<Project> HomeJoining::receive(
     holder::platform::Db& db,
     holder::git::GitOps& git,
@@ -300,11 +306,7 @@ std::optional<Project> HomeJoining::receive(
     const fs::path& registry_path,
     long long now
 ) {
-  if (!messages_) return std::nullopt;
-  if (!opens_home_) {
-    if (const auto message = look()) opens_home_ = joining_.receive_home(*message);
-    if (!opens_home_) return std::nullopt;
-  }
+  if (!has_arrived()) return std::nullopt;
   auto body = json::parse(*opens_home_);
   Project project;
   project.project_id = body.at("project_id").get<std::string>();

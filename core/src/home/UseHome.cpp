@@ -313,6 +313,15 @@ bool home_stays(holder::platform::Db& db) {
          !key_is_gone(*home);
 }
 
+bool has_own_content(holder::platform::Db& db) {
+  const auto projects = holder::project::ProjectRepo(db).list();
+  return std::ranges::any_of(projects, [&](const Project& project) {
+    if (is_home(project)) return !unused(db, project);
+    // One that only came with a code isn't the person's yet.
+    return !fs::exists(fs::path(project.root_path) / kJoinedHomePath);
+  });
+}
+
 bool key_came_along(const Project& project) {
   std::ifstream note(fs::path(project.root_path) / kJoinedHomePath, std::ios::binary);
   std::string what;

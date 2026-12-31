@@ -1,12 +1,15 @@
 package team.holder.android.ui.screens
 
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import team.holder.android.contract.HomeToJoin
@@ -100,7 +103,7 @@ class JoinHomeFlow(
     private val scope: CoroutineScope,
     private val read: (code: String) -> HomeToJoin,
     private val access: suspend (owner: String, repo: String, signIn: Boolean) -> HomeAccess,
-    private val join: suspend (code: String, scannedAt: Long, report: (JoinState) -> Unit) -> Unit,
+    private val join: suspend (code: String, scannedAt: Long, wasAdded: suspend () -> Unit, report: (JoinState) -> Unit) -> Unit,
     private val homeCards: () -> Int?,
     /** Keeps the code while Android may close the app, which is only during the sign-in in a browser. */
     private val keep: (code: String?, scannedAt: Long) -> Unit = { _, _ -> },
@@ -174,8 +177,22 @@ class JoinHomeFlow(
         if (steps.value is JoinHomeStep.NotOnlyYou) doing { joinNow() }
     }
 
+    private var added = CompletableDeferred<Unit>()
+
+    /** The person's computer says that this phone can open Home now. */
+    fun itWasAdded() {
+        if ((steps.value as? JoinHomeStep.Joining)?.state is JoinState.WasItAdded) added.complete(Unit)
+    }
+
+    private var attempt: Job? = null
+
     private suspend fun joinNow() {
-        join(code, scannedAt) { steps.value = JoinHomeStep.Joining(it) }
+        // The one before may still wait for the network, and what it does last would end this one.
+        steps.value = JoinHomeStep.Joining(JoinState.Asking())
+        attempt?.join()
+        attempt = currentCoroutineContext().job
+        added = CompletableDeferred()
+        join(code, scannedAt, added::await) { steps.value = JoinHomeStep.Joining(it) }
     }
 
     /** Home is here, but its cards don't come. What came of it goes again, which waits for a fetch to end. */
@@ -197,6 +214,7 @@ class JoinHomeFlow(
     }
 
     fun startOver() {
+        work?.cancel(JoiningGivenUp()) // A Home can arrive at this very moment.
         stop()
         steps.value = JoinHomeStep.Start
     }
