@@ -10,6 +10,7 @@ private class TerminalFixture : Object {
     public Gee.ArrayList<string> logs = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> toasts = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> copied = new Gee.ArrayList<string>();
+    public int times_last_closed = 0;
     private string? previous_shell;
 
     public TerminalFixture(string shell = "cat") {
@@ -19,7 +20,12 @@ private class TerminalFixture : Object {
         view.debug_log_requested.connect((line) => { logs.add(line); });
         view.toast_requested.connect((message) => { toasts.add(message); });
         view.copy_to_card_requested.connect((text) => { copied.add(text); });
-        window.set_content(view.widget);
+        view.last_closed.connect(() => { times_last_closed++; });
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+        box.append((!) view.get_actions_widget());
+        box.append(view.widget);
+        window.set_content(box);
+        view.open();
     }
 
     // VTE sets up its clipboard when a terminal is realized, and selecting or copying text needs it,
@@ -126,51 +132,6 @@ private string clipboard_text() {
     return text ?? "";
 }
 
-private void test_the_terminal_tool_describes_itself_and_ignores_navigation() {
-    var f = new TerminalFixture();
-    var view = f.view;
-
-    assert(view.tool_id == "terminals");
-    assert(view.tool_label == "Terminals");
-    assert(view.get_content_widget() == view.widget);
-    var actions = view.get_actions_widget();
-    assert(actions != null);
-    f.button_with_tooltip((!) actions, "New Terminal");
-    var scope = view.get_scope_snapshot(null, null);
-    assert(scope.tool_id == "terminals");
-
-    var finished = 0;
-    view.navigate_to_projects_root.begin(null, (obj, result) => {
-        assert(view.navigate_to_projects_root.end(result));
-        finished++;
-    });
-    view.navigate_to_project_root.begin("p1", (obj, result) => {
-        assert(view.navigate_to_project_root.end(result));
-        finished++;
-    });
-    view.navigate_to_card.begin("c1", (obj, result) => {
-        assert(view.navigate_to_card.end(result));
-        finished++;
-    });
-    assert(wait_for_condition(() => finished == 3));
-    view.bind_context(
-        new Gtk.SingleSelection(new GLib.ListStore(typeof(HolderLinux.Project))),
-        new Gtk.SingleSelection(new GLib.ListStore(typeof(HolderLinux.CardSummary)))
-    );
-    f.destroy();
-}
-
-private void test_only_a_focused_terminal_keeps_the_application_shortcuts() {
-    var f = new TerminalFixture();
-    var terminal = f.terminal();
-
-    assert(f.view.captures_application_shortcuts(terminal));
-    assert(!f.view.captures_application_shortcuts(f.notebook()));
-    assert(!f.view.captures_application_shortcuts(new Gtk.Button()));
-    assert(!f.view.captures_application_shortcuts(null));
-    f.destroy();
-}
-
 private void test_the_first_tab_starts_the_shell_and_reports_it() {
     var f = new TerminalFixture();
 
@@ -227,16 +188,38 @@ private void test_a_second_click_on_a_closed_tabs_button_is_ignored() {
     f.destroy();
 }
 
-private void test_closing_the_last_tab_opens_a_fresh_one() {
+private void test_closing_the_last_tab_says_so_and_opening_starts_afresh() {
     var f = new TerminalFixture();
-    var first = f.terminal(0);
+    var tabs = f.notebook();
+    // One terminal needs no tabs.
+    assert(!tabs.get_show_tabs());
 
     f.close_tab(0);
+    assert(tabs.get_n_pages() == 0 && f.times_last_closed == 1);
 
-    var tabs = f.notebook();
+    f.view.open();
     assert(tabs.get_n_pages() == 1);
-    assert(f.terminal(0) != first);
     assert(f.tab_title(0).get_text() == "Term 2");
+    // Opening it again keeps what is running.
+    var running = f.terminal(0);
+    f.view.open();
+    assert(tabs.get_n_pages() == 1 && f.terminal(0) == running);
+    f.destroy();
+}
+
+private void test_a_shell_that_ends_closes_its_tab() {
+    var f = new TerminalFixture();
+    f.button_with_tooltip((!) f.view.get_actions_widget(), "New Terminal").clicked();
+    var tabs = f.notebook();
+    assert(tabs.get_show_tabs() && tabs.get_n_pages() == 2);
+    f.terminal(1).child_exited(0);
+    assert(tabs.get_n_pages() == 1 && !tabs.get_show_tabs() && f.times_last_closed == 0);
+    f.terminal(0).child_exited(0);
+    assert(tabs.get_n_pages() == 0 && f.times_last_closed == 1);
+    f.destroy();
+
+    f = new TerminalFixture("true");
+    assert(wait_for_condition(() => f.times_last_closed == 1));
     f.destroy();
 }
 
@@ -319,13 +302,12 @@ private void test_the_menu_and_ctrl_shift_keys_copy_paste_and_select() {
 }
 
 internal void register_terminal_tool_view_tests() {
-    av_add_test("/app_views/terminal/describes_itself", test_the_terminal_tool_describes_itself_and_ignores_navigation);
-    av_add_test("/app_views/terminal/captures_shortcuts", test_only_a_focused_terminal_keeps_the_application_shortcuts);
     av_add_test("/app_views/terminal/starts_shell", test_the_first_tab_starts_the_shell_and_reports_it);
     av_add_test("/app_views/terminal/shell_fails", test_a_shell_that_cannot_start_is_reported);
     av_add_test("/app_views/terminal/new_and_close", test_new_tabs_are_numbered_and_closing_selects_a_neighbour);
     av_add_test("/app_views/terminal/second_close_click", test_a_second_click_on_a_closed_tabs_button_is_ignored);
-    av_add_test("/app_views/terminal/close_last", test_closing_the_last_tab_opens_a_fresh_one);
+    av_add_test("/app_views/terminal/close_last", test_closing_the_last_tab_says_so_and_opening_starts_afresh);
+    av_add_test("/app_views/terminal/shell_ends", test_a_shell_that_ends_closes_its_tab);
     av_add_test("/app_views/terminal/tab_title", test_the_tab_follows_the_title_the_program_sets);
     av_add_test("/app_views/terminal/copy_to_card", test_copy_to_card_needs_a_selection);
     av_add_test("/app_views/terminal/copy_all_to_card", test_copy_all_to_card_copies_everything_or_says_there_is_nothing);

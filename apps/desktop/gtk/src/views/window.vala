@@ -458,7 +458,6 @@ public class MainWindow : Adw.ApplicationWindow {
         window_state_event_binder = new WindowStateEventBinder(
             new GtkPanedPositionSource(root_paned),
             app_state_store,
-            selection_transition_controller,
             new WindowStateEventSink(this)
         );
         root_paned.set_start_child(sidebar.widget);

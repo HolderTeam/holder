@@ -20,16 +20,13 @@ internal class GtkPanedPositionSource : Object, IPanedPositionSource {
 internal class WindowStateEventBinder : Object {
     private IPanedPositionSource root_paned; // LCOV_EXCL_LINE: field declaration-only coverage artifact
     private AppStateStore app_state_store; // LCOV_EXCL_LINE: field declaration-only coverage artifact
-    private SelectionTransitionController selection_transition_controller; // LCOV_EXCL_LINE: field declaration-only coverage artifact
     private IWindowStateEventSink sink; // LCOV_EXCL_LINE: field declaration-only coverage artifact
 
     public WindowStateEventBinder(IPanedPositionSource root_paned,
                                   AppStateStore app_state_store,
-                                  SelectionTransitionController selection_transition_controller,
                                   IWindowStateEventSink sink) {
         this.root_paned = root_paned;
         this.app_state_store = app_state_store;
-        this.selection_transition_controller = selection_transition_controller;
         this.sink = sink;
     }
 

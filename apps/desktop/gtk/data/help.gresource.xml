@@ -6,7 +6,6 @@
     <file alias="toolbox/resources.md">help/toolbox/resources.md</file>
     <file alias="toolbox/milestones.md">help/toolbox/milestones.md</file>
     <file alias="toolbox/history.md">help/toolbox/history.md</file>
-    <file alias="toolbox/terminals.md">help/toolbox/terminals.md</file>
     <file alias="toolbox/sync.md">help/toolbox/sync.md</file>
     <file alias="toolbox/trash.md">help/toolbox/trash.md</file>
   </gresource>

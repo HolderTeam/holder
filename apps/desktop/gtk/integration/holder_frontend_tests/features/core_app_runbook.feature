@@ -101,13 +101,12 @@ Feature: Core app run book
     Then I should see the AI panel
     And I toggle the AI panel
 
-  Scenario: Open toolbox
+  Scenario: Use the terminal
     Given the Holder frontend is running
-    When I open the toolbox panel
-    Then I should see the toolbox shell
-    And I should see toolbox content "Terminals"
-    When I toggle the toolbox panel
-    Then I should not see the toolbox panel
+    When I show the terminal
+    Then I should see the terminal
+    When I hide the terminal
+    Then I should not see the terminal
 
   Scenario: Use Flowboard
     Given the Holder frontend is running
@@ -135,21 +134,6 @@ Feature: Core app run book
     Then I should see Connections parent "Runbook Search Card"
     When I add a graph link from the selected card to "Runbook Search Card"
     Then I should see a Connections graph link to "Runbook Search Card"
-
-  Scenario: Toggle toolbox panel visibility
-    Given the Holder frontend is running
-    When I open the toolbox panel
-    Then I should see the toolbox panel
-    And I toggle the toolbox panel
-    Then I should not see the toolbox panel
-
-  Scenario: Walk toolbox views
-    Given the Holder frontend is running
-    When I open the toolbox panel
-    And I switch to toolbox tool "Terminals"
-    Then I should see toolbox content "New Terminal"
-    When I toggle the toolbox panel
-    Then I should not see the toolbox panel
 
   Scenario: Walk the project's places
     Given the Holder frontend is running

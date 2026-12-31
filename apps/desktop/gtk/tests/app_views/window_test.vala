@@ -661,8 +661,10 @@ private void test_the_window_menu_opens_its_pages_and_dialogs() {
     var w = f.window;
     var workspace = w.workspace_for_tests;
 
-    w.handle_toggle_toolbox_action();
-    assert(workspace.toolbox.widget.get_visible());
+    w.handle_toggle_terminal_action();
+    assert(workspace.is_terminal_visible());
+    w.handle_toggle_terminal_action();
+    assert(!workspace.is_terminal_visible());
     w.handle_find_replace_action();
     assert(workspace.get_find_text() == "");
 
@@ -894,17 +896,11 @@ private void test_the_workspace_panels_follow_their_toggles() {
     assert(!workspace.is_ai_panel_visible());
     w.refresh_ai_status();
 
-    w.on_workspace_toolbox_toggled(true);
-    assert(workspace.toolbox.widget.get_visible());
-    w.on_workspace_toolbox_toggled(false);
-    assert(!workspace.toolbox.widget.get_visible());
     w.on_workspace_troubleshooting_requested();
     assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.AboutDialog));
     assert(((HolderLinux.AboutDialog) w.get_visible_dialog()).shown_category() == "troubleshooting");
     ((!) w.get_visible_dialog()).force_close();
 
-    w.on_navigation_loading_changed(true);
-    w.on_navigation_loading_changed(false);
 
     assert(!w.on_window_close_requested());
     assert(f.settings.get_int(HolderLinux.AppSettings.KEY_SIDEBAR_WIDTH) == 300);
@@ -3442,34 +3438,34 @@ private void test_holderctl_is_found_or_its_absence_logged() {
     }
 }
 
-private void test_f9_toggles_the_toolbox_unless_a_terminal_has_focus() {
+private string wt_terminal_entry(HolderLinux.WorkspacePane workspace) {
+    var label = workspace.terminal_menu.get_item_attribute_value(0, GLib.Menu.ATTRIBUTE_LABEL, VariantType.STRING);
+    return label.get_string();
+}
+
+private void test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back() {
     var f = new WindowFixture();
     f.open_loaded();
+    f.open_card("c1");
     var workspace = f.window.workspace_for_tests;
-    var root = (!) ((Adw.ToastOverlay) f.window.get_content()).get_child();
-
-    assert(av_press(root, Gdk.Key.F9));
-    assert(workspace.toolbox.widget.get_visible());
-    assert(!av_press(root, Gdk.Key.F9, Gdk.ModifierType.CONTROL_MASK));
-    assert(!av_press(root, Gdk.Key.F8));
+    assert(wt_terminal_entry(workspace) == "Terminal");
 #if HOLDER_TERMINAL_VTE
-    workspace.toolbox.show_tool("terminals");
-    Gtk.Widget? terminal = null;
-    assert(wait_for_condition(() => {
-        foreach (var widget in av_descendants(workspace.toolbox.widget)) {
-            if (widget is Vte.Terminal && widget.get_mapped()) {
-                terminal = widget;
-                return true;
-            }
-        }
-        return false;
-    }));
-    ((!) terminal).grab_focus();
-    assert(wait_for_condition(() => f.window.get_focus() == terminal));
-    // The terminal keeps F9 for the program running in it.
-    assert(!av_press(root, Gdk.Key.F9));
-    assert(workspace.toolbox.widget.get_visible());
+    // No shell runs before somebody asks for one.
+    assert(!f.debug_contains("Terminal spawned"));
 #endif
+
+    ((GLib.ActionGroup) f.window).activate_action("toggle-terminal", null);
+    assert(workspace.is_terminal_visible());
+    assert(wt_terminal_entry(workspace) == "Hide Terminal");
+#if HOLDER_TERMINAL_VTE
+    assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
+    assert(wait_for_condition(() => f.debug_contains("Terminal spawned")));
+#endif
+
+    av_button_with_tooltip(workspace.toolbox.terminal_panel.widget, "Hide the terminal").clicked();
+    assert(!workspace.is_terminal_visible());
+    assert(wt_terminal_entry(workspace) == "Terminal");
+    assert(wait_for_condition(() => f.window.get_focus() == workspace.editor_view));
     f.destroy();
 }
 
@@ -4924,7 +4920,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
-    av_add_test("/app_views/window/f9", test_f9_toggles_the_toolbox_unless_a_terminal_has_focus);
+    av_add_test("/app_views/window/terminal", test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back);
     av_add_test("/app_views/window/icon_without_id", test_an_app_without_an_id_uses_holders_icon);
     av_add_test("/app_views/window/selection_and_edits", test_selection_and_editor_changes_reach_the_controller);
     av_add_test("/app_views/window/edits_without_card", test_editor_changes_without_a_card_are_ignored);

@@ -392,7 +392,7 @@ internal fun defaultShowDeviceKey(remoteUrl: String, syncStatus: GitSyncStatus?)
 /** The SSH key the project signs in with at [remote], for someone setting up Git by hand. On their own
  * server it's the phone's, until they ask for one for this project alone. */
 @Composable
-private fun DeviceKeySection(project: HolderProject, remote: String, output: OutputLog) {
+internal fun DeviceKeySection(project: HolderProject, remote: String, output: OutputLog) {
     val scope = rememberCoroutineScope()
     val onGitHub = parseGitHubOwnerRepo(remote) != null
     var own by remember(project.projectId, remote) { mutableStateOf(onGitHub) }

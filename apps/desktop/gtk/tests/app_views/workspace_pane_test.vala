@@ -18,7 +18,6 @@ private class RecordingWorkspace : WorkspaceFixture {
         w.explorer_panel_toggled.connect((visible) => { events.add("explorer|" + visible.to_string()); });
         w.ai_panel_toggled.connect((visible) => { events.add("ai|" + visible.to_string()); });
         w.asset_preview_toggled.connect((visible) => { events.add("asset_preview|" + visible.to_string()); });
-        w.toolbox_toggled.connect((visible) => { events.add("toolbox|" + visible.to_string()); });
         w.troubleshooting_requested.connect(() => { events.add("troubleshooting"); });
         w.search_activated.connect(() => { events.add("search_activated"); });
         w.search_changed.connect(() => { events.add("search_changed"); });
@@ -124,12 +123,9 @@ private void test_the_header_buttons_raise_their_requests() {
     f.toggle("Toggle explorer panel").set_active(false);
     f.toggle("Toggle Intelligence panel").set_active(true);
     f.toggle("Toggle Asset Preview").set_active(true);
-    f.toggle("Toggle project toolbox panel").set_active(true);
-    f.workspace.toggle_toolbox();
 
     string[] expected = {
-        "refresh", "new_project", "new_card", "explorer|false", "ai|true", "asset_preview|true",
-        "toolbox|true", "toolbox|false"
+        "refresh", "new_project", "new_card", "explorer|false", "ai|true", "asset_preview|true"
     };
     assert(f.events.size == expected.length);
     for (int i = 0; i < expected.length; i++) {
@@ -569,11 +565,11 @@ private Gtk.Paned av_ancestor_paned(Gtk.Widget widget, int nth) {
 private void test_panels_open_at_their_remembered_widths() {
     var f = new RecordingWorkspace();
     // Opened before the window has a size, each panel waits for one, then gives up.
-    f.workspace.set_toolbox_visible(true);
+    f.workspace.set_terminal_visible(true);
     f.workspace.set_ai_panel_visible(true);
     f.workspace.set_asset_preview_visible(true);
     av_settle();
-    f.workspace.set_toolbox_visible(false);
+    f.workspace.set_terminal_visible(false);
     f.workspace.set_ai_panel_visible(false);
     f.workspace.set_asset_preview_visible(false);
     f.present();
@@ -607,19 +603,17 @@ private void test_panels_open_at_their_remembered_widths() {
     f.workspace.asset_preview.close_requested();
     assert(!f.toggle("Toggle Asset Preview").get_active());
 
-    f.workspace.set_toolbox_visible(true);
-    assert(f.workspace.toolbox.widget.get_visible());
-    assert(f.workspace.toolbox.widget.get_reveal_child());
-    var content_paned = (Gtk.Paned) (!) f.workspace.toolbox.widget.get_parent();
+    f.workspace.set_terminal_visible(true);
+    assert(f.workspace.toolbox.terminal_panel.widget.get_visible());
+    var content_paned = (Gtk.Paned) (!) f.workspace.toolbox.terminal_panel.widget.get_parent();
     assert(wait_for_condition(() => content_paned.get_position() > 0));
-    f.workspace.set_toolbox_visible(true);
-    f.workspace.set_toolbox_visible(false);
-    assert(!f.workspace.toolbox.widget.get_visible());
+    f.workspace.set_terminal_visible(true);
+    f.workspace.set_terminal_visible(false);
+    assert(!f.workspace.toolbox.terminal_panel.widget.get_visible());
 
     f.workspace.show_tag("boiler");
     assert(f.workspace.is_card_details_visible());
     assert(f.workspace.toolbox.card_details.page_name() == "tags");
-    assert(!f.toggle("Toggle project toolbox panel").get_active());
     f.destroy();
 }
 

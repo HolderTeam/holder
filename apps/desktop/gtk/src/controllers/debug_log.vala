@@ -23,15 +23,19 @@ public class DebugLog : Object {
             buffer.get_iter_at_offset(out start, last_end);
             buffer.get_end_iter(out end);
             buffer.delete(ref start, ref end);
-            buffer.insert(ref start, " (×%d)\n".printf(times), -1);
+            buffer.insert(ref start, " (×%d, last %s)\n".printf(times, now()), -1);
             return;
         }
         buffer.get_end_iter(out end);
-        buffer.insert(ref end, "[%s] %s".printf(new DateTime.now_local().format("%H:%M:%S"), line), -1);
+        buffer.insert(ref end, "[%s] %s".printf(now(), line), -1);
         last_line = line;
         times = 1;
         last_end = end.get_offset();
         buffer.insert(ref end, "\n", -1);
+    }
+
+    private static string now() {
+        return new DateTime.now_local().format("%H:%M:%S");
     }
 
     public string text() {

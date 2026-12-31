@@ -149,7 +149,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_flowboard_new_child_card_requested();
     public abstract void on_move_card_to_project_requested();
     public abstract void on_move_selected_card_to_trash_requested();
-    public abstract void on_toggle_toolbox_requested();
+    public abstract void on_toggle_terminal_requested();
     public abstract void on_find_replace_requested();
     public abstract void on_print_requested();
     public abstract void on_email_card_requested();
@@ -177,7 +177,6 @@ internal interface IWorkspaceEventSink : Object {
     public abstract void on_workspace_new_card_requested();
     public abstract void on_workspace_explorer_panel_toggled(bool visible);
     public abstract void on_workspace_ai_panel_toggled(bool visible);
-    public abstract void on_workspace_toolbox_toggled(bool visible);
     public abstract void on_workspace_troubleshooting_requested();
     public abstract void on_workspace_search_activated();
     public abstract void on_workspace_search_changed();
@@ -196,7 +195,6 @@ internal interface IWorkspaceEventSource : Object {
     public abstract signal void new_card_requested();
     public abstract signal void explorer_panel_toggled(bool visible);
     public abstract signal void ai_panel_toggled(bool visible);
-    public abstract signal void toolbox_toggled(bool visible);
     public abstract signal void troubleshooting_requested();
     public abstract signal void search_activated();
     public abstract signal void search_changed();
@@ -240,7 +238,6 @@ internal interface IWindowLifecycleEventSink : Object {
 internal interface IWindowStateEventSink : Object {
     public abstract void on_root_paned_position_changed(int position);
     public abstract void on_app_state_changed();
-    public abstract void on_navigation_loading_changed(bool loading);
 }
 
 // A tiny stand-in for src/controllers/trash.vala's TrashController: the only member
@@ -333,7 +330,6 @@ public class WorkspacePane : Object {
     public signal void new_card_requested();
     public signal void explorer_panel_toggled(bool visible);
     public signal void ai_panel_toggled(bool visible);
-    public signal void toolbox_toggled(bool visible);
     public signal void troubleshooting_requested();
     public signal void search_activated();
     public signal void search_changed();
@@ -432,7 +428,7 @@ public class MainWindow : Object {
     public int handle_new_card_action_calls = 0;
     public int handle_flowboard_new_child_card_action_calls = 0;
     public int handle_move_selected_card_to_trash_action_calls = 0;
-    public int handle_toggle_toolbox_action_calls = 0;
+    public int handle_toggle_terminal_action_calls = 0;
     public int handle_find_replace_action_calls = 0;
     public int handle_print_action_calls = 0;
     public int handle_show_preferences_action_calls = 0;
@@ -450,8 +446,6 @@ public class MainWindow : Object {
     public bool last_on_workspace_explorer_panel_toggled_visible = false;
     public int on_workspace_ai_panel_toggled_calls = 0;
     public bool last_on_workspace_ai_panel_toggled_visible = false;
-    public int on_workspace_toolbox_toggled_calls = 0;
-    public bool last_on_workspace_toolbox_toggled_visible = false;
     public int on_workspace_troubleshooting_requested_calls = 0;
     public int on_workspace_search_activated_calls = 0;
     public int on_workspace_search_changed_calls = 0;
@@ -490,8 +484,6 @@ public class MainWindow : Object {
     public int on_root_paned_position_changed_calls = 0;
     public int last_on_root_paned_position_changed_position = 0;
     public int on_app_state_changed_calls = 0;
-    public int on_navigation_loading_changed_calls = 0;
-    public bool last_on_navigation_loading_changed_loading = false;
 
     public void set_status(string text) {
         set_status_calls++;
@@ -789,10 +781,10 @@ public class MainWindow : Object {
         call_log.add("handle_move_selected_card_to_trash_action");
     }
 
-    public void handle_toggle_toolbox_action() {
-        handle_toggle_toolbox_action_calls++;
+    public void handle_toggle_terminal_action() {
+        handle_toggle_terminal_action_calls++;
         calls++;
-        call_log.add("handle_toggle_toolbox_action");
+        call_log.add("handle_toggle_terminal_action");
     }
 
     public void handle_find_replace_action() {
@@ -870,13 +862,6 @@ public class MainWindow : Object {
         calls++;
         call_log.add("on_workspace_ai_panel_toggled");
         last_on_workspace_ai_panel_toggled_visible = visible;
-    }
-
-    public void on_workspace_toolbox_toggled(bool visible) {
-        on_workspace_toolbox_toggled_calls++;
-        calls++;
-        call_log.add("on_workspace_toolbox_toggled");
-        last_on_workspace_toolbox_toggled_visible = visible;
     }
 
     public void on_workspace_troubleshooting_requested() {
@@ -1025,13 +1010,6 @@ public class MainWindow : Object {
         on_app_state_changed_calls++;
         calls++;
         call_log.add("on_app_state_changed");
-    }
-
-    public void on_navigation_loading_changed(bool loading) {
-        on_navigation_loading_changed_calls++;
-        calls++;
-        call_log.add("on_navigation_loading_changed");
-        last_on_navigation_loading_changed_loading = loading;
     }
 
 }
@@ -1494,8 +1472,8 @@ private void test_window_action_sink_forwards_every_action() {
     sink.on_move_selected_card_to_trash_requested();
     assert(mw.handle_move_selected_card_to_trash_action_calls == 1);
 
-    sink.on_toggle_toolbox_requested();
-    assert(mw.handle_toggle_toolbox_action_calls == 1);
+    sink.on_toggle_terminal_requested();
+    assert(mw.handle_toggle_terminal_action_calls == 1);
 
     sink.on_find_replace_requested();
     assert(mw.handle_find_replace_action_calls == 1);
@@ -1572,9 +1550,6 @@ private void test_workspace_event_sink_forwards_every_event() {
     sink.on_workspace_ai_panel_toggled(true);
     assert(mw.on_workspace_ai_panel_toggled_calls == 1);
 
-    sink.on_workspace_toolbox_toggled(true);
-    assert(mw.on_workspace_toolbox_toggled_calls == 1);
-
     sink.on_workspace_troubleshooting_requested();
     assert(mw.on_workspace_troubleshooting_requested_calls == 1);
 
@@ -1635,11 +1610,6 @@ private void test_workspace_event_source_forwards_every_signal() {
     src.ai_panel_toggled.connect((v) => { ai_visible = v; });
     workspace.ai_panel_toggled(true);
     assert(ai_visible);
-
-    bool toolbox_visible = false;
-    src.toolbox_toggled.connect((v) => { toolbox_visible = v; });
-    workspace.toolbox_toggled(true);
-    assert(toolbox_visible);
 
     int debug_panel_calls = 0;
     src.troubleshooting_requested.connect(() => { debug_panel_calls++; });
@@ -1780,10 +1750,6 @@ private void test_state_event_sink_forwards_every_event() {
 
     sink.on_app_state_changed();
     assert(mw.on_app_state_changed_calls == 1);
-
-    sink.on_navigation_loading_changed(true);
-    assert(mw.on_navigation_loading_changed_calls == 1);
-    assert(mw.last_on_navigation_loading_changed_loading);
 }
 
 private void test_local_info_logger_forwards_to_toolbox() {

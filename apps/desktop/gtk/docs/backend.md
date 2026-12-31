@@ -22,7 +22,7 @@ as "a client is here" and does not idle out under it; the app reconnects with a 
 backend up again each time if the connection drops. The stream currently serves as a keepalive.
 
 When running from a source tree, set `HOLDER_CTL` to a built `holderctl`; `./make.sh run` does this itself when
-`daemon/build/holderctl` exists in this repository. The Debug tool says what was used or why the step was skipped.
+`daemon/build/holderctl` exists in this repository. About Holder → Troubleshooting says what was used or why the step was skipped.
 
 ### Diagnosing failed API requests
 
@@ -31,7 +31,7 @@ errors, and unreadable response envelopes. This covers startup health checks,
 project and card operations, and storage setup. Error feedback gives the next
 step and keeps specific server advice for validation failures and conflicts.
 
-The Debug tool records the HTTP method, route with IDs omitted, failure
+About Holder → Troubleshooting records the HTTP method, route with IDs omitted, failure
 category, elapsed time, and HTTP status or transport error code. Request
 diagnostics leave out URLs, headers, query values, bodies, and raw error text.
 When no window is listening, the same diagnostic is available in GLib debug

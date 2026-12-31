@@ -68,6 +68,11 @@ object GitHubBackfill {
         return eligibleProjects(allProjects)
     }
 
+    /** The projects to offer once the person's Home has come to this phone, if they're signed in.
+     * Never before that: this phone's own Home has no remote either, and is about to move into it. */
+    suspend fun toOfferAfterJoiningHome(context: Context): List<HolderProject> =
+        if (GitHubConnection.status(context) is GitHubStatus.Connected) checkAndMarkOfferedOnce(context) else emptyList()
+
     /** Runs [GitHubConnection.ensureProjectRepo] + `HolderNative.updateProjectGitRemote`, then
      * the first sync (a project counts as synced only once that succeeds), for
      * each of [projects], **one at a time, never in parallel** -- concurrent

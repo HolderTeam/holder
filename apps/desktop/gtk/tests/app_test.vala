@@ -72,8 +72,9 @@ private void test_constructor_registers_expected_accels() {
     assert(save.length == 1);
     assert(contains_strv(save, "<Primary>s") || contains_strv(save, "<Control>s"));
 
-    var toolbox = app.get_accels_for_action("win.toggle-toolbox");
-    assert(toolbox.length == 0);
+    var terminal = app.get_accels_for_action("win.toggle-terminal");
+    assert(terminal.length == 1);
+    assert(contains_strv(terminal, "<Primary>grave") || contains_strv(terminal, "<Control>grave"));
 
     var flowboard_child = app.get_accels_for_action("win.flowboard-new-child-card");
     assert(flowboard_child.length == 1);

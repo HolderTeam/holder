@@ -66,9 +66,9 @@ private void test_wanted_width_is_the_dragged_one_or_a_default() {
 
 private void test_toolbox_position_stays_within_bounds() {
     // The panel trackers share WorkspaceLayout with the toolbox split.
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(1000, 100, 900) == 500);
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(1000, 600, 900) == 600);
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(1000, 100, 300) == 300);
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(1000, 100, 900) == 600);
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(1000, 700, 900) == 700);
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(1000, 100, 300) == 300);
 }
 
 public static int main(string[] args) {

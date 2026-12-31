@@ -19,7 +19,6 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     var resources = controller.load("resources");
     var milestones = controller.load("milestones");
     var history = controller.load("history");
-    var terminals = controller.load("terminals");
     var sync = controller.load("sync");
     var trash = controller.load("trash");
 
@@ -27,7 +26,6 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     assert(resources.title == "Resources");
     assert(milestones.title == "Milestones");
     assert(history.title == "History");
-    assert(terminals.title == "Terminals");
     assert(sync.title == "Syncing");
     assert(trash.title == "Trash");
 }

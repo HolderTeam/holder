@@ -356,51 +356,6 @@ private class TerminalViewHarness : Object {
     }
 }
 
-// ---- adapter surface -----------------------------------------------------------------------------
-
-private void test_adapter_identity_and_navigation() {
-    var h = new TerminalViewHarness(wt_ready());
-    assert(h.view.tool_id == "terminals");
-    assert(h.view.tool_label == "Terminals");
-    assert(h.view.get_content_widget() == h.view.widget);
-    assert(h.view.get_actions_widget() != null);
-    assert(!h.view.captures_application_shortcuts(null));
-    assert(!h.view.captures_application_shortcuts(h.view.widget));
-
-    int done = 0;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        assert(h.view.navigate_to_projects_root.end(res));
-        done++;
-    });
-    h.view.navigate_to_project_root.begin("p1", (obj, res) => {
-        assert(h.view.navigate_to_project_root.end(res));
-        done++;
-    });
-    h.view.navigate_to_card.begin("c1", (obj, res) => {
-        assert(h.view.navigate_to_card.end(res));
-        done++;
-    });
-    assert(wait_for_condition(() => done == 3));
-    h.cleanup();
-}
-
-private void test_scope_snapshot_reports_loading_while_discovery_runs() {
-    var h = new TerminalViewHarness(wt_ready(), true);
-    var project = (HolderLinux.Project) h.projects.get_item(0);
-    var card = (HolderLinux.CardSummary) h.cards.get_item(0);
-
-    var loading = h.view.get_scope_snapshot(project, card);
-    assert(loading.is_loading);
-    assert(loading.tool_id == "terminals");
-    assert(loading.project_id == "p1");
-    assert(loading.card_id == "c1");
-
-    h.discovery.release();
-    h.settle();
-    assert(!h.view.get_scope_snapshot(project, null).is_loading);
-    h.cleanup();
-}
-
 // ---- prerequisites -------------------------------------------------------------------------------
 
 private void test_checking_page_shows_until_discovery_finishes() {
@@ -903,8 +858,6 @@ public static int main(string[] args) {
     Adw.init();
     startup_step("adding tests");
 
-    Test.add_func("/holder/windows-terminal-view/adapter", test_adapter_identity_and_navigation);
-    Test.add_func("/holder/windows-terminal-view/scope-loading", test_scope_snapshot_reports_loading_while_discovery_runs);
     Test.add_func("/holder/windows-terminal-view/checking-page", test_checking_page_shows_until_discovery_finishes);
     Test.add_func("/holder/windows-terminal-view/powershell-missing", test_missing_powershell_offers_install_and_manual_link);
     Test.add_func("/holder/windows-terminal-view/terminal-missing", test_missing_windows_terminal_hides_install_and_manual_link);

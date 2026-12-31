@@ -16,20 +16,38 @@ private class BrokenHealthApi : MainControllerFakeApi {
     }
 }
 
+private class SilentHealthApi : MainControllerFakeApi {
+    public SourceFunc? answer = null;
+
+    public override async HolderLinux.HealthInfo get_health_info() throws Error {
+        answer = get_health_info.callback;
+        yield;
+        throw new IOError.TIMED_OUT("Timed out");
+    }
+}
+
 private class AboutFixture : Object {
     public Adw.Window window = new Adw.Window() { default_width = 1000, default_height = 800 };
     public HolderLinux.DebugLog log = new HolderLinux.DebugLog();
     public SharingClipboard clipboard = new SharingClipboard();
     public HolderLinux.AboutDialog dialog;
 
-    public AboutFixture(HolderLinux.IHolderApi? api) {
+    public AboutFixture(HolderLinux.IHolderApi? api, bool answers = true, int lines = 0) {
         var context = new AboutInfoContext() { api = api };
+        for (var i = 0; i < lines; i++) log.append("Before it was opened, this happened, and it needs more than a line: %d".printf(i));
         log.append("STATUS: Ready");
         dialog = new HolderLinux.AboutDialog(
             log, new HolderLinux.LocalInfoFlowController(context, new HolderLinux.LocalInfoController()), clipboard);
         window.present();
         dialog.present(window);
-        assert(wait_for_condition(() => dialog.copy_info_btn.sensitive));
+        // Nothing is asked of the service until somebody looks.
+        av_settle();
+        assert(dialog.info_row.subtitle == "Looking…");
+        // There is nothing to search here, so Ctrl+F doesn't leave the page.
+        dialog.split.show_content = true;
+        assert(!HolderLinux.SettingsDialog.start_search(dialog, null) && dialog.split.show_content);
+        dialog.show_category(HolderLinux.AboutDialog.TROUBLESHOOTING);
+        if (answers) assert(wait_for_condition(() => dialog.info_row.subtitle != "Looking…"));
     }
 
     public void destroy() {
@@ -40,7 +58,6 @@ private class AboutFixture : Object {
 
 private void test_troubleshooting_has_what_a_helper_needs() {
     var f = new AboutFixture(new MainControllerFakeApi());
-    f.dialog.show_category(HolderLinux.AboutDialog.TROUBLESHOOTING);
     assert(f.dialog.info_row.subtitle == "Its service is running.");
     f.dialog.copy_info_btn.clicked();
     assert(f.clipboard.text.has_prefix("# Holder " + HolderLinux.VERSION));
@@ -68,10 +85,36 @@ private void test_troubleshooting_has_what_a_helper_needs() {
     f.destroy();
 }
 
+private void test_the_log_opens_at_its_newest_line() {
+    // A few lines more than fit, as shortly after a start, and many.
+    foreach (var lines in new int[] {15, 25, 40, 400}) {
+        var f = new AboutFixture(new MainControllerFakeApi(), true, lines);
+        var place = f.dialog.log_scroll.vadjustment;
+        assert(wait_for_condition(() => place.page_size > 100 && place.upper > place.page_size
+            && place.value + place.page_size >= place.upper - 1));
+        // The view is still being measured after that.
+        for (var i = 0; i < 5; i++) av_settle();
+        f.log.append("one more");
+        assert(wait_for_condition(() => place.value + place.page_size >= place.upper - 1));
+        f.destroy();
+    }
+}
+
 private void test_troubleshooting_works_without_the_service() {
     var f = new AboutFixture(null);
     assert(f.dialog.info_row.subtitle == "It isn't connected to its service.");
     assert(f.dialog.info_text.label.contains("Not connected"));
+    f.destroy();
+
+    // One that hangs is when somebody needs to copy this.
+    var silent = new SilentHealthApi();
+    f = new AboutFixture(silent, false);
+    assert(wait_for_condition(() => silent.answer != null));
+    f.dialog.copy_info_btn.clicked();
+    assert(f.clipboard.text.contains("- System: ") && f.clipboard.text.contains("hasn't answered yet"));
+    var answer = (owned) silent.answer;
+    answer();
+    assert(wait_for_condition(() => f.dialog.info_text.label.contains("Timed out")));
     f.destroy();
 
     f = new AboutFixture(new BrokenHealthApi());
@@ -81,8 +124,16 @@ private void test_troubleshooting_works_without_the_service() {
     f.destroy();
 }
 
+private void test_a_macs_version_is_read() {
+    assert(HolderLinux.AboutDialog.mac_version("<dict>\n\t<key>ProductName</key>\n\t<string>macOS</string>\n" +
+        "\t<key>ProductVersion</key>\n\t<string>27.0.1</string>\n</dict>") == "27.0.1");
+    assert(HolderLinux.AboutDialog.mac_version("") == "");
+}
+
 internal void register_about_dialog_tests() {
     av_add_test("/app_views/about/troubleshooting", test_troubleshooting_has_what_a_helper_needs);
+    av_add_test("/app_views/about/opens_at_newest", test_the_log_opens_at_its_newest_line);
+    av_add_test("/app_views/about/mac_version", test_a_macs_version_is_read);
     av_add_test("/app_views/about/without_service", test_troubleshooting_works_without_the_service);
 }
 

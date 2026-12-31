@@ -2891,38 +2891,6 @@ panel_width_tracker_test_exe = executable(
 
 test('holder-gtk-panel-width-tracker-tests', panel_width_tracker_test_exe)
 
-toolbox_header_breadcrumbs_test_exe = executable(
-  'holder-gtk-toolbox-header-breadcrumbs-tests',
-  [
-    'src/models/server.vala',
-    'src/models/project.vala',
-    'src/models/card.vala',
-    'src/models/flowboard.vala',
-    'src/models/ai.vala',
-    'src/models/git.vala',
-    'src/models/recovery.vala',
-    'src/models/card_context.vala',
-    'src/models/activity_details.vala',
-    'src/models/nudges.vala',
-    'src/models/toolbox_nav.vala',
-    'src/controllers/toolbox_header_breadcrumbs.vala',
-    'tests/toolbox_header_breadcrumbs_test.vala',
-  ],
-  dependencies: [
-    dependency('gio-2.0'),
-    dependency('gee-0.8'),
-    dependency('json-glib-1.0'),
-  ],
-  vala_args: [
-    '--target-glib=2.70',
-    '--internal-header=holder-gtk-toolbox-header-breadcrumbs-tests.p/internal.h',
-  ],
-  c_args: vala_generated_c_args,
-  install: false,
-)
-
-test('holder-gtk-toolbox-header-breadcrumbs-tests', toolbox_header_breadcrumbs_test_exe)
-
 markdown_key_map_test_exe = executable(
   'holder-gtk-markdown-key-map-tests',
   [
@@ -5246,41 +5214,6 @@ toolbox_breadcrumb_controller_test_exe = executable(
 )
 
 test('holder-gtk-toolbox-breadcrumb-controller-tests', toolbox_breadcrumb_controller_test_exe)
-
-tool_shell_test_exe = executable(
-  'holder-gtk-tool-shell-tests',
-  [
-    'src/models/server.vala',
-    'src/models/project.vala',
-    'src/models/card.vala',
-    'src/models/flowboard.vala',
-    'src/models/ai.vala',
-    'src/models/git.vala',
-    'src/models/recovery.vala',
-    'src/models/card_context.vala',
-    'src/models/activity_details.vala',
-    'src/models/nudges.vala',
-    'src/models/toolbox_nav.vala',
-    'src/views/components/navigation_breadcrumbs.vala',
-    'src/views/components/tool_action_bar.vala',
-    'src/views/toolbox/tool_shell.vala',
-    'tests/tool_shell_test.vala',
-  ],
-  dependencies: [
-    dependency('gtk4'),
-    dependency('libadwaita-1'),
-    dependency('gio-2.0'),
-    dependency('gee-0.8'),
-  ],
-  vala_args: [
-    '--target-glib=2.70',
-    '--internal-header=holder-gtk-tool-shell-tests.p/internal.h',
-  ],
-  c_args: vala_generated_c_args,
-  install: false,
-)
-
-test('holder-gtk-tool-shell-tests', tool_shell_test_exe)
 
 toolbox_small_views_test_exe = executable(
   'holder-gtk-toolbox-small-views-tests',
