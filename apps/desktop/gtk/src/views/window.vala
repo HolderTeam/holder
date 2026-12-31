@@ -125,6 +125,8 @@ public class MainWindow : Adw.ApplicationWindow {
     private InlineImageRefresh inline_image_refresh; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AttachmentSelection attachment_selection = new AttachmentSelection();
     private Gee.HashSet<string> missing_project_ids = new Gee.HashSet<string>();
+    private bool settings_lead_back = false;
+    private signal void missing_projects_listed(Gee.ArrayList<MissingProject> missing);
     private AssetImportFlow asset_import_flow; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private AiPanelEventOrchestrator ai_panel_event_orchestrator; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private FindReplaceController find_replace_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -577,7 +579,7 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
         asset_preview.translation_languages_requested.connect(show_language_preferences);
-        workspace.languages.overrides_requested.connect(show_project_overrides);
+        workspace.languages.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
             var extraction_id = saved_pdf_extraction_id;
@@ -2639,6 +2641,7 @@ public class MainWindow : Adw.ApplicationWindow {
             missing_project_ids.clear();
             foreach (var project in missing) missing_project_ids.add(project.project_id);
             sidebar.set_missing_projects_summary(MissingProjectsText.summary(missing));
+            missing_projects_listed(missing);
         } catch (Error e) {
             log_debug_line("PROJECTS could not list those not on this device: %s".printf(e.message));
         }
@@ -2650,8 +2653,12 @@ public class MainWindow : Adw.ApplicationWindow {
         if (api == null || missing_api == null) return;
         var dialog = new MissingProjectsDialog((!) api, (!) missing_api);
         dialog.project_arrived.connect((project_id, show) => {
-            if (show) controller.reload_everything_with_selection.begin(project_id, null);
-            else refresh_project_list.begin();
+            if (show) {
+                close_preferences();
+                controller.reload_everything_with_selection.begin(project_id, null);
+            } else {
+                refresh_project_list.begin();
+            }
             refresh_missing_projects.begin();
         });
         dialog.refresh.begin();
@@ -2827,12 +2834,20 @@ public class MainWindow : Adw.ApplicationWindow {
         if (controller.select_ai_thread_by_id(thread_id)) workspace.show_ai_assistant();
     }
 
-    private PreferencesDialog show_preferences_dialog() {
+    internal PreferencesDialog show_preferences_dialog() {
         var open = get_visible_dialog() as PreferencesDialog;
         if (open != null) return (!) open;
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
+        // Off until the fixes for the security review have been checked (#1014). The daemon has the same switch.
+        var devices_group = new DevicesGroup(Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE") == "1");
+        devices_group.phone_requested.connect(show_add_device);
+        // What follows ends in the window, with another Home in it.
+        devices_group.import_requested.connect(() => { close_preferences(); show_use_my_home(); });
+        var projects_group = new ProjectSyncGroup(sync_overview);
+        projects_group.settings_requested.connect((project_id) => { leave_preferences_for_project(project_id, "sync"); });
+        projects_group.missing_requested.connect(show_missing_projects);
         var dialog = window_actions_adapter.show_preferences(
             editor_buffer,
             editor_view,
@@ -2840,7 +2855,7 @@ public class MainWindow : Adw.ApplicationWindow {
             settings,
             editor_font_style,
             workspace.languages.page,
-            { safe_group, new ProjectSyncGroup(sync_overview) },
+            { safe_group, devices_group, projects_group },
             listed_projects()
         );
         dialog.privacy_page.add(ai_panel.assignments.permissions());
@@ -2848,7 +2863,10 @@ public class MainWindow : Adw.ApplicationWindow {
             // Otherwise the changed setting is applied, unless the project shown has its own.
             if (settings == null) set_inline_image_previews_enabled(enabled);
         });
-        dialog.overrides_requested.connect(show_project_overrides);
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(this, missing_projects_listed.connect((missing) => { projects_group.show_missing(missing); }));
+        refresh_missing_projects.begin();
+        dialog.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
         workspace.languages.rows_changed.connect(dialog.search_again);
@@ -2933,17 +2951,29 @@ public class MainWindow : Adw.ApplicationWindow {
 
     // From Preferences, and back to the same page there afterwards. It's opened anew, as the project
     // may have other overrides by then.
-    private void show_project_overrides(string project_id) {
+    private void close_preferences() {
+        for (uint i = 0; i < dialogs.get_n_items(); i++) {
+            var open = dialogs.get_item(i) as PreferencesDialog;
+            if (open != null) {
+                ((!) open).close();
+                return;
+            }
+        }
+    }
+
+    // Closing the project's settings leads back.
+    private void leave_preferences_for_project(string project_id, string page) {
         var open = get_visible_dialog() as PreferencesDialog;
         var category = open == null ? "editor" : ((!) open).shown_category();
         if (open != null) ((!) open).close();
-        var dialog = show_project_settings(project_id, "overrides");
+        var dialog = show_project_settings(project_id, page);
         if (dialog == null) return;
+        settings_lead_back = true;
         var handlers = SignalScope.until_closed((!) dialog);
         handlers.add((!) dialog, ((!) dialog).closed.connect(() => {
             // Not when it was left for something else, or with the window.
             Idle.add(() => {
-                if (get_mapped() && get_visible_dialog() == null) show_preferences_dialog().show_category(category);
+                if (settings_lead_back && get_mapped() && get_visible_dialog() == null) show_preferences_dialog().show_category(category);
                 return Source.REMOVE;
             });
         }));
@@ -2976,8 +3006,7 @@ public class MainWindow : Adw.ApplicationWindow {
             });
         });
         sync.help_requested.connect(() => {
-            var open = get_visible_dialog() as ProjectSettingsDialog;
-            if (open != null) ((!) open).close();
+            leave_project_settings();
             show_tool_help_page("sync");
         });
         sync.compare_requested.connect((original_id, copy_id) => {
@@ -3008,10 +3037,16 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private delegate void InProject();
 
-    // Settings can be open for a project that isn't.
-    private async void leave_settings_for_card(string project_id, owned InProject then) {
+    // For something in the window, so not back to the preferences they may have been opened from.
+    private void leave_project_settings() {
+        settings_lead_back = false;
         var open = get_visible_dialog() as ProjectSettingsDialog;
         if (open != null) ((!) open).close();
+    }
+
+    // Settings can be open for a project that isn't.
+    private async void leave_settings_for_card(string project_id, owned InProject then) {
+        leave_project_settings();
         if (controller.selected_project_id() != project_id) {
             yield selection_intent_orchestrator.select_project_with_transition(project_id);
         }
@@ -3019,8 +3054,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void leave_settings_for_new_project() {
-        var open = get_visible_dialog() as ProjectSettingsDialog;
-        if (open != null) ((!) open).close();
+        leave_project_settings();
         show_new_project_dialog();
     }
 

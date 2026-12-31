@@ -395,6 +395,53 @@ private void test_sync_groups_are_freed() {
     lt_check("SafetyLine", new HolderLinux.SafetyLine(f.overview));
     lt_check("KeepSafeGroup", new HolderLinux.KeepSafeGroup(f.overview));
     lt_check("ProjectSyncGroup", new HolderLinux.ProjectSyncGroup(f.overview));
+    lt_check("DevicesGroup", new HolderLinux.DevicesGroup(true));
+}
+
+private void test_preferences_lead_to_a_projects_settings() {
+    var f = new SyncOverviewFixture();
+    var group = new HolderLinux.ProjectSyncGroup(f.overview);
+    var asked = "";
+    group.settings_requested.connect((project_id) => { asked = project_id; });
+    av_button_with_label(so_row(group, "Garden & <Shed>"), "Settings…").clicked();
+    assert(asked == "garden");
+}
+
+private void test_preferences_say_which_projects_arent_here() {
+    var f = new SyncOverviewFixture();
+    var group = new HolderLinux.ProjectSyncGroup(f.overview);
+    var row = (Adw.ActionRow) (!) group.missing_btn.get_ancestor(typeof(Adw.ActionRow));
+    assert(!row.visible);
+    var missing = new Gee.ArrayList<HolderLinux.MissingProject>();
+    // Without any it's still the way to look.
+    group.show_missing(missing);
+    assert(row.visible && row.title == "Projects not on this device" && row.subtitle == "None: all your projects are here");
+    missing.add(new HolderLinux.MissingProject("p7", "Recipes & <More>", "never_synced"));
+    group.show_missing(missing);
+    assert(row.title == "1 project isn't on this device" && row.subtitle == "Recipes & <More>");
+    missing.add(new HolderLinux.MissingProject("p8", "Old Diary", "removed_here"));
+    group.show_missing(missing);
+    assert(row.title == "2 projects aren't on this device" && row.subtitle == "Recipes & <More>, Old Diary");
+    var asked = 0;
+    group.missing_requested.connect(() => { asked++; });
+    group.missing_btn.clicked();
+    assert(asked == 1);
+    // It stays last.
+    f.store.append(new HolderLinux.Project("new", "Newest", "encrypted_git", "/tmp/new", 1, 1));
+    assert(so_row(group, "Newest").get_next_sibling() == row);
+}
+
+private void test_the_phone_is_offered_once_it_is_switched_on() {
+    var off = new HolderLinux.DevicesGroup(false);
+    assert(!((!) off.phone_btn.get_ancestor(typeof(Adw.ActionRow))).visible);
+    var on = new HolderLinux.DevicesGroup(true);
+    assert(((!) on.phone_btn.get_ancestor(typeof(Adw.ActionRow))).visible);
+    var asked = "";
+    on.phone_requested.connect(() => { asked += "phone "; });
+    on.import_requested.connect(() => { asked += "import"; });
+    on.phone_btn.clicked();
+    on.import_btn.clicked();
+    assert(asked == "phone import");
 }
 
 public void register_sync_overview_tests() {
@@ -408,6 +455,9 @@ public void register_sync_overview_tests() {
     av_add_test(prefix + "new-projects-offline", test_a_project_made_offline_goes_later);
     av_add_test(prefix + "looks-again", test_what_is_shown_looks_again);
     av_add_test(prefix + "freed", test_sync_groups_are_freed);
+    av_add_test(prefix + "settings", test_preferences_lead_to_a_projects_settings);
+    av_add_test(prefix + "missing", test_preferences_say_which_projects_arent_here);
+    av_add_test(prefix + "devices", test_the_phone_is_offered_once_it_is_switched_on);
 }
 
 }

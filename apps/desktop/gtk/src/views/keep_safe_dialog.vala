@@ -657,7 +657,7 @@ public class KeepSafeDialog : Adw.Dialog {
         } else if (setup.home_is_safe) {
             title = "Your cards are synced, but you have no recovery file.";
             details = "If this is your only device and you lose it, you lose your cards. You can save one " +
-                "at any time: Save Recovery File… is in the ☰ menu.";
+                "at any time in Preferences, under Sync.";
         } else {
             title = "Home isn't synced yet.";
             details = "It holds the keys to your other projects, so don't rely on the copies until it is. Come back " +
