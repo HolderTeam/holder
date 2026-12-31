@@ -387,3 +387,40 @@ TEST_CASE("Replacing a file keeps the old one unless the new one takes its place
 #endif
   CHECK_FALSE(std::filesystem::exists(next));
 }
+
+#ifdef _WIN32
+TEST_CASE("Replacing a file keeps the old one while another program has the new one open", "[fs]") {
+  const auto dir = make_temp_dir();
+  const holder::core::RealFs files;
+  const auto path = dir / "settings.json";
+  const auto next = dir / "settings.json.tmp";
+  files.write_file(path, "old");
+  files.write_file(next, "new");
+  const HANDLE reader = ::CreateFileW(
+      next.c_str(),
+      GENERIC_READ,
+      FILE_SHARE_READ | FILE_SHARE_WRITE,
+      nullptr,
+      OPEN_EXISTING,
+      FILE_ATTRIBUTE_NORMAL,
+      nullptr
+  );
+  REQUIRE(reader != INVALID_HANDLE_VALUE);
+  SECTION("and never lets go") {
+    CHECK(holder::core::replace_file(next, path));
+    ::CloseHandle(reader);
+    REQUIRE(std::filesystem::exists(path));
+    CHECK(files.read_file(path) == "old");
+  }
+  SECTION("until it lets go") {
+    std::thread lets_go([&] {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      ::CloseHandle(reader);
+    });
+    CHECK_FALSE(holder::core::replace_file(next, path));
+    lets_go.join();
+    REQUIRE(std::filesystem::exists(path));
+    CHECK(files.read_file(path) == "new");
+  }
+}
+#endif
