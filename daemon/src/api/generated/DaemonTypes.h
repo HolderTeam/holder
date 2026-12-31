@@ -765,6 +765,40 @@ struct AiTagStop {
   bool revoke{};
 };
 
+struct AiLinkSelection {
+  std::string project_id{};
+  std::vector<std::string> card_ids{};
+  std::string target_id{};
+  std::string runner_id{};
+  std::string model{};
+};
+
+struct AiLinkPermission {
+  std::string assignment_id{};
+  std::string project_id{};
+  std::string project_name{};
+  std::vector<std::string> card_ids{};
+  std::vector<std::string> source_titles{};
+  std::string target_id{};
+  std::string target_title{};
+  std::string runner_id{};
+  std::string model{};
+  std::string account{};
+  long long expires_at{};
+  long long max_calls{};
+  long long max_changes{};
+  long long calls{};
+  long long changed{};
+  long long processed{};
+  std::string status{};
+  std::string confirmation{};
+};
+
+struct AiLinkPermissions {
+  bool ok{};
+  std::vector<holder::api::AiLinkPermission> data{};
+};
+
 struct AiAssignmentChange {
   std::string kind{};
   std::string card_id{};
@@ -1533,6 +1567,41 @@ holder::api::AiTagPermissions run_ai_tags(
 );
 
 holder::api::AiTagPermissions stop_ai_tags(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagStop request
+);
+
+holder::api::AiLinkPermissions preview_ai_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    holder::api::AiLinkSelection request
+);
+
+holder::api::AiLinkPermissions get_ai_links(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments
+);
+
+holder::api::AiLinkPermissions run_ai_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagConfirmation request
+);
+
+holder::api::AiLinkPermissions stop_ai_links(
     holder::platform::Db& db,
     holder::api::TagAssignments* tag_assignments,
     std::string assignment_id,

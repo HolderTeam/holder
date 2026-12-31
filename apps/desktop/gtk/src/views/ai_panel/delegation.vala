@@ -2,9 +2,9 @@ namespace HolderLinux {
 
 // The view only asks for work after a person confirms the daemon's preview.
 // Polling, changing projects and opening Preferences never initiate a run.
-internal class TagAssignmentsView : Gtk.Box {
-    private ITagAssignmentApi? api;
-    private TagPermission? current;
+internal class DelegationView : Gtk.Box {
+    private IDelegationApi? api;
+    private AssignmentPermission? current;
     private Gtk.Label progress = caption("");
     private Gtk.Button stop = new Gtk.Button.with_label("Stop");
     private Gtk.Button resume = new Gtk.Button.with_label("Resume…");
@@ -19,7 +19,7 @@ internal class TagAssignmentsView : Gtk.Box {
     public signal void saved(string project_id);
     public signal void changed();
 
-    public TagAssignmentsView() {
+    public DelegationView() {
         Object(orientation: Gtk.Orientation.VERTICAL, spacing: 4, visible: false);
         append(progress);
         stop.clicked.connect(() => {
@@ -32,7 +32,7 @@ internal class TagAssignmentsView : Gtk.Box {
     }
 
     public void set_client(IHolderApi? client) {
-        api = client as ITagAssignmentApi;
+        api = client as IDelegationApi;
         launching = false;
         unavailable = false;
         display(null);
@@ -47,17 +47,20 @@ internal class TagAssignmentsView : Gtk.Box {
         return new Gtk.Label(text) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
     }
 
-    private static string description(TagPermission grant) {
+    private static string description(AssignmentPermission grant) {
         var deadline = new DateTime.from_unix_local(grant.expires_at);
         var provider = grant.runner_id == AiRunTarget.CHATGPT_PLAN ? "ChatGPT subscription"
             : grant.runner_id == "auto-local" ? "On this device" : grant.runner_id;
-        return ("%s · %s · %s\n%s · %s\nAdd at most one existing tag per note from this list\n%s\n" +
-                "Up to %d changes and %d model calls. Expires at %s.").printf(
+        string task = "Add at most one existing tag per note from this list\n" + string.joinv(", ", grant.tags);
+        if (grant.links())
+            task = "Add a reference from each matching source to this destination only\n“%s” · %s".printf(
+                grant.target_title, grant.target_id);
+        return ("%s · %s · %s\n%s · %s\n%s\nUp to %d changes and %d model calls. Expires at %s.").printf(
             provider, grant.model, grant.account, grant.project_name, grant.project_id,
-            string.joinv(", ", grant.tags), grant.max_changes, grant.max_calls, deadline.format("%X"));
+            task, grant.max_changes, grant.max_calls, deadline.format("%X"));
     }
 
-    private void display(TagPermission? grant) {
+    private void display(AssignmentPermission? grant) {
         serial++;
         if (poll != 0) {
             Source.remove(poll);
@@ -69,8 +72,9 @@ internal class TagAssignmentsView : Gtk.Box {
         visible = grant != null;
         if (grant != null) {
             progress.label = "%s · %s · %d of %d checked · %d saved · %d calls".printf(
-                grant.project_name, TagPermission.outcome(grant.status), grant.processed,
+                grant.project_name, AssignmentPermission.outcome(grant.status, grant.links()), grant.processed,
                 grant.card_ids.length, grant.changed, grant.calls);
+            if (grant.links()) progress.label += "\nLinks to “" + grant.target_title + "”";
             if (!grant.active()) progress.label += "\nInspect changes and undo in History → Assistant assignments.";
             progress.tooltip_text = description(grant);
             stop.visible = grant.active();
@@ -96,7 +100,7 @@ internal class TagAssignmentsView : Gtk.Box {
         if (service == null) return;
         var request = ++serial;
         try {
-            var grant = yield service.tag_permission();
+            var grant = yield service.assignment_permission();
             if (serial != request) return;
             // A model worker can still be waiting to start. Keep Stop available meanwhile.
             if (launching && current != null && (grant == null || current.assignment_id != grant.assignment_id ||
@@ -120,7 +124,8 @@ internal class TagAssignmentsView : Gtk.Box {
         var service = api;
         if (service == null) return;
         try {
-            var result = yield service.stop_tags(id, revoke);
+            if (current == null || current.assignment_id != id) return;
+            var result = yield service.stop_assignment((!) current, revoke);
             if (service == api && current != null && current.assignment_id == id) {
                 launching = false;
                 display(result);
@@ -157,20 +162,38 @@ internal class TagAssignmentsView : Gtk.Box {
         public Gee.ArrayList<string> names = new Gee.ArrayList<string>();
         private Gtk.SearchEntry search = new Gtk.SearchEntry() { placeholder_text = "Filter tags and notes" };
 
-        public Selection(Gee.List<TagCount> available, Gee.List<CardSummary> cards) {
+        public Gtk.DropDown? destination;
+
+        public Selection(Gee.List<TagCount> available, Gee.List<CardSummary> cards, bool links) {
             var list = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-            list.append(search);
-            list.append(caption("Permitted tags"));
-            foreach (var tag in available) append_choice(list, tags, tag.tag);
-            list.append(caption("Saved notes"));
             var seen = new Gee.HashMap<string, int>();
             foreach (var card in cards) seen[card.title] = (seen.has_key(card.title) ? seen[card.title] : 0) + 1;
             // The ID only helps to tell notes with the same title apart.
             foreach (var card in cards) {
                 names.add(seen[card.title] > 1 ? card.title + " · " + card.card_id : card.title);
-                append_choice(list, notes, names[names.size - 1]);
             }
-            picker = dialog("Delegate tags", "", list, "Review permission");
+            if (links) {
+                list.append(caption("Link matching notes to"));
+                var options = new Gtk.StringList({ "Choose a destination…" });
+                foreach (var name in names) options.append(name);
+                var title = new Gtk.PropertyExpression(typeof(Gtk.StringObject), null, "string");
+                destination = new Gtk.DropDown(options, title) {
+                    enable_search = true,
+                    search_match_mode = Gtk.StringFilterMatchMode.SUBSTRING
+                };
+                list.append(destination);
+                search.placeholder_text = "Filter source notes";
+                list.append(search);
+                list.append(caption("Source notes"));
+            } else {
+                list.append(search);
+                list.append(caption("Permitted tags"));
+                foreach (var tag in available) append_choice(list, tags, tag.tag);
+                list.append(caption("Saved notes"));
+            }
+            foreach (var name in names) append_choice(list, notes, name);
+            picker = dialog(links ? "Delegate links" : "Delegate tags", "", list, "Review permission");
+            if (destination != null) destination.notify["selected"].connect(update);
             search.search_changed.connect(update);
             update();
         }
@@ -193,6 +216,18 @@ internal class TagAssignmentsView : Gtk.Box {
 
         private void update() {
             var query = search.text.strip().casefold();
+            if (destination != null) {
+                uint target = destination.selected;
+                for (int i = 0; i < notes.size; i++) {
+                    notes[i].sensitive = i + 1 != target;
+                    if (i + 1 == target) notes[i].active = false;
+                }
+                int selected = filter(notes, query);
+                picker.body = ("%d of 16 source notes\nChoose one destination. " +
+                    "Review the permission before anything is sent.").printf(selected);
+                picker.set_response_enabled("ok", selected > 0 && selected <= 16 && target > 0 && target <= notes.size);
+                return;
+            }
             int allowed = filter(tags, query);
             int count = filter(notes, query);
             picker.body = ("%d of 8 tags · %d of 16 plain notes\n" +
@@ -201,18 +236,20 @@ internal class TagAssignmentsView : Gtk.Box {
         }
     }
 
-    public async void select_notes(IHolderApi client, string project, string runner, string model) {
+    public async void select_notes(IHolderApi client, string project, string runner, string model, bool links = false) {
         var service = api;
         if (service == null || busy()) return;
         try {
             var cards = yield client.list_cards(project, "all");
-            var tags = yield client.list_project_tags(project);
+            Gee.List<TagCount> tags = new Gee.ArrayList<TagCount>();
+            if (!links) tags = yield client.list_project_tags(project);
             if (api != service || project_id != project || busy()) return;
-            if (cards.is_empty || tags.is_empty) {
-                failed("This project needs a saved note and an existing tag.");
+            if (links ? cards.size < 2 : (cards.is_empty || tags.is_empty)) {
+                failed(links ? "Choose a project with at least two saved notes."
+                             : "This project needs a saved note and an existing tag.");
                 return;
             }
-            var selection = new Selection(tags, cards);
+            var selection = new Selection(tags, cards, links);
             if ((yield selection.picker.choose(this.get_parent(), null)) != "ok" ||
                 project_id != project || service != api) return;
             string[] allowed = {};
@@ -223,7 +260,16 @@ internal class TagAssignmentsView : Gtk.Box {
                 ids += cards[i].card_id;
                 note_titles[cards[i].card_id] = selection.names[i];
             }
-            var grant = yield service.preview_tags(project, ids, allowed, runner, model);
+            AssignmentPermission grant;
+            if (links) {
+                uint index = ((!) selection.destination).selected;
+                if (index == 0 || index > cards.size) return;
+                string target_id = cards[(int) index - 1].card_id;
+                grant = yield service.preview_links(project, ids, target_id, runner, model);
+                if (grant.target_id != target_id) return;
+            } else {
+                grant = yield service.preview_tags(project, ids, allowed, runner, model);
+            }
             if (project_id != project || api != service || grant.project_id != project ||
                 grant.runner_id != runner || busy()) return;
             yield confirm(grant);
@@ -232,25 +278,34 @@ internal class TagAssignmentsView : Gtk.Box {
         }
     }
 
-    // A window opened after the assignment began only knows the IDs.
-    private string note_name(string card_id) {
-        return note_titles.has_key(card_id) ? note_titles[card_id] : card_id;
+    private string[] source_names(AssignmentPermission grant) {
+        string[] names = {};
+        for (int i = 0; i < grant.card_ids.length; i++) {
+            string id = grant.card_ids[i];
+            if (grant.links()) names += "“%s” · %s".printf(grant.source_titles[i], id);
+            else if (note_titles.has_key(id)) names += note_titles[id];
+            else names += id;
+        }
+        return names;
     }
 
-    private async void confirm(TagPermission grant) {
+    private async void confirm(AssignmentPermission grant) {
         var service = api;
         var retry = grant.status == "locked";
         if (service == null || launching) return;
         var contents = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         contents.append(caption(description(grant)));
         var cloud = AiRunTarget.is_cloud(grant.runner_id);
-        if (cloud) contents.append(caption("The selected cloud provider will receive each saved title and body " +
-            "with the permitted tags, one note at a time. You can block cloud AI for this project in Config."));
-        else contents.append(caption("Small on-device models make more mistakes. Check the new tags afterwards."));
+        if (cloud) {
+            string shared = grant.links() ? "the destination title" : "the permitted tags";
+            contents.append(caption("The selected cloud provider will receive each saved source title and body " +
+                "with " + shared + ", one note at a time. You can block cloud AI for this project in Config."));
+        } else contents.append(caption("Small on-device models make more mistakes. Check the changes afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
             "Stop in the Assistant or revoke in Preferences → Privacy. Review or undo in History."));
-        foreach (var id in grant.card_ids) contents.append(caption(note_name(id)));
-        var popup = dialog(retry ? "Resume tagging?" : "Allow this assignment once?",
+        if (grant.links()) contents.append(caption("Source notes"));
+        foreach (var name in source_names(grant)) contents.append(caption(name));
+        var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?",
             "Leave uncertain matches for review. Limits include all retries.", contents,
             retry ? "Resume" : "Allow once and start");
         if ((yield popup.choose(this.get_parent(), null)) != "ok" || service != api || launching) return;
@@ -261,7 +316,7 @@ internal class TagAssignmentsView : Gtk.Box {
         grant.status = "running";
         display(grant);
         try {
-            var result = yield service.run_tags(grant);
+            var result = yield service.run_assignment(grant);
             if (api != service || current == null || current.assignment_id != grant.assignment_id) return;
             launching = false;
             display(result);
@@ -279,15 +334,15 @@ internal class TagAssignmentsView : Gtk.Box {
     }
 
     private class PermissionGroup : Adw.PreferencesGroup {
-        private TagAssignmentsView owner;
+        private DelegationView owner;
         private Adw.ActionRow row = new Adw.ActionRow() { use_markup = false };
         private Gtk.Button revoke = new Gtk.Button.with_label("Revoke") { valign = Gtk.Align.CENTER };
         private string id = "";
 
-        public PermissionGroup(TagAssignmentsView owner) {
+        public PermissionGroup(DelegationView owner) {
             title = "Assistant permissions";
             this.owner = owner;
-            row.title = "One-time tag assignment";
+            row.title = "One-time assignment";
             row.add_suffix(revoke);
             add(row);
             owner.changed.connect(update);
@@ -303,9 +358,8 @@ internal class TagAssignmentsView : Gtk.Box {
             if (owner.unavailable) {
                 row.subtitle = "Couldn’t check the current permission.";
             } else if (revoke.visible) {
-                string[] names = {};
-                foreach (var card_id in ((!) grant).card_ids) names += owner.note_name(card_id);
-                row.subtitle = TagAssignmentsView.description((!) grant) + "\n" + string.joinv(", ", names);
+                var names = owner.source_names((!) grant);
+                row.subtitle = DelegationView.description((!) grant) + "\n" + string.joinv(", ", names);
             } else {
                 row.subtitle = "No active permission. Start an assignment in the Assistant.";
             }

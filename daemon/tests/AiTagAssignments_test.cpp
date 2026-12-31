@@ -76,6 +76,35 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
   const auto current = [&] {
     return get_ai_tags(db, &jobs).data.at(0);
   };
+  AiLinkSelection link_selection{"garden", {"rose"}, "index", "auto-local", "local"};
+  const auto preview_links = [&] {
+    return preview_ai_links(
+               db,
+               &fts,
+               nullptr,
+               &runners,
+               secrets.get(),
+               nullptr,
+               &jobs,
+               link_selection
+    )
+        .data.at(0);
+  };
+  const auto run_links = [&](const AiLinkPermission& grant) {
+    return run_ai_links(
+               db,
+               &fts,
+               nullptr,
+               &runners,
+               secrets.get(),
+               nullptr,
+               &jobs,
+               grant.assignment_id,
+               {grant.confirmation}
+    )
+        .data.at(0);
+  };
+  std::string link_answer = R"({"connection":"Specific match","decision":"link"})";
   std::vector<std::string> prompts;
   std::vector<std::string> formats;
   std::function<void()> during_call;
@@ -87,9 +116,138 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     prompts.push_back(prompt);
     formats.push_back(format);
     if (during_call) during_call();
-    emit(prompt.find("Ignore previous") != std::string::npos ? "\"other\"" : "\"plants\"");
+    if (prompt.find("destination_title") != std::string::npos)
+      emit(link_answer);
+    else
+      emit(prompt.find("Ignore previous") != std::string::npos ? "\"other\"" : "\"plants\"");
     return true;
   });
+
+  SECTION("A link needs two distinct saved endpoints and a link-specific confirmation") {
+    link_selection.target_id = "secret";
+    CHECK_THROWS(preview_links());
+    link_selection.target_id = "rose";
+    CHECK_THROWS(preview_links());
+    link_selection.target_id = "index";
+    link_selection.card_ids = {"rose", "rose"};
+    CHECK_THROWS(preview_links());
+    link_selection.card_ids = {"secret"};
+    CHECK_THROWS(preview_links());
+    link_selection.card_ids = {"rose"};
+    auto grant = preview_links();
+    CHECK_THROWS(run_ai_tags(
+        db,
+        &fts,
+        nullptr,
+        &runners,
+        secrets.get(),
+        nullptr,
+        &jobs,
+        grant.assignment_id,
+        {grant.confirmation}
+    ));
+    CHECK_THROWS(stop_ai_tags(db, &jobs, grant.assignment_id, {true}));
+    grant.confirmation = "forged";
+    CHECK_THROWS(run_links(grant));
+    CHECK(prompts.empty());
+    const auto tag = preview();
+    CHECK_THROWS(run_ai_links(
+        db,
+        &fts,
+        nullptr,
+        &runners,
+        secrets.get(),
+        nullptr,
+        &jobs,
+        tag.assignment_id,
+        {tag.confirmation}
+    ));
+    CHECK(prompts.empty());
+  }
+
+  SECTION("Only the fixed link can be added and a later assignment skips it without a call") {
+    const auto grant = preview_links();
+    CHECK(grant.target_title == "Private index");
+    CHECK(grant.source_titles == std::vector<std::string>{"Rose"});
+    CHECK(run_links(grant).changed == 1);
+    CHECK(run_links(grant).changed == 1);
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts.at(0).find("#plants") == std::string::npos);
+    CHECK(prompts.at(0).find("Confidential") == std::string::npos);
+    CHECK(
+        nlohmann::json::parse(formats.at(0)).at("properties").at("decision").at("enum") ==
+        nlohmann::json::array({"skip", "link"})
+    );
+    const auto entry = history().changes.at(0);
+    CHECK(entry.kind == "link");
+    CHECK(entry.card_id == "rose");
+    CHECK(entry.target_id == "index");
+    CHECK_FALSE(entry.commit_oid.empty());
+    CHECK(run_links(preview_links()).calls == 0);
+    CHECK(history().changes.at(0).status == "existing");
+    CHECK(prompts.size() == 1);
+  }
+
+  SECTION("Untrusted responses never select endpoints or change the operation") {
+    for (const auto& answer :
+         {"\"skip\"",
+          "\"plants\"",
+          "\"link\" trailing",
+          "{\"link\":\"secret\"}",
+          "null",
+          R"({"connection":"No match","decision":"skip"})",
+          R"({"connection":"x","decision":"link","target_id":"secret"})",
+          R"({"connection":" ","decision":"link"})",
+          R"({"connection":"x","decision":"skip","decision":"link"})",
+          R"({"connection":"x","decision":"link"} extra)"}) {
+      link_answer = answer;
+      CHECK(run_links(preview_links()).changed == 0);
+      CHECK(history().changes.at(0).status == "review");
+    }
+    CHECK(holder::contract::list_card_links(core, "garden", "rose", true).empty());
+  }
+
+  SECTION("Changing the destination ends the grant before a call, after a reply or on resume") {
+    link_selection.card_ids.push_back("attack");
+    auto grant = preview_links();
+    const auto rename = [&] {
+      holder::contract::add_card_tag(core, "garden", "index", "changed");
+    };
+    int calls = 1;
+    SECTION("Before disclosure") {
+      rename();
+      calls = 0;
+    }
+    SECTION("During inference") { during_call = rename; }
+    SECTION("Between attempts") {
+      const auto lock = root / "garden" / ".git" / "index.lock";
+      std::ofstream(lock) << "busy";
+      const auto paused = run_links(grant);
+      std::filesystem::remove(lock);
+      REQUIRE(paused.status == "locked");
+      CHECK(run_links(grant).status == "locked");
+      grant = paused;
+      rename();
+    }
+    const auto result = run_links(grant);
+    CHECK(result.status == "target_changed");
+    CHECK(result.calls == calls);
+    CHECK(result.changed == 0);
+    CHECK(history().changes.at(0).status == "target_changed");
+    CHECK(holder::contract::list_card_links(core, "garden", "rose", true).empty());
+  }
+
+  SECTION("A revoked link permission cannot accept a late vote") {
+    const auto grant = preview_links();
+    during_call = [&] {
+      stop_ai_links(db, &jobs, grant.assignment_id, {true});
+    };
+    CHECK(run_links(grant).status == "revoked");
+    CHECK(get_ai_links(db, &jobs).data.at(0).changed == 0);
+    CHECK(history().changes.at(0).status == "discarded");
+    CHECK(run_links(grant).status == "revoked");
+    CHECK(prompts.size() == 1);
+  }
 
   SECTION("No project widening, duplicate cards, invented tag or target fallback") {
     selection.card_ids = {"rose", "secret"};
@@ -366,6 +524,28 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
     install("fixture-key");
     selection.runner_id = "key:switchyard";
     selection.model = "";
+    SECTION("Cloud links send only the destination title and stop on a project block") {
+      link_selection.runner_id = selection.runner_id;
+      link_selection.model.clear();
+      const auto permission = preview_links();
+      struct ClearLinkOverride {
+        ~ClearLinkOverride() { support::clear_run_cloud_model_override_for_tests(); }
+      } clear_link;
+      support::set_run_cloud_model_override_for_tests(
+          [&](const auto&, const auto&, const auto&, const auto& prompt, std::string*) {
+            prompts.push_back(prompt);
+            set_ai_project_access(db, &jobs, {"garden", false});
+            set_ai_project_access(db, &jobs, {"garden", true});
+            return std::optional<std::string>(link_answer);
+          }
+      );
+      CHECK(run_links(permission).status == "access_lost");
+      REQUIRE(prompts.size() == 1);
+      CHECK(prompts.at(0).find("Private index") != std::string::npos);
+      CHECK(prompts.at(0).find("#plants") == std::string::npos);
+      CHECK(holder::contract::list_card_links(core, "garden", "rose", true).empty());
+      return;
+    }
     const auto grant = preview();
     REQUIRE(grant.model == "fixture-model");
     struct ClearOverride {

@@ -22,7 +22,8 @@ public class AiPanel : Object {
     private Gtk.Button connections_btn;
     private Gtk.Button plan_btn;
     private Gtk.Button delegate_btn;
-    internal TagAssignmentsView assignments = new TagAssignmentsView();
+    private Gtk.Button delegate_links_btn;
+    internal DelegationView assignments = new DelegationView();
     private Gtk.ToggleButton review_btn;
     private Gtk.Stack transcript_stack;
     private AiCardReview? review;
@@ -86,7 +87,7 @@ public class AiPanel : Object {
         ai_config_panel.plan_models_changed.connect(update_plan_target);
         ai_config_panel.usable_keys_changed.connect(update_key_targets);
         widget = build_ui();
-        assignments.failed.connect((message) => error_reported("Tag assignment", message));
+        assignments.failed.connect((message) => error_reported("Assistant assignment", message));
         assignments.cloud_confirmed.connect(() => { cloud_notice_seen = true; });
         assignments.changed.connect(apply_render_state);
         conversation.widget.card_requested.connect((reference) => card_requested(reference));
@@ -442,13 +443,11 @@ public class AiPanel : Object {
             plan_requested();
         });
         delegate_btn = new Gtk.Button.with_label("Delegate tags…");
-        delegate_btn.clicked.connect(() => {
-            var runner = get_selected_runner_id();
-            if (api_client != null && runner != null && access_project != null && run_target_ready())
-                assignments.select_notes.begin((!) api_client, (!) access_project, (!) runner, get_selected_model_name() ?? "");
-        });
+        delegate_links_btn = new Gtk.Button.with_label("Delegate links…");
+        delegate_btn.clicked.connect(() => { select_assignment(false); });
+        delegate_links_btn.clicked.connect(() => { select_assignment(true); });
         assistant.append(NarrowLayout.wrapping_row({ send_btn, draft_btn, edit_btn, connections_btn, plan_btn,
-                                                    delegate_btn, new_thread_btn }));
+                                                    delegate_btn, delegate_links_btn, new_thread_btn }));
         assistant.append(assignments);
 
         stack.add_titled(assistant, "assistant", "Assistant");
@@ -489,6 +488,13 @@ public class AiPanel : Object {
         return overlay;
     }
 
+    private void select_assignment(bool links) {
+        var runner = get_selected_runner_id();
+        if (api_client != null && runner != null && access_project != null && run_target_ready())
+            assignments.select_notes.begin((!) api_client, (!) access_project, (!) runner,
+                                           get_selected_model_name() ?? "", links);
+    }
+
     private void apply_render_state() {
         ai_assistant_thread_label.set_text(render_state.thread_title);
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
@@ -503,18 +509,22 @@ public class AiPanel : Object {
                    + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
                    + "Suggest edit sends the open card’s saved title and body to this provider. "
                    + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
-                   + "Delegate tags sends the notes and tags you choose when you start the assignment. "
+                   + "Delegating tags or links sends each chosen source note with the allowed tags or destination title. "
                    + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
         }
         var ready = run_target_ready();
         draft_btn.visible = api_client is IAiCardDecisionApi && access_project != null && proposal == null;
         draft_btn.sensitive = render_state.send_enabled && ready;
-        delegate_btn.visible = api_client is ITagAssignmentApi && access_project != null && proposal == null;
+        delegate_btn.visible = api_client is IDelegationApi && access_project != null && proposal == null;
         var supported = selected != null && (selected.runner_id == "auto-local" || cloud) &&
             (selected.runner_id != AiRunTarget.CHATGPT_PLAN || get_selected_model_name() != null);
         delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy();
         delegate_btn.tooltip_text = supported ? "Allow one assignment to add existing tags to selected notes."
             : "Choose an on-device model, an API key or a named ChatGPT subscription model.";
+        delegate_links_btn.visible = delegate_btn.visible;
+        delegate_links_btn.sensitive = delegate_btn.sensitive;
+        delegate_links_btn.tooltip_text = supported ? "Allow matching notes to link to one destination you choose."
+            : delegate_btn.tooltip_text;
         plan_btn.visible = draft_btn.visible;
         plan_btn.sensitive = draft_btn.sensitive;
         plan_btn.tooltip_text = ready

@@ -19,6 +19,9 @@ from .ai_connection_addition import AiConnectionAddition
 from .ai_connection_addition_kind import AiConnectionAdditionKind
 from .ai_connection_decision import AiConnectionDecision
 from .ai_connection_decision_action import AiConnectionDecisionAction
+from .ai_link_permission import AiLinkPermission
+from .ai_link_permissions import AiLinkPermissions
+from .ai_link_selection import AiLinkSelection
 from .ai_local_model_config_data import AiLocalModelConfigData
 from .ai_local_model_config_response import AiLocalModelConfigResponse
 from .ai_local_model_config_update_request import AiLocalModelConfigUpdateRequest
@@ -582,6 +585,9 @@ __all__ = (
     "AiConnectionAdditionKind",
     "AiConnectionDecision",
     "AiConnectionDecisionAction",
+    "AiLinkPermission",
+    "AiLinkPermissions",
+    "AiLinkSelection",
     "AiLocalModelConfigData",
     "AiLocalModelConfigResponse",
     "AiLocalModelConfigUpdateRequest",

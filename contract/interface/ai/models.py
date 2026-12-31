@@ -360,6 +360,71 @@ class AiTagPermissions(Record):
     """At most one assignment. A preview grants no permission."""
 
 
+class AiLinkSelection(Record):
+    """Choose source notes and one fixed destination in this project. No model call."""
+
+    project_id: str
+    """Project containing the selected notes."""
+    card_ids: list[str]
+    """One to sixteen different live plain cards, in processing order."""
+    target_id: str
+    """Exact ID of a different live plain note in the same project."""
+    runner_id: str
+    """The built-in local runner or an explicitly selected cloud account type and provider."""
+    model: str
+    """Exact model, or empty to resolve one during preview."""
+
+
+class AiLinkPermission(Record):
+    """One temporary permission. The daemon fixes the selection and all limits before launch."""
+
+    assignment_id: str
+    """The local assignment, also used to inspect or undo confirmed saves."""
+    project_id: str
+    """Fixed project ID."""
+    project_name: str
+    """Project name at preview."""
+    card_ids: list[str]
+    """Selected saved notes, in order."""
+    source_titles: list[str]
+    """Saved titles for local review, in card_ids order."""
+    target_id: str
+    """Only permitted destination, fixed before confirmation."""
+    target_title: str
+    """Saved title of the destination. The model receives this title alone for the destination."""
+    runner_id: str
+    """Selected provider or local runner."""
+    model: str
+    """Exact model for this assignment."""
+    account: str
+    """Local profile or cloud account label. No credentials."""
+    expires_at: Int64
+    """Deadline in epoch seconds, including any pauses."""
+    max_calls: Int64
+    """Maximum model invocations."""
+    max_changes: Int64
+    """Maximum reference links, at most one per source."""
+    calls: Int64
+    """Invocations reserved so far, including failures."""
+    changed: Int64
+    """Confirmed saves."""
+    processed: Int64
+    """Number of cards with a final outcome."""
+    status: str
+    """Preview, running, locked, or a terminal outcome. See History for individual cards."""
+    confirmation: str
+    """Single-use confirmation returned only for preview or a resumable lock."""
+
+
+class AiLinkPermissions(Record):
+    """The current assignment on this device, or an empty list."""
+
+    ok: bool
+    """Whether the operation succeeded."""
+    data: list[AiLinkPermission]
+    """At most one assignment. A preview grants no permission."""
+
+
 class AiTagConfirmation(Record):
     """Explicit confirmation after inspecting the preview or a pause."""
 

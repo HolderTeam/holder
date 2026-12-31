@@ -934,7 +934,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         body.append(panel);
         if (entry.delegation_status != "") {
             details.notify["expanded"].connect((obj, pspec) => {
-                if (((Gtk.Expander) obj).get_expanded()) panel.inspect_tags.begin();
+                if (((Gtk.Expander) obj).get_expanded()) panel.inspect_changes.begin();
             });
         }
         details.set_child(body);
@@ -973,9 +973,10 @@ public class HistoryToolView : Object, IToolShellAdapter {
 
         // Fetch only the selected assignment (at most 16 notes). Derive the groups
         // from the original saves so later renames and retagging cannot change them.
-        public async void inspect_tags() {
+        public async void inspect_changes() {
             if (get_first_child() != null || view == null || !view.controller.is_current(serial)) return;
-            var loading = new Gtk.Label("Reading saved tags…") { xalign = 0 };
+            var loading = new Gtk.Label("Reading saved changes…") { xalign = 0 };
+            bool unavailable = false;
             append(loading);
             var client = view.api as IHistoryApi;
             var metadata = view.api as ICardReferenceApi;
@@ -984,17 +985,34 @@ public class HistoryToolView : Object, IToolShellAdapter {
             foreach (var change in entry.changes) {
                 CardHistoryComparison? saved = null;
                 string current_title = "";
-                if (client != null && change.kind == "tag" && change.saved() &&
-                    change.card_id != "" && change.commit_oid != "") {
+                string heading_text = "";
+                if (client != null && change.saved() && change.card_id != "" && change.commit_oid != "") {
                     try {
                         var comparison = yield client.compare_card_history(
                             project_id, change.card_id, null, change.commit_oid, "change"
                         );
-                        if (comparison.to_version.oid == change.commit_oid && comparison.to_version.exists &&
-                            comparison.added_tags.length == 1 && comparison.removed_tags.length == 0)
-                            saved = comparison;
+                        if (view == null || !view.controller.is_current(serial) || client != (view.api as IHistoryApi))
+                            return;
+                        var oid = change.commit_oid;
+                        if (comparison.to_version.oid == oid && comparison.to_version.exists) {
+                            if (change.kind == "tag" && comparison.added_tags.length == 1 &&
+                                comparison.removed_tags.length == 0) {
+                                heading_text = "#" + comparison.added_tags[0];
+                                saved = comparison;
+                            } else if (change.kind == "link" && change.target_id != "" &&
+                                       change.card_id != change.target_id) {
+                                // Read both ends at this exact save. A later rename must not relabel it.
+                                var target = yield client.compare_card_history(
+                                    project_id, change.target_id, oid, oid, "since"
+                                );
+                                if (target.to_version.oid == oid && target.to_version.exists) {
+                                    heading_text = "Links to “%s” · %s".printf(target.to_version.title, change.target_id);
+                                    saved = comparison;
+                                }
+                            }
+                        }
                     } catch (Error e) {
-                        // Keep the exact save available for inspection without guessing its tag.
+                        unavailable = true;
                     }
                 } else if (metadata != null && change.card_id != "" && change.commit_oid == "" &&
                            !change.saved() && change.status != "uncertain") {
@@ -1012,18 +1030,22 @@ public class HistoryToolView : Object, IToolShellAdapter {
                     append_change(other, change, null, current_title);
                     continue;
                 }
-                var tag = saved.added_tags[0];
-                if (!groups.has_key(tag)) {
+                if (!groups.has_key(heading_text)) {
                     var group = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
-                    var heading = new Gtk.Label("#" + tag) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
+                    var heading = new Gtk.Label(heading_text) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
                     heading.add_css_class("heading");
                     group.append(heading);
-                    groups[tag] = group;
+                    groups[heading_text] = group;
                     append(group);
                 }
-                append_change(groups[tag], change, saved);
+                append_change(groups[heading_text], change, saved);
             }
             remove(loading);
+            if (unavailable) {
+                var retry = new Gtk.Button.with_label("Some saves could not load. Refresh History");
+                retry.clicked.connect(view.queue_refresh);
+                append(retry);
+            }
             if (other.get_first_child() != null) {
                 var heading = new Gtk.Label("Other outcomes") { xalign = 0 };
                 heading.add_css_class("heading");
@@ -1049,14 +1071,21 @@ public class HistoryToolView : Object, IToolShellAdapter {
             var operation = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) { hexpand = true };
             string? known_diff = null;
             if (saved != null) {
-                var name = saved.to_version.title.strip() == "" ? change.card_id : saved.to_version.title;
+                string name = saved.to_version.title;
+                if (name.strip() == "") name = change.card_id;
+                else if (change.kind == "link") name += " · " + change.card_id;
                 operation.append(new Gtk.Label(name) { xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR });
                 known_diff = ProjectHistoryPresenter.assignment_diff(saved);
+                if (change.kind == "link") known_diff += "\nLink target " + change.target_id;
             } else if (current_title.strip() != "") {
                 operation.append(new Gtk.Label("Current title · " + current_title) {
                     xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
                 });
             }
+            if (entry.delegation_status != "" && change.kind == "link" && saved == null)
+                operation.append(new Gtk.Label(change.card_id + " → " + change.target_id) {
+                    xalign = 0, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, selectable = true
+                });
             view.append_assignment_step(operation, project_id, change, false, serial, known_diff);
             if (change.undo_status != "") view.append_assignment_step(operation, project_id, change, true, serial);
             row.append(operation);

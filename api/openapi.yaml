@@ -127,6 +127,133 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/link-assignments:
+    get:
+      summary: Inspect this device's current link permission and progress without starting work.
+      description: Inspect this device's current link permission and progress without starting work.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiLinkPermissions'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/link-assignments/preview:
+    post:
+      summary: Bind selected sources and a single destination without authorizing calls or writes.
+      description: Bind selected sources and a single destination without authorizing calls or writes.
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiLinkSelection'}
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiLinkPermissions'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/link-assignments/{assignment_id}/run:
+    post:
+      summary: Confirm one displayed link assignment or resume after a repository lock.
+      description: 'Runs on a model worker. Read progress or stop from another request.
+
+        Never starts automatically, including after a restart.'
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema: {type: string, title: Assignment Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiTagConfirmation'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiLinkPermissions'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /ai/link-assignments/{assignment_id}/stop:
+    post:
+      summary: Stop or revoke one assignment. Discard outstanding answers and keep completed saves.
+      description: Stop or revoke one assignment. Discard outstanding answers and keep completed saves.
+      parameters:
+      - name: assignment_id
+        in: path
+        required: true
+        schema: {type: string, title: Assignment Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AiTagStop'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AiLinkPermissions'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/local-models/config:
     get:
       summary: Get local model configuration
@@ -11895,6 +12022,85 @@ components:
       required: [project_id, thread_id, action, card_id, source_revision, base_revision, additions]
       title: AiConnectionDecision
       description: Apply or undo a reviewed subset of the suggestions for one saved card.
+    AiLinkPermission:
+      properties:
+        assignment_id: {type: string, title: Assignment Id, description: 'The local assignment, also used
+            to inspect or undo confirmed saves.'}
+        project_id: {type: string, title: Project Id, description: Fixed project ID.}
+        project_name: {type: string, title: Project Name, description: Project name at preview.}
+        card_ids:
+          items: {type: string}
+          type: array
+          title: Card Ids
+          description: Selected saved notes, in order.
+        source_titles:
+          items: {type: string}
+          type: array
+          title: Source Titles
+          description: Saved titles for local review, in card_ids order.
+        target_id: {type: string, title: Target Id, description: 'Only permitted destination, fixed before
+            confirmation.'}
+        target_title: {type: string, title: Target Title, description: Saved title of the destination.
+            The model receives this title alone for the destination.}
+        runner_id: {type: string, title: Runner Id, description: Selected provider or local runner.}
+        model: {type: string, title: Model, description: Exact model for this assignment.}
+        account: {type: string, title: Account, description: Local profile or cloud account label. No
+            credentials.}
+        expires_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Expires At, description: 'Deadline in epoch seconds, including any pauses.'}
+        max_calls: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Max Calls, description: Maximum model invocations.}
+        max_changes: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Max Changes, description: 'Maximum reference links, at most one per source.'}
+        calls: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Calls, description: 'Invocations reserved so far, including failures.'}
+        changed: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Changed, description: Confirmed saves.}
+        processed: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Processed, description: Number of cards with a final outcome.}
+        status: {type: string, title: Status, description: 'Preview, running, locked, or a terminal outcome.
+            See History for individual cards.'}
+        confirmation: {type: string, title: Confirmation, description: Single-use confirmation returned
+            only for preview or a resumable lock.}
+      additionalProperties: false
+      type: object
+      required: [assignment_id, project_id, project_name, card_ids, source_titles, target_id, target_title,
+        runner_id, model, account, expires_at, max_calls, max_changes, calls, changed, processed, status,
+        confirmation]
+      title: AiLinkPermission
+      description: One temporary permission. The daemon fixes the selection and all limits before launch.
+    AiLinkPermissions:
+      properties:
+        ok: {type: boolean, title: Ok, description: Whether the operation succeeded.}
+        data:
+          items: {$ref: '#/components/schemas/AiLinkPermission'}
+          type: array
+          title: Data
+          description: At most one assignment. A preview grants no permission.
+      additionalProperties: false
+      type: object
+      required: [ok, data]
+      title: AiLinkPermissions
+      description: The current assignment on this device, or an empty list.
+    AiLinkSelection:
+      properties:
+        project_id: {type: string, title: Project Id, description: Project containing the selected notes.}
+        card_ids:
+          items: {type: string}
+          type: array
+          title: Card Ids
+          description: One to sixteen different live plain cards, in processing order.
+        target_id: {type: string, title: Target Id, description: Exact ID of a different live plain note
+            in the same project.}
+        runner_id: {type: string, title: Runner Id, description: The built-in local runner or an explicitly
+            selected cloud account type and provider.}
+        model: {type: string, title: Model, description: 'Exact model, or empty to resolve one during
+            preview.'}
+      additionalProperties: false
+      type: object
+      required: [project_id, card_ids, target_id, runner_id, model]
+      title: AiLinkSelection
+      description: Choose source notes and one fixed destination in this project. No model call.
     AiLocalModelConfigData:
       properties:
         fast_model:

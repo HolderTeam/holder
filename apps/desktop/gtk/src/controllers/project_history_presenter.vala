@@ -58,7 +58,7 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
                 if (change.commit_oid == "") attention = true;
             } else if (change.status == "existing" || change.status == "duplicate") {
                 existing++;
-            } else {
+            } else if (entry.delegation_status == "" || change.status == "uncertain") {
                 attention = true;
             }
             if (change.undo_status == "undone") {
@@ -70,12 +70,15 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         string result = "%d of %d saved".printf(saved, entry.changes.length);
         if (reversed > 0) result += " · %d undone".printf(reversed);
         if (entry.delegation_status != "") {
-            if (existing > 0) result += " · %d already tagged".printf(existing);
+            bool links = entry.changes[0].kind == "link";
+            if (links && entry.delegation_status != "running") result = "Links · " + result;
+            if (existing > 0) result += links ? " · %d already linked".printf(existing)
+                                             : " · %d already tagged".printf(existing);
             int remaining = entry.changes.length - saved - existing;
             if (remaining > 0 && entry.delegation_status != "running" && entry.delegation_status != "locked")
                 result += " · %d left for review".printf(remaining);
-            else if (attention && remaining == 0) result += " · Needs attention";
-            return TagPermission.outcome(entry.delegation_status) + " · " + result;
+            if (attention) result += " · Needs attention";
+            return AssignmentPermission.outcome(entry.delegation_status, links) + " · " + result;
         }
         if (attention) result += " · Needs attention";
         return count + " · " + result;
@@ -113,8 +116,8 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             case "not_selected": return "Kept by choice";
             case "stale": return "History changed. Preview again.";
             case "kept": return "Kept to protect later work";
-            case "changed":
-            case "target_changed": return "Skipped because the card changed";
+            case "target_changed": return "Skipped because the destination changed";
+            case "changed": return "Skipped because the card changed";
             case "missing": return "Card unavailable";
             default: return "Not saved";
         }
@@ -124,6 +127,8 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
                                           AssignmentUndoChange result) {
         var title = result.title == "" ? change.card_id : result.title;
         var label = title + " · ";
+        if (entry.delegation_status != "" && change.kind == "link" && result.title != "")
+            label += change.card_id + " · ";
         if (result.status == "ready") {
             switch (change.kind) {
                 case "tag": return label + "Remove #" + result.value;

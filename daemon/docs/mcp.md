@@ -238,6 +238,43 @@ While that request is in progress, use `GET /ai/tag-assignments` to read
 progress and `POST /ai/tag-assignments/{assignment_id}/stop` to stop or
 revoke. A duplicate confirmation cannot repeat a call or save.
 
+### Delegate links to one destination
+
+Choose an assistant and select **Delegate links…**. Pick one destination
+and 1–16 other saved plain notes in this project. The destination needs
+a title of up to 512 bytes. For example, choose **Allotment planting
+plan** as the destination and select notes about
+seeds and planting dates as sources. Check the direction of the links,
+the titles and the card IDs, especially when two notes share a name.
+Only **Allow once and start** authorizes the assignment. Use **Plan
+changes** if you prefer to approve suggestions before saving.
+
+The assistant can add one ordinary reference from each matching source
+to that destination. It cannot pick a different destination, change the
+text or remove an existing link. Holder skips a source that already links
+to the destination without asking the model. A changed source is left for
+review. If the destination changes, the assignment stops, including when
+a paused save resumes.
+
+- The model receives one saved source title and body at a time, plus the
+  destination title. The destination body, card IDs and other notes stay
+  out of the prompt. A cloud assistant sends that prompt to the selected
+  provider. Blocking cloud AI for the project ends a cloud assignment.
+- Holder asks for a brief description of the connection and a decision.
+  It discards the description. Only an explicit match can add a link.
+  A model can still miss useful links or link unrelated notes.
+- Holder allows one active assignment across tags and links. It can add
+  up to 12 links in ten minutes including pauses, with one model call per
+  selected source. A source over 4,096 bytes for title and body together
+  is left for review without a model call. Use **Stop** or **Revoke**
+  to end permission. Already saved changes can sync.
+- The authenticated daemon uses `POST /ai/link-assignments/preview`,
+  `POST /ai/link-assignments/{assignment_id}/run`,
+  `GET /ai/link-assignments` and
+  `POST /ai/link-assignments/{assignment_id}/stop`. A tag confirmation
+  cannot start a link assignment or vice versa. These operations are
+  unavailable through local MCP and assistant lookup tools.
+
 ### Inspect an Assistant assignment
 
 Select the project without selecting an individual card. Open **History** and
@@ -254,6 +291,13 @@ includes both **Peas** and **Invoice**, you can select just the save for
 **Invoice**. Skipped notes and saves that Holder cannot verify appear under
 **Other outcomes**. When a skipped note is still available, Holder labels
 its current title separately because the assignment made no save for it.
+
+For delegated links, **Inspect changes** shows source notes under the
+destination with both ends named as they were at the save. If a save
+cannot be loaded, use **Refresh History** to try again. To correct one
+misplaced link, select its source and choose **Undo selected…**. The
+preview shows current titles alongside the IDs. Removing the link leaves
+the destination and unrelated links alone.
 
 For reviewed plans, choose **Inspect assignment**. Expand any individual
 save to inspect its Git ID and the exact change to the card, including tags

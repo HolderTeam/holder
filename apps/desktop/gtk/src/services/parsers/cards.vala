@@ -81,12 +81,12 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new AssignmentUndo(data.get_string_member("preview"), data.get_string_member("head_oid"), changes);
     }
 
-    public static TagPermission? parse_tag_permission(Json.Object root, bool optional = false) throws Error {
+    public static AssignmentPermission? parse_assignment_permission(Json.Object root, bool optional = false, bool links = false) throws Error {
         var rows = root.get_array_member("data");
         if (optional && rows != null && rows.get_length() == 0) return null;
         if (rows == null || rows.get_length() != 1) throw new ApiError.PROTOCOL("Missing assignment");
         var row = rows.get_object_element(0);
-        var grant = new TagPermission();
+        var grant = new AssignmentPermission();
         grant.assignment_id = row.get_string_member("assignment_id");
         grant.project_id = row.get_string_member("project_id");
         grant.project_name = row.get_string_member("project_name");
@@ -105,6 +105,19 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         string[] ids = {};
         for (uint i = 0; i < cards.get_length(); i++) ids += cards.get_string_element(i);
         grant.card_ids = ids;
+        if (links) {
+            grant.target_id = ApiParsersCommon.string_member_or_empty(row, "target_id");
+            grant.target_title = ApiParsersCommon.string_member_or_empty(row, "target_title");
+            var titles = row.has_member("source_titles") ? row.get_array_member("source_titles") : null;
+            if (grant.target_id == "" || grant.target_title.strip() == "" || titles == null ||
+                titles.get_length() != ids.length || ids.length == 0 || ids.length > 16 ||
+                grant.target_id in ids)
+                throw new ApiError.PROTOCOL("Invalid link assignment");
+            string[] sources = {};
+            for (uint i = 0; i < titles.get_length(); i++) sources += titles.get_string_element(i);
+            grant.source_titles = sources;
+            return grant;
+        }
         var tags = row.get_array_member("tags");
         string[] names = {};
         for (uint i = 0; i < tags.get_length(); i++) names += tags.get_string_element(i);
