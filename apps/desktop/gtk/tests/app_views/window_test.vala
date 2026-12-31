@@ -4079,6 +4079,49 @@ private void test_the_window_mentions_cards_that_are_only_here() {
     f.destroy();
 }
 
+private Adw.Dialog wait_for_front(WindowFixture f, Type kind) {
+    assert(wait_for_condition(() => {
+        var front = f.window.get_visible_dialog();
+        return front != null && ((!) front).get_type() == kind && ((!) front).get_mapped();
+    }));
+    var front = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(front);
+    return front;
+}
+
+private void test_the_sync_preferences_lead_on_and_back() {
+    Gtk.Settings.get_default().gtk_enable_animations = false;
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.window.show_preferences_dialog().show_category("sync");
+    var preferences = wait_for_front(f, typeof(HolderLinux.PreferencesDialog));
+
+    // A project's settings lead back when they're closed.
+    av_button_with_label(preferences, "Settings…").clicked();
+    var settings = (HolderLinux.ProjectSettingsDialog) wait_for_front(f, typeof(HolderLinux.ProjectSettingsDialog));
+    assert(settings.shown_category() == "sync");
+    settings.close();
+    preferences = wait_for_front(f, typeof(HolderLinux.PreferencesDialog));
+    assert(((HolderLinux.PreferencesDialog) preferences).shown_category() == "sync");
+
+    // But not when they were left for something in the window.
+    av_button_with_label(preferences, "Settings…").clicked();
+    settings = (HolderLinux.ProjectSettingsDialog) wait_for_front(f, typeof(HolderLinux.ProjectSettingsDialog));
+    settings.sync.help_requested();
+    assert(wait_for_condition(() => f.window.get_title().contains("Syncing")));
+    av_settle();
+    assert(f.window.get_visible_dialog() == null);
+
+    // Importing ends in the window, so the preferences don't stay in front of it.
+    f.window.show_preferences_dialog().show_category("sync");
+    preferences = wait_for_front(f, typeof(HolderLinux.PreferencesDialog));
+    av_button_with_label(preferences, "Import…").clicked();
+    var asking = f.wait_for_dialog();
+    assert(asking.heading == HolderLinux.UseMyHomeText.TITLE);
+    assert(wait_for_condition(() => f.window.dialogs.get_n_items() == 1));
+    f.destroy();
+}
+
 private void test_preferences_lead_to_keeping_cards_safe() {
     var f = new WindowFixture();
     wt_open_with_home(f);
@@ -4184,7 +4227,7 @@ private void test_preferences_offer_to_add_a_phone() {
     }));
     // The search finds it.
     preferences.search.text = "phone";
-    assert(wait_for_condition(() => av_find_label(preferences, "Sync · Devices") != null));
+    assert(wait_for_condition(() => av_find_label(preferences, "Sync · Your Devices") != null));
 
     if (before == null) Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
     else Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", (!) before, true);
@@ -4828,6 +4871,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/edge_cases", test_window_edge_cases_change_nothing);
     av_add_test("/app_views/window/trash_children", test_a_card_with_children_asks_what_to_trash);
     av_add_test("/app_views/window/preferences_previews", test_the_preferences_turn_inline_previews_on);
+    av_add_test("/app_views/window/preferences_sync", test_the_sync_preferences_lead_on_and_back);
     av_add_test("/app_views/window/preferences_keep_safe", test_preferences_lead_to_keeping_cards_safe);
     av_add_test("/app_views/window/safety_line", test_the_window_mentions_cards_that_are_only_here);
     av_add_test("/app_views/window/home_recovery_file", test_the_recovery_file_is_always_homes);
