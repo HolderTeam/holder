@@ -285,6 +285,7 @@ sources = [
   'src/views/adapters/repository_lock_dialog.vala',
   'src/views/adapters/missing_projects_dialog.vala',
   'src/views/add_device_dialog.vala',
+  'src/views/devices_group.vala',
   'src/views/components/qr_code.vala',
   'src/views/adapters/project_create_dialog.vala',
   'src/views/adapters/recovery_dialog.vala',

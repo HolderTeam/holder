@@ -5,6 +5,7 @@
 #include "api/support/CloudQuota.h"
 #include "app/Bootstrap.h"
 #include "message/HolderMessage.h"
+#include "platform/ComputerName.h"
 #include "platform/DatabaseRecovery.h"
 #include "platform/DeviceConfigStore.h"
 #include "platform/Migrations.h"
@@ -111,8 +112,8 @@ TEST_CASE("The daemon says what this computer is called", "[home]") {
   const auto named = nlohmann::json::parse(
       read_lifecycle_file(world.paths.db_path().parent_path() / "this-device.json")
   );
-  CHECK_FALSE(named.at("name").get<std::string>().empty());
-  CHECK(named.at("name").get<std::string>().find('.') == std::string::npos);
+  CHECK(named.at("name") == holder::platform::computer_name());
+  CHECK_FALSE(holder::platform::computer_name().empty());
 }
 
 TEST_CASE("Encrypted Home survives restart and schema upgrade", "[home-lifecycle][upgrade]") {

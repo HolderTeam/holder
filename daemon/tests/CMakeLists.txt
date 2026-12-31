@@ -181,6 +181,7 @@ add_executable(holder_daemon_tests
   ../src/platform/DeviceConfigStore.cpp
   ../src/platform/ServerInfo.cpp
   ../src/platform/Signal.cpp
+  ../src/platform/ComputerName.cpp
   ../src/platform/ThreadPriority.cpp
   ../src/platform/TrustedCertificates.cpp
   ../src/core/SerialExecutor.cpp
@@ -295,6 +296,10 @@ add_executable(holder_daemon_tests
 target_sources(holder_daemon_tests PRIVATE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp
   IcuTextSegmenter_test.cpp ../src/text/IcuTextSegmenter.cpp)
 target_link_libraries(holder_daemon_tests PRIVATE ICU::i18n ICU::uc)
+if(APPLE)
+  target_link_libraries(holder_daemon_tests PRIVATE
+    "-framework SystemConfiguration" "-framework CoreFoundation")
+endif()
 if(MSVC)
   set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp IcuTextSegmenter_test.cpp
     APPEND PROPERTY COMPILE_OPTIONS /utf-8)

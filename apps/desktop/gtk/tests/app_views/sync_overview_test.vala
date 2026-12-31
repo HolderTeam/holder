@@ -391,12 +391,122 @@ private void test_a_project_made_offline_goes_later() {
     assert(wait_for_condition(() => so_waiting(f) == 0, 5000));
 }
 
+private class FakeHomeDevicesApi : Object, HolderLinux.IHomeDevicesApi {
+    public Gee.ArrayList<HolderLinux.HomeDevice> devices = new Gee.ArrayList<HolderLinux.HomeDevice>();
+    public Gee.ArrayList<string> calls = new Gee.ArrayList<string>();
+    public string? failure = null;
+    private HolderLinux.HomeDevice? taken_off = null;
+
+    public FakeHomeDevicesApi() {
+        devices.add(new HolderLinux.HomeDevice("d1", "alice-laptop", 1, true, "", true));
+    }
+
+    public async Gee.ArrayList<HolderLinux.HomeDevice> list_home_devices() throws Error {
+        if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
+        return copy();
+    }
+
+    public async Gee.ArrayList<HolderLinux.HomeDevice> remove_home_device(string device_id) throws Error {
+        calls.add("remove " + device_id);
+        if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
+        foreach (var device in copy()) {
+            if (device.device_id != device_id) continue;
+            taken_off = device;
+            devices.remove(device);
+        }
+        return copy();
+    }
+
+    public async Gee.ArrayList<HolderLinux.HomeDevice> restore_home_device(string device_id) throws Error {
+        calls.add("restore " + device_id);
+        if (failure != null) throw new HolderLinux.ApiError.HTTP((!) failure);
+        devices.add((!) taken_off);
+        return copy();
+    }
+
+    private Gee.ArrayList<HolderLinux.HomeDevice> copy() {
+        var result = new Gee.ArrayList<HolderLinux.HomeDevice>();
+        result.add_all(devices);
+        return result;
+    }
+}
+
+private void test_devices_can_be_taken_off_the_list() {
+    var f = new SyncOverviewFixture();
+    var api = new FakeHomeDevicesApi();
+    // One device alone is no news.
+    var group = new HolderLinux.DevicesGroup(api, f.overview, false);
+    av_settle();
+    assert(av_find_label(group, "alice-laptop") == null);
+    api.devices.add(new HolderLinux.HomeDevice("d2", "Pixel <3", 1798700000, true, "SHA256:abc"));
+    api.devices.add(new HolderLinux.HomeDevice("d3", " ", 1798700001, false));
+    f.overview.changed();
+    av_settle();
+    foreach (var text in new string[] { "alice-laptop", "This device", "Pixel <3", "A device without a name",
+                                        "Didn't finish joining, but may be able to open your Home" }) {
+        assert(av_find_label(group, text) != null);
+    }
+    assert(av_find_label(group, HolderLinux.AddDeviceText.ROW) == null);
+    assert(HolderLinux.DevicesText.about(api.devices[1]).has_prefix("Added "));
+
+    // What locks one out depends on where the projects are.
+    f.send(f.home);
+    f.garden.git_remote_url = "ssh://git@git.example.com/alice/garden.git";
+    f.garden.sync = new HolderLinux.ProjectSyncState(null, 900);
+    var how = HolderLinux.DevicesText.how_to_remove(api.devices[1], f.overview.projects());
+    assert(how.contains("doesn't lock it out") && how.contains("On GitHub, take away Holder's access"));
+    assert(how.contains("SSH key there, delete it as well"));
+    assert(how.contains("On git.example.com, delete its key (below) from your account."));
+    assert(HolderLinux.DevicesText.how_to_remove(api.devices[2], f.overview.projects()).contains("delete the key it uses"));
+
+    var nowhere = new Gee.ArrayList<HolderLinux.Project>();
+    assert(HolderLinux.DevicesText.how_to_remove(api.devices[1], nowhere).has_suffix("doesn't lock it out."));
+
+    var toasts = new Gee.ArrayList<Adw.Toast>();
+    group.said.connect((toast) => { toasts.add(toast); });
+    var window = new Adw.Window() { content = group };
+    window.present();
+    av_settle();
+    // Only the others have a button: the second is this one's neighbour.
+    foreach (var response in new string[] { "cancel", "remove" }) {
+        av_button_with_label(group, "Remove…").clicked();
+        assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+        var asking = (Adw.AlertDialog) (!) window.get_visible_dialog();
+        assert(asking.heading == "Remove “Pixel <3”?" && av_find_label(asking, "SHA256:abc") != null);
+        assert(av_find_label(asking, "Holder's Access on GitHub") != null);
+        assert(av_find_label(asking, "SSH Keys on GitHub") != null);
+        wait_for_dialog_open_frames(asking);
+        av_answer(asking, response);
+        assert(wait_for_condition(() => window.get_visible_dialog() == null));
+    }
+    assert(wait_for_condition(() => toasts.size == 1));
+    assert(api.calls.size == 1 && api.calls[0] == "remove d2");
+    assert(av_find_label(group, "Pixel <3") == null);
+    assert(toasts[0].title == "“Pixel <3” is off the list." && toasts[0].button_label == "Undo");
+
+    toasts[0].button_clicked();
+    assert(wait_for_condition(() => av_find_label(group, "Pixel <3") != null));
+
+    // One that can't be removed stays, and so does the list when it can't be read.
+    api.failure = "Home is locked";
+    f.overview.changed();
+    av_settle();
+    av_button_with_label(group, "Remove…").clicked();
+    assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+    wait_for_dialog_open_frames((!) window.get_visible_dialog());
+    av_answer((Adw.AlertDialog) (!) window.get_visible_dialog(), "remove");
+    assert(wait_for_condition(() => toasts.size == 2));
+    assert(toasts[1].title.has_prefix("Couldn't remove it: ") && toasts[1].title.contains("Home is locked"));
+    assert(av_find_label(group, "alice-laptop") != null);
+    window.destroy();
+}
+
 private void test_sync_groups_are_freed() {
     var f = new SyncOverviewFixture();
     lt_check("SafetyLine", new HolderLinux.SafetyLine(f.overview));
     lt_check("KeepSafeGroup", new HolderLinux.KeepSafeGroup(f.overview));
+    lt_check("DevicesGroup", new HolderLinux.DevicesGroup(new FakeHomeDevicesApi(), f.overview, true));
     lt_check("ProjectSyncGroup", new HolderLinux.ProjectSyncGroup(f.overview));
-    lt_check("DevicesGroup", new HolderLinux.DevicesGroup(true));
 }
 
 private void test_preferences_lead_to_a_projects_settings() {
@@ -434,9 +544,10 @@ private void test_preferences_say_which_projects_arent_here() {
 }
 
 private void test_the_phone_is_offered_once_it_is_switched_on() {
-    var off = new HolderLinux.DevicesGroup(false);
+    var f = new SyncOverviewFixture();
+    var off = new HolderLinux.DevicesGroup(null, f.overview, false);
     assert(off.phone_btn.get_ancestor(typeof(Adw.ActionRow)) == null);
-    var on = new HolderLinux.DevicesGroup(true);
+    var on = new HolderLinux.DevicesGroup(null, f.overview, true);
     assert(on.phone_btn.get_ancestor(typeof(Adw.ActionRow)) != null);
     var asked = "";
     on.phone_requested.connect(() => { asked += "phone "; });
@@ -456,6 +567,7 @@ public void register_sync_overview_tests() {
     av_add_test(prefix + "new-projects-elsewhere", test_new_projects_follow_home_to_other_servers);
     av_add_test(prefix + "new-projects-offline", test_a_project_made_offline_goes_later);
     av_add_test(prefix + "looks-again", test_what_is_shown_looks_again);
+    av_add_test(prefix + "device-list", test_devices_can_be_taken_off_the_list);
     av_add_test(prefix + "freed", test_sync_groups_are_freed);
     av_add_test(prefix + "settings", test_preferences_lead_to_a_projects_settings);
     av_add_test(prefix + "missing", test_preferences_say_which_projects_arent_here);

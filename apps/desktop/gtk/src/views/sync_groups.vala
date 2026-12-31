@@ -74,35 +74,6 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
     }
 }
 
-// Preferences, under Sync: bringing the person's cards to another device, or from one.
-public class DevicesGroup : Adw.PreferencesGroup {
-    internal Gtk.Button phone_btn { get; private set; }
-    internal Gtk.Button import_btn { get; private set; }
-
-    public signal void phone_requested();
-    public signal void import_requested();
-
-    public DevicesGroup(bool offers_phone) {
-        Object(title: "Your Devices");
-        phone_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER, tooltip_text = "Add your phone" };
-        phone_btn.clicked.connect(() => { phone_requested(); });
-        if (offers_phone) {
-            var phone = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
-            phone.add_suffix(phone_btn);
-            add(phone);
-        }
-        import_btn = new Gtk.Button.with_label("Import…") {
-            valign = Gtk.Align.CENTER, tooltip_text = "Import my existing data"
-        };
-        import_btn.clicked.connect(() => { import_requested(); });
-        var import = new Adw.ActionRow() {
-            title = "I already use Holder", subtitle = "Bring your projects here from another device"
-        };
-        import.add_suffix(import_btn);
-        add(import);
-    }
-}
-
 // Preferences, under Sync: every project here, and how its syncing is going.
 public class ProjectSyncGroup : Adw.PreferencesGroup {
     private class ProjectRow : Adw.ActionRow {

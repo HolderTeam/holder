@@ -24,6 +24,53 @@ private void wait_until(ref bool done) {
     while (!done) MainContext.default().iteration(true);
 }
 
+private void test_devices_that_use_home() {
+    var f = new GitHubClientFixture();
+    var done = 0;
+    const string BOTH = "[{\"device_id\":\"d 1\",\"name\":\"alice-laptop\",\"added_at\":5,\"joined_at\":6,\"ssh_key\":null," +
+        "\"this_device\":true},{\"device_id\":\"d2\",\"name\":\"Pixel\",\"added_at\":7,\"joined_at\":null," +
+        "\"ssh_key\":\"SHA256:abc\",\"this_device\":false}]";
+    f.answer(BOTH);
+    f.client.list_home_devices.begin((o, r) => {
+        try {
+            var devices = f.client.list_home_devices.end(r);
+            assert(devices.size == 2);
+            assert(devices[0].same_as(new HolderLinux.HomeDevice("d 1", "alice-laptop", 5, true, "", true)));
+            assert(devices[1].same_as(new HolderLinux.HomeDevice("d2", "Pixel", 7, false, "SHA256:abc")));
+        } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 1) MainContext.default().iteration(true);
+    f.sent("GET", "/home/devices");
+
+    f.answer("[]");
+    f.client.remove_home_device.begin("d 1", (o, r) => {
+        try { assert(f.client.remove_home_device.end(r).is_empty); } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 2) MainContext.default().iteration(true);
+    f.sent("DELETE", "/home/devices/d%201");
+
+    f.answer(BOTH);
+    f.client.restore_home_device.begin("d 1", (o, r) => {
+        try { assert(f.client.restore_home_device.end(r).size == 2); } catch (Error e) { assert_not_reached(); }
+        done++;
+    });
+    while (done < 3) MainContext.default().iteration(true);
+    f.sent("POST", "/home/devices/d%201/restore");
+
+    f.answer("null");
+    f.client.list_home_devices.begin((o, r) => {
+        try {
+            f.client.list_home_devices.end(r);
+            assert_not_reached();
+        } catch (HolderLinux.ApiError.PROTOCOL e) {
+            done++;
+        } catch (Error e) { assert_not_reached(); }
+    });
+    while (done < 4) MainContext.default().iteration(true);
+}
+
 private void test_adding_a_device() {
     var f = new GitHubClientFixture();
     var done = 0;
@@ -348,6 +395,7 @@ public static int main(string[] args) {
     Test.add_func("/api-client-github/account", test_account_and_sign_in);
     Test.add_func("/api-client-github/missing_projects", test_missing_projects);
     Test.add_func("/api-client-github/adding_a_device", test_adding_a_device);
+    Test.add_func("/api-client-github/home-devices", test_devices_that_use_home);
     Test.add_func("/api-client-github/project_settings", test_project_settings);
     Test.add_func("/api-client-github/people", test_people);
     Test.add_func("/api-client-github/settings-and-errors", test_settings_and_errors);
