@@ -67,6 +67,22 @@ enum class ClaimUntilKind(val value: String) {
     UNTIL("until"),
 }
 
+/** Resolved only for exactly one distinct Identity with applicable claims. */
+enum class GitAuthorResolutionState(val value: String) {
+    RESOLVED("resolved"),
+    AMBIGUOUS("ambiguous"),
+    UNKNOWN("unknown"),
+}
+
+/** Why this author was resolved or left unresolved. */
+enum class GitAuthorResolutionReason(val value: String) {
+    EXACT_AUTHOR("exact_author"),
+    COMPETING_IDENTITIES("competing_identities"),
+    NO_MATCHING_CLAIM("no_matching_claim"),
+    HOLDER_FALLBACK("holder_fallback"),
+    INVALID_AUTHOR("invalid_author"),
+}
+
 /** Only a confirmed pair connects records. Active confirmations and declines together mean disputed. */
 enum class IdentityMatchState(val value: String) {
     PROPOSED("proposed"),
@@ -297,6 +313,30 @@ data class Claim(
     val withdrawn: Boolean,
 )
 
+/** The original Git author on one commit reachable from this project's HEAD. */
+data class GitAuthorObservation(
+    /** Full commit ID for checking the evidence. */
+    val oid: String,
+    /** Name from the author field, preserving the recorded spelling. */
+    val name: String,
+    /** Address from the author field. A no-reply address does not establish a service login. */
+    val email: String,
+    /** Author time in Unix seconds. Use this time when resolving this observation. */
+    val authoredAt: Long,
+)
+
+/** Which project person, if any, the evidence identifies at the given author time. */
+data class GitAuthorResolution(
+    /** Resolved only for exactly one distinct Identity with applicable claims. */
+    val state: GitAuthorResolutionState,
+    /** That Identity's ID, or null for ambiguous and unknown authors. */
+    val identityId: String? = null,
+    /** Why this author was resolved or left unresolved. */
+    val reason: GitAuthorResolutionReason,
+    /** All applicable claims in ID order. Open each with get_claim to inspect its subject, source and dates. */
+    val claimIds: List<String>,
+)
+
 /** Live evidence for one unordered pair. Open each claim ID with get_claim. */
 data class IdentityMatch(
     /** The smaller Identity ID in lexical order. */
@@ -357,6 +397,22 @@ data class NewClaim(
     val source: ClaimReference? = null,
     /** An earlier assertion about this subject and property. It remains available independently. */
     val corrects: String? = null,
+)
+
+/** One explicit association for an exact Git author name and address in this project. */
+data class GitAuthorConfirmation(
+    /** The person the user identified. */
+    val identityId: String,
+    /** Author name exactly as recorded. */
+    val name: String,
+    /** Author address exactly as recorded. The Holder fallback is reserved. */
+    val email: String,
+    /** Optional period of authorship. A start is inclusive and an end exclusive. */
+    val validity: ClaimValidity? = null,
+    /** Optional supporting evidence, such as a card or an independently verified account claim. */
+    val source: ClaimReference? = null,
+    /** Who confirmed this association, if known. */
+    val assertedBy: String? = null,
 )
 
 /** Ask whether two existing records in this project describe the same person. */
@@ -532,6 +588,7 @@ object Identities {
      * Names must contain a non-whitespace character. Holder keeps the original spelling.
      * References must be in this project. A correction cites the original without withdrawing it.
      * Record independent accounts separately, even when they agree.
+     * Use confirm_git_author for git_author claims. The exact text is Name <email> on an Identity.
      * Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
      * These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
      */
@@ -562,6 +619,50 @@ object Identities {
         limit: Int = 100,
         cursor: String? = null,
     ): Page<Claim>
+
+    /**
+     * Review recorded Git authors, one observation per commit, newest first in project history order.
+     * Repeated authors retain their individual commit IDs and author times. No host lookup is made.
+     */
+    external fun listGitAuthors(
+        contextHandle: Long,
+        projectId: String,
+        limit: Int = 50,
+        cursor: String? = null,
+    ): Page<GitAuthorObservation>
+
+    /**
+     * Record the user's explicit Git author association. This creates a git_author text claim on the person.
+     * Use the exact name and email from list_git_authors. Both must be nonblank with no angle brackets or
+     * line breaks. Never infer consent or account ownership from an address. Use withdraw_claim to undo.
+     */
+    external fun confirmGitAuthor(
+        contextHandle: Long,
+        projectId: String,
+        confirmation: GitAuthorConfirmation,
+    ): Claim
+
+    /** Inspect unwithdrawn Git author associations in claim ID order, including past and future periods. */
+    external fun listGitAuthorClaims(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String? = null,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Claim>
+
+    /**
+     * Resolve the exact author pair at the commit's author time using only explicit project claims.
+     * Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
+     * Contact details, host logins, the current remote and same-person links never assign commits.
+     */
+    external fun resolveGitAuthor(
+        contextHandle: Long,
+        projectId: String,
+        name: String,
+        email: String,
+        authoredAt: Long,
+    ): GitAuthorResolution
 
     /**
      * Propose that two project records describe one person. This records a same_person_as claim.

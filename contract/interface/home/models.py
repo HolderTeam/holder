@@ -42,6 +42,23 @@ class HomeInvitationNumber(Record):
     """Its six digits, and nothing else."""
 
 
+class HomeDevice(Record):
+    """A device that uses the person's Home."""
+
+    device_id: str
+    """Its ID in Home."""
+    name: str
+    """What it calls itself. It can be empty."""
+    added_at: Int64
+    """When it was added, in seconds since the Unix epoch."""
+    joined_at: Int64 | None
+    """When it first had Home's cards; null for one that never finished, which may still be able to open Home."""
+    ssh_key: str | None
+    """The fingerprint of its own SSH key, as in SHA256:…, to find it by on a Git server; null when it has none."""
+    this_device: bool
+    """Whether it's the one asked."""
+
+
 class HomeToJoin(Record):
     """Where a scanned code would have this device join a Home."""
 

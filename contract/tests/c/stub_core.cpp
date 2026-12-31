@@ -506,6 +506,12 @@ HomeProject ensure_home_project(holder_context& context) {
   return {create_project(context, home)};
 }
 
+std::vector<HomeDevice> list_home_devices(holder_context&) { return {}; }
+
+std::vector<HomeDevice> remove_home_device(holder_context&, std::string) { return {}; }
+
+void name_this_device(holder_context&, std::string, std::optional<std::string>) {}
+
 HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin{code, code}; }
 
 void ask_to_join_home(holder_context&, std::string, std::string) {}
@@ -865,6 +871,10 @@ Identity set_preferred_name(holder_context&, std::string, std::string, const Pre
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+Page<GitAuthorObservation> list_git_authors(holder_context&, std::string, std::int32_t, std::optional<std::string>) { return {}; }
+Claim confirm_git_author(holder_context&, std::string, const GitAuthorConfirmation&) { return {}; }
+Page<Claim> list_git_author_claims(holder_context&, std::string, std::optional<std::string>, std::int32_t, std::optional<std::string>) { return {}; }
+GitAuthorResolution resolve_git_author(holder_context&, std::string, std::string, std::string, long long) { return {}; }
 Claim propose_identity_match(holder_context&, std::string, std::string, const IdentityMatchProposal&) { return {}; }
 Claim decide_identity_match(holder_context&, std::string, std::string, const IdentityMatchReview&) { return {}; }
 IdentityGroup get_identity_group(holder_context&, std::string, std::string) { return {}; }

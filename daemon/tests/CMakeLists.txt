@@ -28,6 +28,10 @@ target_include_directories(holder_generated_dispatch_tests PRIVATE
   $<TARGET_PROPERTY:${HOLDER_CORE_TARGET},INTERFACE_INCLUDE_DIRECTORIES>
 )
 target_link_libraries(holder_generated_dispatch_tests PRIVATE nlohmann_json::nlohmann_json)
+if(MSVC)
+  # A debug build of it has more sections than an object file holds without this.
+  target_compile_options(holder_generated_dispatch_tests PRIVATE /bigobj)
+endif()
 if(TARGET Catch2::Catch2)
   target_sources(holder_generated_dispatch_tests PRIVATE catch_main.cpp ../src/platform/Signal.cpp)
   target_link_libraries(holder_generated_dispatch_tests PRIVATE Catch2::Catch2)

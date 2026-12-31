@@ -75,6 +75,7 @@ def test_available_daemon(port, env, card, rest):
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
         "get_identity", "get_identity_group", "get_identity_briefing", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
+        "list_git_authors", "list_git_author_claims", "resolve_git_author",
         "list_resource_attributions", "list_identity_attributions",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
@@ -315,6 +316,19 @@ def test_write_tools(port, env, rest, fetch):
              arguments={"object_type": "identity", "object_id": person["identity_id"], "limit": 1})
         page = result(process, "claims")["structuredContent"]["data"]
         assert page == {"items": [claim], "next_cursor": None}
+
+        assert tools["confirm_git_author"]["annotations"]["destructiveHint"] is True
+        author = {"name": "Bob", "email": "2+bob@users.noreply.github.com"}
+        match = {"confirmation": {**author, "identity_id": person["identity_id"]}}
+        send(process, "tools/call", "git-confirm", _meta=metadata, name="confirm_git_author", arguments=match)
+        saved = result(process, "git-confirm")["structuredContent"]["data"]
+        send(process, "tools/call", "git-resolve", _meta=metadata, name="resolve_git_author",
+             arguments={**author, "authored_at": 42})
+        resolved = result(process, "git-resolve")["structuredContent"]["data"]
+        assert resolved["identity_id"] == person["identity_id"]
+        assert resolved["claim_ids"] == [saved["claim_id"]]
+        send(process, "tools/call", "git-observe", _meta=metadata, name="list_git_authors", arguments={"limit": 1})
+        assert len(result(process, "git-observe")["structuredContent"]["data"]["items"]) == 1
 
         assert tools["decide_identity_match"]["annotations"]["destructiveHint"] is True
         other = rest(f"/projects/{PROJECT}/identities", {})["identity_id"]
