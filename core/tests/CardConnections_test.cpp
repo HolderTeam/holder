@@ -373,6 +373,12 @@ TEST_CASE("Positions in an AI card are counted from its text", "[connections]") 
   // have no place in the text.
   CHECK(tags(found) == std::vector<std::string>{"baking"});
 
+  // A reply isn't suggested as a link itself.
+  CHECK(
+      titles(f.suggest(f.create("Notes", "See the Übersicht and rose pruning."))) ==
+      std::vector<std::string>{"Rose pruning"}
+  );
+
   const auto phrases = holder::contract::get_card_keyphrases(
       *f.context,
       {f.project_id, card.card_id, "en", 10, 3, 2000}

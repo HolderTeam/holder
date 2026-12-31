@@ -1,6 +1,7 @@
 #include "card/CardPlacementResolver.h"
 #include "card/CardHierarchy.h"
 #include "card/CardPlacementError.h"
+#include "card/CardTypes.h"
 
 #include <algorithm>
 #include <optional>
@@ -87,6 +88,12 @@ CardPlacementResult CardPlacementResolver::resolve(
     return siblings;
   }; // LCOV_EXCL_LINE - gcov artefact: lambda closer is executed but never counted.
 
+  // Whether the views that show the card show this one beside it, as with next and previous cards.
+  const bool listed = has_trait(source.card_type, CardTrait::Listed);
+  const auto shown_beside = [&](const holder::model::Card& c) {
+    return listed ? has_trait(c.card_type, CardTrait::Listed) : c.card_type == source.card_type;
+  };
+
   // The card's real, unmodified parent -- reported unchanged by the no-op escapes below, which
   // report "nothing moved" even when a parent_card_id override was supplied.
   const std::optional<std::string> original_parent = normalize_parent_id(source.parent_card_id);
@@ -153,8 +160,8 @@ CardPlacementResult CardPlacementResolver::resolve(
     if (request.intent == CardPlacementIntent::ToStart ||
         request.intent == CardPlacementIntent::ToEnd) {
       // Alone in its own parent scope there is nothing to reorder past: report "nothing
-      // moved". An empty destination elsewhere is still a real move into that scope.
-      if (destination.empty() && next_parent == original_parent) {
+      // moved". A destination without such cards elsewhere is still a real move into that scope.
+      if (std::ranges::none_of(destination, shown_beside) && next_parent == original_parent) {
         break;
       }
       at = request.intent == CardPlacementIntent::ToStart ? 0U : destination.size();
@@ -170,13 +177,16 @@ CardPlacementResult CardPlacementResolver::resolve(
     if (source_it == with_source.end()) {
       break;
     }
+    // Past any siblings that aren't shown, or the move would seem to do nothing.
     const auto index = static_cast<std::size_t>(source_it - with_source.begin());
     if (request.intent == CardPlacementIntent::Left) {
-      // Before the previous sibling, which sits at index - 1 once the source is left out.
-      if (index > 0U) at = index - 1U;
-    } else if (index + 1U < with_source.size()) {
-      // After the next sibling, which sits at index once the source is left out.
-      at = index + 1U;
+      // Before the previous sibling, which keeps its index once the source is left out.
+      for (auto i = index; i > 0U && !at; --i)
+        if (shown_beside(with_source[i - 1U])) at = i - 1U;
+    } else {
+      // After the next sibling, whose index is one lower once the source is left out.
+      for (auto i = index + 1U; i < with_source.size() && !at; ++i)
+        if (shown_beside(with_source[i])) at = i;
     }
     break;
   }
