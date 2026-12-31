@@ -12,7 +12,7 @@ import team.holder.android.git.github.GitHubError
 fun githubErrorMessage(error: GitHubError): String = when (error) {
     GitHubError.AuthorizationRequired -> "GitHub needs to be reconnected"
     is GitHubError.InstallationRequired -> "Holder Project Setup isn't installed on your GitHub account yet"
-    is GitHubError.RepositoryNotAccessible -> "GitHub needs one more permission for this repository"
+    is GitHubError.RepositoryNotAccessible -> "GitHub needs one more permission"
     is GitHubError.RepositoryIsPublic ->
         "A public repository for this project already exists on your GitHub (${error.ownerSlashRepo}). " +
             "Make it private or delete it on GitHub, then try again."

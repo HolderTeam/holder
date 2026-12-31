@@ -503,6 +503,8 @@ private void test_sharing_waits_for_holder_to_be_allowed() {
     f.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "alice/holder-local",
                                                     "https://github.com/settings/installations/7");
     f.expect("isn't allowed to use alice/holder-local yet");
+    f.api.setup = new HolderLinux.GitHubSetupResult("permissions_needed", "", "https://github.com/settings/installations/7");
+    f.expect("review the new permissions and accept them"); // another request, on the same page
     f.api.failure = "offline"; // for one check
     av_settle();
     f.api.failure = null;

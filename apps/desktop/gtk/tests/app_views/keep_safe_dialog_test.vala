@@ -321,6 +321,9 @@ private void test_github_is_asked_for_permission_once() {
     older.expect("review the new permissions and accept them");
     older.dialog.allow_btn.clicked();
     assert(older.launcher.uri == "https://github.com/settings/installations/7");
+    // Another request, on the same page.
+    older.api.setup = new HolderLinux.GitHubSetupResult("app_needed", "alice/home", "https://github.com/settings/installations/7");
+    older.expect("isn't allowed to use alice/home yet");
     older.api.setup = new HolderLinux.GitHubSetupResult("ready", "alice/home");
     older.finish();
     assert(older.setup.home_is_safe);

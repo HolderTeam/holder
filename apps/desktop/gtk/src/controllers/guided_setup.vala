@@ -292,7 +292,7 @@ public class GuidedSetup : Object {
                 var now = yield ((!) github).set_up_github_repository(item.project.project_id);
                 if (current != generation) return false;
                 ready = now.outcome == "ready";
-                if (!ready && now.url != ((!) needs).url) {
+                if (!ready && (now.outcome != ((!) needs).outcome || now.url != ((!) needs).url)) {
                     needs = now;
                     changed();
                 }
