@@ -163,6 +163,10 @@ data class IdentityBriefing(
     val recordedDays: List<Milestone>,
     /** Meetings with an occurred instant, latest matching instant first. */
     val recordedInstants: List<Milestone>,
+    /** Outstanding meetings with a start day before the as_of day, latest matching day first. */
+    val unconfirmedDays: List<Milestone>,
+    /** Outstanding meetings with a start instant before as_of, latest matching instant first. */
+    val unconfirmedInstants: List<Milestone>,
     /** Outstanding meetings with a start day, earliest matching day first. */
     val upcomingDays: List<Milestone>,
     /** Outstanding meetings with a start instant, earliest matching instant first. */
@@ -362,7 +366,9 @@ object Identities {
      * Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
      * Recent card links and Resource claims use source updates. Meeting participants need kind meeting
      * and a matching occurred or start date. Neither participation nor a scheduled start proves attendance.
-     * Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+     * For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+     * are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+     * stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded meeting.
      * Compare matching dates in the caller's time zone. A calendar day has no time of day.
      * Open responsibilities and promises include overdue and undated work outside the window.
      * Milestone ties use ascending milestone ID. The more list identifies truncated sections.

@@ -3765,10 +3765,10 @@ jobject to_java_holder_briefing_resource(JNIEnv* env, const holder_briefing_reso
 jobject to_java_holder_identity_briefing(JNIEnv* env, const holder_identity_briefing& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/IdentityBriefing");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[12] = {};
+  jvalue args[14] = {};
   args[0].l = locals.add(string(env, value.project_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.identity_id));
@@ -3783,15 +3783,19 @@ jobject to_java_holder_identity_briefing(JNIEnv* env, const holder_identity_brie
   if (env->ExceptionCheck()) return nullptr;
   args[6].l = locals.add(to_java_list(env, (value.recorded_instants).items, (value.recorded_instants).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[7].l = locals.add(to_java_list(env, (value.upcoming_days).items, (value.upcoming_days).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  args[7].l = locals.add(to_java_list(env, (value.unconfirmed_days).items, (value.unconfirmed_days).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[8].l = locals.add(to_java_list(env, (value.upcoming_instants).items, (value.upcoming_instants).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  args[8].l = locals.add(to_java_list(env, (value.unconfirmed_instants).items, (value.unconfirmed_instants).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[9].l = locals.add(to_java_list(env, (value.responsible).items, (value.responsible).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  args[9].l = locals.add(to_java_list(env, (value.upcoming_days).items, (value.upcoming_days).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[10].l = locals.add(to_java_list(env, (value.promised_to).items, (value.promised_to).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  args[10].l = locals.add(to_java_list(env, (value.upcoming_instants).items, (value.upcoming_instants).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
-  args[11].l = locals.add(to_java_list(env, (value.more).items, (value.more).count, [&](const auto& item) -> jobject { return string(env, item); }));
+  args[11].l = locals.add(to_java_list(env, (value.responsible).items, (value.responsible).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[12].l = locals.add(to_java_list(env, (value.promised_to).items, (value.promised_to).count, [&](const auto& item) -> jobject { return to_java_holder_milestone(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  args[13].l = locals.add(to_java_list(env, (value.more).items, (value.more).count, [&](const auto& item) -> jobject { return string(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

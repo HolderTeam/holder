@@ -11504,6 +11504,12 @@ inline json codec<holder::contract::IdentityBriefing>::encode(
   result["recorded_instants"] = codec<std::vector<holder::contract::Milestone>>::encode(
       value.recorded_instants
   );
+  result["unconfirmed_days"] = codec<std::vector<holder::contract::Milestone>>::encode(
+      value.unconfirmed_days
+  );
+  result["unconfirmed_instants"] = codec<std::vector<holder::contract::Milestone>>::encode(
+      value.unconfirmed_instants
+  );
   result["upcoming_days"] = codec<std::vector<holder::contract::Milestone>>::encode(
       value.upcoming_days
   );
@@ -11525,6 +11531,7 @@ inline holder::contract::IdentityBriefing codec<holder::contract::IdentityBriefi
     if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "viewer_id" &&
         it.key() != "recent_cards" && it.key() != "recent_resources" &&
         it.key() != "recorded_days" && it.key() != "recorded_instants" &&
+        it.key() != "unconfirmed_days" && it.key() != "unconfirmed_instants" &&
         it.key() != "upcoming_days" && it.key() != "upcoming_instants" &&
         it.key() != "responsible" && it.key() != "promised_to" && it.key() != "more")
       throw std::invalid_argument("IdentityBriefing has no field " + it.key());
@@ -11589,6 +11596,20 @@ inline holder::contract::IdentityBriefing codec<holder::contract::IdentityBriefi
         decode_field<std::vector<holder::contract::Milestone>>(item, "recorded_instants");
   } else {
     throw std::invalid_argument("recorded_instants is required and must not be null");
+  }
+  if (value.contains("unconfirmed_days") && !value.at("unconfirmed_days").is_null()) {
+    const auto& item = value.at("unconfirmed_days");
+    out.unconfirmed_days =
+        decode_field<std::vector<holder::contract::Milestone>>(item, "unconfirmed_days");
+  } else {
+    throw std::invalid_argument("unconfirmed_days is required and must not be null");
+  }
+  if (value.contains("unconfirmed_instants") && !value.at("unconfirmed_instants").is_null()) {
+    const auto& item = value.at("unconfirmed_instants");
+    out.unconfirmed_instants =
+        decode_field<std::vector<holder::contract::Milestone>>(item, "unconfirmed_instants");
+  } else {
+    throw std::invalid_argument("unconfirmed_instants is required and must not be null");
   }
   if (value.contains("upcoming_days") && !value.at("upcoming_days").is_null()) {
     const auto& item = value.at("upcoming_days");

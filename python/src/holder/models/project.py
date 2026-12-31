@@ -306,6 +306,7 @@ class Project:
 
         Use aware datetimes at whole seconds. The dates as written bound all-day
         meetings. Supply viewer_id to restrict meetings and promises to the pair.
+        Unconfirmed meetings have a past start but no recorded occurrence.
         The result's more list names sections with additional matches.
         """
         for bound in (since, as_of, until):

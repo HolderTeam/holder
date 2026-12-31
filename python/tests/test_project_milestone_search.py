@@ -298,6 +298,8 @@ def test_briefing_preserves_local_days_and_requests_only_the_named_pair():
                 "recent_resources": [],
                 "recorded_days": [],
                 "recorded_instants": [],
+                "unconfirmed_days": [],
+                "unconfirmed_instants": [],
                 "upcoming_days": [],
                 "upcoming_instants": [],
                 "responsible": [],

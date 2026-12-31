@@ -36,6 +36,8 @@ def show(report):
     for section, heading in (
         ("recorded_days", "Recorded meeting"),
         ("recorded_instants", "Recorded meeting"),
+        ("unconfirmed_days", "Planned meeting (unconfirmed)"),
+        ("unconfirmed_instants", "Planned meeting (unconfirmed)"),
         ("upcoming_days", "Scheduled meeting"),
         ("upcoming_instants", "Scheduled meeting"),
         ("responsible", "They owe me" if report["viewer_id"] else "They are responsible"),

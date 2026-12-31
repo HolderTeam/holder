@@ -364,14 +364,23 @@ card links or Resource claims.
 | `recent_cards` | A live card links to Alice. Each link keeps its own role. | Latest card update, then card ID and role |
 | `recent_resources` | An unwithdrawn claim links a Resource to Alice. | Latest Resource update, then Resource ID and claim ID |
 | `recorded_days`, `recorded_instants` | Alice is a participant on a `meeting` with an `occurred` date. | Latest matching occurrence first |
-| `upcoming_days`, `upcoming_instants` | Alice is a participant on an outstanding `meeting` with a `start` and no recorded occurrence. | Earliest matching start first |
+| `unconfirmed_days`, `unconfirmed_instants` | Alice is a participant on an outstanding `meeting` with a past `start` and no recorded occurrence. | Latest matching start first |
+| `upcoming_days`, `upcoming_instants` | Alice is a participant on an outstanding `meeting` with a `start` at or after `as_of` and no recorded occurrence. | Earliest matching start first |
 | `responsible` | Alice owes Bob work. | Newest open commitment first |
 | `promised_to` | Bob owes Alice work. | Newest open commitment first |
 
 Supply `since`, `as_of` and `until` as RFC 3339 timestamps with seconds and
-explicit offsets. The first two bound recent changes and occurrences. The
-last two bound upcoming meetings. All bounds are inclusive. The written
-calendar days and the instants must each be in order. For example,
+explicit offsets. Recent changes and recorded occurrences run from `since`
+through `as_of`, inclusive. Outstanding plans without any `occurred` date
+are unconfirmed for starts from `since` up to but excluding `as_of`, and
+upcoming for starts from `as_of` through `until`, inclusive.
+
+For example, a meeting planned for ten minutes ago and a conference that
+was due to start yesterday and end tomorrow both appear as unconfirmed.
+Neither a start nor an end tells you whether Alice attended. A meeting
+planned for today without a time stays upcoming all day.
+
+The written calendar days and the instants must each be in order. For example,
 `2026-06-01T00:00:00+01:00` starts 1 June for all-day meetings, and
 represents 23:00 UTC on 31 May for timed meetings. This lets a caller keep
 all-day dates separate from exact instants, even across a clock change.

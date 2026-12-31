@@ -755,14 +755,30 @@ def test_person_briefing_in_a_private_copy(daemon, tmp_path):
                 },
             },
         )
-        project.cards.get(card).milestones.create(
+        milestones = project.cards.get(card).milestones
+        milestones.create(
             description="Send the draft",
             people=[
                 MilestonePerson(bob, "responsible"),
                 MilestonePerson(alice, "promised_to"),
             ],
         )
+        participants = [MilestonePerson(who, "participant") for who in (alice, bob)]
+        milestones.create(
+            kind="meeting",
+            description="Conference",
+            dates=[MilestoneDate("start", date(2026, 5, 30))],
+            people=participants,
+        )
+        milestones.create(
+            kind="meeting",
+            description="Lunch",
+            dates=[MilestoneDate("start", datetime(2026, 5, 31, 13, tzinfo=UTC))],
+            people=participants,
+        )
         online = project.briefing(alice, viewer_id=bob, limit=1, **bounds)
+        assert online.unconfirmed_days[0].description == "Conference"
+        assert online.unconfirmed_instants[0].description == "Lunch"
         assert online.more == ["recent_cards"]
         assert online.recent_cards[0].role == "about"
         assert online.promised_to[0].description == "Send the draft"
@@ -772,7 +788,8 @@ def test_person_briefing_in_a_private_copy(daemon, tmp_path):
         copy = session.copy_project_to(project_id, workspace, name="Offline")
         (local_card,) = workspace.card_operations.list_cards(copy.id)["items"]
         local_id = local_card["card_id"]
-        (promise,) = workspace.card_operations.list_card_milestones(copy.id, local_id)
+        local = workspace.card_operations.list_card_milestones(copy.id, local_id)
+        (promise,) = [m for m in local if m["description"] == "Send the draft"]
         local_bob, local_alice = (p["identity_id"] for p in promise["people"])
         offline = workspace.projects.get(copy.id).briefing(
             local_alice, viewer_id=local_bob, limit=1, **bounds
@@ -792,6 +809,9 @@ def test_person_briefing_in_a_private_copy(daemon, tmp_path):
         )
         assert resource.claim_id != online.recent_resources[0].claim_id
 
+        def meetings(items):
+            return [(m.description, m.dates, [p.role for p in m.people]) for m in items]
+
         def evidence(report):
             # Recovery allocates fresh IDs for each project and its sources.
             return (
@@ -806,6 +826,8 @@ def test_person_briefing_in_a_private_copy(daemon, tmp_path):
                 report.upcoming_instants,
                 report.recorded_days,
                 report.recorded_instants,
+                meetings(report.unconfirmed_days),
+                meetings(report.unconfirmed_instants),
                 report.more,
             )
 

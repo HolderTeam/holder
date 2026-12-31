@@ -125,7 +125,10 @@ def sync_detailed(
     Recent card links and Resource claims use source updates. Meeting participants need kind meeting
     and a matching occurred or start date. Neither participation nor a scheduled start proves
     attendance.
-    Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+    For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+    are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+    stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded
+    meeting.
     Compare matching dates in the caller's time zone. A calendar day has no time of day.
     Open responsibilities and promises include overdue and undated work outside the window.
     Milestone ties use ascending milestone ID. The more list identifies truncated sections.
@@ -184,7 +187,10 @@ def sync(
     Recent card links and Resource claims use source updates. Meeting participants need kind meeting
     and a matching occurred or start date. Neither participation nor a scheduled start proves
     attendance.
-    Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+    For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+    are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+    stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded
+    meeting.
     Compare matching dates in the caller's time zone. A calendar day has no time of day.
     Open responsibilities and promises include overdue and undated work outside the window.
     Milestone ties use ascending milestone ID. The more list identifies truncated sections.
@@ -238,7 +244,10 @@ async def asyncio_detailed(
     Recent card links and Resource claims use source updates. Meeting participants need kind meeting
     and a matching occurred or start date. Neither participation nor a scheduled start proves
     attendance.
-    Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+    For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+    are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+    stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded
+    meeting.
     Compare matching dates in the caller's time zone. A calendar day has no time of day.
     Open responsibilities and promises include overdue and undated work outside the window.
     Milestone ties use ascending milestone ID. The more list identifies truncated sections.
@@ -295,7 +304,10 @@ async def asyncio(
     Recent card links and Resource claims use source updates. Meeting participants need kind meeting
     and a matching occurred or start date. Neither participation nor a scheduled start proves
     attendance.
-    Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+    For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+    are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+    stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded
+    meeting.
     Compare matching dates in the caller's time zone. A calendar day has no time of day.
     Open responsibilities and promises include overdue and undated work outside the window.
     Milestone ties use ascending milestone ID. The more list identifies truncated sections.

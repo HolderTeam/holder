@@ -8620,7 +8620,12 @@ paths:
 
         and a matching occurred or start date. Neither participation nor a scheduled start proves attendance.
 
-        Check both recorded_days and recorded_instants before reporting the latest recorded meeting.
+        For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+
+        are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+
+        stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded
+        meeting.
 
         Compare matching dates in the caller''s time zone. A calendar day has no time of day.
 
@@ -15986,6 +15991,18 @@ components:
           type: array
           title: Recorded Instants
           description: Meetings with an occurred instant, latest matching instant first.
+        unconfirmed_days:
+          items: {$ref: '#/components/schemas/Milestone'}
+          type: array
+          title: Unconfirmed Days
+          description: Outstanding meetings with a start day before the as_of day, latest matching day
+            first.
+        unconfirmed_instants:
+          items: {$ref: '#/components/schemas/Milestone'}
+          type: array
+          title: Unconfirmed Instants
+          description: Outstanding meetings with a start instant before as_of, latest matching instant
+            first.
         upcoming_days:
           items: {$ref: '#/components/schemas/Milestone'}
           type: array
@@ -16017,7 +16034,8 @@ components:
       additionalProperties: false
       type: object
       required: [project_id, identity_id, viewer_id, recent_cards, recent_resources, recorded_days, recorded_instants,
-        upcoming_days, upcoming_instants, responsible, promised_to, more]
+        unconfirmed_days, unconfirmed_instants, upcoming_days, upcoming_instants, responsible, promised_to,
+        more]
       title: IdentityBriefing
       description: Evidence about a person, with independent limits for each section.
     IdentityBriefingResponse:

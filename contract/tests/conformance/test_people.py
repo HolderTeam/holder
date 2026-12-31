@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -1079,7 +1080,17 @@ def test_briefing_meetings(call):
     later = make("start", "2026-07-01")
     instant = make("start", "2026-06-30T23:00:00Z")
     soon = make("start", "2026-06-01T00:00:00+01:00")
-    make("start", "2026-05-31")
+    conference = call("add_card_milestone", card_id=card_id, milestone={
+        "kind": "meeting", "people": people,
+        "dates": [{"role": "start", "date": "2026-05-31"}, {"role": "end", "date": "2026-06-02"}]})
+    first_day = make("start", "2026-05-01")
+    ten_minutes_ago = make("start", "2026-05-31T22:50:00Z")
+    first_instant = make("start", WINDOW["since"])
+    make("start", "2026-04-30", "2026-04-30T23:59:59Z")
+    make("start", "2026-05-30", attendees=people[:1])
+    make("start", "2026-05-30", kind="concert")
+    for outcome in ("completed", "cancelled", "skipped"):
+        make("start", "2026-05-30", outcome=outcome)
     make("start", "2026-06-30T23:00:01Z")
     make("start", "2026-06-02", outcome="cancelled")
     make("start", "2026-06-02", attendees=people[:1])
@@ -1087,16 +1098,24 @@ def test_briefing_meetings(call):
     make("occurred", "2026-05-05", kind="concert")
     make("due", "2026-06-02")
     call("add_card_milestone", card_id=card_id, milestone={"people": people, "kind": "meeting",
-         "dates": [{"date": "2026-04-01", "role": "occurred"}, {"date": "2026-06-02", "role": "start"}]})
+         "dates": [{"date": "2026-04-01", "role": "occurred"}, {"date": "2026-06-02", "role": "start"},
+                   {"datetime": "2026-05-30T09:00:00Z", "role": "start"}]})
     result = brief()
     assert result["recorded_days"] == [recent, earlier]
     assert result["recorded_instants"] == [recorded]
+    assert result["unconfirmed_days"] == [conference, first_day]
+    assert result["unconfirmed_instants"] == [ten_minutes_ago, first_instant]
     assert result["upcoming_days"] == [next_day, later]
     assert result["upcoming_instants"] == [soon, instant]
     assert result["responsible"] == result["promised_to"] == []
     one = brief(limit=1)
-    assert one["more"] == ["recorded_days", "upcoming_days", "upcoming_instants"]
+    assert one["more"] == ["recorded_days", "unconfirmed_days", "unconfirmed_instants",
+                           "upcoming_days", "upcoming_instants"]
     assert all(one[field] == result[field][:1] for field in one["more"])
+    after = brief(as_of="2026-06-01T00:00:01+01:00")
+    assert after["unconfirmed_instants"] == [soon, ten_minutes_ago, first_instant]
+    assert after["upcoming_instants"] == [instant]
+    assert after["upcoming_days"] == [next_day, later]
     for invalid in ({"since": "2026-05-32T00:00:00Z"}, {"until": WINDOW["since"]},
                     {"viewer_id": alice}, {"since": "2026-06-01T00:00:01+01:00"},
                     {"until": "2026-05-31T23:00:00Z"}):
@@ -1144,6 +1163,11 @@ def test_read_only_briefing_example():
         "dates": [], "description": "Send a catalogue",
         "people": [{"identity_id": alice["identity_id"], "role": "promised_to"},
                    {"identity_id": bob["identity_id"], "role": "responsible"}]})
+    start = (datetime.now(UTC) - timedelta(minutes=10)).isoformat(timespec="seconds")
+    plan = invoke("add_card_milestone", card_id=card, milestone={
+        "kind": "meeting", "description": "Discuss the collection",
+        "dates": [{"role": "start", "datetime": start}],
+        "people": [{"identity_id": who["identity_id"], "role": "participant"} for who in (alice, bob)]})
     script = CONTRACT.parent / "api/examples/briefing.py"
     command = [sys.executable, script, project, "--server-file", daemon.directory / "data/holder/server/holder.json"]
     candidates = subprocess.check_output([*command, "--find", "manuscripts"], text=True, timeout=60)
@@ -1156,5 +1180,7 @@ def test_read_only_briefing_example():
     assert invoke("get_my_identity")["identity_id"] is None
     invoke("set_my_identity", choice={"expected_identity_id": None, "identity_id": bob["identity_id"]})
     personal = subprocess.check_output([*person, "--as-me"], text=True, timeout=60)
+    assert "Planned meeting (unconfirmed) Discuss the collection" in personal
+    assert plan["milestone_id"] in personal and "Recorded meeting" not in personal
     assert "I owe them Send a catalogue undated" in personal
     assert card in personal and item["milestone_id"] in personal

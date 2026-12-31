@@ -3278,6 +3278,8 @@ briefing_record(const holder_identity_briefing *result)
     } sections[] = {
         {"recorded_days", &result->recorded_days},
         {"recorded_instants", &result->recorded_instants},
+        {"unconfirmed_days", &result->unconfirmed_days},
+        {"unconfirmed_instants", &result->unconfirmed_instants},
         {"upcoming_days", &result->upcoming_days},
         {"upcoming_instants", &result->upcoming_instants},
         {"responsible", &result->responsible},

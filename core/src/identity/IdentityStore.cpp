@@ -528,14 +528,16 @@ ORDER BY r.updated_at DESC, r.resource_id, a.claim_id LIMIT ?5
     if (page.next) result.more.emplace_back(name);
     return std::move(page.items);
   };
-  auto meetings = [&](const char* name, bool upcoming, bool days) {
+  using card::MeetingSection;
+  auto meetings = [&](const char* name, MeetingSection group, bool days) {
     card::PersonMilestoneQuery query;
     query.role = "participant";
     query.counterpart_id = viewer_id;
     query.kind = "meeting";
-    query.upcoming = upcoming;
-    query.date_role = upcoming ? "start" : "occurred";
-    if (upcoming) query.outcome = "outstanding";
+    query.meeting_section = group;
+    query.date_role = group == MeetingSection::Recorded ? "occurred" : "start";
+    if (group != MeetingSection::Recorded) query.outcome = "outstanding";
+    const bool upcoming = group == MeetingSection::Upcoming;
     if (days) {
       query.first_day = upcoming ? today : first_day;
       query.last_day = upcoming ? last_day : today;
@@ -545,10 +547,13 @@ ORDER BY r.updated_at DESC, r.resource_id, a.claim_id LIMIT ?5
     }
     return section(name, query);
   };
-  result.recorded_days = meetings("recorded_days", false, true);
-  result.recorded_instants = meetings("recorded_instants", false, false);
-  result.upcoming_days = meetings("upcoming_days", true, true);
-  result.upcoming_instants = meetings("upcoming_instants", true, false);
+  result.recorded_days = meetings("recorded_days", MeetingSection::Recorded, true);
+  result.recorded_instants = meetings("recorded_instants", MeetingSection::Recorded, false);
+  result.unconfirmed_days = meetings("unconfirmed_days", MeetingSection::Unconfirmed, true);
+  result.unconfirmed_instants =
+      meetings("unconfirmed_instants", MeetingSection::Unconfirmed, false);
+  result.upcoming_days = meetings("upcoming_days", MeetingSection::Upcoming, true);
+  result.upcoming_instants = meetings("upcoming_instants", MeetingSection::Upcoming, false);
 
   card::PersonMilestoneQuery work;
   work.counterpart_id = viewer_id;

@@ -351,14 +351,16 @@ WHERE m.project_id = ?1 AND c.deleted_at IS NULL AND p.identity_id = ?2
       AND other.role = CASE p.role WHEN 'responsible' THEN 'promised_to'
                                    WHEN 'promised_to' THEN 'responsible'
                                    WHEN 'participant' THEN 'participant' END))
-  AND (NOT ?15 OR NOT EXISTS (
+  AND (NOT (?15 OR ?16) OR NOT EXISTS (
     SELECT 1 FROM milestone_dates seen
     WHERE seen.milestone_id = m.milestone_id AND seen.role = 'occurred'))
   AND (?5 IS NULL OR m.outcome = ?5)
   AND (?6 IS NULL OR m.kind = ?6)
   AND (?7 IS NULL OR d.role = ?7)
-  AND (?8 IS NULL OR d.date_value >= ?8) AND (?9 IS NULL OR d.date_value <= ?9)
-  AND (?10 IS NULL OR d.at_epoch >= ?10) AND (?11 IS NULL OR d.at_epoch <= ?11)
+  AND (?8 IS NULL OR d.date_value >= ?8)
+  AND (?9 IS NULL OR CASE WHEN ?16 THEN d.date_value < ?9 ELSE d.date_value <= ?9 END)
+  AND (?10 IS NULL OR d.at_epoch >= ?10)
+  AND (?11 IS NULL OR CASE WHEN ?16 THEN d.at_epoch < ?11 ELSE d.at_epoch <= ?11 END)
 GROUP BY m.milestone_id
 HAVING ?12 IS NULL OR matched_time < ?12 OR (matched_time = ?12 AND m.milestone_id > ?13)
 ORDER BY matched_time DESC, m.milestone_id ASC LIMIT ?14
@@ -381,7 +383,8 @@ ORDER BY matched_time DESC, m.milestone_id ASC LIMIT ?14
     bind_text(stmt, 13, query.after->milestone_id);
   }
   bind_int64(stmt, 14, limit + 1);
-  bind_int64(stmt, 15, query.upcoming);
+  bind_int64(stmt, 15, query.meeting_section == MeetingSection::Upcoming);
+  bind_int64(stmt, 16, query.meeting_section == MeetingSection::Unconfirmed);
   PersonMilestonePage page;
   long long last_key = 0;
   while (true) {

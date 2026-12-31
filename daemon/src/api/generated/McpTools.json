@@ -6664,7 +6664,7 @@
     },
     {
       "name": "get_identity_briefing",
-      "description": "Catch up on one person from explicit project records.\n\nGive ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.\nRecent card links and Resource claims use source updates. Meeting participants need kind meeting\nand a matching occurred or start date. Neither participation nor a scheduled start proves attendance.\nCheck both recorded_days and recorded_instants before reporting the latest recorded meeting.\nCompare matching dates in the caller's time zone. A calendar day has no time of day.\nOpen responsibilities and promises include overdue and undated work outside the window.\nMilestone ties use ascending milestone ID. The more list identifies truncated sections.\n\nSupply viewer_id to narrow meetings and promises to two people. Without it, never assume the\ncaller is the other party. Open the returned cards, Resources and claims to check the evidence.",
+      "description": "Catch up on one person from explicit project records.\n\nGive ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.\nRecent card links and Resource claims use source updates. Meeting participants need kind meeting\nand a matching occurred or start date. Neither participation nor a scheduled start proves attendance.\nFor outstanding meetings without any occurred date, starts from since up to but excluding as_of\nare unconfirmed. Starts from as_of through until are upcoming. A start today without a time\nstays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded meeting.\nCompare matching dates in the caller's time zone. A calendar day has no time of day.\nOpen responsibilities and promises include overdue and undated work outside the window.\nMilestone ties use ascending milestone ID. The more list identifies truncated sections.\n\nSupply viewer_id to narrow meetings and promises to two people. Without it, never assume the\ncaller is the other party. Open the returned cards, Resources and claims to check the evidence.",
       "annotations": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -6803,6 +6803,22 @@
                 "title": "Recorded Instants",
                 "description": "Meetings with an occurred instant, latest matching instant first."
               },
+              "unconfirmed_days": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Unconfirmed Days",
+                "description": "Outstanding meetings with a start day before the as_of day, latest matching day first."
+              },
+              "unconfirmed_instants": {
+                "items": {
+                  "$ref": "#/$defs/Milestone"
+                },
+                "type": "array",
+                "title": "Unconfirmed Instants",
+                "description": "Outstanding meetings with a start instant before as_of, latest matching instant first."
+              },
               "upcoming_days": {
                 "items": {
                   "$ref": "#/$defs/Milestone"
@@ -6854,6 +6870,8 @@
               "recent_resources",
               "recorded_days",
               "recorded_instants",
+              "unconfirmed_days",
+              "unconfirmed_instants",
               "upcoming_days",
               "upcoming_instants",
               "responsible",

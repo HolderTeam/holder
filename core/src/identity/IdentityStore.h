@@ -65,6 +65,8 @@ struct PersonBriefing {
   std::vector<ResourceClaim> recent_resources;
   std::vector<model::Milestone> recorded_days;
   std::vector<model::Milestone> recorded_instants;
+  std::vector<model::Milestone> unconfirmed_days;
+  std::vector<model::Milestone> unconfirmed_instants;
   std::vector<model::Milestone> upcoming_days;
   std::vector<model::Milestone> upcoming_instants;
   std::vector<model::Milestone> responsible;

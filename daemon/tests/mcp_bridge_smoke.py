@@ -365,6 +365,10 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/call", "foreign-promises", _meta=metadata, name="list_identity_milestones",
              arguments={"project_id": "other", "identity_id": person["identity_id"]})
         assert result(process, "foreign-promises")["isError"] is True
+        notes = rest(f"/projects/{PROJECT}/cards", {"title": "Meeting notes"})
+        plan = rest(f"/projects/{PROJECT}/cards/{notes['card_id']}/milestones", {
+            "kind": "meeting", "dates": [{"role": "start", "datetime": "2026-06-01T23:50:00Z"}],
+            "people": [{"identity_id": person["identity_id"], "role": "participant"}]})
         briefing = {"identity_id": person["identity_id"], "since": "2026-06-01T00:00:00Z",
                     "as_of": "2026-06-02T00:00:00Z", "until": "2026-06-03T00:00:00Z"}
         assert tools["get_identity_briefing"]["inputSchema"]["properties"]["limit"]["maximum"] == 20
@@ -372,6 +376,8 @@ def test_write_tools(port, env, rest, fetch):
              arguments=briefing)
         evidence = result(process, "briefing")["structuredContent"]["data"]
         assert evidence["responsible"] == [milestone] and evidence["viewer_id"] is None
+        assert evidence["unconfirmed_instants"] == [plan]
+        assert evidence["recorded_instants"] == evidence["upcoming_instants"] == []
         send(process, "tools/call", "denied-briefing", _meta=metadata, name="get_identity_briefing",
              arguments={**briefing, "project_id": "other"})
         assert result(process, "denied-briefing")["isError"] is True

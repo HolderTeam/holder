@@ -3441,6 +3441,10 @@ typedef struct holder_identity_briefing {
       recorded_days; /* Meetings with an occurred day, latest matching day first. */
   holder_milestone_list
       recorded_instants; /* Meetings with an occurred instant, latest matching instant first. */
+  holder_milestone_list unconfirmed_days; /* Outstanding meetings with a start day before the as_of
+                                             day, latest matching day first. */
+  holder_milestone_list unconfirmed_instants; /* Outstanding meetings with a start instant before
+                                                 as_of, latest matching instant first. */
   holder_milestone_list
       upcoming_days; /* Outstanding meetings with a start day, earliest matching day first. */
   holder_milestone_list upcoming_instants; /* Outstanding meetings with a start instant, earliest
@@ -6008,10 +6012,12 @@ int holder_search_identities(
  * Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
  * Recent card links and Resource claims use source updates. Meeting participants need kind meeting
  * and a matching occurred or start date. Neither participation nor a scheduled start proves
- * attendance. Check both recorded_days and recorded_instants before reporting the latest recorded
- * meeting. Compare matching dates in the caller's time zone. A calendar day has no time of day.
- * Open responsibilities and promises include overdue and undated work outside the window.
- * Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+ * attendance. For outstanding meetings without any occurred date, starts from since up to but
+ * excluding as_of are unconfirmed. Starts from as_of through until are upcoming. A start today
+ * without a time stays upcoming all day. Check both recorded_days and recorded_instants for the
+ * latest recorded meeting. Compare matching dates in the caller's time zone. A calendar day has no
+ * time of day. Open responsibilities and promises include overdue and undated work outside the
+ * window. Milestone ties use ascending milestone ID. The more list identifies truncated sections.
  *
  * Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
  * caller is the other party. Open the returned cards, Resources and claims to check the evidence.

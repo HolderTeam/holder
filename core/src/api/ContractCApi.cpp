@@ -3619,6 +3619,8 @@ holder_identity_briefing to_c(holder_arena* arena, const contract::IdentityBrief
   out.recent_resources = to_c_list(arena, value.recent_resources);
   out.recorded_days = to_c_list(arena, value.recorded_days);
   out.recorded_instants = to_c_list(arena, value.recorded_instants);
+  out.unconfirmed_days = to_c_list(arena, value.unconfirmed_days);
+  out.unconfirmed_instants = to_c_list(arena, value.unconfirmed_instants);
   out.upcoming_days = to_c_list(arena, value.upcoming_days);
   out.upcoming_instants = to_c_list(arena, value.upcoming_instants);
   out.responsible = to_c_list(arena, value.responsible);

@@ -54,6 +54,10 @@ class IdentityBriefing(Record):
     """Meetings with an occurred day, latest matching day first."""
     recorded_instants: list[Milestone]
     """Meetings with an occurred instant, latest matching instant first."""
+    unconfirmed_days: list[Milestone]
+    """Outstanding meetings with a start day before the as_of day, latest matching day first."""
+    unconfirmed_instants: list[Milestone]
+    """Outstanding meetings with a start instant before as_of, latest matching instant first."""
     upcoming_days: list[Milestone]
     """Outstanding meetings with a start day, earliest matching day first."""
     upcoming_instants: list[Milestone]

@@ -327,7 +327,12 @@ owner's private identity choice. Without a viewer, avoid calling a
 promise “yours”.
 
 Check both `recorded_days` and `recorded_instants` before reporting the
-latest recorded meeting. The same applies to the two upcoming sections.
+latest recorded meeting. Check `unconfirmed_days` and `unconfirmed_instants`
+for plans with starts from `since` up to but excluding `as_of`. Describe
+them as planned meetings whose attendance is unknown. A start exactly
+at `as_of` appears in `upcoming_instants`. A plan for that day without a
+time appears in `upcoming_days`.
+
 Each section has a separate `limit` (default 5, maximum 20). Report when
 `more` lists omitted results. Cite the card and milestone or the Resource
 and claim. A scheduled start is a plan. A `sender` claim on a paper does

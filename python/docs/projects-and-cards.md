@@ -301,9 +301,11 @@ if report.more:
 
 The role is always Alice's. Omit `viewer_id` to see her work with anyone.
 The time window filters recent sources and meetings. Open work remains
-visible even if it is overdue or has no date. For a dated meeting, look
-in `recorded_days` or `upcoming_days`. For an exact time, use
-`recorded_instants` or `upcoming_instants`. Check both kinds of date
-before reporting the last or next meeting. Each list has its own
+visible even if it is overdue or has no date. Check `recorded_days` and
+`recorded_instants` for past occurrences. A planned start before `as_of`
+with no recorded occurrence appears in `unconfirmed_days` or
+`unconfirmed_instants` while the meeting is outstanding. Attendance is
+unknown. Check `upcoming_days` and `upcoming_instants` for plans starting
+at or after `as_of`, including all-day plans for that day. Each list has its own
 `limit` of 1–20 items, default 5. Use `project.cards.get(item.card_id)` or
 `project.resources.get(item.resource_id)` to open the evidence.

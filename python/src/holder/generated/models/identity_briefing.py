@@ -28,6 +28,10 @@ class IdentityBriefing:
             claim ID.
         recorded_days (list[Milestone]): Meetings with an occurred day, latest matching day first.
         recorded_instants (list[Milestone]): Meetings with an occurred instant, latest matching instant first.
+        unconfirmed_days (list[Milestone]): Outstanding meetings with a start day before the as_of day, latest matching
+            day first.
+        unconfirmed_instants (list[Milestone]): Outstanding meetings with a start instant before as_of, latest matching
+            instant first.
         upcoming_days (list[Milestone]): Outstanding meetings with a start day, earliest matching day first.
         upcoming_instants (list[Milestone]): Outstanding meetings with a start instant, earliest matching instant first.
         responsible (list[Milestone]): Open work this person owes, newest creation first. The viewer, if supplied, is
@@ -45,6 +49,8 @@ class IdentityBriefing:
     recent_resources: list[BriefingResource]
     recorded_days: list[Milestone]
     recorded_instants: list[Milestone]
+    unconfirmed_days: list[Milestone]
+    unconfirmed_instants: list[Milestone]
     upcoming_days: list[Milestone]
     upcoming_instants: list[Milestone]
     responsible: list[Milestone]
@@ -79,6 +85,16 @@ class IdentityBriefing:
             recorded_instants_item = recorded_instants_item_data.to_dict()
             recorded_instants.append(recorded_instants_item)
 
+        unconfirmed_days = []
+        for unconfirmed_days_item_data in self.unconfirmed_days:
+            unconfirmed_days_item = unconfirmed_days_item_data.to_dict()
+            unconfirmed_days.append(unconfirmed_days_item)
+
+        unconfirmed_instants = []
+        for unconfirmed_instants_item_data in self.unconfirmed_instants:
+            unconfirmed_instants_item = unconfirmed_instants_item_data.to_dict()
+            unconfirmed_instants.append(unconfirmed_instants_item)
+
         upcoming_days = []
         for upcoming_days_item_data in self.upcoming_days:
             upcoming_days_item = upcoming_days_item_data.to_dict()
@@ -112,6 +128,8 @@ class IdentityBriefing:
                 "recent_resources": recent_resources,
                 "recorded_days": recorded_days,
                 "recorded_instants": recorded_instants,
+                "unconfirmed_days": unconfirmed_days,
+                "unconfirmed_instants": unconfirmed_instants,
                 "upcoming_days": upcoming_days,
                 "upcoming_instants": upcoming_instants,
                 "responsible": responsible,
@@ -170,6 +188,22 @@ class IdentityBriefing:
 
             recorded_instants.append(recorded_instants_item)
 
+        unconfirmed_days = []
+        _unconfirmed_days = d.pop("unconfirmed_days")
+        for unconfirmed_days_item_data in _unconfirmed_days:
+            unconfirmed_days_item = Milestone.from_dict(unconfirmed_days_item_data)
+
+            unconfirmed_days.append(unconfirmed_days_item)
+
+        unconfirmed_instants = []
+        _unconfirmed_instants = d.pop("unconfirmed_instants")
+        for unconfirmed_instants_item_data in _unconfirmed_instants:
+            unconfirmed_instants_item = Milestone.from_dict(
+                unconfirmed_instants_item_data
+            )
+
+            unconfirmed_instants.append(unconfirmed_instants_item)
+
         upcoming_days = []
         _upcoming_days = d.pop("upcoming_days")
         for upcoming_days_item_data in _upcoming_days:
@@ -208,6 +242,8 @@ class IdentityBriefing:
             recent_resources=recent_resources,
             recorded_days=recorded_days,
             recorded_instants=recorded_instants,
+            unconfirmed_days=unconfirmed_days,
+            unconfirmed_instants=unconfirmed_instants,
             upcoming_days=upcoming_days,
             upcoming_instants=upcoming_instants,
             responsible=responsible,

@@ -217,6 +217,8 @@ IdentityBriefing get_identity_briefing(
       );
     out.recorded_days = to_milestones(evidence.recorded_days);
     out.recorded_instants = to_milestones(evidence.recorded_instants);
+    out.unconfirmed_days = to_milestones(evidence.unconfirmed_days);
+    out.unconfirmed_instants = to_milestones(evidence.unconfirmed_instants);
     out.upcoming_days = to_milestones(evidence.upcoming_days);
     out.upcoming_instants = to_milestones(evidence.upcoming_instants);
     out.responsible = to_milestones(evidence.responsible);
