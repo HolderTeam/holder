@@ -300,7 +300,6 @@ public class ConnectionsViewHarness : Object {
     public Gee.ArrayList<string> card_opens = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> project_overviews = new Gee.ArrayList<string>();
     public Gee.ArrayList<string> child_requests = new Gee.ArrayList<string>();
-    public int projects_root_requests { get; set; default = 0; }
 
     public ConnectionsViewHarness() {
         view = new HolderLinux.ConnectionsToolView(scheduler);
@@ -315,7 +314,6 @@ public class ConnectionsViewHarness : Object {
         view.card_open_requested.connect((card_id) => { card_opens.add(card_id); });
         view.project_overview_requested.connect((project_id) => { project_overviews.add(project_id); });
         view.card_create_child_requested.connect((card_id) => { child_requests.add(card_id); });
-        view.projects_root_requested.connect(() => { projects_root_requests++; });
         // The graph and the card's links side by side, as the window has them.
         shown = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
         shown.append(view.widget);

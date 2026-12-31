@@ -465,6 +465,50 @@ private void test_other_keys_and_unusable_selections_do_not_trash_anything() {
     assert(plain.trash_requests.size == 0);
 }
 
+private Gee.ArrayList<Gtk.ToggleButton> sb_places(Gtk.Widget root) {
+    var found = new Gee.ArrayList<Gtk.ToggleButton>();
+    for (var child = root.get_first_child(); child != null; child = child.get_next_sibling()) {
+        var button = child as Gtk.ToggleButton;
+        if (button != null && !(child.get_parent() is Gtk.MenuButton)) {
+            if (root.get_visible()) found.add((!) button);
+        } else {
+            found.add_all(sb_places(child));
+        }
+    }
+    return found;
+}
+
+private void test_the_open_project_lists_its_places() {
+    var h = new SidebarHarness();
+    h.projects.append(new HolderLinux.Project("p1", "Runbook", "encrypted_git", "/tmp/p1", 10, 20));
+    h.projects.append(new HolderLinux.Project("p2", "Research", "encrypted_git", "/tmp/p2", 10, 20));
+    h.window.present();
+    h.show();
+
+    string[] asked = {};
+    h.pane.place_requested.connect((place_id) => { asked += place_id; });
+    var places = sb_places(h.pane.widget);
+    assert(places.size == HolderLinux.ProjectPlace.all().length);
+    foreach (var place in places) place.clicked();
+    assert(string.joinv(" ", asked) == "flowboard connections milestones resources history trash");
+
+    // Clicking asks. A place is marked once it is on show, and only that one.
+    foreach (var place in places) assert(!place.get_active());
+    h.pane.set_open_place("trash");
+    for (int i = 0; i < places.size; i++) assert(places[i].get_active() == (i == places.size - 1));
+
+    // They follow the open project.
+    var before = places[0];
+    ((Gtk.SingleSelection) h.project_selection).set_selected(1);
+    sb_settle();
+    places = sb_places(h.pane.widget);
+    assert(places.size == HolderLinux.ProjectPlace.all().length && places[0] != before);
+
+    h.pane.set_open_place(null);
+    foreach (var place in places) assert(!place.get_active());
+    h.window.destroy();
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -481,6 +525,7 @@ public static int main(string[] args) {
                   test_a_sidebar_built_over_existing_threads_shows_the_section_immediately);
     Test.add_func("/holder/sidebar-pane/rows", test_rows_show_project_names_thread_titles_and_card_titles_with_their_age);
     Test.add_func("/holder/sidebar-pane/only-here", test_a_project_without_a_server_says_its_only_here);
+    Test.add_func("/holder/sidebar-pane/places", test_the_open_project_lists_its_places);
     Test.add_func("/holder/sidebar-pane/blank-rows", test_rows_for_items_that_are_not_summaries_are_blank);
     Test.add_func("/holder/sidebar-pane/card-row-tags", test_a_card_row_is_tagged_with_the_card_it_shows_and_retagged_when_reused);
     Test.add_func("/holder/sidebar-pane/context-menu", test_right_clicking_a_card_selects_it_and_offers_create_child_and_trash);

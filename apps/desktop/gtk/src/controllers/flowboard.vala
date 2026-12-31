@@ -1,13 +1,11 @@
 namespace HolderLinux {
 
 public class FlowboardController : Object {
-    private GLib.ListStore project_store;
     private Gtk.SingleSelection project_selection;
     private GLib.ListStore card_store;
     private GLib.ListStore visible_tiles;
     private string? current_project_id = null;
     private string? current_parent_card_id = null;
-    private bool showing_projects = false;
     private Gee.ArrayList<string> parent_stack_ids;
     private CardContextData? current_context = null;
     private string? current_context_project_id = null;
@@ -23,13 +21,10 @@ public class FlowboardController : Object {
                                              string? parent_card_id);
     public signal void create_card_requested(string? parent_card_id);
     public signal void toast_requested(string message);
-    public signal void project_overview_requested(string project_id);
     public signal void context_load_requested(string project_id, string? parent_card_id);
 
-    public FlowboardController(GLib.ListStore project_store,
-                               Gtk.SingleSelection project_selection,
+    public FlowboardController(Gtk.SingleSelection project_selection,
                                GLib.ListStore card_store) {
-        this.project_store = project_store;
         this.project_selection = project_selection;
         this.card_store = card_store;
         this.visible_tiles = new GLib.ListStore(typeof(FlowboardTile));
@@ -46,7 +41,6 @@ public class FlowboardController : Object {
             return;
         }
         bool is_container = has_children(card_id);
-        showing_projects = false;
         current_project_id = card.project_id;
         current_parent_card_id = is_container
             ? card.card_id
@@ -58,24 +52,6 @@ public class FlowboardController : Object {
 
     public void refresh() {
         var selected_project = project_selection.get_selected_item() as Project;
-        if (showing_projects && selected_project != null && selected_project.project_id != current_project_id) {
-            showing_projects = false;
-            current_project_id = selected_project.project_id;
-            current_parent_card_id = null;
-            parent_stack_ids.clear();
-            clear_context_cache();
-        }
-        if (showing_projects) {
-            replace_visible_with_projects();
-            breadcrumb_segments_changed(build_breadcrumb_segments());
-            if (visible_tiles.get_n_items() == 0) {
-                empty_message_changed("No projects yet. Create one to get started.");
-            } else {
-                empty_message_changed("Select a project.");
-            }
-            return;
-        }
-
         if (selected_project == null) {
             // During valid-to-valid navigation, Gtk selection can be transiently null.
             // Keep committed board state instead of flashing placeholder content.
@@ -96,7 +72,6 @@ public class FlowboardController : Object {
             current_project_id = selected_project.project_id;
             current_parent_card_id = null;
             parent_stack_ids.clear();
-            showing_projects = false;
             clear_context_cache();
         }
 
@@ -140,9 +115,6 @@ public class FlowboardController : Object {
     public void apply_card_context(string project_id,
                                    string? requested_parent_card_id,
                                    CardContextData context) {
-        if (showing_projects) {
-            return;
-        }
         if (current_project_id == null || current_project_id != project_id) {
             return;
         }
@@ -177,10 +149,6 @@ public class FlowboardController : Object {
     }
 
     internal void activate_tile(FlowboardTile tile) {
-        if (tile.project_id != null) {
-            project_overview_requested(tile.project_id);
-            return;
-        }
         if (tile.card_id == null) {
             return;
         }
@@ -193,7 +161,6 @@ public class FlowboardController : Object {
 
     // The project's own cards, not the ones inside another card.
     public void show_top_level() {
-        showing_projects = false;
         current_parent_card_id = null;
         parent_stack_ids.clear();
         clear_context_cache();
@@ -208,7 +175,6 @@ public class FlowboardController : Object {
             show_top_level();
             return;
         }
-        showing_projects = false;
         current_parent_card_id = parent_id;
         rebuild_parent_stack_for_parent(parent_id);
         clear_context_cache();
@@ -217,7 +183,7 @@ public class FlowboardController : Object {
 
     // The card whose cards the board shows, or null at the top.
     public string? level_card_id() {
-        return showing_projects ? null : normalize_parent(current_parent_card_id);
+        return normalize_parent(current_parent_card_id);
     }
 
     public void open_card_from_context_menu(string card_id) {
@@ -293,25 +259,8 @@ public class FlowboardController : Object {
     }
 
     public void navigate_to_breadcrumb_index(int index) {
-        if (index <= 0) {
-            showing_projects = true;
-            current_parent_card_id = null;
-            parent_stack_ids.clear();
-            clear_context_cache();
-            refresh();
-            return;
-        }
-
-        if (index == 1) {
-            showing_projects = false;
-            current_parent_card_id = null;
-            parent_stack_ids.clear();
-            clear_context_cache();
-            refresh();
-            var selected_project = project_selection.get_selected_item() as Project;
-            if (selected_project != null) {
-                project_overview_requested(selected_project.project_id);
-            }
+        if (index <= 1) {
+            show_top_level();
             return;
         }
 
@@ -323,17 +272,8 @@ public class FlowboardController : Object {
         while (parent_stack_ids.size > stack_index + 1) {
             parent_stack_ids.remove_at(parent_stack_ids.size - 1);
         }
-        showing_projects = false;
         clear_context_cache();
         refresh();
-    }
-
-    public bool is_showing_projects_root() {
-        return showing_projects;
-    }
-
-    public bool is_showing_project_root_level() {
-        return !showing_projects && normalize_parent(current_parent_card_id) == null;
     }
 
     public void on_card_drop(string source_card_id, string target_card_id, double target_x_fraction) {
@@ -372,7 +312,7 @@ public class FlowboardController : Object {
     }
 
     public void request_create_card_here() {
-        if (showing_projects || current_project_id == null) {
+        if (current_project_id == null) {
             return;
         }
         create_card_requested(current_parent_card_id);
@@ -391,33 +331,10 @@ public class FlowboardController : Object {
                 updated_at,
                 card.child_count > 0,
                 card.card_id,
-                null,
                 parent_card_id,
                 cards.size,
                 i,
                 card.child_count
-            ));
-        }
-    }
-
-    private void replace_visible_with_projects() {
-        visible_tiles.remove_all();
-        for (uint i = 0; i < project_store.get_n_items(); i++) {
-            var project = project_store.get_item(i) as Project;
-            if (project == null) {
-                continue;
-            }
-            visible_tiles.append(new FlowboardTile(
-                "project:%s".printf(project.project_id),
-                project.label,
-                project.updated_at,
-                true,
-                null,
-                project.project_id,
-                null,
-                0,
-                0,
-                project.root_card_count
             ));
         }
     }
@@ -481,9 +398,6 @@ public class FlowboardController : Object {
     private Gee.ArrayList<FlowboardBreadcrumbSegment> build_breadcrumb_segments() {
         var segments = new Gee.ArrayList<FlowboardBreadcrumbSegment>();
         segments.add(new FlowboardBreadcrumbSegment("Projects"));
-        if (showing_projects) {
-            return segments;
-        }
         if (has_matching_context()) {
             var context = (!) current_context;
             foreach (var crumb in context.breadcrumbs) {

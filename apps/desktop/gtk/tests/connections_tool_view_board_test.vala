@@ -247,69 +247,6 @@ private void test_an_empty_check_is_ignored_once_the_project_changed() {
     assert(!watcher.seen);
 }
 
-private void test_the_projects_root_without_a_selection_model_has_nothing_to_show() {
-    var h = new ConnectionsViewHarness();
-    h.view.set_api_client(h.api);
-    h.view.set_tool_visible(true);
-
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(h.wait(() => done));
-
-    // Not bound to any selection yet.
-    assert(h.wait_for_empty_text("No projects available."));
-    assert(cv_eq(cv_structure_label(h.content()).get_text(), "No projects available."));
-}
-
-private void test_the_projects_root_with_no_projects_has_nothing_to_show() {
-    var h = new ConnectionsViewHarness();
-    h.start();
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(h.wait(() => done));
-
-    assert(h.wait_for_empty_text("No projects available."));
-    assert(cv_eq(cv_relations_title(h.content()).get_text(), "Projects"));
-}
-
-private void test_the_projects_root_needs_no_api() {
-    var h = new ConnectionsViewHarness();
-    h.project_store.append(cv_project("p1", "Project One", 3));
-    h.projects.set_selected(0);
-    h.start(false);
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(h.wait(() => done));
-
-    assert(h.wait_for_nodes(1));
-    assert(cv_node_titles(h.content()).contains("Project One"));
-}
-
-private void test_a_selection_model_without_items_shows_no_projects() {
-    var h = new ConnectionsViewHarness();
-    var no_model = new Gtk.SingleSelection(null);
-    h.view.set_api_client(h.api);
-    h.view.bind_context(no_model, h.card_store, h.cards);
-    h.view.set_tool_visible(true);
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(h.wait(() => done));
-
-    assert(h.wait_for_empty_text("No projects available."));
-}
-
 // Presses the secondary button on a node the way a right click does.
 private void cvb_secondary_press(Gtk.Button node, int n_press = 1) {
     var controllers = node.observe_controllers();
@@ -369,22 +306,6 @@ private void test_only_a_single_right_click_on_a_card_opens_the_menu() {
     var node = cv_node(h.content(), "Card One");
 
     cvb_secondary_press(node, 2);
-
-    assert(cvb_popover(node) == null);
-}
-
-private void test_project_nodes_have_no_context_menu() {
-    var h = cvb_project_harness();
-    bool done = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(h.wait(() => done));
-    assert(h.wait_for_nodes(2));
-    var node = cv_node(h.content(), "Project One");
-
-    cvb_secondary_press(node);
 
     assert(cvb_popover(node) == null);
 }
@@ -546,13 +467,8 @@ public void register_connections_view_board_tests() {
     Test.add_func(prefix + "empty-check-confirms", test_a_drawn_board_turns_into_the_empty_message_after_the_delay);
     Test.add_func(prefix + "empty-check-cancelled", test_cards_arriving_before_the_delay_cancel_the_empty_message);
     Test.add_func(prefix + "empty-check-stale", test_an_empty_check_is_ignored_once_the_project_changed);
-    Test.add_func(prefix + "root-unbound", test_the_projects_root_without_a_selection_model_has_nothing_to_show);
-    Test.add_func(prefix + "root-no-projects", test_the_projects_root_with_no_projects_has_nothing_to_show);
-    Test.add_func(prefix + "root-no-api", test_the_projects_root_needs_no_api);
-    Test.add_func(prefix + "root-no-model", test_a_selection_model_without_items_shows_no_projects);
     Test.add_func(prefix + "context-menu", test_right_clicking_a_card_offers_open_and_create_child);
     Test.add_func(prefix + "context-menu-single-press", test_only_a_single_right_click_on_a_card_opens_the_menu);
-    Test.add_func(prefix + "context-menu-projects", test_project_nodes_have_no_context_menu);
     Test.add_func(prefix + "unbound-view", test_a_view_that_was_never_bound_shows_the_select_a_project_hint);
     Test.add_func(prefix + "stale-between-cards", test_a_project_refresh_that_goes_stale_between_cards_stops_early);
     Test.add_func(prefix + "stale-at-completion", test_a_project_refresh_that_goes_stale_at_the_end_is_not_committed);

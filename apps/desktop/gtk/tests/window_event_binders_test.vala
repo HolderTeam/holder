@@ -142,10 +142,6 @@ private class RecordingWindowFlowboardEventSink : Object, IWindowFlowboardEventS
         last_added = added;
     }
 
-    public void on_flowboard_project_overview_requested(string project_id) {
-        last_project_id = project_id;
-    }
-
     public void on_flowboard_context_load_requested(string project_id, string? parent_card_id) {
         last_project_id = project_id;
         last_parent_card_id = parent_card_id;
@@ -419,7 +415,7 @@ private void test_transitive_controller_methods_are_referenced() {
     project_store.append(sample_project());
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(CardSummary));
-    var flowboard = new FlowboardController(project_store, project_selection, card_store);
+    var flowboard = new FlowboardController(project_selection, card_store);
     var app_state_store = new AppStateStore();
     var transitions = new SelectionTransitionController(
         new AppTransitionController(app_state_store)
@@ -661,18 +657,16 @@ private void test_flowboard_binder_forwards_store_and_controller_signals() {
     project_store.append(sample_project());
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(CardSummary));
-    var controller = new FlowboardController(project_store, project_selection, card_store);
+    var controller = new FlowboardController(project_selection, card_store);
     var sink = new HolderLinux.RecordingWindowFlowboardEventSink();
     var binder = new HolderLinux.WindowFlowboardEventBinder(card_store, controller, sink);
 
     binder.bind();
 
     card_store.append(sample_card());
-    controller.project_overview_requested("proj-1");
     assert(sink.last_position == 0);
     assert(sink.last_removed == 0);
     assert(sink.last_added == 1);
-    assert(sink.last_project_id == "proj-1");
 
     controller.context_load_requested("proj-1", "parent-1");
     assert(sink.last_project_id == "proj-1");

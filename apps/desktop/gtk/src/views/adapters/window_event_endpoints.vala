@@ -614,10 +614,6 @@ internal class WindowFlowboardEventSink : Object, IWindowFlowboardEventSink {
         owner.on_card_store_items_changed(position, removed, added);
     }
 
-    public void on_flowboard_project_overview_requested(string project_id) {
-        owner.on_flowboard_project_overview_requested(project_id);
-    }
-
     public void on_flowboard_context_load_requested(string project_id, string? parent_card_id) {
         owner.on_flowboard_context_load_requested(project_id, parent_card_id);
     }

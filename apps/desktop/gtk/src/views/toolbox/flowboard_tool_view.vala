@@ -115,20 +115,6 @@ public class FlowboardToolView : Object, IToolShellAdapter {
         pane_handlers.clear();
     }
 
-    public void show_projects_root() {
-        if (flowboard_controller == null) {
-            return;
-        }
-        flowboard_controller.navigate_to_breadcrumb_index(0);
-    }
-
-    public void show_project_root() {
-        if (flowboard_controller == null) {
-            return;
-        }
-        flowboard_controller.navigate_to_breadcrumb_index(1);
-    }
-
     // From the project down to the card whose cards are on the board.
     public string[] get_trail() {
         return trail;
@@ -159,14 +145,6 @@ public class FlowboardToolView : Object, IToolShellAdapter {
         flowboard_controller.request_create_card_here();
     }
 
-    public bool is_showing_projects_root() {
-        return flowboard_controller != null && flowboard_controller.is_showing_projects_root();
-    }
-
-    public bool is_showing_project_root_level() {
-        return flowboard_controller != null && flowboard_controller.is_showing_project_root_level();
-    }
-
     public Gtk.Widget get_content_widget() {
         return widget;
     }
@@ -176,22 +154,16 @@ public class FlowboardToolView : Object, IToolShellAdapter {
     }
 
     public ToolScopeSnapshot get_scope_snapshot(Project? selected_project, CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot_with_projects_root(
-            tool_id,
-            tool_label,
-            is_showing_projects_root(),
-            selected_project,
-            is_showing_project_root_level() ? null : selected_card
-        );
+        return ToolScopePresenter.snapshot(tool_id, tool_label, selected_project, selected_card);
     }
 
     public async bool navigate_to_projects_root(string? selected_project_id) {
-        show_projects_root();
+        show_trail_level(0);
         return true;
     }
 
     public async bool navigate_to_project_root(string project_id) {
-        show_project_root();
+        show_trail_level(0);
         return true;
     }
 

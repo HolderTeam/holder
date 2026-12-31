@@ -28,17 +28,6 @@ private void cvr_wait_for_card_focus(ConnectionsViewHarness h) {
     assert(h.wait_for_structure("Project: "));
 }
 
-private bool cvr_navigate_to_projects_root(ConnectionsViewHarness h) {
-    bool done = false;
-    bool result = false;
-    h.view.navigate_to_projects_root.begin(null, (obj, res) => {
-        result = h.view.navigate_to_projects_root.end(res);
-        done = true;
-    });
-    assert(h.wait(() => done));
-    return result;
-}
-
 private void test_the_tool_identifies_itself_and_starts_with_a_hint() {
     var h = cvr_harness(false, false);
 
@@ -295,51 +284,6 @@ private void test_scope_snapshot_follows_the_selection() {
     assert(overview.scope_mode == HolderLinux.ToolScopeMode.PROJECT_ROOT);
 }
 
-private void test_navigating_to_the_projects_root_shows_one_node_per_project() {
-    var h = cvr_harness(true);
-    cvr_wait_for_card_focus(h);
-    assert(h.add_button().get_sensitive());
-
-    assert(cvr_navigate_to_projects_root(h));
-
-    assert(h.wait_for_nodes(2));
-    var titles = cv_node_titles(h.content());
-    assert(titles.contains("Project One") && titles.contains("Project Two"));
-    assert(cv_eq(cv_relations_title(h.content()).get_text(), "Projects"));
-    assert(cv_eq(cv_structure_label(h.content()).get_text(), "Select a project."));
-    assert(cv_eq(cv_outgoing_label(h.content()).get_text(), "None"));
-    assert(!cv_empty_label(h.content()).get_visible());
-    // Links can only be added between cards, never on the projects overview.
-    assert(!h.add_button().get_sensitive());
-    // The projects show their root card counts, e.g. "3 items" for Project One.
-    assert(cv_node_texts(cv_node(h.content(), "Project One"))[1].has_prefix("3 items | "));
-    assert(cv_node_texts(cv_node(h.content(), "Project Two"))[1].has_prefix("1 item | "));
-
-    var focused = h.view.get_scope_snapshot(
-        (HolderLinux.Project) h.projects.get_selected_item(),
-        (HolderLinux.CardSummary) h.cards.get_selected_item()
-    );
-    assert(focused.scope_mode == HolderLinux.ToolScopeMode.PROJECTS_ROOT);
-    assert(focused.project_label == "Projects");
-    assert(focused.project_id == null);
-}
-
-private void test_clicking_a_project_node_opens_that_project() {
-    var h = cvr_harness();
-    assert(cvr_navigate_to_projects_root(h));
-    assert(h.wait_for_nodes(2));
-    assert(cv_eq(cv_relations_title(h.content()).get_text(), "Projects"));
-
-    cv_node(h.content(), "Project Two").clicked();
-
-    assert(h.project_overviews.size == 1);
-    assert(h.project_overviews[0] == "p2");
-    assert(h.card_opens.size == 0);
-    // Focusing a project leaves the overview and goes back to the selected project's board.
-    assert(h.wait(() => cv_relations_title(h.content()).get_text() == "Project One"));
-    assert(h.wait(() => cv_node_buttons(h.content()).size == 3));
-}
-
 private void test_clicking_a_card_node_opens_that_card() {
     var h = cvr_harness(true);
     cvr_wait_for_card_focus(h);
@@ -349,17 +293,6 @@ private void test_clicking_a_card_node_opens_that_card() {
     assert(h.card_opens.size == 1);
     assert(h.card_opens[0] == "c2");
     assert(h.project_overviews.size == 0);
-}
-
-private void test_changing_the_selection_leaves_the_projects_root() {
-    var h = cvr_harness();
-    assert(cvr_navigate_to_projects_root(h));
-    assert(cv_eq(cv_relations_title(h.content()).get_text(), "Projects"));
-
-    h.projects.set_selected(1);
-
-    assert(h.wait(() => cv_relations_title(h.content()).get_text() == "Project Two"));
-    assert(h.wait(() => cv_node_titles(h.content()).contains("Other Card")));
 }
 
 private void test_navigation_requests_are_forwarded_to_the_shell() {
@@ -400,10 +333,7 @@ public void register_connections_view_relations_tests() {
     Test.add_func(prefix + "links-declined", test_links_the_view_does_not_own_are_left_to_gtk);
     Test.add_func(prefix + "links-alone", test_the_links_load_without_the_graph_and_lead_to_it);
     Test.add_func(prefix + "scope-snapshot", test_scope_snapshot_follows_the_selection);
-    Test.add_func(prefix + "projects-root", test_navigating_to_the_projects_root_shows_one_node_per_project);
-    Test.add_func(prefix + "project-node-click", test_clicking_a_project_node_opens_that_project);
     Test.add_func(prefix + "card-node-click", test_clicking_a_card_node_opens_that_card);
-    Test.add_func(prefix + "selection-leaves-root", test_changing_the_selection_leaves_the_projects_root);
     Test.add_func(prefix + "navigation-forwarded", test_navigation_requests_are_forwarded_to_the_shell);
 }
 

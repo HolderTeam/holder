@@ -55,7 +55,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     private Gee.ArrayList<string> internal_links_cache = new Gee.ArrayList<string>();
     private Gee.ArrayList<ConnectionsBoardNode> board_nodes = new Gee.ArrayList<ConnectionsBoardNode>();
     private Gee.ArrayList<ConnectionsBoardEdge> board_edges = new Gee.ArrayList<ConnectionsBoardEdge>();
-    private bool show_projects_root = false;
     private bool whole_project = false;
     private bool has_committed_board = false;
 
@@ -76,7 +75,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             : null;
         var selected_card = shown_card();
         return controller.build_graph_refresh_target(
-            show_projects_root,
             selected_project,
             selected_card,
             content_generation
@@ -121,7 +119,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     public signal void toast_requested(string message);
     public signal void debug_log_requested(string line);
     public signal void project_overview_requested(string project_id);
-    public signal void projects_root_requested();
     public signal void card_open_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
     public signal void graph_requested();
@@ -187,13 +184,11 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         note_graph_refresh_content_changed();
 
         project_selection.notify["selected"].connect(() => {
-            show_projects_root = false;
             clear_mentions();
             refresh_connections_structure();
             queue_connections_graph_refresh();
         });
         card_selection.notify["selected"].connect(() => {
-            show_projects_root = false;
             // The rows are the last card's: they go now, not when the new card's arrive. A save
             // refills the card list, which leaves nothing selected for a moment: that isn't a
             // change of card, and leaving the card for good clears them when the board redraws.
@@ -214,15 +209,10 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     public ToolScopeSnapshot get_scope_snapshot(Project? selected_project, CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot_with_projects_root(
-            tool_id, tool_label, show_projects_root, selected_project, selected_card
-        );
+        return ToolScopePresenter.snapshot(tool_id, tool_label, selected_project, selected_card);
     }
 
     public async bool navigate_to_projects_root(string? selected_project_id) {
-        show_projects_root = true;
-        refresh_connections_structure();
-        queue_connections_graph_refresh();
         return true;
     }
 
@@ -479,7 +469,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             ? card_selection.get_selected_item() as CardSummary
             : null;
         var enabled = board_presenter.add_link_enabled(
-            show_projects_root, api != null, selected_card, snapshot_cards()
+            api != null, selected_card, snapshot_cards()
         );
         connections_add_graph_link_btn.set_sensitive(enabled);
         add_link_btn.set_sensitive(enabled);
@@ -625,15 +615,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             }
             if (connections_board_overlay == null || connections_board_nodes_layer == null || connections_board_canvas == null) {
                 return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: widgets are assigned in the constructor before a refresh can be dispatched
-            }
-            if (show_projects_root) {
-                if (refresh_planner.drop_if_stale(request_serial, request_generation, request_target, "dropped stale projects root")) {
-                    return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: runs synchronously with the dispatch, so the serial and generation cannot have changed yet
-                }
-                refresh_planner.record_committed(request_target, request_generation);
-                render_projects_root_board();
-                update_add_graph_link_button_state();
-                return;
             }
             var selected_project = project_selection != null
                 ? project_selection.get_selected_item() as Project
@@ -964,37 +945,9 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             : null; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the selection models are bound before the empty-state check is scheduled
         var selected_card = shown_card();
         if (ConnectionsEmptyStatePolicy.should_show_no_cards(
-                show_projects_root, selected_project, project_id, selected_card, snapshot_cards())) {
+                selected_project, project_id, selected_card, snapshot_cards())) {
             set_graph_empty_state("No cards in this project yet.");
         }
-    }
-
-    private void render_projects_root_board() {
-        clear_mentions();
-        if (project_selection == null) {
-            set_graph_empty_state("No projects available.");
-            return;
-        }
-        var model = project_selection.get_model();
-        if (model == null) {
-            set_graph_empty_state("No projects available.");
-            return;
-        }
-
-        var projects = new Gee.ArrayList<Project>();
-        for (uint i = 0; i < model.get_n_items(); i++) {
-            var project = model.get_item(i) as Project;
-            if (project != null) {
-                projects.add(project);
-            }
-        }
-        var nodes = board_presenter.build_projects_root_nodes(projects);
-        if (nodes.size == 0) {
-            set_graph_empty_state("No projects available.");
-            return;
-        }
-        render_board(nodes, new Gee.ArrayList<ConnectionsBoardEdge>(), "Select a project.");
-        set_relations_overview("Select a project.");
     }
 
     private void render_board(Gee.ArrayList<ConnectionsBoardNode> nodes,
@@ -1071,17 +1024,12 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         // button that keeps the handlers would keep itself alive, and every node ever drawn.
         unowned Gtk.Button node_button = button;
         button.clicked.connect(() => {
-            if (node.card_id.has_prefix("project:")) {
-                var project_id = node.card_id.substring("project:".length);
-                focus_project_overview(project_id);
-                return;
-            }
             card_open_requested(node.card_id);
         });
         var context_click = new Gtk.GestureClick();
         context_click.set_button(Gdk.BUTTON_SECONDARY);
         context_click.pressed.connect((n_press, x, y) => {
-            if (n_press != 1 || node.card_id.has_prefix("project:")) {
+            if (n_press != 1) {
                 return;
             }
             show_board_node_menu_at(node_button, node, x, y);
@@ -1253,7 +1201,6 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
     }
 
     private void focus_project_overview(string project_id) {
-        show_projects_root = false;
         project_overview_requested(project_id);
         refresh_connections_structure();
         queue_connections_graph_refresh();
@@ -1273,7 +1220,7 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
             : null;
         var selected_card = shown_card();
         connections_relations_title_label.set_text(
-            board_presenter.relations_title(show_projects_root, selected_project, selected_card)
+            board_presenter.relations_title(selected_project, selected_card)
         );
     }
 

@@ -214,7 +214,6 @@ internal interface IWorkspaceEventSource : Object {
 // from src/controllers/window_flowboard_event_binder.vala
 internal interface IWindowFlowboardEventSink : Object {
     public abstract void on_card_store_items_changed(uint position, uint removed, uint added);
-    public abstract void on_flowboard_project_overview_requested(string project_id);
     public abstract void on_flowboard_context_load_requested(string project_id, string? parent_card_id);
 }
 
@@ -494,8 +493,6 @@ public class MainWindow : Object {
     public uint last_on_card_store_items_changed_position = 0;
     public uint last_on_card_store_items_changed_removed = 0;
     public uint last_on_card_store_items_changed_added = 0;
-    public int on_flowboard_project_overview_requested_calls = 0;
-    public string last_on_flowboard_project_overview_requested_project_id = "";
     public int on_flowboard_context_load_requested_calls = 0;
     public string last_on_flowboard_context_load_requested_project_id = "";
     public string? last_on_flowboard_context_load_requested_parent_card_id = "";
@@ -524,8 +521,11 @@ public class MainWindow : Object {
         last_log_status_activity_text = text;
     }
 
-    public void show_page(string text) {
+    public bool refuse_page = false;
+
+    public bool show_page(string text) {
         last_shown_page = text;
+        return !refuse_page;
     }
 
     public void set_editor_state(string text, bool editable) {
@@ -1006,13 +1006,6 @@ public class MainWindow : Object {
         last_on_card_store_items_changed_position = position;
         last_on_card_store_items_changed_removed = removed;
         last_on_card_store_items_changed_added = added;
-    }
-
-    public void on_flowboard_project_overview_requested(string project_id) {
-        on_flowboard_project_overview_requested_calls++;
-        calls++;
-        call_log.add("on_flowboard_project_overview_requested");
-        last_on_flowboard_project_overview_requested_project_id = project_id;
     }
 
     public void on_flowboard_context_load_requested(string project_id, string? parent_card_id) {
@@ -1781,9 +1774,6 @@ private void test_flowboard_event_sink_forwards_every_event() {
     assert(mw.last_on_card_store_items_changed_removed == 1);
     assert(mw.last_on_card_store_items_changed_added == 3);
 
-    sink.on_flowboard_project_overview_requested("p1");
-    assert(mw.on_flowboard_project_overview_requested_calls == 1);
-    assert(mw.last_on_flowboard_project_overview_requested_project_id == "p1");
 
     sink.on_flowboard_context_load_requested("p1", "c1");
     assert(mw.on_flowboard_context_load_requested_calls == 1);
@@ -1868,6 +1858,16 @@ private void test_local_info_view_sink_forwards_every_event() {
     assert(mw.show_error_calls == 1);
     assert(mw.last_show_error_title_text == "Bad");
     assert(mw.last_show_error_details == "Broken");
+
+    // An open card that isn't saved stays, and so do its title and status.
+    mw.refuse_page = true;
+    sink.set_editor_state("body", false);
+    sink.show_editor_mode();
+    sink.update_window_title("Local Info");
+    sink.set_status("Ready");
+    assert(mw.show_editor_mode_calls == 1);
+    assert(mw.update_window_title_calls == 1);
+    assert(mw.set_status_calls == 1);
 }
 
 public static int main(string[] args) {

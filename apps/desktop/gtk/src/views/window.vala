@@ -352,7 +352,7 @@ public class MainWindow : Adw.ApplicationWindow {
         find_replace_controller = new FindReplaceController(
             new WindowFindReplaceOps(editor_buffer, editor_view)
         );
-        flowboard_controller = new FlowboardController(project_store, project_selection, card_store);
+        flowboard_controller = new FlowboardController(project_selection, card_store);
         flowboard_context_controller = new FlowboardContextController();
         selection_intent_orchestrator = new SelectionIntentOrchestrator(
             selection_intent_controller,
@@ -389,8 +389,7 @@ public class MainWindow : Adw.ApplicationWindow {
             preview_inline_resource(resource_id);
         });
         toolbox_breadcrumb_controller = new ToolboxBreadcrumbController(
-            selection_intent_orchestrator,
-            toolbox
+            selection_intent_orchestrator
         );
         ai_panel_event_orchestrator = new AiPanelEventOrchestrator(
             ai_panel,
@@ -1183,10 +1182,6 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void on_card_store_items_changed(uint position, uint removed, uint added) {
         queue_flowboard_refresh();
-    }
-
-    internal void on_flowboard_project_overview_requested(string project_id) {
-        selection_intent_orchestrator.select_project_with_transition.begin(project_id);
     }
 
     internal void on_flowboard_context_load_requested(string project_id, string? parent_card_id) {
@@ -2028,8 +2023,10 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.discard_file_drop_mark(insertion_mark);
     }
 
-    internal void show_page(string text) {
-        page_shown = controller.show_page(text) || page_shown;
+    internal bool show_page(string text) {
+        var shown = controller.show_page(text);
+        page_shown = shown || page_shown;
+        return shown;
     }
 
     // From one of the project's places, or from help. Clicking another project opens it anyway.

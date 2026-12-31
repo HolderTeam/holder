@@ -255,30 +255,6 @@ public class ToolboxPane : Object {
         }
     }
 
-    public void show_flowboard_projects_root() {
-        if (flowboard_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
-        }
-        flowboard_tool.show_projects_root();
-        apply_shell_state();
-    }
-
-    public void show_flowboard_project_root() {
-        if (flowboard_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
-        }
-        flowboard_tool.show_project_root();
-        apply_shell_state();
-    }
-
-    public void show_connections_projects_root() {
-        if (connections_tool == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
-        }
-        connections_tool.navigate_to_projects_root.begin(null);
-        apply_shell_state();
-    }
-
     public void set_navigation_loading(bool loading) {
         navigation_loading = loading;
         apply_shell_state();
@@ -337,9 +313,6 @@ public class ToolboxPane : Object {
         });
         connections_tool.project_overview_requested.connect((project_id) => {
             breadcrumb_navigation_requested("connections", 1, project_id, null);
-        });
-        connections_tool.projects_root_requested.connect(() => {
-            breadcrumb_navigation_requested("connections", 0, null, null);
         });
         connections_tool.card_open_requested.connect((card_id) => {
             connections_card_open_requested(card_id);

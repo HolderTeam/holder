@@ -1,0 +1,173 @@
+using GLib;
+
+namespace HolderLinuxTests {
+
+private Gtk.Button? places_button(HolderLinux.WorkspacePane workspace, string label) {
+    foreach (var widget in av_descendants(workspace.toolbox.places.widget)) {
+        var button = widget as Gtk.Button;
+        if (button != null && ((!) button).get_label() == label) return button;
+    }
+    return null;
+}
+
+private void test_every_place_can_be_found() {
+    foreach (var place in HolderLinux.ProjectPlace.all()) {
+        assert(((!) HolderLinux.ProjectPlace.find(place.id)).title == place.title);
+    }
+    assert(HolderLinux.ProjectPlace.find("debug") == null);
+    assert(HolderLinux.ProjectPlace.find(null) == null);
+}
+
+private void test_only_a_choice_ends_a_visit() {
+    var visit = new HolderLinux.PlaceVisit();
+    visit.begin("p1", "c1");
+    // The same card loaded again, and the card behind the place going to Trash.
+    assert(!visit.ends_with("p1", "c1"));
+    assert(!visit.ends_with("p1", null));
+    assert(visit.ends_with("p1", "c1"));
+
+    visit.begin("p1", "c1");
+    assert(visit.ends_with("p1", "c2"));
+    assert(visit.ends_with("p2", null));
+    visit.choose_card();
+    assert(visit.ends_with("p1", "c1"));
+    visit.begin("p1", "c1");
+    assert(!visit.ends_with("p1", "c1"));
+}
+
+private void test_a_place_takes_the_cards_place() {
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    int changes = 0;
+    w.place_changed.connect(() => { changes++; });
+    f.present();
+    w.show_find_replace_bar(true);
+
+    foreach (var place in HolderLinux.ProjectPlace.all()) {
+        w.show_place(place.id);
+        assert(w.open_place == place.id && w.toolbox.places.shown == place.id);
+        assert(w.content_stack.get_visible_child_name() == "place");
+    }
+    assert(changes == HolderLinux.ProjectPlace.all().length);
+    // What is only about a card is away meanwhile.
+    assert(!f.find_bar().get_reveal_child());
+    assert(!f.tooltip("Find and replace").get_visible());
+    assert(!f.toggle("Toggle card editor").get_visible());
+
+    // Find is about the card's text, so it goes back to it.
+    w.show_find_replace_bar(false);
+    assert(w.open_place == null && w.toolbox.places.shown == null);
+    assert(w.content_stack.get_visible_child_name() == "editor");
+    assert(f.tooltip("Find and replace").get_visible());
+
+    // So do searching, and a tag.
+    w.show_place("trash");
+    w.show_search_mode();
+    assert(w.open_place == null);
+    w.show_place("trash");
+    w.show_tag("boiler");
+    assert(w.open_place == null && w.is_card_details_visible());
+
+    // A place is shown even with the editor turned off.
+    f.toggle("Toggle card editor").set_active(false);
+    w.show_place("flowboard");
+    assert(w.content_stack.get_visible());
+    w.toolbox.show_place("debug");
+    assert(w.toolbox.places.shown == "flowboard");
+    f.destroy();
+}
+
+private void test_a_place_has_its_own_help() {
+    var f = new RecordingWorkspace();
+    string? asked = null;
+    f.workspace.toolbox.place_help_requested.connect((place_id) => { asked = place_id; });
+    f.workspace.show_place("milestones");
+    av_button_with_tooltip(f.workspace.toolbox.places.widget, "Help").clicked();
+    assert(asked == "milestones");
+    f.destroy();
+}
+
+private void test_the_flowboard_says_which_card_it_is_inside() {
+    var f = new RecordingWorkspace();
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Research", "encrypted_git", "/tmp/p1", 10, 10));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    cards.append(new HolderLinux.CardSummary("c1", "p1", "Reading list", "c1.md", 1024.0, null, 20, 20));
+    cards.append(new HolderLinux.CardSummary("c2", "p1", "Maps", "c2.md", 1024.0, "c1", 20, 20));
+    var project_selection = new Gtk.SingleSelection(projects);
+    var card_selection = new Gtk.SingleSelection(cards);
+    card_selection.set_selected(1);
+    var toolbox = f.workspace.toolbox;
+    toolbox.bind_connections_context(project_selection, cards, card_selection);
+    var board = new HolderLinux.FlowboardController(project_selection, cards);
+    board.context_load_requested.connect((project_id, parent) => {
+        var path = new Gee.ArrayList<HolderLinux.CardContextBreadcrumb>();
+        path.add(new HolderLinux.CardContextBreadcrumb("project", "Research", project_id, null));
+        if (parent == "c1") {
+            path.add(new HolderLinux.CardContextBreadcrumb("card", "Reading list", null, "c1"));
+        }
+        board.apply_card_context(project_id, parent, new HolderLinux.CardContextData(
+            new HolderLinux.CardContextProject(project_id, "Research"), parent, path,
+            new Gee.ArrayList<HolderLinux.CardContextCard>()
+        ));
+    });
+    toolbox.bind_flowboard_controller(board);
+    string? opened = null;
+    toolbox.flowboard_card_open_requested.connect((card_id) => { opened = card_id; });
+    f.present();
+
+    // It starts at the open card, and asked for again it goes to the top.
+    f.workspace.show_place("flowboard");
+    assert(board.level_card_id() == "c1");
+    var open_card = (!) places_button(f.workspace, "Open Card");
+    assert(open_card.get_mapped());
+    open_card.clicked();
+    assert(opened == "c1");
+    f.workspace.show_place("flowboard");
+    assert(board.level_card_id() == null && !open_card.get_mapped());
+
+    // The path leads up as well.
+    board.show_level_with("c2");
+    assert(board.level_card_id() == "c1");
+    ((!) places_button(f.workspace, "Research")).clicked();
+    assert(board.level_card_id() == null);
+
+    // The graph is the whole project's from the left, and the card's from Card Details.
+    f.workspace.show_place("connections");
+    assert(toolbox.connections_tool.get_trail().length == 0);
+    assert(places_button(f.workspace, "Research") == null);
+    toolbox.connections_tool.graph_requested();
+    assert(string.joinv(" > ", toolbox.connections_tool.get_trail()) == "Research > Maps");
+    ((!) places_button(f.workspace, "Research")).clicked();
+    assert(toolbox.connections_tool.get_trail().length == 0);
+    f.destroy();
+}
+
+private void test_a_place_stays_until_something_is_chosen() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+
+    // The card being loaded again, as after a sync, isn't a choice.
+    workspace.show_place("history");
+    f.window.show_loaded_card();
+    assert(workspace.open_place == "history");
+
+    // Clicking the card that is open behind it is.
+    workspace.toolbox.history_card_open_requested("c1");
+    assert(wait_for_condition(() => workspace.open_place == null));
+    assert(workspace.content_stack.get_visible_child_name() == "editor");
+    f.destroy();
+}
+
+internal void register_project_places_tests() {
+    av_add_test("/app_views/project_places/all", test_every_place_can_be_found);
+    av_add_test("/app_views/project_places/visit", test_only_a_choice_ends_a_visit);
+    av_add_test("/app_views/project_places/instead_of_the_card", test_a_place_takes_the_cards_place);
+    av_add_test("/app_views/project_places/help", test_a_place_has_its_own_help);
+    av_add_test("/app_views/project_places/paths", test_the_flowboard_says_which_card_it_is_inside);
+    av_add_test("/app_views/project_places/stays", test_a_place_stays_until_something_is_chosen);
+}
+
+}

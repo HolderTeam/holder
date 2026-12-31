@@ -211,6 +211,18 @@ def step_switch_toolbox_tool(context, tool_name):
     context.driver.switch_toolbox_tool(tool_name)
 
 
+@when('I open the project place "{name}"')
+def step_open_project_place(context, name):
+    context.driver.open_project_place(name)
+
+
+@then('I should see place content "{text}"')
+def step_place_content_visible(context, text):
+    assert context.driver.can_see_text(text), (
+        f"Expected '{text}' to be visible in the project's place"
+    )
+
+
 @then('I should see toolbox content "{text}"')
 def step_toolbox_content_visible(context, text):
     assert context.driver.can_see_text(text), (

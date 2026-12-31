@@ -131,7 +131,7 @@ private HolderLinux.FlowboardController make_controller(out GLib.ListStore proje
     project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     project_selection = new Gtk.SingleSelection(project_store);
     card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
     var projects = project_store;
     var cards = card_store;
     controller.context_load_requested.connect((project_id, parent_card_id) => {
@@ -192,7 +192,7 @@ private void test_refresh_selected_project_without_context_shows_loading_state()
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -232,7 +232,7 @@ private void test_refresh_pending_context_keeps_committed_tiles_visible() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_store.append(make_project("p2", "Project Two", 20));
@@ -282,7 +282,7 @@ private void test_transient_null_project_selection_keeps_committed_board() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -321,35 +321,11 @@ private void test_transient_null_project_selection_keeps_committed_board() {
     assert(last_empty != "Select a project to browse cards.");
 }
 
-private void test_apply_card_context_guard_when_showing_projects() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "Project One", 10));
-    project_store.append(make_project("p2", "Project Two", 20));
-    project_selection.set_selected(0);
-    card_store.append(make_card("a", "p1", "A", 1024.0));
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0); // showing_projects = true
-
-    var context = build_context_for_request(project_store, card_store, "p1", null);
-    controller.apply_card_context("p1", null, context);
-
-    var model = controller.get_visible_model();
-    assert(model.get_n_items() == 2);
-    var first = tile_at(model, 0);
-    assert(first != null);
-    assert(first.project_id == "p1");
-}
-
 private void test_apply_card_context_guard_when_current_project_not_initialized() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -419,52 +395,11 @@ private void test_apply_card_context_guard_when_parent_mismatch() {
     assert(after.card_id == "child");
 }
 
-private void test_replace_visible_with_projects_skips_non_project_items() {
-    var project_store = new GLib.ListStore(typeof(GLib.Object));
-    var project_selection = new Gtk.SingleSelection(project_store);
-    var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
-
-    project_store.append(new GLib.Object()); // not a HolderLinux.Project
-    project_store.append(make_project("p1", "Project One", 10, 2, 3));
-
-    controller.navigate_to_breadcrumb_index(0); // projects mode
-
-    var model = controller.get_visible_model();
-    assert(model.get_n_items() == 1);
-    var only = tile_at(model, 0);
-    assert(only != null);
-    assert(only.project_id == "p1");
-    assert(only.child_count == 2);
-}
-
-private void test_breadcrumbs_in_projects_mode_are_just_projects() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "Project One", 10));
-    project_selection.set_selected(0);
-
-    Gee.ArrayList<HolderLinux.FlowboardBreadcrumbSegment>? crumbs = null;
-    controller.breadcrumb_segments_changed.connect((segments) => {
-        crumbs = segments;
-    });
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0);
-
-    assert(crumbs != null);
-    assert(crumbs.size == 1);
-    assert(crumbs[0].label == "Projects");
-}
-
 private void test_breadcrumbs_from_context_skip_empty_titles() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -503,7 +438,7 @@ private void test_transient_null_selection_preserves_committed_breadcrumbs() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -549,7 +484,7 @@ private void test_transient_null_selection_preserves_committed_breadcrumbs_when_
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -612,7 +547,9 @@ private void test_activate_container_enters_it_and_backspace_returns() {
     controller.refresh();
     controller.activate_position(0);
 
-    assert(opened == "parent");
+    // Going in shows the cards inside. Opening the card itself is asked for on its own.
+    assert(opened == "");
+    assert(controller.level_card_id() == "parent");
     assert(controller.get_visible_model().get_n_items() == 1);
     var child_tile = tile_at(controller.get_visible_model(), 0);
     assert(child_tile != null);
@@ -623,6 +560,31 @@ private void test_activate_container_enters_it_and_backspace_returns() {
     var root_tile = tile_at(controller.get_visible_model(), 0);
     assert(root_tile != null);
     assert(root_tile.card_id == "parent");
+}
+
+private void test_the_level_with_a_card_and_the_top_level() {
+    GLib.ListStore project_store;
+    Gtk.SingleSelection project_selection;
+    GLib.ListStore card_store;
+    var controller = make_controller(out project_store, out project_selection, out card_store);
+
+    project_store.append(make_project("p1", "Project One", 10));
+    project_selection.set_selected(0);
+    card_store.append(make_card("parent", "p1", "Parent", 1024.0));
+    card_store.append(make_card("child", "p1", "Child", 1024.0, "parent"));
+    controller.refresh();
+
+    controller.show_level_with("child");
+    assert(controller.level_card_id() == "parent");
+    assert(tile_at(controller.get_visible_model(), 0).card_id == "child");
+
+    controller.show_top_level();
+    assert(controller.level_card_id() == null);
+    assert(tile_at(controller.get_visible_model(), 0).card_id == "parent");
+
+    // A card with cards inside is shown among its neighbours, not from the inside.
+    controller.show_level_with("parent");
+    assert(controller.level_card_id() == null);
 }
 
 private void test_drop_center_nests_and_emits_move_and_toast() {
@@ -719,60 +681,6 @@ private void test_move_card_up_level_uses_grandparent_and_toast() {
     assert(toast == "Moved Child into Root");
 }
 
-private void test_navigate_to_projects_mode_shows_project_tiles_in_store_order() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "Alpha", 10, 1, 1));
-    project_store.append(make_project("p2", "Beta", 20, 1, 2));
-    project_selection.set_selected(0);
-    card_store.append(make_card("c1", "p1", "A Root", 1024.0));
-    card_store.append(make_card("c2", "p2", "B Root", 1024.0));
-    card_store.append(make_card("c3", "p2", "B Child", 1024.0, "c2"));
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0);
-
-    var model = controller.get_visible_model();
-    assert(model.get_n_items() == 2);
-    var first = tile_at(model, 0);
-    var second = tile_at(model, 1);
-    assert(first != null && second != null);
-    assert(first.project_id == "p1");
-    assert(first.child_count == 1);
-    assert(second.project_id == "p2");
-    assert(second.child_count == 1);
-}
-
-private void test_activate_project_tile_selects_and_requests_overview() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "Alpha", 10));
-    project_store.append(make_project("p2", "Beta", 20));
-    project_selection.set_selected(0);
-    card_store.append(make_card("c1", "p1", "A Root", 1024.0));
-    card_store.append(make_card("c2", "p2", "B Root", 1024.0));
-
-    string requested_project_id = "";
-    controller.project_overview_requested.connect((project_id) => {
-        requested_project_id = project_id;
-    });
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0);
-    controller.activate_position(0);
-
-    assert(requested_project_id == "p1");
-    var selected = project_selection.get_selected_item() as HolderLinux.Project;
-    assert(selected != null);
-    assert(selected.project_id == "p1");
-}
-
 private void test_request_create_card_here_emits_and_honors_guards() {
     GLib.ListStore project_store;
     Gtk.SingleSelection project_selection;
@@ -801,9 +709,11 @@ private void test_request_create_card_here_emits_and_honors_guards() {
     assert(creates == 2);
     assert(last_parent == "parent");
 
+    // The first two parts of the path, Projects and the project, are both the top level.
     controller.navigate_to_breadcrumb_index(0);
     controller.request_create_card_here();
-    assert(creates == 2);
+    assert(creates == 3);
+    assert(last_parent == null);
 }
 
 private void test_on_background_drop_moves_card_to_project_root() {
@@ -921,40 +831,6 @@ private void test_move_card_to_start_and_end_emit_expected_intents() {
     assert(saw_end);
 }
 
-private void test_projects_mode_with_no_projects_shows_empty_projects_message() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    string last_empty = "";
-    controller.empty_message_changed.connect((text) => {
-        last_empty = text;
-    });
-
-    controller.navigate_to_breadcrumb_index(0);
-    assert(last_empty == "No projects yet. Create one to get started.");
-    assert(controller.get_visible_model().get_n_items() == 0);
-}
-
-private void test_breadcrumb_index_one_requests_project_overview() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "Project One", 10));
-    project_selection.set_selected(0);
-
-    string requested_project_id = "";
-    controller.project_overview_requested.connect((project_id) => {
-        requested_project_id = project_id;
-    });
-
-    controller.navigate_to_breadcrumb_index(1);
-    assert(requested_project_id == "p1");
-}
-
 private void test_refresh_clears_missing_current_parent() {
     GLib.ListStore project_store;
     Gtk.SingleSelection project_selection;
@@ -1015,12 +891,8 @@ private void test_activate_tile_with_null_card_id_is_noop() {
     project_selection.set_selected(0);
 
     int opened = 0;
-    int overviews = 0;
     controller.card_open_requested.connect((card_id) => {
         opened++;
-    });
-    controller.project_overview_requested.connect((project_id) => {
-        overviews++;
     });
 
     var invalid_tile = new HolderLinux.FlowboardTile(
@@ -1029,13 +901,11 @@ private void test_activate_tile_with_null_card_id_is_noop() {
         0,
         false,
         null,
-        null,
         null
     );
     controller.activate_tile(invalid_tile);
 
     assert(opened == 0);
-    assert(overviews == 0);
     var selected = project_selection.get_selected_item() as HolderLinux.Project;
     assert(selected != null);
     assert(selected.project_id == "p1");
@@ -1076,7 +946,7 @@ private void test_open_card_from_context_menu_without_context_defaults_to_leaf()
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -1281,34 +1151,6 @@ private void test_move_up_without_selected_project_uses_literal_project_label() 
     assert(toast == "Moved Child into project");
 }
 
-private void test_refresh_while_showing_projects_switches_to_new_selected_project() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "One", 10));
-    project_store.append(make_project("p2", "Two", 20));
-    project_selection.set_selected(0);
-    card_store.append(make_card("b1", "p2", "B1", 1024.0));
-    string last_empty = "";
-    controller.empty_message_changed.connect((text) => {
-        last_empty = text;
-    });
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0);
-    project_selection.set_selected(1);
-    controller.refresh();
-
-    var model = controller.get_visible_model();
-    assert(model.get_n_items() == 1);
-    var only = tile_at(model, 0);
-    assert(only != null);
-    assert(only.card_id == "b1");
-    assert(last_empty == "Drag card center onto another card to nest. Drag left/right edges to reorder.");
-}
-
 private void test_breadcrumb_out_of_range_is_noop() {
     GLib.ListStore project_store;
     Gtk.SingleSelection project_selection;
@@ -1463,31 +1305,6 @@ private void test_navigate_to_parent_breadcrumb_trims_stack() {
     assert(only.card_id == "b");
 }
 
-private void test_projects_mode_preserves_store_order_when_timestamps_tie() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p2", "zeta", 10));
-    project_store.append(make_project("p1", "Alpha", 10));
-    project_store.append(make_project("p3", "alpha", 10));
-    project_selection.set_selected(0);
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0);
-
-    var model = controller.get_visible_model();
-    assert(model.get_n_items() == 3);
-    var first = tile_at(model, 0);
-    var second = tile_at(model, 1);
-    var third = tile_at(model, 2);
-    assert(first != null && second != null && third != null);
-    assert(first.project_id == "p2");
-    assert(second.project_id == "p1");
-    assert(third.project_id == "p3");
-}
-
 private void test_equal_sort_key_preserves_backend_context_order() {
     GLib.ListStore project_store;
     Gtk.SingleSelection project_selection;
@@ -1557,37 +1374,6 @@ private void test_equal_sort_key_inverse_insertion_still_prefers_newer_card() {
     assert(second.card_id == "old");
 }
 
-private void test_projects_mode_preserves_store_order_for_mixed_timestamps() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "One", 30));
-    project_store.append(make_project("p2", "Two", 10));
-    project_store.append(make_project("p3", "Three", 50));
-    project_store.append(make_project("p4", "Four", 20));
-    project_store.append(make_project("p5", "Five", 40));
-    project_selection.set_selected(0);
-
-    controller.refresh();
-    controller.navigate_to_breadcrumb_index(0);
-
-    var model = controller.get_visible_model();
-    assert(model.get_n_items() == 5);
-    var first = tile_at(model, 0);
-    var second = tile_at(model, 1);
-    var third = tile_at(model, 2);
-    var fourth = tile_at(model, 3);
-    var fifth = tile_at(model, 4);
-    assert(first != null && second != null && third != null && fourth != null && fifth != null);
-    assert(first.project_id == "p1");
-    assert(second.project_id == "p2");
-    assert(third.project_id == "p3");
-    assert(fourth.project_id == "p4");
-    assert(fifth.project_id == "p5");
-}
-
 private void test_focus_card_container_enters_selected_card_level() {
     GLib.ListStore project_store;
     Gtk.SingleSelection project_selection;
@@ -1651,8 +1437,7 @@ private void test_focus_missing_card_is_noop() {
     controller.refresh();
     controller.focus_card("missing");
 
-    assert(controller.is_showing_project_root_level());
-    assert(!controller.is_showing_projects_root());
+    assert(controller.level_card_id() == null);
     var model = controller.get_visible_model();
     assert(model.get_n_items() == 1);
     var only = tile_at(model, 0);
@@ -1660,35 +1445,11 @@ private void test_focus_missing_card_is_noop() {
     assert(only.card_id == "root");
 }
 
-private void test_root_mode_getters_reflect_projects_and_nested_states() {
-    GLib.ListStore project_store;
-    Gtk.SingleSelection project_selection;
-    GLib.ListStore card_store;
-    var controller = make_controller(out project_store, out project_selection, out card_store);
-
-    project_store.append(make_project("p1", "Project One", 10));
-    project_selection.set_selected(0);
-    card_store.append(make_card("parent", "p1", "Parent", 1024.0));
-    card_store.append(make_card("child", "p1", "Child", 2048.0, "parent"));
-
-    controller.refresh();
-    assert(controller.is_showing_project_root_level());
-    assert(!controller.is_showing_projects_root());
-
-    controller.navigate_to_breadcrumb_index(0);
-    assert(controller.is_showing_projects_root());
-    assert(!controller.is_showing_project_root_level());
-
-    controller.focus_card("parent");
-    assert(!controller.is_showing_projects_root());
-    assert(!controller.is_showing_project_root_level());
-}
-
 private void test_focus_card_handles_non_card_entries_when_detecting_children() {
     var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
     var project_selection = new Gtk.SingleSelection(project_store);
     var card_store = new GLib.ListStore(typeof(GLib.Object));
-    var controller = new HolderLinux.FlowboardController(project_store, project_selection, card_store);
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
 
     project_store.append(make_project("p1", "Project One", 10));
     project_selection.set_selected(0);
@@ -1722,7 +1483,7 @@ private void test_focus_orphan_leaf_rebuilds_parent_stack_until_missing_parent()
     card_store.append(make_card("orphan", "p1", "Orphan", 2048.0, "missing-parent"));
 
     controller.focus_card("orphan");
-    assert(controller.is_showing_project_root_level());
+    assert(controller.level_card_id() == null);
 
     var root_model = controller.get_visible_model();
     assert(root_model.get_n_items() == 1);
@@ -1734,6 +1495,7 @@ private void test_focus_orphan_leaf_rebuilds_parent_stack_until_missing_parent()
 int main(string[] args) {
     Test.init(ref args);
 
+    Test.add_func("/flowboard/level_with_a_card", test_the_level_with_a_card_and_the_top_level);
     Test.add_func("/flowboard/refresh_without_selected_project_shows_empty_state",
                   test_refresh_without_selected_project_shows_empty_state);
     Test.add_func("/flowboard/refresh_selected_project_uses_backend_context_order",
@@ -1744,18 +1506,12 @@ int main(string[] args) {
                   test_refresh_pending_context_keeps_committed_tiles_visible);
     Test.add_func("/flowboard/transient_null_selection_keeps_committed_board",
                   test_transient_null_project_selection_keeps_committed_board);
-    Test.add_func("/flowboard/apply_card_context_guard_when_showing_projects",
-                  test_apply_card_context_guard_when_showing_projects);
     Test.add_func("/flowboard/apply_card_context_guard_when_current_project_not_initialized",
                   test_apply_card_context_guard_when_current_project_not_initialized);
     Test.add_func("/flowboard/apply_card_context_guard_when_project_mismatch",
                   test_apply_card_context_guard_when_project_mismatch);
     Test.add_func("/flowboard/apply_card_context_guard_when_parent_mismatch",
                   test_apply_card_context_guard_when_parent_mismatch);
-    Test.add_func("/flowboard/replace_visible_with_projects_skips_non_project_items",
-                  test_replace_visible_with_projects_skips_non_project_items);
-    Test.add_func("/flowboard/breadcrumbs_in_projects_mode_are_just_projects",
-                  test_breadcrumbs_in_projects_mode_are_just_projects);
     Test.add_func("/flowboard/breadcrumbs_from_context_skip_empty_titles",
                   test_breadcrumbs_from_context_skip_empty_titles);
     Test.add_func("/flowboard/transient_null_selection_preserves_committed_breadcrumbs",
@@ -1770,10 +1526,6 @@ int main(string[] args) {
                   test_drop_right_edge_reorders_next_to_target);
     Test.add_func("/flowboard/move_card_up_level_uses_grandparent_and_toast",
                   test_move_card_up_level_uses_grandparent_and_toast);
-    Test.add_func("/flowboard/navigate_to_projects_mode_shows_project_tiles_in_store_order",
-                  test_navigate_to_projects_mode_shows_project_tiles_in_store_order);
-    Test.add_func("/flowboard/activate_project_tile_selects_and_requests_overview",
-                  test_activate_project_tile_selects_and_requests_overview);
     Test.add_func("/flowboard/request_create_card_here_emits_and_honors_guards",
                   test_request_create_card_here_emits_and_honors_guards);
     Test.add_func("/flowboard/on_background_drop_moves_card_to_project_root",
@@ -1784,10 +1536,6 @@ int main(string[] args) {
                   test_before_and_after_drops_onto_a_descendant_are_rejected);
     Test.add_func("/flowboard/move_card_to_start_and_end_emit_expected_intents",
                   test_move_card_to_start_and_end_emit_expected_intents);
-    Test.add_func("/flowboard/projects_mode_with_no_projects_shows_empty_projects_message",
-                  test_projects_mode_with_no_projects_shows_empty_projects_message);
-    Test.add_func("/flowboard/breadcrumb_index_one_requests_project_overview",
-                  test_breadcrumb_index_one_requests_project_overview);
     Test.add_func("/flowboard/refresh_clears_missing_current_parent",
                   test_refresh_clears_missing_current_parent);
     Test.add_func("/flowboard/activate_position_out_of_range_is_noop",
@@ -1814,8 +1562,6 @@ int main(string[] args) {
                   test_root_move_up_and_empty_stack_navigation_are_noop);
     Test.add_func("/flowboard/move_up_without_selected_project_uses_literal_project_label",
                   test_move_up_without_selected_project_uses_literal_project_label);
-    Test.add_func("/flowboard/refresh_while_showing_projects_switches_to_new_selected_project",
-                  test_refresh_while_showing_projects_switches_to_new_selected_project);
     Test.add_func("/flowboard/breadcrumb_out_of_range_is_noop",
                   test_breadcrumb_out_of_range_is_noop);
     Test.add_func("/flowboard/drop_left_edge_places_before_target",
@@ -1828,24 +1574,18 @@ int main(string[] args) {
                   test_navigate_up_from_depth_two_keeps_parent_context);
     Test.add_func("/flowboard/navigate_to_parent_breadcrumb_trims_stack",
                   test_navigate_to_parent_breadcrumb_trims_stack);
-    Test.add_func("/flowboard/projects_mode_preserves_store_order_when_timestamps_tie",
-                  test_projects_mode_preserves_store_order_when_timestamps_tie);
     Test.add_func("/flowboard/equal_sort_key_preserves_backend_context_order",
                   test_equal_sort_key_preserves_backend_context_order);
     Test.add_func("/flowboard/drop_right_edge_on_last_card_uses_tail_padding",
                   test_drop_right_edge_on_last_card_uses_tail_padding);
     Test.add_func("/flowboard/equal_sort_key_inverse_insertion_still_prefers_newer_card",
                   test_equal_sort_key_inverse_insertion_still_prefers_newer_card);
-    Test.add_func("/flowboard/projects_mode_preserves_store_order_for_mixed_timestamps",
-                  test_projects_mode_preserves_store_order_for_mixed_timestamps);
     Test.add_func("/flowboard/focus_card_container_enters_selected_card_level",
                   test_focus_card_container_enters_selected_card_level);
     Test.add_func("/flowboard/focus_card_leaf_shows_parent_level",
                   test_focus_card_leaf_shows_parent_level);
     Test.add_func("/flowboard/focus_missing_card_is_noop",
                   test_focus_missing_card_is_noop);
-    Test.add_func("/flowboard/root_mode_getters_reflect_projects_and_nested_states",
-                  test_root_mode_getters_reflect_projects_and_nested_states);
     Test.add_func("/flowboard/focus_card_handles_non_card_entries_when_detecting_children",
                   test_focus_card_handles_non_card_entries_when_detecting_children);
     Test.add_func("/flowboard/focus_orphan_leaf_rebuilds_parent_stack_until_missing_parent",
