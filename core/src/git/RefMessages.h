@@ -26,6 +26,8 @@ class RefMessages {
     long long sent_at = 0; // By the sender's clock.
   };
   static constexpr std::size_t kLongest = 64 * 1024;
+  // The most that is brought at once, as others can leave anything there.
+  static constexpr std::size_t kMostBytes = 4 * 1024 * 1024;
 
   // For the messages under [prefix], such as "refs/holder/join/x". It works in [folder], which it
   // makes and removes.
@@ -42,12 +44,15 @@ class RefMessages {
   // Replaces one with the same name, so it can be sent again after an error.
   void send(const std::string& name, const std::string& text, long long now);
   // What is there now under [part], or everything, by name, up to a thousand. Others can write
-  // there too: what this couldn't have sent has no message.
+  // there too: what this couldn't have sent has no message. Throws git::TransferTooBigError when
+  // it's more than kMostBytes together.
   std::map<std::string, std::optional<Message>> read_all(const std::string& part = {});
   // Only the messages.
   std::map<std::string, Message> read(const std::string& part = {});
   // One that has already gone is no error.
   void remove(const std::vector<std::string>& names);
+  // Only the names, without bringing what they lead to, so nothing is too big for it.
+  std::vector<std::string> names();
   // Whatever is there, even if it isn't a message.
   void remove_all();
 
@@ -57,6 +62,7 @@ class RefMessages {
   RemoteTransfer transfer(std::vector<std::string> refspecs) const;
 
   std::filesystem::path folder_;
+  std::string address_;
   std::string prefix_;
   RemoteAccess access_;
   std::shared_ptr<RemoteGit> remote_git_;

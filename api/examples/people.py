@@ -4,6 +4,7 @@ import argparse
 import http.client
 import json
 import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
@@ -11,7 +12,7 @@ from urllib.parse import quote, urlencode
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("project_id", help="ID of the project to write to")
-    parser.add_argument("--as-me", action="store_true", help="Attribute the meeting notes to me, asking once if needed")
+    parser.add_argument("--as-me", action="store_true", help="Attribute the notes and promise to me, asking once if needed")
     data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local/share"))
     parser.add_argument("--server-file", type=Path, default=data_home / "holder/server/holder.json")
     args = parser.parse_args()
@@ -123,6 +124,46 @@ def main():
     # Keep the source, the old name and the history of a mistaken claim.
     source = {"object_type": "card", "object_id": conference}
     author = my_id() if args.as_me else None
+    # A link explains why the card matters. A milestone records the actual promise.
+    roles = [{"identity_id": found, "role": "promised_to"}]
+    if author and author != found:
+        roles.append({"identity_id": author, "role": "responsible"})
+    request("POST", f"/cards/{promise}/milestones", {
+        "description": "Send the catalogue", "dates": [], "people": roles,
+    })
+    paper = request("POST", "/cards", {
+        "title": "Paper from Alice", "content": "A survey of medieval bindings.",
+    })["card_id"]
+    paper_links = f"/cards/{paper}/links"
+    sender = {**target, "kind": "sent_by"}
+    request("POST", paper_links, sender)
+
+    def briefing(person_id):
+        now = datetime.now(UTC).replace(microsecond=0)
+        bounds = {"since": (now - timedelta(days=30)).isoformat(), "as_of": now.isoformat(),
+                  "until": (now + timedelta(days=7)).isoformat()}
+        if author and author != person_id:
+            bounds["viewer_id"] = author
+        return request("GET", f"/identities/{person_id}/briefing?" + urlencode(bounds))
+
+    evidence = briefing(found)
+    for item in evidence["recent_cards"]:
+        if item["role"] == "sent_by":
+            source_card = request("GET", "/cards/" + quote(item["card_id"], safe=""))
+            print("Paper", source_card["content"], item["card_id"])
+    for item in evidence["promised_to"]:
+        print("Promised to Alice", item["description"], item["card_id"], item["milestone_id"])
+    if evidence["more"]:
+        print("More evidence in", ", ".join(evidence["more"]))
+
+    # The other Alice sent the paper. Moving the link leaves the promise where it belongs.
+    request("DELETE", paper_links + "?" + urlencode(sender))
+    request("POST", paper_links, {**sender, "target_id": other})
+    if all(c["card_id"] != paper for c in briefing(found)["recent_cards"]) and any(
+        c["card_id"] == paper for c in briefing(other)["recent_cards"]
+    ):
+        print("Paper now linked to the other Alice", other)
+
     mistake = record(found, "met_in", "Bristol", asserted_by=author)
     record(found, "met_in", "Birmingham", source=source, corrects=mistake["claim_id"], asserted_by=author)
     request("POST", f"/claims/{mistake['claim_id']}/withdraw")

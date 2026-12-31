@@ -263,9 +263,22 @@ TEST_CASE("A promise keeps its direction across devices", "[sync][identities][mi
     };
     CHECK(open(bob, alice).items.empty());
     const auto page = open(alice, bob);
+    const auto briefing = contract::get_identity_briefing(
+        context,
+        id,
+        bob,
+        "2026-05-01T00:00:00Z",
+        "2026-06-01T00:00:00Z",
+        "2026-07-01T00:00:00Z",
+        alice,
+        5
+    );
+    CHECK(briefing.responsible.empty());
+    REQUIRE(briefing.promised_to.size() == page.items.size());
     if (expected == Outcome::Outstanding) {
       REQUIRE(page.items.size() == 1);
       CHECK(page.items[0].milestone_id == made.milestone_id);
+      CHECK(briefing.promised_to[0].milestone_id == made.milestone_id);
       CHECK(page.items[0].card_id == card);
     } else {
       CHECK(page.items.empty());

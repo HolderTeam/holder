@@ -206,7 +206,7 @@ private void test_preferences_say_what_is_missing() {
     so_row(group, "Some projects haven't been sent yet");
     assert(!group.set_up_btn.visible);
     f.send(f.garden);
-    so_row(group, "Every project has a copy online");
+    so_row(group, "Every project has a copy on a server");
     so_row(group, "Recovery file saved");
     assert(!group.set_up_btn.visible && group.save_file_btn.label == "Save Again…");
     assert(!group.save_file_btn.has_css_class("suggested-action"));

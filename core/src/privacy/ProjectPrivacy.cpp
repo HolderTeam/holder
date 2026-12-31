@@ -370,6 +370,15 @@ void import_project_key(
   store_key_material(project_id, project_key_id, key);
 }
 
+void remove_project_key(const std::string& project_id, const std::string& project_key_id) {
+  forget_cached_key(project_id, project_key_id);
+  if (const char* test_dir = std::getenv("HOLDER_TEST_KEYSTORE_DIR")) {
+    std::filesystem::remove(std::filesystem::path(test_dir) / (project_key_id + ".key"));
+    return;
+  }
+  platform_keyring_remove_secret(project_key_ref(project_id, project_key_id));
+}
+
 void ensure_encrypted_git_setup(
     holder::git::GitOps& git,
     const std::string& root_path,

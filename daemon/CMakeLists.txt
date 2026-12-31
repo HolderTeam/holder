@@ -501,6 +501,7 @@ add_executable(holderd
   src/api/ProviderCredentials.cpp
   src/api/ProviderSignIn.cpp
   src/api/GitHubSharing.cpp
+  src/api/HomeInvitations.cpp
   src/api/ProviderSettings.cpp
   src/api/Listener.cpp
   src/api/AiNudges.cpp
@@ -554,6 +555,7 @@ add_executable(holderd
   src/github/GitHubSignIn.cpp
   src/github/Contributors.cpp
   src/github/SignInCredentials.cpp
+  src/home/DeviceInvitations.cpp
   # add more sources as you create them, e.g.:
   # src/api/router.cpp
   # src/store/sqlite_store.cpp
@@ -659,6 +661,8 @@ find_package(LibArchive REQUIRED)
 include(cmake/CTranslate2Runtime.cmake)
 if(MSVC)
   set_property(SOURCE src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
+  # A debug build of it has more sections than an object file holds without this.
+  set_property(SOURCE src/api/GeneratedRoutes.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
   src/translation/NativeTranslation.cpp

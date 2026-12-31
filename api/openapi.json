@@ -6916,6 +6916,319 @@
         }
       }
     },
+    "/home/invitations": {
+      "post": {
+        "summary": "Start adding a device to Home",
+        "description": "Not ready to use: it is turned off unless the daemon is told otherwise. The daemon makes a code for the new\ndevice to scan, and waits for it; read the attempt to follow it. One still going on is returned as it is.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home/invitations/{invitation_id}": {
+      "get": {
+        "summary": "Read how adding a device stands",
+        "description": "Read how adding a device stands",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop adding a device",
+        "description": "One that is over already is returned as it is, and so is one still sending, which ends by itself.",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home/invitations/{invitation_id}/number": {
+      "post": {
+        "summary": "Give the number that the new device shows",
+        "description": "Read the attempt for the result. The right one lists the device in Home and sends it what opens Home. A few\nwrong ones end the attempt.",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeInvitationNumber"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It isn't waiting for a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/imports": {
       "post": {
         "summary": "Start a local-file asset import.",
@@ -16450,6 +16763,165 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LinkListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/identities/{identity_id}/briefing": {
+      "get": {
+        "summary": "Catch up on one person from explicit project records.",
+        "description": "Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.\nRecent card links and Resource claims use source updates. Meeting participants need kind meeting\nand a matching occurred or start date. Neither participation nor a scheduled start proves attendance.\nFor outstanding meetings without any occurred date, starts from since up to but excluding as_of\nare unconfirmed. Starts from as_of through until are upcoming. A start today without a time\nstays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded meeting.\nCompare matching dates in the caller's time zone. A calendar day has no time of day.\nOpen responsibilities and promises include overdue and undated work outside the window.\nMilestone ties use ascending milestone ID. The more list identifies truncated sections.\n\nSupply viewer_id to narrow meetings and promises to two people. Without it, never assume the\ncaller is the other party. Open the returned cards, Resources and claims to check the evidence.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DateTime",
+              "description": "Start of recent activity, inclusive."
+            },
+            "description": "Start of recent activity, inclusive."
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DateTime",
+              "description": "End of recent activity and start of upcoming meetings, inclusive."
+            },
+            "description": "End of recent activity and start of upcoming meetings, inclusive."
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DateTime",
+              "description": "End of upcoming meetings, inclusive."
+            },
+            "description": "End of upcoming meetings, inclusive."
+          },
+          {
+            "name": "viewer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IdentityId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Require this co-participant or opposite promise role.",
+              "title": "Viewer Id"
+            },
+            "description": "Require this co-participant or opposite promise role."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "description": "Maximum items in each section.",
+              "format": "int32",
+              "default": 5,
+              "title": "Limit"
+            },
+            "description": "Maximum items in each section."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityBriefingResponse"
                 }
               }
             }
@@ -26424,6 +26896,83 @@
         ],
         "title": "AutomaticPdfTranslationNeedsResponse"
       },
+      "BriefingCard": {
+        "properties": {
+          "card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "Open this card in the briefing's project."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The card title."
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "The link kind as recorded, such as mentions or authored_by."
+          },
+          "updated_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Updated At",
+            "description": "When the card changed. This says nothing about when the people met."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "title",
+          "role",
+          "updated_at"
+        ],
+        "title": "BriefingCard",
+        "description": "One live card link, including the recorded reason for showing the card."
+      },
+      "BriefingResource": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "Open this Resource in the briefing's project."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The Resource label."
+          },
+          "claim_id": {
+            "$ref": "#/components/schemas/ClaimId",
+            "description": "Open this claim to check its source, attribution and validity."
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "The recorded relationship property, such as sender or recipient."
+          },
+          "updated_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Updated At",
+            "description": "When the Resource changed. Delivery and reading status are unknown."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id",
+          "label",
+          "claim_id",
+          "role",
+          "updated_at"
+        ],
+        "title": "BriefingResource",
+        "description": "One unwithdrawn assertion about a person and a Resource, including correspondence."
+      },
       "ByeResponse": {
         "properties": {
           "ok": {
@@ -31947,6 +32496,137 @@
           "device.request"
         ]
       },
+      "HomeInvitation": {
+        "properties": {
+          "invitation_id": {
+            "type": "string",
+            "title": "Invitation Id",
+            "description": "The attempt's ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/HomeInvitationStatus",
+            "description": "How it stands."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "What the QR code says; null before there is one, and once it can't be used. Whoever has it can ask to join."
+          },
+          "device_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Name",
+            "description": "What the device that asked calls itself, which can be anything; null when it hasn't said."
+          },
+          "wrong_number": {
+            "type": "boolean",
+            "title": "Wrong Number",
+            "description": "Whether the last number typed was wrong."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When the code stops working, in seconds since the Unix epoch; null before there is one."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "What failed, or what is in the way while Holder keeps trying; null otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invitation_id",
+          "status",
+          "code",
+          "device_name",
+          "wrong_number",
+          "expires_at",
+          "message"
+        ],
+        "title": "HomeInvitation",
+        "description": "An attempt to add a device to Home."
+      },
+      "HomeInvitationNumber": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number",
+            "description": "Its six digits, and nothing else."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number"
+        ],
+        "title": "HomeInvitationNumber",
+        "description": "The number the new device shows."
+      },
+      "HomeInvitationResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HomeInvitation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "HomeInvitationResponse"
+      },
+      "HomeInvitationStatus": {
+        "type": "string",
+        "enum": [
+          "starting",
+          "waiting_for_device",
+          "waiting_for_number",
+          "sending",
+          "sent",
+          "cancelled",
+          "expired",
+          "wrong_numbers",
+          "two_devices",
+          "failed"
+        ]
+      },
       "Identity": {
         "properties": {
           "project_id": {
@@ -31987,6 +32667,155 @@
         ],
         "title": "Identity",
         "description": "A person a project refers to, whether or not they use Holder."
+      },
+      "IdentityBriefing": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project in which every source ID must be opened."
+          },
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The person the briefing concerns."
+          },
+          "viewer_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The explicitly requested other person, or null for any counterpart."
+          },
+          "recent_cards": {
+            "items": {
+              "$ref": "#/components/schemas/BriefingCard"
+            },
+            "type": "array",
+            "title": "Recent Cards",
+            "description": "Live links by card update descending, then card ID and link kind."
+          },
+          "recent_resources": {
+            "items": {
+              "$ref": "#/components/schemas/BriefingResource"
+            },
+            "type": "array",
+            "title": "Recent Resources",
+            "description": "Resource claims by Resource update descending, then Resource ID and claim ID."
+          },
+          "recorded_days": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Recorded Days",
+            "description": "Meetings with an occurred day, latest matching day first."
+          },
+          "recorded_instants": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Recorded Instants",
+            "description": "Meetings with an occurred instant, latest matching instant first."
+          },
+          "unconfirmed_days": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Unconfirmed Days",
+            "description": "Outstanding meetings with a start day before the as_of day, latest matching day first."
+          },
+          "unconfirmed_instants": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Unconfirmed Instants",
+            "description": "Outstanding meetings with a start instant before as_of, latest matching instant first."
+          },
+          "upcoming_days": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Upcoming Days",
+            "description": "Outstanding meetings with a start day, earliest matching day first."
+          },
+          "upcoming_instants": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Upcoming Instants",
+            "description": "Outstanding meetings with a start instant, earliest matching instant first."
+          },
+          "responsible": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Responsible",
+            "description": "Open work this person owes, newest creation first. The viewer, if supplied, is promised_to."
+          },
+          "promised_to": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Promised To",
+            "description": "Open work promised to this person, newest creation first. The viewer, if supplied, is responsible."
+          },
+          "more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "More",
+            "description": "Names of sections with omitted results. Increase limit or use the underlying reads to explore further."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "identity_id",
+          "viewer_id",
+          "recent_cards",
+          "recent_resources",
+          "recorded_days",
+          "recorded_instants",
+          "unconfirmed_days",
+          "unconfirmed_instants",
+          "upcoming_days",
+          "upcoming_instants",
+          "responsible",
+          "promised_to",
+          "more"
+        ],
+        "title": "IdentityBriefing",
+        "description": "Evidence about a person, with independent limits for each section."
+      },
+      "IdentityBriefingResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IdentityBriefing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "IdentityBriefingResponse"
       },
       "IdentityCardMatch": {
         "properties": {

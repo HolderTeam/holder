@@ -279,3 +279,59 @@ def test_person_queries_require_consistent_filters():
             search.for_person(
                 "alice", start=date(2026, 1, 1), end=datetime(2026, 1, 2, tzinfo=UTC)
             )
+
+
+def test_briefing_preserves_local_days_and_requests_only_the_named_pair():
+    requests = []
+
+    def respond(request):
+        if request.url.path == "/projects/p-0":
+            return ok(project_payload())
+        requests.append(request)
+        assert request.url.path == "/projects/p-0/identities/alice/briefing"
+        return ok(
+            {
+                "project_id": "p-0",
+                "identity_id": "alice",
+                "viewer_id": "bob",
+                "recent_cards": [],
+                "recent_resources": [],
+                "recorded_days": [],
+                "recorded_instants": [],
+                "unconfirmed_days": [],
+                "unconfirmed_instants": [],
+                "upcoming_days": [],
+                "upcoming_instants": [],
+                "responsible": [],
+                "promised_to": [row()],
+                "more": ["promised_to"],
+            }
+        )
+
+    with holder_for(respond) as holder:
+        project = holder.projects.get("p-0")
+        now = datetime(2026, 6, 1, tzinfo=timezone(timedelta(hours=1)))
+        bounds = {
+            "since": now - timedelta(days=30),
+            "as_of": now,
+            "until": now + timedelta(days=7),
+        }
+        report = project.briefing("alice", viewer_id="bob", limit=1, **bounds)
+        assert report.promised_to[0].milestone_id == FIRST_ID
+        assert report.more == ["promised_to"]
+        assert dict(requests[0].url.params) == {
+            "since": "2026-05-02T00:00:00+01:00",
+            "as_of": "2026-06-01T00:00:00+01:00",
+            "until": "2026-06-08T00:00:00+01:00",
+            "viewer_id": "bob",
+            "limit": "1",
+        }
+        for bad in (now.replace(tzinfo=None), now.replace(microsecond=1)):
+            with pytest.raises(ValueError):
+                project.briefing("alice", **{**bounds, "as_of": bad})
+        with pytest.raises(TypeError):
+            project.briefing("alice", **{**bounds, "since": now.date()})
+        for limit in (0, 21, True):
+            with pytest.raises(ValueError):
+                project.briefing("alice", limit=limit, **bounds)
+        assert len(requests) == 1

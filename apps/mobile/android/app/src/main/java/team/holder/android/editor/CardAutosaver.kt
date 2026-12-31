@@ -34,35 +34,37 @@ interface CardWriter {
 }
 
 object HolderCardWriter : CardWriter {
+    private fun now(projectId: String) = HolderNative.projectToSaveIn(projectId)
+
     override suspend fun create(projectId: String, title: String, content: String, parentCardId: String?): StoredCard =
-        withContext(Dispatchers.IO) { HolderNative.createStoredCard(projectId, title, content, parentCardId) }
+        withContext(Dispatchers.IO) { HolderNative.createStoredCard(now(projectId), title, content, parentCardId) }
 
     override suspend fun read(projectId: String, cardId: String): StoredCard? = withContext(Dispatchers.IO) {
-        try { HolderNative.getStoredCard(projectId, cardId) } catch (_: NotFoundException) { null }
+        try { HolderNative.getStoredCard(now(projectId), cardId) } catch (_: NotFoundException) { null }
     }
 
     override suspend fun update(projectId: String, cardId: String, text: CardText, baseRevision: String): StoredCard =
-        withContext(Dispatchers.IO) { HolderNative.updateCard(projectId, cardId, text, baseRevision) }
+        withContext(Dispatchers.IO) { HolderNative.updateCard(now(projectId), cardId, text, baseRevision) }
 
     override suspend fun keepBoth(projectId: String, cardId: String, text: CardText, replacedRevision: String): StoredCard =
-        withContext(Dispatchers.IO) { HolderNative.keepBothCardVersions(projectId, cardId, text, replacedRevision) }
+        withContext(Dispatchers.IO) { HolderNative.keepBothCardVersions(now(projectId), cardId, text, replacedRevision) }
 
     override suspend fun merge(base: String, mine: String, theirs: String): String? =
         withContext(Dispatchers.IO) { HolderNative.mergeText(base, mine, theirs) }
 
     override suspend fun addTag(projectId: String, cardId: String, tag: String) {
-        withContext(Dispatchers.IO) { HolderNative.addCardTag(projectId, cardId, tag) }
+        withContext(Dispatchers.IO) { HolderNative.addCardTag(now(projectId), cardId, tag) }
     }
 
     override suspend fun countChildren(projectId: String, cardId: String): Int =
-        withContext(Dispatchers.IO) { HolderNative.countCardChildren(projectId, cardId) }
+        withContext(Dispatchers.IO) { HolderNative.countCardChildren(now(projectId), cardId) }
 
     override suspend fun trash(projectId: String, cardId: String, children: TrashCardChildren) {
-        withContext(Dispatchers.IO) { HolderNative.deleteCard(projectId, cardId, children) }
+        withContext(Dispatchers.IO) { HolderNative.deleteCard(now(projectId), cardId, children) }
     }
 
     override suspend fun clearLocks(projectId: String) {
-        withContext(Dispatchers.IO) { HolderNative.clearGitLocks(projectId) }
+        withContext(Dispatchers.IO) { HolderNative.clearGitLocks(now(projectId)) }
     }
 }
 

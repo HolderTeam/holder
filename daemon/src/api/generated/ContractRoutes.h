@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The daemon's HTTP routes for the contract's operations;
 // contract/generators/daemon/contract_routes.py says how they behave.
@@ -4787,6 +4787,104 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "get_extraction_ocr");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/briefing$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    std::string identity_id{};
+    std::string since{};
+    std::string as_of{};
+    std::string until{};
+    std::optional<std::string> viewer_id{};
+    std::int32_t limit{};
+    try {
+      const auto query_values = decode_query(query_string);
+      check_query_names(query_values, {"since", "as_of", "until", "viewer_id", "limit"});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      identity_id = contract_json::check_text(
+          decode_uri_component(match[2].str(), false),
+          "identity_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto query_since = query_values.find("since");
+      if (query_since != query_values.end()) {
+        const auto& text = query_since->second;
+        since = contract_json::check_text(text, "since", 20, 25);
+      } else {
+        throw std::invalid_argument("the query parameter since is required");
+      }
+      const auto query_as_of = query_values.find("as_of");
+      if (query_as_of != query_values.end()) {
+        const auto& text = query_as_of->second;
+        as_of = contract_json::check_text(text, "as_of", 20, 25);
+      } else {
+        throw std::invalid_argument("the query parameter as_of is required");
+      }
+      const auto query_until = query_values.find("until");
+      if (query_until != query_values.end()) {
+        const auto& text = query_until->second;
+        until = contract_json::check_text(text, "until", 20, 25);
+      } else {
+        throw std::invalid_argument("the query parameter until is required");
+      }
+      const auto query_viewer_id = query_values.find("viewer_id");
+      if (query_viewer_id != query_values.end()) {
+        const auto& text = query_viewer_id->second;
+        viewer_id = contract_json::check_text(
+            text,
+            "viewer_id",
+            1,
+            std::numeric_limits<std::size_t>::max()
+        );
+      }
+      const auto query_limit = query_values.find("limit");
+      if (query_limit != query_values.end()) {
+        const auto& text = query_limit->second;
+        limit = contract_json::check_range<std::int32_t>(
+            decode_integer<std::int32_t>(text, "limit"),
+            "limit",
+            1,
+            20
+        );
+      } else {
+        limit = 5;
+      }
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_identity_briefing");
+    }
+    try {
+      auto result = holder::contract::get_identity_briefing(
+          context,
+          std::move(project_id),
+          std::move(identity_id),
+          std::move(since),
+          std::move(as_of),
+          std::move(until),
+          std::move(viewer_id),
+          limit
+      );
+      return success(200, contract_json::encode(result), "get_identity_briefing");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "get_identity_briefing");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "get_identity_briefing");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "get_identity_briefing");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "get_identity_briefing");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "get_identity_briefing");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_identity_briefing");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "get_identity_briefing");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/backlinks$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -5483,6 +5581,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
     return {"DELETE", "GET"};
   if (static const std::regex route("^/github/sign\\-in$"); std::regex_match(route_path, route))
     return {"POST"};
+  if (static const std::regex route("^/home/invitations$"); std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/ai/runner/pull$"); std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/ai/providers/credentials$");
@@ -5530,6 +5630,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/threads/([^/]+)$"); std::regex_match(route_path, route))
     return {"DELETE", "GET", "PATCH"};
   if (static const std::regex route("^/github/sign\\-in/([^/]+)$");
+      std::regex_match(route_path, route))
+    return {"DELETE", "GET"};
+  if (static const std::regex route("^/home/invitations/([^/]+)$");
       std::regex_match(route_path, route))
     return {"DELETE", "GET"};
   if (static const std::regex route("^/ai/providers/([^/]+)/sign\\-in$");
@@ -5587,6 +5690,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/runs/([^/]+)/events$");
       std::regex_match(route_path, route))
     return {"GET"};
+  if (static const std::regex route("^/home/invitations/([^/]+)/number$");
+      std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/ai/providers/([^/]+)/plan/models$");
       std::regex_match(route_path, route))
     return {"GET"};
@@ -5839,6 +5945,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
       std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/extractions/([^/]+)/ocr$");
+      std::regex_match(route_path, route))
+    return {"GET"};
+  if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/briefing$");
       std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/identities/([^/]+)/backlinks$");

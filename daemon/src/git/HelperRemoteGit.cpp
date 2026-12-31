@@ -255,6 +255,17 @@ class HelperRemoteGit final : public RemoteGit {
     return result["branch"].get<std::string>();
   }
 
+  std::vector<std::string> list(const RemoteTransfer& transfer, const std::string& prefix)
+      override {
+    auto asked = request("list", transfer);
+    asked["prefix"] = prefix;
+    std::vector<std::string> names;
+    for (const auto& name :
+         run(asked, transfer.access).at("names").get<std::vector<std::vector<unsigned char>>>())
+      names.emplace_back(name.begin(), name.end());
+    return names;
+  }
+
   PushResult push(const RemoteTransfer& transfer, const std::string& branch) override {
     auto asked = request("push", transfer);
     asked["branch"] = branch;
@@ -301,6 +312,7 @@ class HelperRemoteGit final : public RemoteGit {
         {"remote", transfer.remote}
     };
     if (transfer.expected_url) asked["expected_url"] = *transfer.expected_url;
+    if (transfer.most_bytes) asked["most_bytes"] = *transfer.most_bytes;
     // As bytes: Git allows names that aren't UTF-8, which JSON has no text for.
     for (const auto& refspec : transfer.refspecs)
       asked["refspecs"].push_back(std::vector<unsigned char>(refspec.begin(), refspec.end()));
@@ -362,6 +374,7 @@ class HelperRemoteGit final : public RemoteGit {
     const auto kind = failure.at("error").get<std::string>();
     const auto message = failure.at("message").get<std::string>();
     if (kind == "remote_changed") throw RemoteChangedError();
+    if (kind == "too_big") throw TransferTooBigError();
     if (kind == "locked") throw holder::model::GitLockedError(message);
     throw std::runtime_error(message);
   }

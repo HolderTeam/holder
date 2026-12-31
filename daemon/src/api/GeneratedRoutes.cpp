@@ -132,6 +132,7 @@ struct Context {
   TranslationPreviewJobs* translation_jobs;
   auth::chadjeopardy::SessionManager* provider_sessions;
   github::GitHubSharing* github_sharing;
+  home::DeviceInvitations* device_invitations;
   holder::ai::NudgeWording* nudge_wording;
   TagAssignments* tag_assignments;
   // The request's Host header: where the caller reached this daemon.
@@ -266,6 +267,7 @@ bool dispatch_generated_routes(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 ) {
@@ -285,6 +287,7 @@ bool dispatch_generated_routes(
       translation_jobs,
       provider_sessions,
       github_sharing,
+      device_invitations,
       nudge_wording,
       tag_assignments,
       req.count(http::field::host) > 0

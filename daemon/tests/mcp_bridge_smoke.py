@@ -74,7 +74,7 @@ def test_available_daemon(port, env, card, rest):
         "compare_card_history", "download_attachment", "get_attachment_import", "get_calendar", "get_card", "get_card_breadcrumbs",
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
-        "get_identity", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
+        "get_identity", "get_identity_briefing", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
         "list_card_reference_candidates", "list_card_resources", "list_cards",
@@ -365,6 +365,22 @@ def test_write_tools(port, env, rest, fetch):
         send(process, "tools/call", "foreign-promises", _meta=metadata, name="list_identity_milestones",
              arguments={"project_id": "other", "identity_id": person["identity_id"]})
         assert result(process, "foreign-promises")["isError"] is True
+        notes = rest(f"/projects/{PROJECT}/cards", {"title": "Meeting notes"})
+        plan = rest(f"/projects/{PROJECT}/cards/{notes['card_id']}/milestones", {
+            "kind": "meeting", "dates": [{"role": "start", "datetime": "2026-06-01T23:50:00Z"}],
+            "people": [{"identity_id": person["identity_id"], "role": "participant"}]})
+        briefing = {"identity_id": person["identity_id"], "since": "2026-06-01T00:00:00Z",
+                    "as_of": "2026-06-02T00:00:00Z", "until": "2026-06-03T00:00:00Z"}
+        assert tools["get_identity_briefing"]["inputSchema"]["properties"]["limit"]["maximum"] == 20
+        send(process, "tools/call", "briefing", _meta=metadata, name="get_identity_briefing",
+             arguments=briefing)
+        evidence = result(process, "briefing")["structuredContent"]["data"]
+        assert evidence["responsible"] == [milestone] and evidence["viewer_id"] is None
+        assert evidence["unconfirmed_instants"] == [plan]
+        assert evidence["recorded_instants"] == evidence["upcoming_instants"] == []
+        send(process, "tools/call", "denied-briefing", _meta=metadata, name="get_identity_briefing",
+             arguments={**briefing, "project_id": "other"})
+        assert result(process, "denied-briefing")["isError"] is True
         send(process, "tools/call", 5, _meta=metadata, name="update_card",
              arguments={"card_id": card["card_id"], "update": {"title": "Renamed", "content": "Release notes",
                                                                   "base_revision": persisted_card["revision"]}})

@@ -608,6 +608,24 @@ Identity create_identity(holder_context& context, std::string) {
   context.invoke("create_identity");
   return {};
 }
+IdentityBriefing get_identity_briefing(
+    holder_context& context,
+    std::string,
+    std::string,
+    std::string since,
+    std::string as_of,
+    std::string until,
+    std::optional<std::string> viewer_id,
+    std::int32_t limit
+) {
+  CHECK(since == "2026-05-01T00:00:00Z");
+  CHECK(as_of == "2026-06-01T00:00:00Z");
+  CHECK(until == "2026-07-01T00:00:00Z");
+  CHECK(viewer_id == "j");
+  CHECK(limit == 2);
+  context.invoke("get_identity_briefing");
+  return {};
+}
 Identity get_identity(holder_context& context, std::string, std::string) {
   context.invoke("get_identity");
   return {};
@@ -711,6 +729,12 @@ TEST_CASE(
        identity_write},
       {"create_identity", "POST", "/projects/a/identities", "", identity_write},
       {"get_identity", "GET", "/projects/a/identities/i", "", identity_read},
+      {"get_identity_briefing",
+       "GET",
+       "/projects/a/identities/i/briefing?since=2026-05-01T00:00:00Z&as_of=2026-06-01T00:00:00Z"
+       "&until=2026-07-01T00:00:00Z&viewer_id=j&limit=2",
+       "",
+       identity_read},
       {"list_identity_milestones",
        "GET",
        "/projects/a/identities/i/milestones?role=responsible&counterpart_id=j&outcome=outstanding"

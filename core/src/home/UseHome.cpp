@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -214,9 +215,14 @@ void use_home(
     forget_copying(*chosen);
     fs::remove(note);
   };
+  const auto joined = [&] {
+    std::error_code ignored;
+    fs::remove(fs::path(chosen->root_path) / kJoinedHomePath, ignored);
+  };
   if (own == projects.end()) {
     make_home(git, *chosen);
     if (started) finish(*started);
+    joined();
     return;
   }
   std::vector<std::string> added;
@@ -300,12 +306,46 @@ void use_home(
     return nothing_in_it;
   }();
   if (!untouched) finish(own->project_id);
+  joined();
+}
+
+bool home_stays(holder::platform::Db& db) {
+  const auto projects = holder::project::ProjectRepo(db).list();
+  const auto home = std::ranges::find_if(projects, is_home);
+  return home != projects.end() && home->git_remote_url && !home->git_remote_url->empty() &&
+         !key_is_gone(*home);
+}
+
+bool has_own_content(holder::platform::Db& db) {
+  const auto projects = holder::project::ProjectRepo(db).list();
+  return std::ranges::any_of(projects, [&](const Project& project) {
+    if (is_home(project)) return !unused(db, project);
+    // One that only came with a code isn't the person's yet.
+    return !fs::exists(fs::path(project.root_path) / kJoinedHomePath);
+  });
+}
+
+bool key_came_along(const Project& project) {
+  std::ifstream note(fs::path(project.root_path) / kJoinedHomePath, std::ios::binary);
+  std::string what;
+  std::getline(note, what);
+  return what == kKeyCameAlong;
+}
+
+bool key_is_unproven(const Project& project) {
+  return key_came_along(project) &&
+         fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
 }
 
 std::optional<std::string> home_to_finish(holder::platform::Db& db) {
-  for (const auto& project : holder::project::ProjectRepo(db).list())
-    if (being_taken_in(project) &&
-        !fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath))
+  const auto projects = holder::project::ProjectRepo(db).list();
+  const auto is_here = [](const Project& project) {
+    return !fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+  };
+  for (const auto& project : projects)
+    if (being_taken_in(project) && is_here(project)) return project.project_id;
+  for (const auto& project : projects)
+    if (fs::exists(fs::path(project.root_path) / kJoinedHomePath) && is_here(project))
       return project.project_id;
   return std::nullopt;
 }

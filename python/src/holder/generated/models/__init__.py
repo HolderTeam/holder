@@ -138,6 +138,8 @@ from .automatic_pdf_translation_needs import AutomaticPdfTranslationNeeds
 from .automatic_pdf_translation_needs_response import (
     AutomaticPdfTranslationNeedsResponse,
 )
+from .briefing_card import BriefingCard
+from .briefing_resource import BriefingResource
 from .bye_response import ByeResponse
 from .calendar import Calendar
 from .calendar_milestone import CalendarMilestone
@@ -353,7 +355,13 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_invitation import HomeInvitation
+from .home_invitation_number import HomeInvitationNumber
+from .home_invitation_response import HomeInvitationResponse
+from .home_invitation_status import HomeInvitationStatus
 from .identity import Identity
+from .identity_briefing import IdentityBriefing
+from .identity_briefing_response import IdentityBriefingResponse
 from .identity_card_match import IdentityCardMatch
 from .identity_name_match import IdentityNameMatch
 from .identity_page import IdentityPage
@@ -713,6 +721,8 @@ __all__ = (
     "AttachmentTranslation",
     "AutomaticPdfTranslationNeeds",
     "AutomaticPdfTranslationNeedsResponse",
+    "BriefingCard",
+    "BriefingResource",
     "ByeResponse",
     "Calendar",
     "CalendarMilestone",
@@ -908,7 +918,13 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeInvitation",
+    "HomeInvitationNumber",
+    "HomeInvitationResponse",
+    "HomeInvitationStatus",
     "Identity",
+    "IdentityBriefing",
+    "IdentityBriefingResponse",
     "IdentityCardMatch",
     "IdentityNameMatch",
     "IdentityPage",

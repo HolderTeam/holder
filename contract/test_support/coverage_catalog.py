@@ -75,6 +75,10 @@ NATIVE = {
         "C", "core/tests/IdentityStore_test.cpp",
         "Find the preferred name after encrypted rebuild and drop it on withdrawal",
     ),
+    "get_identity_briefing": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Find an open promise in the recipient's briefing after plain and encrypted sync and rebuild",
+    ),
     "list_identity_milestones": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Query both people's roles and the explicit outcome after plain and encrypted sync and rebuild",
@@ -223,6 +227,20 @@ NATIVE = {
         "C", "core/tests/ContractUseHome_test.cpp",
         "The Home a person already has takes the place of an unused one",
     ),
+    "read_home_code": (
+        "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
+    ),
+    "ask_to_join_home": (
+        "C", "core/tests/ShareHome_test.cpp",
+        "An app joins Home, and is stopped before its cards are here",
+    ),
+    "check_joining_home": (
+        "C", "core/tests/ShareHome_test.cpp",
+        "An app joins Home, and is stopped before its cards are here",
+    ),
+    "stop_joining_home": (
+        "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
+    ),
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
     ),
@@ -312,6 +330,16 @@ NATIVE = {
             "A project says how it can be shared over GitHub": ("get_project_github_sharing",),
         }.items()
         for name in names
+    },
+    **{
+        name: (
+            "HTTP",
+            "daemon/tests/HttpHomeInvitations_test.cpp",
+            "A device is added to Home over HTTP by the number it shows",
+        )
+        for name in (
+            "start_home_invitation", "get_home_invitation", "type_home_invitation_number", "cancel_home_invitation",
+        )
     },
     "register_ssh_signer": (
         "C",
@@ -539,6 +567,9 @@ SCENARIOS = (
      "A meeting and opposite commitments on one card, including rescheduling and trash", ("C", "HTTP"),
      ("add_card_milestone", "update_card_milestone", "list_card_milestones", "remove_card_milestone",
       "list_milestones_by_day", "get_calendar")),
+    ("test_people", "test_identity_briefing[{transport}]",
+     "Follow a person from search to evidence and correct links, claims and promises", ("C", "HTTP"),
+     ("get_identity_briefing", "search_identities", "add_card_link", "remove_card_link")),
     ("test_people", "test_identity_milestones[{transport}]",
      "Query opposite promises, participation, date ranges, pages and outcomes on live cards", ("C", "HTTP"),
      ("list_identity_milestones", "list_card_milestones", "add_card_milestone", "update_card_milestone")),

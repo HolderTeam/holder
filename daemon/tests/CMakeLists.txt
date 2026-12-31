@@ -142,6 +142,7 @@ add_executable(holder_daemon_tests
   HolderCtl_test.cpp
   HolderCtlSync_test.cpp
   HttpGitHub_test.cpp
+  HttpHomeInvitations_test.cpp
   HolderCtlDownload_test.cpp
   HolderCtlExport_test.cpp
   HolderCtlEnsure_test.cpp
@@ -223,6 +224,7 @@ add_executable(holder_daemon_tests
   ../src/api/ProviderCredentials.cpp
   ../src/api/ProviderSignIn.cpp
   ../src/api/GitHubSharing.cpp
+  ../src/api/HomeInvitations.cpp
   ../src/api/ProviderSettings.cpp
   ../src/api/Listener.cpp
   ../src/api/AiNudges.cpp
@@ -276,6 +278,7 @@ add_executable(holder_daemon_tests
   ../src/github/GitHubSignIn.cpp
   ../src/github/Contributors.cpp
   ../src/github/SignInCredentials.cpp
+  ../src/home/DeviceInvitations.cpp
   ../src/app/Bootstrap.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Common.cpp
@@ -300,6 +303,8 @@ target_include_directories(holder_daemon_tests PRIVATE
 target_include_directories(holder_daemon_tests SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 if(MSVC)
   target_compile_options(holder_daemon_tests PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/WinEnvCompat.h")
+  # As in ../CMakeLists.txt.
+  set_property(SOURCE ../src/api/GeneratedRoutes.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 
 if(TARGET Catch2::Catch2)

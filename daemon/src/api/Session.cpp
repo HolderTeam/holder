@@ -333,6 +333,7 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 )
@@ -350,6 +351,7 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
+      device_invitations_(device_invitations),
       nudge_wording_(nudge_wording),
       tag_assignments_(tag_assignments) {}
 
@@ -368,6 +370,7 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
+    home::DeviceInvitations* device_invitations,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 )
@@ -385,6 +388,7 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
+      device_invitations_(device_invitations),
       nudge_wording_(nudge_wording),
       tag_assignments_(tag_assignments),
       req_(std::move(prepared.req)),
@@ -527,6 +531,7 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  translation_jobs_,
                  provider_sessions_,
                  github_sharing_,
+                 device_invitations_,
                  nudge_wording_,
                  tag_assignments_
              )) {
