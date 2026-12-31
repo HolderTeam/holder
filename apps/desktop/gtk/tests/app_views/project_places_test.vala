@@ -10,6 +10,12 @@ private Gtk.Button? places_button(HolderLinux.WorkspacePane workspace, string la
     return null;
 }
 
+private Gtk.ToggleButton places_pin(HolderLinux.WorkspacePane workspace, string place) {
+    return (Gtk.ToggleButton) av_button_with_tooltip(
+        workspace.toolbox.places.widget, "Keep %s open above the card".printf(place)
+    );
+}
+
 private void test_every_place_can_be_found() {
     foreach (var place in HolderLinux.ProjectPlace.all()) {
         assert(((!) HolderLinux.ProjectPlace.find(place.id)).title == place.title);
@@ -143,7 +149,7 @@ private void test_the_flowboard_says_which_card_it_is_inside() {
     f.destroy();
 }
 
-private void test_the_card_stays_in_view_when_there_is_room() {
+private void test_a_pinned_place_stays_above_the_card() {
     var f = new RecordingWorkspace();
     var w = f.workspace;
     var place = w.toolbox.places.widget;
@@ -153,11 +159,11 @@ private void test_the_card_stays_in_view_when_there_is_room() {
     av_settle();
     w.show_place("flowboard");
     assert(!w.card_in_view);
-    var keep = (Gtk.ToggleButton) (!) places_button(w, "Keep Card in View");
-    assert(wait_for_condition(() => keep.get_visible()));
+    var pin = places_pin(w, "Flowboard");
+    assert(wait_for_condition(() => pin.get_visible()));
 
-    keep.set_active(true);
-    assert(w.keep_card && w.card_in_view && changes == 2);
+    pin.set_active(true);
+    assert(w.place_pinned && w.card_in_view && changes == 2);
     assert(place.get_visible() && w.content_stack.get_visible());
     assert(f.tooltip("Find and replace").get_visible());
     f.toggle("Card Details: links, tags and history").set_active(true);
@@ -178,45 +184,45 @@ private void test_the_card_stays_in_view_when_there_is_room() {
     assert(w.place_share > 0.55 && w.place_share < 0.65);
 
     // Turned off, there is just the card.
-    keep.set_active(false);
-    assert(!w.keep_card && w.open_place == null && !w.card_in_view);
+    pin.set_active(false);
+    assert(!w.place_pinned && w.open_place == null && !w.card_in_view);
     assert(!place.get_visible() && w.content_stack.get_visible());
 
-    w.keep_card = true;
+    w.place_pinned = true;
     w.show_place("history");
     assert(w.card_in_view);
     w.leave_place();
-    assert(w.open_place == null && w.keep_card);
+    assert(w.open_place == null && w.place_pinned);
     f.destroy();
 }
 
 private void test_a_low_window_shows_the_place_alone() {
     var f = new RecordingWorkspace();
     var w = f.workspace;
-    w.keep_card = true;
+    w.place_pinned = true;
     f.window.set_default_size(1000, 420);
     f.window.present();
     av_settle();
     w.show_place("flowboard");
     av_settle();
     assert(!w.card_in_view && !w.content_stack.get_visible());
-    assert(w.keep_card && !((!) places_button(w, "Keep Card in View")).get_visible());
+    assert(w.place_pinned && !places_pin(w, "Flowboard").get_visible());
 
     f.window.set_default_size(1000, 900);
     assert(wait_for_condition(() => w.card_in_view && w.content_stack.get_visible()));
-    assert(((!) places_button(w, "Keep Card in View")).get_visible());
+    assert(places_pin(w, "Flowboard").get_visible());
     f.destroy();
 }
 
 private void test_the_window_keeps_both_in_view() {
     var f = new WindowFixture();
     f.api.include_card2 = true;
-    f.settings.set_boolean(HolderLinux.AppSettings.KEY_KEEP_CARD_IN_VIEW, true);
+    f.settings.set_boolean(HolderLinux.AppSettings.KEY_PLACE_PINNED, true);
     f.settings.set_double(HolderLinux.AppSettings.KEY_PLACE_SHARE, 0.4);
     f.open_loaded();
     f.open_card("c1");
     var workspace = f.window.workspace_for_tests;
-    assert(workspace.keep_card && workspace.place_share == 0.4);
+    assert(workspace.place_pinned && workspace.place_share == 0.4);
     workspace.show_place("history");
     assert(wait_for_condition(() => workspace.card_in_view));
     assert(f.window.get_title() == "Card 1");
@@ -227,9 +233,9 @@ private void test_the_window_keeps_both_in_view() {
     assert(((!) f.controller().get_current_card()).card_id == "c2" && f.window.get_title() != "Project 1");
 
     // Turning it off is remembered at once.
-    ((Gtk.ToggleButton) (!) places_button(workspace, "Keep Card in View")).set_active(false);
+    places_pin(workspace, "History").set_active(false);
     assert(workspace.open_place == null);
-    assert(!f.settings.get_boolean(HolderLinux.AppSettings.KEY_KEEP_CARD_IN_VIEW));
+    assert(!f.settings.get_boolean(HolderLinux.AppSettings.KEY_PLACE_PINNED));
     f.destroy();
 }
 
@@ -298,9 +304,9 @@ internal void register_project_places_tests() {
     av_add_test("/app_views/project_places/instead_of_the_card", test_a_place_takes_the_cards_place);
     av_add_test("/app_views/project_places/help", test_a_place_has_its_own_help);
     av_add_test("/app_views/project_places/paths", test_the_flowboard_says_which_card_it_is_inside);
-    av_add_test("/app_views/project_places/card_in_view", test_the_card_stays_in_view_when_there_is_room);
+    av_add_test("/app_views/project_places/pinned", test_a_pinned_place_stays_above_the_card);
     av_add_test("/app_views/project_places/low_window", test_a_low_window_shows_the_place_alone);
-    av_add_test("/app_views/project_places/window_card_in_view", test_the_window_keeps_both_in_view);
+    av_add_test("/app_views/project_places/window_pinned", test_the_window_keeps_both_in_view);
     av_add_test("/app_views/project_places/stays", test_a_place_stays_until_something_is_chosen);
 }
 

@@ -66,7 +66,7 @@ public class WorkspacePane : Object {
     // The card is on show under the place.
     public bool card_in_view { get; private set; default = false; }
     // Asked for, though it also needs a window tall enough.
-    public bool keep_card { get; set; default = false; }
+    public bool place_pinned { get; set; default = false; }
     // How much of the height the place gets.
     public double place_share { get; set; default = 0.5; }
     private Gtk.Paned place_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -247,8 +247,8 @@ public class WorkspacePane : Object {
     // What is only about a card has nothing to do beside a place, unless the card is there too.
     private void arrange_place() {
         var fits = WorkspaceLayout.place_and_card_fit(place_area_height);
-        card_in_view = open_place != null && keep_card && fits;
-        toolbox.places.set_keep_card(keep_card, fits);
+        card_in_view = open_place != null && place_pinned && fits;
+        toolbox.places.set_pinned(place_pinned, fits);
         toolbox.places.widget.set_visible(open_place != null);
         content_stack.set_visible(open_place == null ? editor_toggle_btn.get_active() : card_in_view);
         // With neither, the toolbox gets all the room.
@@ -881,9 +881,9 @@ public class WorkspacePane : Object {
         toolbox = new ToolboxPane();
         content_stack.add_named(build_version_page(), "version");
         toolbox.history_version_opened.connect(() => { show_version_mode(); });
-        toolbox.places.keep_card_chosen.connect((keep) => {
-            keep_card = keep;
-            if (keep) {
+        toolbox.places.pin_chosen.connect((pinned) => {
+            place_pinned = pinned;
+            if (pinned) {
                 arrange_place();
                 place_changed();
             } else {

@@ -226,7 +226,7 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.set_asset_preview_width(settings.get_int(AppSettings.KEY_ASSET_PREVIEW_WIDTH));
             workspace.set_card_details_width(settings.get_int(AppSettings.KEY_CARD_DETAILS_WIDTH));
             workspace.place_share = settings.get_double(AppSettings.KEY_PLACE_SHARE);
-            settings.bind(AppSettings.KEY_KEEP_CARD_IN_VIEW, workspace, "keep-card", SettingsBindFlags.DEFAULT);
+            settings.bind(AppSettings.KEY_PLACE_PINNED, workspace, "place-pinned", SettingsBindFlags.DEFAULT);
         }
         apply_persisted_preferences();
         if (settings != null) settings.changed.connect(on_setting_changed);

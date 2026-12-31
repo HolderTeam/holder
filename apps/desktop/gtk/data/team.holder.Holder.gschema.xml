@@ -170,11 +170,11 @@
         Last user-resized width for Card Details. Zero means automatic width.
       </description>
     </key>
-    <key name="keep-card-in-view" type="b">
+    <key name="place-pinned" type="b">
       <default>false</default>
-      <summary>Keep the card in view</summary>
+      <summary>Keep a project's place open above the card</summary>
       <description>
-        Shows the open card under a project's place, such as the Flowboard, when the window is tall enough.
+        Whether a project's place, such as the Flowboard, stays open above the card when the window is tall enough.
       </description>
     </key>
     <key name="place-share" type="d">
