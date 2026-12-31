@@ -387,6 +387,7 @@ sources = [
   'src/controllers/panel_width_tracker.vala',
   'src/controllers/flowboard_presenter.vala',
   'src/controllers/place_visit.vala',
+  'src/controllers/shell_keys.vala',
   'src/controllers/toolbox_breadcrumb.vala',
   'src/controllers/toolbox_event_orchestrator.vala',
   'src/controllers/window_feedback_orchestrator.vala',

@@ -12,7 +12,7 @@ public class TerminalToolView : Object {
     public signal void toast_requested(string message);
     public signal void copy_to_card_requested(string text);
     // The last tab was closed, or its program ended.
-    public signal void last_closed();
+    public signal void last_closed(bool had_cursor);
 
     public TerminalToolView() {
         controller = new TerminalController();
@@ -32,6 +32,10 @@ public class TerminalToolView : Object {
     private void focus_terminal() {
         var page = terminal_notebook.get_nth_page(terminal_notebook.get_current_page());
         if (page != null) ((!) page).grab_focus();
+    }
+
+    public bool is_shell(Gtk.Widget? widget) {
+        return widget is Vte.Terminal;
     }
 
     public void bind_context(Gtk.SingleSelection project_selection,
@@ -109,7 +113,7 @@ public class TerminalToolView : Object {
     }
 
     private void on_child_exited(Vte.Terminal terminal, int status) {
-        close_terminal_page(terminal);
+        close_terminal_page(terminal, terminal.has_focus);
     }
 
     private void configure_terminal_interactions(Vte.Terminal terminal) {
@@ -207,7 +211,7 @@ public class TerminalToolView : Object {
         close_btn.add_css_class("flat");
         close_btn.set_tooltip_text("Close terminal");
         close_btn.clicked.connect(() => {
-            close_terminal_page(terminal_page);
+            close_terminal_page(terminal_page, true);
         });
 
         box.append(label);
@@ -227,7 +231,8 @@ public class TerminalToolView : Object {
         tab_title_label.set_tooltip_text(title);
     }
 
-    private void close_terminal_page(Gtk.Widget page) {
+    // A shell that ends by itself must not take the cursor from where somebody is writing.
+    private void close_terminal_page(Gtk.Widget page, bool take_cursor) {
         var page_index = terminal_notebook.page_num(page);
         if (page_index < 0) {
             return;
@@ -239,10 +244,10 @@ public class TerminalToolView : Object {
         var next = controller.page_to_select_after_close(page_index, terminal_notebook.get_n_pages());
         terminal_notebook.set_show_tabs(terminal_notebook.get_n_pages() > 1);
         if (next < 0) {
-            last_closed();
+            last_closed(take_cursor);
         } else {
             terminal_notebook.set_current_page(next);
-            focus_terminal();
+            if (take_cursor) focus_terminal();
         }
     }
 }

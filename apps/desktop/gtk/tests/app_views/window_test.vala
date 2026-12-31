@@ -3521,6 +3521,77 @@ private void test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back() {
     f.destroy();
 }
 
+#if HOLDER_TERMINAL_VTE
+private void test_the_shell_gets_its_own_keys() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var app = WindowFixture.app();
+    app.set_accels_for_action("win.print", {"<Meta>p", "<Control>p"});
+    var find = app.get_accels_for_action("win.find-replace");
+    assert(find.length > 0 && app.get_accels_for_action("app.quit").length == 1);
+
+    f.window.workspace_for_tests.toggle_terminal();
+    assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
+    foreach (var action in new string[] {"app.quit", "win.refresh", "win.save", "win.new-card", "win.find-replace"}) {
+        assert(app.get_accels_for_action(action).length == 0);
+    }
+    // The keys of a Mac stay, and the way out.
+    assert(app.get_accels_for_action("win.print").length == 1);
+    assert(app.get_accels_for_action("win.toggle-terminal").length == 1);
+
+    f.window.workspace_for_tests.toggle_terminal();
+    assert(app.get_accels_for_action("win.find-replace").length == find.length);
+    assert(app.get_accels_for_action("app.quit").length == 1 && app.get_accels_for_action("win.print").length == 2);
+    app.set_accels_for_action("win.print", {"<Control>p"});
+    f.destroy();
+}
+
+private void test_a_shell_that_ends_leaves_the_cursor_where_it_is() {
+    foreach (var hidden in new bool[] {false, true}) {
+        var f = new WindowFixture();
+        f.open_loaded();
+        f.open_card("c1");
+        var workspace = f.window.workspace_for_tests;
+        var panel = workspace.toolbox.terminal_panel;
+        workspace.toggle_terminal();
+        av_button_with_tooltip(panel.widget, "New Terminal").clicked();
+        Vte.Terminal[] shells = {};
+        foreach (var widget in av_descendants(panel.widget)) {
+            if (widget is Vte.Terminal) shells += (Vte.Terminal) widget;
+        }
+        assert(shells.length == 2);
+        assert(wait_for_condition(() => f.window.get_focus() == shells[1]));
+        if (hidden) workspace.toggle_terminal();
+        workspace.search_entry.grab_focus();
+        var writing = f.window.get_focus();
+        assert(writing != null && !panel.has_cursor());
+
+        shells[0].child_exited(0);
+        av_settle();
+        assert(f.window.get_focus() == writing);
+        shells[1].child_exited(0);
+        av_settle();
+        assert(!workspace.is_terminal_visible() && f.window.get_focus() == writing);
+
+        // Hiding it doesn't take the cursor either, when it is somewhere else.
+        workspace.toggle_terminal();
+        assert(wait_for_condition(() => panel.has_cursor()));
+        workspace.search_entry.grab_focus();
+        writing = f.window.get_focus();
+        workspace.toggle_terminal();
+        assert(f.window.get_focus() == writing);
+
+        // Typing "exit" in the last one does lead back to the card.
+        workspace.toggle_terminal();
+        assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
+        ((Vte.Terminal) f.window.get_focus()).child_exited(0);
+        assert(wait_for_condition(() => f.window.get_focus() == workspace.editor_view));
+        f.destroy();
+    }
+}
+#endif
+
 private void test_an_app_without_an_id_uses_holders_icon() {
     var app = new Adw.Application(null, ApplicationFlags.NON_UNIQUE);
     try {
@@ -4971,6 +5042,10 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
     av_add_test("/app_views/window/copy_makes_card", test_copying_from_the_terminal_makes_a_card_when_none_is_open);
     av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);
+#if HOLDER_TERMINAL_VTE
+    av_add_test("/app_views/window/shell_keys", test_the_shell_gets_its_own_keys);
+    av_add_test("/app_views/window/shell_ends", test_a_shell_that_ends_leaves_the_cursor_where_it_is);
+#endif
     av_add_test("/app_views/window/terminal", test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back);
     av_add_test("/app_views/window/icon_without_id", test_an_app_without_an_id_uses_holders_icon);
     av_add_test("/app_views/window/selection_and_edits", test_selection_and_editor_changes_reach_the_controller);

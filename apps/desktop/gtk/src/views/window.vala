@@ -74,6 +74,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private bool page_shown = false;
     private Gee.ArrayList<string> copied_texts = new Gee.ArrayList<string>();
     private bool placing_copied_texts = false;
+    private ShellKeys shell_keys; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private const int COPY_WAIT_MS = 30;
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -463,6 +464,10 @@ public class MainWindow : Adw.ApplicationWindow {
             app_state_store,
             new WindowStateEventSink(this)
         );
+        shell_keys = new ShellKeys(app);
+        notify["focus-widget"].connect(() => {
+            shell_keys.set_shell_has_cursor(toolbox.terminal_tool.is_shell(get_focus()));
+        });
         root_paned.set_start_child(sidebar.widget);
         root_paned.set_end_child(workspace.widget);
         root_paned.set_resize_start_child(true);

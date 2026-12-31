@@ -319,7 +319,10 @@ public class WorkspacePane : Object {
     }
 
     public void toggle_terminal() {
-        set_terminal_visible(!is_terminal_visible());
+        var focus = widget.get_root() != null ? ((!) widget.get_root()).get_focus() : null;
+        // Chosen in the menu, the cursor is in there.
+        var in_menu = focus != null && ((!) focus).get_ancestor(typeof(Gtk.Popover)) != null;
+        set_terminal_visible(!is_terminal_visible(), in_menu);
     }
 
     public bool is_terminal_visible() {
@@ -358,13 +361,14 @@ public class WorkspacePane : Object {
         editor_spellcheck.set_enabled_preference(enabled);
     }
 
-    public void set_terminal_visible(bool visible) {
+    public void set_terminal_visible(bool visible, bool cursor_to_card = false) {
         if (visible == is_terminal_visible()) return;
+        var had_cursor = cursor_to_card || toolbox.terminal_panel.has_cursor();
         toolbox.terminal_panel.set_shown(visible);
         terminal_menu.remove_all();
         terminal_menu.append(visible ? "Hide Terminal" : "Terminal", "win.toggle-terminal");
         if (!visible) {
-            editor_view.grab_focus();
+            if (had_cursor) editor_view.grab_focus();
         } else if (content_paned.get_position() <= 0) {
             apply_initial_terminal_position(true);
         }
@@ -948,7 +952,7 @@ public class WorkspacePane : Object {
         content_paned.set_wide_handle(true);
         content_paned.set_vexpand(true);
         content_paned.set_hexpand(true);
-        toolbox.terminal_panel.close_requested.connect(() => { set_terminal_visible(false); });
+        toolbox.terminal_panel.close_requested.connect((had_cursor) => { set_terminal_visible(false, had_cursor); });
 
         asset_preview = new AssetPreviewPane();
         asset_preview.close_requested.connect(() => {

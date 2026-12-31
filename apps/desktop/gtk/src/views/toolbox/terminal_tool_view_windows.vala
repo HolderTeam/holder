@@ -74,7 +74,7 @@ public class TerminalToolView : Object {
     public signal void toast_requested(string message);
     public signal void copy_to_card_requested(string text);
     // The last tab was closed, or its program ended.
-    public signal void last_closed();
+    public signal void last_closed(bool had_cursor);
 
     public TerminalToolView(PowerShellDiscoveryService? discovery = null,
                             TerminalSessionStore? session_store = null,
@@ -98,6 +98,10 @@ public class TerminalToolView : Object {
     }
 
     public void open() {
+    }
+
+    public bool is_shell(Gtk.Widget? widget) {
+        return false;
     }
 
     public void bind_context(Gtk.SingleSelection project_selection,
