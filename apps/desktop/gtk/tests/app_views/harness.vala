@@ -6,6 +6,8 @@ namespace HolderLinuxTests {
 private const string[] AV_KNOWN_PLATFORM_WARNINGS = {
     // GTK's macOS backend reports timings for a frame it skipped when a window is first shown.
     "gdk_frame_timings_presented() called on skipped frame",
+    // It also says this when a window that was hidden is shown again. The window works as before.
+    "gdk_surface_thaw_updates: assertion 'surface->update_freeze_count > 0' failed",
 };
 
 // Warnings a test has said it expects, for as long as it expects them.
