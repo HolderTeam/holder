@@ -68,6 +68,7 @@ import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.sync.JoinState
 import team.holder.android.sync.joinMyHome
@@ -229,6 +230,7 @@ fun JoinHomeScreen(
         onSignIn = model.flow::signIn,
         onTryAgain = model.flow::tryAgain,
         onStartOver = model.flow::startOver,
+        onGiveUp = model.flow::giveUp,
         onOpenUrl = { openUrlExternally(context, it) },
         camera = {
             QrScanner(
@@ -256,6 +258,7 @@ internal fun JoinHomeContent(
     onSignIn: () -> Unit,
     onTryAgain: () -> Unit,
     onStartOver: () -> Unit,
+    onGiveUp: () -> Unit,
     onOpenUrl: (String) -> Unit,
     camera: @Composable () -> Unit,
 ) {
@@ -299,7 +302,7 @@ internal fun JoinHomeContent(
                 is JoinHomeStep.IsItYours -> {
                     Title("Is this your Home?")
                     Text(
-                        if (step.owner != null) "It's on GitHub, in ${step.owner}'s account." else "It's on ${step.server}.",
+                        parseGitHubOwnerRepo(step.address)?.let { (owner, repo) -> "It's $owner/$repo on GitHub." } ?: "It's on ${step.server}.",
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text(step.address, style = MaterialTheme.typography.bodySmall)
@@ -331,7 +334,7 @@ internal fun JoinHomeContent(
                     Button(onClick = onIMadeIt) { Text("Yes, I Made It") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
-                is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver)
+                is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver, onGiveUp)
                 is JoinHomeStep.Stopped -> {
                     Trouble(step.reason)
                     if (hasCamera) Button(onClick = onScan) { Text("Scan Again") }
@@ -343,7 +346,7 @@ internal fun JoinHomeContent(
 }
 
 @Composable
-private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: () -> Unit, onCancel: () -> Unit) {
+private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: () -> Unit, onCancel: () -> Unit, onGiveUp: () -> Unit) {
     when (state) {
         is JoinState.Asking, is JoinState.Waiting -> {
             Busy("Waiting for your computer…")
@@ -366,7 +369,9 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
             Busy("Your computer said yes. Getting your cards…")
             StillTrying(state.trouble)
             Text("You can leave this screen. Holder finishes by itself.", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onGiveUp) { Text("Cancel") }
         }
+        JoinState.Stopping -> Busy("Stopping…")
         JoinState.Joined -> {
             Title("Your Home is here")
             Text("Your other projects are on their way.")

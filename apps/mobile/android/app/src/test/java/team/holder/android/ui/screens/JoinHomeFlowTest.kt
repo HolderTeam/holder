@@ -1,11 +1,16 @@
 package team.holder.android.ui.screens
 
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -16,11 +21,13 @@ import team.holder.android.contract.InvalidArgumentException
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.sync.JoinState
+import team.holder.android.sync.JoiningGivenUp
 
 class JoinHomeFlowTest {
     private val asked = mutableListOf<Boolean>()
     private val joins = mutableListOf<String>()
     private var kept: String? = null
+    private val everKept = mutableListOf<String>()
     private var reads = 0
     private var access: HomeAccess = HomeAccess.Ready()
     private var address = "https://github.com/alice/home.git"
@@ -38,7 +45,7 @@ class JoinHomeFlowTest {
         access = { _, _, signIn -> asked += signIn; access },
         join = { code, _, report -> joins += code; report(JoinState.ShowNumber("123456")); awaitCancellation() },
         homeCards = { 3 },
-        keep = { code, _ -> kept = code },
+        keep = { code, _ -> kept = code; code?.let { everKept += it } },
         now = { 0 },
     )
 
@@ -56,13 +63,11 @@ class JoinHomeFlowTest {
         flow.scan()
         flow.scanned("good")
         assertEquals(JoinHomeStep.IsItYours("github.com", address, "alice", 3), flow.reach<JoinHomeStep.IsItYours>())
-        assertEquals("good", kept)
+        assertNull(kept)
         assertTrue(asked.isEmpty() && joins.isEmpty())
         flow.itsMine()
         assertEquals(JoinState.ShowNumber("123456"), flow.reach<JoinHomeStep.Joining>().state)
         assertEquals(listOf("good"), joins)
-        // Asked again after the app was closed, it would look like a second device.
-        assertNull(kept)
     }
 
     @Test
@@ -81,6 +86,40 @@ class JoinHomeFlowTest {
     }
 
     @Test
+    fun `giving up waits until Home is gone again`() = test {
+        val removed = CompletableDeferred<Unit>()
+        var why: Throwable? = null
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { _, _, report ->
+                report(JoinState.Fetching("no network"))
+                try {
+                    awaitCancellation()
+                } catch (cancelled: CancellationException) {
+                    why = cancelled
+                    withContext(NonCancellable) { removed.await() }
+                    throw cancelled
+                }
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.giveUp() // Nothing to give up yet.
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining>()
+        flow.giveUp()
+        yield()
+        assertEquals(JoinHomeStep.Joining(JoinState.Stopping), flow.step.value)
+        removed.complete(Unit)
+        flow.reach<JoinHomeStep.Start>()
+        assertTrue(why is JoiningGivenUp)
+    }
+
+    @Test
     fun `a few people are named, and more are counted`() {
         assertEquals("bob", named(listOf("bob")))
         assertEquals("a, b, c, d, e and f", named(listOf("a", "b", "c", "d", "e", "f")))
@@ -95,10 +134,13 @@ class JoinHomeFlowTest {
         access = HomeAccess.SignedOut()
         flow.itsMine()
         assertEquals("alice", flow.reach<JoinHomeStep.SignIn>().owner)
-        assertEquals("good", kept)
+        assertNull(kept)
         access = HomeAccess.Ready()
         flow.signIn()
         flow.reach<JoinHomeStep.Joining>()
+        // Only while the browser may take the app's place. After that, asking again would look like a second device.
+        assertEquals(listOf("good"), everKept)
+        assertNull(kept)
         assertEquals(listOf(false, true), asked)
     }
 

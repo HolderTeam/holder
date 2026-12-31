@@ -14,6 +14,7 @@
 #include "home/UseHome.h"
 #include "identity/Uuid.h"
 #include "platform/Tx.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/DefaultProject.h"
 #include "project/ProjectImport.h"
 #include "project/ProjectManifest.h"
@@ -283,6 +284,8 @@ Project remove(holder_context& context, const std::string& project_id) {
   // A Home that another device made can be: one that was opened here and isn't wanted after all.
   if (holder::home::is_home(project))
     throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
+  if (project.project_key_id && holder::home::key_is_unproven(project))
+    holder::privacy::remove_project_key(project_id, *project.project_key_id);
   holder::platform::Tx transaction(context.db);
   holder::project::ProjectRepo(context.db).remove(project_id);
   holder::project::ProjectSyncRepo(context.db).remove(project_id);

@@ -9,6 +9,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import team.holder.android.contract.ConflictException
+import team.holder.android.contract.DataCorruptedException
 import team.holder.android.contract.HomeJoinProgress
 import team.holder.android.contract.Project
 import team.holder.android.contract.ProjectPrivacyMode
@@ -115,6 +116,25 @@ class JoinMyHomeTest {
         val kept = Steps(use = refused, here = setOf("own", "home"))
         join(kept)
         assertFalse("remove home" in kept.calls)
+    }
+
+    @Test
+    fun `cancelling takes away a Home whose cards don't come, and leaving doesn't`() {
+        for (why in listOf(JoiningGivenUp(), CancellationException("left"))) {
+            // Also one that an earlier try left behind.
+            val steps = Steps(fetches = listOf(IOException("no network")), here = setOf("own", "home"))
+            assertThrows(CancellationException::class.java) {
+                runBlocking { join(steps) { if ("fetch" in steps.calls) throw why } }
+            }
+            assertEquals(why is JoiningGivenUp, "remove home" in steps.calls)
+        }
+    }
+
+    @Test
+    fun `a Home that can't be opened goes again`() = runBlocking<Unit> {
+        val steps = Steps(fetches = listOf(DataCorruptedException("not Home's key")))
+        assertEquals(JoinState.Failed("not Home's key"), join(steps).last())
+        assertEquals("remove home", steps.calls.last())
     }
 
     @Test

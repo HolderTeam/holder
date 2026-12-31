@@ -15,6 +15,7 @@ import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.RepositoryAccess
 import team.holder.android.git.github.parseGitHubOwnerRepo
 import team.holder.android.sync.JoinState
+import team.holder.android.sync.JoiningGivenUp
 import team.holder.android.sync.sinceBoot
 import team.holder.android.ui.githubErrorMessage
 
@@ -101,7 +102,7 @@ class JoinHomeFlow(
     private val access: suspend (owner: String, repo: String, signIn: Boolean) -> HomeAccess,
     private val join: suspend (code: String, scannedAt: Long, report: (JoinState) -> Unit) -> Unit,
     private val homeCards: () -> Int?,
-    /** Keeps the code while Android may close the app, as during the sign-in in a browser. */
+    /** Keeps the code while Android may close the app, which is only during the sign-in in a browser. */
     private val keep: (code: String?, scannedAt: Long) -> Unit = { _, _ -> },
     private val now: () -> Long = ::sinceBoot,
 ) {
@@ -132,7 +133,6 @@ class JoinHomeFlow(
             home = found
             code = text
             scannedAt = at
-            keep(text, at)
             val cards = withContext(Dispatchers.IO) { runCatching { homeCards() }.getOrNull() }
             steps.value =
                 JoinHomeStep.IsItYours(found.server, found.address, parseGitHubOwnerRepo(found.address)?.first, cards)
@@ -158,7 +158,10 @@ class JoinHomeFlow(
             return@doing
         }
         steps.value = JoinHomeStep.Checking(if (signIn) "Signing in to GitHub…" else "Checking GitHub…")
-        when (val can = access(owner, repo, signIn)) {
+        if (signIn) keep(code, scannedAt)
+        val can = access(owner, repo, signIn)
+        keep(null, 0)
+        when (can) {
             is HomeAccess.SignedOut -> steps.value = JoinHomeStep.SignIn(owner, can.error)
             is HomeAccess.Refused -> steps.value = JoinHomeStep.NotAllowed(can.reason, can.url)
             is HomeAccess.Ready ->
@@ -172,8 +175,19 @@ class JoinHomeFlow(
     }
 
     private suspend fun joinNow() {
-        keep(null, 0) // Asking twice with one code would look like two devices.
         join(code, scannedAt) { steps.value = JoinHomeStep.Joining(it) }
+    }
+
+    /** Home is here, but its cards don't come. What came of it goes again, which waits for a fetch to end. */
+    fun giveUp() {
+        val joining = work
+        if ((steps.value as? JoinHomeStep.Joining)?.state !is JoinState.Fetching || joining == null) return
+        steps.value = JoinHomeStep.Joining(JoinState.Stopping)
+        joining.cancel(JoiningGivenUp())
+        work = scope.launch {
+            joining.join()
+            steps.value = JoinHomeStep.Start
+        }
     }
 
     fun failed(reason: String) {

@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -291,6 +292,14 @@ bool home_stays(holder::platform::Db& db) {
   const auto home = std::ranges::find_if(projects, is_home);
   return home != projects.end() && home->git_remote_url && !home->git_remote_url->empty() &&
          !key_is_gone(*home);
+}
+
+bool key_is_unproven(const Project& project) {
+  const fs::path root = project.root_path;
+  std::ifstream note(root / kJoinedHomePath, std::ios::binary);
+  std::string what;
+  std::getline(note, what);
+  return what == kKeyCameAlong && fs::exists(root / holder::project::kPendingRecoveryPath);
 }
 
 std::optional<std::string> home_to_finish(holder::platform::Db& db) {

@@ -865,3 +865,110 @@ TEST_CASE("The key this device already has is no reason to refuse", "[home][shar
   world.confirm(*invitation, world.meet(*invitation, joining));
   CHECK(world.receive(joining));
 }
+
+TEST_CASE("A stranger's code doesn't keep the real one out", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  world.sync_laptop();
+  const auto home = world.laptop.home();
+  const auto key_of = [&](Device& device) {
+    return device.use([&] {
+      return holder::privacy::export_project_key(home.project_id, *home.project_key_id);
+    });
+  };
+  const auto real = key_of(world.laptop);
+  // Somebody who can write to Home's repository knows all but its key.
+  nlohmann::json sent{
+      {"project_id", home.project_id},
+      {"project_key_id", *home.project_key_id},
+      {"key", std::string(43, 'A') + "="},
+      {"id_scheme", holder::model::to_string(home.id_scheme)},
+      {"name", "Home"},
+      {"device_id", "00000000-0000-4000-8000-000000000000"},
+  };
+  const auto join = [&] {
+    const auto invitation = world.invite();
+    HomeJoining joining(invitation->code());
+    world.confirm(*invitation, world.meet(*invitation, joining));
+    return world.receive(joining);
+  };
+  const auto remove = [&] {
+    phone.use([&] {
+      return contract::delete_project(phone.context, home.project_id);
+    });
+  };
+
+  SECTION("which brings a key of its own") {
+    Stranger stranger{world};
+    HomeJoining joining(stranger.invitation.code());
+    stranger.send(joining, sent);
+    const auto planted = world.receive(joining).value();
+    CHECK(key_of(phone) == sent["key"].get<std::string>());
+    CHECK(holder::home::key_is_unproven(planted));
+    const bool synced = phone.use([&] {
+      return holder::sync::run_project_sync(
+                 phone.db,
+                 &phone.fts,
+                 phone.git,
+                 home.project_id,
+                 {.pull = true, .push = true, .branch = "", .now = kNow}
+      )
+          .succeeded();
+    });
+    CHECK_FALSE(synced);
+    if (GENERATE(true, false)) {
+      remove();
+      CHECK_THROWS_AS(key_of(phone), holder::privacy::PrivacyError);
+    }
+    REQUIRE(join());
+    CHECK(key_of(phone) == real);
+    phone.sync(home.project_id);
+  }
+  SECTION("nor does being stopped before the key is stored") {
+    REQUIRE(join());
+    fs::remove(phone.root / "keys" / (*home.project_key_id + ".key"));
+    REQUIRE(join());
+    CHECK(key_of(phone) == real);
+  }
+  SECTION("but a key that has opened Home stays") {
+    const auto joined = join().value();
+    phone.sync(home.project_id);
+    CHECK_FALSE(holder::home::key_is_unproven(joined));
+    Stranger stranger{world};
+    HomeJoining joining(stranger.invitation.code());
+    stranger.send(joining, sent);
+    CHECK_THROWS_AS(world.receive(joining), holder::model::ConflictError);
+    CHECK(key_of(phone) == real);
+    remove();
+    CHECK(key_of(phone) == real);
+  }
+}
+
+TEST_CASE("Home's key is only read for the right number", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  const auto number = world.meet(*invitation, joining);
+  fs::rename(world.laptop.root / "keys", world.laptop.root / "away");
+  CHECK(
+      world.confirm(*invitation, number == "000000" ? "111111" : "000000") ==
+      DeviceInvitation::Typed::Wrong
+  );
+  CHECK_THROWS_AS(world.confirm(*invitation, number), holder::privacy::PrivacyError);
+  fs::rename(world.laptop.root / "away", world.laptop.root / "keys");
+  CHECK(world.confirm(*invitation, number) == DeviceInvitation::Typed::Right);
+}
+
+TEST_CASE("A Home with a very long name can be joined", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  holder::project::ProjectRepo(world.laptop.db)
+      .update_name(world.laptop.home().project_id, std::string(9000, 'x'), kNow);
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  CHECK(
+      world.confirm(*invitation, world.meet(*invitation, joining)) == DeviceInvitation::Typed::Right
+  );
+  CHECK(world.receive(joining).value().name.size() == 200);
+}
