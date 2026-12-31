@@ -30,6 +30,9 @@ class AiTagPermission:
         processed (int): Number of cards with a final outcome.
         status (str): Preview, running, locked, or a terminal outcome. See History for individual cards.
         confirmation (str): Single-use confirmation returned only for preview or a resumable lock.
+        too_long_card_ids (list[str]): Selected notes over 4,096 UTF-8 bytes for title and body together, in selection
+            order.
+            They are skipped without a model call and excluded from both limits.
     """
 
     assignment_id: str
@@ -48,6 +51,7 @@ class AiTagPermission:
     processed: int
     status: str
     confirmation: str
+    too_long_card_ids: list[str]
 
     def to_dict(self) -> dict[str, Any]:
         assignment_id = self.assignment_id
@@ -82,6 +86,8 @@ class AiTagPermission:
 
         confirmation = self.confirmation
 
+        too_long_card_ids = self.too_long_card_ids
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -102,6 +108,7 @@ class AiTagPermission:
                 "processed": processed,
                 "status": status,
                 "confirmation": confirmation,
+                "too_long_card_ids": too_long_card_ids,
             }
         )
 
@@ -142,6 +149,8 @@ class AiTagPermission:
 
         confirmation = d.pop("confirmation")
 
+        too_long_card_ids = cast(list[str], d.pop("too_long_card_ids"))
+
         ai_tag_permission = cls(
             assignment_id=assignment_id,
             project_id=project_id,
@@ -159,6 +168,7 @@ class AiTagPermission:
             processed=processed,
             status=status,
             confirmation=confirmation,
+            too_long_card_ids=too_long_card_ids,
         )
 
         return ai_tag_permission

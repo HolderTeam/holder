@@ -630,6 +630,26 @@ private void test_tag_assignment_endpoints() {
         "tags":["green"],"runner_id":"auto-local","model":"acorn","account":"me","expires_at":1234,
         "max_calls":2,"max_changes":2,"calls":0,"changed":0,"processed":0,"status":"preview","confirmation":"yes"
     }]}""";
+    var mixed = response.replace("\"max_calls\":2,\"max_changes\":2",
+        "\"max_calls\":1,\"max_changes\":1,\"too_long_card_ids\":[\"rose\"]");
+    try {
+        var preview = HolderLinux.ApiParsersCards.parse_assignment_permission(parse_json_object(mixed));
+        assert(preview.max_changes == 1 && preview.too_long_card_ids[0] == "rose");
+    } catch (Error e) { assert_not_reached(); }
+    string[] invalid = {
+        mixed.replace("[\"rose\"]", "[\"another\"]"),
+        mixed.replace("[\"rose\"]", "[\"rose\",\"rose\"]"),
+        mixed.replace("[\"rose\"]", "null"),
+        mixed.replace("[\"rose\"]", "[42]"),
+        mixed.replace("\"max_calls\":1", "\"max_calls\":2")
+    };
+    foreach (var body in invalid) {
+        try {
+            HolderLinux.ApiParsersCards.parse_assignment_permission(parse_json_object(body));
+            assert_not_reached();
+        } catch (Error e) { assert(e is HolderLinux.ApiError.PROTOCOL); }
+    }
+    // A daemon predating skipped lists still counts all selected sources.
     transport.enqueue_read(200, response);
     HolderLinux.AssignmentPermission? grant = null;
     bool done = false;
@@ -697,9 +717,14 @@ private void test_tag_assignment_endpoints() {
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.has_suffix("/ai/link-assignments/one%20task/stop") && !grant.active());
 
-    var summary_response = link_response.replace("target_id", "parent_id").replace("target_title", "parent_title")
-        .replace("\"max_calls\":2,\"max_changes\":2",
-                 "\"max_calls\":1,\"max_changes\":1,\"too_long_card_ids\":[\"rose\"]");
+    var mixed_links = mixed.replace("\"tags\":[\"green\"]",
+        "\"target_id\":\"dest\",\"target_title\":\"Plants\",\"source_titles\":[\"Peas\",\"Rose\"]");
+    try {
+        var preview = HolderLinux.ApiParsersCards.parse_assignment_permission(
+            parse_json_object(mixed_links), false, HolderLinux.AssignmentKind.LINKS);
+        assert(preview.max_calls == 1 && preview.too_long_card_ids[0] == "rose");
+    } catch (Error e) { assert_not_reached(); }
+    var summary_response = mixed_links.replace("target_id", "parent_id").replace("target_title", "parent_title");
     transport.enqueue_read(200, summary_response);
     done = false;
     client.preview_summaries.begin("garden", {"peas", "rose"}, "dest", "auto-local", "acorn", (obj, res) => {
