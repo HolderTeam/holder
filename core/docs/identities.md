@@ -528,7 +528,9 @@ Only a resolved result supplies an Identity ID. A person without a live
 preferred name still has an ID and a null `display_name`. Older daemons
 omit attribution. So do encrypted projects when the key or the manifest
 needed to authenticate claims is missing and Git metadata is still
-readable. In each case, retain the recorded author.
+readable. If a damaged record prevents indexing, People reports the
+error and History omits attribution. In each case, retain the recorded
+author.
 
 Two records linked as the same person can still have competing claims.
 Show both records and their evidence so the user can withdraw a mistaken

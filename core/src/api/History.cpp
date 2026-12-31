@@ -53,23 +53,30 @@ class PageAuthors {
       const std::string& email,
       long long authored_at
   ) {
-    if (!opened_) {
-      opened_ = true;
-      // Legacy encrypted checkouts can predate the manifest used to authenticate claims.
-      if (project_.privacy_mode == "encrypted_git" &&
-          !holder::project::has_project_manifest(project_.root_path))
-        return {};
-      try {
+    identity::GitAuthorMatch match;
+    std::optional<std::string> display;
+    try {
+      if (!opened_) {
+        opened_ = true;
+        // Legacy encrypted checkouts can predate the manifest used to authenticate claims.
+        if (project_.privacy_mode == "encrypted_git" &&
+            !holder::project::has_project_manifest(project_.root_path))
+          return {};
         reader_.emplace(store_, project_.project_id);
-      } catch (const holder::privacy::PrivacyError&) {
-        return {};
       }
+      if (!reader_) return {};
+      match = reader_->resolve(name, email, authored_at);
+      if (match.identity_id) display = reader_->preferred_name(*match.identity_id);
+    } catch (const holder::privacy::PrivacyError&) {
+      reader_.reset();
+      return {};
+    } catch (const model::IdentityRecordError&) {
+      // People reports the damage. Never reuse a partial index or hide the Git history.
+      reader_.reset();
+      return {};
     }
-    if (!reader_) return {};
     using Status = HistoryAttributionState;
-    const auto match = reader_->resolve(name, email, authored_at);
     if (match.identity_id) {
-      auto display = reader_->preferred_name(*match.identity_id);
       if (display) {
         if (display->size() > remaining_)
           throw HistoryResponseTooLarge("History response exceeds the 2 MiB limit.");
@@ -528,9 +535,9 @@ CardHistoryPage list_card_history(
         // Grouping is a property of Git history. Do not split a session or assign
         // the whole session to one person when a mapping changes between saves.
         auto& group = item.author.attribution;
-        if (item.saves.empty())
+        if (item.saves.empty() || !match)
           group = match;
-        else if (group && match &&
+        else if (group &&
                  (group->state != match->state || group->identity_id != match->identity_id))
           group = HistoryAttribution{HistoryAttributionState::Mixed, {}, {}};
         item.saves.push_back(

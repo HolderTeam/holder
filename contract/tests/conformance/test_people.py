@@ -198,16 +198,33 @@ def test_damaged_claim_is_not_an_argument_error(call):
 
 
 def test_damaged_record_during_first_index(call):
+    card = call("create_card", card={"title": "Notes"})["card_id"]
+    paper = call("create_resource", resource={"type": "book", "label": "Book"})["resource_id"]
+
+    def history():
+        return (
+            call("list_project_history")["activities"][0],
+            call("list_card_history", card_id=card)["entries"][0],
+            call("list_resource_history", resource_id=paper)["revisions"][0],
+        )
+
+    before = history()
     cid = "abcd0251-d601-49e8-809e-e3ff5a1df101"
     path = Path(call("get_project")["root_path"]) / "claims" / "ab" / "cd" / f"{cid}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(b"{")
     try:
         refused("DataCorrupted", call, "list_identities")
+        # No partial matches, and the Git history needed to investigate is still readable.
+        damaged = history()
+        for row, previous in zip(damaged, before, strict=True):
+            assert row["author"] == {k: v for k, v in previous["author"].items() if k != "attribution"}
+        assert "attribution" not in damaged[1]["saves"][0]
         assert path.read_bytes() == b"{"
     finally:
         path.unlink()
     assert call("list_identities")["items"] == []
+    assert history() == before
 
 
 def test_independent_claims_and_corrections(call):
