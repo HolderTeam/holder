@@ -157,7 +157,7 @@ object GitSyncScheduler {
 
     /** One sync as soon as there's a network. One already running isn't cancelled: this one runs
      * after it, so a change made during that sync is still sent. */
-    private fun enqueueSoon(context: Context) {
+    internal fun enqueueSoon(context: Context) {
         val request = OneTimeWorkRequestBuilder<GitSyncWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInputData(workDataOf(SYNC_SOON_KEY to true))

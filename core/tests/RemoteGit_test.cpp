@@ -60,6 +60,9 @@ struct FakeRemoteGit final : holder::git::RemoteGit {
     CHECK(fs::exists(fs::path(transfer.git_directory) / "HEAD"));
     return branch;
   }
+  std::vector<std::string> list(const holder::git::RemoteTransfer&, const std::string&) override {
+    return {};
+  }
   holder::git::PushResult push(const RemoteTransfer& transfer, const std::string& to) override {
     calls.push_back("push " + transfer.remote + " " + to);
     return pushed;

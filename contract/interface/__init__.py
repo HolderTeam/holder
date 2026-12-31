@@ -31,6 +31,7 @@ DECLARATION_ORDER = (
     "messages.models",
     "messages.device_requests",
     "github.models",
+    "home.models",
     "recovery.models",
     "recovery.errors",
     "recovery.snapshot",

@@ -99,6 +99,7 @@ TEST_CASE("A helper fetches, pushes and tests remotes as Holder does itself", "[
     std::ofstream(fs::path(project.server) / "packed-refs", std::ios::binary)
         << project.repo.head_oid().value() << " refs/holder/x/caf\xE9\n";
     CHECK(messages.read_all().size() == 2);
+    CHECK(messages.names().size() == 2);
 #endif
     messages.remove_all();
     CHECK(messages.read_all().empty());
@@ -115,6 +116,19 @@ TEST_CASE("A helper fetches, pushes and tests remotes as Holder does itself", "[
   );
   CHECK(project.repo.push_branch("nobody", "", false).status == git::PushStatus::RemoteUnset);
   CHECK_THROWS(project.repo.fetch_remote("nobody"));
+  git::GitRepo other;
+  other.open_or_init(project.dir / "other");
+  other.set_remote("origin", project.server);
+  CHECK_THROWS_AS(
+      git::helper_remote_git({.program = HOLDER_BIN_PATH})
+          ->fetch(
+              {.git_directory = (project.dir / "other" / ".git").string(),
+               .remote = "origin",
+               .access = {},
+               .most_bytes = 10}
+          ),
+      git::TransferTooBigError
+  );
 }
 
 TEST_CASE("A helper reports progress", "[git][helper]") {

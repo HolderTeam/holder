@@ -4,7 +4,7 @@ A project marked **Only on this device** in the project list has no other copy. 
 
 ## Keep every project safe
 
-Open **Preferences** in the ☰ menu, choose **Sync**, then **Keep Your Cards Safe**. It puts all your projects online in one go:
+Open **Preferences** in the ☰ menu, choose **Sync**, then **Keep Your Cards Safe**. It sets up syncing for all your projects in one go:
 
 - **GitHub.** Sign in, and Holder makes a private repository for each project.
 - **GitLab.** Copy this computer's public key, add it to your GitLab account and enter your username. Clear the key's expiration date, or syncing stops on that day.

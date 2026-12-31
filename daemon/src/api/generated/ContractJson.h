@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The JSON codec for the contract's types, for the daemon's generated routes.
 #pragma once
@@ -1780,6 +1780,10 @@ template <> struct codec<holder::contract::Milestone> {
   static json encode(const holder::contract::Milestone& value);
   static holder::contract::Milestone decode(const json& value);
 };
+template <> struct codec<holder::contract::Page<holder::contract::Milestone>> {
+  static json encode(const holder::contract::Page<holder::contract::Milestone>& value);
+  static holder::contract::Page<holder::contract::Milestone> decode(const json& value);
+};
 template <> struct codec<holder::contract::CalendarMilestone> {
   static json encode(const holder::contract::CalendarMilestone& value);
   static holder::contract::CalendarMilestone decode(const json& value);
@@ -2287,6 +2291,14 @@ template <> struct codec<holder::contract::SuggestedLink> {
 template <> struct codec<holder::contract::CardConnections> {
   static json encode(const holder::contract::CardConnections& value);
   static holder::contract::CardConnections decode(const json& value);
+};
+template <> struct codec<holder::contract::HomeToJoin> {
+  static json encode(const holder::contract::HomeToJoin& value);
+  static holder::contract::HomeToJoin decode(const json& value);
+};
+template <> struct codec<holder::contract::HomeJoinProgress> {
+  static json encode(const holder::contract::HomeJoinProgress& value);
+  static holder::contract::HomeJoinProgress decode(const json& value);
 };
 template <> struct codec<holder::contract::LanguageSample> {
   static json encode(const holder::contract::LanguageSample& value);
@@ -4829,6 +4841,42 @@ inline holder::contract::Milestone codec<holder::contract::Milestone>::decode(co
     out.resolution = codec<holder::contract::MilestoneResolution>::decode(item);
   } else {
     throw std::invalid_argument("resolution is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::Page<holder::contract::Milestone>>::encode(
+    const holder::contract::Page<holder::contract::Milestone>& value
+) {
+  json result = json::object();
+  result["items"] = codec<std::vector<holder::contract::Milestone>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::Page<holder::contract::Milestone> codec<
+    holder::contract::Page<holder::contract::Milestone>>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a Page object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("Page has no field " + it.key());
+  holder::contract::Page<holder::contract::Milestone> out;
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::Milestone>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
   }
   return out;
 }
@@ -13112,6 +13160,80 @@ inline holder::contract::CardConnections codec<holder::contract::CardConnections
     out.links = decode_field<std::vector<holder::contract::SuggestedLink>>(item, "links");
   } else {
     throw std::invalid_argument("links is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::HomeToJoin>::encode(const holder::contract::HomeToJoin& value) {
+  json result = json::object();
+  result["address"] = codec<std::string>::encode(value.address);
+  result["server"] = codec<std::string>::encode(value.server);
+  return result;
+}
+inline holder::contract::HomeToJoin codec<holder::contract::HomeToJoin>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a HomeToJoin object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "address" && it.key() != "server")
+      throw std::invalid_argument("HomeToJoin has no field " + it.key());
+  holder::contract::HomeToJoin out;
+  if (value.contains("address") && !value.at("address").is_null()) {
+    const auto& item = value.at("address");
+    out.address = check_text(
+        decode_field<std::string>(item, "address"),
+        "address",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("address is required and must not be null");
+  }
+  if (value.contains("server") && !value.at("server").is_null()) {
+    const auto& item = value.at("server");
+    out.server = check_text(
+        decode_field<std::string>(item, "server"),
+        "server",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("server is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::HomeJoinProgress>::encode(
+    const holder::contract::HomeJoinProgress& value
+) {
+  json result = json::object();
+  result["number"] = value.number ? codec<std::string>::encode(*value.number) : json(nullptr);
+  result["project"] = value.project ? codec<holder::contract::Project>::encode(*value.project)
+                                    : json(nullptr);
+  return result;
+}
+inline holder::contract::HomeJoinProgress codec<holder::contract::HomeJoinProgress>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a HomeJoinProgress object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "number" && it.key() != "project")
+      throw std::invalid_argument("HomeJoinProgress has no field " + it.key());
+  holder::contract::HomeJoinProgress out;
+  if (value.contains("number") && !value.at("number").is_null()) {
+    const auto& item = value.at("number");
+    out.number = check_text(
+        decode_field<std::string>(item, "number"),
+        "number",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("number")) {
+    throw std::invalid_argument("number is required");
+  }
+  if (value.contains("project") && !value.at("project").is_null()) {
+    const auto& item = value.at("project");
+    out.project = codec<holder::contract::Project>::decode(item);
+  } else if (!value.contains("project")) {
+    throw std::invalid_argument("project is required");
   }
   return out;
 }

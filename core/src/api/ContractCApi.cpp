@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -1148,6 +1148,7 @@ holder_milestone_list to_c_list(
     holder_arena* arena,
     const std::vector<contract::Milestone>& values
 );
+holder_milestone_page to_c(holder_arena* arena, const contract::Page<contract::Milestone>& value);
 holder_calendar_milestone to_c(holder_arena* arena, const contract::CalendarMilestone& value);
 holder_calendar_milestone_list to_c_list(
     holder_arena* arena,
@@ -1558,6 +1559,8 @@ holder_suggested_link_list to_c_list(
     const std::vector<contract::SuggestedLink>& values
 );
 holder_card_connections to_c(holder_arena* arena, const contract::CardConnections& value);
+holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value);
+holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value);
 
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value) {
   holder_core_version out{};
@@ -2082,6 +2085,13 @@ holder_milestone_list to_c_list(
   for (std::size_t i = 0; i < values.size(); ++i)
     items[i] = to_c(arena, values[i]);
   return {items, values.size()};
+}
+
+holder_milestone_page to_c(holder_arena* arena, const contract::Page<contract::Milestone>& value) {
+  holder_milestone_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
 }
 
 holder_calendar_milestone to_c(holder_arena* arena, const contract::CalendarMilestone& value) {
@@ -3950,6 +3960,22 @@ holder_card_connections to_c(holder_arena* arena, const contract::CardConnection
   out.complete = value.complete;
   out.tags = to_c_list(arena, value.tags);
   out.links = to_c_list(arena, value.links);
+  return out;
+}
+
+holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value) {
+  holder_home_to_join out{};
+  out.address = copy(arena, value.address);
+  out.server = copy(arena, value.server);
+  return out;
+}
+
+holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value) {
+  holder_home_join_progress out{};
+  out.number = copy_text(arena, value.number);
+  out.project = copy_optional<holder_project>(arena, value.project, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -6641,6 +6667,110 @@ int holder_remove_card_milestone(
         )
     );
     *out_milestone_list = out;
+  });
+}
+
+int holder_list_identity_milestones(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_milestones_role role,
+    const char* counterpart_id,
+    holder_list_identity_milestones_outcome outcome,
+    const char* kind,
+    const char* date_role,
+    const char* first_day,
+    const char* last_day,
+    const int64_t* first_instant,
+    const int64_t* last_instant,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_milestone_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto identity_id_value = text(identity_id, "identity_id", 1, SIZE_MAX);
+    contract::ListIdentityMilestonesRole role_value;
+    switch (role) {
+    case HOLDER_LIST_IDENTITY_MILESTONES_ROLE_DEFAULT:
+      role_value = contract::ListIdentityMilestonesRole::Any;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_ROLE_ANY:
+      role_value = contract::ListIdentityMilestonesRole::Any;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PARTICIPANT:
+      role_value = contract::ListIdentityMilestonesRole::Participant;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_ROLE_RESPONSIBLE:
+      role_value = contract::ListIdentityMilestonesRole::Responsible;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PROMISED_TO:
+      role_value = contract::ListIdentityMilestonesRole::PromisedTo;
+      break;
+    default:
+      throw ArgumentError("role is not a holder_list_identity_milestones_role value");
+    }
+    const auto counterpart_id_value = optional_text(counterpart_id, "counterpart_id", 1, SIZE_MAX);
+    contract::ListIdentityMilestonesOutcome outcome_value;
+    switch (outcome) {
+    case HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_DEFAULT:
+      outcome_value = contract::ListIdentityMilestonesOutcome::Any;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_ANY:
+      outcome_value = contract::ListIdentityMilestonesOutcome::Any;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_OUTSTANDING:
+      outcome_value = contract::ListIdentityMilestonesOutcome::Outstanding;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_COMPLETED:
+      outcome_value = contract::ListIdentityMilestonesOutcome::Completed;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_CANCELLED:
+      outcome_value = contract::ListIdentityMilestonesOutcome::Cancelled;
+      break;
+    case HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_SKIPPED:
+      outcome_value = contract::ListIdentityMilestonesOutcome::Skipped;
+      break;
+    default:
+      throw ArgumentError("outcome is not a holder_list_identity_milestones_outcome value");
+    }
+    const auto kind_value = optional_text(kind, "kind", 1, SIZE_MAX);
+    const auto date_role_value = optional_text(date_role, "date_role", 1, SIZE_MAX);
+    const auto first_day_value = optional_text(first_day, "first_day", 10, 10);
+    const auto last_day_value = optional_text(last_day, "last_day", 10, 10);
+    const auto first_instant_value =
+        (first_instant ? std::optional<long long>(*first_instant) : std::nullopt);
+    const auto last_instant_value =
+        (last_instant ? std::optional<long long>(*last_instant) : std::nullopt);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_milestone_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_identity_milestones(
+            *context,
+            project_id_value,
+            identity_id_value,
+            role_value,
+            counterpart_id_value,
+            outcome_value,
+            kind_value,
+            date_role_value,
+            first_day_value,
+            last_day_value,
+            first_instant_value,
+            last_instant_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
   });
 }
 
@@ -9340,6 +9470,61 @@ int holder_suggest_card_connections(
     auto* out = make<holder_card_connections>(arena);
     *out = to_c(arena, contract::suggest_card_connections(*context, request_value));
     *out_card_connections = out;
+  });
+}
+
+int holder_read_home_code(
+    holder_context* context,
+    const char* code,
+    holder_arena* arena,
+    const holder_home_to_join** out_home_to_join,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_to_join != nullptr, "out_home_to_join must not be null");
+    *out_home_to_join = nullptr;
+    const auto code_value = text(code, "code", 1, SIZE_MAX);
+    auto* out = make<holder_home_to_join>(arena);
+    *out = to_c(arena, contract::read_home_code(*context, code_value));
+    *out_home_to_join = out;
+  });
+}
+
+int holder_ask_to_join_home(
+    holder_context* context,
+    const char* code,
+    const char* device_name,
+    holder_error** out_error
+) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    const auto code_value = text(code, "code", 1, SIZE_MAX);
+    const auto device_name_value = text(device_name, "device_name", 0, SIZE_MAX);
+    contract::ask_to_join_home(*context, code_value, device_name_value);
+  });
+}
+
+int holder_check_joining_home(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_join_progress** out_home_join_progress,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_join_progress != nullptr, "out_home_join_progress must not be null");
+    *out_home_join_progress = nullptr;
+    auto* out = make<holder_home_join_progress>(arena);
+    *out = to_c(arena, contract::check_joining_home(*context));
+    *out_home_join_progress = out;
+  });
+}
+
+int holder_stop_joining_home(holder_context* context, holder_error** out_error) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    contract::stop_joining_home(*context);
   });
 }
 

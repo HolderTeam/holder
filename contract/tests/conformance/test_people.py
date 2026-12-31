@@ -44,10 +44,10 @@ def name(person, spelling, **options):
     return {"subject": ref(person), "property": "known_as", "value": {"kind": "text", "text": spelling}, **options}
 
 
-def refused(kind, call, operation, **args):
+def refused(expected_kind, call, operation, **args):
     with pytest.raises(OperationError) as error:
         call(operation, **args)
-    assert error.value.kind == kind, error.value
+    assert error.value.kind == expected_kind, error.value
 
 
 @pytest.fixture
@@ -777,6 +777,7 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("set_my_identity", {"choice": {"expected_identity_id": alice["identity_id"], "identity_id": None}}),
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
+                           ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
                            ("get_claim", {"claim_id": saved["claim_id"]}), ("list_claims", ref(alice)),
                            ("create_identity", {}), ("add_claim", {"claim": name(alice, "A")}),
                            ("set_preferred_name", {"identity_id": alice["identity_id"],
@@ -878,3 +879,102 @@ def test_milestone_outcome_is_independent_of_dates(call):
     skipped = call("add_card_milestone", **source, milestone={"dates": [], "resolution": {"outcome": "skipped"}})
     moved = call("update_card_milestone", **source, milestone_id=skipped["milestone_id"], update={"dates": dates})
     assert moved["resolution"] == {"outcome": "skipped"} and moved["dates"] == dates
+
+
+def test_identity_milestones(transport, call):
+    alice = named(call, "Alice")["identity_id"]
+    bob = named(call, "Bob")["identity_id"]
+    other = named(call, "Alice")["identity_id"]
+    card_id = call("create_card", card={"title": "Meeting notes"})["card_id"]
+
+    def person(who, role):
+        return {"identity_id": who, "role": role}
+
+    def make(people, dates=(), **values):
+        return call("add_card_milestone", card_id=card_id, milestone={"dates": list(dates), "people": people, **values})
+
+    def query(who=alice, **filters):
+        return call("list_identity_milestones", identity_id=who, **filters)
+
+    def rejected(error, who=alice, **filters):
+        refused(error, call, "list_identity_milestones", identity_id=who, **filters)
+
+    def update(item, **changes):
+        return call("update_card_milestone", card_id=card_id, milestone_id=item["milestone_id"], update=changes)
+
+    attendees = [person(alice, "participant"), person(bob, "participant")]
+    outgoing = [person(alice, "responsible"), person(bob, "promised_to")]
+    incoming = [person(bob, "responsible"), person(alice, "promised_to")]
+    first = {"date": "2026-01-01", "role": "occurred"}
+    last = {"date": "2026-02-01", "role": "occurred"}
+    due = {"date": "2026-03-01", "role": "due"}
+    meeting = make(attendees, [last, first, due], kind="meeting")
+    paper = make(outgoing, description="Send paper")
+    notes = make(incoming, [due], description="Return comments")
+    separate = make([*attendees, person(alice, "responsible"), person(other, "promised_to")],
+                    [first], kind="meeting")
+    assert query()["items"] == sorted([paper, notes, meeting, separate],
+                                      key=lambda m: (-m["created_at"], m["milestone_id"]))
+    assert query(other)["items"] == [separate]
+    mine = {"role": "responsible", "counterpart_id": bob, "outcome": "outstanding"}
+    theirs = {**mine, "role": "promised_to"}
+    assert query(**mine) == {"items": [paper], "next_cursor": None}
+    assert query(**theirs)["items"] == [notes]
+    assert query(bob, role="promised_to", counterpart_id=alice)["items"] == [paper]
+    assert query(role="participant", counterpart_id=bob, kind="Meeting")["items"] == []
+    assert query(role="participant", counterpart_id=other)["items"] == []
+    assert query(**mine, date_role="due")["items"] == []
+    assert query(**theirs, date_role="due")["items"] == [notes]
+    window = {"role": "participant", "counterpart_id": bob, "kind": "meeting",
+              "date_role": "occurred", "last_day": due["date"]}
+    assert query(**window)["items"] == [meeting, separate]
+    assert query(**window, first_day=due["date"])["items"] == []
+    assert query(**window, first_day="2026-04-01")["items"] == []
+    page = query(limit=1, **window)
+    assert page["items"] == [meeting] and page["next_cursor"]
+    cursor = page["next_cursor"]
+    assert query(cursor=cursor, **window) == {"items": [separate], "next_cursor": None}
+    for changed in ({"role": "responsible"}, {"outcome": "completed"}, {"counterpart_id": other},
+                    {"kind": "visit"}, {"date_role": "due"}, {"last_day": first["date"]}):
+        rejected("InvalidArgument", cursor=cursor, **{**window, **changed})
+    rejected("InvalidArgument", who=bob, cursor=cursor, **window)
+    rejected("InvalidArgument", cursor="bad")
+    rejected("InvalidArgument", counterpart_id=bob)
+    rejected("InvalidArgument", counterpart_id=bob, role="any")
+    rejected("InvalidArgument", first_day="2026-02-29")
+    rejected("InvalidArgument", first_day=first["date"], last_instant=0)
+    foreign_project = transport.create_project("Foreign")
+    foreign = transport.call("create_identity", project_id=foreign_project)["identity_id"]
+    rejected("NotFound", who=foreign)
+    rejected("NotFound", role="responsible", counterpart_id=foreign)
+
+    equal_days = query(date_role="occurred", last_day=first["date"], limit=1)
+    again = query(date_role="occurred", last_day=first["date"], cursor=equal_days["next_cursor"])
+    assert equal_days["items"] + again["items"] == sorted([meeting, separate], key=lambda m: m["milestone_id"])
+    paper = update(paper, dates=[{"role": "due", "datetime": "1970-01-01T01:00:00+01:00"},
+                                 {"role": "due", "datetime": "1969-12-31T23:59:59Z"}])
+    assert query(**mine, first_instant=0, last_instant=0)["items"] == [paper]
+    assert query(last_instant=-1)["items"] == [paper]
+    assert query(first_instant=1)["items"] == []
+    assert query(**mine, first_day="1900-01-01")["items"] == []
+    for outcome in ("completed", "cancelled", "skipped"):
+        paper = update(paper, resolution={"outcome": outcome})
+        assert query(**mine)["items"] == []
+        assert query(**theirs)["items"] == [notes]
+        assert query(outcome=outcome)["items"] == [paper]
+    paper = update(paper, resolution={"outcome": "outstanding"}, dates=[])
+    assert query(**mine)["items"] == [paper]
+    follow_up = call("create_card", card={"title": "Follow-up"})["card_id"]
+    copy = call("add_card_milestone", card_id=follow_up,
+                milestone={"dates": [], "people": outgoing, "description": "Send paper"})
+    page = query(**mine, limit=1)
+    assert page["next_cursor"]
+    rest = query(**mine, cursor=page["next_cursor"])
+    assert rest["next_cursor"] is None
+    assert page["items"] + rest["items"] == sorted([paper, copy], key=lambda m: (-m["created_at"], m["milestone_id"]))
+    call("trash_card", card_id=card_id)
+    assert query()["items"] == [copy]
+    call("restore_card", card_id=card_id)
+    assert {m["card_id"] for m in query(**mine)["items"]} == {card_id, follow_up}
+    call("remove_card_milestone", card_id=card_id, milestone_id=paper["milestone_id"])
+    assert query(**mine)["items"] == [copy]

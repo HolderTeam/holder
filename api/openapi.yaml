@@ -3556,6 +3556,173 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /home/invitations:
+    post:
+      summary: Start adding a device to Home
+      description: 'Not ready to use: it is turned off unless the daemon is told otherwise. The daemon
+        makes a code for the new
+
+        device to scan, and waits for it; read the attempt to follow it. One still going on is returned
+        as it is.'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /home/invitations/{invitation_id}:
+    get:
+      summary: Read how adding a device stands
+      description: Read how adding a device stands
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: {type: string, title: Invitation Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: It isn't the latest attempt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    delete:
+      summary: Stop adding a device
+      description: One that is over already is returned as it is, and so is one still sending, which ends
+        by itself.
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: {type: string, title: Invitation Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: It isn't the latest attempt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /home/invitations/{invitation_id}/number:
+    post:
+      summary: Give the number that the new device shows
+      description: 'Read the attempt for the result. The right one lists the device in Home and sends
+        it what opens Home. A few
+
+        wrong ones end the attempt.'
+      parameters:
+      - name: invitation_id
+        in: path
+        required: true
+        schema: {type: string, title: Invitation Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/HomeInvitationNumber'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HomeInvitationResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: It isn't the latest attempt
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: It isn't waiting for a number
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Adding a device isn't turned on
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /imports:
     post:
       summary: Start a local-file asset import.
@@ -9102,6 +9269,188 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/LinkListResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/identities/{identity_id}/milestones:
+    get:
+      summary: List a person's milestones on live cards in this project, including undated commitments.
+      description: 'Use responsible for what this person owes and promised_to for what they are waiting
+        for.
+
+        A counterpart must have the opposite role, or also be a participant for a participant search.
+
+        Participation alone implies no promise. Both people must exist in the project.
+
+
+        A date filter requires a matching date. Use day or instant bounds, never both. Either end may
+        be
+
+        open. A search by day leaves out dates with a time, and a search by instant leaves out dates without
+        one.
+
+        To find the latest of all, such as when two people last met, do both searches and compare.
+
+        With bounds, order by the latest matching value first, otherwise by newest creation first.
+
+        Break ties by milestone ID ascending. Each milestone appears once with all dates, roles and source
+        IDs.
+
+        Use occurred for recorded events. Neither a planned date nor a resolution proves an event happened.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: identity_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/IdentityId'}
+      - name: role
+        in: query
+        required: false
+        schema:
+          enum: [any, participant, responsible, promised_to]
+          type: string
+          description: This person's role on the milestone.
+          default: any
+          title: Role
+        description: This person's role on the milestone.
+      - name: counterpart_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: Another person on the same milestone. Requires a specific role.
+          title: Counterpart Id
+        description: Another person on the same milestone. Requires a specific role.
+      - name: outcome
+        in: query
+        required: false
+        schema:
+          enum: [any, outstanding, completed, cancelled, skipped]
+          type: string
+          description: The recorded outcome, independent of dates.
+          default: any
+          title: Outcome
+        description: The recorded outcome, independent of dates.
+      - name: kind
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {$ref: '#/components/schemas/MilestoneText'}
+          - {type: 'null'}
+          description: Exact milestone kind.
+          title: Kind
+        description: Exact milestone kind.
+      - name: date_role
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {$ref: '#/components/schemas/MilestoneRole'}
+          - {type: 'null'}
+          description: Require this date role, such as due or occurred.
+          title: Date Role
+        description: Require this date role, such as due or occurred.
+      - name: first_day
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {$ref: '#/components/schemas/Day'}
+          - {type: 'null'}
+          description: Earliest calendar day, inclusive.
+          title: First Day
+        description: Earliest calendar day, inclusive.
+      - name: last_day
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {$ref: '#/components/schemas/Day'}
+          - {type: 'null'}
+          description: Latest calendar day, inclusive.
+          title: Last Day
+        description: Latest calendar day, inclusive.
+      - name: first_instant
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          description: Earliest Unix second, inclusive.
+          title: First Instant
+        description: Earliest Unix second, inclusive.
+      - name: last_instant
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          description: Latest Unix second, inclusive.
+          title: Last Instant
+        description: Latest Unix second, inclusive.
+      - name: limit
+        in: query
+        required: false
+        schema: {type: integer, maximum: 1000, minimum: 1, format: int32, default: 100, title: Limit}
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          description: Continue with the same people and filters.
+          title: Cursor
+        description: Continue with the same people and filters.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MilestonePageResponse'}
         '400':
           description: Invalid argument.
           content:
@@ -16645,6 +16994,63 @@ components:
     HolderMessageType:
       type: string
       enum: [recovery.key, device.request]
+    HomeInvitation:
+      properties:
+        invitation_id: {type: string, title: Invitation Id, description: The attempt's ID.}
+        status: {$ref: '#/components/schemas/HomeInvitationStatus', description: How it stands.}
+        code:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Code
+          description: What the QR code says; null before there is one, and once it can't be used. Whoever
+            has it can ask to join.
+        device_name:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Device Name
+          description: What the device that asked calls itself, which can be anything; null when it hasn't
+            said.
+        wrong_number: {type: boolean, title: Wrong Number, description: Whether the last number typed
+            was wrong.}
+        expires_at:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Expires At
+          description: When the code stops working, in seconds since the Unix epoch; null before there
+            is one.
+        message:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Message
+          description: What failed, or what is in the way while Holder keeps trying; null otherwise.
+      additionalProperties: false
+      type: object
+      required: [invitation_id, status, code, device_name, wrong_number, expires_at, message]
+      title: HomeInvitation
+      description: An attempt to add a device to Home.
+    HomeInvitationNumber:
+      properties:
+        number: {type: string, title: Number, description: 'Its six digits, and nothing else.'}
+      additionalProperties: false
+      type: object
+      required: [number]
+      title: HomeInvitationNumber
+      description: The number the new device shows.
+    HomeInvitationResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/HomeInvitation'}
+      type: object
+      required: [ok, data]
+      title: HomeInvitationResponse
+    HomeInvitationStatus:
+      type: string
+      enum: [starting, waiting_for_device, waiting_for_number, sending, sent, cancelled, expired, wrong_numbers,
+        two_devices, failed]
     Identity:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project that owns this Identity
@@ -17249,6 +17655,30 @@ components:
       type: object
       required: [ok, data]
       title: MilestoneListResponse
+    MilestonePage:
+      properties:
+        items:
+          items: {$ref: '#/components/schemas/Milestone'}
+          type: array
+          title: Items
+          description: The page's items.
+        next_cursor:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Next Cursor
+          description: Pass back to get the next page; null on the last page.
+      additionalProperties: false
+      type: object
+      required: [items, next_cursor]
+      title: MilestonePage
+    MilestonePageResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/MilestonePage'}
+      type: object
+      required: [ok, data]
+      title: MilestonePageResponse
     MilestonePerson:
       properties:
         identity_id: {$ref: '#/components/schemas/IdentityId', description: A person in the card's project.

@@ -51,6 +51,8 @@ def stated_in_words(case) -> bool:
             and limit.isdigit() and int(limit) > 1000):
         query.discard("include_content")
     method, path = case.operation.method.upper(), case.operation.path
+    if (case.query or {}).get("role") in ("participant", "responsible", "promised_to"):
+        query.discard("counterpart_id")
     return any(positive_acceptance_limits(ROUTES[method, path], path, query,
                                           set(case.path_parameters or {}),
                                           set(case.body) if isinstance(case.body, dict) else set()))
@@ -105,6 +107,19 @@ def test_negative_query_mutation_that_becomes_a_valid_string_is_not_observable()
     assert invalid_mutation_not_observed(case)
     case.query = {"runner_id": ["one", "two"]}
     assert not invalid_mutation_not_observed(case)
+
+
+def test_counterpart_needs_a_specific_milestone_role():
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/milestones"]["GET"],
+                           query={}, path_parameters={}, body=None)
+    assert not stated_in_words(case)
+    case.query["counterpart_id"] = "0"
+    assert stated_in_words(case)
+    case.query["role"] = "any"
+    assert stated_in_words(case)
+    for role in ("participant", "responsible", "promised_to"):
+        case.query["role"] = role
+        assert not stated_in_words(case)
 
 
 def test_unsupported_method_uses_the_declared_operation_for_scope():
