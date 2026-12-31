@@ -132,17 +132,24 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
                 "Holder couldn't check your GitHub sign-in (${githubCheckFailureReason(it.reason)}). Try again once you're online.",
             )
         }
+        val login = GitHubConnection.signedInLogin(context)
         val asks = object : HomeRepository {
             override suspend fun access() = GitHubConnection.repositoryAccess(context, owner, repo)
             override suspend fun isOrganisations() = GitHubConnection.isOrganisation(context, owner)
-            override suspend fun others() = when (val all = GitHubConnection.contributors(context, owner, repo)) {
+            override suspend fun others() = when (
+                val all = if (login.equals(owner, ignoreCase = true)) {
+                    GitHubConnection.contributors(context, owner, repo)
+                } else {
+                    GitHubConnection.everyoneWithAccess(context, owner, repo)
+                }
+            ) {
                 is GitHubResult.Failure -> all
                 is GitHubResult.Success ->
-                    GitHubResult.Success(all.value.map { it.login }.filterNot { it.equals(owner, ignoreCase = true) })
+                    GitHubResult.Success(all.value.map { it.login }.filterNot { it.equals(login, ignoreCase = true) })
             }
         }
         val settings = (status as? GitHubStatus.Connected)?.installationSettingsUrl
-        return homeAccess(owner, repo, GitHubConnection.signedInLogin(context), asks, settings)
+        return homeAccess(owner, repo, login, asks, settings)
     }
 }
 
@@ -218,6 +225,7 @@ fun JoinHomeScreen(
             )
         },
         onItsMine = model.flow::itsMine,
+        onIMadeIt = model.flow::iMadeIt,
         onSignIn = model.flow::signIn,
         onTryAgain = model.flow::tryAgain,
         onStartOver = model.flow::startOver,
@@ -244,13 +252,14 @@ internal fun JoinHomeContent(
     onUseFile: () -> Unit,
     onAppSettings: () -> Unit,
     onItsMine: () -> Unit,
+    onIMadeIt: () -> Unit,
     onSignIn: () -> Unit,
     onTryAgain: () -> Unit,
     onStartOver: () -> Unit,
     onOpenUrl: (String) -> Unit,
     camera: @Composable () -> Unit,
 ) {
-    BackHandler(enabled = step is JoinHomeStep.Scanning || step is JoinHomeStep.IsItYours, onBack = onStartOver)
+    BackHandler(enabled = step is JoinHomeStep.Scanning || step is JoinHomeStep.IsItYours || step is JoinHomeStep.NotOnlyYou, onBack = onStartOver)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -315,6 +324,13 @@ internal fun JoinHomeContent(
                     TextButton(onClick = onTryAgain) { Text("Try Again") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
+                is JoinHomeStep.NotOnlyYou -> {
+                    Title("Did you make this Home yourself?")
+                    Text("${named(step.others)} can use ${step.repository} on GitHub too.")
+                    Text("If one of them gave you this code, stop here. What's in Home on this phone and the keys of your projects would go to them.")
+                    Button(onClick = onIMadeIt) { Text("Yes, I Made It") }
+                    TextButton(onClick = onStartOver) { Text("Cancel") }
+                }
                 is JoinHomeStep.Joining -> Joining(step.state, onBack, onScan, onStartOver)
                 is JoinHomeStep.Stopped -> {
                     Trouble(step.reason)
@@ -365,6 +381,12 @@ private fun ColumnScope.Joining(state: JoinState, onDone: () -> Unit, onScan: ()
             Button(onClick = onScan) { Text("Scan Again") }
         }
     }
+}
+
+/** An organisation can have hundreds. */
+internal fun named(people: List<String>): String {
+    val shown = if (people.size > 6) people.take(5) + "${people.size - 5} others" else people
+    return if (shown.size < 2) shown.joinToString() else shown.dropLast(1).joinToString() + " and " + shown.last()
 }
 
 /** The welcome card is one that Holder made. */

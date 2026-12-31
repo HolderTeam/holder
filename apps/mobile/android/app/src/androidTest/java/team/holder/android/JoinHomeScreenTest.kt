@@ -36,7 +36,7 @@ class JoinHomeScreenTest {
             JoinHomeContent(
                 step = step, hasCamera = hasCamera, cameraRefused = refused,
                 onBack = { calls += "back" }, onScan = { calls += "scan" }, onUseFile = { calls += "file" },
-                onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onSignIn = { calls += "sign in" },
+                onAppSettings = { calls += "settings" }, onItsMine = { calls += "mine" }, onIMadeIt = { calls += "made" }, onSignIn = { calls += "sign in" },
                 onTryAgain = { calls += "again" }, onStartOver = { calls += "over" }, onOpenUrl = { calls += it },
                 camera = { Text("a picture") },
             )
@@ -70,6 +70,15 @@ class JoinHomeScreenTest {
         step = JoinHomeStep.Joining(JoinState.Joined)
         tap("Done")
         assertEquals(listOf("scan", "mine", "back"), calls)
+    }
+
+    @Test
+    fun othersWhoCanUseItAreNamed() {
+        step = JoinHomeStep.NotOnlyYou("alices-club/home", listOf("bob", "carol"))
+        show()
+        sees("bob and carol can use alices-club/home")
+        tap("Yes, I Made It")
+        assertEquals(listOf("made"), calls)
     }
 
     @Test

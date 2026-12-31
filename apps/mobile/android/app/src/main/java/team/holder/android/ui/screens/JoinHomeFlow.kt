@@ -30,13 +30,16 @@ sealed interface JoinHomeStep {
     data class Checking(val what: String) : JoinHomeStep
     /** GitHub has to be changed first, at [url] if that's known. */
     data class NotAllowed(val reason: String, val url: String? = null) : JoinHomeStep
+    /** [others] can use [repository] too, so the person has to know whose Home it is. */
+    data class NotOnlyYou(val repository: String, val others: List<String>) : JoinHomeStep
     data class Joining(val state: JoinState) : JoinHomeStep
     data class Stopped(val reason: String) : JoinHomeStep
 }
 
 /** What GitHub says about this phone and Home's repository. */
 sealed interface HomeAccess {
-    data object Ready : HomeAccess
+    /** [others] can use an organisation's repository too. */
+    data class Ready(val others: List<String> = emptyList()) : HomeAccess
     data class SignedOut(val error: String? = null) : HomeAccess
     data class Refused(val reason: String, val url: String? = null) : HomeAccess
 }
@@ -45,7 +48,7 @@ sealed interface HomeAccess {
 internal interface HomeRepository {
     suspend fun access(): GitHubResult<RepositoryAccess>
     suspend fun isOrganisations(): GitHubResult<Boolean>
-    /** Everybody else who can use it, or has been invited to. */
+    /** Everybody else who can use it. In a person's own account, also those who have been invited to. */
     suspend fun others(): GitHubResult<List<String>>
 }
 
@@ -73,8 +76,8 @@ internal suspend fun homeAccess(owner: String, repo: String, login: String?, ask
             settings,
         )
     }
+    val others = asks.others().orRefuse { return it }
     if (own) {
-        val others = asks.others().orRefuse { return it }
         if (others.isNotEmpty()) {
             return HomeAccess.Refused(
                 "${others.joinToString()} can use $owner/$repo too, and Home is only for you. If you made this Home, take them " +
@@ -83,7 +86,7 @@ internal suspend fun homeAccess(owner: String, repo: String, login: String?, ask
             )
         }
     }
-    return HomeAccess.Ready
+    return HomeAccess.Ready(others)
 }
 
 private inline fun <T> GitHubResult<T>.orRefuse(leave: (HomeAccess.Refused) -> Nothing): T = when (this) {
@@ -158,11 +161,19 @@ class JoinHomeFlow(
         when (val can = access(owner, repo, signIn)) {
             is HomeAccess.SignedOut -> steps.value = JoinHomeStep.SignIn(owner, can.error)
             is HomeAccess.Refused -> steps.value = JoinHomeStep.NotAllowed(can.reason, can.url)
-            HomeAccess.Ready -> {
-                keep(null, 0) // Asking twice with one code would look like two devices.
-                join(code, scannedAt) { steps.value = JoinHomeStep.Joining(it) }
-            }
+            is HomeAccess.Ready ->
+                if (can.others.isEmpty()) joinNow() else steps.value = JoinHomeStep.NotOnlyYou("$owner/$repo", can.others)
         }
+    }
+
+    /** The person made the Home themselves, though others can use its repository. */
+    fun iMadeIt() {
+        if (steps.value is JoinHomeStep.NotOnlyYou) doing { joinNow() }
+    }
+
+    private suspend fun joinNow() {
+        keep(null, 0) // Asking twice with one code would look like two devices.
+        join(code, scannedAt) { steps.value = JoinHomeStep.Joining(it) }
     }
 
     fun failed(reason: String) {

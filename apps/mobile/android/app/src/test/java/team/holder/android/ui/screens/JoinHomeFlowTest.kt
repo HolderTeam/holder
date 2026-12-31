@@ -22,7 +22,7 @@ class JoinHomeFlowTest {
     private val joins = mutableListOf<String>()
     private var kept: String? = null
     private var reads = 0
-    private var access: HomeAccess = HomeAccess.Ready
+    private var access: HomeAccess = HomeAccess.Ready()
     private var address = "https://github.com/alice/home.git"
 
     private fun CoroutineScope.flow() = JoinHomeFlow(
@@ -66,6 +66,28 @@ class JoinHomeFlowTest {
     }
 
     @Test
+    fun `others who can use the repository are named before anything is asked for`() = test {
+        val flow = flow()
+        flow.iMadeIt()
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        access = HomeAccess.Ready(listOf("bob"))
+        flow.itsMine()
+        assertEquals(JoinHomeStep.NotOnlyYou("alice/home", listOf("bob")), flow.reach<JoinHomeStep.NotOnlyYou>())
+        assertTrue(joins.isEmpty())
+        flow.iMadeIt()
+        flow.reach<JoinHomeStep.Joining>()
+        assertEquals(listOf("good"), joins)
+    }
+
+    @Test
+    fun `a few people are named, and more are counted`() {
+        assertEquals("bob", named(listOf("bob")))
+        assertEquals("a, b, c, d, e and f", named(listOf("a", "b", "c", "d", "e", "f")))
+        assertEquals("a, b, c, d, e and 2 others", named(listOf("a", "b", "c", "d", "e", "f", "g")))
+    }
+
+    @Test
     fun `someone signed out signs in first`() = test {
         val flow = flow()
         flow.open("good", 0)
@@ -74,7 +96,7 @@ class JoinHomeFlowTest {
         flow.itsMine()
         assertEquals("alice", flow.reach<JoinHomeStep.SignIn>().owner)
         assertEquals("good", kept)
-        access = HomeAccess.Ready
+        access = HomeAccess.Ready()
         flow.signIn()
         flow.reach<JoinHomeStep.Joining>()
         assertEquals(listOf(false, true), asked)
@@ -139,8 +161,8 @@ class JoinHomeFlowTest {
 
     @Test
     fun `only a Home of one's own is joined`() {
-        assertEquals(HomeAccess.Ready, access("alice", "Alice", Repository()))
-        assertEquals(HomeAccess.Ready, access("alices-club", "alice", Repository(RepositoryAccess.Write, organisation = true, others = listOf("bob"))))
+        assertEquals(HomeAccess.Ready(), access("alice", "Alice", Repository()))
+        assertEquals(HomeAccess.Ready(listOf("bob")), access("alices-club", "alice", Repository(RepositoryAccess.Write, organisation = true, others = listOf("bob"))))
         // Bob lets Alice write to his, and has her scan his code.
         val his = access("bob", "alice", Repository(RepositoryAccess.Write)) as HomeAccess.Refused
         assertTrue("in bob's GitHub account" in his.reason && his.url == null)

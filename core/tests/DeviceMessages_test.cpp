@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <functional>
 #include <random>
 
 namespace fs = std::filesystem;
@@ -270,6 +271,21 @@ TEST_CASE("Nothing left on purpose stops the next exchange", "[home][add-device]
       DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
     CHECK_FALSE(server.has_messages());
   }
+  SECTION("what takes little to send and much memory to unpack") {
+    // Alike, so that Git sends one of them as its few differences from the other.
+    for (const std::size_t more : {1, 2}) {
+      server.repo.write_file("message", std::string(2 * RefMessages::kMostBytes + more, 'x'));
+      server.repo.stage_path("message");
+      server.repo.commit("Much of the same");
+      server.push({"HEAD:refs/holder/join/x/" + std::to_string(more)});
+    }
+    CHECK_THROWS_AS(server.asked("x"), holder::git::TransferTooBigError);
+    if (GENERATE(true, false))
+      server.messages("x").remove();
+    else
+      DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+    CHECK_FALSE(server.has_messages());
+  }
   auto messages = server.messages("x");
   messages.ask("a request", kNow);
   CHECK(server.asked("x").size() == 1);
@@ -302,11 +318,13 @@ namespace {
 class FailingFetches : public holder::git::RemoteGit {
  public:
   int failures = 0;
+  std::function<void()> before_fetch;
   std::string error;
   // How many commits the repository that pushed last had.
   int commits_at_push = -1;
 
   std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
+    if (before_fetch) before_fetch();
     if (failures-- > 0) throw std::runtime_error(error);
     return git_->fetch(transfer);
   }
@@ -392,4 +410,29 @@ TEST_CASE("Messages are removed without loading them", "[home][add-device]") {
   }
   CHECK(git->commits_at_push == 0);
   CHECK_FALSE(server.has_messages());
+}
+
+TEST_CASE(
+    "Names that would be too long for Windows go before anything is read",
+    "[home][add-device]"
+) {
+  Server server;
+  server.messages("a-code-has-22-letters_").ask("a request", kNow);
+  server.push({
+      "HEAD:refs/holder/join/x/" + std::string(200, 'x'),
+      "HEAD:refs/holder/" + std::string(200, 'y'),
+  });
+  const auto git = std::make_shared<FailingFetches>();
+  const holder::git::RemoteGitScope scope(git);
+  int fetches = 0;
+  git->before_fetch = [&] {
+    ++fetches;
+    for (const auto& ref : server.refs(server.root / "server"))
+      CHECK_FALSE(ref.starts_with("refs/holder/join/x/"));
+  };
+  DeviceMessages::remove_old(server.folder(), server.address, {}, kNow);
+  CHECK(fetches == 1);
+  CHECK(server.asked("a-code-has-22-letters_").size() == 1);
+  // Somebody else's.
+  CHECK(server.refs(server.root / "server").size() == 3);
 }
