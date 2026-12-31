@@ -618,6 +618,8 @@ class ProjectList {
       // was for the same repository.
       if (!listed || (seen.contains("name") && here != last)) {
         record["git_remote_url"] = *here;
+        // Somebody who sets up sync for it still wants it, and now it can come to the others.
+        if (!listed) record.erase(kRemovedAt);
       } else if (same_address(here, listed)) {
         // Another device connects to it in its own way.
       } else if (seen.contains("name")) {
@@ -988,18 +990,16 @@ class ProjectList {
   ) {
     auto record = readable_record(id);
     if (!record) return std::nullopt;
-    auto opened = open(fts, id, *record, folders);
-    if (removed(*record))
-      attempt(id, [&] {
-        // Opening can take a while, and Home may have synced meanwhile.
-        auto operation = git_.lock_operation(home_.root_path);
-        record = readable_record(id);
-        if (!record || !removed(*record)) return;
-        record->erase(kRemovedAt);
-        (*record)["updated_at"] = now_;
-        put_home_record(git_, home_, kProjectRecords, id, std::move(*record));
-      });
-    return opened;
+    if (removed(*record)) {
+      // First, as nothing would take it off later: a device that only kept it leaves it removed.
+      auto operation = git_.lock_operation(home_.root_path);
+      record = readable_record(id);
+      if (!record) return std::nullopt;
+      record->erase(kRemovedAt);
+      (*record)["updated_at"] = now_;
+      put_home_record(git_, home_, kProjectRecords, id, *record);
+    }
+    return open(fts, id, *record, folders);
   }
 
  private:

@@ -560,6 +560,56 @@ TEST_CASE("A project removed from the list goes from it on every device", "[home
     CHECK_FALSE(laptop.listed(id).contains("removed_at"));
   }
 
+  SECTION("It doesn't come back while Home can't note it") {
+    laptop.remove(id);
+    REQUIRE(remove_from_list(laptop));
+    const auto open = [&] {
+      return laptop.use([&] {
+        return home::open_missing_project(
+            laptop.db,
+            &laptop.fts,
+            laptop.git,
+            id,
+            folders,
+            ++laptop.now
+        );
+      });
+    };
+    const auto lock = fs::path(laptop.repo().get(home_id)->root_path) / ".git/index.lock";
+    std::ofstream(lock).put(' ');
+    CHECK_THROWS(open());
+    CHECK_FALSE(laptop.repo().get(id));
+    CHECK(missing(laptop, true).size() == 1);
+    fs::remove(lock);
+    CHECK(open());
+    CHECK_FALSE(laptop.listed(id).contains("removed_at"));
+  }
+
+  SECTION("One that only another device has is listed again once it syncs") {
+    const auto recipes = laptop.make("Recipes");
+    laptop.sync(home_id);
+    world.open_home_on_phone();
+    REQUIRE(phone.use([&] {
+      return home::remove_missing_project(
+          phone.db,
+          phone.git,
+          recipes.project_id,
+          folders,
+          ++phone.now
+      );
+    }));
+    phone.sync(home_id);
+    laptop.sync(home_id);
+    laptop.settle();
+    CHECK(laptop.listed(recipes.project_id).contains("removed_at"));
+    laptop.set_remote(recipes.project_id, world.server("recipes"));
+    laptop.sync(recipes.project_id);
+    laptop.sync(home_id);
+    CHECK_FALSE(laptop.listed(recipes.project_id).contains("removed_at"));
+    phone.sync(home_id);
+    CHECK(phone.repo().get(recipes.project_id));
+  }
+
   SECTION("A device that has it keeps it, without listing it again") {
     world.open_home_on_phone();
     phone.sync(id);
