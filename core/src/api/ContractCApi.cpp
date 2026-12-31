@@ -196,6 +196,8 @@ template <class Body> int run_guarded(holder_error** out_error, Body&& body) {
     return contract::detail::fail(out_error, HOLDER_ERROR_NOT_FOUND, e.what());
   } catch (const contract::Conflict& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_CONFLICT, e.what());
+  } catch (const contract::AccessDenied& e) {
+    return contract::detail::fail(out_error, HOLDER_ERROR_ACCESS_DENIED, e.what());
   } catch (const contract::KeyringUnavailable& e) {
     return contract::detail::fail(out_error, HOLDER_ERROR_KEYRING_UNAVAILABLE, e.what());
   } catch (const contract::KeyMissing& e) {

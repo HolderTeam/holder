@@ -54,6 +54,25 @@ void trust_new_server(
     const std::vector<std::string>& keys
 );
 
+// While it lives, libgit2 finds these keys for [name], another spelling of a server's name, and so
+// asks the server for one of their kinds. Nothing trusts them: the other functions here pass over
+// them, and nothing else connects by such a name. Any left by a crash go the next time.
+class KeysToAskFor {
+ public:
+  KeysToAskFor(
+      std::filesystem::path file,
+      const std::string& name,
+      int port,
+      const std::vector<std::string>& keys
+  );
+  ~KeysToAskFor();
+  KeysToAskFor(const KeysToAskFor&) = delete;
+  KeysToAskFor& operator=(const KeysToAskFor&) = delete;
+
+ private:
+  std::filesystem::path file_;
+};
+
 // Takes this very key for the server out of [file] again.
 void forget_server_key(const std::filesystem::path& file, const ServerKey& server);
 

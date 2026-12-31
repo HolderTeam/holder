@@ -77,6 +77,13 @@ struct Conflict : Error {
   using Error::Error;
 };
 
+/// The Git server answered, but doesn't let this device do it: it doesn't know the device's key or
+/// sign-in, only lets it read, or shows it no such repository. Trying again helps only once that is
+/// changed on the server.
+struct AccessDenied : Error {
+  using Error::Error;
+};
+
 /// The keyring that holds an encrypted project's key cannot be used: it is locked, or this device
 /// has none.
 struct KeyringUnavailable : Error {
@@ -4462,8 +4469,9 @@ HomeToJoin read_home_code(holder_context& context, std::string code);
 /// Not ready to use: the fixes for its security review haven't been checked yet. After an error,
 /// asking again with the same code is safe. A new code ends the earlier attempt. The attempt is
 /// this context's, and goes with it. A Git server that shows another key than the code has is a
-/// Conflict.
-/// @throws Conflict, KeyringUnavailable
+/// Conflict. AccessDenied means that the server is the right one, but the person has to let this
+/// device in there first.
+/// @throws AccessDenied, Conflict, KeyringUnavailable
 void ask_to_join_home(holder_context& context, std::string code, std::string device_name);
 
 /// Look for the other device's answer, and wait for the network. Call it every few seconds.

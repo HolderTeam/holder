@@ -13,6 +13,7 @@
 #include "git/RemoteGit.h"
 #include "home/AddDevice.h"
 #include "home/ShareHome.h"
+#include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
 
 #include <git2.h>
@@ -46,6 +47,9 @@ using holder::git::trust_server;
 
 namespace {
 
+const std::string kEcdsa =
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBN6x4r/bIEYkg"
+    "FXM+EWuFks8F6jvWt+ivKkG2n9XepKTYOEdZwSYLlSdyiz64WxPi+NpuEM3Y5k3PzTJ40dT6mQ=";
 const std::string kOne =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 const std::string kOther =
@@ -180,6 +184,27 @@ TEST_CASE("A server whose name is hashed is recognised", "[git][ssh-trust]") {
   CHECK_FALSE(known_by_another_key(file, {"example.com", 2222, kOther}));
   trust_server(file, {"git.example.com", 2222, kOther});
   CHECK(read(file) == "[git.example.com]:2222 " + kOther + "\n");
+}
+
+TEST_CASE("A key that is only asked for isn't trusted, not even after a crash", "[git]") {
+  const auto file = holder::test::make_temp_dir() / ".ssh" / "known_hosts";
+  holder::git::trust_server(file, {"other.example.com", 22, kOne});
+  const auto before = read(file);
+  {
+    const holder::git::KeysToAskFor asking(file, "GIT.EXAMPLE.COM", 22, {kOne});
+    CHECK(read(file).size() > before.size());
+    CHECK(holder::git::known_keys(file, "git.example.com", 22).empty());
+    CHECK(holder::git::known_kinds(file, "git.example.com", 22).empty());
+    std::filesystem::copy_file(file, file.parent_path() / "crashed");
+  }
+  CHECK(read(file) == before);
+
+  std::filesystem::rename(file.parent_path() / "crashed", file);
+  // It isn't in the way of trusting the server's real key.
+  holder::git::trust_new_server(file, "git.example.com", 22, {kEcdsa});
+  CHECK(holder::git::known_keys(file, "git.example.com", 22) == std::vector<std::string>{kEcdsa});
+  const holder::git::KeysToAskFor again(file, "GIT.EXAMPLE.COM", 22, {kOne});
+  CHECK(std::ranges::count(read(file), '\n') == 3); // The crashed one is gone.
 }
 
 #ifndef _WIN32
@@ -444,6 +469,33 @@ TEST_CASE(
   CHECK(trusted.status != Status::UnknownError);
 }
 
+TEST_CASE("A server shows the kind of key it's asked for", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const std::string host = GENERATE("127.0.0.1", "localhost");
+  CAPTURE(host);
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  const Server server(root / "one", port, {"ecdsa", "ed25519"});
+  const auto git = holder::git::in_process_remote_git();
+  REQUIRE(server.probe(host).status == holder::git::RemoteProbeStatus::UnknownServer);
+  // Both kinds, though this device would see only one of them by itself.
+  for (const std::size_t which : {0U, 1U})
+    CHECK(git->key_like(host, port, {server.key(which)}) == server.key(which));
+  // It says what the server has, not what was hoped for.
+  CHECK(git->key_like(host, port, {kOne}) == server.key(1));
+  // Nothing was trusted, and nothing is left of it.
+  CHECK(read(holder::git::known_servers_file()).empty());
+  CHECK(server.probe(host).status == holder::git::RemoteProbeStatus::UnknownServer);
+
+  const int other_port = free_port();
+  const Server only_ecdsa(root / "two", other_port, {"ecdsa"});
+  REQUIRE(only_ecdsa.probe(host).server);
+  CHECK_FALSE(git->key_like(host, other_port, {server.key(1)}));
+}
+
 TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
@@ -505,10 +557,10 @@ TEST_CASE("A new device trusts a server's key only once it was shown", "[git][ss
     CHECK_THROWS_AS(join({kOther, key}), std::runtime_error);
     CHECK(known() == std::vector{key});
   }
-  SECTION("not its other one, which it had no chance to prove") {
+  SECTION("its other one, which it only shows when it's asked for that kind") {
     const auto key = server.key(shows_first ? 1 : 0);
-    CHECK_THROWS_AS(join({key}), holder::model::ConflictError);
-    CHECK(known().empty());
+    CHECK_THROWS_AS(join({key}), holder::model::AccessDeniedError);
+    CHECK(known() == std::vector{key});
   }
   SECTION("neither") {
     CHECK_THROWS_AS(join({kOther}), holder::model::ConflictError);
