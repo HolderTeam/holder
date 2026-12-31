@@ -300,6 +300,8 @@ target_include_directories(holder_daemon_tests PRIVATE
 target_include_directories(holder_daemon_tests SYSTEM PRIVATE "${HOLDER_POPPLER_CPP_INCLUDE_ROOT}")
 if(MSVC)
   target_compile_options(holder_daemon_tests PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/WinEnvCompat.h")
+  # As in ../CMakeLists.txt.
+  set_property(SOURCE ../src/api/GeneratedRoutes.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 
 if(TARGET Catch2::Catch2)

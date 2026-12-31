@@ -659,6 +659,8 @@ find_package(LibArchive REQUIRED)
 include(cmake/CTranslate2Runtime.cmake)
 if(MSVC)
   set_property(SOURCE src/translation/MosesBpe.cpp APPEND PROPERTY COMPILE_OPTIONS /utf-8)
+  # A debug build of it has more sections than an object file holds without this.
+  set_property(SOURCE src/api/GeneratedRoutes.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
 endif()
 target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
   src/translation/NativeTranslation.cpp
