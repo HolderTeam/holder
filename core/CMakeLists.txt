@@ -226,6 +226,7 @@ set(HOLDER_CORE_SOURCES
   src/card/TagRepo.cpp
   src/git/EcdsaDerSigningCredentialProvider.cpp
   src/git/CommitAuthor.cpp
+  src/git/CommitText.cpp
   src/git/GitHubAccount.cpp
   src/git/GitLocks.cpp
   src/git/InterruptedPull.cpp

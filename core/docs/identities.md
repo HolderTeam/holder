@@ -467,6 +467,12 @@ or line breaks. The same validation applies through `add_claim`. The lookup
 compares both fields byte for byte, including case and accents. It never
 shortens a no-reply address or searches ordinary email or name claims.
 
+Older tools can leave names in another encoding than UTF-8. Holder reads
+those as Windows-1252, which includes Latin-1's letters, in the list of
+authors and in history. So copy the name as `list_git_authors` shows it.
+Names from other encodings get the wrong letters, but still differ from
+each other and can be confirmed.
+
 | Applicable evidence in this project | State | Reason |
 | --- | --- | --- |
 | One distinct Identity, even with several claims | `resolved` | `exact_author` |

@@ -3,6 +3,7 @@
 #include "platform/Fs.h"
 
 #include "git/CommitAuthor.h"
+#include "git/CommitText.h"
 #include "git/GitErrors.h"
 #include "git/GitLocks.h"
 #include "git/GitSocketStream.h"
@@ -140,6 +141,19 @@ static std::vector<std::string> commit_changed_paths(
   return paths;
 } // LCOV_EXCL_LINE - excluded rename arm leaves a synthetic end counter.
 
+static void read_author(const git_commit* commit, GitHistoryCommit& item) {
+  const auto* author = git_commit_author(commit);
+  if (author == nullptr) return;
+  if (author->name != nullptr) item.author_name = readable_text(author->name);
+  if (author->email != nullptr) item.author_email = readable_text(author->email);
+  item.authored_at = static_cast<long long>(author->when.time);
+}
+
+static std::string message_of(const git_commit* commit) {
+  const auto* message = git_commit_message(commit);
+  return message == nullptr ? std::string() : readable_text(message);
+}
+
 static GitHistoryCommit history_commit_from(
     git_repository* repo,
     git_commit* commit,
@@ -148,11 +162,7 @@ static GitHistoryCommit history_commit_from(
 ) {
   GitHistoryCommit item;
   item.oid = oid_to_hex(oid);
-  if (const auto* author = git_commit_author(commit); author != nullptr) {
-    if (author->name != nullptr) item.author_name = author->name;
-    if (author->email != nullptr) item.author_email = author->email;
-    item.authored_at = static_cast<long long>(author->when.time);
-  }
+  read_author(commit, item);
   if (detail == HistoryDetail::AuthorOnly) return item;
   const auto parent_count = git_commit_parentcount(commit);
   item.parent_oids.reserve(parent_count);
@@ -160,7 +170,7 @@ static GitHistoryCommit history_commit_from(
     item.parent_oids.push_back(oid_to_hex(*git_commit_parent_id(commit, i)));
   }
   item.committed_at = static_cast<long long>(git_commit_time(commit));
-  if (const auto* message = git_commit_message(commit); message != nullptr) item.message = message;
+  item.message = message_of(commit);
   item.changed_paths = commit_changed_paths(repo, commit);
   return item;
 }
@@ -1865,14 +1875,9 @@ GitHistoryPage GitRepo::history_for_paths(
     for (unsigned int i = 0; i < parent_count; ++i) {
       item.parent_oids.push_back(oid_to_hex(*git_commit_parent_id(commit, i)));
     }
-    if (const auto* author = git_commit_author(commit); author != nullptr) {
-      if (author->name != nullptr) item.author_name = author->name;
-      if (author->email != nullptr) item.author_email = author->email;
-      item.authored_at = static_cast<long long>(author->when.time);
-    }
+    read_author(commit, item);
     item.committed_at = static_cast<long long>(git_commit_time(commit));
-    if (const auto* message = git_commit_message(commit); message != nullptr)
-      item.message = message;
+    item.message = message_of(commit);
     page.commits.push_back(std::move(item));
     git_commit_free(commit);
   }

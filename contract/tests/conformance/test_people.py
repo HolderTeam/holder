@@ -778,6 +778,27 @@ def test_git_author_observations(transport, call):
         assert git("show", "-s", "--format=%an <%ae>", row["oid"]) == f"{row['name']} <{row['email']}>"
 
 
+def test_a_git_author_that_is_not_utf8(transport, call):
+    root = call("get_project")["root_path"]
+
+    def git(*args, data=None):
+        return subprocess.run(["git", "-C", root, *args], input=data, check=True, capture_output=True).stdout.strip()
+
+    parent = git("rev-parse", "HEAD")
+    who = "Amélie <am@example.org> 1700000000 +0000".encode("latin-1")
+    commit = (b"tree " + git("rev-parse", "HEAD^{tree}") + b"\nparent " + parent + b"\nauthor " + who +
+              b"\ncommitter " + who + b"\nencoding ISO-8859-1\n\nMis \xe0 jour\n")
+    oid = git("hash-object", "-t", "commit", "-w", "--stdin", data=commit)
+    git("update-ref", "HEAD", oid.decode())
+    first = call("list_git_authors", limit=1)
+    assert first["items"] == [{"oid": oid.decode(), "name": "Amélie", "email": "am@example.org",
+                               "authored_at": 1700000000}]
+    # It doesn't hide the commits before it.
+    assert call("list_git_authors", limit=1, cursor=first["next_cursor"])["items"][0]["oid"] == parent.decode()
+    activity = call("list_project_history")["activities"][0]
+    assert (activity["author"]["name"], activity["message"].strip()) == ("Amélie", "Mis à jour")
+
+
 def test_git_author_associations(call, transport):
     bob, other = (named(call, "Bob") for _ in range(2))
     person, stranger = bob["identity_id"], other["identity_id"]
