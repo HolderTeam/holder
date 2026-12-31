@@ -17,12 +17,17 @@ intended would want different things.
 | One project | **Project Settings**, in the ⋮ menu beside the project |
 | One card or document, now | Not a setting. Put it next to the card or document, such as **Translate** on an attachment |
 
-Project Settings has one page so far, **Sharing** (`src/views/sharing_settings.vala`):
-who can work on the project, and inviting them.
+Project Settings has three pages:
 
-A project will be able to override some app settings, on one **Overrides** page.
+| Page | What belongs there |
+| --- | --- |
+| **Sharing** (`src/views/sharing_settings.vala`) | Who can work on the project, and inviting them |
+| **Privacy** (`src/views/card_titles_section.vala`) | Who could read the project. The same for everybody in it |
+| **Overrides** (`src/views/overrides_settings.vala`) | App settings that you want differently in this project |
+
 Overrides are personal: they never change anything for the other people in the
-project. A rule for everybody in the project is a project setting instead.
+project. A rule for everybody in the project is a project setting instead. The
+page lists only what differs, so most projects have an empty one.
 
 Also decide who has to see the value, as that decides where it is stored: only
 this device, you on all your devices, or everybody in the project. Keys,
@@ -72,5 +77,10 @@ that every switch in Preferences starts off.
    `src/views/languages_settings.vala` for Languages. Search finds it by its
    title and description, with nothing more to do.
 3. Test in `tests/preferences_dialog_test.vala` that it is saved and applied.
-4. Look at it, wide and narrow. Start the app without `GTK_THEME` set, as that
+4. If people could want it differently in one project, let them override it: add
+   it to `choices()` in `src/views/overrides_settings.vala` with the same title,
+   call `add_overrides()` after its row in Preferences, and read it with
+   `ProjectOverrides.get_boolean()` wherever it is used. Only switches can be
+   overridden so far.
+5. Look at it, wide and narrow. Start the app without `GTK_THEME` set, as that
    variable turns off the app's normal styling.

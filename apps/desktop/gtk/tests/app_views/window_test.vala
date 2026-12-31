@@ -2931,6 +2931,72 @@ private void test_a_project_opens_its_own_settings() {
     f.destroy();
 }
 
+private void test_the_editor_follows_the_projects_own_settings() {
+    var f = new WindowFixture();
+    var lines = HolderLinux.AppSettings.KEY_HIDE_LINE_NUMBERS;
+    f.api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    HolderLinux.ProjectOverrides.set_boolean((!) f.settings, "p1", lines, true);
+    f.open();
+    assert(wait_for_condition(() => f.controller().selected_project_id() == "h1"));
+    var editor = f.window.workspace_for_tests.editor_view;
+    f.window.request_project_selection("p1");
+    assert(wait_for_condition(() => !editor.show_line_numbers));
+    f.window.request_project_selection("h1");
+    assert(wait_for_condition(() => editor.show_line_numbers));
+
+    // A setting changed for the app does nothing where the project has its own.
+    ((!) f.settings).set_boolean(lines, true);
+    HolderLinux.ProjectOverrides.set_boolean((!) f.settings, "p1", lines, false);
+    assert(!editor.show_line_numbers);
+    f.window.request_project_selection("p1");
+    assert(wait_for_condition(() => editor.show_line_numbers));
+    ((!) f.settings).set_boolean(lines, false);
+    ((!) f.settings).set_boolean(lines, true);
+    assert(editor.show_line_numbers);
+    HolderLinux.ProjectOverrides.reset((!) f.settings, "p1", lines);
+    assert(!editor.show_line_numbers);
+
+    // From Preferences to the project's own page.
+    HolderLinux.ProjectOverrides.set_boolean((!) f.settings, "p1", lines, false);
+    f.window.show_language_preferences(null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    // libadwaita 1.5 ignores close() while a dialog is still opening.
+    var opened = get_monotonic_time() + 500 * TimeSpan.MILLISECOND;
+    assert(wait_for_condition(() => get_monotonic_time() > opened));
+    ((HolderLinux.PreferencesDialog) f.window.get_visible_dialog()).overrides_requested("p1");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.ProjectSettingsDialog));
+    var dialog = (HolderLinux.ProjectSettingsDialog) f.window.get_visible_dialog();
+    assert(dialog.shown_category() == "overrides");
+    assert(wait_for_condition(() => f.shows_text("Everywhere else: On", dialog)));
+    assert(f.shows_text("1 setting changed", dialog));
+    ((!) overrides_button(((!) dialog.overrides).page, "Reset")).clicked();
+    assert(wait_for_condition(() => !f.shows_text("1 setting changed", dialog) && f.shows_text("None", dialog)));
+
+    // And back to where they were, which no longer lists the project.
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() == dialog) dialog.close();
+        return f.window.get_visible_dialog() is HolderLinux.PreferencesDialog;
+    }));
+    var preferences = (HolderLinux.PreferencesDialog) f.window.get_visible_dialog();
+    assert(preferences.shown_category() == "languages");
+    preferences.show_category("editor");
+    assert(wait_for_condition(() => f.shows_text("Hide line numbers", preferences)));
+    assert(!f.shows_text("Changed for this project", preferences));
+
+    // Not after opening the project's settings from the project list.
+    close_all_dialogs(f);
+    var again = (!) f.window.show_project_settings("p1");
+    assert(wait_for_condition(() => again.get_mapped()));
+
+    // A setting that couldn't be changed is heard of, also when the dialog has gone.
+    close_all_dialogs(f);
+    again.card_titles.error_reported("Couldn't change this setting", "no connection");
+    assert(wait_for_condition(() => f.shows_text("Couldn't change this setting: no connection")));
+    av_settle();
+    assert(f.window.get_visible_dialog() == null);
+    f.destroy();
+}
+
 private HolderLinux.SharingSettings? shown_sharing(WindowFixture f) {
     for (uint i = 0; i < f.window.dialogs.get_n_items(); i++) {
         var open = f.window.dialogs.get_item(i) as HolderLinux.ProjectSettingsDialog;
@@ -4356,6 +4422,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
+    av_add_test("/app_views/window/project_overrides", test_the_editor_follows_the_projects_own_settings);
     av_add_test("/app_views/window/menu_pages", test_the_window_menu_opens_its_pages_and_dialogs);
     av_add_test("/app_views/window/card_actions", test_card_actions_work_on_the_selected_card);
     av_add_test("/app_views/window/closing", test_closing_saves_the_window_and_says_goodbye);

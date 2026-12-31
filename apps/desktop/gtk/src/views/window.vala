@@ -223,6 +223,7 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.set_asset_preview_width(settings.get_int(AppSettings.KEY_ASSET_PREVIEW_WIDTH));
         }
         apply_persisted_preferences();
+        if (settings != null) settings.changed.connect(on_setting_changed);
         apply_editor_scheme();
         Adw.StyleManager.get_default().notify["dark"].connect(apply_editor_scheme);
         search_entry = workspace.search_entry;
@@ -413,7 +414,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
         sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
-        sidebar.project_settings_requested.connect(show_project_settings);
+        sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         sidebar.card_move_to_project_requested.connect(choose_project_for_card);
         toolbox.flowboard_card_move_to_project_requested.connect(choose_project_for_card);
@@ -1274,6 +1275,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var card = controller.get_current_card();
         var project_id = project != null ? project.project_id : null;
         inline_image_refresh.note_current_project(project_id);
+        apply_editor_settings();
         asset_preview_controller.refresh_card_attachments.begin(
             api,
             project_id,
@@ -2595,17 +2597,33 @@ public class MainWindow : Adw.ApplicationWindow {
         var style_key = settings.get_string(AppSettings.KEY_STYLE_VARIANT);
         Adw.StyleManager.get_default().set_color_scheme(AppSettings.key_to_color_scheme(style_key));
 
-        editor_view.set_show_line_numbers(!settings.get_boolean(AppSettings.KEY_HIDE_LINE_NUMBERS));
         editor_font_style.apply(
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT),
             settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
         );
+        apply_editor_settings();
+    }
+
+    // The project shown can have its own.
+    private void apply_editor_settings() {
+        if (settings == null) return;
+        var project_id = controller?.get_current_project()?.project_id;
+        editor_view.set_show_line_numbers(
+            !ProjectOverrides.get_boolean(settings, project_id, AppSettings.KEY_HIDE_LINE_NUMBERS)
+        );
         workspace.set_spell_check_enabled(
-            !settings.get_boolean(AppSettings.KEY_TURN_OFF_SPELL_CHECKING)
+            !ProjectOverrides.get_boolean(settings, project_id, AppSettings.KEY_TURN_OFF_SPELL_CHECKING)
         );
         set_inline_image_previews_enabled(
-            settings.get_boolean(AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS)
+            ProjectOverrides.get_boolean(settings, project_id, AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS)
         );
+    }
+
+    private void on_setting_changed(string key) {
+        if (key == AppSettings.KEY_HIDE_LINE_NUMBERS || key == AppSettings.KEY_TURN_OFF_SPELL_CHECKING ||
+            key == AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS || key == AppSettings.KEY_PROJECT_OVERRIDES) {
+            apply_editor_settings();
+        }
     }
 
     // An editor theme picked in Preferences stays as picked. The default one follows the app between
@@ -2700,11 +2718,14 @@ public class MainWindow : Adw.ApplicationWindow {
             settings,
             editor_font_style,
             workspace.languages.page,
-            { safe_group, new ProjectSyncGroup(sync_overview) }
+            { safe_group, new ProjectSyncGroup(sync_overview) },
+            listed_projects()
         );
         dialog.inline_image_previews_changed.connect((enabled) => {
-            set_inline_image_previews_enabled(enabled);
+            // Otherwise the changed setting is applied, unless the project shown has its own.
+            if (settings == null) set_inline_image_previews_enabled(enabled);
         });
+        dialog.overrides_requested.connect(show_project_overrides);
         workspace.languages.failed.connect(dialog.show_message);
         workspace.languages.language_found.connect(dialog.reveal);
         workspace.languages.rows_changed.connect(dialog.search_again);
@@ -2780,10 +2801,34 @@ public class MainWindow : Adw.ApplicationWindow {
     // how they ended, and are shown again when the settings are.
     private Gee.HashMap<string, SharingSettings> project_sharing = new Gee.HashMap<string, SharingSettings>();
 
-    internal void show_project_settings(string project_id) {
+    private Project[] listed_projects() {
+        Project[] projects = {};
+        for (uint i = 0; i < project_store.get_n_items(); i++) projects += (Project) project_store.get_item(i);
+        return projects;
+    }
+
+    // From Preferences, and back to the same page there afterwards. It's opened anew, as the project
+    // may have other overrides by then.
+    private void show_project_overrides(string project_id) {
+        var open = get_visible_dialog() as PreferencesDialog;
+        var category = open == null ? "editor" : ((!) open).shown_category();
+        if (open != null) ((!) open).close();
+        var dialog = show_project_settings(project_id, "overrides");
+        if (dialog == null) return;
+        var handlers = SignalScope.until_closed((!) dialog);
+        handlers.add((!) dialog, ((!) dialog).closed.connect(() => {
+            // Not when it was left for something else, or with the window.
+            Idle.add(() => {
+                if (get_mapped() && get_visible_dialog() == null) show_preferences_dialog().show_category(category);
+                return Source.REMOVE;
+            });
+        }));
+    }
+
+    internal ProjectSettingsDialog? show_project_settings(string project_id, string category = "sharing") {
         var api = controller.get_api_client();
         var project = imported_project(project_id);
-        if (api == null || project == null) return;
+        if (api == null || project == null) return null;
         var sharing = project_sharing.get(project_id);
         if (sharing == null || !((!) sharing).busy) {
             sharing = new SharingSettings((!) api, (!) project);
@@ -2792,7 +2837,14 @@ public class MainWindow : Adw.ApplicationWindow {
             ((!) sharing).new_project_requested.connect(leave_settings_for_new_project);
             project_sharing.set(project_id, (!) sharing);
         }
-        new ProjectSettingsDialog((!) project, (!) sharing).present(this);
+        var dialog = new ProjectSettingsDialog((!) api, (!) project, (!) sharing, settings);
+        // Here rather than in the dialog, which can be closed before the answer comes.
+        dialog.card_titles.error_reported.connect((title, details) => {
+            say_in_front("%s: %s".printf(title, details));
+        });
+        dialog.show_category(category);
+        dialog.present(this);
+        return dialog;
     }
 
     private void leave_settings_for_new_project() {

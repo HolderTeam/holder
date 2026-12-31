@@ -312,7 +312,7 @@ internal class EditorSaveController : Object {
 
     public bool plaintext_recovery_enabled() {
         return owner.settings == null
-            || !owner.settings.get_boolean(KEY_NO_PLAINTEXT_RECOVERY_FILES);
+            || !applies(KEY_NO_PLAINTEXT_RECOVERY_FILES);
     }
 
     public string tidy_text_for_save(string text) {
@@ -383,10 +383,15 @@ internal class EditorSaveController : Object {
         }
         return TextUtils.trim_trailing_whitespace_for_save(
             text,
-            owner.settings.get_boolean(KEY_PRESERVE_TRAILING_WHITESPACE),
-            owner.settings.get_boolean(KEY_TRIM_TWO_SPACE_HARD_BREAKS),
-            owner.settings.get_boolean(KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS)
+            applies(KEY_PRESERVE_TRAILING_WHITESPACE),
+            applies(KEY_TRIM_TWO_SPACE_HARD_BREAKS),
+            applies(KEY_TRIM_WHITESPACE_IN_CODE_BLOCKS)
         );
+    }
+
+    // In the open card's project, which can have its own choice.
+    private bool applies(string key) {
+        return ProjectOverrides.get_boolean((!) owner.settings, owner.current_card?.project_id, key);
     }
 
     public void on_editor_content_changed() {
