@@ -537,7 +537,7 @@ public class MainWindow : Adw.ApplicationWindow {
         ai_panel.assignments.saved.connect((project_id) => {
             controller.refresh_ai_cards.begin(project_id);
         });
-        toolbox.history_tool.assignment_undone.connect((project_id) => {
+        toolbox.project_history_tool.assignment_undone.connect((project_id) => {
             controller.refresh_ai_cards.begin(project_id);
         });
         toolbox.git_project_pulled.connect((project_id) => {
