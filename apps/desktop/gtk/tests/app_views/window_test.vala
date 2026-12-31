@@ -4479,7 +4479,18 @@ private void test_help_and_local_info_leave_the_open_card_alone() {
     f.destroy();
 }
 
+// The Assistant's assignments are in the project's history, not in a card's.
+private void test_undoing_an_assignment_refreshes_the_cards() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var lists = f.api.list_cards_calls;
+    f.window.workspace_for_tests.toolbox.project_history_tool.assignment_undone("p1");
+    assert(wait_for_condition(() => f.api.list_cards_calls > lists));
+    f.destroy();
+}
+
 internal void register_window_tests() {
+    av_add_test("/app_views/window/assignment_undone", test_undoing_an_assignment_refreshes_the_cards);
     av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
