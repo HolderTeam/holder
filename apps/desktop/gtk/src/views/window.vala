@@ -466,7 +466,6 @@ public class MainWindow : Adw.ApplicationWindow {
         root_paned.set_resize_start_child(true);
         root_paned.set_shrink_start_child(false);
         root_paned.set_position(last_sidebar_position);
-        install_window_shortcuts();
 
         main_controller_signal_binder = new MainControllerSignalBinder(
             new WindowMainControllerSignalSource(controller),
@@ -711,28 +710,6 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
-    private void install_window_shortcuts() {
-        var shortcuts = new Gtk.EventControllerKey();
-        shortcuts.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
-        shortcuts.key_pressed.connect((keyval, keycode, state) => {
-            var modifiers = state & (
-                Gdk.ModifierType.CONTROL_MASK |
-                Gdk.ModifierType.SHIFT_MASK |
-                Gdk.ModifierType.ALT_MASK |
-                Gdk.ModifierType.SUPER_MASK
-            );
-            if (keyval != Gdk.Key.F9 || modifiers != 0) {
-                return false;
-            }
-            if (toolbox.terminal_captures_application_shortcuts(get_focus())) {
-                return false;
-            }
-            workspace.toggle_toolbox();
-            return true;
-        });
-        root_paned.add_controller(shortcuts);
-    }
-
     private async void run_update_check() {
         var candidate = yield update_check_service.check_if_due(settings, HolderLinux.VERSION);
         if (candidate == null) {
@@ -909,8 +886,8 @@ public class MainWindow : Adw.ApplicationWindow {
         confirm_move_card_to_trash(card_id);
     }
 
-    internal void handle_toggle_toolbox_action() {
-        workspace.toggle_toolbox();
+    internal void handle_toggle_terminal_action() {
+        workspace.toggle_terminal();
     }
 
     internal void handle_find_replace_action() {
@@ -986,15 +963,6 @@ public class MainWindow : Adw.ApplicationWindow {
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
-    }
-
-    internal void on_workspace_toolbox_toggled(bool visible) {
-        workspace.set_toolbox_visible(visible);
-        if (visible) {
-            toolbox.log_debug("Toolbox opened");
-            return;
-        }
-        toolbox.log_debug("Toolbox closed");
     }
 
     internal void on_workspace_troubleshooting_requested() {
@@ -1284,10 +1252,6 @@ public class MainWindow : Adw.ApplicationWindow {
             ai_panel.refresh_nudges(app_state_store.selection.project_id, app_state_store.selection.card_id);
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
-    }
-
-    internal void on_navigation_loading_changed(bool loading) {
-        toolbox.set_navigation_loading(loading);
     }
 
     private void refresh_current_card_attachments() {

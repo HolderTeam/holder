@@ -3,7 +3,6 @@ namespace HolderLinux {
 internal interface IWindowStateEventSink : Object {
     public abstract void on_root_paned_position_changed(int position);
     public abstract void on_app_state_changed();
-    public abstract void on_navigation_loading_changed(bool loading);
 }
 
 internal interface IPanedPositionSource : Object {
@@ -40,9 +39,6 @@ internal class WindowStateEventBinder : Object {
         });
         app_state_store.state_changed.connect(() => {
             sink.on_app_state_changed();
-        });
-        selection_transition_controller.navigation_loading_changed.connect((loading) => {
-            sink.on_navigation_loading_changed(loading);
         });
     }
 }

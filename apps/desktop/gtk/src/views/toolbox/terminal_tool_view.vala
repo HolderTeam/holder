@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class TerminalToolView : Object, IToolShellAdapter {
+public class TerminalToolView : Object {
     private Gtk.Box terminal_actions_bar; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Button terminal_new_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Notebook terminal_notebook; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -8,16 +8,11 @@ public class TerminalToolView : Object, IToolShellAdapter {
     private TerminalController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
     public Gtk.Widget widget { get; private set; }
-    public string tool_id {
-        owned get { return "terminals"; }
-    }
-    public string tool_label {
-        owned get { return "Terminals"; }
-    }
-
     public signal void debug_log_requested(string line);
     public signal void toast_requested(string message);
     public signal void copy_to_card_requested(string text);
+    // The last tab was closed, or its program ended.
+    public signal void last_closed();
 
     public TerminalToolView() {
         controller = new TerminalController();
@@ -28,38 +23,15 @@ public class TerminalToolView : Object, IToolShellAdapter {
         return terminal_actions_bar;
     }
 
-    public Gtk.Widget get_content_widget() {
-        return widget;
+    // Starts a shell when none is running, and puts the cursor in the terminal on show.
+    public void open() {
+        if (terminal_notebook.get_n_pages() == 0) add_terminal_tab();
+        focus_terminal();
     }
 
-    public bool captures_application_shortcuts(Gtk.Widget? focus) {
-        Gtk.Widget? current = focus;
-        while (current != null) {
-            if (current is Vte.Terminal) {
-                return true;
-            }
-            if (current == widget) {
-                break;
-            }
-            current = current.get_parent();
-        }
-        return false;
-    }
-
-    public ToolScopeSnapshot get_scope_snapshot(Project? selected_project, CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot(tool_id, tool_label, selected_project, selected_card);
-    }
-
-    public async bool navigate_to_projects_root(string? selected_project_id) {
-        return true;
-    }
-
-    public async bool navigate_to_project_root(string project_id) {
-        return true;
-    }
-
-    public async bool navigate_to_card(string card_id) {
-        return true;
+    private void focus_terminal() {
+        var page = terminal_notebook.get_nth_page(terminal_notebook.get_current_page());
+        if (page != null) ((!) page).grab_focus();
     }
 
     public void bind_context(Gtk.SingleSelection project_selection,
@@ -68,24 +40,24 @@ public class TerminalToolView : Object, IToolShellAdapter {
     }
 
     private Gtk.Widget build_terminal_tab() {
-        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
         terminal_actions_bar = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-        terminal_actions_bar.set_hexpand(true);
         terminal_new_btn = new Gtk.Button.from_icon_name("list-add-symbolic");
         terminal_new_btn.set_tooltip_text("New Terminal");
         terminal_new_btn.add_css_class("flat");
         terminal_new_btn.clicked.connect(() => {
             add_terminal_tab();
+            focus_terminal();
         });
         terminal_actions_bar.append(terminal_new_btn);
 
         terminal_notebook = new Gtk.Notebook();
         terminal_notebook.set_vexpand(true);
         terminal_notebook.set_hexpand(true);
+        terminal_notebook.set_show_border(false);
+        terminal_notebook.set_show_tabs(false);
 
         box.append(terminal_notebook);
-
-        add_terminal_tab();
         return box;
     }
 
@@ -95,6 +67,7 @@ public class TerminalToolView : Object, IToolShellAdapter {
         terminal.set_hexpand(true);
         terminal.set_scrollback_lines(10000);
         configure_terminal_interactions(terminal);
+        terminal.child_exited.connect(on_child_exited);
         var fallback_title = controller.fallback_title_for_index(next_terminal_index);
 
         var shell = controller.resolve_shell(Environment.get_variable("SHELL"));
@@ -131,7 +104,12 @@ public class TerminalToolView : Object, IToolShellAdapter {
         next_terminal_index++;
         terminal_notebook.append_page(terminal, tab_label);
         terminal_notebook.set_tab_reorderable(terminal, true);
+        terminal_notebook.set_show_tabs(terminal_notebook.get_n_pages() > 1);
         terminal_notebook.set_current_page(terminal_notebook.get_n_pages() - 1);
+    }
+
+    private void on_child_exited(Vte.Terminal terminal, int status) {
+        close_terminal_page(terminal);
     }
 
     private void configure_terminal_interactions(Vte.Terminal terminal) {
@@ -259,10 +237,12 @@ public class TerminalToolView : Object, IToolShellAdapter {
         debug_log_requested("Terminal tab closed");
 
         var next = controller.page_to_select_after_close(page_index, terminal_notebook.get_n_pages());
+        terminal_notebook.set_show_tabs(terminal_notebook.get_n_pages() > 1);
         if (next < 0) {
-            add_terminal_tab();
+            last_closed();
         } else {
             terminal_notebook.set_current_page(next);
+            focus_terminal();
         }
     }
 }

@@ -15,7 +15,7 @@ internal struct SidePanels {
 }
 
 internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only coverage artifact
-    private const double DEFAULT_TOOLBOX_FRACTION = 0.5;
+    private const double DEFAULT_TERMINAL_FRACTION = 0.4;
     private const int MIN_AI_PANEL_WIDTH = 360;
     private const int MAX_AI_PANEL_WIDTH = 720;
     private const double DEFAULT_AI_PANEL_FRACTION = 0.38;
@@ -109,8 +109,8 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
         return DEFAULT_CARD_DETAILS_WIDTH;
     }
 
-    public static int initial_toolbox_position(int paned_height, int min_top, int max_top) {
-        var target_top = (int) ((double) paned_height * (1.0 - DEFAULT_TOOLBOX_FRACTION));
+    public static int initial_terminal_position(int paned_height, int min_top, int max_top) {
+        var target_top = (int) ((double) paned_height * (1.0 - DEFAULT_TERMINAL_FRACTION));
         return clamp_position(target_top, min_top, max_top);
     }
 
