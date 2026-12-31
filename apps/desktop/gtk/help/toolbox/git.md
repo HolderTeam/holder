@@ -38,7 +38,9 @@ A project that isn't encrypted can be read by anyone who can open its repository
 
 Even when a project is encrypted, its server can see the project's name, who changed it and when, and how many cards and files it has. It sees each card, file and storage location only as an ID, never by name.
 
-If you'd rather read a project's history with ordinary Git tools, turn on **Include card titles in Git history**. The server can then read those names, for changes from then on. Turning it off again doesn't remove what is already in the history. In Holder, **History** always shows the names.
+If you'd rather read a project's history with ordinary Git tools, turn on **Include card titles in Git history**. The server can then read those names, for changes from then on. In Holder, **History** always shows the names.
+
+Before an encrypted project first syncs, Holder takes the names out of its older history too, unless you've turned that setting on. Once a project has synced, the names its server already has stay there, even if you turn the setting off.
 
 ## Using Holder on another device
 
