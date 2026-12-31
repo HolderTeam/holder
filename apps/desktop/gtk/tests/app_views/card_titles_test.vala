@@ -38,7 +38,7 @@ private void test_card_titles_are_off_until_somebody_turns_them_on() {
     section.set_api_client(api);
     section.set_project(card_titles_project("one"));
     av_settle();
-    assert(section.widget.get_visible());
+    assert(section.page.get_visible());
     assert(!section.row.get_active());
     assert(api.writes.size == 0); // Showing it isn't choosing it.
 
@@ -85,7 +85,7 @@ private void test_card_titles_come_back_after_a_slow_save() {
     av_settle();
     api.finish_save();
     av_settle();
-    assert(section.widget.get_visible());
+    assert(section.page.get_visible());
     assert(section.row.get_active() && section.row.get_sensitive());
     assert(api.writes.size == 1);
 }
@@ -96,19 +96,19 @@ private void test_card_titles_are_only_offered_where_they_mean_something() {
     section.set_api_client(api);
     section.set_project(card_titles_project("plain", "plain"));
     av_settle();
-    assert(!section.widget.get_visible() && api.reads == 0);
+    assert(!section.page.get_visible() && api.reads == 0);
 
     section.set_project(card_titles_project("one"));
     av_settle();
-    assert(section.widget.get_visible());
+    assert(section.page.get_visible());
     // One that waits for its first sync has no settings yet.
     api.failure = "waiting";
     section.set_project(card_titles_project("two"));
     av_settle();
-    assert(!section.widget.get_visible());
+    assert(!section.page.get_visible());
     section.set_project(null);
     section.set_api_client(null);
-    assert(!section.widget.get_visible());
+    assert(!section.page.get_visible());
 }
 
 internal void register_card_titles_tests() {

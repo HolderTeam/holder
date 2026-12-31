@@ -90,6 +90,11 @@ void set_git_credentials(const holder_context& context, holder::git::RealGitOps&
 // project is locked.
 void settle_project_list(const holder_context& context);
 
+// Finishes merging two Homes, if Holder was stopped while it did. Doesn't use the network, so what
+// has to be sent first waits for the next sync. Before anything reads or syncs a project. Never
+// throws: the next start tries again.
+void finish_home_at_start(holder_context& context);
+
 } // namespace holder::capi
 
 struct holder_error {

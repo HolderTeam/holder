@@ -625,6 +625,20 @@ std::optional<long long> CardRepo::last_change_at(const std::string& project_id)
   return latest;
 }
 
+bool CardRepo::has_types(const std::string& project_id) const {
+  static constexpr const char* SQL = "SELECT EXISTS(SELECT 1 FROM cards WHERE project_id = ? "
+                                     "AND card_type IS NOT NULL AND deleted_at IS NULL);";
+  sqlite3_stmt* stmt = nullptr;
+  if (sqlite3_prepare_v2(db_.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK)
+    throw_sqlite(db_.handle(), "prepare check card types failed");
+  sqlite3_bind_text(stmt, 1, project_id.c_str(), -1, SQLITE_TRANSIENT);
+  const int rc = sqlite3_step(stmt);
+  const bool found = rc == SQLITE_ROW && sqlite3_column_int(stmt, 0) != 0;
+  sqlite3_finalize(stmt);
+  if (rc != SQLITE_ROW) throw_sqlite(db_.handle(), "check card types failed");
+  return found;
+}
+
 int CardRepo::count_listed_roots(const std::string& project_id) const {
   const std::string sql = "SELECT COUNT(*) FROM cards "
                           "WHERE project_id = ? AND parent_card_id IS NULL AND deleted_at IS NULL "

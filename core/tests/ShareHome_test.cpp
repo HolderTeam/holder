@@ -138,7 +138,14 @@ struct Device {
           &fts,
           git,
           id,
-          {.pull = pull, .push = true, .branch = "", .now = kNow}
+          {.pull = pull,
+           .push = true,
+           .branch = "",
+           .now = kNow,
+           .finish_home =
+               [&](const std::string& home) {
+                 contract::use_project_as_home(context, home);
+               }}
       );
       INFO(synced.pull.error_message.value_or("") << synced.push.error_message.value_or(""));
       REQUIRE(synced.succeeded());

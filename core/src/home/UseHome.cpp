@@ -175,7 +175,8 @@ void use_home(
     holder::git::GitOps& git,
     const std::string& project_id,
     const std::function<void(const Project&)>& before_removal,
-    long long now
+    long long now,
+    const std::function<void()>& send
 ) {
   const auto list_lock = hold_project_list();
   holder::project::ProjectRepo repo(db);
@@ -209,6 +210,7 @@ void use_home(
   const auto note = fs::path(chosen->root_path) / kTakingInPath;
   const auto finish = [&](const std::string& from) {
     point_links_at(db, git, from, *chosen);
+    forget_copying(*chosen);
     fs::remove(note);
   };
   const auto joined = [&] {
@@ -222,6 +224,7 @@ void use_home(
     return;
   }
   std::vector<std::string> added;
+  bool can_undo = !started;
   const bool untouched = [&] {
     // Held until it is gone: a card written meanwhile finds no project, instead of being lost.
     const auto operation = git.lock_operation(own->root_path);
@@ -230,18 +233,34 @@ void use_home(
     if (!gone && holder::project::is_unread(own->root_path))
       throw holder::model::ConflictError("this device's Home can't be read yet");
     const bool nothing_in_it = !gone && unused(db, *own);
-    if (!gone && !nothing_in_it && own->git_remote_url && !own->git_remote_url->empty())
-      throw holder::model::ConflictError(
-          "this device's Home syncs somewhere of its own, so it can't become part of another"
-      );
     const auto arriving = git.lock_operation(chosen->root_path);
     try {
       if (!nothing_in_it) {
+        const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
+        if (!gone && !taken_in && own->git_remote_url && !own->git_remote_url->empty()) {
+          // Without this note, its other devices would keep it for good.
+          if (!get_home_record(*own, kMovedRecords, chosen->project_id))
+            throw holder::model::ConflictError(
+                "this device's Home has to tell its other devices first, so try again"
+            );
+          try {
+            check_is_sent(*own);
+          } catch (const NotSentYet&) {
+            if (!send) throw;
+            send();
+            check_is_sent(*own);
+          }
+        }
         // Its cards are in both until the end. This says to go on, if Holder is stopped before
         // that.
         holder::core::RealFs().write_file(note, own->project_id);
-        added = gone ? save_readable_into(db, git, *own, *chosen, now)
-                     : copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
+        if (taken_in) {
+          can_undo = false; // It changes cards that are there.
+          (void)copy_changes_into(git, *own, *chosen, *taken_in, now);
+        } else {
+          added = gone ? save_readable_into(db, git, *own, *chosen, now)
+                       : copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
+        }
       }
       make_home(git, *chosen);
       // One that can't be read has nothing to hand over. The projects here are listed again.
@@ -263,7 +282,7 @@ void use_home(
       holder::project::clear_deleted_here(own->root_path);
       // An earlier attempt left copies that can't be told from the Home's own cards, and it doesn't
       // sync while they are in both. So the note stays, and the next start tries again.
-      if (started) throw;
+      if (!can_undo) throw;
       try {
         remove_copies(git, *chosen, added);
         fs::remove(note, ignored);
@@ -295,15 +314,22 @@ bool home_stays(holder::platform::Db& db) {
 
 std::optional<std::string> home_to_finish(holder::platform::Db& db) {
   const auto projects = holder::project::ProjectRepo(db).list();
+  const auto is_here = [](const Project& project) {
+    return !fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+  };
   for (const auto& project : projects)
-    if (being_taken_in(project)) return project.project_id;
-  for (const auto& project : projects) {
-    const fs::path root = project.root_path;
-    if (fs::exists(root / kJoinedHomePath) &&
-        !fs::exists(root / holder::project::kPendingRecoveryPath))
+    if (being_taken_in(project) && is_here(project)) return project.project_id;
+  for (const auto& project : projects)
+    if (fs::exists(fs::path(project.root_path) / kJoinedHomePath) && is_here(project))
       return project.project_id;
-  }
   return std::nullopt;
 }
+
+void take_in_later(const Project& home, const std::string& from) {
+  if (!is_taking_in(home))
+    holder::core::RealFs().write_file(fs::path(home.root_path) / kTakingInPath, from);
+}
+
+bool is_taking_in(const Project& home) { return being_taken_in(home).has_value(); }
 
 } // namespace holder::home
