@@ -873,6 +873,10 @@ class ProjectList {
     auto opened = open(fts, id, *record, folders);
     if (removed(*record))
       attempt(id, [&] {
+        // Opening can take a while, and Home may have synced meanwhile.
+        auto operation = git_.lock_operation(home_.root_path);
+        record = readable_record(id);
+        if (!record || !removed(*record)) return;
         record->erase(kRemovedAt);
         (*record)["updated_at"] = now_;
         put_home_record(git_, home_, kProjectRecords, id, std::move(*record));

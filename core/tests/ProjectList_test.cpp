@@ -531,6 +531,35 @@ TEST_CASE("A project removed from the list goes from it on every device", "[home
     CHECK(missing(laptop).size() == 1);
   }
 
+  SECTION("Bringing it back keeps what Home learns meanwhile") {
+    laptop.remove(id);
+    fs::remove_all(finished.root_path);
+    REQUIRE(remove_from_list(laptop));
+    const auto moved = world.server("moved");
+    int syncs = 0;
+    laptop.use([&] {
+      const auto home_syncs = [&](const std::string&) {
+        const auto home_project = *laptop.repo().get(home_id);
+        auto record = *home::get_home_record(home_project, "projects", id);
+        record["git_remote_url"] = moved;
+        home::put_home_record(laptop.git, home_project, "projects", id, record);
+        ++syncs;
+        return std::vector<fs::path>{};
+      };
+      REQUIRE(home::open_missing_project(
+          laptop.db,
+          &laptop.fts,
+          laptop.git,
+          id,
+          home_syncs,
+          ++laptop.now
+      ));
+    });
+    CHECK(syncs == 1);
+    CHECK(laptop.listed(id)["git_remote_url"] == moved);
+    CHECK_FALSE(laptop.listed(id).contains("removed_at"));
+  }
+
   SECTION("A device that has it keeps it, without listing it again") {
     world.open_home_on_phone();
     phone.sync(id);
