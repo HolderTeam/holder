@@ -307,7 +307,9 @@ def test_real_card_and_location_inputs_preserve_existing_semantics():
     locations = sys.modules["interface.locations.models"]
     assert cards.CardUpdate().model_dump() == {"overwrite": False}
     assert cards.CardUpdate(parent_card_id=None).model_dump() == {"parent_card_id": None, "overwrite": False}
-    assert cards.NewCard(title="Card").model_dump() == {"title": "Card", "content": "", "parent_card_id": None}
+    assert cards.NewCard(title="Card").model_dump() == {
+        "title": "Card", "content": "", "parent_card_id": None, "written_by_ai": False,
+    }
     assert locations.NewStorageLocation(project_id="p", name="Assets", provider="local_directory",
                                         location_id="").location_id == ""
     assert locations.StorageLocationUpdate(configuration={}).model_dump() == {"configuration": {}}

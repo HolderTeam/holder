@@ -12,6 +12,43 @@
 
 #include <string>
 
+TEST_CASE(
+    "AI credit follows the exact card text across checkouts and external edits",
+    "[card_front_matter][ai-credit]"
+) {
+  using namespace holder::core;
+  ParsedCardFile file;
+  file.card.card_id = "abcd1234";
+  file.card.project_id = "home";
+  file.card.title = "Résumé";
+  file.body = "First\nSecond\n";
+  file.other_fields.push_back({"future", "future: keep\n"});
+  CHECK_FALSE(written_by_ai(file));
+  set_ai_credit(file, true);
+  const auto raw = render_card_file(file);
+  REQUIRE(raw.find("ai_text_blob: ") != std::string::npos);
+  CHECK(written_by_ai(parse_card_file(raw)));
+  std::string windows;
+  for (const auto c : raw) {
+    if (c == '\n') windows += '\r';
+    windows += c;
+  }
+  CHECK(written_by_ai(parse_card_file(windows)));
+  auto edited = parse_card_file(raw + "Third\n");
+  CHECK_FALSE(written_by_ai(edited));
+  edited.body = file.body;
+  edited.card.title += " revised";
+  CHECK_FALSE(written_by_ai(edited));
+  set_ai_credit(edited, true);
+  CHECK(written_by_ai(parse_card_file(render_card_file(edited))));
+  set_ai_credit(edited, false);
+  CHECK_FALSE(written_by_ai(edited));
+  REQUIRE(edited.other_fields.size() == 1);
+  CHECK(edited.other_fields.front().name == "future");
+  edited.other_fields.push_back({"ai_text_blob", "ai_text_blob: [broken]\n"});
+  CHECK_FALSE(written_by_ai(edited));
+}
+
 TEST_CASE("parse_card_file reads front matter and body", "[card_front_matter]") {
   const std::string raw = "---\n"
                           "card_id: abcd1234\n"

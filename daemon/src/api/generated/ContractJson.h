@@ -3755,6 +3755,7 @@ inline json codec<holder::contract::Card>::encode(const holder::contract::Card& 
   result["removable_tags"] = codec<std::vector<std::string>>::encode(value.removable_tags);
   result["prompted"] = value.prompted ? codec<holder::contract::CardPrompt>::encode(*value.prompted)
                                       : json(nullptr);
+  result["written_by_ai"] = codec<bool>::encode(value.written_by_ai);
   return result;
 }
 inline holder::contract::Card codec<holder::contract::Card>::decode(const json& value) {
@@ -3765,7 +3766,7 @@ inline holder::contract::Card codec<holder::contract::Card>::decode(const json& 
         it.key() != "created_at" && it.key() != "updated_at" && it.key() != "deleted_at" &&
         it.key() != "card_type" && it.key() != "content" && it.key() != "revision" &&
         it.key() != "tags" && it.key() != "tag_occurrences" && it.key() != "removable_tags" &&
-        it.key() != "prompted")
+        it.key() != "prompted" && it.key() != "written_by_ai")
       throw std::invalid_argument("Card has no field " + it.key());
   holder::contract::Card out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -3902,6 +3903,12 @@ inline holder::contract::Card codec<holder::contract::Card>::decode(const json& 
     out.prompted = codec<holder::contract::CardPrompt>::decode(item);
   } else if (!value.contains("prompted")) {
     throw std::invalid_argument("prompted is required");
+  }
+  if (value.contains("written_by_ai") && !value.at("written_by_ai").is_null()) {
+    const auto& item = value.at("written_by_ai");
+    out.written_by_ai = decode_field<bool>(item, "written_by_ai");
+  } else {
+    throw std::invalid_argument("written_by_ai is required and must not be null");
   }
   return out;
 }
@@ -7959,6 +7966,7 @@ inline json codec<holder::contract::RecoverySnapshotCard>::encode(
   result["locations"] = codec<std::vector<holder::contract::RecoverySnapshotLocation>>::encode(
       value.locations
   );
+  result["written_by_ai"] = codec<bool>::encode(value.written_by_ai);
   return result;
 }
 inline holder::contract::RecoverySnapshotCard codec<holder::contract::RecoverySnapshotCard>::decode(
@@ -7971,7 +7979,7 @@ inline holder::contract::RecoverySnapshotCard codec<holder::contract::RecoverySn
         it.key() != "tags" && it.key() != "card_type" && it.key() != "prompted" &&
         it.key() != "parent_card_id" && it.key() != "sort_key" && it.key() != "created_at" &&
         it.key() != "updated_at" && it.key() != "links" && it.key() != "milestones" &&
-        it.key() != "resources" && it.key() != "locations")
+        it.key() != "resources" && it.key() != "locations" && it.key() != "written_by_ai")
       throw std::invalid_argument("RecoverySnapshotCard has no field " + it.key());
   holder::contract::RecoverySnapshotCard out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -8114,6 +8122,12 @@ inline holder::contract::RecoverySnapshotCard codec<holder::contract::RecoverySn
         decode_field<std::vector<holder::contract::RecoverySnapshotLocation>>(item, "locations");
   } else {
     throw std::invalid_argument("locations is required and must not be null");
+  }
+  if (value.contains("written_by_ai") && !value.at("written_by_ai").is_null()) {
+    const auto& item = value.at("written_by_ai");
+    out.written_by_ai = decode_field<bool>(item, "written_by_ai");
+  } else {
+    throw std::invalid_argument("written_by_ai is required and must not be null");
   }
   return out;
 }
@@ -14694,13 +14708,15 @@ inline json codec<holder::contract::NewCard>::encode(const holder::contract::New
   if (value.sort_key) result["sort_key"] = codec<double>::encode(*value.sort_key);
   if (value.created_at) result["created_at"] = codec<long long>::encode(*value.created_at);
   if (value.updated_at) result["updated_at"] = codec<long long>::encode(*value.updated_at);
+  result["written_by_ai"] = codec<bool>::encode(value.written_by_ai);
   return result;
 }
 inline holder::contract::NewCard codec<holder::contract::NewCard>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a NewCard object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "title" && it.key() != "content" && it.key() != "parent_card_id" &&
-        it.key() != "sort_key" && it.key() != "created_at" && it.key() != "updated_at")
+        it.key() != "sort_key" && it.key() != "created_at" && it.key() != "updated_at" &&
+        it.key() != "written_by_ai")
       throw std::invalid_argument("NewCard has no field " + it.key());
   holder::contract::NewCard out;
   if (value.contains("title") && !value.at("title").is_null()) {
@@ -14751,6 +14767,12 @@ inline holder::contract::NewCard codec<holder::contract::NewCard>::decode(const 
     out.updated_at = decode_field<long long>(item, "updated_at");
   } else if (value.contains("updated_at")) {
     throw std::invalid_argument("updated_at must not be null");
+  }
+  if (value.contains("written_by_ai") && !value.at("written_by_ai").is_null()) {
+    const auto& item = value.at("written_by_ai");
+    out.written_by_ai = decode_field<bool>(item, "written_by_ai");
+  } else if (value.contains("written_by_ai")) {
+    throw std::invalid_argument("written_by_ai must not be null");
   }
   return out;
 }

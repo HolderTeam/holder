@@ -604,7 +604,7 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
         advance(job, item, exists ? "existing" : "review");
         continue;
       }
-      summary = contract::NewCard{title, "", parent, key, {}, {}};
+      summary = contract::NewCard{title, "", parent, key, {}, {}, true};
     }
     if (answer) {
       accept_answer(job, *answer);
@@ -778,7 +778,10 @@ AssignmentScope preview_assignment(
          {"status", "not_attempted"}}
     );
     if (scope.destination) {
-      if (scope.summaries()) items.back()["source_id"] = id;
+      if (scope.summaries()) {
+        items.back()["source_id"] = id;
+        items.back()["written_by_ai"] = true;
+      }
       scope.destination->source_titles.push_back(note->title);
       items.back()["target_id"] = scope.destination->id;
     }

@@ -352,6 +352,9 @@ fun CardViewScreen(
                         verticalArrangement = Arrangement.SpaceBetween,
                     ) {
                       Column {
+                        if (stored?.writtenByAi == true && stored?.text?.content == current.value) {
+                            AiCredit()
+                        }
                         if (!focusMode) {
                             CardTags(
                                 projectId = projectId,

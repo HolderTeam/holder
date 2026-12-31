@@ -58,6 +58,9 @@ def exercise_history(daemon, privacy, monkeypatch):
                    change("tag", "gardening"), change("link", "A")], "Original")
     result = first()
     assert [row["status"] for row in result] == ["created", "updated", "added", "added"]
+    assert not card["written_by_ai"]
+    assert api.call("get_card", **key)["written_by_ai"]
+    assert api.call("get_card", project_id=project, card_id=result[0]["card_id"])["written_by_ai"]
     saved, = history()
     assert "Private" not in str(saved) and "gardening" not in str(saved)
     assert len({row["commit_oid"] for row in saved["changes"]}) == 4
@@ -65,6 +68,8 @@ def exercise_history(daemon, privacy, monkeypatch):
     api.call("update_card", **key, update={"content": "Later human edit", "overwrite": True})
     api.call("update_card", project_id=project, card_id=result[0]["card_id"],
              update={"title": "Renamed later", "overwrite": True})
+    assert not api.call("get_card", **key)["written_by_ai"]
+    assert not api.call("get_card", project_id=project, card_id=result[0]["card_id"])["written_by_ai"]
     second = apply([change("tag", "botany")])
     assert second()[0]["status"] == "added"
     assert first() == result
@@ -85,7 +90,9 @@ def exercise_history(daemon, privacy, monkeypatch):
         message = messages[row["commit_oid"]]
         assert "Assistant" in message and "Private" not in message and "gardening" not in message
         if row["kind"] == "create":
-            assert message == "Assistant plan added a card"
+            assert message == "Assistant wrote a card"
+        if row["kind"] == "edit":
+            assert message == "Assistant rewrote the card text"
         if row["kind"] == "link":
             assert message == "Assistant plan added a link"
         status, response = daemon.request(

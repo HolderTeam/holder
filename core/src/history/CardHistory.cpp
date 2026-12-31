@@ -71,7 +71,8 @@ Snapshot snapshot_at(
 std::string kind_for(const holder::git::GitHistoryCommit& commit) {
   const auto& message = commit.message;
   if (commit.parent_oids.size() > 1 || message.rfind("Merge ", 0) == 0) return "merged";
-  if (message == kPlanCreate || message.rfind("Add card ", 0) == 0) return "created";
+  if (message == kAiCreate || message == kPlanCreate || message.rfind("Add card ", 0) == 0)
+    return "created";
   if (message == kPlanLink || message == kPlanUndoLink) return "links";
   if (message.rfind("Move card ", 0) == 0) return "moved";
   if (message.rfind("Update links for ", 0) == 0 || message.rfind("Attach ", 0) == 0) {
@@ -89,8 +90,8 @@ bool may_group(const CardHistoryEntry& newer, const holder::git::GitHistoryCommi
   // An approved change is a distinct decision even if the same person
   // saves another edit a second later.
   const auto separate = [](const std::string& message) {
-    return message == kPlanEdit || message == kPlanUndoEdit || message == kPlanTag ||
-           message == kPlanUndoTag;
+    return message == kAiEdit || message == kPlanEdit || message == kPlanUndoEdit ||
+           message == kPlanTag || message == kPlanUndoTag;
   };
   if (separate(older.message) || (!newer.saves.empty() && separate(newer.saves.front().message)))
     return false;
@@ -747,6 +748,9 @@ CardHistoryPage CardHistoryService::list(
         snapshot_at(repo, project, card_id, entry.last_oid),
         entry.kind
     );
+    if (!entry.saves.empty() &&
+        (entry.saves.front().message == kAiCreate || entry.saves.front().message == kAiEdit))
+      entry.summary = "Written by AI · " + entry.summary;
   }
   return page;
 }

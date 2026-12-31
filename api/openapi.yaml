@@ -13013,6 +13013,8 @@ components:
       properties:
         title: {type: string, title: Title, description: A nonblank single line of up to 512 UTF-8 bytes.}
         content: {type: string, title: Content, description: 'The reviewed Markdown body, up to 32 KiB.'}
+        edited_by_user: {type: boolean, title: Edited By User, description: The reviewer changed the proposed
+            title or body before saving., default: false}
       additionalProperties: false
       type: object
       required: [title, content]
@@ -13039,6 +13041,8 @@ components:
             Repeat on retry and undo.}
         after: {type: string, title: After, description: The complete reviewed replacement body. Repeat
             on retry and undo.}
+        edited_by_user: {type: boolean, title: Edited By User, description: The reviewer changed the suggested
+            replacement before saving., default: false}
       additionalProperties: false
       type: object
       required: [project_id, thread_id, action, card_id, source_revision, base_revision, before, after]
@@ -13664,6 +13668,8 @@ components:
             the plan. Empty otherwise.}
         target_revision: {type: string, title: Target Revision, description: Reviewed revision of that
             destination. Empty otherwise.}
+        edited_by_user: {type: boolean, title: Edited By User, description: The reviewer changed the proposed
+            title or body before saving., default: false}
       additionalProperties: false
       type: object
       required: [kind, source, title, value, target_id, target_revision]
@@ -15248,10 +15254,12 @@ components:
           - {type: 'null'}
           description: The prompt behind the card's content; null for a card with none, such as a plain
             one.
+        written_by_ai: {type: boolean, title: Written By Ai, description: 'Whether the title and body
+            still match text credited to an assistant. An attribution, never a permission.'}
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
-        deleted_at, card_type, content, revision, tags, tag_occurrences, removable_tags, prompted]
+        deleted_at, card_type, content, revision, tags, tag_occurrences, removable_tags, prompted, written_by_ai]
       title: Card
       description: A card, with its content and tags.
     CardBreadcrumb:
@@ -18616,6 +18624,8 @@ components:
           title: Created At, description: 'When the card was created, for imports; omit for now.'}
         updated_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
           title: Updated At, description: 'When the card was last changed, for imports; omit to use created_at.'}
+        written_by_ai: {type: boolean, title: Written By Ai, description: Credit an assistant for this
+            card's initial text., default: false}
       additionalProperties: false
       type: object
       required: [title]

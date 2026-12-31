@@ -18,6 +18,15 @@
 
 namespace holder::contract {
 
+// Only reviewed Assistant text changes and their reversals use this internal path.
+Card save_assistant_text(
+    holder_context& context,
+    const std::string& project_id,
+    const std::string& card_id,
+    const CardUpdate& update,
+    bool written_by_ai
+);
+
 inline long long now_epoch_seconds() {
   return std::chrono::duration_cast<std::chrono::seconds>(
              std::chrono::system_clock::now().time_since_epoch()

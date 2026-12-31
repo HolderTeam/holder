@@ -474,7 +474,8 @@ public interface IHolderApi : Object {
     public abstract async string create_card(string project_id,
                                              string title,
                                              string content,
-                                             string? parent_card_id = null) throws Error;
+                                             string? parent_card_id = null,
+                                             bool written_by_ai = false) throws Error;
     // Saves new text written from base_revision. Changes made since are merged, so the card returned can
     // hold more than was sent; ApiError.CONFLICT when they clash. A null title stays as it is.
     public abstract async CardDetail update_card(string project_id,

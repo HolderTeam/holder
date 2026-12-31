@@ -1822,6 +1822,7 @@ holder_card to_c(holder_arena* arena, const contract::Card& value) {
   out.prompted = copy_optional<holder_card_prompt>(arena, value.prompted, [&](const auto& item) {
     return to_c(arena, item);
   });
+  out.written_by_ai = value.written_by_ai;
   return out;
 }
 
@@ -2860,6 +2861,7 @@ holder_recovery_snapshot_card to_c(
   out.milestones = to_c_list(arena, value.milestones);
   out.resources = to_c_list(arena, value.resources);
   out.locations = to_c_list(arena, value.locations);
+  out.written_by_ai = value.written_by_ai;
   return out;
 }
 
@@ -4630,6 +4632,7 @@ contract::NewCard from_c(const holder_new_card& value) {
                       : std::nullopt);
   out.created_at = (value.created_at ? std::optional<long long>(*value.created_at) : std::nullopt);
   out.updated_at = (value.updated_at ? std::optional<long long>(*value.updated_at) : std::nullopt);
+  out.written_by_ai = (value.written_by_ai ? *value.written_by_ai : bool{false});
   return out;
 }
 

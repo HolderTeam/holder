@@ -267,6 +267,8 @@ internal class AiChangePlan : Object {
             builder.add_string_value(target != null ? target.card_id : "");
             builder.set_member_name("target_revision");
             builder.add_string_value(target != null ? target.source_revision : "");
+            if ((row.kind == "create" || row.kind == "edit") && row.edited(row.kind == "create"))
+                builder.set_member_name("edited_by_user").add_boolean_value(true);
             builder.end_object();
         }
     }

@@ -260,6 +260,30 @@ TEST_CASE(
   CHECK(page.entries.at(2).saves.front().message == kPlanEdit);
 }
 
+TEST_CASE(
+    "Card history keeps AI credit on the original save after a human edit",
+    "[history][ai-credit]"
+) {
+  using namespace holder::history;
+  const auto root = history_temp_dir();
+  const std::string id = "abcd-written-by-ai";
+  holder::git::GitRepo repo;
+  repo.open_or_init(root);
+  write_commit(repo, id, "Notes", "First", kAiCreate);
+  write_commit(repo, id, "Notes", "Second", kAiEdit);
+  write_commit(repo, id, "Notes", "Third", "Update card Notes");
+
+  holder::model::Project project;
+  project.project_id = "project-history";
+  project.root_path = root.string();
+  project.privacy_mode = "plain";
+  const auto page = CardHistoryService().list(project, id);
+  REQUIRE(page.entries.size() == 3);
+  CHECK_FALSE(page.entries[0].summary.starts_with("Written by AI"));
+  CHECK(page.entries[1].summary.starts_with("Written by AI"));
+  CHECK(page.entries[2].summary == "Written by AI · Card created");
+}
+
 TEST_CASE("Card history compares the change introduced by a revision", "[history][git]") {
   const auto root = history_temp_dir();
   const std::string card_id = "abcd-revision-change";

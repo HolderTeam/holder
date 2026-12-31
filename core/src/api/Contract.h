@@ -399,6 +399,7 @@ struct NewCard {
   std::optional<long long> created_at; ///< When the card was created, for imports; omit for now.
   std::optional<long long>
       updated_at; ///< When the card was last changed, for imports; omit to use created_at.
+  bool written_by_ai = false; ///< Credit an assistant for this card's initial text.
 };
 
 /// Changes to a card. Each field left out keeps its value.
@@ -1334,6 +1335,8 @@ struct Card : CardMetadata {
                                            ///< the content stays until the content is edited.
   std::optional<CardPrompt> prompted; ///< The prompt behind the card's content; null for a card
                                       ///< with none, such as a plain one.
+  bool written_by_ai{}; ///< Whether the title and body still match text credited to an assistant.
+                        ///< An attribution, never a permission.
 };
 
 /// Whether this step names the project or a card.
@@ -1879,6 +1882,7 @@ struct RecoverySnapshotCard {
   std::vector<RecoverySnapshotResource> resources; ///< The resources the card links to.
   std::vector<RecoverySnapshotLocation>
       locations; ///< The storage locations those resources' assets are placed in.
+  bool written_by_ai{}; ///< Whether the saved title and body are credited to an assistant.
 };
 
 /// One page of a project's recovery snapshot.

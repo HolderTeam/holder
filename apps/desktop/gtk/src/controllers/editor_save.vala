@@ -586,6 +586,7 @@ internal class EditorSaveController : Object {
         owner.current_card.content = text;
         owner.current_card.updated_at = updated_at;
         owner.current_card.revision = saved.revision;
+        owner.current_card.written_by_ai = saved.written_by_ai;
         owner.current_card.tag_occurrences = new CardTagOccurrence[0];
         owner.editor_draft_state.mark_save_succeeded(owner.current_card.card_id, text);
         remove_local_recovery_draft_if_current(owner.current_card.card_id, text);

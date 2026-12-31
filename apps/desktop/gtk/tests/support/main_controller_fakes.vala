@@ -658,6 +658,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             removable_card_tags
         );
         card.revision = "read-%d".printf(get_card_calls);
+        card.written_by_ai = written_by_ai;
         return card;
     }
 
@@ -1222,7 +1223,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public async string create_card(string project_id,
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
         if (fail_create_card) {
             throw new IOError.FAILED("create card failed");
         }
@@ -1250,6 +1252,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool last_title_was_sent = false;
     // The text get_card returns, when another app changed it.
     public string? content_elsewhere = null;
+    public bool written_by_ai = false;
     public bool clash_next_update = false;
     public int keep_both_calls = 0;
     public int keep_both_clashes = 0;

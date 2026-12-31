@@ -83,6 +83,7 @@ public class CardDetail : Object {
     public string title { get; set; }
     public string content { get; set; }
     public int64 updated_at { get; set; }
+    public bool written_by_ai { get; set; default = false; }
     // Which saved state of the card this is: what a change to it is based on.
     public string revision { get; set; default = ""; }
     public string[] tags { get; private set; }

@@ -197,12 +197,17 @@ class Card(
     content stays until the content is edited."""
     prompted: CardPrompt | None
     """The prompt behind the card's content; null for a card with none, such as a plain one."""
+    written_by_ai: Annotated[
+        bool,
+        ResourceField(create=Input(default=False, doc="Credit an assistant for this card's initial text.")),
+    ]
+    """Whether the title and body still match text credited to an assistant. An attribution, never a permission."""
 
 
 NewCard = Card.create_record(
     "NewCard",
     doc="A card to create.",
-    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at"),
+    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at", "written_by_ai"),
 )
 
 

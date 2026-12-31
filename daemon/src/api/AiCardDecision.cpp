@@ -4,12 +4,15 @@
 #include "ai/AiRunRepo.h"
 #include "ai/AiThreadRepo.h"
 #include "ai/TitleText.h"
+#include "api/CardAccess.h"
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
 #include "card/CardRepo.h"
 #include "card/TagExtractor.h"
+#include "git/GitOps.h"
 #include "git/RepoLocks.h"
+#include "history/CardHistory.h"
 #include "project/ProjectRepo.h"
 
 #include <algorithm>
@@ -95,6 +98,8 @@ json selection(const AiCardDecision& request) {
   for (const auto& card : request.cards) {
     validate_draft(card);
     cards.push_back({{"title", card.title}, {"content", card.content}});
+    // Preserve the selection digest of existing approvals.
+    if (card.edited_by_user) cards.back()["edited_by_user"] = true;
   }
   return {{"thread_id", request.thread_id}, {"cards", std::move(cards)}};
 }
@@ -186,8 +191,11 @@ AiCardDecisionResponse decide_ai_cards(
       items.push_back({{"card_id", ""}, {"status", "uncertain"}});
       approval.checkpoint(receipt);
       try {
-        const auto card =
-            contract::create_card(core, project, {draft.title, draft.content, {}, {}, {}, {}});
+        const auto card = contract::create_card(
+            core,
+            project,
+            {draft.title, draft.content, {}, {}, {}, {}, !draft.edited_by_user}
+        );
         auto& outcome = items.back();
         outcome = {{"card_id", card.card_id}, {"revision", card.revision}, {"status", "created"}};
       } catch (const contract::RepositoryLocked&) {
@@ -247,7 +255,8 @@ AiCardDecisionResponse decide_ai_edit(
       edit_metadata(id, request.source_revision)
   );
   std::optional<holder::index::FtsIndexer> own_fts;
-  holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops);
+  holder::git::RealGitOps local_git;
+  holder_context core(db, fts ? *fts : own_fts.emplace(db), git_ops ? git_ops : &local_git);
   const auto result = [&](const std::string& status) {
     return AiCardDecisionResponse{true, {{id, status}}};
   };
@@ -262,7 +271,7 @@ AiCardDecisionResponse decide_ai_edit(
                        current->content == request.before;
   // The digest protects the exact original body used for undo without storing
   // a copy of either body outside the project. Stale comparisons reserve nothing.
-  const json reviewed = {
+  json reviewed = {
       {"thread_id", request.thread_id},
       {"card_id", id},
       {"source_revision", request.source_revision},
@@ -270,6 +279,7 @@ AiCardDecisionResponse decide_ai_edit(
       {"before", request.before},
       {"after", request.after}
   };
+  if (request.edited_by_user) reviewed["edited_by_user"] = true;
   using Mode = mcp::Creation::Mode;
   mcp::Creation approval(
       db.path().parent_path() / "assistant-approvals.db",
@@ -302,6 +312,7 @@ AiCardDecisionResponse decide_ai_edit(
         {"card_id", id},
         {"source_revision", request.source_revision},
         {"base_revision", request.base_revision},
+        {"before_ai", current->written_by_ai},
         {"assistant", assistant},
         {"approved_by", local_approver()},
         {"approved_at", support::now_epoch_seconds()}
@@ -315,7 +326,15 @@ AiCardDecisionResponse decide_ai_edit(
   receipt["status"] = "uncertain";
   approval.checkpoint(receipt);
   try {
-    const auto saved = contract::update_card(core, project, id, update);
+    std::optional<holder::git::GitOps::CommitRecord> reversal;
+    if (undo) reversal.emplace(*core.git, history::kPlanUndoEdit);
+    const auto saved = contract::save_assistant_text(
+        core,
+        project,
+        id,
+        update,
+        undo ? receipt.value("before_ai", false) : !request.edited_by_user
+    );
     receipt[undo ? "undo_revision" : "revision"] = saved.revision;
     receipt["status"] = undo ? "undone" : "updated";
     if (undo) {

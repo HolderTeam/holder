@@ -93,6 +93,21 @@ reading for `done` or `failed`. On a lock failure, `question_saved` says
 whether the question is in the conversation. If absent, treat that as
 unknown. The assistant may already have received the prompt.
 
+### Written by AI
+
+Holder shows **Written by AI** above a card when you copy an Assistant
+reply to it, accept a draft or a replacement as proposed, or ask an
+assistant to create a summary card. This applies to local and cloud
+assistants. The label stays outside the card text.
+
+Change the title or body and the label goes away. If you edit a suggestion
+during review, the saved card starts without the label. Moving a card or
+changing its tags or links leaves the label alone. History still credits
+the assistant on the original save after you edit the card.
+
+Holder checks the text on your device. It sends nothing to an AI provider
+to do this and makes no guesses about cards saved before this feature.
+
 ### Draft cards in the desktop Assistant
 
 Choose a conversation and an assistant. Select **Draft cards** with an empty

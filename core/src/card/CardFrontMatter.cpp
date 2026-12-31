@@ -2,6 +2,7 @@
 
 #include "card/CardPaths.h"
 #include "card/TagExtractor.h"
+#include "git/GitRepo.h"
 #include "model/CardFileError.h"
 #include "text/YamlText.h"
 
@@ -261,7 +262,55 @@ bool holds_prompt(const OtherCardField& field, const holder::contract::CardPromp
          same_prompt(read_prompted(YAML::Load(field.text)[kPrompted]), prompted);
 }
 
+// Fingerprint only the text the person sees. A Git checkout may convert LF to CRLF.
+// Length-prefix the title so shifting text between title and body changes the ID.
+constexpr const char* kAiText = "ai_text_blob";
+
+std::string text_id(const std::string& title, const std::string& body) {
+  const auto append = [](std::string& out, const std::string& value) {
+    for (std::size_t i = 0; i < value.size(); ++i) {
+      if (value[i] == '\r' && i + 1 < value.size() && value[i + 1] == '\n') continue;
+      out += value[i];
+    }
+  };
+  std::string name;
+  append(name, title);
+  auto text = std::to_string(name.size()) + ":" + name;
+  text.reserve(text.size() + body.size());
+  append(text, body);
+  return holder::git::GitRepo::blob_id(text);
+}
+
+OtherCardField ai_credit(const std::string& title, const std::string& body) {
+  return {kAiText, std::string(kAiText) + ": " + text_id(title, body) + "\n"};
+}
+
 } // namespace
+
+bool written_by_ai(const ParsedCardFile& file) {
+  const auto& fields = file.other_fields;
+  const auto it = std::ranges::find(fields, kAiText, &OtherCardField::name);
+  if (it == fields.end() || std::ranges::count(fields, kAiText, &OtherCardField::name) != 1)
+    return false;
+  const auto value = YAML::Load(it->text)[kAiText];
+  return value.IsScalar() && value.Scalar() == text_id(file.card.title, file.body);
+}
+
+std::vector<OtherCardField> ai_text_fields(
+    const std::string& title,
+    const std::string& body,
+    bool credit
+) {
+  if (!credit) return {};
+  return {ai_credit(title, body)};
+}
+
+void set_ai_credit(ParsedCardFile& file, bool credit) {
+  std::erase_if(file.other_fields, [](const auto& field) {
+    return field.name == kAiText;
+  });
+  if (credit) file.other_fields.push_back(ai_credit(file.card.title, file.body));
+}
 
 bool same_prompt(
     const std::optional<holder::contract::CardPrompt>& a,

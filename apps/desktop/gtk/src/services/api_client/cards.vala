@@ -534,7 +534,8 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
                                            string project_id,
                                            string title,
                                            string content,
-                                           string? parent_card_id = null) throws Error {
+                                           string? parent_card_id = null,
+                                           bool written_by_ai = false) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("title");
@@ -545,6 +546,7 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
             body.set_member_name("parent_card_id");
             body.add_string_value(parent_card_id);
         }
+        if (written_by_ai) body.set_member_name("written_by_ai").add_boolean_value(true);
         body.end_object();
 
         var root = yield client.request_json( // LCOV_EXCL_BR_LINE: yield resume edge artifact

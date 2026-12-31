@@ -1,6 +1,7 @@
 #include "api/AiCardReview.h"
 
 #include "api/AiTagAssignments.h"
+#include "api/CardAccess.h"
 #include "api/McpCreation.h"
 #include "api/support/Time.h"
 #include "capi/Context.h"
@@ -29,6 +30,7 @@ struct Step {
   std::string id;
   AiAssignmentUndoChange result;
   std::string original_body;
+  bool original_ai = false;
 };
 
 bool eligible(const json& item) {
@@ -194,6 +196,8 @@ struct Review {
         if (history::read_saved_card(repo, project, id, result.head_oid).body != after.body)
           return "changed";
         step.original_body = before.body;
+        step.original_ai = before.card.title == current->title &&
+                           holder::core::written_by_ai(before);
       } else if (step.kind == "tag") {
         for (const auto& tag : after.tags) {
           if (has_tag(before.tags, tag)) continue;
@@ -272,7 +276,7 @@ std::string reverse_step(Review& review, const Step& step) {
     contract::CardUpdate update;
     update.content = step.original_body;
     update.base_revision = revision;
-    revision = contract::update_card(core, project, id, update).revision;
+    revision = contract::save_assistant_text(core, project, id, update, step.original_ai).revision;
   } else {
     review::change_connection(core, project, id, {step.kind, step.result.value, ""}, true);
     const auto saved = review::live_connection_card(core, project, id);
