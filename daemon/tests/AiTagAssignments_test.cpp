@@ -1,3 +1,4 @@
+#include "WindowsLineEndings.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "api/AiRuns.h"
 #include "api/AiTagAssignments.h"
@@ -11,6 +12,8 @@
 #include "llm/LocalRunnerClient.h"
 #include "llm/RunnerRegistry.h"
 #include "privacy/SecretStore.h"
+
+#include <catch2/generators/catch_generators.hpp>
 
 #include <future>
 
@@ -34,6 +37,9 @@ TEST_CASE("A delegated tag assignment has one immutable scope and a finite lifet
       3
   );
   holder::test::create_card_fixture(cards, "secret", "work", "Unrelated", "Confidential", 4);
+  const bool pulled = GENERATE(false, true);
+  INFO("Pulled with Windows line endings: " << pulled);
+  if (pulled) holder::test::use_windows_line_endings(root / "garden", {"index", "rose", "attack"});
   holder::llm::LocalModelRunner model;
   holder::llm::RunnerStatus status;
   status.available = true;
