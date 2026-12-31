@@ -307,6 +307,14 @@ std::vector<ProjectCardActivity> list_project_activity(holder_context& context) 
   context.invoke("list_project_activity");
   return {};
 }
+std::vector<HomeDevice> list_home_devices(holder_context& context) {
+  context.invoke("list_home_devices");
+  return {};
+}
+std::vector<HomeDevice> remove_home_device(holder_context& context, std::string) {
+  context.invoke("remove_home_device");
+  return {};
+}
 std::vector<MissingProject> list_missing_projects(holder_context& context) {
   context.invoke("list_missing_projects");
   return {};
