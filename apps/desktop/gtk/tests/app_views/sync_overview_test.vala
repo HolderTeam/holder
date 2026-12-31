@@ -187,7 +187,8 @@ private void test_preferences_list_every_project() {
     f.store.remove(0);
     assert(so_row(group, "Home").visible);
     f.store.remove_all();
-    assert(!group.visible);
+    // With no projects here, it still leads to those that are elsewhere.
+    assert(group.visible && av_find_label(group, "Home") == null && group.missing_btn.get_mapped());
     window.destroy();
 }
 
@@ -411,7 +412,8 @@ private void test_preferences_say_which_projects_arent_here() {
     var f = new SyncOverviewFixture();
     var group = new HolderLinux.ProjectSyncGroup(f.overview);
     var row = (Adw.ActionRow) (!) group.missing_btn.get_ancestor(typeof(Adw.ActionRow));
-    assert(!row.visible);
+    // The list may never come, and Show… is how to find out why.
+    assert(row.visible && row.title == "Projects not on this device" && row.subtitle == "");
     var missing = new Gee.ArrayList<HolderLinux.MissingProject>();
     // Without any it's still the way to look.
     group.show_missing(missing);

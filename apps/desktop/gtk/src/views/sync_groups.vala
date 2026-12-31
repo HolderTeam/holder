@@ -139,7 +139,8 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
     private SyncOverview overview;
     private uint looking = 0;
     private Gee.ArrayList<ProjectRow> rows = new Gee.ArrayList<ProjectRow>();
-    private Adw.ActionRow missing_row = new Adw.ActionRow() { use_markup = false, visible = false };
+    // There before the list has come, and when it can't: Show… says why then.
+    private Adw.ActionRow missing_row = new Adw.ActionRow() { use_markup = false, title = "Projects not on this device" };
     internal Gtk.Button missing_btn { get; private set; }
 
     public signal void settings_requested(string project_id);
@@ -161,7 +162,7 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
         overview.refresh.begin();
     }
 
-    // Those of the person's projects that aren't here. The row is there without any too, to look for them.
+    // Those of the person's projects that aren't here.
     public void show_missing(Gee.Collection<MissingProject> missing) {
         if (missing.size == 0) missing_row.title = "Projects not on this device";
         else if (missing.size == 1) missing_row.title = "1 project isn't on this device";
@@ -170,8 +171,6 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
         foreach (var project in missing) names += MissingProjectsText.name(project);
         missing_row.subtitle = names.length == 0 ? "None: all your projects are here" : string.joinv(", ", names);
         missing_row.subtitle_lines = 2;
-        missing_row.visible = true;
-        render();
     }
 
     private void ask_for_settings(string project_id) {
@@ -209,7 +208,6 @@ public class ProjectSyncGroup : Adw.PreferencesGroup {
             add(missing_row);
         }
         foreach (var row in rows) row.render();
-        visible = !rows.is_empty || missing_row.visible;
     }
 }
 
