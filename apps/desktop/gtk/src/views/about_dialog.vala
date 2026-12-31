@@ -86,7 +86,7 @@ public class AboutDialog : SettingsDialog {
         log_view.update_property(Gtk.AccessibleProperty.LABEL, "What Holder has been doing", -1);
         WindowsMonospace.apply(log_view);
         log_scroll = new Gtk.ScrolledWindow() {
-            child = log_view, hscrollbar_policy = Gtk.PolicyType.NEVER, height_request = 260,
+            child = log_view, hscrollbar_policy = Gtk.PolicyType.NEVER, height_request = 360,
             overflow = Gtk.Overflow.HIDDEN
         };
         log_scroll.add_css_class("card");
