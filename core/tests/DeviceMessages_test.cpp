@@ -430,9 +430,10 @@ TEST_CASE(
 ) {
   Server server;
   server.messages("a-code-has-22-letters_").ask("a request", kNow);
+  // Not longer, as on Windows this server's folder couldn't have them.
   server.push({
-      "HEAD:refs/holder/join/x/" + std::string(200, 'x'),
-      "HEAD:refs/holder/" + std::string(200, 'y'),
+      "HEAD:refs/holder/join/x/" + std::string(100, 'x'),
+      "HEAD:refs/holder/" + std::string(100, 'y'),
   });
   const auto git = std::make_shared<FailingFetches>();
   const holder::git::RemoteGitScope scope(git);
