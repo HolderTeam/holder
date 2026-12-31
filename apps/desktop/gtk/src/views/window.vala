@@ -2033,10 +2033,15 @@ public class MainWindow : Adw.ApplicationWindow {
         return shown;
     }
 
+    // Not once a card is open again, however it came back: loading it again could lose new words.
+    private bool is_showing_page() {
+        return page_shown && controller.get_current_card() == null;
+    }
+
     // From one of the project's places, or from help. Clicking another project opens it anyway.
     internal void back_to_project(string project_id) {
         if (controller.selected_project_id() != project_id) return;
-        if (page_shown) {
+        if (is_showing_page()) {
             page_shown = false;
             var card_id = controller.selected_card_id();
             if (card_id != null) {
@@ -2052,13 +2057,14 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     // Another card is shown once it is loaded.
-    private void back_to_card(string card_id) {
+    internal void back_to_card(string card_id) {
         if (controller.selected_card_id() != card_id) return;
-        if (page_shown) {
+        var open_card = controller.get_current_card();
+        if (is_showing_page()) {
             page_shown = false;
             place_visit.choose_card();
             controller.load_card_by_id.begin(card_id);
-        } else if (workspace.open_place != null && controller.get_current_card()?.card_id == card_id) {
+        } else if (workspace.open_place != null && (open_card == null || ((!) open_card).card_id == card_id)) {
             show_editor_mode();
         }
     }

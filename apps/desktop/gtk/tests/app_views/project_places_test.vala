@@ -258,7 +258,41 @@ private void test_a_place_stays_until_something_is_chosen() {
     f.destroy();
 }
 
+// A card that didn't load can come back over a help page, once a sync has repaired it.
+private void test_a_repaired_card_is_not_loaded_over_new_words() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    f.api.fail_get_card = true;
+    f.window.request_card_selection("c2");
+    assert(wait_for_condition(() => f.controller().selected_card_id() == "c2"
+        && f.controller().get_current_card() == null));
+    av_settle();
+    var workspace = f.window.workspace_for_tests;
+
+    // Its row leads back from a place, though there is nothing to open.
+    workspace.show_place("history");
+    f.window.back_to_card("c2");
+    assert(workspace.open_place == null);
+
+    f.window.show_tool_help_page("connections");
+    assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
+    f.api.fail_get_card = false;
+    f.controller().retry_failed_card.begin();
+    assert(wait_for_condition(() => f.controller().get_current_card() != null));
+    f.window.append_text_to_current_card("My own words");
+    var loads = f.api.get_card_calls;
+    f.window.back_to_card("c2");
+    f.window.back_to_project("p1");
+    av_settle();
+    assert(f.api.get_card_calls == loads);
+    assert(f.editor_text().contains("My own words"));
+    f.destroy();
+}
+
 internal void register_project_places_tests() {
+    av_add_test("/app_views/project_places/repaired_card", test_a_repaired_card_is_not_loaded_over_new_words);
     av_add_test("/app_views/project_places/all", test_every_place_can_be_found);
     av_add_test("/app_views/project_places/visit", test_only_a_choice_ends_a_visit);
     av_add_test("/app_views/project_places/instead_of_the_card", test_a_place_takes_the_cards_place);
