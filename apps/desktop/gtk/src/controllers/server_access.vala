@@ -116,20 +116,18 @@ public class ServerAccess : Object {
     }
 
     // For a server this device doesn't know: what to say, with stranger set when it can be trusted.
-    // trusted_elsewhere is whether another of the person's devices trusts the key it has now.
-    public async string introduce(string address, bool trusted_elsewhere) {
+    // answer is what the daemon found there, with the key the server showed.
+    public async string introduce(string address, GitTestRemoteResult answer) {
         stranger = null;
         string host = "", port = "";
         if (home_directory == null || !ServerIdentity.parse_address(address, out host, out port)) {
             return KeepSafeText.CANT_IDENTIFY;
         }
         if (yield KnownServers.knows(controller, (!) home_directory, host, port)) {
-            return KeepSafeText.server_changed(host, trusted_elsewhere);
+            return KeepSafeText.server_changed(host, answer.trusted_elsewhere);
         }
-        var found = yield KnownServers.ask(controller, host, port);
-        if (found == null) return KeepSafeText.CANT_IDENTIFY;
-        stranger = found;
-        return KeepSafeText.new_server((!) found);
+        stranger = ServerIdentity.from_key(host, port, answer.server_key);
+        return stranger != null ? KeepSafeText.new_server((!) stranger) : KeepSafeText.CANT_IDENTIFY;
     }
 
     public void trust() throws Error {
@@ -167,7 +165,7 @@ public class ServerAccess : Object {
         var found = yield api.test_project_git_remote(project_id, address);
         status = found.status;
         if (KeepSafeText.is_unknown_server(found.status)) {
-            var note = yield introduce(address, found.trusted_elsewhere);
+            var note = yield introduce(address, found);
             if (!is_gitlab(address) || stranger == null) return note;
             if (!(((!) stranger).fingerprint in GITLAB_FINGERPRINTS)) {
                 stranger = null;

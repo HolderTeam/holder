@@ -196,6 +196,13 @@ private void test_addresses_name_their_server() {
                                        "git@-oProxyCommand=x:notes.git", "git@-v:notes.git", "ssh://-v/notes.git" }) {
         assert(!HolderLinux.ServerIdentity.parse_address(bad, out host, out port));
     }
+    // On a port of its own, known_hosts has it by another name.
+    var key = gs_key_in(GS_STRANGER);
+    var server = HolderLinux.ServerIdentity.from_key("git.example.com", "2222", key);
+    assert(server != null && ((!) server).known_hosts_line == "[git.example.com]:2222 " + key);
+    foreach (var bad in new string[] { "", "ssh-ed25519", "ssh-ed25519 ", key + " more" }) {
+        assert(HolderLinux.ServerIdentity.from_key("git.example.com", "22", bad) == null);
+    }
 }
 
 private const string PS_ADDRESS = "git@git.example.com:alice/new.git";
@@ -275,7 +282,7 @@ private void test_why_a_server_refused_is_said_plainly() {
 private void test_a_new_server_is_trusted_only_when_asked() {
     var c = new ChangeServerFixture();
     c.answers("unknown_server");
-    c.commands.scan = "# git.example.com:22 SSH-2.0\ngit.example.com ssh-rsa AAAAB3Nz\n" + GS_STRANGER;
+    c.api.test_project_git_remote_server_key = gs_key_in(GS_STRANGER);
     c.try_to_connect();
     // GitHub's own published key and its fingerprint, as a known answer.
     c.expect("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU");
@@ -298,7 +305,7 @@ private void test_a_new_server_is_trusted_only_when_asked() {
 private void test_the_question_is_in_sight_in_a_low_window() {
     var c = new ChangeServerFixture(420);
     c.answers("unknown_server");
-    c.commands.scan = GS_STRANGER;
+    c.api.test_project_git_remote_server_key = gs_key_in(GS_STRANGER);
     assert(wait_for_condition(() => c.dialog.get_mapped()));
     c.try_to_connect();
     // Closing it now would look like stopping it.
@@ -318,7 +325,7 @@ private void test_a_changed_server_is_never_trusted_here() {
     var c = new ChangeServerFixture();
     c.answers("unknown_server");
     c.commands.known = true;
-    c.commands.scan = GS_STRANGER;
+    c.api.test_project_git_remote_server_key = gs_key_in(GS_STRANGER);
     c.try_to_connect();
     c.expect("has a different key from the one this device knows it by");
     assert(!c.dialog.trust_btn.visible);

@@ -9,16 +9,19 @@ private const string GS_GITLAB =
 internal const string GS_STRANGER =
     "git.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 
-// Runs nothing: it gives what ssh-keyscan would print, and writes a made key's public half.
+// The key in a line of known_hosts.
+internal string gs_key_in(string line) {
+    return line.substring(line.index_of(" ") + 1);
+}
+
+// Runs nothing: it writes a made key's public half.
 internal class GuidedSetupCommands : HolderLinux.GitSyncService {
-    public string scan = "";
     // Whether this device already has a key for the server.
     public bool known = false;
     public bool makes_key = true;
 
     public override async HolderLinux.GitCommandResult run_command(string[] argv) {
-        if (argv[0] == "ssh-keyscan") return new HolderLinux.GitCommandResult(0, scan);
-        if (argv[0] == "ssh-keygen" && known) return new HolderLinux.GitCommandResult(0, scan);
+        if (argv[0] == "ssh-keygen" && known) return new HolderLinux.GitCommandResult(0, GS_STRANGER);
         return new HolderLinux.GitCommandResult(1, "");
     }
 
@@ -459,12 +462,12 @@ private void test_gitlab_is_known_by_its_own_key() {
     var f = new GuidedSetupFixture();
     var server = f.server("GitLab", "alice");
     server.trouble = "unknown_server";
-    f.commands.scan = GS_STRANGER.replace("git.example.com", "gitlab.com");
+    server.key = gs_key_in(GS_STRANGER);
     f.dialog.place_btn.clicked();
     f.expect("without GitLab's key");
     assert(!f.dialog.trust_btn.visible && f.known_hosts() == "");
 
-    f.commands.scan = GS_GITLAB;
+    server.key = gs_key_in(GS_GITLAB);
     f.dialog.place_btn.clicked();
     assert(wait_for_condition(() => f.known_hosts() == GS_GITLAB + "\n", 5000));
 }
@@ -499,7 +502,7 @@ private void test_another_server_is_trusted_only_when_asked() {
     f.expect("doesn't look like an account's address");
 
     server.trouble = "unknown_server";
-    f.commands.scan = GS_STRANGER;
+    server.key = gs_key_in(GS_STRANGER);
     f.dialog.place_entry.text = "git@git.example.com:alice/";
     f.dialog.place_btn.clicked();
     f.expect("SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU");
@@ -525,7 +528,7 @@ private void test_a_changed_server_is_never_offered() {
     var server = f.server("Another Git Server", "git@git.example.com:alice");
     server.trouble = "server_changed";
     f.commands.known = true;
-    f.commands.scan = GS_STRANGER;
+    server.key = gs_key_in(GS_STRANGER);
     f.dialog.place_btn.clicked();
     f.expect("Someone may be pretending to be it.");
     assert(!f.dialog.trust_btn.visible);
@@ -656,7 +659,7 @@ private void test_a_new_computer_is_let_in() {
     home.git_remote_url = "git@git.example.com:alice/home.git";
     server.full.add((!) home.git_remote_url);
     server.trouble = "unknown_server";
-    f.commands.scan = GS_STRANGER;
+    server.key = gs_key_in(GS_STRANGER);
     f.dialog.force_close();
     string problem = "";
     var asked = false;
