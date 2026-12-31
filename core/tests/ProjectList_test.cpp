@@ -26,6 +26,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectStore.h"
+#include "project/ProjectSyncRepo.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
@@ -110,8 +111,8 @@ struct Device {
   }
 
   // As an app syncs a project: both ways, and with it whatever that brings.
-  void sync(const std::string& id) {
-    const auto result = use([&] {
+  holder::sync::ProjectSyncResult sync(const std::string& id) {
+    auto result = use([&] {
       return holder::sync::run_project_sync(
           db,
           &fts,
@@ -123,6 +124,7 @@ struct Device {
     INFO(result.pull.error_message.value_or("") << result.push.error_message.value_or(""));
     REQUIRE(result.succeeded());
     synced.push_back(id);
+    return result;
   }
 
   void set_remote(const std::string& id, const std::optional<std::string>& address) {
@@ -728,6 +730,43 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
     CHECK_FALSE(noted(phone, two));
     laptop.sync(id);
     CHECK(titles(laptop) == all);
+  }
+
+  SECTION("What changed at both is reported") {
+    const auto first = laptop.write_card(research, "First");
+    const auto second = laptop.write_card(research, "Second");
+    laptop.sync(id);
+    const auto write = [&](Device& device, const std::string& card, const std::string& text) {
+      device.use([&] {
+        holder::card::CardStore(device.db, &device.fts, nullptr, &device.git)
+            .update_content(card, text, std::nullopt, ++device.now);
+      });
+    };
+    // Each card is changed on both devices, and the phone's changes are at one address each.
+    phone.set_remote(id, one);
+    phone.sync(id);
+    write(phone, first, "First by phone");
+    phone.sync(id);
+    phone.set_remote(id, two);
+    write(phone, second, "Second by phone");
+    phone.sync(id);
+    write(laptop, first, "First by laptop");
+    write(laptop, second, "Second by laptop");
+    auto record = laptop.listed(id);
+    record["address:" + two] = true;
+    laptop.put(id, record);
+
+    const auto result = laptop.sync(id);
+
+    CHECK(address(laptop) == one);
+    CHECK_FALSE(noted(laptop, two));
+    CHECK(result.pull.conflicts_resolved == 2);
+    CHECK(result.pull.changes.conflict_copy_ids.size() == 2);
+    const auto recorded = laptop.use([&] {
+      return holder::project::ProjectSyncRepo(laptop.db).get(id);
+    });
+    REQUIRE(recorded->last_pull_changes);
+    CHECK(recorded->last_pull_changes->changes.conflict_copy_ids.size() == 2);
   }
 
   SECTION("The listed one is gone") {
