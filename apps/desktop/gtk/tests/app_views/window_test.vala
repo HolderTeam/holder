@@ -3960,8 +3960,9 @@ private void test_a_recovery_file_can_be_saved_and_opened() {
 
     // Importing reads the chosen file, asks for its PIN, and summarises what it restored.
     w.request_import_recovery_key();
+    var asked = f.wait_for_dialog();
     f.enter_pin("2468");
-    var summary = f.wait_for_dialog();
+    var summary = f.wait_for_dialog(asked);
     assert(summary.get_heading() != "Enter the Password");
     av_answer(summary, "ok");
     f.destroy();
