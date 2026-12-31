@@ -148,6 +148,17 @@ public class PreferencesDialog : SettingsDialog {
         editor_group.add(line_numbers_row);
         add_overrides(editor_group, line_numbers_row, AppSettings.KEY_HIDE_LINE_NUMBERS);
 
+        var formatting_row = new Adw.SwitchRow() {
+            title = "Hide the formatting buttons", subtitle = "The keyboard shortcuts still work.",
+            active = settings != null && settings.get_boolean(AppSettings.KEY_HIDE_FORMATTING_BUTTONS)
+        };
+        formatting_row.notify["active"].connect((row, pspec) => {
+            if (settings != null) {
+                settings.set_boolean(AppSettings.KEY_HIDE_FORMATTING_BUTTONS, ((Adw.SwitchRow) row).get_active());
+            }
+        });
+        editor_group.add(formatting_row);
+
         inline_image_previews_row = new Adw.SwitchRow();
         inline_image_previews_row.set_title("Show inline image previews");
         inline_image_previews_row.set_subtitle(

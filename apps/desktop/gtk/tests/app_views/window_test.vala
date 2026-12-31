@@ -2990,9 +2990,9 @@ private string[] wt_menu_actions(GLib.MenuModel menu) {
 private void test_an_open_card_has_its_own_menu() {
     var f = new WindowFixture();
     f.open_loaded();
-    var menu_btn = f.window.workspace_for_tests.card_menu_btn;
+    var menu_btn = f.window.workspace_for_tests.card_bar.menu_btn;
     f.open_card("c1");
-    assert(wait_for_condition(() => menu_btn.get_visible()));
+    assert(wait_for_condition(() => menu_btn.get_mapped()));
     var actions = wt_menu_actions((!) menu_btn.menu_model);
     assert(string.joinv(" ", actions) == "win.find-replace win.print win.email-card " +
            "win.move-card-to-project win.move-selected-card-to-trash");
@@ -3012,11 +3012,37 @@ private void test_an_open_card_has_its_own_menu() {
     av_answer(dialog, "cancel");
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
 
+    // Markdown experts can hide the buttons, and keep the menu.
+    var bar = f.window.workspace_for_tests.card_bar;
+    assert(!bar.formatting_hidden);
+    f.settings.set_boolean(HolderLinux.AppSettings.KEY_HIDE_FORMATTING_BUTTONS, true);
+    assert(wait_for_condition(() => bar.formatting_hidden && menu_btn.get_mapped()));
+    f.settings.reset(HolderLinux.AppSettings.KEY_HIDE_FORMATTING_BUTTONS);
+    assert(wait_for_condition(() => !bar.formatting_hidden));
+
     // A page of help isn't a card.
     f.window.show_tool_help_page("sync");
-    assert(wait_for_condition(() => !menu_btn.get_visible()));
+    assert(wait_for_condition(() => !menu_btn.get_mapped()));
     f.open_card("c1");
-    assert(wait_for_condition(() => menu_btn.get_visible()));
+    assert(wait_for_condition(() => menu_btn.get_mapped()));
+    f.destroy();
+}
+
+private void test_the_menu_is_about_the_card_in_the_editor() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    // The other card is chosen, and hasn't come yet.
+    f.window.request_card_selection("c2");
+    assert(wait_for_condition(() => f.controller().selected_card_id() == "c2"));
+    assert(f.controller().get_current_card().card_id == "c1");
+    f.window.activate_action("move-selected-card-to-trash", null);
+    var dialog = f.wait_for_dialog();
+    Test.message("%s", dialog.body);
+    assert(dialog.body.contains("Card 1") && !dialog.body.contains("Card 2"));
+    wait_for_dialog_open_frames(dialog);
+    av_answer(dialog, "cancel");
     f.destroy();
 }
 
@@ -4889,6 +4915,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
+    av_add_test("/app_views/window/card_menu/loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);

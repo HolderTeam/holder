@@ -193,6 +193,44 @@ private void test_the_search_entry_raises_its_requests() {
     f.destroy();
 }
 
+private void test_the_cards_bar_formats_the_text() {
+    var f = new RecordingWorkspace();
+    var bar = f.workspace.card_bar;
+    f.present();
+    assert(!bar.get_visible());
+    f.workspace.set_editor_state("", true);
+    f.workspace.set_card_open(true);
+    assert(bar.get_visible());
+
+    // In Android's order, and what each does to a selected word.
+    string[] results = {
+        "**word**", "*word*", "~~word~~", "# word", "[[word]]", "- word", "- [ ] word", "`word`"
+    };
+    assert(bar.buttons.size == results.length);
+    for (int i = 0; i < results.length; i++) {
+        f.set_text_and_select("word", 0, 4);
+        bar.buttons[i].clicked();
+        Test.message("%s: %s", (!) bar.buttons[i].tooltip_text, f.editor_text());
+        assert(f.editor_text() == results[i]);
+        assert(!bar.buttons[i].focus_on_click);
+    }
+    // Twice takes it off again, so the word stayed selected.
+    f.set_text_and_select("word", 0, 4);
+    bar.buttons[0].clicked();
+    bar.buttons[0].clicked();
+    assert(f.editor_text() == "word");
+
+    // Nothing to format in text that can't be changed.
+    f.workspace.set_editor_state("word", false);
+    assert(!bar.can_format && bar.menu_btn.get_sensitive());
+    f.workspace.set_editor_state("word", true);
+    assert(bar.can_format);
+
+    // Hiding the buttons leaves the card's menu.
+    bar.formatting_hidden = true;
+    assert(!bar.buttons[0].get_mapped() && bar.menu_btn.get_visible());
+}
+
 private void test_find_and_replace_shows_hides_and_asks() {
     var f = new RecordingWorkspace();
     var bar = f.find_bar();
@@ -683,6 +721,7 @@ internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/app_message", test_an_app_message_offers_the_debug_panel);
     av_add_test("/app_views/workspace/search_entry", test_the_search_entry_raises_its_requests);
     av_add_test("/app_views/workspace/find_replace", test_find_and_replace_shows_hides_and_asks);
+    av_add_test("/app_views/workspace/card_bar", test_the_cards_bar_formats_the_text);
     av_add_test("/app_views/workspace/dropped_images", test_dropped_images_are_inserted_at_their_mark);
     av_add_test("/app_views/workspace/card_details", test_card_details_open_beside_the_card);
     av_add_test("/app_views/workspace/three_panels", test_card_details_preview_and_intelligence_fit_together);
