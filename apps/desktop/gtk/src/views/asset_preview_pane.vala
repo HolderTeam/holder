@@ -55,6 +55,17 @@ internal class PdfPageView : Gtk.DrawingArea {
     }
 }
 
+// Only there to wrap: with the usual role of a cell it would say its button's name a second time.
+private class PreviewActionCell : Gtk.FlowBoxChild {
+    static construct {
+        set_accessible_role(Gtk.AccessibleRole.GROUP);
+    }
+
+    public PreviewActionCell(Gtk.Widget button) {
+        Object(child: button, focusable: false);
+    }
+}
+
 public class AssetPreviewPane : Object {
     private Gtk.Label resource_label;
     private Gtk.Label filename_label;
@@ -1062,13 +1073,13 @@ public class AssetPreviewPane : Object {
         actions.set_margin_end(4);
         var attach = new Gtk.Button.with_label("Attach File…");
         attach.clicked.connect(() => attach_requested());
-        actions.append(new Gtk.FlowBoxChild() { child = attach, focusable = false });
+        actions.append(new PreviewActionCell(attach));
         open_external_button = new Gtk.Button.with_label("Open Externally");
         open_external_button.clicked.connect(() => { open_external_requested(); });
-        actions.append(new Gtk.FlowBoxChild() { child = open_external_button, focusable = false });
+        actions.append(new PreviewActionCell(open_external_button));
         export_button = new Gtk.Button.with_label("Export…");
         export_button.clicked.connect(() => { export_requested(); });
-        actions.append(new Gtk.FlowBoxChild() { child = export_button, focusable = false });
+        actions.append(new PreviewActionCell(export_button));
         root.append(actions);
         return root;
     }
