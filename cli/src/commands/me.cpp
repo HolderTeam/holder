@@ -85,14 +85,14 @@ struct Project {
   // Numbers apply to this page only. Never resolve a choice by a possibly shared name.
   std::optional<Json> select(List list, const std::string& id) const {
     const std::string path = list == List::People    ? "/identities?limit=10"
-                             : list == List::Authors ? "/git-authors?limit=20"
+                             : list == List::Authors ? "/git-authors?limit=100"
                                                      : "/git-authors/claims?limit=20&identity_id=" +
                                                            url_encode_component(id);
+    std::set<std::string> shown;
     std::string cursor;
     for (;;) {
       const auto page = request(Verb::get, path + cursor);
       std::vector<Json> choices;
-      std::set<std::string> shown;
       for (const auto& item : page.at("items")) {
         std::string text;
         if (list == List::People) {
@@ -112,9 +112,14 @@ struct Project {
       }
 
       const auto next = json_string(page, "next_cursor");
-      if (choices.empty() && next.empty() && list != List::People) {
+      if (choices.empty() && list != List::People) {
+        // A page of repeated saves or other people's claims needs no decision.
+        if (!next.empty()) {
+          cursor = "&cursor=" + url_encode_component(next);
+          continue;
+        }
         std::cout
-            << (list == List::Links ? "No more links to withdraw.\n" : "No recorded authors.\n");
+            << (list == List::Links ? "No more links to withdraw.\n" : "No more Git authors.\n");
         return {};
       }
       std::string prompt = choices.empty() ? "" : "Enter a number, ";

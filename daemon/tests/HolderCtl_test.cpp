@@ -2167,13 +2167,16 @@ TEST_CASE(
   holder::test::create_project(db, project, repo.string());
   holder::index::FtsIndexer fts(db);
   holder::card::CardStore cards(db, &fts);
+  // Git's configured name takes precedence over the host name. Pin it in
+  // the fixture's repository without touching the process-wide search path.
+  holder::git::GitRepo git;
+  git.open_or_init(repo);
+  std::ofstream(repo / ".git" / "config", std::ios::app) << "\n[user]\n\tname = B. Jones\n";
   holder::git::CommitAuthorScope author([](const std::string&) {
     return holder::git::CommitAuthor{"B. Jones", "2+bob@users.noreply.github.com"};
   });
   const std::string card = "12345678-1111-4111-8111-111111111111";
   holder::test::create_card_fixture(cards, card, project, "Meeting", "First save", 10);
-  holder::git::GitRepo git;
-  git.open_existing(repo);
   const auto original = git.head_oid().value();
 
   const std::string token = "people-token";
@@ -2204,7 +2207,7 @@ TEST_CASE(
     REQUIRE(code == expected);
     return text;
   };
-  const auto api = [&](Verb method, const std::string& path, const Json& body = Json::object()) {
+  const auto api = [&](Verb method, const std::string& path, const Json& body) {
     return holder::test::http_json_request(
                bound.bind,
                bound.port,
@@ -2232,7 +2235,7 @@ TEST_CASE(
   CHECK(me().at("identity_id").is_null());
   run("me link", "", 1);
   run("me choose", "new\nRobert Jones\n\n");
-  CHECK(api(Verb::get, "/identities").at("items").empty());
+  CHECK(api(Verb::get, "/identities", Json::object()).at("items").empty());
   CHECK(git.head_oid() == original);
 
   run("me choose", "new\nRobert Jones\nyes\n");
@@ -2246,7 +2249,7 @@ TEST_CASE(
   SECTION("Link, clear privately, choose the same person and withdraw") {
     const auto linked = run("me link", "1\nyes\n");
     CHECK(linked.find("2+bob@users.noreply.github.com") != std::string::npos);
-    const auto links = api(Verb::get, "/git-authors/claims").at("items");
+    const auto links = api(Verb::get, "/git-authors/claims", Json::object()).at("items");
     REQUIRE(links.size() == 1);
     CHECK(links.at(0).at("asserted_by") == id);
     CHECK(credit().at("identity_id") == id);
@@ -2267,11 +2270,11 @@ TEST_CASE(
     run("me unlink", "1\nyes\n");
     CHECK(credit().at("state") == "unknown");
     CHECK(me().at("identity_id") == id);
-    CHECK(api(Verb::get, "/git-authors/claims").at("items").empty());
+    CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
   }
 
   SECTION("An earlier owner blocks a blanket claim even when this commit is unmatched") {
-    const auto other = api(Verb::post, "/identities").at("identity_id");
+    const auto other = api(Verb::post, "/identities", Json::object()).at("identity_id");
     api(Verb::post,
         "/git-authors/claims",
         {{"identity_id", other},
@@ -2280,7 +2283,7 @@ TEST_CASE(
          {"validity", {{"kind", "until"}, {"valid_until", 1}}}});
     CHECK(credit().at("state") == "unknown");
     CHECK(run("me link", "1\nyes\n", 1).find("existing claim") != std::string::npos);
-    CHECK(api(Verb::get, "/git-authors/claims").at("items").size() == 1);
+    CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").size() == 1);
   }
 
   SECTION("Two people with the same name need an explicit choice, even on later pages") {
@@ -2292,8 +2295,8 @@ TEST_CASE(
     CHECK(listed.find(second) != std::string::npos);
     CHECK(me().at("identity_id") == second);
     for (int i = 0; i < 9; ++i)
-      api(Verb::post, "/identities");
-    const auto people = api(Verb::get, "/identities").at("items");
+      api(Verb::post, "/identities", Json::object());
+    const auto people = api(Verb::get, "/identities", Json::object()).at("items");
     REQUIRE(people.size() == 11);
     const auto head = git.head_oid();
     run("me choose", "11\nmore\n1\n");
@@ -2302,7 +2305,8 @@ TEST_CASE(
   }
 
   SECTION("A dispute stays open and someone else's assertion cannot be withdrawn here") {
-    const auto other = api(Verb::post, "/identities").at("identity_id").get<std::string>();
+    const auto other =
+        api(Verb::post, "/identities", Json::object()).at("identity_id").get<std::string>();
     for (const auto& person : {id, other})
       api(Verb::post,
           "/git-authors/claims",
@@ -2314,7 +2318,36 @@ TEST_CASE(
     CHECK(run("history " + card).find("[ambiguous]") != std::string::npos);
     CHECK(run("me link", "1\nyes\n", 1).find("Several people") != std::string::npos);
     CHECK(run("me unlink", "1\nyes\n").find("No more links") != std::string::npos);
-    CHECK(api(Verb::get, "/git-authors/claims").at("items").size() == 2);
+    CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").size() == 2);
+  }
+
+  SECTION("A page of repeated saves needs no extra prompt to reach the old address") {
+    holder::git::CommitAuthorScope later([](const std::string&) {
+      return holder::git::CommitAuthor{"Bob", "work@example.org"};
+    });
+    for (int i = 0; i < 205; ++i)
+      git.commit("Save");
+    const auto review = run("me link", "more\n1\nyes\n");
+    REQUIRE(review.find("work@example.org") != std::string::npos);
+    CHECK(review.find("work@example.org") == review.rfind("work@example.org"));
+    const auto links = api(Verb::get, "/git-authors/claims", Json::object()).at("items");
+    REQUIRE(links.size() == 1);
+    CHECK(links.at(0).at("value").at("text") == "B. Jones <2+bob@users.noreply.github.com>");
+  }
+
+  SECTION("A directional override cannot disguise the address being confirmed") {
+    holder::git::CommitAuthorScope unsafe([](const std::string&) {
+      return holder::git::CommitAuthor{
+          "Bob",
+          "bob@\xe2\x80\xae"
+          "grom.example"
+      };
+    });
+    git.commit("Other author");
+    const auto review = run("me link", "1\nyes\n", 1);
+    CHECK(review.find("\xe2\x80\xae") == std::string::npos);
+    CHECK(review.find("control characters") != std::string::npos);
+    CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
   }
 
   SECTION("A fallback author cannot be claimed") {
@@ -2325,7 +2358,7 @@ TEST_CASE(
     git.stage_path("author.txt");
     git.commit("Another save");
     CHECK(run("me link", "1\nyes\n", 1).find("fallback") != std::string::npos);
-    CHECK(api(Verb::get, "/git-authors/claims").at("items").empty());
+    CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
   }
 }
 

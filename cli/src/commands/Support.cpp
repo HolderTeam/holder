@@ -205,7 +205,15 @@ std::string printable(const std::string& text) {
   for (std::size_t i = 0; i < text.size(); ++i) {
     const auto byte = static_cast<unsigned char>(text[i]);
     const auto next = i + 1 < text.size() ? static_cast<unsigned char>(text[i + 1]) : 0;
-    if (byte == 0xC2 && next >= 0x80 && next < 0xA0) {
+    const auto third = i + 2 < text.size() ? static_cast<unsigned char>(text[i + 2]) : 0;
+    // Direction marks, overrides and isolates can make a confirmation show a
+    // different address. Cover U+061C, U+200E/F, U+202A..E and U+2066..9.
+    if (byte == 0xE2 &&
+        ((next == 0x80 && (third == 0x8E || third == 0x8F || (third >= 0xAA && third <= 0xAE))) ||
+         (next == 0x81 && third >= 0xA6 && third <= 0xA9))) {
+      out += '?';
+      i += 2;
+    } else if ((byte == 0xC2 && next >= 0x80 && next < 0xA0) || (byte == 0xD8 && next == 0x9C)) {
       out += '?';
       ++i;
     } else {
