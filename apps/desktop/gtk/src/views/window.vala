@@ -221,6 +221,7 @@ public class MainWindow : Adw.ApplicationWindow {
             );
             workspace.set_ai_panel_width(settings.get_int(AppSettings.KEY_AI_PANEL_WIDTH));
             workspace.set_asset_preview_width(settings.get_int(AppSettings.KEY_ASSET_PREVIEW_WIDTH));
+            workspace.set_card_details_width(settings.get_int(AppSettings.KEY_CARD_DETAILS_WIDTH));
         }
         apply_persisted_preferences();
         if (settings != null) settings.changed.connect(on_setting_changed);
@@ -796,6 +797,10 @@ public class MainWindow : Adw.ApplicationWindow {
         settings.set_int(
             AppSettings.KEY_ASSET_PREVIEW_WIDTH,
             workspace.get_asset_preview_width_for_persist()
+        );
+        settings.set_int(
+            AppSettings.KEY_CARD_DETAILS_WIDTH,
+            workspace.get_card_details_width_for_persist()
         );
 
         var maximized = is_maximized();

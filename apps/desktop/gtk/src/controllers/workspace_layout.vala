@@ -8,6 +8,9 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
     private const int MIN_ASSET_PREVIEW_WIDTH = 300;
     private const int MAX_ASSET_PREVIEW_WIDTH = 900;
     private const double DEFAULT_ASSET_PREVIEW_FRACTION = 0.34;
+    private const int MIN_CARD_DETAILS_WIDTH = 280;
+    private const int MAX_CARD_DETAILS_WIDTH = 600;
+    private const int DEFAULT_CARD_DETAILS_WIDTH = 320;
 
     public static int clamp_ai_panel_width(int width) {
         if (width < MIN_AI_PANEL_WIDTH) {
@@ -53,6 +56,21 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
         var desired_width = preview_width_user_set && last_preview_width > 0
             ? clamp_asset_preview_width(last_preview_width)
             : default_asset_preview_width(split_width);
+        return clamp_position(split_width - desired_width, min_start, max_start);
+    }
+
+    public static int clamp_card_details_width(int width) {
+        return width.clamp(MIN_CARD_DETAILS_WIDTH, MAX_CARD_DETAILS_WIDTH);
+    }
+
+    public static int initial_card_details_position(int split_width,
+                                                    int last_width,
+                                                    bool width_user_set,
+                                                    int min_start,
+                                                    int max_start) {
+        var desired_width = width_user_set && last_width > 0
+            ? clamp_card_details_width(last_width)
+            : DEFAULT_CARD_DETAILS_WIDTH;
         return clamp_position(split_width - desired_width, min_start, max_start);
     }
 

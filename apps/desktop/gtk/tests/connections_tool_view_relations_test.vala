@@ -258,19 +258,22 @@ private void test_links_the_view_does_not_own_are_left_to_gtk() {
     assert(h.project_overviews.size == 0);
 }
 
-private void test_the_relations_toggle_shows_and_hides_the_panel() {
+private void test_the_links_load_without_the_graph_and_lead_to_it() {
     var h = cvr_harness();
-    var scroller = cv_relations_scroller(h.content());
-    var toggle = h.relations_toggle();
+    var asked = 0;
+    h.view.graph_requested.connect(() => { asked++; });
+    h.view.set_tool_visible(false);
+    h.cards.set_selected(Gtk.INVALID_LIST_POSITION);
+    h.drain();
+    var before = h.api.list_card_links_calls;
 
-    assert(toggle.get_active());
-    assert(scroller.get_visible());
+    h.view.set_links_visible(true);
+    h.cards.set_selected(0);
+    assert(h.wait(() => h.api.list_card_links_calls > before));
 
-    toggle.set_active(false);
-    assert(!scroller.get_visible());
-
-    toggle.set_active(true);
-    assert(scroller.get_visible());
+    h.links_button("Show in Graph").clicked();
+    assert(asked == 1);
+    assert(h.wait(() => h.links_button("Add Link…").get_sensitive() == h.add_button().get_sensitive()));
 }
 
 private void test_scope_snapshot_follows_the_selection() {
@@ -395,7 +398,7 @@ public void register_connections_view_relations_tests() {
     Test.add_func(prefix + "links-project", test_project_links_focus_the_project_overview);
     Test.add_func(prefix + "links-internal", test_internal_links_resolve_to_cards_and_unknown_ones_do_nothing);
     Test.add_func(prefix + "links-declined", test_links_the_view_does_not_own_are_left_to_gtk);
-    Test.add_func(prefix + "toggle", test_the_relations_toggle_shows_and_hides_the_panel);
+    Test.add_func(prefix + "links-alone", test_the_links_load_without_the_graph_and_lead_to_it);
     Test.add_func(prefix + "scope-snapshot", test_scope_snapshot_follows_the_selection);
     Test.add_func(prefix + "projects-root", test_navigating_to_the_projects_root_shows_one_node_per_project);
     Test.add_func(prefix + "project-node-click", test_clicking_a_project_node_opens_that_project);

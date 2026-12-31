@@ -444,9 +444,8 @@ class LinuxDogtailDriver(FrontendDriver):
 
     def history_diff_contains(self, text: str) -> bool:
         def has_history_text() -> bool:
-            editor = self._find_editor_text_node()
             for node in self._text_entries(self._current_window()):
-                if node is editor:
+                if getattr(node, "name", "") != "Saved version":
                     continue
                 try:
                     node_text = node.text
@@ -541,17 +540,17 @@ class LinuxDogtailDriver(FrontendDriver):
             )
 
     def connections_show_parent_relation(self, parent_title: str) -> bool:
-        self.switch_toolbox_tool("Connections")
+        self.open_card_details("Links")
         try:
             return self._wait_for(
                 lambda: True if (
                     self._visible_text_contains("Project:")
                     and self._visible_text_contains("Parent:")
                     and self._visible_text_contains(parent_title)
-                    and self._find_visible_named(self._current_window(), "Outgoing") is not None
-                    and self._find_visible_named(self._current_window(), "Incoming") is not None
-                    and self._find_visible_named(self._current_window(), "Internal") is not None
-                    and self._find_sensitive_named(self._current_window(), "Add graph connection") is not None
+                    and self._find_visible_named(self._current_window(), "Links to") is not None
+                    and self._find_visible_named(self._current_window(), "Linked from") is not None
+                    and self._find_visible_named(self._current_window(), "In the text") is not None
+                    and self._find_sensitive_named(self._current_window(), "Add Link…") is not None
                 ) else None,
                 timeout=20.0,
                 interval=0.2,
@@ -560,13 +559,13 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
 
     def add_graph_link_from_selected_card_to(self, target_title: str) -> None:
-        self.switch_toolbox_tool("Connections")
+        self.open_card_details("Links")
         self._wait_for(
-            lambda: self._find_sensitive_named(self._current_window(), "Add graph connection"),
+            lambda: self._find_sensitive_named(self._current_window(), "Add Link…"),
             timeout=20.0,
             interval=0.2,
         )
-        self._click_named_control("Add graph connection")
+        self._click_named_control("Add Link…")
         dialog = self._wait_for(lambda: self._find_dialog("Add Graph Connection"), timeout=10.0)
         self._select_dropdown_option(dialog, "Target card", target_title)
         self._select_dropdown_option(dialog, "Kind", "Related to")
@@ -579,7 +578,7 @@ class LinuxDogtailDriver(FrontendDriver):
         )
 
     def connections_graph_link_is_visible(self, target_title: str) -> bool:
-        self.switch_toolbox_tool("Connections")
+        self.open_card_details("Links")
         try:
             return self._wait_for(
                 lambda: True if (
@@ -590,6 +589,41 @@ class LinuxDogtailDriver(FrontendDriver):
             ) is True
         except RuntimeError:
             return False
+
+    def _card_details(self):
+        return self._find_visible_named(self._current_window(), "Card Details pages")
+
+    def open_card_details(self, page: str) -> None:
+        """Open Card Details beside the card, on Links, Tags or History."""
+        if self._card_details() is None:
+            self._click_named_control("Card Details")
+        pages = self._wait_for(self._card_details, timeout=10.0)
+        tab = self._wait_for(
+            lambda: self._find_named_with_role(pages, page, "page tab"),
+            timeout=10.0,
+        )
+        self._click_node(tab)
+
+    def _saved_versions(self) -> list:
+        versions = self._find_visible_named(self._current_window(), "Saved versions")
+        if versions is None:
+            return []
+        return versions.findChildren(lambda node: getattr(node, "roleName", "") == "list item")
+
+    def pick_saved_version(self, position: int) -> None:
+        def version():
+            rows = self._saved_versions()
+            return rows[position - 1] if len(rows) >= position else None
+
+        self._click_node(self._wait_for(version, timeout=20.0))
+        self._wait_for(
+            lambda: self._find_visible_named(self._current_window(), "Back to the Card"),
+            timeout=10.0,
+        )
+
+    def go_back_to_the_card(self) -> None:
+        self._click_named_control("Back to the Card")
+        self._wait_for(lambda: self._find_editor_text_node(), timeout=10.0)
 
     def switch_toolbox_tool(self, tool_name: str) -> None:
         self.open_toolbox_panel()

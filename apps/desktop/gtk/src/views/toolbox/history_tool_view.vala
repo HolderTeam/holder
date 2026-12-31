@@ -162,7 +162,14 @@ private class HistorySelectionScope : Object, IHistoryScope {
     }
 }
 
+// The open card's versions, or everything that happened in the project.
+public enum HistoryPart {
+    CARD,
+    PROJECT
+}
+
 public class HistoryToolView : Object, IToolShellAdapter {
+    private HistoryPart part;
     private IHolderApi? api; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private HistoryController controller = new HistoryController(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private HistorySelectionScope scope = new HistorySelectionScope(); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -209,12 +216,16 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private bool selecting_initial_row = false;
     private bool setting_comparison_mode = false;
 
+    // The list: the card's versions, or the project's activity.
     public Gtk.Widget widget { get; private set; }
+    // The version that was picked, compared with the others. It needs more room than the list.
+    public Gtk.Widget? version_widget { get; private set; default = null; }
     public string tool_id { owned get { return "history"; } }
     public string tool_label { owned get { return "History"; } }
 
     public signal void error_reported(string title, string details);
     public signal void history_text_copied(string text);
+    public signal void version_opened();
     public signal void copy_as_card_requested(string title, string text);
     public signal void restore_succeeded(string project_id, string card_id);
     public signal void project_history_card_open_requested(string card_id);
@@ -223,7 +234,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
     public signal void debug_log_requested(string line);
 
     // The clipboard defaults to the display's; tests pass a fake so they need no display.
-    public HistoryToolView(ITextClipboard? clipboard = null) {
+    public HistoryToolView(HistoryPart part = HistoryPart.CARD, ITextClipboard? clipboard = null) {
+        this.part = part;
         this.clipboard = clipboard ?? new GtkTextClipboard();
         widget = build_ui();
     }
@@ -262,10 +274,14 @@ public class HistoryToolView : Object, IToolShellAdapter {
 
     public ToolScopeSnapshot get_scope_snapshot(Project? selected_project,
                                                  CardSummary? selected_card) {
+        // The project's history stays the project's when a card is open.
+        if (part == HistoryPart.PROJECT) selected_card = null;
         var project_id = selected_project != null ? selected_project.project_id : null;
         var project_label = selected_project != null ? selected_project.label : "Projects";
         var card_id = selected_card != null ? selected_card.card_id : null;
-        var card_label = selected_card != null ? selected_card.title : "Select a card";
+        var card_label = "Select a card";
+        if (selected_card != null) card_label = selected_card.title;
+        else if (part == HistoryPart.PROJECT) card_label = "All activity";
         var mode = selected_card != null ? ToolScopeMode.CARD_FOCUS : ToolScopeMode.PROJECT_ROOT;
         if (selected_project == null) mode = ToolScopeMode.PROJECTS_ROOT;
         return new ToolScopeSnapshot(
@@ -289,8 +305,10 @@ public class HistoryToolView : Object, IToolShellAdapter {
         content_stack.set_hexpand(true);
         content_stack.add_named(message_page(
             "document-open-recent-symbolic",
-            "Select a card",
-            "History shows how the selected card reached its current saved version."
+            part == HistoryPart.PROJECT ? "Select a project" : "Select a card",
+            part == HistoryPart.PROJECT
+                ? "History shows what happened in the project."
+                : "History shows how the selected card reached its current saved version."
         ), "empty");
         content_stack.add_named(message_page(
             "content-loading-symbolic", "Loading history…", "Reading saved versions from Git."
@@ -298,22 +316,23 @@ public class HistoryToolView : Object, IToolShellAdapter {
         content_stack.add_named(message_page(
             "dialog-error-symbolic",
             "History unavailable",
-            "Holder could not read this card's saved history. Try refreshing it."
+            "Holder could not read the saved history. Try refreshing it."
         ), "error");
-        content_stack.add_named(build_project_history(), "project");
-        content_stack.add_named(build_history(), "history");
+        if (part == HistoryPart.PROJECT) {
+            content_stack.add_named(build_project_history(), "project");
+        } else {
+            content_stack.add_named(build_versions(), "history");
+            version_widget = build_version();
+        }
         content_stack.set_visible_child_name("empty");
         return content_stack;
     }
 
-    private Gtk.Widget build_history() {
-        var paned = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        paned.set_position(340);
-        paned.set_shrink_start_child(false);
-
+    private Gtk.Widget build_versions() {
         timeline = new Gtk.ListBox();
         timeline.set_selection_mode(Gtk.SelectionMode.SINGLE);
         timeline.add_css_class("boxed-list");
+        timeline.update_property(Gtk.AccessibleProperty.LABEL, "Saved versions", -1);
         timeline.row_selected.connect((row) => {
             if (selecting_initial_row) return;
             var history_row = row as HistoryEntryRow;
@@ -322,9 +341,10 @@ public class HistoryToolView : Object, IToolShellAdapter {
                 request_comparison(history_row.entry);
             }
         });
+        // Also when it was already the selected one.
+        timeline.row_activated.connect(() => { version_opened(); });
         var timeline_scroll = new Gtk.ScrolledWindow();
         timeline_scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
-        timeline_scroll.set_min_content_width(280);
         timeline_scroll.set_vexpand(true);
         timeline_scroll.set_child(timeline);
         var timeline_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
@@ -337,8 +357,10 @@ public class HistoryToolView : Object, IToolShellAdapter {
         load_older_button.set_visible(false);
         load_older_button.clicked.connect(() => { load_older.begin(); });
         timeline_box.append(load_older_button);
-        paned.set_start_child(timeline_box);
+        return timeline_box;
+    }
 
+    private Gtk.Widget build_version() {
         var detail = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         detail.set_margin_top(12);
         detail.set_margin_bottom(12);
@@ -424,6 +446,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         diff_view.set_editable(false);
         diff_view.set_cursor_visible(false);
         diff_view.set_monospace(true);
+        diff_view.update_property(Gtk.AccessibleProperty.LABEL, "Saved version", -1);
         diff_view.set_wrap_mode(Gtk.WrapMode.NONE);
         var diff_buffer = diff_view.get_buffer();
         diff_added_tag = diff_buffer.create_tag(
@@ -438,8 +461,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         diff_scroll.set_hexpand(true);
         diff_scroll.set_child(diff_view);
         detail.append(diff_scroll);
-        paned.set_end_child(detail);
-        return paned;
+        return detail;
     }
 
     private Gtk.Widget build_project_history() {
@@ -458,9 +480,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         project_kind_filter = new Gtk.DropDown(project_kind_options, null);
         project_kind_filter.set_tooltip_text("Filter project history by affected object kind");
         project_kind_filter.notify["selected"].connect(() => {
-            var project = selected_project();
-            var card = selected_card();
-            if (tool_visible && project != null && (card == null || card.project_id != project.project_id)) {
+            if (tool_visible && selected_project() != null) {
                 queue_refresh();
             }
         });
@@ -502,7 +522,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     }
 
     private CardSummary? selected_card() {
-        return scope.current_card();
+        return part == HistoryPart.PROJECT ? null : scope.current_card();
     }
 
     private void apply_detail(HistoryDetailText detail) {
@@ -521,12 +541,18 @@ public class HistoryToolView : Object, IToolShellAdapter {
         var project_history_api = api as IProjectHistoryApi;
         var project = selected_project();
         var card = selected_card();
+        if (part == HistoryPart.CARD && (card == null || project == null || card.project_id != project.project_id)) {
+            // A save leaves no card selected for a moment, so the picked version is kept.
+            content_stack.set_visible_child_name("empty");
+            return;
+        }
         switch (HistoryController.plan_refresh(
             project, card, history_api != null, project_history_api != null
         )) {
             case HistoryRefreshPlan.NO_PROJECT:
             case HistoryRefreshPlan.CARD_UNAVAILABLE:
-                clear_timeline();
+                if (part == HistoryPart.PROJECT) clear_project_timeline();
+                else clear_timeline();
                 content_stack.set_visible_child_name("empty");
                 return;
             case HistoryRefreshPlan.PROJECT_UNAVAILABLE:
@@ -713,6 +739,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         var entry = HistoryPresenter.entry_for_save(group, save);
         set_default_comparison_mode(entry);
         request_comparison(entry);
+        version_opened();
     }
 
     private string? selected_detail_oid() {
@@ -786,7 +813,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         var entry = controller.detail_entry;
         var card = selected_card();
         if (card == null || !HistoryPresenter.can_restore(entry, controller.captured_head_oid)) return;
-        var root_window = widget.get_root() as Gtk.Window;
+        var root_window = (version_widget != null ? ((!) version_widget).get_root() : null) as Gtk.Window;
         if (root_window == null) return;
         var dialog = new Adw.AlertDialog(
             "Restore this card version?",

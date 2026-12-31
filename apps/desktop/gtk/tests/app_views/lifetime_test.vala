@@ -40,6 +40,7 @@ private void test_tool_views_are_freed() {
     lt_check("ResourcesToolView", new HolderLinux.ResourcesToolView());
     lt_check("MilestonesToolView", new HolderLinux.MilestonesToolView());
     lt_check("HistoryToolView", new HolderLinux.HistoryToolView());
+    lt_check("HistoryToolView (project)", new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT));
     // An in-flight GitHub CLI probe holds the view until the external command returns.
     lt_check("GitSyncToolView", new HolderLinux.GitSyncToolView(false));
     lt_check("TrashToolView", new HolderLinux.TrashToolView());

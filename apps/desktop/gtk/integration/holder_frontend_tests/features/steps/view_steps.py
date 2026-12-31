@@ -184,6 +184,28 @@ def step_connections_graph_link_visible(context, target_title):
     )
 
 
+@when('I open Card Details on "{page}"')
+def step_open_card_details(context, page):
+    context.driver.open_card_details(page)
+
+
+@when("I pick saved version {position:d}")
+def step_pick_saved_version(context, position):
+    context.driver.pick_saved_version(position)
+
+
+@when("I go back to the card")
+def step_go_back_to_the_card(context):
+    context.driver.go_back_to_the_card()
+
+
+@then('I should see Card Details content "{text}"')
+def step_card_details_content_visible(context, text):
+    assert context.driver.can_see_text(text), (
+        f"Expected Card Details content '{text}' to be visible"
+    )
+
+
 @when('I switch to toolbox tool "{tool_name}"')
 def step_switch_toolbox_tool(context, tool_name):
     context.driver.switch_toolbox_tool(tool_name)

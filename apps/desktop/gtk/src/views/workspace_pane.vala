@@ -8,6 +8,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton toolbox_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.ToggleButton card_details_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton ai_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label save_state_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Revealer message_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -22,6 +23,7 @@ public class WorkspacePane : Object {
     private Gtk.Entry replace_entry; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Paned content_paned; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Paned asset_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Paned details_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.TextTag validated_tag_style; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private TagHighlightingController tag_highlighting_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private MarkdownEditingController markdown_editing_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -29,6 +31,7 @@ public class WorkspacePane : Object {
     private bool ai_panel_visible = false;
     private PanelWidthTracker asset_preview_width = new PanelWidthTracker(WorkspacePanel.ASSET_PREVIEW);
     private bool asset_preview_visible = false;
+    private PanelWidthTracker card_details_width = new PanelWidthTracker(WorkspacePanel.CARD_DETAILS);
     public Gtk.Widget widget { get; private set; }
     public GtkSource.Buffer editor_buffer { get; private set; }
     public GtkSource.View editor_view { get; private set; }
@@ -173,6 +176,16 @@ public class WorkspacePane : Object {
         content_stack.set_visible_child_name("search");
     }
 
+    // A saved version, where the card was. The text being edited waits behind it.
+    public void show_version_mode() {
+        editor_toggle_btn.set_active(true);
+        content_stack.set_visible_child_name("version");
+    }
+
+    public bool is_showing_version() {
+        return content_stack.get_visible_child_name() == "version";
+    }
+
     public void toggle_toolbox() {
         if (toolbox_toggle_btn == null) {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui creates the toggle in the constructor
@@ -224,8 +237,39 @@ public class WorkspacePane : Object {
         }
     }
 
-    public void show_tag(string tag) {
+    public void set_card_details_visible(bool visible) {
+        card_details_toggle_btn.set_active(visible);
+    }
+
+    public bool is_card_details_visible() {
+        return card_details_toggle_btn.get_active();
+    }
+
+    private void apply_card_details_visible(bool visible) {
+        toolbox.card_details.widget.set_visible(visible);
+        toolbox.card_details.set_shown(visible);
+        if (visible) {
+            apply_initial_card_details_position(true);
+        } else if (is_showing_version()) {
+            show_editor_mode();
+        }
+    }
+
+    public void set_card_details_width(int width) {
+        card_details_width.set_width(width);
+    }
+
+    public int get_card_details_width_for_persist() {
+        return card_details_width.width_for_persist();
+    }
+
+    public void show_graph() {
         toolbox_toggle_btn.set_active(true);
+        toolbox.show_tool("connections");
+    }
+
+    public void show_tag(string tag) {
+        set_card_details_visible(true);
         toolbox.show_tag(tag);
     }
 
@@ -338,6 +382,29 @@ public class WorkspacePane : Object {
         ));
         Idle.add(() => {
             asset_preview_width.suppress_persist = false;
+            return Source.REMOVE;
+        });
+    }
+
+    private void apply_initial_card_details_position(bool allow_defer) {
+        var split_width = details_split.get_width();
+        if (split_width <= 0) {
+            if (allow_defer) {
+                Idle.add(() => {
+                    apply_initial_card_details_position(false);
+                    return Source.REMOVE;
+                });
+            }
+            return;
+        }
+        card_details_width.suppress_persist = true;
+        details_split.set_position(card_details_width.initial_position(
+            split_width,
+            details_split.min_position,
+            details_split.max_position
+        ));
+        Idle.add(() => {
+            card_details_width.suppress_persist = false;
             return Source.REMOVE;
         });
     }
@@ -464,6 +531,14 @@ public class WorkspacePane : Object {
             asset_preview_toggled(asset_preview_toggle_btn.get_active());
         });
 
+        card_details_toggle_btn = new Gtk.ToggleButton();
+        card_details_toggle_btn.set_icon_name("sidebar-show-right-symbolic");
+        card_details_toggle_btn.set_tooltip_text("Card Details: links, tags and history");
+        card_details_toggle_btn.update_property(Gtk.AccessibleProperty.LABEL, "Card Details", -1);
+        card_details_toggle_btn.toggled.connect(() => {
+            apply_card_details_visible(card_details_toggle_btn.get_active());
+        });
+
         toolbox_toggle_btn = new Gtk.ToggleButton();
         toolbox_toggle_btn.set_icon_name("applications-science-symbolic");
         toolbox_toggle_btn.set_tooltip_text("Toggle project toolbox panel");
@@ -501,6 +576,7 @@ public class WorkspacePane : Object {
         header.pack_end(main_menu_btn);
         header.pack_end(toolbox_toggle_btn);
         header.pack_end(ai_toggle_btn);
+        header.pack_end(card_details_toggle_btn);
         header.pack_end(asset_preview_toggle_btn);
         header.pack_end(editor_toggle_btn);
         header.pack_end(find_replace_btn);
@@ -670,6 +746,10 @@ public class WorkspacePane : Object {
         content_stack.set_visible_child_name("editor");
 
         toolbox = new ToolboxPane();
+        content_stack.add_named(build_version_page(), "version");
+        toolbox.history_version_opened.connect(() => { show_version_mode(); });
+        toolbox.graph_requested.connect(() => { show_graph(); });
+        toolbox.history_restore_succeeded.connect(() => { show_editor_mode(); });
 
         content_paned = new Gtk.Paned(Gtk.Orientation.VERTICAL);
         content_paned.set_start_child(content_stack);
@@ -706,6 +786,25 @@ public class WorkspacePane : Object {
             );
         });
 
+        details_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
+        details_split.set_start_child(asset_split);
+        details_split.set_end_child(toolbox.card_details.widget);
+        details_split.set_resize_start_child(true);
+        details_split.set_resize_end_child(false);
+        details_split.set_shrink_start_child(false);
+        details_split.set_shrink_end_child(true);
+        details_split.set_wide_handle(true);
+        toolbox.card_details.widget.set_visible(false);
+        details_split.set_vexpand(true);
+        details_split.set_hexpand(true);
+        details_split.notify["position"].connect(() => {
+            card_details_width.on_position_changed(
+                toolbox.card_details.widget.get_visible(),
+                details_split.get_width(),
+                details_split.get_position()
+            );
+        });
+
         languages.offers_gpu = PLATFORM == "darwin";
         ai_panel = new AiPanel();
         ai_panel.follow_scheme_of(editor_buffer);
@@ -714,7 +813,7 @@ public class WorkspacePane : Object {
             automatic_translation_settings_changed();
         });
         ai_split = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
-        ai_split.set_start_child(asset_split);
+        ai_split.set_start_child(details_split);
         ai_split.set_end_child(ai_panel.widget);
         ai_split.set_resize_start_child(true);
         ai_split.set_resize_end_child(false);
@@ -1082,6 +1181,21 @@ public class WorkspacePane : Object {
         frame.set_child(box);
         revealer.set_child(frame);
         return revealer;
+    }
+
+    private Gtk.Widget build_version_page() {
+        var page = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+        var back = new Gtk.Button.with_label("Back to the Card");
+        back.set_halign(Gtk.Align.START);
+        back.set_margin_top(12);
+        back.set_margin_start(12);
+        back.clicked.connect(() => {
+            show_editor_mode();
+            editor_view.grab_focus();
+        });
+        page.append(back);
+        page.append((!) toolbox.history_tool.version_widget);
+        return page;
     }
 
     private Gtk.Widget build_search_page(GLib.ListModel search_model) {

@@ -163,6 +163,13 @@
         Last user-resized width for Asset Preview. Zero means automatic width.
       </description>
     </key>
+    <key name="card-details-width" type="i">
+      <default>0</default>
+      <summary>Card Details width in pixels</summary>
+      <description>
+        Last user-resized width for Card Details. Zero means automatic width.
+      </description>
+    </key>
     <key name="tiny-close-streak" type="i">
       <default>0</default>
       <summary>Consecutive closes with tiny window size</summary>

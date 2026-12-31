@@ -370,8 +370,50 @@ private void test_panels_open_at_their_remembered_widths() {
     assert(!f.workspace.toolbox.widget.get_visible());
 
     f.workspace.show_tag("boiler");
+    assert(f.workspace.is_card_details_visible());
+    assert(f.workspace.toolbox.card_details.page_name() == "tags");
+    assert(!f.toggle("Toggle project toolbox panel").get_active());
+    f.destroy();
+}
+
+private void test_card_details_open_beside_the_card() {
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    var details = w.toolbox.card_details;
+    f.present();
+    assert(!details.widget.get_visible() && details.page_name() == "links");
+
+    w.set_card_details_width(400);
+    f.toggle("Card Details: links, tags and history").set_active(true);
+    assert(w.is_card_details_visible() && details.widget.get_visible());
+    av_settle();
+    var split = (Gtk.Paned) (!) details.widget.get_parent();
+    assert(wait_for_condition(() => split.get_width() - split.get_position() == 400));
+    split.set_position(split.get_width() - 420);
+    assert(w.get_card_details_width_for_persist() == 420);
+
+    // The graph is still in the toolbox.
+    w.toolbox.connections_tool.graph_requested();
     assert(f.toggle("Toggle project toolbox panel").get_active());
-    assert(f.workspace.toolbox.is_showing_tool("tags"));
+    assert(w.toolbox.is_showing_tool("connections"));
+
+    // A picked version takes the card's place, even with the editor turned off.
+    f.toggle("Toggle card editor").set_active(false);
+    w.toolbox.history_tool.version_opened();
+    assert(w.is_showing_version() && w.content_stack.get_visible());
+    foreach (var widget in av_descendants(w.content_stack)) {
+        var button = widget as Gtk.Button;
+        if (button != null && ((!) button).get_label() == "Back to the Card") ((!) button).clicked();
+    }
+    assert(!w.is_showing_version());
+
+    // Restoring it, or closing Card Details, goes back to the card too.
+    w.toolbox.history_tool.version_opened();
+    w.toolbox.history_tool.restore_succeeded("p1", "c1");
+    assert(!w.is_showing_version());
+    w.toolbox.history_tool.version_opened();
+    w.set_card_details_visible(false);
+    assert(!w.is_showing_version() && !details.widget.get_visible());
     f.destroy();
 }
 
@@ -567,6 +609,7 @@ internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/search_entry", test_the_search_entry_raises_its_requests);
     av_add_test("/app_views/workspace/find_replace", test_find_and_replace_shows_hides_and_asks);
     av_add_test("/app_views/workspace/dropped_images", test_dropped_images_are_inserted_at_their_mark);
+    av_add_test("/app_views/workspace/card_details", test_card_details_open_beside_the_card);
     av_add_test("/app_views/workspace/tag_highlights", test_saved_tags_are_highlighted_until_cleared);
     av_add_test("/app_views/workspace/tag_style", test_the_tag_style_follows_the_colour_scheme);
     av_add_test("/app_views/workspace/tidy_and_spelling", test_tidying_and_spell_checking_reach_the_editor);

@@ -269,7 +269,8 @@ private void test_a_saved_tag_shows_the_tags_tool() {
 
     assert(f.ctrl_enter());
 
-    assert(f.workspace.toolbox.is_showing_tool("tags"));
+    assert(f.workspace.is_card_details_visible());
+    assert(f.workspace.toolbox.card_details.page_name() == "tags");
     f.destroy();
 }
 

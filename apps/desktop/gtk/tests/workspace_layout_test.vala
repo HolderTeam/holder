@@ -33,6 +33,14 @@ private void test_initial_toolbox_position_clamps_to_paned_bounds() {
     assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(800, 450, 200) == 450);
 }
 
+private void test_card_details_width_and_position() {
+    assert(HolderLinux.WorkspaceLayout.clamp_card_details_width(100) == 280);
+    assert(HolderLinux.WorkspaceLayout.clamp_card_details_width(400) == 400);
+    assert(HolderLinux.WorkspaceLayout.clamp_card_details_width(900) == 600);
+    assert(HolderLinux.WorkspaceLayout.initial_card_details_position(1000, 0, false, 0, 1000) == 680);
+    assert(HolderLinux.WorkspaceLayout.initial_card_details_position(1000, 400, true, 0, 1000) == 600);
+}
+
 private void test_asset_preview_width_and_position() {
     assert(HolderLinux.WorkspaceLayout.clamp_asset_preview_width(100) == 300);
     assert(HolderLinux.WorkspaceLayout.clamp_asset_preview_width(500) == 500);
@@ -53,6 +61,7 @@ public int main(string[] args) {
     Test.add_func("/holder/workspace-layout/initial-ai-panel-position-clamps", test_initial_ai_panel_position_clamps_to_paned_bounds);
     Test.add_func("/holder/workspace-layout/initial-toolbox-position-default", test_initial_toolbox_position_uses_default_fraction);
     Test.add_func("/holder/workspace-layout/initial-toolbox-position-clamps", test_initial_toolbox_position_clamps_to_paned_bounds);
+    Test.add_func("/holder/workspace-layout/card-details-width", test_card_details_width_and_position);
     Test.add_func("/holder/workspace-layout/asset-preview-width", test_asset_preview_width_and_position);
 
     return Test.run();

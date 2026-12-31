@@ -2,7 +2,8 @@ namespace HolderLinux {
 
 internal enum WorkspacePanel {
     AI_PANEL,
-    ASSET_PREVIEW
+    ASSET_PREVIEW,
+    CARD_DETAILS
 }
 
 // Remembers how wide a side panel was last dragged and turns it back into a paned position.
@@ -56,15 +57,22 @@ internal class PanelWidthTracker : Object {
                 split_width, last_width, user_set, min_start, max_start
             );
         }
+        if (panel == WorkspacePanel.CARD_DETAILS) {
+            return WorkspaceLayout.initial_card_details_position(
+                split_width, last_width, user_set, min_start, max_start
+            );
+        }
         return WorkspaceLayout.initial_asset_preview_position(
             split_width, last_width, user_set, min_start, max_start
         );
     }
 
     private int clamp(int width) {
-        return panel == WorkspacePanel.AI_PANEL
-            ? WorkspaceLayout.clamp_ai_panel_width(width)
-            : WorkspaceLayout.clamp_asset_preview_width(width);
+        switch (panel) {
+        case WorkspacePanel.AI_PANEL: return WorkspaceLayout.clamp_ai_panel_width(width);
+        case WorkspacePanel.CARD_DETAILS: return WorkspaceLayout.clamp_card_details_width(width);
+        default: return WorkspaceLayout.clamp_asset_preview_width(width);
+        }
     }
 }
 

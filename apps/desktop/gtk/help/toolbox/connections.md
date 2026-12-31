@@ -17,9 +17,9 @@ Connections shows cards in their immediate intellectual neighbourhood.
 
   - Click a card in the left explorer sidebar to centre the graph on that card.
   - Arrows show the direction of the connection.
-  - The right panel shows the connection details for the current selected card.
+  - Card Details, beside the card, lists the current card's links. Its **Show in Graph** opens this graph.
   - Click any card in the graph to jump to it.
   - Click a project card to open that project overview.
-  - Use the + button to add an explicit graph connection (depends_on, blocks, etc) between cards.
+  - Use the + button, or **Add Link…** in Card Details, to add an explicit graph connection (depends_on, blocks, etc) between cards.
   - Hierarchical connections (parent/child, next/previous) are made in the flowboard and shown automatically.
   - Internal [[wiki-style]] links are shown when they resolve to cards in the same project.
