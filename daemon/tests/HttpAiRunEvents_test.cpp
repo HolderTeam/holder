@@ -1,4 +1,5 @@
 #include "GitRemoteTestSupport.h"
+#include "WindowsLineEndings.h"
 #include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
@@ -2045,32 +2046,9 @@ TEST_CASE(
   const auto links = [&](const std::string& id) {
     return holder::contract::list_card_links(core, "home", id, true);
   };
-  // As Git for Windows does by default: files that a pull writes get Windows line endings, which
-  // Git doesn't have itself.
-  const auto use_windows_line_endings = [&](const std::vector<std::string>& ids) {
-    git_repository* repo = nullptr;
-    REQUIRE(git_repository_open(&repo, (root / "home").string().c_str()) == 0);
-    git_config* config = nullptr;
-    REQUIRE(git_repository_config(&config, repo) == 0);
-    REQUIRE(git_config_set_bool(config, "core.autocrlf", 1) == 0);
-    git_config_free(config);
-    git_repository_free(repo);
-    holder::git::GitRepo git;
-    git.open_existing(root / "home");
-    for (const auto& id : ids) {
-      const auto path = holder::core::card_rel_path(id);
-      auto text = git.read_blob_at(*git.head_oid(), path).value();
-      for (auto at = text.find('\n'); at != std::string::npos; at = text.find('\n', at + 2))
-        text.insert(at, 1, '\r');
-      std::ofstream(root / "home" / path, std::ios::binary) << text;
-      // Notes the file's new size, as a pull does. Git has the same content as before.
-      git.stage_path(path);
-      REQUIRE(git.path_is_clean(path));
-    }
-  };
   const bool pulled_before = GENERATE(false, true);
   INFO("Pulled with Windows line endings before the plan: " << pulled_before);
-  if (pulled_before) use_windows_line_endings({"source", "calendar"});
+  if (pulled_before) holder::test::use_windows_line_endings(root / "home", {"source", "calendar"});
   const auto version = card("source").revision;
   db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
           "('t','home','Review',1,1);");
@@ -2389,7 +2367,7 @@ TEST_CASE(
       CHECK(synced.links.empty());
     }
     SECTION("Files that a pull wrote with Windows line endings haven't changed") {
-      use_windows_line_endings({"source", "calendar", a, b});
+      holder::test::use_windows_line_endings(root / "home", {"source", "calendar", a, b});
       const auto preview = undo(all);
       for (std::size_t at = 0; at < all.size(); ++at)
         CHECK(preview.at("changes").at(at).at("status") == (at < 2 ? "trash" : "ready"));

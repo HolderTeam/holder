@@ -267,8 +267,8 @@ std::optional<contract::Card> saved_note(
   repo.open_existing(project.root_path);
   const auto path = holder::core::card_rel_path(id);
   const auto head = repo.head_oid();
-  if (!head || repo.blob_oid_at(*head, path) != card->revision || !repo.path_is_clean(path))
-    return {};
+  // Git compares the file, as line endings on disk can differ from its own.
+  if (!head || !repo.blob_oid_at(*head, path) || !repo.path_is_clean(path)) return {};
   return card;
 }
 
