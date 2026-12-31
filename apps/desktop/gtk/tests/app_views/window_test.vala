@@ -4148,6 +4148,44 @@ private void test_projects_from_another_device_appear_and_missing_ones_are_menti
     f.destroy();
 }
 
+private class HomeThatGoesApi : MainControllerFakeApi {
+    public bool gone = false;
+
+    public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        var projects = yield base.list_projects();
+        if (gone) projects.remove((!) projects.first_match((project) => project.project_id == "p1"));
+        return projects;
+    }
+}
+
+private void test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written() {
+    var f = new WindowFixture();
+    var api = new HomeThatGoesApi();
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+
+    // One that wasn't open only leaves the list, and news of an unknown one changes nothing.
+    f.presence.project_removed("p9");
+    av_settle();
+    assert(f.controller().selected_project_id() == "p1");
+
+    f.window.workspace_for_tests.editor_buffer.set_text("# Card 1\n\nHalf a sent", -1);
+    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    api.gone = true;
+    api.fail_update_card = true;
+    f.presence.project_removed("p1");
+    assert(wait_for_condition(() => f.controller().selected_project_id() == "h1"));
+    assert(!f.controller().has_project_summary("p1"));
+    assert(wait_for_condition(() => f.controller().selected_card_id() == "c1"));
+    api.fail_update_card = false;
+
+    var dialog = f.wait_for_dialog();
+    av_answer(dialog, "restore");
+    assert(f.editor_text() == "# Card 1\n\nHalf a sent");
+    f.destroy();
+}
+
 private void choose_my_home(WindowFixture f) {
     f.window.activate_action("use-my-home", null);
     var about = f.wait_for_dialog();
@@ -4440,7 +4478,18 @@ private void test_help_and_local_info_leave_the_open_card_alone() {
     f.destroy();
 }
 
+// The Assistant's assignments are in the project's history, not in a card's.
+private void test_undoing_an_assignment_refreshes_the_cards() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var lists = f.api.list_cards_calls;
+    f.window.workspace_for_tests.toolbox.project_history_tool.assignment_undone("p1");
+    assert(wait_for_condition(() => f.api.list_cards_calls > lists));
+    f.destroy();
+}
+
 internal void register_window_tests() {
+    av_add_test("/app_views/window/assignment_undone", test_undoing_an_assignment_refreshes_the_cards);
     av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
@@ -4567,6 +4616,8 @@ internal void register_window_tests() {
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
+    av_add_test("/app_views/window/home_that_went",
+                test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);
     av_add_test("/app_views/window/use_my_home_let_in", test_a_recovery_file_helps_a_new_computer_in);
     av_add_test("/app_views/window/use_my_home_offer", test_my_home_is_offered_only_while_nothing_was_made);

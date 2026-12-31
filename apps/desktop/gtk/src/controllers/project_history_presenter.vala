@@ -49,13 +49,16 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         var cards = new Gee.HashSet<string>();
         int saved = 0;
         int reversed = 0;
+        int existing = 0;
         bool attention = false;
         foreach (var change in entry.changes) {
             if (change.saved()) {
                 saved++;
                 cards.add(change.card_id);
                 if (change.commit_oid == "") attention = true;
-            } else if (change.status != "existing" && change.status != "duplicate") {
+            } else if (change.status == "existing" || change.status == "duplicate") {
+                existing++;
+            } else if (entry.delegation_status == "" || change.status == "uncertain") {
                 attention = true;
             }
             if (change.undo_status == "undone") {
@@ -66,6 +69,24 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
         string count = cards.size == 1 ? "1 card" : "%d cards".printf(cards.size);
         string result = "%d of %d saved".printf(saved, entry.changes.length);
         if (reversed > 0) result += " · %d undone".printf(reversed);
+        if (entry.delegation_status != "") {
+            bool links = entry.changes[0].kind == "link";
+            bool summaries = entry.changes[0].kind == "create";
+            var kind = links ? AssignmentKind.LINKS : AssignmentKind.TAGS;
+            if (summaries) kind = AssignmentKind.SUMMARIES;
+            if (links && entry.delegation_status != "running") result = "Links · " + result;
+            if (summaries && entry.delegation_status != "running") result = "Summary cards · " + result;
+            if (existing > 0) {
+                if (summaries) result += " · %d skipped due to matching titles".printf(existing);
+                else result += links ? " · %d already linked".printf(existing)
+                                     : " · %d already tagged".printf(existing);
+            }
+            int remaining = entry.changes.length - saved - existing;
+            if (remaining > 0 && entry.delegation_status != "running" && entry.delegation_status != "locked")
+                result += " · %d left for review".printf(remaining);
+            if (attention) result += " · Needs attention";
+            return AssignmentPermission.outcome(entry.delegation_status, kind) + " · " + result;
+        }
         if (attention) result += " · Needs attention";
         return count + " · " + result;
     }
@@ -90,14 +111,51 @@ public class ProjectHistoryPresenter { // LCOV_EXCL_LINE: declaration-only cover
             case "duplicate": return "Already present";
             case "locked": return "Blocked by Git";
             case "uncertain": return "Save unconfirmed — check history";
+            case "awaiting_model": return "Waiting for the assistant";
+            case "discarded": return "Stopped before saving";
+            case "review": return "Left for review";
             case "not_attempted": return "Not attempted";
             case "undo_pending": return "Undo pending";
+            case "dependent": return "Undo the related tags and links first";
+            case "unavailable": return "Original save unavailable";
+            case "history_limit": return "Too many later saves to verify this change safely";
+            case "outside_history": return "Original save is outside the current project history";
+            case "not_selected": return "Kept by choice";
+            case "stale": return "History changed. Preview again.";
             case "kept": return "Kept to protect later work";
-            case "changed":
-            case "target_changed": return "Skipped because the card changed";
+            case "target_changed": return "Skipped because the destination changed";
+            case "changed": return "Skipped because the card changed";
             case "missing": return "Card unavailable";
             default: return "Not saved";
         }
+    }
+
+    public static string undo_description(AssistantAssignment entry, AssignmentChange change,
+                                          AssignmentUndoChange result) {
+        var title = result.title == "" ? change.card_id : result.title;
+        var label = title + " · ";
+        if (entry.delegation_status != "" && change.kind == "link" && result.title != "")
+            label += change.card_id + " · ";
+        if (result.status == "ready") {
+            switch (change.kind) {
+                case "tag": return label + "Remove #" + result.value;
+                case "link":
+                    if (result.target_title.strip() == "") return label + "Remove link to " + result.value;
+                    return label + "Remove link to “%s” · %s".printf(result.target_title, result.value);
+                default: return label + "Restore the previous text";
+            }
+        }
+        if (result.status == "trash") return "Move “%s” to Trash".printf(title);
+        if (result.status == "dependent") {
+            var text = label + assignment_outcome(result.status);
+            foreach (var other in entry.changes) {
+                if (!other.saved() || other.undo_status == "undone" || other.kind == "create") continue;
+                if (other.card_id == change.card_id || other.target_id == change.card_id)
+                    text += "\n" + assignment_operation(other.kind) + " · " + HistoryPresenter.short_oid(other.commit_oid);
+            }
+            return text;
+        }
+        return label + assignment_operation(change.kind) + " · " + assignment_outcome(result.status);
     }
 
     public static string assignment_diff(CardHistoryComparison comparison) {

@@ -536,6 +536,12 @@ public class MainWindow : Adw.ApplicationWindow {
         guided_setup.project_connected.connect((project_id) => {
             toolbox.git_sync_tool.refresh_servers.begin();
         });
+        ai_panel.assignments.saved.connect((project_id) => {
+            controller.refresh_ai_cards.begin(project_id);
+        });
+        toolbox.project_history_tool.assignment_undone.connect((project_id) => {
+            controller.refresh_ai_cards.begin(project_id);
+        });
         toolbox.git_project_pulled.connect((project_id) => {
             refresh_cards_after_git_change.begin(project_id);
             check_pull_report.begin(project_id, false);
@@ -688,6 +694,11 @@ public class MainWindow : Adw.ApplicationWindow {
                 // A nudge is saved at once, and a local model may improve its wording later.
                 ai_panel.refresh_nudges(project_id, controller.selected_card_id());
             }
+        });
+        ((!) controller.presence).project_removed.connect((project_id) => {
+            project_revisions.unset(project_id);
+            if (controller.selected_project_id() == project_id) leave_removed_project.begin();
+            else if (controller.has_project_summary(project_id)) refresh_project_list.begin();
         });
         sync_overview = new SyncOverview(project_store, settings);
         new_project_sync = new NewProjectSync(settings);
@@ -2568,6 +2579,33 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
+    // What was open has gone from this device. A Home that became part of another took its cards along,
+    // so the same one opens there. Text not saved yet is kept, and offered when that card opens.
+    private async void leave_removed_project() {
+        var card_id = controller.selected_card_id();
+        try {
+            controller.save_emergency_recovery_draft();
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not keep the text that wasn't saved: %s".printf(e.message));
+        }
+        string? home = null;
+        var api = controller.get_api_client();
+        if (api == null) return;
+        try {
+            var projects = yield ((!) api).list_projects();
+            var found = projects.first_match((project) => project.is_home);
+            if (found != null) home = found.project_id;
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not refresh the list: %s".printf(e.message));
+        }
+        yield controller.reload_everything_with_selection(home, null);
+        refresh_missing_projects.begin();
+        // Opening a project closes the card that was open, so only once that is done.
+        if (home != null) yield selection_intent_orchestrator.select_project_with_transition((!) home);
+        if (card_id != null && controller.selected_project_id() == home && controller.selected_card_id() == null &&
+            controller.has_card_summary((!) card_id)) request_card_selection(card_id);
+    }
+
     private bool is_home_project(string project_id) {
         for (uint i = 0; i < project_store.get_n_items(); i++) {
             var project = (Project) project_store.get_item(i);
@@ -2653,6 +2691,7 @@ public class MainWindow : Adw.ApplicationWindow {
     // A card or the project's overview was loaded. That can be behind one of the project's places.
     internal void show_loaded_card() {
         page_shown = false;
+        if (!place_visit.is_of(controller.selected_project_id())) workspace.forget_waiting_place();
         if (workspace.card_in_view) {
             // The place is about the project, so another card leaves it open.
             var project_id = controller.selected_project_id();
@@ -2789,6 +2828,7 @@ public class MainWindow : Adw.ApplicationWindow {
             { safe_group, new ProjectSyncGroup(sync_overview) },
             listed_projects()
         );
+        dialog.privacy_page.add(ai_panel.assignments.permissions());
         dialog.inline_image_previews_changed.connect((enabled) => {
             // Otherwise the changed setting is applied, unless the project shown has its own.
             if (settings == null) set_inline_image_previews_enabled(enabled);

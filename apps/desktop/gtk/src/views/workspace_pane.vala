@@ -64,6 +64,7 @@ public class WorkspacePane : Object {
     // Which of the project's places is on show, instead of the card or above it.
     public string? open_place { get; private set; default = null; }
     // The card is on show under the place.
+    private string? waiting_place = null;
     public bool card_in_view { get; private set; default = false; }
     // Asked for, though it also needs a window tall enough.
     public bool place_pinned { get; set; default = false; }
@@ -199,6 +200,7 @@ public class WorkspacePane : Object {
     // Shows one of the project's places instead of the card, or above it. Asked for again, the
     // Flowboard goes back to the top.
     public void show_place(string place_id, bool about_card = false) {
+        waiting_place = null;
         var again = open_place == place_id;
         if (open_place == null) content_stack.set_visible_child_name("editor");
         open_place = place_id;
@@ -210,6 +212,7 @@ public class WorkspacePane : Object {
     }
 
     public void leave_place() {
+        waiting_place = null;
         if (open_place == null) {
             return;
         }
@@ -226,11 +229,29 @@ public class WorkspacePane : Object {
         if (fitted == WorkspaceLayout.place_and_card_fit(height)) return;
         // Showing or hiding the card needs another layout, which can't be asked for during this one.
         Idle.add(() => {
+            make_room_for_card();
             var before = card_in_view;
             arrange_place();
             if (card_in_view != before) place_changed();
             return Source.REMOVE;
         });
+    }
+
+    // Somebody may be writing in the card, so it's the place that goes when there's no room for both.
+    // It's back when there is.
+    private void make_room_for_card() {
+        if (WorkspaceLayout.place_and_card_fit(place_area_height)) {
+            var place = waiting_place; // its own copy, as showing it clears the other
+            if (place != null && open_place == null && place_pinned) show_place((!) place, true);
+        } else if (card_in_view) {
+            var place = open_place;
+            leave_place();
+            waiting_place = place;
+        }
+    }
+
+    public void forget_waiting_place() {
+        waiting_place = null;
     }
 
     private void place_card() {

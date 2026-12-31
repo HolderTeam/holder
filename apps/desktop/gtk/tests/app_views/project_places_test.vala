@@ -214,6 +214,37 @@ private void test_a_low_window_shows_the_place_alone() {
     f.destroy();
 }
 
+private void test_the_toolbox_leaves_the_card_being_written() {
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    f.window.set_default_size(1000, 600);
+    f.window.present();
+    w.place_pinned = true;
+    w.show_place("history");
+    assert(wait_for_condition(() => w.card_in_view));
+    w.set_toolbox_visible(true);
+    assert(wait_for_condition(() => w.open_place == null));
+    assert(w.content_stack.get_visible() && !w.toolbox.places.widget.get_visible());
+
+    w.set_toolbox_visible(false);
+    assert(wait_for_condition(() => w.card_in_view));
+    assert(w.open_place == "history" && w.content_stack.get_visible());
+
+    // Chosen while there's no room, the place is what they want to see.
+    w.set_toolbox_visible(true);
+    assert(wait_for_condition(() => w.open_place == null));
+    w.show_place("history");
+    av_settle();
+    assert(w.open_place == "history" && !w.card_in_view);
+
+    // Left by hand, it doesn't come back.
+    w.leave_place();
+    w.set_toolbox_visible(false);
+    av_settle();
+    assert(w.open_place == null);
+    f.destroy();
+}
+
 private void test_the_window_keeps_both_in_view() {
     var f = new WindowFixture();
     f.api.include_card2 = true;
@@ -304,6 +335,7 @@ internal void register_project_places_tests() {
     av_add_test("/app_views/project_places/instead_of_the_card", test_a_place_takes_the_cards_place);
     av_add_test("/app_views/project_places/help", test_a_place_has_its_own_help);
     av_add_test("/app_views/project_places/paths", test_the_flowboard_says_which_card_it_is_inside);
+    av_add_test("/app_views/project_places/toolbox_opened", test_the_toolbox_leaves_the_card_being_written);
     av_add_test("/app_views/project_places/pinned", test_a_pinned_place_stays_above_the_card);
     av_add_test("/app_views/project_places/low_window", test_a_low_window_shows_the_place_alone);
     av_add_test("/app_views/project_places/window_pinned", test_the_window_keeps_both_in_view);
