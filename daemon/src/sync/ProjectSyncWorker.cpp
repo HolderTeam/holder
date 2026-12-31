@@ -66,7 +66,8 @@ ProjectSyncWorker::ProjectSyncWorker(
     std::filesystem::path db_path,
     ProjectSyncWorkerIntervals intervals,
     MakeCredentials make_credentials,
-    SomebodyHere somebody_here
+    SomebodyHere somebody_here,
+    FinishHome finish_home
 )
     : db_path_(std::move(db_path)),
       make_credentials_(std::move(make_credentials)),
@@ -75,7 +76,8 @@ ProjectSyncWorker::ProjectSyncWorker(
       poll_interval_seconds_(intervals.poll_interval_seconds),
       changes_push_interval_seconds_(intervals.changes_push_interval_seconds),
       open_pull_interval_seconds_(intervals.open_pull_interval_seconds),
-      somebody_here_(std::move(somebody_here)) {}
+      somebody_here_(std::move(somebody_here)),
+      finish_home_(std::move(finish_home)) {}
 
 void ProjectSyncWorker::run(const holder::core::SignalHandler& signals) {
   // Only syncing that is actually due counts as activity (see below). Waking up to find nothing
@@ -153,6 +155,8 @@ void ProjectSyncWorker::run_startup_pull_pass() {
         // LCOV_EXCL_STOP
       }
     }
+    // One before it may have been a Home that took this one in.
+    if (!projects.get(project.project_id)) continue;
     const auto current = sync.get(project.project_id);
     if (current.has_value() && current->last_pull_at.has_value()) {
       continue;
@@ -169,7 +173,8 @@ void ProjectSyncWorker::run_startup_pull_pass() {
          .push_after_failed_pull = false,
          .branch = "", // LCOV_EXCL_LINE: aggregate-initializer cleanup duplicate.
          .set_upstream = true,
-         .now = now}
+         .now = now,
+         .finish_home = finish_home(db, fts, git)}
     );
     try {
       auto operation = git.lock_operation(project.root_path);
@@ -217,6 +222,17 @@ void ProjectSyncWorker::run_startup_repair_pass() {
       spdlog::warn("hierarchy repair skipped for {}: {}", project.project_id, ex.what());
     }
   }
+}
+
+std::function<void(const std::string&)> ProjectSyncWorker::finish_home(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer& fts,
+    holder::git::GitOps& git
+) const {
+  if (!finish_home_) return {};
+  return [&](const std::string& project_id) {
+    finish_home_(db, fts, git, project_id);
+  };
 }
 
 int ProjectSyncWorker::run_final_push() { return run_push_cycle(true); }
@@ -291,6 +307,9 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
                           );
     if (!pull_due && !push_due) continue;
 
+    // One before it may have been a Home that took this one in.
+    if (!projects.get(project.project_id)) continue;
+
     // Held until this project is done, so a daemon started with --idle-exit does not stop in the
     // middle of a sync.
     const auto activity_scope = holder::core::activity().begin();
@@ -314,7 +333,8 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
          .push_after_failed_pull = true,
          .branch = "", // LCOV_EXCL_LINE: aggregate-initializer cleanup duplicate.
          .set_upstream = true,
-         .now = now}
+         .now = now,
+         .finish_home = finish_home(db, fts, git)}
     );
 
     if (final_push && push_due) {
