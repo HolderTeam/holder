@@ -326,6 +326,11 @@ std::optional<Project> HomeJoining::receive(
     if (here->privacy_mode != project.privacy_mode ||
         here->project_key_id != project.project_key_id)
       throw ConflictError("this device has a different project in Home's place");
+    // Only one that this is joining already, as when Holder was stopped halfway. Anybody who shares
+    // another project with this device has its IDs and its key too.
+    if (!fs::exists(fs::path(here->root_path) / kJoinedHomePath) || !here->git_remote_url ||
+        !holder::git::same_repository(*here->git_remote_url, home().address))
+      throw ConflictError("this device already has that project, so it can't join it as a Home");
     project = std::move(*here);
   } else {
     project.root_path = holder::core::unique_project_root(

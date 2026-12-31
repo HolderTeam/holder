@@ -798,6 +798,28 @@ TEST_CASE("No code replaces a key this device has", "[home][share-home]") {
     CHECK(fs::is_empty(phone.root / "keys"));
     return;
   }
+  SECTION("nor joins a project that is here, though those who share it have its key") {
+    home["key"] = own;
+    const auto [address, joining_already] = GENERATE(
+        std::pair{"https://git.example.com/shared.git", false},
+        std::pair{"https://git.example.com/shared.git", true},
+        std::pair{"https://git.example.com/home.git", false}
+    );
+    REQUIRE(joining.home().address == "https://git.example.com/home.git");
+    holder::project::ProjectRepo(phone.db).update_git_remote(here.project_id, address, kNow);
+    const auto note = fs::path(here.root_path) / holder::home::kJoinedHomePath;
+    if (joining_already) std::ofstream(note).flush();
+    refused();
+    CHECK(fs::exists(note) == joining_already);
+  }
+  SECTION("but goes on with the one it was joining when Holder was stopped") {
+    home["key"] = own;
+    holder::project::ProjectRepo(phone.db)
+        .update_git_remote(here.project_id, joining.home().address, kNow);
+    std::ofstream(fs::path(here.root_path) / holder::home::kJoinedHomePath).flush();
+    stranger.send(joining, home);
+    CHECK(world.receive(joining).value().project_id == here.project_id);
+  }
   SECTION("for a project that has gone") {
     home["project_id"] = "11111111-1111-4111-8111-111111111111";
     phone.use([&] {
