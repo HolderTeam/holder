@@ -67,12 +67,13 @@ def generate_routes(plan: BoundaryPlan) -> str:
         "    const auto query = split == std::string::npos ? std::string_view{} : std::string_view(path).substr(split + 1);",
         "    std::smatch match;",
     ]
-    for index, route in enumerate(plan.routes):
+    for route in plan.routes:
         pattern, captures = route_pattern(route.http.path)
         query_names = ", ".join(map(json.dumps, route.http.query))
         lines += [
-            f"    static const std::regex route_{index}({json.dumps(pattern)});",
-            f"    if (method == {json.dumps(route.http.method)} && std::regex_match(route_path, match, route_{index})) {{",
+            # Not numbered: a number would change with every route added before it, and clash when merging.
+            f"    if (static const std::regex route({json.dumps(pattern)});",
+            f"        method == {json.dumps(route.http.method)} && std::regex_match(route_path, match, route)) {{",
             "        try {",
         ]
         if route.http.query:

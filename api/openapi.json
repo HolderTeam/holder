@@ -96,6 +96,75 @@
         }
       }
     },
+    "/ai/assignments/{assignment_id}/undo": {
+      "post": {
+        "summary": "Preview or undo confirmed saves from a local Assistant assignment.",
+        "description": "Confirm the same selection and explicitly identify any creations to move to Trash.\nRecheck dependencies and later edits before writing new Git saves. Refresh a stale\npreview before trying again. No model, conversation or external MCP access is used.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiAssignmentUndoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssignmentUndoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/capabilities": {
       "get": {
         "summary": "Get local model runner capabilities",
@@ -127,6 +196,250 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunnerCapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments": {
+      "get": {
+        "summary": "Inspect this device's current link permission and progress without starting work.",
+        "description": "Inspect this device's current link permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments/preview": {
+      "post": {
+        "summary": "Bind selected sources and a single destination without authorizing calls or writes.",
+        "description": "Bind selected sources and a single destination without authorizing calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiLinkSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm one displayed link assignment or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
                 }
               }
             }
@@ -4277,6 +4590,494 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AiStatusResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments": {
+      "get": {
+        "summary": "Inspect this device's current summary permission and progress without starting work.",
+        "description": "Inspect this device's current summary permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments/preview": {
+      "post": {
+        "summary": "Bind selected sources and one parent for new summaries without authorizing calls or writes.",
+        "description": "Bind selected sources and one parent for new summaries without authorizing calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSummarySelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm creating one summary per selected note or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments": {
+      "get": {
+        "summary": "Inspect this device's current permission and progress without starting work.",
+        "description": "Inspect this device's current permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/preview": {
+      "post": {
+        "summary": "Resolve one immutable selection without authorizing any calls or writes.",
+        "description": "Resolve one immutable selection without authorizing any calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm one displayed assignment or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
                 }
               }
             }
@@ -16145,7 +16946,7 @@
     "/projects/{project_id}/recovery-snapshot": {
       "get": {
         "summary": "Download a consistent recovery snapshot of the project's live cards, people and claims.",
-        "description": "Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have separate\nrecords from version 2. Milestone roles require version 3 and resolved milestones require version 4.\nThe default response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file\nbefore transferring it, and the total size is limited by available storage.\nAn empty project returns zero bytes. The download includes plaintext names, claims and\nMarkdown even for encrypted projects. It includes linked and cited resource declarations\nbut omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.",
+        "description": "Returns UTF-8 JSON lines. Card-only snapshots use version 1. People and claims have separate\nrecords from version 2. Milestone roles require version 3, resolved milestones version 4 and\nAI cards or threads version 5.\nThe default response is capped at 2 MiB. With stream=true, the daemon captures to a temporary file\nbefore transferring it, and the total size is limited by available storage.\nAn empty project returns zero bytes. The download includes plaintext names, claims and\nMarkdown even for encrypted projects. It includes linked and cited resource declarations\nbut omits asset bytes, credentials, private Home mappings, Git history, trash and AI messages.",
         "parameters": [
           {
             "name": "project_id",
@@ -18034,7 +18835,7 @@
     "/projects/{project_id}/use-as-home": {
       "post": {
         "summary": "Make the Home a person already has, from another device, this device's Home too.",
-        "description": "Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then\ngiven every project on this device, with its key. The person's other projects follow from its list.\n\nThe Home this device made when it first started goes. Anything the person put in it moves into the other first,\nand keeps its IDs. If that Home syncs somewhere of its own, or has files Holder doesn't know, that is a Conflict\nand nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.\n\nIf the key of the Home this device made is gone, what this device's database can still tell moves: cards,\nconversations, people, and what is known about attachments. The attachments themselves stay locked, and cards in\nthe Trash stay behind. All but the people get new IDs if that Home synced, as other devices may still have it.\nIts folder stays, in case the key turns up. A keyring that is locked or can't be reached may still have the key,\nso that is KeyringUnavailable and nothing changes.\n\nDoing it again changes nothing.",
+        "description": "Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then\ngiven every project on this device, with its key. The person's other projects follow from its list.\n\nThe Home this device made when it first started goes. Anything the person put in it moves into the other first,\nand keeps its IDs. If that Home has files Holder doesn't know, that is a Conflict and nothing changes. So is a\nHome that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.\n\nIf the Home this device made syncs, the person's other devices have it too. Both Homes sync first, which uses\nthe network, and it is a Conflict if they can't. The other devices then follow at their next sync, and bring\nwhat they hadn't sent. That Home's repository stays on its server.\n\nIf the key of the Home this device made is gone, what this device's database can still tell moves: cards,\nconversations, people, and what is known about attachments. The attachments themselves stay locked, and cards in\nthe Trash stay behind. All but the people get new IDs if that Home synced, as other devices may still have it.\nIts folder stays, in case the key turns up. A keyring that is locked or can't be reached may still have the key,\nso that is KeyringUnavailable and nothing changes.\n\nDoing it again changes nothing.",
         "parameters": [
           {
             "name": "project_id",
@@ -20221,6 +21022,11 @@
             "type": "array",
             "title": "Changes",
             "description": "The selected operations. An empty list means the local receipt is unavailable."
+          },
+          "delegation_status": {
+            "type": "string",
+            "title": "Delegation Status",
+            "description": "Empty for reviewed changes. Otherwise the current or final state of delegated work."
           }
         },
         "additionalProperties": false,
@@ -20230,7 +21036,8 @@
           "assistant",
           "approved_by",
           "approved_at",
-          "changes"
+          "changes",
+          "delegation_status"
         ],
         "title": "AiAssignment",
         "description": "A locally approved plan, retained independently of the conversation and its retries."
@@ -20250,7 +21057,7 @@
           "target_id": {
             "type": "string",
             "title": "Target Id",
-            "description": "The other card ID for a resolved link, empty otherwise."
+            "description": "The destination of a link or the parent of a delegated summary, empty otherwise."
           },
           "status": {
             "type": "string",
@@ -20271,6 +21078,18 @@
             "type": "string",
             "title": "Undo Oid",
             "description": "Full Git commit ID of a confirmed reversal, empty otherwise."
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id",
+            "description": "Source note of a delegated summary, even if no card was created."
           }
         },
         "additionalProperties": false,
@@ -20317,6 +21136,147 @@
         ],
         "title": "AiAssignmentPage",
         "description": "A page of this device's Assistant assignments, newest first."
+      },
+      "AiAssignmentUndo": {
+        "properties": {
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Identifies the reviewed state and selection. Empty after confirmation."
+          },
+          "head_oid": {
+            "type": "string",
+            "title": "Head Oid",
+            "description": "Project revision used for the preview, for comparing later changes."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssignmentUndoChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "One outcome per selected save in the assignment's order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview",
+          "head_oid",
+          "changes"
+        ],
+        "title": "AiAssignmentUndo",
+        "description": "Result for the selected saves. Show the original changes and any later work in History."
+      },
+      "AiAssignmentUndoChange": {
+        "properties": {
+          "commit_oid": {
+            "type": "string",
+            "title": "Commit Oid",
+            "description": "Original Git commit ID."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,\nhistory_limit, outside_history, uncertain, locked, not_attempted or stale.\nhistory_limit means the bounded search stopped early. outside_history means the\nrecorded save is readable but absent from the card's current history.\nOnly ready and explicitly confirmed trash steps can write."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Current card title for local review, empty if unavailable."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Tag or link target ID for local review, empty otherwise."
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title",
+            "description": "Current title of the linked card in this project, if available. Only for display."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "commit_oid",
+          "status",
+          "title",
+          "value"
+        ],
+        "title": "AiAssignmentUndoChange",
+        "description": "One requested save in the original plan order."
+      },
+      "AiAssignmentUndoRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the assignment."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "undo"
+            ],
+            "title": "Action",
+            "description": "Preview without writing, or confirm the preview."
+          },
+          "saves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Saves",
+            "description": "Full original Git commit IDs to consider, at most sixteen. Never expanded automatically."
+          },
+          "trash": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trash",
+            "description": "Creation saves explicitly chosen for Trash at confirmation. Empty during preview."
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Empty during preview. Echo the returned preview for the same selection to confirm."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "action",
+          "saves",
+          "trash",
+          "preview"
+        ],
+        "title": "AiAssignmentUndoRequest",
+        "description": "Preview or confirm a selection from a local assignment. No card contents are accepted."
+      },
+      "AiAssignmentUndoResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the request was processed. Check each individual outcome."
+          },
+          "data": {
+            "$ref": "#/components/schemas/AiAssignmentUndo",
+            "description": "Selection and review state."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiAssignmentUndoResponse",
+        "description": "Local preview or recorded undo outcomes."
       },
       "AiCardDecision": {
         "properties": {
@@ -20580,6 +21540,216 @@
         ],
         "title": "AiConnectionDecision",
         "description": "Apply or undo a reviewed subset of the suggestions for one saved card."
+      },
+      "AiLinkPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "source_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Titles",
+            "description": "Saved titles for local review, in card_ids order."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Only permitted destination, fixed before confirmation."
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title",
+            "description": "Saved title of the destination. The model receives this title alone for the destination."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum reference links, at most one per source."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "source_titles",
+          "target_id",
+          "target_title",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiLinkPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiLinkPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiLinkPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiLinkPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiLinkSelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to sixteen different live plain cards, in processing order."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Exact ID of a different live plain note in the same project."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "target_id",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiLinkSelection",
+        "description": "Choose source notes and one fixed destination in this project. No model call."
       },
       "AiLocalModelConfigData": {
         "properties": {
@@ -23758,6 +24928,449 @@
         ],
         "title": "AiStreamResyncData",
         "description": "AI StreamResyncData."
+      },
+      "AiSummaryPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "source_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Titles",
+            "description": "Saved titles for local review, in card_ids order."
+          },
+          "parent_id": {
+            "type": "string",
+            "title": "Parent Id",
+            "description": "Only permitted parent, fixed before confirmation."
+          },
+          "parent_title": {
+            "type": "string",
+            "title": "Parent Title",
+            "description": "For local confirmation only. No parent data is sent to the model."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum new summary cards, at most one per source."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "source_titles",
+          "parent_id",
+          "parent_title",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiSummaryPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiSummaryPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiSummaryPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiSummaryPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiSummarySelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to eight different live plain cards, in processing order."
+          },
+          "parent_id": {
+            "type": "string",
+            "title": "Parent Id",
+            "description": "Exact ID of a different live plain note in the same project."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "parent_id",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiSummarySelection",
+        "description": "Choose source notes and one fixed parent in this project. No model call."
+      },
+      "AiTagConfirmation": {
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Echo the one-use confirmation. Replays cannot launch or resume again."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "title": "AiTagConfirmation",
+        "description": "Explicit confirmation after inspecting the preview or a pause."
+      },
+      "AiTagPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Permitted existing tags. At most one addition per note."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum tag additions."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "tags",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiTagPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiTagPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiTagPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiTagPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiTagSelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to sixteen different live plain cards, in processing order."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "One to eight existing normalized tag names."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "tags",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiTagSelection",
+        "description": "Select saved notes and existing project tags for a preview. No model call."
+      },
+      "AiTagStop": {
+        "properties": {
+          "revoke": {
+            "type": "boolean",
+            "title": "Revoke",
+            "description": "Record revocation from Preferences or a stop from the Assistant."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revoke"
+        ],
+        "title": "AiTagStop",
+        "description": "End this permission permanently."
       },
       "AiThread": {
         "properties": {

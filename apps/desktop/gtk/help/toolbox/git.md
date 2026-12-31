@@ -50,7 +50,7 @@ If you already use Holder somewhere else, your new device can take on the same H
 2. There, choose **Save Recovery File…** in the ☰ menu, choose a password and save the file.
 3. On the new device, choose **I Already Use Holder…** in the ☰ menu, and choose that file.
 
-Only do this with a file you made yourself. Anything you've already written in the new device's own Home moves into it. Holder can't do that yet if the new device's Home already syncs, and then nothing is changed.
+Only do this with a file you made yourself. Anything you've already written in the new device's own Home moves into it. If that Home already syncs, both Homes sync first, so you need to be online. Your other devices then change to the same Home by themselves the next time they sync, and bring along anything they hadn't sent. The old Home's repository stays on its server: Holder doesn't delete it.
 
 ## Projects that aren't on this device
 
