@@ -134,7 +134,7 @@ fun RecoverProjectScreen(
     // Where the repository's own owner lets Holder use it, when GitHub says it may not yet.
     var githubActionUrl by remember { mutableStateOf<String?>(null) }
     // Non-null only while the one-time "sync your existing projects?" offer is showing --
-    // see GitHubBackfill.checkAndMarkOfferedOnce, called from joinAndPull below.
+    // see GitHubBackfill.checkAndMarkOfferedOnce, called once signed in, or once a Home is in use here.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
     val chooseKeyFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -182,9 +182,16 @@ fun RecoverProjectScreen(
         }
         homeOutcome = used.map { }
         if (used.isSuccess) {
+            // Before the sync, which can take long enough for the person to have left.
+            backfillCandidates = GitHubBackfill.toOfferAfterJoiningHome(context).ifEmpty { null }
             val projects = runCatching { withContext(Dispatchers.IO) { HolderNative.listProjects() } }.getOrDefault(emptyList())
             syncNow(projects, localNetwork)
         }
+    }
+
+    // Not inside the steps below: they go away once the cards are here.
+    backfillCandidates?.let { candidates ->
+        GitHubBackfillDialog(projects = candidates, onFinished = { backfillCandidates = null })
     }
 
     val requestNotificationPermission = rememberSyncNotificationPermissionRequest()
@@ -233,8 +240,8 @@ fun RecoverProjectScreen(
             }
             if (!status.isSignedIn) return
             // One-time offer to put projects kept on this phone on GitHub too. This one is never
-            // among them: it has its remote already.
-            if (status is GitHubStatus.Connected) {
+            // among them: it has its remote already. For a Home it waits until that is in use here.
+            if (!asHome && status is GitHubStatus.Connected) {
                 GitHubBackfill.checkAndMarkOfferedOnce(context).let { if (it.isNotEmpty()) backfillCandidates = it }
             }
             when (val joined = GitHubConnection.joinRepository(context, owner, repo)) {
@@ -500,13 +507,6 @@ fun RecoverProjectScreen(
                         },
                         onRetry = { scope.launch { joinAndPull(r.projectId, owner, repo, connect = false) } },
                     )
-
-                    backfillCandidates?.let { candidates ->
-                        GitHubBackfillDialog(
-                            projects = candidates,
-                            onFinished = { backfillCandidates = null },
-                        )
-                    }
                 }
             }
         }

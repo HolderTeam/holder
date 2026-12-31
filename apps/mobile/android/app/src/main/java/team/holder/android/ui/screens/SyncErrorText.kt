@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import team.holder.android.GitSyncStatus
 import team.holder.android.git.github.RepositoryAccess
+import team.holder.android.git.github.parseGitHubOwnerRepo
 
 /** What kind of failure a sync error message is, for telling the user what it means and what
  * (if anything) to do. Core passes pull failures through as libgit2's own text, so this reads
@@ -100,6 +101,11 @@ val SyncErrorKind.isAboutServer: Boolean
  * Never when the phone is offline. */
 val SyncErrorKind.isRefusal: Boolean
     get() = this == SyncErrorKind.AUTH || this == SyncErrorKind.NOT_FOUND
+
+/** Whether the person's own Git server refused this phone's key, so they have to add it there. */
+fun needsKeyOnServer(remote: String?, kind: SyncErrorKind?): Boolean =
+    kind == SyncErrorKind.AUTH && !remote.isNullOrBlank() && parseGitHubOwnerRepo(remote) == null &&
+        !remote.trim().startsWith("http", ignoreCase = true)
 
 /** Whether a device that has synced with someone else's repository can no longer see it: its
  * owner removed this account, or deleted the repository. [access] is this account's, as GitHub reports it. */

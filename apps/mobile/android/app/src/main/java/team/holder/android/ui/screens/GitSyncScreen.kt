@@ -371,6 +371,9 @@ fun GitSyncScreen(
                             ) { Text(if (busyLabel == "Pull") "Pulling…" else "Pull") }
                         }
                     }
+                    if (needsKeyOnServer(currentRemoteUrl, syncStatus?.lastSyncError?.let(::syncErrorKind))) {
+                        DeviceKeySection(project, currentRemoteUrl, output)
+                    }
                 }
             }
         }
