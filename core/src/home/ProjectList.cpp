@@ -55,7 +55,7 @@ constexpr const char* kServer = "server";
 constexpr const char* kSeenServers = "servers";
 // One field for each other address the project was listed with, before two Homes became one, with
 // the server there or true. What is there may not be anywhere else, so it goes once a device has
-// brought it to the listed address.
+// sent it to the listed address.
 constexpr const char* kAddressField = "address:";
 constexpr const char* kNotFound = "not_found";
 // In what was seen, beside the projects: when this device last asked such an address.
@@ -430,15 +430,19 @@ class ProjectList {
     follow(project, address);
   }
 
-  void use_listed(const Project& project, const OtherAddress& other, bool has_everything) {
+  void use_listed(const Project& project, const OtherAddress& other) {
     read_seen();
     follow(project, other.address);
     settle_address(project, other.address, [&](json& record) {
+      if (!record.contains(kAddressField + other.here)) note_address(record, other.here, record);
+    });
+  }
+
+  void brought_from(const Project& project, const std::string& address) {
+    read_seen();
+    settle_address(project, *address_of(project), [&](json& record) {
       // Some device may only see that one, so what it adds there is fetched now and then.
-      if (has_everything && !was_not_found(record, other.here))
-        record.erase(kAddressField + other.here);
-      else
-        note_address(record, other.here, record);
+      if (!was_not_found(record, address)) record.erase(kAddressField + address);
     });
   }
 
@@ -1261,7 +1265,6 @@ bool use_listed_address(
     holder::git::GitOps& git,
     const std::string& project_id,
     const OtherAddress& other,
-    bool has_everything,
     long long now
 ) {
   return with_listed(
@@ -1271,7 +1274,26 @@ bool use_listed_address(
       now,
       other.here,
       [&](ProjectList& list, const Project& it) {
-        list.use_listed(it, other, has_everything);
+        list.use_listed(it, other);
+      }
+  );
+}
+
+bool brought_from_other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& listed,
+    long long now
+) {
+  return with_listed(
+      db,
+      git,
+      project_id,
+      now,
+      listed.address,
+      [&](ProjectList& list, const Project& it) {
+        list.brought_from(it, listed.here);
       }
   );
 }

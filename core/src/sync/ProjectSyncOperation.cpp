@@ -471,10 +471,19 @@ ProjectSyncResult sync_every_address(
       if (status == holder::git::RemoteProbeStatus::Reachable) {
         const bool moved =
             other->listed
-                ? holder::home::use_listed_address(db, git, project_id, *other, pulled, request.now)
+                ? holder::home::use_listed_address(db, git, project_id, *other, request.now)
                 : holder::home::visit_other_address(db, git, project_id, *other, request.now);
         if (!moved) break;
         result = sync_again(db, fts, git, project_id, request, result.pull);
+        if (!other->listed) continue;
+        // Only this device may have what it brought, until that is sent. If it isn't yet, the
+        // other address stays noted, and a later sync goes there again.
+        const bool sent = result.pull.status == PullPhaseStatus::Succeeded &&
+                          (result.push.status == holder::git::PushStatus::Pushed ||
+                           result.push.status == holder::git::PushStatus::UpToDate);
+        if (!sent) break;
+        if (pulled)
+          holder::home::brought_from_other_address(db, git, project_id, *other, request.now);
       } else if (other->listed && pulled && never_works(status)) {
         holder::home::list_address_here(db, git, project_id, *other, request.now);
         break;

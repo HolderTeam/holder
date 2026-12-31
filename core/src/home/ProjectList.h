@@ -102,7 +102,8 @@ std::optional<OtherAddress> other_address(
     bool ask_again,
     long long now
 );
-// Each of these returns false, and does nothing, when the project has moved on from [other].here.
+// Each of these returns false, and does nothing, when the project isn't at the address it was
+// thought to have: [other].here, or for the third the listed one.
 //
 // Goes to a noted address, to bring back what is there. Home's list stays as it is.
 bool visit_other_address(
@@ -112,13 +113,20 @@ bool visit_other_address(
     const OtherAddress& other,
     long long now
 );
-// Goes to the listed one. The one it had stays noted unless this device [has_everything] from it.
+// Goes to the listed one. The one it had is noted.
 bool use_listed_address(
     holder::platform::Db& db,
     holder::git::GitOps& git,
     const std::string& project_id,
     const OtherAddress& other,
-    bool has_everything,
+    long long now
+);
+// Once what was at [listed].here is at the listed address too: that one needn't be noted any more.
+bool brought_from_other_address(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& project_id,
+    const OtherAddress& listed,
     long long now
 );
 // Lists the one it has instead, so the other devices follow. The listed one, which this device

@@ -732,6 +732,31 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
     CHECK(titles(laptop) == all);
   }
 
+  SECTION("What was brought isn't sent yet") {
+    auto record = laptop.listed(id);
+    record["address:" + two] = true;
+    laptop.put(id, record);
+    const auto pulled = laptop.use([&] {
+      return holder::sync::run_project_sync(
+          laptop.db,
+          &laptop.fts,
+          laptop.git,
+          id,
+          {.pull = true, .push = false, .branch = "", .now = ++laptop.now}
+      );
+    });
+    REQUIRE(pulled.succeeded());
+    CHECK(address(laptop) == one);
+    CHECK(titles(laptop) == all);
+    // Without this device, nobody else would know where the phone's card is.
+    CHECK(noted(laptop, two));
+
+    laptop.now += 2 * 24 * 60 * 60;
+    laptop.sync(id);
+    CHECK(address(laptop) == one);
+    CHECK_FALSE(noted(laptop, two));
+  }
+
   SECTION("What changed at both is reported") {
     const auto first = laptop.write_card(research, "First");
     const auto second = laptop.write_card(research, "Second");
