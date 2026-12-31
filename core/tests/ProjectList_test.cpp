@@ -920,6 +920,68 @@ TEST_CASE("The address that works is kept, with the cards of both", "[home][proj
   }
 }
 
+// Written by Ian, who found that the address was forgotten here.
+TEST_CASE("An address goes only once its cards are at the listed one", "[home][project-list]") {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto research = laptop.make("Research", world.server("one"));
+  const auto id = research.project_id;
+  laptop.write_card(research, "Both");
+  laptop.sync(id);
+  fs::copy(dir / "server" / "one.git", dir / "server" / "two.git", fs::copy_options::recursive);
+  const auto one = world.server("one");
+  const auto two = world.server("two");
+  laptop.sync(home_id);
+  world.open_home_on_phone();
+  phone.set_remote(id, two);
+  phone.sync(id);
+  const auto card = phone.write_card(*phone.repo().get(id), "Phone");
+  phone.sync(id);
+  auto record = phone.listed(id);
+  record["git_remote_url"] = one;
+  phone.put(id, record);
+  fs::remove(fs::path(phone.home().root_path) / home::kSeenProjectsPath);
+  const auto writable = [&](bool yes) {
+    std::vector<fs::path> all{one};
+    for (const auto& entry : fs::recursive_directory_iterator(one))
+      if (entry.is_directory()) all.push_back(entry.path());
+    for (const auto& path : all)
+      fs::permissions(
+          path,
+          fs::perms::owner_write,
+          yes ? fs::perm_options::add : fs::perm_options::remove
+      );
+  };
+
+  // The listed one can be read, but not written to.
+  writable(false);
+  const bool refuses = !std::ofstream(fs::path(one) / "probe").is_open();
+  if (!refuses) {
+    writable(true);
+    SKIP("Folder permissions don't stop writing here, as on Windows or for root");
+  }
+  const auto result = phone.use([&] {
+    return holder::sync::run_project_sync(
+        phone.db,
+        &phone.fts,
+        phone.git,
+        id,
+        {.pull = true, .push = true, .branch = "", .now = ++phone.now}
+    );
+  });
+  writable(true);
+  CHECK(result.pull.status == holder::sync::PullPhaseStatus::Succeeded);
+  CHECK_FALSE(result.succeeded());
+  CHECK(phone.repo().get(id)->git_remote_url == one);
+  CHECK(phone.listed(id).contains("address:" + two));
+
+  phone.now += 2 * 24 * 60 * 60;
+  phone.sync(id);
+  CHECK_FALSE(phone.listed(id).contains("address:" + two));
+  laptop.sync(id);
+  CHECK(holder::card::CardRepo(laptop.db).get(card));
+}
+
 TEST_CASE("Two Homes with the same project keep every key and address", "[home][project-list]") {
   World world;
   auto& [dir, laptop, phone, home_id] = world;
