@@ -21,12 +21,12 @@ class CardsMoved:
     Attributes:
         card (Card): A card, with its content and tags.
         moved (list[MovedCard]): The card and every card below it, parents before their children.
-        people_left_behind (list[str]): The IDs of people the cards were linked to. They are only known in the project
-            the cards came from, so those
-            links stayed there.
+        people_left_behind (list[str]): The IDs of people the cards were linked to, or who are credited on their
+            attached files. They are only known in
+            the project the cards came from, so those links stayed there.
         text_links_left_behind (int): How many [[links]] in cards' text no longer find their card, because it is now in
-            another project than the text.
-            The text is as it was.
+            another project than the text,
+            or because the other project had a card with that title already. The text is as it was.
     """
 
     card: Card

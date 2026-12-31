@@ -288,6 +288,35 @@ TEST_CASE("Links to people stay behind when a card moves", "[move-cards]") {
   CHECK(host.people(host.home).size() == 2);
 }
 
+TEST_CASE("People credited on an attached file stay behind", "[move-cards][assets]") {
+  Host host;
+  const auto place = host.location(host.home);
+  const auto card = host.card(host.home, "Reading");
+  const auto paper = host.attach(host.home, card, place, "paper.pdf");
+  const auto other = host.attach(host.home, host.card(host.home, "Later"), place, "other.pdf");
+  const auto person = [&] {
+    return contract::create_identity(host.context, host.home).identity_id;
+  };
+  const auto credit = [&](const std::string& resource, const std::string& who) {
+    contract::NewResourceAttribution attribution;
+    attribution.identity_id = who;
+    attribution.role = contract::NewResourceAttributionRole::Creator;
+    return contract::add_resource_attribution(host.context, host.home, resource, attribution)
+        .claim_id;
+  };
+  const auto author = person();
+  const auto wrong = person();
+  credit(paper, author);
+  credit(other, person());
+  contract::withdraw_claim(host.context, host.home, credit(paper, wrong));
+
+  const auto moved = host.move(card);
+
+  CHECK(moved.people_left_behind == std::vector{author});
+  CHECK(host.people(host.shared).empty());
+  CHECK(host.people(host.home).size() == 3);
+}
+
 TEST_CASE("Attached files move with their card", "[move-cards][assets]") {
   Host host;
   const auto place = host.location(host.home);
@@ -383,6 +412,46 @@ TEST_CASE("A file from the cloud never ends up on this device only", "[move-card
   CHECK(host.live(host.home) == 1);
   CHECK(host.live(host.shared) == 0);
   CHECK(holder::resource::LocationRepo(host.db).list(host.shared).size() == places);
+}
+
+TEST_CASE(
+    "The same file only on this device doesn't stand in for one from the cloud",
+    "[move-cards][assets]"
+) {
+  Host host;
+  const auto here = host.location(host.home);
+  const auto card = host.card(host.home, "Beach");
+  host.attach(host.home, card, here);
+  const auto there = host.location(host.shared);
+  const auto same = host.attach(host.shared, host.card(host.shared, "Same"), there);
+  const auto in_cloud = [&](const std::string& place) {
+    host.db.exec(
+        "UPDATE storage_locations SET provider = 'google-drive' WHERE location_id = '" + place +
+        "';"
+    );
+  };
+  bool moves = true;
+  SECTION("when both are only on this device") {}
+  SECTION("when both are in the cloud") {
+    in_cloud(here);
+    in_cloud(there);
+  }
+  SECTION("when only the other project's is in the cloud") { in_cloud(there); }
+  SECTION("when only the card's is in the cloud") {
+    in_cloud(here);
+    moves = false;
+  }
+  if (moves) {
+    const auto moved = host.move(card);
+    CHECK(
+        host.links(host.shared, moved.card.card_id) ==
+        std::vector<std::pair<std::string, std::string>>{{host.shared, same}}
+    );
+  } else {
+    CHECK_THROWS_WITH(host.move(card), Catch::Matchers::ContainsSubstring("only on this device"));
+    CHECK(host.live(host.home) == 1);
+    CHECK(host.live(host.shared) == 1);
+  }
 }
 
 TEST_CASE("Nothing moves when it can't all move", "[move-cards]") {
@@ -481,6 +550,25 @@ TEST_CASE(
   CHECK(host.get(host.shared, now).content == "For [[Trip]]");
   CHECK(moved.text_links_left_behind == 5);
   CHECK(host.move(host.card(host.home, "Alone")).text_links_left_behind == 0);
+}
+
+TEST_CASE("Links by a title that the other project has already are counted", "[move-cards]") {
+  Host host;
+  const auto trip = host.card(host.home, "Trip");
+  const auto packing = host.card(host.home, "Packing", "[[Trip]] and [[trip]]", trip);
+  int lost = 0;
+  SECTION("when it doesn't") {}
+  SECTION("when it's the same") {
+    host.card(host.shared, "Trip");
+    lost = 2;
+  }
+  SECTION("when it differs in case, and one link has the exact title") {
+    host.card(host.shared, "TRIP");
+    lost = 1;
+  }
+  const auto moved = host.move(trip);
+  CHECK(moved.text_links_left_behind == lost);
+  CHECK(host.get(host.shared, moved.moved.at(1).new_card_id).content == "[[Trip]] and [[trip]]");
 }
 
 TEST_CASE("A move to a project that can't be written to leaves nothing there", "[move-cards]") {

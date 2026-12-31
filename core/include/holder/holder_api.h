@@ -1983,11 +1983,13 @@ typedef struct holder_cards_moved {
   holder_moved_card_list
       moved; /* The card and every card below it, parents before their children. */
   holder_string_list
-      people_left_behind; /* The IDs of people the cards were linked to. They are only known in the
-                             project the cards came from, so those links stayed there. */
+      people_left_behind; /* The IDs of people the cards were linked to, or who are credited on
+                             their attached files. They are only known in the project the cards came
+                             from, so those links stayed there. */
   int32_t text_links_left_behind; /* How many [[links]] in cards' text no longer find their card,
-                                     because it is now in another project than the text. The text is
-                                     as it was. */
+                                     because it is now in another project than the text, or because
+                                     the other project had a card with that title already. The text
+                                     is as it was. */
 } holder_cards_moved;
 
 /* A tag and how many of a project's live cards carry it. */

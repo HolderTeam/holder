@@ -16108,15 +16108,15 @@ components:
           items: {type: string}
           type: array
           title: People Left Behind
-          description: 'The IDs of people the cards were linked to. They are only known in the project
-            the cards came from, so those
+          description: 'The IDs of people the cards were linked to, or who are credited on their attached
+            files. They are only known in
 
-            links stayed there.'
+            the project the cards came from, so those links stayed there.'
         text_links_left_behind: {type: integer, maximum: 2147483647, minimum: 0, format: int32, title: Text
             Links Left Behind, description: 'How many [[links]] in cards'' text no longer find their card,
-            because it is now in another project than the text.
+            because it is now in another project than the text,
 
-            The text is as it was.'}
+            or because the other project had a card with that title already. The text is as it was.'}
       additionalProperties: false
       type: object
       required: [card, moved, people_left_behind, text_links_left_behind]

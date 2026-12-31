@@ -285,11 +285,11 @@ class CardsMoved(Record):
     moved: list[MovedCard]
     """The card and every card below it, parents before their children."""
     people_left_behind: list[str]
-    """The IDs of people the cards were linked to. They are only known in the project the cards came from, so those
-    links stayed there."""
+    """The IDs of people the cards were linked to, or who are credited on their attached files. They are only known in
+    the project the cards came from, so those links stayed there."""
     text_links_left_behind: Annotated[Int32, Field(ge=0)]
-    """How many [[links]] in cards' text no longer find their card, because it is now in another project than the text.
-    The text is as it was."""
+    """How many [[links]] in cards' text no longer find their card, because it is now in another project than the text,
+    or because the other project had a card with that title already. The text is as it was."""
 
 
 class TagCount(Record):

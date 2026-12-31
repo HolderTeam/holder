@@ -12,6 +12,7 @@
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
 #include "git/RepoLocks.h"
+#include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "platform/Db.h"
 #include "platform/Fs.h"
@@ -33,6 +34,7 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -42,6 +44,7 @@
 #include <string_view>
 #include <tuple>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace holder::contract {
@@ -245,7 +248,9 @@ class Attachments {
       const auto same =
           holder::resource::ResourceRepo(context_.db)
               .find_by_asset_hash(to_.project_id, bundle->assets.front().plaintext_sha256);
-      if (same) {
+      // One that is only on this device can't stand in for one that other devices can fetch.
+      if (same && (others_can_fetch({to_.project_id, same->assets.front()}) ||
+                   !others_can_fetch({from_.project_id, bundle->assets.front()}))) {
         ids_[resource_id] = same->resource.resource_id;
         return;
       }
@@ -314,6 +319,13 @@ class Attachments {
     return holder::capi::storage_provider(context_, location.provider);
   }
 
+  bool others_can_fetch(const holder::resource::SelectedAsset& selected) const {
+    return std::ranges::any_of(selected.asset.placements, [&](const auto& placement) {
+      const auto location = selected.find_location(context_.db, placement);
+      return location && location->provider != "local_directory";
+    });
+  }
+
   // Where the other project keeps its files.
   holder::model::Location destination(const holder::resource::SelectedAsset& selected) {
     const holder::resource::LocationRepo locations(context_.db);
@@ -325,12 +337,7 @@ class Attachments {
     }
     // A file that is only on this device can stay so. One that other devices can fetch would
     // quietly be out of their reach there.
-    const bool only_here =
-        !selected.asset.placements.empty() &&
-        std::ranges::all_of(selected.asset.placements, [&](const auto& placement) {
-          const auto location = selected.find_location(context_.db, placement);
-          return location && location->provider == "local_directory";
-        });
+    const bool only_here = !others_can_fetch(selected);
     if (const auto known = locations_.find(only_here); known != locations_.end())
       return known->second;
     auto all = locations.list(to_.project_id);
@@ -417,10 +424,11 @@ template <class Use> void each_text_link(const std::string& text, const Use& use
 // [[Links]] in cards' text, by title or ID. Unlike others, they can only lead to their own project.
 class TextLinks {
  public:
-  TextLinks(holder_context& context, const Project& from, const Leaving& leaving)
+  TextLinks(holder_context& context, const Project& from, const Project& to, const Leaving& leaving)
       : context_(context),
         cards_(context.db),
-        from_(from) {
+        from_(from),
+        to_(to) {
     for (const auto& card : leaving.cards) {
       moving_.insert(card.card_id);
       titles_.insert(lowercase(card.title));
@@ -428,7 +436,7 @@ class TextLinks {
   }
 
   // Those by ID to a card that moves as well get its new ID. Returns how many lead to a card that
-  // stays.
+  // stays, or have a title that would find another card in the other project.
   int follow(std::string& text, const std::map<std::string, std::string>& ids) {
     int lost = 0;
     std::vector<std::tuple<std::size_t, std::size_t, std::string>> changes;
@@ -439,6 +447,8 @@ class TextLinks {
       else if (found.card && (found.match_kind == holder::card::CardReferenceMatchKind::FullId ||
                               found.match_kind == holder::card::CardReferenceMatchKind::IdPrefix))
         changes.emplace_back(at, size, ids.at(found.card->card_id));
+      else if (found.card && title_is_taken(reference, *found.match_kind))
+        ++lost;
     });
     for (const auto& [at, size, id] : std::views::reverse(changes))
       text.replace(at, size, id);
@@ -482,6 +492,18 @@ class TextLinks {
     };
   }
 
+  bool title_is_taken(
+      const std::string& reference,
+      holder::card::CardReferenceMatchKind match_kind
+  ) {
+    using enum holder::card::CardReferenceMatchKind;
+    const auto there = holder::card::CardReferenceResolver(cards_)
+                           .resolve(to_.project_id, reference, holder::model::CardScope::Live);
+    // An exact title comes before one that only differs in case.
+    return there.status != holder::card::CardReferenceStatus::NotFound &&
+           !(match_kind == ExactTitle && there.match_kind == TitleIgnoringCase);
+  }
+
   // Saves looking up every link in a large project.
   bool may_lead_to_one_that_moves(const std::string& reference) const {
     const auto wanted = lowercase(reference);
@@ -512,6 +534,7 @@ class TextLinks {
   holder_context& context_;
   holder::card::CardRepo cards_;
   const Project& from_;
+  const Project& to_;
   std::set<std::string> moving_;
   std::set<std::string> titles_;
   std::map<std::string, holder::card::CardReferenceResult> found_;
@@ -531,6 +554,28 @@ void follow_from_elsewhere(holder_context& context, const holder::card::MovedCar
           error.what()
       );
     }
+  }
+}
+
+// People credited on the attached files. Those credits stay behind as well.
+void note_people_on_files(
+    holder_context& context,
+    const Project& from,
+    const std::map<std::string, std::string>& files,
+    std::set<std::string>& people
+) {
+  holder::identity::IdentityStore identities(context.db, context.git);
+  for (const auto& [id, _] : files) {
+    if (!holder::resource::ResourceRepo(context.db).get_bundle(id)) continue; // Removed just now.
+    for (const auto& claim : identities.attributions(
+             from.project_id,
+             {"resource", id},
+             std::nullopt,
+             "",
+             std::numeric_limits<int>::max()
+         ))
+      if (const auto* person = std::get_if<holder::model::ClaimRelationship>(&claim.value))
+        people.insert(person->target.object_id);
   }
 }
 
@@ -567,7 +612,8 @@ CardsMoved move_to_project(
       std::map<std::string, std::string> new_ids;
       for (const auto& card : leaving.cards)
         new_ids[card.card_id] = holder::identity::generate_id(now_to.id_scheme);
-      TextLinks text_links(context, from, leaving);
+      note_people_on_files(context, from, attachments.ids(), leaving.people);
+      TextLinks text_links(context, from, to, leaving);
       auto text_links_lost = text_links.count_in_cards_that_stay();
       for (auto& card : leaving.cards) {
         rename_resources(card.content, attachments.ids());

@@ -1405,11 +1405,13 @@ struct CardsMoved {
   std::vector<MovedCard>
       moved; ///< The card and every card below it, parents before their children.
   std::vector<std::string>
-      people_left_behind; ///< The IDs of people the cards were linked to. They are only known in
-                          ///< the project the cards came from, so those links stayed there.
+      people_left_behind; ///< The IDs of people the cards were linked to, or who are credited on
+                          ///< their attached files. They are only known in the project the cards
+                          ///< came from, so those links stayed there.
   std::int32_t text_links_left_behind{
   }; ///< How many [[links]] in cards' text no longer find their card, because it is now in another
-     ///< project than the text. The text is as it was.
+     ///< project than the text, or because the other project had a card with that title already.
+     ///< The text is as it was.
 };
 
 /// A tag and how many of a project's live cards carry it.

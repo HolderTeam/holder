@@ -10,7 +10,7 @@ Restore brings back the requested card and leaves previously promoted children i
 
 `holder_move_card_to_project` creates the card and its descendants again in the other project, with new IDs, and stores their attached files there with that project's key. Only then does one commit in the old project trash the originals and point its links at the new cards. If that commit fails, the copies are trashed. A stop between the two leaves the cards in both projects, never in neither.
 
-Links to people and to conversations with the Assistant stay behind. A `[[link]]` in a card's text can only lead to its own project, so one between a card that moves and one that stays no longer works. Core leaves such text alone and says how many there are.
+Links to people, people's credits on attached files, and links to conversations with the Assistant stay behind. A `[[link]]` in a card's text can only lead to its own project, so one between a card that moves and one that stays no longer works. Nor does one by title if the other project already has a card with that title. Core leaves such text alone and says how many there are.
 
 ## Interrupted writes
 
