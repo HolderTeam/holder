@@ -195,9 +195,9 @@ private Gee.ArrayList<HolderLinux.Project> projects_here(string[] only_here) {
 private void test_projects_that_will_not_arrive_are_named() {
     assert(HolderLinux.AddDeviceText.left_behind(projects_here({})) == "");
     assert(HolderLinux.AddDeviceText.left_behind(projects_here({ "Garden" })) ==
-           "“Garden” is only on this computer, so it won't arrive until you put it online.");
+           "“Garden” is only on this computer, so it won't arrive until you sync it.");
     assert(HolderLinux.AddDeviceText.left_behind(projects_here({ "Garden", "Recipes", "Letters" })) ==
-           "“Garden”, “Recipes” and “Letters” are only on this computer, so they won't arrive until you put them online.");
+           "“Garden”, “Recipes” and “Letters” are only on this computer, so they won't arrive until you sync them.");
 
     var f = new AddDeviceFixture();
     f.api.listed = projects_here({ "Garden" });
