@@ -22,6 +22,8 @@ sealed interface JoinState {
     data class Waiting(val trouble: String? = null) : JoinState
     /** The person types [number] on the other device. */
     data class ShowNumber(val number: String, val trouble: String? = null) : JoinState
+    /** The number was typed, but only the person can tell whether it was on their own computer. */
+    data object WasItAdded : JoinState
     /** Home is here without its cards. From now on, it's finished even if the app is closed. */
     data class Fetching(val trouble: String? = null) : JoinState
     /** The cards are here, and it becomes this phone's Home. That can't be stopped halfway. */
@@ -39,7 +41,7 @@ sealed interface JoinState {
 /** What joining needs from [HolderNative]. Each waits, often for the network. */
 interface JoinSteps {
     fun ask(code: String, deviceName: String)
-    fun check(): HomeJoinProgress
+    fun check(confirmed: Boolean): HomeJoinProgress
     fun stop()
     fun projectIds(): Set<String>
     /** Throws when the cards couldn't be fetched. */
@@ -50,7 +52,7 @@ interface JoinSteps {
 
 object NativeJoinSteps : JoinSteps {
     override fun ask(code: String, deviceName: String) = HolderNative.askToJoinHome(code, deviceName)
-    override fun check() = HolderNative.checkJoiningHome()
+    override fun check(confirmed: Boolean) = HolderNative.checkJoiningHome(confirmed)
     override fun stop() = HolderNative.stopJoiningHome()
     override fun projectIds() = HolderNative.listProjects().map { it.projectId }.toSet()
     override fun fetch(projectId: String) {
@@ -74,7 +76,8 @@ internal fun sinceBoot(): Long = android.os.SystemClock.elapsedRealtime()
 class JoiningGivenUp : CancellationException("the person cancelled joining Home")
 
 /** Joins the Home that [code] leads to, which was scanned at [scannedAt]. Only after the person said that it is theirs, and signed in to
- * its server. Tries again after anything that can pass, such as a lost connection. Cancelling it
+ * its server. Tries again after anything that can pass, such as a lost connection. [wasAdded] returns once the person has said
+ * that their computer says this phone can open Home now; it's only asked if this phone has something of its own. Cancelling
  * before Home is here forgets the attempt. After that it only does with [JoiningGivenUp]. */
 suspend fun joinMyHome(
     code: String,
@@ -83,6 +86,7 @@ suspend fun joinMyHome(
     steps: JoinSteps = NativeJoinSteps,
     now: () -> Long = ::sinceBoot,
     pause: suspend (Long) -> Unit = { delay(it) },
+    wasAdded: suspend () -> Unit,
     report: (JoinState) -> Unit,
 ) {
     val codeEnds = scannedAt + CODE_LASTS_MS
@@ -122,16 +126,24 @@ suspend fun joinMyHome(
                 // An old number could be typed for another code.
                 number?.takeIf { now() < codeEnds }?.let { JoinState.ShowNumber(it, trouble) } ?: JoinState.Waiting(trouble)
             }
-            home = keepTrying(codeEnds + LAST_MESSAGE_MS, shown) {
-                val progress = steps.check()
+            // Noted at once: a cancel during the step has to find it.
+            fun check(confirmed: Boolean) = steps.check(confirmed).also { arrived = it.project?.projectId }
+            keepTrying(codeEnds + LAST_MESSAGE_MS, shown) {
+                val progress = check(confirmed = false)
                 number = progress.number ?: number
-                progress.project?.projectId
+                progress.takeIf { it.needsConfirming || it.project != null }
+            } ?: return
+            home = arrived ?: run {
+                report(JoinState.WasItAdded)
+                wasAdded()
+                report(JoinState.Fetching())
+                // It has all it needs, so this doesn't depend on the code any more.
+                keepTrying(Long.MAX_VALUE, JoinState::Fetching) { check(confirmed = true).project?.projectId }
             } ?: return
         } finally {
             withContext(NonCancellable + Dispatchers.IO) { runCatching { steps.stop() } }
         }
 
-        arrived = home
         report(JoinState.Fetching())
         while (true) {
             try {

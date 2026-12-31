@@ -3961,6 +3961,7 @@ holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value)
 holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value) {
   holder_home_join_progress out{};
   out.number = copy_text(arena, value.number);
+  out.needs_confirming = value.needs_confirming;
   out.project = copy_optional<holder_project>(arena, value.project, [&](const auto& item) {
     return to_c(arena, item);
   });
@@ -9391,6 +9392,7 @@ int holder_ask_to_join_home(
 
 int holder_check_joining_home(
     holder_context* context,
+    bool confirmed,
     holder_arena* arena,
     const holder_home_join_progress** out_home_join_progress,
     holder_error** out_error
@@ -9399,8 +9401,9 @@ int holder_check_joining_home(
     require(context != nullptr, "context must not be null");
     require(out_home_join_progress != nullptr, "out_home_join_progress must not be null");
     *out_home_join_progress = nullptr;
+    const auto confirmed_value = confirmed;
     auto* out = make<holder_home_join_progress>(arena);
-    *out = to_c(arena, contract::check_joining_home(*context));
+    *out = to_c(arena, contract::check_joining_home(*context, confirmed_value));
     *out_home_join_progress = out;
   });
 }

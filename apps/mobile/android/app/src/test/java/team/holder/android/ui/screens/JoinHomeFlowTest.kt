@@ -43,7 +43,7 @@ class JoinHomeFlowTest {
             }
         },
         access = { _, _, signIn -> asked += signIn; access },
-        join = { code, _, report -> joins += code; report(JoinState.ShowNumber("123456")); awaitCancellation() },
+        join = { code, _, _, report -> joins += code; report(JoinState.ShowNumber("123456")); awaitCancellation() },
         homeCards = { 3 },
         keep = { code, _ -> kept = code; code?.let { everKept += it } },
         now = { 0 },
@@ -93,7 +93,7 @@ class JoinHomeFlowTest {
             this,
             read = { HomeToJoin(address, "github.com") },
             access = { _, _, _ -> access },
-            join = { _, _, report ->
+            join = { _, _, _, report ->
                 report(JoinState.Fetching("no network"))
                 try {
                     awaitCancellation()
@@ -126,7 +126,7 @@ class JoinHomeFlowTest {
             this,
             read = { HomeToJoin(address, "github.com") },
             access = { _, _, _ -> access },
-            join = { _, _, report ->
+            join = { _, _, _, report ->
                 report(JoinState.Switching)
                 switched.await()
                 report(JoinState.Joined)
@@ -141,6 +141,36 @@ class JoinHomeFlowTest {
         flow.giveUp()
         assertEquals(JoinHomeStep.Joining(JoinState.Switching), flow.step.value)
         switched.complete(Unit)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.Joined }
+    }
+
+    @Test
+    fun `only the person's word goes on from whether the phone was added`() = test {
+        val typed = CompletableDeferred<Unit>()
+        val flow = JoinHomeFlow(
+            this,
+            read = { HomeToJoin(address, "github.com") },
+            access = { _, _, _ -> access },
+            join = { _, _, wasAdded, report ->
+                report(JoinState.ShowNumber("123456"))
+                typed.await()
+                report(JoinState.WasItAdded)
+                wasAdded()
+                report(JoinState.Joined)
+            },
+            homeCards = { null },
+            now = { 0 },
+        )
+        flow.open("good", 0)
+        flow.reach<JoinHomeStep.IsItYours>()
+        flow.itsMine()
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.ShowNumber }
+        flow.itWasAdded() // Not asked yet.
+        typed.complete(Unit)
+        flow.reach<JoinHomeStep.Joining> { it.state is JoinState.WasItAdded }
+        yield()
+        assertEquals(JoinHomeStep.Joining(JoinState.WasItAdded), flow.step.value)
+        flow.itWasAdded()
         flow.reach<JoinHomeStep.Joining> { it.state is JoinState.Joined }
     }
 

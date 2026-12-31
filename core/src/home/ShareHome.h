@@ -104,6 +104,10 @@ class HomeJoining {
   // network until then. Throws ConflictError if there was a second answer.
   std::optional<std::string> number();
 
+  // Whether what opens Home has come, as it does once the number was typed. Waits for the network
+  // until then.
+  bool has_arrived();
+
   // Once the number was typed: makes Home a project here, waiting for its first sync, and returns
   // it. Then sync it, and call use_home; home_to_finish has it until then. Nothing while the person
   // hasn't typed it. Waits for the network. Throws ConflictError if a different project has Home's

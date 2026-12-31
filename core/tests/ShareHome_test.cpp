@@ -629,9 +629,9 @@ TEST_CASE("An app joins Home, and is stopped before its cards are here", "[home]
   const auto own = phone.home().project_id;
   const auto invitation = world.invite();
   const auto code = invitation->code();
-  const auto check = [&] {
+  const auto check = [&](bool confirmed = false) {
     return phone.use([&] {
-      return contract::check_joining_home(phone.context);
+      return contract::check_joining_home(phone.context, confirmed);
     });
   };
   const auto ask = [&] {
@@ -685,6 +685,52 @@ TEST_CASE("An app joins Home, and is stopped before its cards are here", "[home]
   CHECK_FALSE(holder::project::ProjectRepo(phone.db).get(own));
 }
 
+TEST_CASE("A device with something of its own asks before it joins Home", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  world.sync_laptop();
+  const bool other_project = GENERATE(true, false);
+  if (other_project) {
+    phone.use([&] {
+      contract::create_project(phone.context, {.name = "Recipes"});
+    });
+  } else {
+    phone.use([&] {
+      contract::create_card(phone.context, phone.home().project_id, {.title = "Mine"});
+    });
+  }
+  const auto had = holder::project::ProjectRepo(phone.db).list().size();
+  const auto invitation = world.invite();
+  const auto check = [&](bool confirmed) {
+    return phone.use([&] {
+      return contract::check_joining_home(phone.context, confirmed);
+    });
+  };
+  phone.use([&] {
+    contract::ask_to_join_home(phone.context, invitation->code(), "Alice's Pixel");
+  });
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
+  // Saying so early changes nothing.
+  const auto shown = check(true);
+  REQUIRE(shown.number);
+  CHECK_FALSE(shown.needs_confirming);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.confirm(*invitation, *shown.number) == DeviceInvitation::Typed::Right);
+
+  for (int i = 0; i < 2; ++i) {
+    const auto asked = check(false);
+    CHECK(asked.needs_confirming);
+    CHECK_FALSE(asked.project);
+    CHECK(holder::project::ProjectRepo(phone.db).list().size() == had);
+  }
+  // Nor does a lost connection now, as everything has come.
+  world.network->off = true;
+  const auto joined = check(true);
+  CHECK_FALSE(joined.needs_confirming);
+  REQUIRE(joined.project);
+  CHECK(joined.project->project_id == world.laptop.home().project_id);
+}
+
 TEST_CASE("An app hears early that it can't join Home", "[home][share-home]") {
   World world;
   auto& phone = world.phone;
@@ -704,7 +750,7 @@ TEST_CASE("An app hears early that it can't join Home", "[home][share-home]") {
   phone.use([&] {
     contract::ask_to_join_home(phone.context, code, "");
     contract::stop_joining_home(phone.context);
-    CHECK_THROWS_AS(contract::check_joining_home(phone.context), contract::Conflict);
+    CHECK_THROWS_AS(contract::check_joining_home(phone.context, false), contract::Conflict);
   });
 
   holder::project::ProjectRepo(phone.db)

@@ -489,7 +489,7 @@ HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin
 
 void ask_to_join_home(holder_context&, std::string, std::string) {}
 
-HomeJoinProgress check_joining_home(holder_context&) { return HomeJoinProgress{}; }
+HomeJoinProgress check_joining_home(holder_context&, bool) { return HomeJoinProgress{}; }
 
 void stop_joining_home(holder_context&) {}
 

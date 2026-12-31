@@ -926,7 +926,8 @@ object HolderNative {
         Home.askToJoinHome(it, code, deviceName)
     }
 
-    fun checkJoiningHome(): HomeJoinProgress = backgroundLane.call { Home.checkJoiningHome(it) }
+    fun checkJoiningHome(confirmed: Boolean): HomeJoinProgress =
+        backgroundLane.call { Home.checkJoiningHome(it, confirmed) }
 
     fun stopJoiningHome() = backgroundLane.callWithoutChange { Home.stopJoiningHome(it) }
 

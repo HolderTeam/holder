@@ -50,6 +50,9 @@ bool key_came_along(const holder::model::Project& project);
 // The same, when the key hasn't opened anything either. Then another code can replace it.
 bool key_is_unproven(const holder::model::Project& project);
 
+// Whether this device has anything of the person's own: other projects, or a Home that was used.
+bool has_own_content(holder::platform::Db& db);
+
 // What Holder was stopped in the middle of, if anything: a Home that was taking in another, or one
 // this device joined, once it has its cards. Give it to use_home at startup, before anything reads
 // or syncs it: some cards can be in both.

@@ -35,8 +35,8 @@ class JoinMyHomeTest {
         }
 
         override fun ask(code: String, deviceName: String) { next("ask", asks)?.let { throw it } }
-        override fun check(): HomeJoinProgress =
-            when (val answer = next("check", checks)) {
+        override fun check(confirmed: Boolean): HomeJoinProgress =
+            if (confirmed) joined.also { calls += "confirmed" } else when (val answer = next("check", checks)) {
                 is Exception -> throw answer
                 else -> answer as HomeJoinProgress
             }
@@ -50,15 +50,15 @@ class JoinMyHomeTest {
 
     private var clock = 0L
 
-    private suspend fun join(steps: Steps, pause: (Long) -> Unit = { clock += it }): List<JoinState> {
+    private suspend fun join(steps: Steps, wasAdded: suspend () -> Unit = { error("not needed") }, pause: (Long) -> Unit = { clock += it }): List<JoinState> {
         val seen = mutableListOf<JoinState>()
-        joinMyHome("code", "Pixel", 0, steps, { clock }, { pause(it) }) { if (seen.lastOrNull() != it) seen += it }
+        joinMyHome("code", "Pixel", 0, steps, { clock }, { pause(it) }, wasAdded) { if (seen.lastOrNull() != it) seen += it }
         return seen
     }
 
     @Test
     fun `Home becomes this phone's once the number was typed`() = runBlocking<Unit> {
-        val steps = Steps(checks = listOf(HomeJoinProgress(), answered, answered, joined))
+        val steps = Steps(checks = listOf(HomeJoinProgress(needsConfirming = false), answered, answered, joined))
         assertEquals(
             listOf(JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Fetching(), JoinState.Switching, JoinState.Joined),
             join(steps),
@@ -142,7 +142,7 @@ class JoinMyHomeTest {
             val steps = if (name == "ask") Steps(asks = off) else Steps(fetches = off)
             val seen = mutableListOf<JoinState>()
             val job = launch(start = CoroutineStart.LAZY) {
-                joinMyHome("code", "Pixel", 0, steps, { clock }, {}) { seen += it }
+                joinMyHome("code", "Pixel", 0, steps, { clock }, {}, {}) { seen += it }
             }
             // As when the person taps Cancel while it runs.
             steps.during = { if (it == name) job.cancel(JoiningGivenUp()) }
@@ -158,7 +158,7 @@ class JoinMyHomeTest {
         val seen = mutableListOf<JoinState>()
         assertThrows(CancellationException::class.java) {
             runBlocking {
-                joinMyHome("code", "Pixel", 0, steps, { clock }, { if ("fetch" in steps.calls) throw JoiningGivenUp() }) { seen += it }
+                joinMyHome("code", "Pixel", 0, steps, { clock }, { if ("fetch" in steps.calls) throw JoiningGivenUp() }, {}) { seen += it }
             }
         }
         assertEquals(JoinState.NotRemoved("no keyring"), seen.last())
@@ -172,6 +172,29 @@ class JoinMyHomeTest {
     }
 
     @Test
+    fun `a phone with cards of its own only goes on once the computer said it was added`() = runBlocking<Unit> {
+        val steps = Steps(checks = listOf(answered, asking))
+        assertEquals(
+            listOf(
+                JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.WasItAdded, JoinState.Fetching(),
+                JoinState.Switching, JoinState.Joined,
+            ),
+            join(steps, wasAdded = {
+                assertFalse("confirmed" in steps.calls)
+                clock += CODE_LASTS_MS // Taking long over it is fine.
+            }),
+        )
+        assertEquals("use home", steps.calls.last())
+
+        clock = 0
+        val stopped = Steps(checks = listOf(asking))
+        assertThrows(CancellationException::class.java) {
+            runBlocking { join(stopped, wasAdded = { throw CancellationException("no") }) }
+        }
+        assertEquals(listOf("ask", "check", "stop"), stopped.calls)
+    }
+
+    @Test
     fun `leaving forgets the attempt`() = runBlocking<Unit> {
         val steps = Steps(checks = listOf(answered))
         assertThrows(CancellationException::class.java) {
@@ -182,8 +205,9 @@ class JoinMyHomeTest {
     }
 
     private companion object {
-        val answered = HomeJoinProgress(number = "123456")
-        val joined = HomeJoinProgress(number = "123456", project = Project(
+        val answered = HomeJoinProgress(number = "123456", needsConfirming = false)
+        val asking = HomeJoinProgress(number = "123456", needsConfirming = true)
+        val joined = HomeJoinProgress(number = "123456", needsConfirming = false, project = Project(
             projectId = "home", name = "Home", rootPath = "/home", privacyMode = ProjectPrivacyMode.ENCRYPTED_GIT,
             createdAt = 1, updatedAt = 1, isHome = false, canBeShared = false,
         ))
