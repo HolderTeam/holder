@@ -151,8 +151,23 @@ void RefMessages::send(const std::string& name, const std::string& text, long lo
 std::map<std::string, git_oid> RefMessages::fetch(const std::string& part) {
   // Into no refs of this repository, only the list that Git makes of what it fetched: as files, two
   // names that differ only in case would be one on a Mac or Windows.
-  std::filesystem::remove(folder_ / "FETCH_HEAD");
-  remote_git_->fetch(transfer({prefix_ + "/" + (part.empty() ? "" : part + "/") + "*"}));
+  const auto wanted = transfer({prefix_ + "/" + (part.empty() ? "" : part + "/") + "*"});
+  for (int tries = 1;; ++tries) {
+    std::filesystem::remove(folder_ / "FETCH_HEAD");
+    try {
+      remote_git_->fetch(wanted);
+      break;
+    } catch (const TransferStoppedError&) {
+      throw;
+    } catch (const std::runtime_error& error) {
+      // Another device, or an earlier exchange here, can remove a message between Git's listing it
+      // and asking for it.
+      const auto why = classify_remote_probe_error(error.what());
+      if (tries == 3 || why == RemoteProbeStatus::NetworkError ||
+          why == RemoteProbeStatus::AuthFailed)
+        throw;
+    }
+  }
   struct Found {
     const std::string prefix;
     std::map<std::string, git_oid> names;

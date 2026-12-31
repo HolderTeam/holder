@@ -265,3 +265,52 @@ TEST_CASE("Messages say when they couldn't be sent, and leave no folder", "[home
   CHECK_THROWS_AS(nowhere.ask("a request", kNow), std::runtime_error);
   CHECK_THROWS_AS(nowhere.requests(), std::runtime_error);
 }
+
+namespace {
+
+// The first [failures] fetches fail with [error].
+class FailingFetches : public holder::git::RemoteGit {
+ public:
+  int failures = 0;
+  std::string error;
+
+  std::optional<std::string> fetch(const holder::git::RemoteTransfer& transfer) override {
+    if (failures-- > 0) throw std::runtime_error(error);
+    return git_->fetch(transfer);
+  }
+  holder::git::PushResult push(
+      const holder::git::RemoteTransfer& transfer,
+      const std::string& branch
+  ) override {
+    return git_->push(transfer, branch);
+  }
+  holder::git::RemoteProbeResult probe(
+      const std::string& url,
+      const holder::git::RemoteAccess& access
+  ) override {
+    return git_->probe(url, access);
+  }
+
+ private:
+  std::shared_ptr<holder::git::RemoteGit> git_ = holder::git::in_process_remote_git();
+};
+
+} // namespace
+
+TEST_CASE("A message removed while others are read doesn't stop it", "[home][add-device]") {
+  Server server;
+  const auto git = std::make_shared<FailingFetches>();
+  const holder::git::RemoteGitScope scope(git);
+  RefMessages messages(server.folder(), server.address, "refs/holder/join/x", {});
+  messages.send("one", "text", kNow);
+  // What libgit2 said when that happened.
+  git->error = "git_remote_fetch failed (rc=-1): reference 'refs/holder/join/x/two' not found";
+  git->failures = 2;
+  CHECK(messages.read().at("one").text == "text");
+  git->failures = 3;
+  CHECK_THROWS(messages.read());
+  // Without a network, once is enough.
+  git->error = "failed to connect to git.example.com: timed out";
+  git->failures = 1;
+  CHECK_THROWS(messages.read());
+}

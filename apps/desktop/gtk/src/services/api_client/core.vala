@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -86,6 +86,22 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
 
     public async void open_missing_project(string project_id) throws Error {
         yield ApiClientMissingProjectsEndpoints.open(this, project_id);
+    }
+
+    public async HomeInvitationState start_home_invitation() throws Error {
+        return yield ApiClientHomeInvitationEndpoints.start(this);
+    }
+
+    public async HomeInvitationState get_home_invitation(string invitation_id) throws Error {
+        return yield ApiClientHomeInvitationEndpoints.get_state(this, invitation_id);
+    }
+
+    public async HomeInvitationState type_home_invitation_number(string invitation_id, string number) throws Error {
+        return yield ApiClientHomeInvitationEndpoints.type_number(this, invitation_id, number);
+    }
+
+    public async HomeInvitationState cancel_home_invitation(string invitation_id) throws Error {
+        return yield ApiClientHomeInvitationEndpoints.cancel(this, invitation_id);
     }
 
     public async void use_project_as_home(string project_id) throws Error {

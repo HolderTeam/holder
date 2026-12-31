@@ -50,6 +50,7 @@ public static int main(string[] args) {
     register_recovery_file_dialog_tests();
     register_sync_overview_tests();
     register_missing_projects_tests();
+    register_add_device_tests();
     register_card_titles_tests();
     register_overrides_settings_tests();
     register_workspace_pane_tests();

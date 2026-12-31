@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The daemon's HTTP routes for the contract's operations;
 // contract/generators/daemon/contract_routes.py says how they behave.
@@ -5432,6 +5432,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
     return {"DELETE", "GET"};
   if (static const std::regex route("^/github/sign\\-in$"); std::regex_match(route_path, route))
     return {"POST"};
+  if (static const std::regex route("^/home/invitations$"); std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/ai/runner/pull$"); std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/ai/providers/credentials$");
@@ -5479,6 +5481,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/threads/([^/]+)$"); std::regex_match(route_path, route))
     return {"DELETE", "GET", "PATCH"};
   if (static const std::regex route("^/github/sign\\-in/([^/]+)$");
+      std::regex_match(route_path, route))
+    return {"DELETE", "GET"};
+  if (static const std::regex route("^/home/invitations/([^/]+)$");
       std::regex_match(route_path, route))
     return {"DELETE", "GET"};
   if (static const std::regex route("^/ai/providers/([^/]+)/sign\\-in$");
@@ -5536,6 +5541,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/runs/([^/]+)/events$");
       std::regex_match(route_path, route))
     return {"GET"};
+  if (static const std::regex route("^/home/invitations/([^/]+)/number$");
+      std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/ai/providers/([^/]+)/plan/models$");
       std::regex_match(route_path, route))
     return {"GET"};

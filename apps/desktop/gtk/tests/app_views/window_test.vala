@@ -3936,6 +3936,41 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     f.destroy();
 }
 
+private void test_a_phone_is_added_once_home_is_online() {
+    var f = new WindowFixture();
+    var api = new FakeHomeInvitationApi();
+    f.api = api;
+    var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.open_loaded();
+    api.home_project = home;
+    f.controller().reload_everything.begin();
+    av_settle();
+    f.window.activate_action("add-device", null);
+    var asking = f.wait_for_dialog();
+    assert(asking.heading == "Home Isn't Online Yet");
+    av_answer(asking, "online");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
+
+    home.git_remote_url = "git@git.example.com:alice/home.git";
+    f.controller().reload_everything.begin();
+    av_settle();
+    api.becomes("waiting_for_device");
+    f.window.activate_action("add-device", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    var dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
+    assert(wait_for_condition(() => dialog.qr.visible));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() == dialog) dialog.force_close();
+        return api.cancelled.size == 1;
+    }));
+    f.destroy();
+}
+
 private void test_the_recovery_file_is_always_homes() {
     var f = new WindowFixture();
     var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
@@ -4562,6 +4597,7 @@ internal void register_window_tests() {
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
+    av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_is_online);
     av_add_test("/app_views/window/home_that_went",
                 test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);

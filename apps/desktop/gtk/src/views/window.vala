@@ -3023,6 +3023,39 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.present(this);
     }
 
+    internal void show_add_device() {
+        var api = controller.get_api_client() as IHomeInvitationApi;
+        if (api == null) return;
+        for (uint i = 0; i < project_store.get_n_items(); i++) {
+            var project = (Project) project_store.get_item(i);
+            if (project.is_home && project.is_only_here) {
+                offer_home_online_for_phone();
+                return;
+            }
+        }
+        var dialog = new AddDeviceDialog((!) api);
+        dialog.present(this);
+        dialog.start.begin();
+    }
+
+    private void offer_home_online_for_phone() {
+        var dialog = new Adw.AlertDialog(
+            "Home Isn't Online Yet",
+            "Your phone gets everything from the copy of Home that you keep on a server. Put Home online first, then " +
+            "add your phone."
+        );
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("online", "Keep Copies Online…");
+        dialog.set_response_appearance("online", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("online");
+        dialog.set_close_response("cancel");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response == "online") show_keep_safe();
+        }));
+        dialog.present(this);
+    }
+
     private async void take_off_again(Project project) {
         var api = controller.get_api_client() as IMissingProjectsApi;
         if (api == null) return;
