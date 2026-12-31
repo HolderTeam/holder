@@ -2958,6 +2958,61 @@ private void test_sharing_a_card_opens_an_email() {
     f.destroy();
 }
 
+private string[] wt_menu_actions(GLib.MenuModel menu) {
+    string[] actions = {};
+    for (int section = 0; section < menu.get_n_items(); section++) {
+        var items = (!) menu.get_item_link(section, GLib.Menu.LINK_SECTION);
+        for (int i = 0; i < items.get_n_items(); i++) {
+            actions += items.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_ACTION, VariantType.STRING).get_string();
+        }
+    }
+    return actions;
+}
+
+private void test_an_open_card_has_its_own_menu() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var menu_btn = f.window.workspace_for_tests.card_menu_btn;
+    f.open_card("c1");
+    assert(wait_for_condition(() => menu_btn.get_visible()));
+    var actions = wt_menu_actions((!) menu_btn.menu_model);
+    assert(string.joinv(" ", actions) == "win.find-replace win.print win.email-card " +
+           "win.move-card-to-project win.move-selected-card-to-trash");
+    // An entry whose action isn't there would only be grey.
+    foreach (var action in actions) assert(f.window.lookup_action(action.substring("win.".length)) != null);
+    // The app's own menu has nothing about one card.
+    Gtk.MenuButton? app_menu = null;
+    foreach (var widget in av_descendants(f.window)) {
+        if (widget is Gtk.MenuButton && widget.get_tooltip_text() == "Open app menu") app_menu = (Gtk.MenuButton) widget;
+    }
+    foreach (var action in wt_menu_actions((!) ((!) app_menu).menu_model)) assert(!(action in actions));
+
+    f.window.activate_action("move-card-to-project", null);
+    var dialog = f.wait_for_dialog();
+    assert(dialog.get_heading() == "Move to Another Project");
+    wait_for_dialog_open_frames(dialog);
+    av_answer(dialog, "cancel");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    // A page of help isn't a card.
+    f.window.show_tool_help_page("sync");
+    assert(wait_for_condition(() => !menu_btn.get_visible()));
+    f.open_card("c1");
+    assert(wait_for_condition(() => menu_btn.get_visible()));
+    f.destroy();
+}
+
+private void test_printing_from_a_cards_menu_prints_that_card() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    // Printing nothing says so, instead of opening the print dialog.
+    f.api.content_elsewhere = "";
+    f.window.sidebar_for_tests.card_print_requested("c2");
+    assert(wait_for_condition(() => f.has_toast("Nothing to print.")));
+    f.destroy();
+}
+
 private void test_a_card_moves_to_another_project() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -4814,6 +4869,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/resources_to_storage", test_resources_leads_to_where_files_are_kept);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
+    av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
+    av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);

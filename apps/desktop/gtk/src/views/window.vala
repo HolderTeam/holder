@@ -437,6 +437,7 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.milestones_card_open_requested.connect(() => { place_visit.choose_card(); });
         toolbox.history_card_open_requested.connect(() => { place_visit.choose_card(); });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
+        sidebar.card_print_requested.connect((card_id) => { print_card.begin(card_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         sidebar.card_move_to_project_requested.connect(choose_project_for_card);
         toolbox.flowboard_card_move_to_project_requested.connect(choose_project_for_card);
@@ -901,6 +902,10 @@ public class MainWindow : Adw.ApplicationWindow {
             selected_card_id
         );
         controller.create_card.begin(selected_card_id);
+    }
+
+    internal void handle_move_card_to_project_action() {
+        choose_project_for_card(controller.selected_card_id() ?? "");
     }
 
     internal void handle_move_selected_card_to_trash_action() {
@@ -2080,6 +2085,7 @@ public class MainWindow : Adw.ApplicationWindow {
     internal void set_editor_state(string text, bool editable) {
         editor_renderer.set_editor_state(text, editable);
         var card = controller.get_current_card();
+        workspace.set_card_open(card != null);
         if (card != null && card.content == text) {
             workspace.set_validated_tag_occurrences(card.tag_occurrences);
         } else {
@@ -3103,22 +3109,40 @@ public class MainWindow : Adw.ApplicationWindow {
         share_controller.send_card_as_email(card, body_text);
     }
 
-    // The card whose menu was used may not be the one in the editor yet.
-    private async void send_card_as_email(string card_id) {
+    private bool is_card_in_editor(string card_id) {
         var current = controller.get_current_card();
-        if (current != null && ((!) current).card_id == card_id) {
+        return current != null && ((!) current).card_id == card_id;
+    }
+
+    // The card whose menu was used may not be the one in the editor yet. Says so when it can't be read.
+    private async CardDetail? read_card(string card_id) {
+        var api = controller.get_api_client();
+        var project = project_selection.get_selected_item() as Project;
+        if (api == null || project == null) return null;
+        try {
+            return yield ((!) api).get_card(((!) project).project_id, card_id);
+        } catch (Error e) {
+            add_toast("Couldn't open the card. %s".printf(e.message));
+            return null;
+        }
+    }
+
+    private async void send_card_as_email(string card_id) {
+        if (is_card_in_editor(card_id)) {
             send_current_card_as_email();
             return;
         }
-        var api = controller.get_api_client();
-        var project = project_selection.get_selected_item() as Project;
-        if (api == null || project == null) return;
-        try {
-            var card = yield ((!) api).get_card(((!) project).project_id, card_id);
-            share_controller.send_card_as_email(card, card.content);
-        } catch (Error e) {
-            add_toast("Couldn't open the card. %s".printf(e.message));
+        var card = yield read_card(card_id);
+        if (card != null) share_controller.send_card_as_email((!) card, ((!) card).content);
+    }
+
+    private async void print_card(string card_id) {
+        if (is_card_in_editor(card_id)) {
+            yield print_current_card();
+            return;
         }
+        var card = yield read_card(card_id);
+        if (card != null) yield print_ui_controller.print_text(this, ((!) card).content);
     }
 
     // The keys open only a copy of the folder, so say where it is and what else that takes.

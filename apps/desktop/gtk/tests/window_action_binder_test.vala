@@ -37,6 +37,8 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public void on_print_requested() { print_calls++; }
     public void on_show_local_info_requested() { show_local_info_calls++; }
     public int email_card_calls = 0;
+    public int move_card_to_project_calls = 0;
+    public void on_move_card_to_project_requested() { move_card_to_project_calls++; }
     public void on_email_card_requested() { email_card_calls++; }
     public void on_show_preferences_requested() { show_preferences_calls++; }
     public void on_show_about_requested() { show_about_calls++; }
@@ -70,6 +72,8 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     assert(sink.add_device_calls == 1);
     activate(action_group, "new-card");
     activate(action_group, "flowboard-new-child-card");
+    activate(action_group, "move-card-to-project");
+    assert(sink.move_card_to_project_calls == 1);
     activate(action_group, "move-selected-card-to-trash");
     activate(action_group, "toggle-toolbox");
     activate(action_group, "find-replace");

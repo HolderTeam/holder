@@ -48,6 +48,7 @@ private void test_a_place_takes_the_cards_place() {
     w.place_changed.connect(() => { changes++; });
     f.present();
     w.show_find_replace_bar(true);
+    w.set_card_open(true);
 
     foreach (var place in HolderLinux.ProjectPlace.all()) {
         w.show_place(place.id);
@@ -57,14 +58,14 @@ private void test_a_place_takes_the_cards_place() {
     assert(changes == HolderLinux.ProjectPlace.all().length);
     // What is only about a card is away meanwhile.
     assert(!f.find_bar().get_reveal_child());
-    assert(!f.tooltip("Find and replace").get_visible());
+    assert(!w.card_menu_btn.get_visible());
     assert(!f.toggle("Toggle card editor").get_visible());
 
     // Find is about the card's text, so it goes back to it.
     w.show_find_replace_bar(false);
     assert(w.open_place == null && w.toolbox.places.shown == null);
     assert(w.content_stack.get_visible_child_name() == "editor");
-    assert(f.tooltip("Find and replace").get_visible());
+    assert(w.card_menu_btn.get_visible());
 
     // So do searching, and a tag.
     w.show_place("trash");
@@ -157,6 +158,7 @@ private void test_a_pinned_place_stays_above_the_card() {
     w.place_changed.connect(() => { changes++; });
     f.present();
     av_settle();
+    w.set_card_open(true);
     w.show_place("flowboard");
     assert(!w.card_in_view);
     var pin = places_pin(w, "Flowboard");
@@ -165,7 +167,7 @@ private void test_a_pinned_place_stays_above_the_card() {
     pin.set_active(true);
     assert(w.place_pinned && w.card_in_view && changes == 2);
     assert(place.get_visible() && w.content_stack.get_visible());
-    assert(f.tooltip("Find and replace").get_visible());
+    assert(w.card_menu_btn.get_visible());
     f.toggle("Card Details: links, tags and history").set_active(true);
     assert(w.toolbox.card_details.widget.get_visible());
 

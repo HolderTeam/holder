@@ -364,6 +364,10 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.handle_flowboard_new_child_card_action();
     }
 
+    public void on_move_card_to_project_requested() {
+        owner.handle_move_card_to_project_action();
+    }
+
     public void on_move_selected_card_to_trash_requested() {
         owner.handle_move_selected_card_to_trash_action();
     }

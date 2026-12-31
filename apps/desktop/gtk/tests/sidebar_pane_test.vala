@@ -368,6 +368,10 @@ private void test_right_clicking_a_card_selects_it_and_offers_create_child_and_t
     assert(h.trash_requests.size == 0);
     ((!) trash).clicked();
     assert(h.trash_requests.size == 1 && h.trash_requests[0] == "c2");
+    var printed = "";
+    h.pane.card_print_requested.connect((card_id) => { printed = card_id; });
+    ((!) sb_find_button((!) popover, "Print…")).clicked();
+    assert(printed == "c2");
 }
 
 private void test_repeated_right_clicks_leave_a_single_menu_on_the_row() {
