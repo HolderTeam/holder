@@ -253,6 +253,26 @@ data class KeptCardVersions(
     val copyCard: Card? = null,
 )
 
+/** The ID a card had, and the one it has in its new project. */
+data class MovedCard(
+    /** The card's ID in the project it came from, where it is in the trash. */
+    val oldCardId: String,
+    /** The card's ID in the project it moved to. */
+    val newCardId: String,
+)
+
+/** A card in its new project, with what came along and what didn't. */
+data class CardsMoved(
+    /** The card, in the project it moved to. */
+    val card: Card,
+    /** The card and every card below it, parents before their children. */
+    val moved: List<MovedCard>,
+    /** The IDs of people the cards were linked to, or who are credited on their attached files. They are only known in the project the cards came from, so those links stayed there. */
+    val peopleLeftBehind: List<String>,
+    /** How many [[links]] in cards' text no longer find their card, because it is now in another project than the text, or because the other project had a card with that title already. The text is as it was. */
+    val textLinksLeftBehind: Int,
+)
+
 /** A tag and how many of a project's live cards carry it. */
 data class TagCount(
     /** The tag, normalized: in lower case. */
@@ -339,6 +359,14 @@ data class CardMove(
     val targetCardId: String? = null,
     /** For left, right, to_start and to_end: the parent among whose children to place it, null for the root cards; omit for its current parent. Ignored by the other intents. */
     val parentCardId: Change<String> = Change.Keep,
+)
+
+/** The project a card moves to, and where that project keeps the files attached to it. */
+data class CardMoveToProject(
+    /** The project to move the card to. */
+    val projectId: String,
+    /** The storage location, in that project, for the attached files. May be left out when it has only one, or when nothing is attached. */
+    val locationId: String? = null,
 )
 
 /** A card cannot go where it was asked to: under itself or one of its descendants, beside a card that cannot be its sibling, or up a level from the top. */
@@ -526,6 +554,27 @@ object Cards {
         cardId: String,
         move: CardMove,
     ): Card
+
+    /**
+     * Move a card, and the cards below it, to another project.
+     * They go to the end of that project's top level, with their text, tags, milestones and attached files. Each gets
+     * a new ID, and its history there starts now. The originals go to the trash of the project they came from, whose
+     * history still has them, so anyone who shares that project can still read them.
+     *
+     * Links between these cards and others keep working, in both directions. [[Links]] in the text only do so between
+     * cards that move together, as they can't lead to another project. Links to people and to conversations
+     * with the Assistant stay behind, and so does text read from an attached file, which can be read again.
+     *
+     * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has
+     * nowhere to keep it or several places and location_id doesn't say which, or when a conversation with the
+     * Assistant is among the cards. Moving a card to the project it is in is an InvalidMove.
+     */
+    external fun moveCardToProject(
+        contextHandle: Long,
+        projectId: String,
+        cardId: String,
+        destination: CardMoveToProject,
+    ): CardsMoved
 
     /**
      * Tag a card.

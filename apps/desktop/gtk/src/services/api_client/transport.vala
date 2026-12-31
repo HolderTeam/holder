@@ -27,6 +27,17 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                     request_body, query, true, diagnostic, true);
     }
 
+    internal static async Json.Object request_json_without_limit(IApiHttpTransport transport,
+                                                                 string base_url,
+                                                                 string auth_token,
+                                                                 string method,
+                                                                 string path,
+                                                                 string request_body,
+                                                                 ApiRequestDiagnostic? diagnostic = null) throws Error {
+        return yield request_object(transport, base_url, auth_token, method, path,
+                                    request_body, null, true, diagnostic, false, true);
+    }
+
     internal static async Json.Object request_json_unwrapped(IApiHttpTransport transport,
                                                              string base_url,
                                                              string auth_token,
@@ -48,7 +59,8 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                                                     HashTable<string, string>? query,
                                                     bool wrapped,
                                                     ApiRequestDiagnostic? diagnostic,
-                                                    bool slow) throws Error {
+                                                    bool slow,
+                                                    bool without_limit = false) throws Error {
         var url = build_url(base_url, path, query);
         var message = new Soup.Message(method, url);
         message.request_headers.append("Authorization", "Bearer %s".printf(auth_token));
@@ -64,6 +76,8 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
         try {
             if (slow) {
                 response = yield transport.send_and_read_ocr_preview(message);
+            } else if (without_limit) {
+                response = yield transport.send_and_read_without_limit(message);
             } else {
                 response = yield transport.send_and_read(message);
             }

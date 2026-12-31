@@ -730,6 +730,14 @@ typedef struct holder_card_move {
                          the other intents. Zero keeps it. */
 } holder_card_move;
 
+/* The project a card moves to, and where that project keeps the files attached to it. */
+typedef struct holder_card_move_to_project {
+  const char* project_id; /* The project to move the card to. */
+  const char*
+      location_id; /* The storage location, in that project, for the attached files. May be left out
+                      when it has only one, or when nothing is attached. NULL when absent. */
+} holder_card_move_to_project;
+
 /* What the link points at. */
 typedef enum holder_new_link_target_type {
   HOLDER_NEW_LINK_TARGET_TYPE_CARD = 1,
@@ -1987,6 +1995,33 @@ typedef struct holder_kept_card_versions {
   const holder_card* copy_card; /* A new card holding the version that was replaced; null when the
                                    new text is what the card already had. May be NULL. */
 } holder_kept_card_versions;
+
+/* The ID a card had, and the one it has in its new project. */
+typedef struct holder_moved_card {
+  const char*
+      old_card_id; /* The card's ID in the project it came from, where it is in the trash. */
+  const char* new_card_id; /* The card's ID in the project it moved to. */
+} holder_moved_card;
+
+typedef struct holder_moved_card_list {
+  const holder_moved_card* items;
+  size_t count;
+} holder_moved_card_list;
+
+/* A card in its new project, with what came along and what didn't. */
+typedef struct holder_cards_moved {
+  holder_card card; /* The card, in the project it moved to. */
+  holder_moved_card_list
+      moved; /* The card and every card below it, parents before their children. */
+  holder_string_list
+      people_left_behind; /* The IDs of people the cards were linked to, or who are credited on
+                             their attached files. They are only known in the project the cards came
+                             from, so those links stayed there. */
+  int32_t text_links_left_behind; /* How many [[links]] in cards' text no longer find their card,
+                                     because it is now in another project than the text, or because
+                                     the other project had a card with that title already. The text
+                                     is as it was. */
+} holder_cards_moved;
 
 /* A tag and how many of a project's live cards carry it. */
 typedef struct holder_tag_count {
@@ -4524,6 +4559,34 @@ int holder_move_card(
     const holder_card_move* move,
     holder_arena* arena,
     const holder_card** out_card,
+    holder_error** out_error
+);
+
+/* Move a card, and the cards below it, to another project.
+ * They go to the end of that project's top level, with their text, tags, milestones and attached
+ * files. Each gets a new ID, and its history there starts now. The originals go to the trash of the
+ * project they came from, whose history still has them, so anyone who shares that project can still
+ * read them.
+ *
+ * Links between these cards and others keep working, in both directions. [[Links]] in the text only
+ * do so between cards that move together, as they can't lead to another project. Links to people
+ * and to conversations with the Assistant stay behind, and so does text read from an attached file,
+ * which can be read again.
+ *
+ * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
+ * project has nowhere to keep it or several places and location_id doesn't say which, or when a
+ * conversation with the Assistant is among the cards. Moving a card to the project it is in is an
+ * InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_INVALID_MOVE,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_move_card_to_project(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    const holder_card_move_to_project* destination,
+    holder_arena* arena,
+    const holder_cards_moved** out_cards_moved,
     holder_error** out_error
 );
 

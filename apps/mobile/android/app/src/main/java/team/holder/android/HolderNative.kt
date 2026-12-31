@@ -1,6 +1,8 @@
 package team.holder.android
 
 import android.content.Context
+import team.holder.android.contract.CardMoveToProject
+import team.holder.android.contract.CardsMoved
 import team.holder.android.contract.Home
 import team.holder.android.contract.HomeJoinProgress
 import team.holder.android.contract.HomeToJoin
@@ -575,7 +577,8 @@ object HolderNative {
      * - [backgroundLane]: Git network work, history, backup snapshots, encryption and opening
      *   attachments (whose storage provider may be on the network), so none of it blocks the
      *   others.
-     * - [uploadLane]: storing attachments, one at a time. A large one on a slow connection takes
+     * - [uploadLane]: storing attachments, and moving cards that have them to another project, one
+     *   at a time. A large one on a slow connection takes
      *   minutes, which sync and history mustn't wait for.
      * - [derivedLane]: derived data, such as term statistics and keyphrases, at a low thread
      *   priority. Core stops its work between small pieces while the save lane is busy (see
@@ -1244,6 +1247,18 @@ object HolderNative {
         }
         val card = saveLane.call { Cards.moveCard(it, projectId, cardId, move) }
         return HolderCardMoveResult(cardId = card.cardId, parentCardId = card.parentCardId, sortKey = card.sortKey)
+    }
+
+    /** Moves a card, with the cards below it, to another project, where each gets a new ID.
+     * Attached files are fetched and stored again, so it runs on the upload lane, once what was
+     * being saved is. */
+    fun moveCardToProject(projectId: String, cardId: String, targetProjectId: String): CardsMoved {
+        saveLane.callWithoutChange { }
+        val moved = uploadLane.call {
+            Cards.moveCardToProject(it, projectId, cardId, CardMoveToProject(targetProjectId))
+        }
+        onLocalChange?.invoke()
+        return moved
     }
 
     /** Soft-deletes (trashes) a card; it stops appearing in listCards until restored or purged. */

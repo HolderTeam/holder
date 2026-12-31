@@ -353,7 +353,8 @@ std::map<std::string, std::string> CardStore::create_batch(
     const std::function<std::string()>& uuid_v4,
     const std::string& commit_message,
     const std::map<std::string, std::string>& resource_id_remap,
-    const std::map<std::string, std::string>& identity_id_remap
+    const std::map<std::string, std::string>& identity_id_remap,
+    const std::map<std::string, std::string>& card_ids
 ) {
   const auto project = require_project(project_id);
   auto operation = git_->lock_operation(project.root_path);
@@ -365,7 +366,10 @@ std::map<std::string, std::string> CardStore::create_batch(
   // snapshot's original card_id to the id it was actually written under here.
   std::map<std::string, std::string> id_remap;
   for (const auto& item : placements) {
-    id_remap[item.card_id] = holder::identity::generate_id(project.id_scheme);
+    const auto chosen = card_ids.find(item.card_id);
+    id_remap[item.card_id] = chosen != card_ids.end()
+                                 ? chosen->second
+                                 : holder::identity::generate_id(project.id_scheme);
   }
   const auto [order, parents] = batch_order(placements);
   // An explicit sort key cannot move other siblings. Such a batch (including recovery
@@ -377,14 +381,19 @@ std::map<std::string, std::string> CardStore::create_batch(
   std::vector<std::string> staged_paths;
   staged_paths.reserve(placements.size());
 
-  const auto render =
-      [&](const auto& card, const auto& links, const auto& milestones, const BatchCardInput& item) {
-        auto fields = holder::core::ai_text_fields(card.title, item.content, item.written_by_ai);
-        return render_card_bytes(
-            project,
-            {card, links, milestones, item.tags, item.content, std::move(fields), item.prompted}
-        );
-      };
+  const auto render = [&](const auto& card,
+                          const auto& links,
+                          const auto& milestones,
+                          const BatchCardInput& item) {
+    holder::core::ParsedCardFile
+        file{card, links, milestones, item.tags, item.content, item.other_fields, item.prompted};
+    // A move may have rewritten links in the body. Bind the credit to the new text.
+    holder::core::set_ai_credit(
+        file,
+        item.written_by_ai ? holder::core::AiCredit::Written : holder::core::AiCredit::None
+    );
+    return render_card_bytes(project, file);
+  };
   struct PreparedCard {
     holder::model::Card card;
     std::vector<holder::model::CardLink> links;
@@ -435,6 +444,8 @@ std::map<std::string, std::string> CardStore::create_batch(
       if (link.to_type == "card" && link.target_project_id.has_value()) {
         holder::model::CardLink resolved = link;
         resolved.project_id = project_id;
+        // A card that moves here may have linked to one that is here already.
+        if (resolved.target_project_id == project_id) resolved.target_project_id.reset();
         resolved.from_card_id = card.card_id;
         if (resolved.created_at <= 0) resolved.created_at = card.updated_at;
         links.push_back(std::move(resolved));
@@ -938,6 +949,72 @@ CardMoveResult CardStore::move_to(
       "Move card " + called(project, *card)
   );
   return {*card_repo_.get(card_id), placement.moved_into_title};
+}
+
+void CardStore::follow_moved_cards(
+    const std::string& project_id,
+    const MovedCards& moved,
+    long long updated_at
+) {
+  const auto project = require_project(project_id);
+  auto operation = git_->lock_operation(project.root_path);
+  const bool came_from_here = project_id == moved.from_project_id;
+  std::set<std::string> linking;
+  for (const auto& [old_id, new_id] : moved.ids) {
+    const auto links = came_from_here ? link_repo_.list_backlinks_typed(project_id, old_id, "card")
+                                      : link_repo_.list_external_backlinks_typed(
+                                            moved.from_project_id,
+                                            old_id,
+                                            "card",
+                                            {project_id}
+                                        );
+    for (const auto& link : links)
+      if (link.kind != holder::model::kConflictCopyLinkKind) linking.insert(link.from_card_id);
+  }
+  git_->open_for_writing(project.root_path);
+  if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
+
+  std::vector<CardChange> changes;
+  if (came_from_here) {
+    for (const auto& [old_id, new_id] : moved.ids) {
+      const auto card = card_repo_.get(old_id);
+      if (!card || card->project_id != project_id || card->deleted_at)
+        throw holder::model::ConflictError("the card changed while it was being moved");
+      auto change = placement_change(project, *card);
+      change.target.card.deleted_at = updated_at;
+      change.target.card.updated_at = updated_at;
+      changes.push_back(std::move(change));
+      linking.erase(old_id); // Its original stays as it was, in case it is restored.
+    }
+  }
+  for (const auto& card_id : linking) {
+    const auto card = card_repo_.get(card_id);
+    if (!card || card->deleted_at) continue;
+    auto change = placement_change(project, *card);
+    for (auto& link : change.target.links) {
+      if (link.to_type != "card" || link.kind == holder::model::kConflictCopyLinkKind ||
+          link.target_project_id.value_or(project_id) != moved.from_project_id)
+        continue;
+      const auto found = moved.ids.find(link.to_card_id);
+      if (found == moved.ids.end()) continue;
+      link.to_card_id = found->second;
+      if (project_id == moved.to_project_id)
+        link.target_project_id.reset();
+      else
+        link.target_project_id = moved.to_project_id;
+    }
+    change.target.card.updated_at = updated_at;
+    changes.push_back(std::move(change));
+  }
+  if (changes.empty()) return;
+  apply_card_changes(
+      project,
+      std::move(changes),
+      !came_from_here ? "Update links to moved cards"
+      : moved.ids.size() == 1
+          ? "Move a card to another project"
+          : "Move " + std::to_string(moved.ids.size()) + " cards to another project"
+  );
 }
 
 void CardStore::update_links(const std::string& card_id, long long updated_at) {

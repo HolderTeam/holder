@@ -428,6 +428,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
             this, project_id, card_id, replaced_revision, title, content);
     }
 
+    public async CardsMoved move_card_to_project(string project_id,
+                                                 string card_id,
+                                                 string target_project_id) throws Error {
+        return yield ApiClientCardsEndpoints.move_card_to_project(this, project_id, card_id, target_project_id);
+    }
+
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
         return yield ApiClientCardsEndpoints.merge_text(this, base_text, mine, theirs);
     }
@@ -1151,6 +1157,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientTransport.post_slow_json(
             transport, base_url, auth_token, path, request_body, query, (line) => { request_failed(line); }
         );
+    }
+
+    // For work that can take any time, such as copying large files.
+    internal async Json.Object request_json_without_limit(string method, string path, string request_body) throws Error {
+        return yield ApiClientTransport.request_json_without_limit(
+            transport, base_url, auth_token, method, path, request_body, (line) => { request_failed(line); });
     }
 
     internal async Json.Object request_json_unwrapped(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

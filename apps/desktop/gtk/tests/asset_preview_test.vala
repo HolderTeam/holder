@@ -326,6 +326,11 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
                                                                       string content) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
+    public async HolderLinux.CardsMoved move_card_to_project(string project_id,
+                                                             string card_id,
+                                                             string target_project_id) throws Error {
+        throw new IOError.NOT_SUPPORTED("unused");
+    }
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
