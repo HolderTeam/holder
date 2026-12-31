@@ -432,6 +432,11 @@ function(holder_configure_library target)
   endif()
 endfunction()
 
+if(MSVC)
+  # A debug build of it has more sections than an object file holds without this.
+  set_property(SOURCE src/api/ContractCApi.cpp APPEND PROPERTY COMPILE_OPTIONS /bigobj)
+endif()
+
 holder_configure_library(holder)
 if(HOLDER_CORE_BUILD_SHARED)
   holder_configure_library(holder_shared)
