@@ -807,7 +807,7 @@ private void test_history_undo_preview_and_confirm() {
     var projects = new GLib.ListStore(typeof(HolderLinux.Project));
     projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var view = new HolderLinux.HistoryToolView();
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
     view.set_api_client(api);
     view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
     view.set_tool_visible(true);
@@ -860,7 +860,7 @@ private void test_summary_creation_undo_requires_trash_selection() {
     var projects = new GLib.ListStore(typeof(HolderLinux.Project));
     projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var view = new HolderLinux.HistoryToolView();
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
     view.set_api_client(api);
     view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
     view.set_tool_visible(true);
@@ -891,7 +891,7 @@ private void test_delegated_links_show_both_ends() {
     var projects = new GLib.ListStore(typeof(HolderLinux.Project));
     projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var view = new HolderLinux.HistoryToolView();
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
     view.set_api_client(api);
     view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
     view.set_tool_visible(true);
@@ -920,7 +920,7 @@ private void test_delegated_tags_group_original_saves() {
     var projects = new GLib.ListStore(typeof(HolderLinux.Project));
     projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var view = new HolderLinux.HistoryToolView();
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
     view.set_api_client(api);
     view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
     view.set_tool_visible(true);
