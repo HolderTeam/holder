@@ -904,16 +904,21 @@ public class MainWindow : Adw.ApplicationWindow {
         controller.create_card.begin(selected_card_id);
     }
 
+    // The card in the editor, whose menu it is. The list can be at another one that is still loading.
+    private string? card_of_menu() {
+        return controller.get_current_card()?.card_id ?? controller.selected_card_id();
+    }
+
     internal void handle_move_card_to_project_action() {
-        choose_project_for_card(controller.selected_card_id() ?? "");
+        choose_project_for_card(card_of_menu() ?? "");
     }
 
     internal void handle_move_selected_card_to_trash_action() {
-        var selected_card_id = controller.selected_card_id();
-        if (WindowPresenter.is_blank(selected_card_id)) {
+        var card_id = card_of_menu();
+        if (WindowPresenter.is_blank(card_id)) {
             return;
         }
-        confirm_move_card_to_trash(selected_card_id);
+        confirm_move_card_to_trash(card_id);
     }
 
     internal void handle_toggle_toolbox_action() {
@@ -2766,6 +2771,7 @@ public class MainWindow : Adw.ApplicationWindow {
         editor_view.set_show_line_numbers(
             !ProjectOverrides.get_boolean(settings, project_id, AppSettings.KEY_HIDE_LINE_NUMBERS)
         );
+        workspace.card_bar.formatting_hidden = settings.get_boolean(AppSettings.KEY_HIDE_FORMATTING_BUTTONS);
         workspace.set_spell_check_enabled(
             !ProjectOverrides.get_boolean(settings, project_id, AppSettings.KEY_TURN_OFF_SPELL_CHECKING)
         );
@@ -2776,7 +2782,8 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private void on_setting_changed(string key) {
         if (key == AppSettings.KEY_HIDE_LINE_NUMBERS || key == AppSettings.KEY_TURN_OFF_SPELL_CHECKING ||
-            key == AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS || key == AppSettings.KEY_PROJECT_OVERRIDES) {
+            key == AppSettings.KEY_SHOW_INLINE_IMAGE_PREVIEWS || key == AppSettings.KEY_PROJECT_OVERRIDES ||
+            key == AppSettings.KEY_HIDE_FORMATTING_BUTTONS) {
             apply_editor_settings();
         }
     }

@@ -36,6 +36,13 @@
         If true, the editor does not display line numbers in the gutter.
       </description>
     </key>
+    <key name="hide-formatting-buttons" type="b">
+      <default>false</default>
+      <summary>Hide the formatting buttons above a card</summary>
+      <description>
+        If true, the bar above a card's text has no buttons for bold, lists and other Markdown. The keys still work.
+      </description>
+    </key>
     <key name="turn-off-spell-checking" type="b">
       <default>false</default>
       <summary>Turn off spell checking in the editor</summary>
