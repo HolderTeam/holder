@@ -6,6 +6,8 @@ internal class PretendGitServer : Object {
     public string trouble = "";
     // Another of the person's devices trusts the key it has now.
     public bool trusted_elsewhere = false;
+    // What it shows to a device that doesn't know it.
+    public string key = "";
     public bool makes_repositories = true;
     // Says that the push which made a repository failed, as Forgejo does.
     public bool misreports = false;
@@ -110,7 +112,8 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
         var it = (!) server;
         if (it.trouble == "gone") throw new HolderLinux.ApiError.HTTP("The daemon is gone.");
         return new HolderLinux.GitTestRemoteResult(project_id, remote_url ?? "", it.answer_for(remote_url ?? ""),
-                                                   it.full.contains(remote_url ?? ""), "it broke", it.trusted_elsewhere);
+                                                   it.full.contains(remote_url ?? ""), "it broke", it.trusted_elsewhere,
+                                                   it.key);
     }
     public override async void set_project_git_remote(string project_id, string? git_remote_url) throws Error {
         yield base.set_project_git_remote(project_id, git_remote_url);
