@@ -1305,6 +1305,102 @@ private void test_navigate_to_parent_breadcrumb_trims_stack() {
     assert(only.card_id == "b");
 }
 
+// Four cards at the top of p1, and a daemon that still has them in that order.
+private HolderLinux.FlowboardController make_board_of_four() {
+    GLib.ListStore project_store;
+    Gtk.SingleSelection project_selection;
+    GLib.ListStore card_store;
+    var controller = make_controller(out project_store, out project_selection, out card_store);
+    project_store.append(make_project("p1", "Project One", 10));
+    project_selection.set_selected(0);
+    foreach (var id in new string[] {"a", "b", "c", "d"}) {
+        card_store.append(make_card(id, "p1", id.up(), 1024.0));
+    }
+    controller.refresh();
+    return controller;
+}
+
+private string shown_cards(HolderLinux.FlowboardController controller) {
+    var text = "";
+    var model = controller.get_visible_model();
+    for (uint i = 0; i < model.get_n_items(); i++) {
+        var tile = (!) tile_at(model, i);
+        assert(tile.sibling_index == (int) i);
+        assert(tile.sibling_count == (int) model.get_n_items());
+        text += (!) tile.card_id;
+        if (tile.child_count > 0) text += "(%d)".printf(tile.child_count);
+    }
+    return text;
+}
+
+private void assert_change_shows(string card_id, string intent, string? target, string expected) {
+    var controller = make_board_of_four();
+    controller.show_change("p1", card_id, intent, target);
+    assert(shown_cards(controller) == expected);
+}
+
+private void test_changes_show_before_they_are_saved() {
+    assert_change_shows("b", "left", null, "bacd");
+    assert_change_shows("a", "left", null, "abcd");
+    assert_change_shows("b", "right", null, "acbd");
+    assert_change_shows("d", "right", null, "abcd");
+    assert_change_shows("c", "to_start", null, "cabd");
+    assert_change_shows("b", "to_end", null, "acdb");
+    assert_change_shows("d", "before", "b", "adbc");
+    assert_change_shows("a", "before", "d", "bcad");
+    assert_change_shows("a", "after", "c", "bcad");
+    assert_change_shows("d", "after", "a", "adbc");
+    assert_change_shows("a", "before", "elsewhere", "abcd");
+    assert_change_shows("c", "after", "elsewhere", "abcd");
+    assert_change_shows("a", "into", "c", "bc(1)d");
+    assert_change_shows("b", "up_level", null, "acd");
+    assert_change_shows("b", "trash", null, "acd");
+    assert_change_shows("elsewhere", "left", null, "abcd");
+}
+
+private void test_board_waits_for_the_last_change_before_it_loads() {
+    var controller = make_board_of_four();
+    controller.show_change("p1", "d", "left", null);
+    controller.show_change("p1", "d", "left", null);
+    assert(shown_cards(controller) == "adbc");
+    // The daemon's cards are still in the old order.
+    controller.refresh();
+    assert(shown_cards(controller) == "adbc");
+    controller.finish_change("p1", true);
+    assert(shown_cards(controller) == "adbc");
+    controller.finish_change("p1", true);
+    assert(shown_cards(controller) == "abcd");
+}
+
+private void test_failed_change_goes_back_without_the_daemon() {
+    var project_store = new GLib.ListStore(typeof(HolderLinux.Project));
+    var project_selection = new Gtk.SingleSelection(project_store);
+    var card_store = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var controller = new HolderLinux.FlowboardController(project_selection, card_store);
+    project_store.append(make_project("p1", "Project One", 10));
+    project_selection.set_selected(0);
+    card_store.append(make_card("a", "p1", "A", 1.0));
+    card_store.append(make_card("b", "p1", "B", 2.0));
+    controller.refresh();
+    controller.apply_card_context("p1", null, build_context_for_request(project_store, card_store, "p1", null));
+
+    controller.show_change("p1", "b", "to_start", null);
+    controller.show_change("p1", "a", "trash", null);
+    assert(shown_cards(controller) == "b");
+    controller.finish_change("p1", false);
+    assert(shown_cards(controller) == "b");
+    controller.finish_change("p1", true);
+    assert(shown_cards(controller) == "ab");
+}
+
+private void test_change_in_another_project_leaves_the_board() {
+    var controller = make_board_of_four();
+    controller.show_change("p2", "b", "trash", null);
+    assert(shown_cards(controller) == "abcd");
+    controller.finish_change("p2", true);
+    assert(shown_cards(controller) == "abcd");
+}
+
 private void test_equal_sort_key_preserves_backend_context_order() {
     GLib.ListStore project_store;
     Gtk.SingleSelection project_selection;
@@ -1574,6 +1670,10 @@ int main(string[] args) {
                   test_navigate_up_from_depth_two_keeps_parent_context);
     Test.add_func("/flowboard/navigate_to_parent_breadcrumb_trims_stack",
                   test_navigate_to_parent_breadcrumb_trims_stack);
+    Test.add_func("/flowboard/changes_show_before_they_are_saved", test_changes_show_before_they_are_saved);
+    Test.add_func("/flowboard/board_waits_for_the_last_change_before_it_loads", test_board_waits_for_the_last_change_before_it_loads);
+    Test.add_func("/flowboard/failed_change_goes_back_without_the_daemon", test_failed_change_goes_back_without_the_daemon);
+    Test.add_func("/flowboard/change_in_another_project_leaves_the_board", test_change_in_another_project_leaves_the_board);
     Test.add_func("/flowboard/equal_sort_key_preserves_backend_context_order",
                   test_equal_sort_key_preserves_backend_context_order);
     Test.add_func("/flowboard/drop_right_edge_on_last_card_uses_tail_padding",

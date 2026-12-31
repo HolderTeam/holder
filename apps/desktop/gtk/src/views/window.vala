@@ -358,6 +358,8 @@ public class MainWindow : Adw.ApplicationWindow {
         );
         flowboard_controller = new FlowboardController(project_selection, card_store);
         flowboard_context_controller = new FlowboardContextController();
+        controller.card_change_started.connect(flowboard_controller.show_change);
+        controller.card_change_finished.connect(flowboard_controller.finish_change);
         selection_intent_orchestrator = new SelectionIntentOrchestrator(
             selection_intent_controller,
             selection_transition_controller,

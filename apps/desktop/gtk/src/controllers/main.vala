@@ -83,6 +83,13 @@ public class MainController : Object, IAiRunContext {
     public signal void ai_thread_selection_requested(string? thread_id);
     public signal void api_client_ready(IHolderApi api);
     public signal void card_trashed(string card_id);
+    // A move or a trip to the Trash was asked for; the board shows it before it is saved. [intent] is
+    // the move's, or "trash". Each one is followed by card_change_finished.
+    public signal void card_change_started(string project_id,
+                                           string card_id,
+                                           string intent,
+                                           string? target_card_id);
+    public signal void card_change_finished(string project_id, bool saved);
     public signal void recovery_draft_available(EditorRecoveryDraft draft);
     // Replaces the text of the card being edited with a version that has other changes in it.
     public signal void editor_text_merged(string text);

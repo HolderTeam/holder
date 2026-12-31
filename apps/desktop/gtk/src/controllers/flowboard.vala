@@ -10,6 +10,11 @@ public class FlowboardController : Object {
     private CardContextData? current_context = null;
     private string? current_context_project_id = null;
     private string? current_context_parent_card_id = null;
+    // Changes the board already shows that are still being saved, by project.
+    private Gee.HashMap<string, int> unsaved_changes = new Gee.HashMap<string, int>();
+    // The board's cards before the first of those changes.
+    private Gee.ArrayList<CardContextCard>? cards_before_changes = null;
+    private bool change_failed = false;
 
     public signal void breadcrumb_segments_changed(Gee.ArrayList<FlowboardBreadcrumbSegment> segments);
     public signal void empty_message_changed(string text);
@@ -122,6 +127,12 @@ public class FlowboardController : Object {
             return;
         }
 
+        // What the daemon has is behind the board until the last change is saved.
+        if (unsaved_changes.has_key(project_id) && has_matching_context()) {
+            return;
+        }
+
+        cards_before_changes = null;
         current_context = context;
         current_context_project_id = project_id;
         current_context_parent_card_id = normalize_parent(context.current_parent_card_id);
@@ -138,6 +149,104 @@ public class FlowboardController : Object {
                 empty_message_changed("Inside nested cards. Enter opens item/folder. Backspace goes up.");
             }
         }
+    }
+
+    // Shows a move or a trip to the Trash straight away, while it is being saved.
+    public void show_change(string project_id, string card_id, string intent, string? target_card_id) {
+        unsaved_changes[project_id] = (unsaved_changes.has_key(project_id) ? unsaved_changes[project_id] : 0) + 1;
+        if (current_project_id != project_id || !has_matching_context()) {
+            return;
+        }
+        var cards = ((!) current_context).cards;
+        if (cards_before_changes == null) {
+            cards_before_changes = new Gee.ArrayList<CardContextCard>();
+            ((!) cards_before_changes).add_all(cards);
+        }
+        change_cards(cards, card_id, intent, target_card_id);
+        replace_visible_from_context(cards, current_parent_card_id);
+    }
+
+    // Once nothing is left to save, the board shows what the daemon has.
+    public void finish_change(string project_id, bool saved) {
+        if (!saved) change_failed = true;
+        var left = unsaved_changes[project_id] - 1;
+        if (left > 0) {
+            unsaved_changes[project_id] = left;
+            return;
+        }
+        unsaved_changes.unset(project_id);
+        var failed = change_failed;
+        change_failed = false;
+        if (current_project_id != project_id) {
+            return;
+        }
+        // In case the daemon can't be asked either.
+        if (failed && cards_before_changes != null && has_matching_context()) {
+            var cards = ((!) current_context).cards;
+            cards.clear();
+            cards.add_all((!) cards_before_changes);
+        }
+        cards_before_changes = null;
+        refresh();
+    }
+
+    private static int index_of_card(Gee.ArrayList<CardContextCard> cards, string? card_id) {
+        for (int i = 0; i < cards.size; i++) {
+            if (cards[i].card_id == card_id) return i;
+        }
+        return -1;
+    }
+
+    private static void change_cards(Gee.ArrayList<CardContextCard> cards,
+                                     string card_id,
+                                     string intent,
+                                     string? target_card_id) {
+        var from = index_of_card(cards, card_id);
+        if (from < 0) {
+            return;
+        }
+        var card = cards.remove_at(from);
+        var target = index_of_card(cards, target_card_id);
+        switch (intent) {
+        case "left":
+            cards.insert(int.max(from - 1, 0), card);
+            break;
+        case "right":
+            cards.insert(int.min(from + 1, cards.size), card);
+            break;
+        case "to_start":
+            cards.insert(0, card);
+            break;
+        case "to_end":
+            cards.add(card);
+            break;
+        case "before":
+            cards.insert(target < 0 ? from : target, card);
+            break;
+        case "after":
+            cards.insert(target < 0 ? from : target + 1, card);
+            break;
+        case "into":
+            if (target >= 0) cards[target] = with_one_more_child(cards[target]);
+            break;
+        default:
+            // "up_level" and "trash" take the card off this board.
+            break;
+        }
+    }
+
+    private static CardContextCard with_one_more_child(CardContextCard card) {
+        return new CardContextCard(
+            card.card_id,
+            card.project_id,
+            card.title,
+            card.rel_path,
+            card.sort_key,
+            card.parent_card_id,
+            card.created_at,
+            card.updated_at,
+            card.child_count + 1
+        );
     }
 
     public void activate_position(uint position) {
@@ -542,6 +651,7 @@ public class FlowboardController : Object {
         current_context = null;
         current_context_project_id = null;
         current_context_parent_card_id = null;
+        cards_before_changes = null;
     }
 }
 

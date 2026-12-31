@@ -311,6 +311,10 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool fail_update_card_after_hook = false;
     public bool reflect_update_in_get_card = false;
     public bool fail_update_card_position = false;
+    // Holds the next move until a test lets it finish.
+    public bool hold_next_move = false;
+    public SourceFunc? finish_held_move = null;
+    public string saved_changes = "";
     public bool fail_delete_card = false;
     public bool fail_search = false;
     public bool fail_get_card = false;
@@ -1374,6 +1378,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             throw new IOError.FAILED("delete card failed");
         }
         delete_card_calls++;
+        saved_changes += "trash ";
         last_card_project_id = project_id;
         last_updated_card_id = card_id;
         last_delete_trash_subtree = trash_subtree;
@@ -1384,11 +1389,18 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                                        string intent,
                                                        string? target_card_id = null,
                                                        string? parent_card_id = null) throws Error {
+        if (hold_next_move) {
+            hold_next_move = false;
+            finish_held_move = move_card.callback;
+            yield;
+            finish_held_move = null;
+        }
         if (fail_update_card_position) {
             throw new IOError.FAILED("move by intent failed");
         }
         update_card_position_calls++;
         last_card_project_id = project_id;
+        saved_changes += intent + " ";
         last_move_intent = intent;
         last_move_target_card_id = target_card_id;
         last_move_card_id = card_id;
