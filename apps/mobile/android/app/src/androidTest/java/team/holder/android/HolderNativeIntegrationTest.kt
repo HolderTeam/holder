@@ -441,6 +441,17 @@ class HolderNativeIntegrationTest {
         val unknown = UUID.randomUUID().toString()
         assertThrows(team.holder.android.contract.NotFoundException::class.java) { HolderNative.removeHomeDevice(unknown) }
         assertThrows(team.holder.android.contract.NotFoundException::class.java) { HolderNative.restoreHomeDevice(unknown) }
+
+        val home = HolderNative.listProjects().single { it.isHome }
+        val folder = dataDir.resolve("projects").listFiles().orEmpty().single { it.resolve(".git").exists() }
+        HolderNative.updateProjectGitRemote(home.projectId, folder.absolutePath)
+        assertEquals("succeeded", HolderNative.gitSyncNow(home.projectId).pullStatus)
+        val listed = HolderNative.listHomeDevices().single()
+        assertEquals(deviceName(context), listed.name)
+        assertEquals(said.getString("ssh_key"), listed.sshKey)
+        assertTrue(listed.thisDevice)
+        assertNotNull(listed.joinedAt)
+        assertThrows(team.holder.android.contract.ConflictException::class.java) { HolderNative.removeHomeDevice(listed.deviceId) }
     }
 
     @Test
