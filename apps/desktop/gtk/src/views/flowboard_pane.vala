@@ -30,6 +30,7 @@ public class FlowboardPane : Object {
     public signal void card_open_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
     public signal void card_move_to_trash_requested(string card_id);
+    public signal void card_move_to_project_requested(string card_id);
     public signal void card_move_up_level_requested(string card_id);
     public signal void card_move_left_requested(string card_id);
     public signal void card_move_right_requested(string card_id);
@@ -484,6 +485,14 @@ public class FlowboardPane : Object {
             card_move_up_level_requested(card_id);
         });
         menu_box.append(move_up_btn);
+
+        var move_to_project_btn = new Gtk.Button.with_label("Move to Another Project…");
+        move_to_project_btn.add_css_class("flat");
+        move_to_project_btn.clicked.connect(() => {
+            popover.popdown();
+            card_move_to_project_requested(card_id);
+        });
+        menu_box.append(move_to_project_btn);
 
         var move_to_trash_btn = new Gtk.Button.with_label("Move to Trash");
         move_to_trash_btn.add_css_class("flat");

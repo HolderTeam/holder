@@ -14,6 +14,20 @@ enum class ListClaimsScope(val value: String) {
     RELATIONSHIPS("relationships"),
 }
 
+enum class ListResourceAttributionsRole(val value: String) {
+    CREATOR("creator"),
+    SENDER("sender"),
+    RECIPIENT("recipient"),
+    DEPICTED_PERSON("depicted_person"),
+}
+
+enum class ListIdentityAttributionsRole(val value: String) {
+    CREATOR("creator"),
+    SENDER("sender"),
+    RECIPIENT("recipient"),
+    DEPICTED_PERSON("depicted_person"),
+}
+
 /** The kind of object being referenced. */
 enum class ClaimReferenceObjectType(val value: String) {
     IDENTITY("identity"),
@@ -51,6 +65,28 @@ enum class ClaimFromKind(val value: String) {
 /** Selects a period with only a known end. */
 enum class ClaimUntilKind(val value: String) {
     UNTIL("until"),
+}
+
+/** Only a confirmed pair connects records. Active confirmations and declines together mean disputed. */
+enum class IdentityMatchState(val value: String) {
+    PROPOSED("proposed"),
+    CONFIRMED("confirmed"),
+    DECLINED("declined"),
+    DISPUTED("disputed"),
+}
+
+/** Confirm or decline the proposed association. */
+enum class IdentityMatchReviewDecision(val value: String) {
+    CONFIRM("confirm"),
+    DECLINE("decline"),
+}
+
+/** This person's role on this Resource. */
+enum class NewResourceAttributionRole(val value: String) {
+    CREATOR("creator"),
+    SENDER("sender"),
+    RECIPIENT("recipient"),
+    DEPICTED_PERSON("depicted_person"),
 }
 
 sealed interface ClaimValue
@@ -119,6 +155,64 @@ data class IdentitySearchHit(
     val cards: List<IdentityCardMatch>,
     /** The total number of distinct live cards matching this query for this person. */
     val matchingCardCount: Long,
+)
+
+/** One live card link, including the recorded reason for showing the card. */
+data class BriefingCard(
+    /** Open this card in the briefing's project. */
+    val cardId: String,
+    /** The card title. */
+    val title: String,
+    /** The link kind as recorded, such as mentions or authored_by. */
+    val role: String,
+    /** When the card changed. This says nothing about when the people met. */
+    val updatedAt: Long,
+)
+
+/** One unwithdrawn assertion about a person and a Resource, including correspondence. */
+data class BriefingResource(
+    /** Open this Resource in the briefing's project. */
+    val resourceId: String,
+    /** The Resource label. */
+    val label: String,
+    /** Open this claim to check its source, attribution and validity. */
+    val claimId: String,
+    /** The recorded relationship property, such as sender or recipient. */
+    val role: String,
+    /** When the Resource changed. Delivery and reading status are unknown. */
+    val updatedAt: Long,
+)
+
+/** Evidence about a person, with independent limits for each section. */
+data class IdentityBriefing(
+    /** The project in which every source ID must be opened. */
+    val projectId: String,
+    /** The person the briefing concerns. */
+    val identityId: String,
+    /** The explicitly requested other person, or null for any counterpart. */
+    val viewerId: String? = null,
+    /** Live links by card update descending, then card ID and link kind. */
+    val recentCards: List<BriefingCard>,
+    /** Resource claims by Resource update descending, then Resource ID and claim ID. */
+    val recentResources: List<BriefingResource>,
+    /** Meetings with an occurred day, latest matching day first. */
+    val recordedDays: List<Milestone>,
+    /** Meetings with an occurred instant, latest matching instant first. */
+    val recordedInstants: List<Milestone>,
+    /** Outstanding meetings with a start day before the as_of day, latest matching day first. */
+    val unconfirmedDays: List<Milestone>,
+    /** Outstanding meetings with a start instant before as_of, latest matching instant first. */
+    val unconfirmedInstants: List<Milestone>,
+    /** Outstanding meetings with a start day, earliest matching day first. */
+    val upcomingDays: List<Milestone>,
+    /** Outstanding meetings with a start instant, earliest matching instant first. */
+    val upcomingInstants: List<Milestone>,
+    /** Open work this person owes, newest creation first. The viewer, if supplied, is promised_to. */
+    val responsible: List<Milestone>,
+    /** Open work promised to this person, newest creation first. The viewer, if supplied, is responsible. */
+    val promisedTo: List<Milestone>,
+    /** Names of sections with omitted results. Increase limit or use the underlying reads to explore further. */
+    val more: List<String>,
 )
 
 /** An object in the enclosing claim's project. Its kind and ID together identify it there. */
@@ -203,6 +297,34 @@ data class Claim(
     val withdrawn: Boolean,
 )
 
+/** Live evidence for one unordered pair. Open each claim ID with get_claim. */
+data class IdentityMatch(
+    /** The smaller Identity ID in lexical order. */
+    val firstId: String,
+    /** The other Identity ID. */
+    val secondId: String,
+    /** Only a confirmed pair connects records. Active confirmations and declines together mean disputed. */
+    val state: IdentityMatchState,
+    /** Unwithdrawn same_person_as claims in either direction, by ID. */
+    val proposalIds: List<String>,
+    /** Live confirmations of those proposals, by ID. Each decision's subject identifies its proposal. */
+    val confirmationIds: List<String>,
+    /** Live declines of those proposals, by ID. */
+    val declineIds: List<String>,
+)
+
+/** The records connected by confirmed matches in one project snapshot. */
+data class IdentityGroup(
+    /** The project that owns all the records and evidence. */
+    val projectId: String,
+    /** The starting record. */
+    val identityId: String,
+    /** The starting record and everyone reachable through confirmed pairs, once each in ID order. */
+    val identityIds: List<String>,
+    /** All pairs touching these records, including unresolved proposals, ordered by first and second ID. */
+    val matches: List<IdentityMatch>,
+)
+
 /** Confirm, correct or clear the owner's choice without changing earlier claims. */
 data class MyIdentityChoice(
     /** The previous choice, or null if none was set. */
@@ -235,6 +357,52 @@ data class NewClaim(
     val source: ClaimReference? = null,
     /** An earlier assertion about this subject and property. It remains available independently. */
     val corrects: String? = null,
+)
+
+/** Ask whether two existing records in this project describe the same person. */
+data class IdentityMatchProposal(
+    /** The second Identity, distinct from the first. */
+    val otherId: String,
+    /** Evidence for the proposal, such as a card or a letter. */
+    val source: ClaimReference? = null,
+    /** Who proposed the match, if known. */
+    val assertedBy: String? = null,
+)
+
+/** One independent decision about a particular proposal. */
+data class IdentityMatchReview(
+    /** Confirm or decline the proposed association. */
+    val decision: IdentityMatchReviewDecision,
+    /** Evidence for this decision. */
+    val source: ClaimReference? = null,
+    /** Who made this decision, if known. */
+    val assertedBy: String? = null,
+)
+
+/** A specific entry in the Resource metadata the caller inspected. */
+data class ResourceCredit(
+    /** The metadata name, such as author. */
+    val field: String,
+    /** Zero-based position in that field's ordered values. */
+    val index: Int,
+    /** The exact spelling at this position. A change before saving causes a conflict. */
+    val text: String,
+)
+
+/** An explicit match between a Resource and one person in this project. */
+data class NewResourceAttribution(
+    /** The person the caller has identified. */
+    val identityId: String,
+    /** This person's role on this Resource. */
+    val role: NewResourceAttributionRole,
+    /** Quote a metadata entry in a separate text claim cited by this attribution. */
+    val credit: ResourceCredit? = null,
+    /** Supporting evidence. With a credit, the credit claim cites this source. */
+    val source: ClaimReference? = null,
+    /** Who made this assertion, if known. */
+    val assertedBy: String? = null,
+    /** Withdraw this live attribution for the same Resource and role as part of saving its correction. */
+    val replaces: String? = null,
 )
 
 /** The identities operations of core's C API. Each fails with a [ContractException]. */
@@ -303,6 +471,32 @@ object Identities {
         cursor: String? = null,
     ): Page<IdentitySearchHit>
 
+    /**
+     * Catch up on one person from explicit project records.
+     * Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+     * Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+     * and a matching occurred or start date. Neither participation nor a scheduled start proves attendance.
+     * For outstanding meetings without any occurred date, starts from since up to but excluding as_of
+     * are unconfirmed. Starts from as_of through until are upcoming. A start today without a time
+     * stays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded meeting.
+     * Compare matching dates in the caller's time zone. A calendar day has no time of day.
+     * Open responsibilities and promises include overdue and undated work outside the window.
+     * Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+     *
+     * Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+     * caller is the other party. Open the returned cards, Resources and claims to check the evidence.
+     */
+    external fun getIdentityBriefing(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        since: String,
+        asOf: String,
+        until: String,
+        viewerId: String? = null,
+        limit: Int = 5,
+    ): IdentityBriefing
+
     /** Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name. */
     external fun getIdentity(
         contextHandle: Long,
@@ -338,6 +532,8 @@ object Identities {
      * Names must contain a non-whitespace character. Holder keeps the original spelling.
      * References must be in this project. A correction cites the original without withdrawing it.
      * Record independent accounts separately, even when they agree.
+     * Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+     * These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
      */
     external fun addClaim(
         contextHandle: Long,
@@ -363,6 +559,84 @@ object Identities {
         objectType: ListClaimsObjectType,
         objectId: String,
         scope: ListClaimsScope = ListClaimsScope.ABOUT,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Claim>
+
+    /**
+     * Propose that two project records describe one person. This records a same_person_as claim.
+     * A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or withdraw it.
+     */
+    external fun proposeIdentityMatch(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        proposal: IdentityMatchProposal,
+    ): Claim
+
+    /**
+     * Record an explicit confirmation or decline of a live same_person_as proposal.
+     * Never infer a decision from a name, email address or account. Conflicting decisions stay disputed.
+     * Use withdraw_claim on a decision to undo it or on its proposal to retire all its decisions.
+     */
+    external fun decideIdentityMatch(
+        contextHandle: Long,
+        projectId: String,
+        claimId: String,
+        review: IdentityMatchReview,
+    ): Claim
+
+    /**
+     * Find the records currently treated as one person and the evidence for each link.
+     * Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that direct
+     * pair, even with a confirmation. Other confirmed paths can still connect its endpoints.
+     * Use get_claim to inspect sources. Read each member separately for its original cards and commitments.
+     * Grouping changes no IDs, private choices, attribution or permissions.
+     */
+    external fun getIdentityGroup(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+    ): IdentityGroup
+
+    /**
+     * Record one person's role on a Resource without editing the Resource.
+     * Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+     * A cited credit must match the current metadata. Open the returned source claim for its exact text.
+     * For disputed authorship add independent claims. Supply replaces only to correct a specific match.
+     * The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract without replacing.
+     */
+    external fun addResourceAttribution(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+        attribution: NewResourceAttribution,
+    ): Claim
+
+    /**
+     * List active attributions on this Resource in claim ID order, one per assertion.
+     * Open each target Identity and follow source for evidence. Independent assertions may disagree.
+     * Read the Resource itself for the original credit order.
+     */
+    external fun listResourceAttributions(
+        contextHandle: Long,
+        projectId: String,
+        resourceId: String,
+        role: ListResourceAttributionsRole? = null,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Claim>
+
+    /**
+     * List this person's active Resource attributions in claim ID order, one per assertion.
+     * Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+     * unavailable Resources are absent. Use list_claims for the full history.
+     */
+    external fun listIdentityAttributions(
+        contextHandle: Long,
+        projectId: String,
+        identityId: String,
+        role: ListIdentityAttributionsRole? = null,
         limit: Int = 100,
         cursor: String? = null,
     ): Page<Claim>

@@ -1,5 +1,6 @@
 #include "api/support/StorageProviders.h"
 
+#include "api/support/Time.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "storage/S3CompatibleProvider.h"
 #include "storage/google/GoogleDriveProvider.h"
@@ -85,6 +86,37 @@ std::unique_ptr<holder::resource::StorageProvider> storage_provider(
     );
   }
   throw invalid_configuration("unsupported storage provider");
+}
+
+std::function<
+    std::shared_ptr<holder::resource::StorageProvider>(
+        const holder::model::Location&,
+        const holder::model::Location* same_place_as
+    )>
+storage_opener(holder::privacy::SecretStore& secrets) {
+  return [&secrets](
+             const holder::model::Location& location,
+             const holder::model::Location* same_place_as
+         ) -> std::shared_ptr<holder::resource::StorageProvider> {
+    holder::resource::LocationBindingStore bindings(secrets);
+    auto binding = bindings.get(location.project_id, location.location_id);
+    if (!binding && same_place_as) {
+      binding = bindings.get(same_place_as->project_id, same_place_as->location_id);
+      if (binding)
+        bindings.bind(
+            location.project_id,
+            location.location_id,
+            *binding,
+            bindings.preview(same_place_as->project_id, same_place_as->location_id).value_or(""),
+            now_epoch_seconds()
+        );
+    }
+    if (!binding)
+      throw invalid_configuration(
+          "this device isn't set up for the storage location “" + location.name + "”"
+      );
+    return storage_provider(location, *binding);
+  };
 }
 
 std::string location_object_key(

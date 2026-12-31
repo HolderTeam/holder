@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -86,6 +86,22 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
 
     public async void open_missing_project(string project_id) throws Error {
         yield ApiClientMissingProjectsEndpoints.open(this, project_id);
+    }
+
+    public async HomeInvitationState start_home_invitation() throws Error {
+        return yield ApiClientHomeInvitationEndpoints.start(this);
+    }
+
+    public async HomeInvitationState get_home_invitation(string invitation_id) throws Error {
+        return yield ApiClientHomeInvitationEndpoints.get_state(this, invitation_id);
+    }
+
+    public async HomeInvitationState type_home_invitation_number(string invitation_id, string number) throws Error {
+        return yield ApiClientHomeInvitationEndpoints.type_number(this, invitation_id, number);
+    }
+
+    public async HomeInvitationState cancel_home_invitation(string invitation_id) throws Error {
+        return yield ApiClientHomeInvitationEndpoints.cancel(this, invitation_id);
     }
 
     public async void use_project_as_home(string project_id) throws Error {
@@ -181,6 +197,110 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientCardsEndpoints.list_card_history(
             this, project_id, card_id, limit, cursor
         );
+    }
+
+    public async AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
+                                             string runner_id, string model) throws Error {
+        return yield preview_assignment(AssignmentKind.TAGS, project_id, cards, tags, null, runner_id, model);
+    }
+
+    public async AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
+                                                     string runner_id, string model) throws Error {
+        return yield preview_assignment(AssignmentKind.LINKS, project_id, cards, {}, target_id, runner_id, model);
+    }
+
+    public async AssignmentPermission preview_summaries(string project_id, string[] cards, string parent_id,
+                                                          string runner_id, string model) throws Error {
+        return yield preview_assignment(AssignmentKind.SUMMARIES, project_id, cards, {}, parent_id, runner_id, model);
+    }
+
+    private static string assignment_path(AssignmentKind kind) {
+        if (kind == AssignmentKind.SUMMARIES) return "/ai/summary-assignments";
+        return kind == AssignmentKind.LINKS ? "/ai/link-assignments" : "/ai/tag-assignments";
+    }
+
+    private async AssignmentPermission preview_assignment(AssignmentKind kind, string project_id, string[] cards, string[] tags,
+                                                          string? target_id, string runner_id, string model) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id").add_string_value(project_id);
+        body.set_member_name("runner_id").add_string_value(runner_id);
+        body.set_member_name("model").add_string_value(model);
+        body.set_member_name("card_ids").begin_array();
+        foreach (var id in cards) body.add_string_value(id);
+        body.end_array();
+        if (target_id != null) {
+            body.set_member_name(kind == AssignmentKind.SUMMARIES ? "parent_id" : "target_id");
+            body.add_string_value((!) target_id);
+        } else {
+            body.set_member_name("tags").begin_array();
+            foreach (var tag in tags) body.add_string_value(tag);
+            body.end_array();
+        }
+        body.end_object();
+        // The caller's array may be temporary. Own the IDs across the request.
+        string[] selected = cards;
+        var root = yield request_json("POST", assignment_path(kind) + "/preview",
+                                      json_string_from_builder(body), null);
+        var grant = (!) ApiParsersCards.parse_assignment_permission(root, false, kind);
+        if (grant.project_id != project_id || grant.runner_id != runner_id || grant.card_ids.length != selected.length ||
+            (target_id != null && grant.target_id != target_id) || grant.status != "preview" || grant.confirmation == "")
+            throw new ApiError.PROTOCOL("The assignment preview does not match the selection.");
+        for (int i = 0; i < selected.length; i++)
+            if (grant.card_ids[i] != selected[i]) throw new ApiError.PROTOCOL("Unexpected note in assignment.");
+        return grant;
+    }
+
+    public async AssignmentPermission? assignment_permission() throws Error {
+        var root = yield request_json("GET", "/ai/tag-assignments", null, null);
+        var tags = ApiParsersCards.parse_assignment_permission(root, true);
+        if (tags != null) return tags;
+        root = yield request_json("GET", "/ai/link-assignments", null, null);
+        var links = ApiParsersCards.parse_assignment_permission(root, true, AssignmentKind.LINKS);
+        if (links != null) return links;
+        root = yield request_json("GET", "/ai/summary-assignments", null, null);
+        return ApiParsersCards.parse_assignment_permission(root, true, AssignmentKind.SUMMARIES);
+    }
+
+    public async AssignmentPermission run_assignment(AssignmentPermission grant) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("confirmation").add_string_value(grant.confirmation);
+        body.end_object();
+        var path = assignment_path(grant.kind) + "/%s/run".printf(Uri.escape_string(grant.assignment_id));
+        var root = yield post_slow_json(path, json_string_from_builder(body), null);
+        var result = (!) ApiParsersCards.parse_assignment_permission(root, false, grant.kind);
+        if (result.status == "locked") repository_locked(grant.project_id);
+        return result;
+    }
+
+    public async AssignmentPermission stop_assignment(AssignmentPermission grant, bool revoke) throws Error {
+        var path = assignment_path(grant.kind) + "/%s/stop".printf(Uri.escape_string(grant.assignment_id));
+        var root = yield request_json("POST", path, revoke ? "{\"revoke\":true}" : "{\"revoke\":false}", null);
+        return (!) ApiParsersCards.parse_assignment_permission(root, false, grant.kind);
+    }
+
+    public async AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                 string[] saves, string preview, string[] trash) throws Error {
+        var body = new Json.Builder();
+        body.begin_object();
+        body.set_member_name("project_id").add_string_value(project_id);
+        body.set_member_name("action").add_string_value(preview == "" ? "preview" : "undo");
+        body.set_member_name("preview").add_string_value(preview);
+        body.set_member_name("saves").begin_array();
+        foreach (var oid in saves) body.add_string_value(oid);
+        body.end_array();
+        body.set_member_name("trash").begin_array();
+        foreach (var oid in trash) body.add_string_value(oid);
+        body.end_array();
+        body.end_object();
+        var root = yield request_json("POST", "/ai/assignments/%s/undo".printf(Uri.escape_string(assignment_id)),
+                                      json_string_from_builder(body), null, project_id);
+        var result = ApiParsersCards.parse_assignment_undo(root);
+        foreach (var step in result.changes) {
+            if (step.status == "locked") repository_locked(project_id);
+        }
+        return result;
     }
 
     public async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error {
@@ -305,6 +425,12 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
                                                           string content) throws Error {
         return yield ApiClientCardsEndpoints.keep_both_card_versions(
             this, project_id, card_id, replaced_revision, title, content);
+    }
+
+    public async CardsMoved move_card_to_project(string project_id,
+                                                 string card_id,
+                                                 string target_project_id) throws Error {
+        return yield ApiClientCardsEndpoints.move_card_to_project(this, project_id, card_id, target_project_id);
     }
 
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
@@ -902,7 +1028,30 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         var supported = translation_strings(root, "supported_languages");
         if (language == "" || !(language in supported))
             throw new ApiError.PARSE("Holder received an unreadable Primary language setting.");
-        return new PrimaryTranslationSettings(language, supported);
+        Gee.HashMap<string, string>? own = null;
+        if (root.has_member("project_languages")) {
+            own = new Gee.HashMap<string, string>();
+            var projects = root.get_array_member("project_languages");
+            for (uint i = 0; projects != null && i < projects.get_length(); i++) {
+                var item = projects.get_object_element(i);
+                ((!) own)[item.get_string_member("project_id")] = item.get_string_member("language");
+            }
+        }
+        return new PrimaryTranslationSettings(language, supported, own);
+    }
+
+    public async PrimaryTranslationSettings set_project_translation_language(string project_id,
+                                                                             string? language) throws Error {
+        var object = new Json.Object();
+        if (language == null) object.set_null_member("language");
+        else object.set_string_member("language", (!) language);
+        var body = new Json.Node(Json.NodeType.OBJECT);
+        body.set_object(object);
+        var root = yield request_json("PUT", "/projects/%s/translation-language".printf(Uri.escape_string(project_id)),
+                                      Json.to_string(body, false), null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        if (data == null) throw new ApiError.PARSE("Holder received an unreadable Primary language setting.");
+        return parse_primary_translation_settings((!) data);
     }
 
     private static string[] translation_strings(Json.Object object, string field) throws Error {
@@ -1006,10 +1155,17 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         }
     }
 
-    internal async Json.Object request_ocr_preview(string path, HashTable<string, string> query) throws Error {
-        return yield ApiClientTransport.request_ocr_preview(
-            transport, base_url, auth_token, path, query, (line) => { request_failed(line); }
+    internal async Json.Object post_slow_json(string path, string? request_body,
+                                              HashTable<string, string>? query) throws Error {
+        return yield ApiClientTransport.post_slow_json(
+            transport, base_url, auth_token, path, request_body, query, (line) => { request_failed(line); }
         );
+    }
+
+    // For work that can take any time, such as copying large files.
+    internal async Json.Object request_json_without_limit(string method, string path, string request_body) throws Error {
+        return yield ApiClientTransport.request_json_without_limit(
+            transport, base_url, auth_token, method, path, request_body, (line) => { request_failed(line); });
     }
 
     internal async Json.Object request_json_unwrapped(string method, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

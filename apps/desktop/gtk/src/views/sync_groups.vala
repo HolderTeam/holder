@@ -48,7 +48,7 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
             copies_row.title = "Some projects haven't been sent yet";
             copies_row.subtitle = "They have a server, but no copy there from this device. The list below says which.";
         } else {
-            copies_row.title = some_only_here ? "Some projects are only on this device" : "Every project has a copy online";
+            copies_row.title = some_only_here ? "Some projects are only on this device" : "Every project has a copy on a server";
             copies_row.subtitle = some_only_here
                 ? "If you lose this computer, you lose the ones that say so below."
                 : "Losing this computer doesn't lose what has synced.";
@@ -71,6 +71,20 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
     private static void emphasise(Gtk.Button button, bool wanted) {
         if (wanted) button.add_css_class("suggested-action");
         else button.remove_css_class("suggested-action");
+    }
+}
+
+// Preferences, under Sync: where else someone uses Holder.
+public class DevicesGroup : Adw.PreferencesGroup {
+    public signal void add_phone_requested();
+
+    public DevicesGroup() {
+        Object(title: "Devices");
+        var row = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
+        var add_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER };
+        add_btn.clicked.connect(() => { add_phone_requested(); });
+        row.add_suffix(add_btn);
+        add(row);
     }
 }
 

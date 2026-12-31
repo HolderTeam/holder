@@ -159,8 +159,10 @@ set(HOLDER_CORE_SOURCES
   src/api/History.cpp
   src/api/Trash.cpp
   src/api/Links.cpp
+  src/api/MoveCards.cpp
   src/api/Identities.cpp
   src/api/Milestones.cpp
+  src/api/HomeJoining.cpp
   src/api/Projects.cpp
   src/api/ProjectDevices.cpp
   src/api/ProjectMaintenance.cpp
@@ -280,6 +282,7 @@ set(HOLDER_CORE_SOURCES
   src/project/DefaultProject.cpp
   src/home/AddDevice.cpp
   src/home/DeviceMessages.cpp
+  src/home/FollowHome.cpp
   src/home/HomeDevices.cpp
   src/home/ShareHome.cpp
   src/home/Home.cpp

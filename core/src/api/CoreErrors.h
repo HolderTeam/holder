@@ -3,6 +3,7 @@
 // Core's own failures as the contract's error kinds (Contract.h), for the operations in src/api/.
 
 #include "api/Contract.h"
+#include "model/AccessDeniedError.h"
 #include "model/CardFileError.h"
 #include "model/ConflictError.h"
 #include "model/GitLockedError.h"
@@ -24,6 +25,8 @@ template <class Body> decltype(auto) with_contract_errors(Body&& body) {
     return std::forward<Body>(body)();
   } catch (const holder::model::ConflictError& error) {
     throw Conflict(error.what());
+  } catch (const holder::model::AccessDeniedError& error) {
+    throw AccessDenied(error.what());
   } catch (const holder::model::GitLockedError& error) {
     throw RepositoryLocked(error.what());
   } catch (const holder::model::CardFileError& error) {

@@ -444,9 +444,8 @@ class LinuxDogtailDriver(FrontendDriver):
 
     def history_diff_contains(self, text: str) -> bool:
         def has_history_text() -> bool:
-            editor = self._find_editor_text_node()
             for node in self._text_entries(self._current_window()):
-                if node is editor:
+                if getattr(node, "name", "") != "Saved version":
                     continue
                 try:
                     node_text = node.text
@@ -493,22 +492,13 @@ class LinuxDogtailDriver(FrontendDriver):
     def toolbox_shell_is_visible(self) -> bool:
         self.open_toolbox_panel()
         window = self._current_window()
-        expected_tabs = ("Flowboard", "Connections", "Resources", "Debug")
-        tabs_visible = all(
+        return all(
             self._find_named_with_role(window, tab, "page tab") is not None
-            for tab in expected_tabs
+            for tab in ("Git Sync", "Terminals", "Debug")
         )
-        flowboard_occurrences = window.findChildren(
-            lambda node: (
-                getattr(node, "name", "") == "Flowboard"
-                and getattr(node, "showing", True)
-                and getattr(node, "visible", True)
-            )
-        )
-        return tabs_visible and len(flowboard_occurrences) >= 2
 
     def flowboard_has_card(self, title: str) -> bool:
-        self.switch_toolbox_tool("Flowboard")
+        self.open_project_place("Flowboard")
         try:
             return self._wait_for(
                 lambda: True if self._find_flowboard_card_title(title) is not None else None,
@@ -519,7 +509,7 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
 
     def create_child_card_from_flowboard(self, parent_title: str) -> None:
-        self.switch_toolbox_tool("Flowboard")
+        self.open_project_place("Flowboard")
         self._wait_for(
             lambda: self._find_flowboard_card_title(parent_title),
             timeout=20.0,
@@ -541,17 +531,17 @@ class LinuxDogtailDriver(FrontendDriver):
             )
 
     def connections_show_parent_relation(self, parent_title: str) -> bool:
-        self.switch_toolbox_tool("Connections")
+        self.open_card_details("Links")
         try:
             return self._wait_for(
                 lambda: True if (
                     self._visible_text_contains("Project:")
                     and self._visible_text_contains("Parent:")
                     and self._visible_text_contains(parent_title)
-                    and self._find_visible_named(self._current_window(), "Outgoing") is not None
-                    and self._find_visible_named(self._current_window(), "Incoming") is not None
-                    and self._find_visible_named(self._current_window(), "Internal") is not None
-                    and self._find_sensitive_named(self._current_window(), "Add graph connection") is not None
+                    and self._find_visible_named(self._current_window(), "Links to") is not None
+                    and self._find_visible_named(self._current_window(), "Linked from") is not None
+                    and self._find_visible_named(self._current_window(), "In the text") is not None
+                    and self._find_sensitive_named(self._current_window(), "Add Link…") is not None
                 ) else None,
                 timeout=20.0,
                 interval=0.2,
@@ -560,26 +550,26 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
 
     def add_graph_link_from_selected_card_to(self, target_title: str) -> None:
-        self.switch_toolbox_tool("Connections")
+        self.open_card_details("Links")
         self._wait_for(
-            lambda: self._find_sensitive_named(self._current_window(), "Add graph connection"),
+            lambda: self._find_sensitive_named(self._current_window(), "Add Link…"),
             timeout=20.0,
             interval=0.2,
         )
-        self._click_named_control("Add graph connection")
-        dialog = self._wait_for(lambda: self._find_dialog("Add Graph Connection"), timeout=10.0)
+        self._click_named_control("Add Link…")
+        dialog = self._wait_for(lambda: self._find_visible_named(self._current_app(), "Add Link"), timeout=10.0)
         self._select_dropdown_option(dialog, "Target card", target_title)
         self._select_dropdown_option(dialog, "Kind", "Related to")
         add = self._wait_for(lambda: self._find_sensitive_named(dialog, "Add"), timeout=10.0)
         self._click_node(add)
         self._wait_for(
-            lambda: True if self._find_dialog("Add Graph Connection") is None else None,
+            lambda: True if self._find_visible_named(self._current_app(), "Add Link") is None else None,
             timeout=10.0,
             interval=0.2,
         )
 
     def connections_graph_link_is_visible(self, target_title: str) -> bool:
-        self.switch_toolbox_tool("Connections")
+        self.open_card_details("Links")
         try:
             return self._wait_for(
                 lambda: True if (
@@ -591,6 +581,41 @@ class LinuxDogtailDriver(FrontendDriver):
         except RuntimeError:
             return False
 
+    def _card_details(self):
+        return self._find_visible_named(self._current_window(), "Card Details pages")
+
+    def open_card_details(self, page: str) -> None:
+        """Open Card Details beside the card, on Links, Tags or History."""
+        if self._card_details() is None:
+            self._click_named_control("Card Details")
+        pages = self._wait_for(self._card_details, timeout=10.0)
+        tab = self._wait_for(
+            lambda: self._find_named_with_role(pages, page, "page tab"),
+            timeout=10.0,
+        )
+        self._click_node(tab)
+
+    def _saved_versions(self) -> list:
+        versions = self._find_visible_named(self._current_window(), "Saved versions")
+        if versions is None:
+            return []
+        return versions.findChildren(lambda node: getattr(node, "roleName", "") == "list item")
+
+    def pick_saved_version(self, position: int) -> None:
+        def version():
+            rows = self._saved_versions()
+            return rows[position - 1] if len(rows) >= position else None
+
+        self._click_node(self._wait_for(version, timeout=20.0))
+        self._wait_for(
+            lambda: self._find_visible_named(self._current_window(), "Back to the Card"),
+            timeout=10.0,
+        )
+
+    def go_back_to_the_card(self) -> None:
+        self._click_named_control("Back to the Card")
+        self._wait_for(lambda: self._find_editor_text_node(), timeout=10.0)
+
     def switch_toolbox_tool(self, tool_name: str) -> None:
         self.open_toolbox_panel()
         window = self._current_window()
@@ -601,8 +626,17 @@ class LinuxDogtailDriver(FrontendDriver):
         )
         self._click_node(tab)
 
+    # One of the open project's places, listed under it on the left.
+    def open_project_place(self, name: str) -> None:
+        button = self._wait_for(
+            lambda: self._find_named_with_role(self._current_window(), name, "toggle button"),
+            timeout=20.0,
+            interval=0.2,
+        )
+        self._click_node(button)
+
     def add_url_resource(self, label: str, uri: str) -> None:
-        self.switch_toolbox_tool("Resources")
+        self.open_project_place("Resources")
         self._click_named_control("Add resource")
         dialog = self._wait_for(lambda: self._find_dialog("Add Resource"), timeout=10.0)
         entries = self._text_entries(dialog)
@@ -619,14 +653,19 @@ class LinuxDogtailDriver(FrontendDriver):
         )
 
     def filter_resources(self, query: str) -> None:
-        self.switch_toolbox_tool("Resources")
-        entries = self._text_entries(self._current_window())
+        self.open_project_place("Resources")
+        # The search over all cards stays at the top of the window.
+        search_entry = self._find_search_entry()
+        entries = [
+            node for node in self._text_entries(self._current_window())
+            if search_entry is None or self._node_y(node) > self._node_y(search_entry)
+        ]
         if not entries:
             raise RuntimeError("Resources view did not expose a filter entry")
         self._set_text(entries[0], query)
 
     def delete_resource(self, label: str) -> None:
-        self.switch_toolbox_tool("Resources")
+        self.open_project_place("Resources")
         self.filter_resources(label)
         self._wait_for(
             lambda: True if self._find_named(self._current_window(), label) is not None else None,
@@ -642,6 +681,8 @@ class LinuxDogtailDriver(FrontendDriver):
         dialog = self._wait_for(lambda: self._find_dialog("Delete Resource"), timeout=10.0)
         delete = self._wait_for(lambda: self._find_named(dialog, "Delete"), timeout=10.0)
         self._click_node(delete)
+        self._wait_for(lambda: True if self._find_dialog("Delete Resource") is None else None, timeout=10.0)
+        self.filter_resources("")
         self._wait_for(
             lambda: True if self._find_named(self._current_window(), "No resources in this project.") is not None else None,
             timeout=10.0,
@@ -667,7 +708,7 @@ class LinuxDogtailDriver(FrontendDriver):
         )
 
     def trash_has_card(self, title: str) -> bool:
-        self.switch_toolbox_tool("Trash")
+        self.open_project_place("Trash")
         try:
             return self._wait_for(
                 lambda: True if (
@@ -682,7 +723,7 @@ class LinuxDogtailDriver(FrontendDriver):
             return False
 
     def restore_card_from_trash(self, title: str) -> None:
-        self.switch_toolbox_tool("Trash")
+        self.open_project_place("Trash")
         self._wait_for(
             lambda: True if self._visible_text_contains(title) else None,
             timeout=20.0,

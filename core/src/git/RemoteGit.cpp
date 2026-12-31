@@ -6,6 +6,7 @@
 #include "git/RemoteAddress.h"
 
 #include <git2.h>
+#include <git2/sys/alloc.h>
 #include <sodium.h>
 #if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
@@ -13,9 +14,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <set>
+#include <thread>
 #include <utility>
 
 namespace holder::git {
@@ -134,11 +139,69 @@ Repository open_repository(const std::string& git_directory) {
   return {repo, git_repository_free};
 }
 
+// "ssh-ed25519 AAAA...": the key itself starts with its type, after four bytes of length.
+std::optional<std::string> key_of(const git_cert* shown) {
+  if (shown == nullptr || shown->cert_type != GIT_CERT_HOSTKEY_LIBSSH2) return std::nullopt;
+  const auto* key = reinterpret_cast<const git_cert_hostkey*>(shown);
+  if ((key->type & GIT_CERT_SSH_RAW) == 0 || key->hostkey_len < 4) return std::nullopt;
+  const auto* bytes = reinterpret_cast<const unsigned char*>(key->hostkey);
+  const std::size_t type = (std::size_t{bytes[0]} << 24U) | (std::size_t{bytes[1]} << 16U) |
+                           (std::size_t{bytes[2]} << 8U) | std::size_t{bytes[3]};
+  if (type > key->hostkey_len - 4) return std::nullopt;
+  std::string base64(
+      sodium_base64_ENCODED_LEN(key->hostkey_len, sodium_base64_VARIANT_ORIGINAL),
+      '\0'
+  );
+  sodium_bin2base64(
+      base64.data(),
+      base64.size(),
+      bytes,
+      key->hostkey_len,
+      sodium_base64_VARIANT_ORIGINAL
+  );
+  base64.resize(std::strlen(base64.c_str()));
+  return std::string(key->hostkey + 4, type) + " " + base64;
+}
+
+// The key a server shows when it's connected to by [name], another spelling of its own. It goes no
+// further than that.
+std::optional<std::string> look_at_key(
+    const std::pair<std::string, int>& server,
+    const std::string& name
+) {
+  struct Look {
+    const std::string& host;
+    std::optional<std::string> key;
+  } look{server.first, std::nullopt};
+  const auto url = "ssh://git@" + (name.find(':') == std::string::npos ? name : "[" + name + "]") +
+                   ":" + std::to_string(server.second) + "/";
+  git_remote* made = nullptr;
+  if (git_remote_create_detached(&made, url.c_str()) != 0) return std::nullopt; // LCOV_EXCL_LINE
+  const auto remote = take(made);
+  git_remote_callbacks callbacks{};
+  const int rc = git_remote_init_callbacks(&callbacks, GIT_REMOTE_CALLBACKS_VERSION);
+  if (rc != 0) throw git_err("git_remote_init_callbacks failed", rc); // LCOV_EXCL_LINE
+  callbacks.payload = &look;
+  callbacks.certificate_check = [](git_cert* shown, int, const char*, void* self) {
+    auto& found = *static_cast<Look*>(self);
+    // Never one of GitHub's, whose keys can't be replaced.
+    if (check_github_host_certificate(shown, 0, found.host.c_str(), nullptr) == GIT_PASSTHROUGH)
+      found.key = key_of(shown);
+    return static_cast<int>(GIT_ECERTIFICATE);
+  };
+  git_remote_connect(remote.get(), GIT_DIRECTION_FETCH, &callbacks, nullptr, nullptr);
+  return look.key;
+}
+
 // One use of a server. libgit2's callbacks point at this, so it stays where it is.
 class Connection {
  public:
-  explicit Connection(const RemoteAccess& access)
-      : access_(access) {
+  explicit Connection(
+      const RemoteAccess& access,
+      std::optional<std::size_t> most_bytes = std::nullopt
+  )
+      : access_(access),
+        most_bytes_(most_bytes) {
     if (access_.credentials) access_.credentials->begin_operation();
   }
   Connection(const Connection&) = delete;
@@ -151,8 +214,11 @@ class Connection {
     callbacks.payload = this;
     callbacks.certificate_check = [](git_cert* shown, int valid, const char* host, void* self) {
       const int trusted = check_github_host_certificate(shown, valid, host, nullptr);
-      if (trusted != GIT_PASSTHROUGH || valid != 0) return trusted;
-      return of(self).check_unknown(shown);
+      if (trusted != GIT_PASSTHROUGH) return trusted;
+      // By another name, libgit2 can find a key that is only being asked for.
+      if (valid != 0 && !of(self).known_as_) return trusted;
+      const int known = of(self).check_unknown(shown);
+      return known == GIT_PASSTHROUGH && valid != 0 ? static_cast<int>(GIT_ECERTIFICATE) : known;
     };
     // LCOV_EXCL_START - libgit2 only calls it when a server asks who this is, as local ones never
     // do.
@@ -164,12 +230,16 @@ class Connection {
       return acquire_git_credential(out, url, username, allowed_types, of(self).credentials());
     };
     // LCOV_EXCL_STOP
-    if (!access_.on_progress) return callbacks;
+    if (!access_.on_progress && !most_bytes_) return callbacks;
     callbacks.sideband_progress = [](const char*, int, void* self) {
       return of(self).progress();
     };
-    callbacks.transfer_progress = [](const git_indexer_progress*, void* self) {
-      return of(self).progress();
+    callbacks.transfer_progress = [](const git_indexer_progress* so_far, void* self) {
+      auto& connection = of(self);
+      connection.too_big_ = connection.most_bytes_ &&
+                            (so_far->received_bytes > *connection.most_bytes_ ||
+                             so_far->total_objects > kMostObjects);
+      return connection.too_big_ ? static_cast<int>(GIT_EUSER) : connection.progress();
     };
     callbacks.pack_progress = [](int, std::uint32_t, std::uint32_t, void* self) {
       return of(self).progress();
@@ -202,6 +272,7 @@ class Connection {
 
   GitCredentialProvider* credentials() const { return access_.credentials.get(); }
   bool changed() const { return changed_; }
+  bool too_big() const { return too_big_; }
   const std::optional<std::string>& refused() const { return refused_; }
 
   // Whether libgit2 can't connect to this server by its own name, though nothing is wrong. Before
@@ -330,66 +401,21 @@ class Connection {
   void find_other_kind_of_key(const std::pair<std::string, int>& server) {
     const auto error = git_error_message_or_default("git_remote_connect failed");
     const auto kinds = kinds_asked_for(server);
-    struct Look {
-      const std::string& host;
-      std::optional<std::string> key;
-    } look{server.first, std::nullopt};
-    for (const auto& name : other_spellings(server.first)) {
-      const auto url = "ssh://git@" +
-                       (name.find(':') == std::string::npos ? name : "[" + name + "]") + ":" +
-                       std::to_string(server.second) + "/";
-      git_remote* made = nullptr;
-      if (git_remote_create_detached(&made, url.c_str()) != 0) continue; // LCOV_EXCL_LINE
-      const std::unique_ptr<git_remote, decltype(&git_remote_free)> remote(made, git_remote_free);
-      git_remote_callbacks callbacks{};
-      const int rc = git_remote_init_callbacks(&callbacks, GIT_REMOTE_CALLBACKS_VERSION);
-      if (rc != 0) throw git_err("git_remote_init_callbacks failed", rc); // LCOV_EXCL_LINE
-      callbacks.payload = &look;
-      callbacks.certificate_check = [](git_cert* shown, int, const char*, void* self) {
-        auto& found = *static_cast<Look*>(self);
-        // Never one of GitHub's, whose keys can't be replaced.
-        if (check_github_host_certificate(shown, 0, found.host.c_str(), nullptr) == GIT_PASSTHROUGH)
-          found.key = key_of(shown);
-        return static_cast<int>(GIT_ECERTIFICATE);
-      };
-      git_remote_connect(remote.get(), GIT_DIRECTION_FETCH, &callbacks, nullptr, nullptr);
-      if (look.key) break;
-    }
-    if (look.key && !kinds.contains(look.key->substr(0, look.key->find(' '))))
-      refused_key_ = look.key;
+    std::optional<std::string> key;
+    for (const auto& name : other_spellings(server.first))
+      if (key = look_at_key(server, name); key) break;
+    if (key && !kinds.contains(key->substr(0, key->find(' ')))) refused_key_ = key;
     git_error_set_str(GIT_ERROR_SSH, error.c_str());
   }
 
-  // "ssh-ed25519 AAAA...": the key itself starts with its type, after four bytes of length.
-  static std::optional<std::string> key_of(const git_cert* shown) {
-    if (shown == nullptr || shown->cert_type != GIT_CERT_HOSTKEY_LIBSSH2) return std::nullopt;
-    const auto* key = reinterpret_cast<const git_cert_hostkey*>(shown);
-    if ((key->type & GIT_CERT_SSH_RAW) == 0 || key->hostkey_len < 4) return std::nullopt;
-    const auto* bytes = reinterpret_cast<const unsigned char*>(key->hostkey);
-    const std::size_t type = (std::size_t{bytes[0]} << 24U) | (std::size_t{bytes[1]} << 16U) |
-                             (std::size_t{bytes[2]} << 8U) | std::size_t{bytes[3]};
-    if (type > key->hostkey_len - 4) return std::nullopt;
-    std::string base64(
-        sodium_base64_ENCODED_LEN(key->hostkey_len, sodium_base64_VARIANT_ORIGINAL),
-        '\0'
-    );
-    sodium_bin2base64(
-        base64.data(),
-        base64.size(),
-        bytes,
-        key->hostkey_len,
-        sodium_base64_VARIANT_ORIGINAL
-    );
-    base64.resize(std::strlen(base64.c_str()));
-    return std::string(key->hostkey + 4, type) + " " + base64;
-  }
-
   int progress() const {
-    access_.on_progress();
+    if (access_.on_progress) access_.on_progress();
     return 0;
   }
 
   const RemoteAccess& access_;
+  const std::optional<std::size_t> most_bytes_;
+  bool too_big_ = false;
   bool changed_ = false;
   std::optional<std::string> refused_;
   // While connecting by another name: the server as known_hosts has it.
@@ -482,12 +508,23 @@ int connect_remote(
   const char* used = push_url != nullptr ? push_url : git_remote_url(remote);
   // Connecting again can replace the remote's own copy.
   const std::string url = used == nullptr ? "" : used;
+  // One left by a crash would let another server in, or make libgit2 ask for the wrong kind.
+  if (ssh_server(url)) forget_keys_to_ask_for(known_servers_file());
   const auto connect = [&](bool has_failed) {
     return Connection::needs_another_name(url, has_failed)
                ? connection.connect_by_another_name(remote, direction, callbacks, url)
                : connect_either_way(remote, direction, callbacks, connection.credentials());
   };
   int rc = connect(false);
+  // libgit2 lists a folder's refs and then looks each one up. One removed meanwhile stops it.
+  const auto lost_a_ref = [] {
+    const auto* error = git_error_last();
+    return error != nullptr && error->klass == GIT_ERROR_REFERENCE;
+  };
+  for (int i = 0; i < 20 && rc != 0 && lost_a_ref(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    rc = connect(false);
+  }
   if (rc == 0) return 0;
   if (connection.saw_no_key(url.c_str())) {
     // A connection that was only cut works the second time.
@@ -573,6 +610,23 @@ class RefspecArray {
   git_strarray array_{};
 };
 
+// What the connected [remote] has now whose names start with [prefix].
+std::vector<std::string> names_there(git_remote* remote, std::string_view prefix) {
+  const git_remote_head** heads = nullptr;
+  std::size_t count = 0;
+  const int rc = git_remote_ls(&heads, &count, remote);
+  if (rc != 0) throw git_err("git_remote_ls failed", rc); // LCOV_EXCL_LINE
+  std::vector<std::string> out;
+  for (std::size_t i = 0; i < count && out.size() < kMostRefs; ++i) {
+    std::string name = heads[i]->name;
+    int valid = 0;
+    if (name.starts_with(prefix) && git_reference_name_is_valid(&valid, name.c_str()) == 0 &&
+        valid != 0)
+      out.push_back(std::move(name));
+  }
+  return out;
+}
+
 // [refspecs] with what the connected [remote] has now in place of any "refs/a/*": libgit2 fetches
 // only by a whole name when there's no place to put it.
 std::vector<std::string> with_names_there(
@@ -585,20 +639,8 @@ std::vector<std::string> with_names_there(
       out.push_back(refspec);
       continue;
     }
-    const git_remote_head** heads = nullptr;
-    std::size_t count = 0;
-    const int rc = git_remote_ls(&heads, &count, remote);
-    if (rc != 0) throw git_err("git_remote_ls failed", rc); // LCOV_EXCL_LINE
-    const auto under = std::string_view(refspec).substr(0, refspec.size() - 1);
-    for (std::size_t i = 0, found = 0; i < count && found < kMostRefs; ++i) {
-      const std::string name = heads[i]->name;
-      int valid = 0;
-      if (!name.starts_with(under) || git_reference_name_is_valid(&valid, name.c_str()) != 0 ||
-          valid == 0)
-        continue;
-      out.push_back(name);
-      ++found;
-    }
+    for (auto& name : names_there(remote, std::string_view(refspec).substr(0, refspec.size() - 1)))
+      out.push_back(std::move(name));
   }
   return out;
 }
@@ -612,16 +654,74 @@ Remote find_remote(git_repository* repo, const RemoteTransfer& transfer, int& rc
   return remote;
 }
 
+// Newer versions call it LIBGIT2_VERSION_MAJOR.
+#if defined(LIBGIT2_VER_MAJOR) &&                                                                  \
+    (LIBGIT2_VER_MAJOR < 1 || (LIBGIT2_VER_MAJOR == 1 && LIBGIT2_VER_MINOR < 7))
+#error "MemoryLimit needs libgit2 1.7 or later: before that, git_allocator had more functions."
+#endif
+
+// While this exists, libgit2 gets no piece of memory over [most] bytes on this thread, and what
+// needed one fails. A few bytes from a server can describe a huge object, as a difference from
+// another, and libgit2 has no limit of its own.
+class MemoryLimit {
+ public:
+  explicit MemoryLimit(std::optional<std::size_t> most) {
+    if (!most) return;
+    git_allocator limited{};
+    limited.gmalloc = [](std::size_t size, const char*, int) {
+      return allowed(size) ? std::malloc(size) : nullptr;
+    };
+    limited.grealloc = [](void* old, std::size_t size, const char*, int) {
+      return allowed(size) ? std::realloc(old, size) : nullptr;
+    };
+    limited.gfree = [](void* old) {
+      std::free(old);
+    };
+    // For good, as it's libgit2's usual one for every other thread and time.
+    static const int rc = git_libgit2_opts(GIT_OPT_SET_ALLOCATOR, &limited);
+    if (rc != 0) throw git_err("git_libgit2_opts failed", rc); // LCOV_EXCL_LINE
+    most_ = *most;
+    reached_ = false;
+  }
+  ~MemoryLimit() { most_ = 0; }
+  MemoryLimit(const MemoryLimit&) = delete;
+  MemoryLimit& operator=(const MemoryLimit&) = delete;
+
+  bool reached() const { return most_ != 0 && reached_; }
+
+ private:
+  static bool allowed(std::size_t size) {
+    if (most_ == 0 || size <= most_) return true;
+    reached_ = true;
+    return false;
+  }
+
+  static thread_local std::size_t most_; // 0 for no limit.
+  static thread_local bool reached_;
+};
+
+thread_local std::size_t MemoryLimit::most_ = 0;
+thread_local bool MemoryLimit::reached_ = false;
+
 class InProcessRemoteGit final : public RemoteGit {
  public:
   std::optional<std::string> fetch(const RemoteTransfer& transfer) override {
     const auto repo = open_repository(transfer.git_directory);
     // Before the remote, which points at it.
-    Connection connection(transfer.access);
+    Connection connection(transfer.access, transfer.most_bytes);
     int rc = 0;
     const auto remote = find_remote(repo.get(), transfer, rc);
     if (rc != 0) throw git_err("git_remote_lookup failed", rc);
 
+    // From a folder on this computer, libgit2 packs the objects itself, a megabyte at a time.
+    std::error_code ignored;
+    const std::string from = git_remote_url(remote.get());
+    const bool is_folder =
+        from.starts_with("file://") ||
+        std::filesystem::exists(std::u8string(from.begin(), from.end()), ignored);
+    const MemoryLimit memory(
+        transfer.most_bytes && !is_folder ? std::optional(kLargestPiece) : transfer.most_bytes
+    );
     git_fetch_options options{};
     rc = git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
@@ -635,6 +735,7 @@ class InProcessRemoteGit final : public RemoteGit {
     } else if (rc == 0) {
       rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
     }
+    if (rc != 0 && (connection.too_big() || memory.reached())) throw TransferTooBigError();
     if (rc != 0) throw git_err("git_remote_fetch failed", rc);
 
     // Only known while connected.
@@ -644,6 +745,20 @@ class InProcessRemoteGit final : public RemoteGit {
       branch = trim_ref_prefix(name.ptr, "refs/heads/");
     git_buf_dispose(&name);
     return branch;
+  }
+
+  std::vector<std::string> list(const RemoteTransfer& transfer, const std::string& prefix)
+      override {
+    const auto repo = open_repository(transfer.git_directory);
+    // Before the remote, which points at it.
+    Connection connection(transfer.access);
+    int rc = 0;
+    const auto remote = find_remote(repo.get(), transfer, rc);
+    if (rc != 0) throw git_err("git_remote_lookup failed", rc);
+    const auto callbacks = connection.callbacks();
+    rc = connect_remote(remote.get(), GIT_DIRECTION_FETCH, callbacks, connection);
+    if (rc != 0) throw git_err("git_remote_connect failed", rc);
+    return names_there(remote.get(), prefix);
   }
 
   PushResult push(const RemoteTransfer& transfer, const std::string& branch) override {
@@ -717,6 +832,22 @@ class InProcessRemoteGit final : public RemoteGit {
 };
 
 } // namespace
+
+std::optional<std::string> RemoteGit::key_like(
+    const std::string& host,
+    int port,
+    const std::vector<std::string>& keys
+) {
+  git_libgit2_init();
+  std::optional<std::string> shown;
+  // libgit2 asks only for the kinds it knows a server by.
+  for (const auto& name : other_spellings(host)) {
+    const KeysToAskFor asking(known_servers_file(), host, name, port, keys);
+    if (shown = look_at_key({host, port}, name); shown) break;
+  }
+  git_libgit2_shutdown();
+  return shown;
+}
 
 std::shared_ptr<RemoteGit> in_process_remote_git() {
   return std::make_shared<InProcessRemoteGit>();

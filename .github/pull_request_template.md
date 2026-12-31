@@ -20,6 +20,16 @@
 
 - [ ] I updated relevant documentation where needed.
 
+### Review & Integration
+
+- [ ] I agree that AI coding agents may review, test, improve and merge my contribution, under the direction of a human maintainer. I will retain full credit for my contribution.
+
 ## Description
 
 Please describe your changes here.
+
+### Screenshots (optional)
+
+If your change affects what people see in an app, a screenshot or two helps a lot, but a fix is welcome without one. Drag them into this description, or see [how to attach them with GitHub CLI](https://github.com/HolderTeam/holder/blob/main/apps/README.md#screenshot-and-video-evidence). They're public, so check that nothing private is showing.
+
+No screenshots? Just delete this section.

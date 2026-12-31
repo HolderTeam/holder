@@ -6,6 +6,8 @@
 #include "model/Project.h"
 #include "platform/Db.h"
 
+#include <nlohmann/json.hpp>
+
 #include <cstddef>
 #include <filesystem>
 #include <functional>
@@ -93,6 +95,24 @@ std::optional<std::string> my_identity(
     const holder::model::Project& project,
     long long now,
     const std::optional<IdentityChange>& change = std::nullopt
+);
+
+// What another device needs to open [project], as in the list of projects.
+nlohmann::json record_for_other_devices(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    const holder::model::Project& project,
+    long long now
+);
+// Opens a project from such a record. It waits for its first sync.
+holder::model::Project open_from_record(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const holder::model::Project& home,
+    const std::string& id,
+    const nlohmann::json& record,
+    long long now
 );
 
 enum class MissingReason {

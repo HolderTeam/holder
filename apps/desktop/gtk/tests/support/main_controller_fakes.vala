@@ -1287,6 +1287,18 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             saved_card(project_id, card_id, title, content, 30, "kept-%d".printf(keep_both_calls)), "c-copy");
     }
 
+    public string last_moved_to = "";
+    public int people_left_behind = 0;
+    public string? move_to_project_problem = null;
+
+    public async HolderLinux.CardsMoved move_card_to_project(string project_id,
+                                                             string card_id,
+                                                             string target_project_id) throws Error {
+        if (move_to_project_problem != null) throw new HolderLinux.ApiError.CONFLICT((!) move_to_project_problem);
+        last_moved_to = "%s/%s to %s".printf(project_id, card_id, target_project_id);
+        return new HolderLinux.CardsMoved("moved-" + card_id, 1, people_left_behind, 0);
+    }
+
     public async string? merge_text(string base_text, string mine, string theirs) throws Error {
         merge_text_calls++;
         return merge_hook == null ? null : ((!) merge_hook)(base_text, mine, theirs);

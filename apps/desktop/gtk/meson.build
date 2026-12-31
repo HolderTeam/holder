@@ -46,6 +46,15 @@ command_capture_lib = static_library(
   install: false,
 )
 
+# The QR code for adding a phone.
+qr_code_lib = static_library(
+  'holder-qr-code',
+  ['src/services/qr_code.c', 'third_party/qrcodegen/qrcodegen.c'],
+  include_directories: include_directories('third_party/qrcodegen'),
+  dependencies: [dependency('glib-2.0')],
+  install: false,
+)
+
 # Says where a GTK test's startup is stuck. Only Windows reports anything.
 startup_watch_lib = static_library(
   'holder-test-startup-watch',
@@ -148,6 +157,12 @@ install_data(
   rename: 'holder.jpg',
 )
 
+install_data(
+  'third_party/qrcodegen/LICENSE',
+  install_dir: join_paths(datadir, 'holder-desktop'),
+  rename: 'qrcodegen-licence.txt',
+)
+
 foreach icon_size : ['16x16', '24x24', '32x32', '48x48', '64x64', '128x128', '256x256', '512x512']
   install_data(
     'data/icons/hicolor' / icon_size / 'apps/team.holder.Holder.png',
@@ -217,6 +232,7 @@ sources = [
     'src/models/nudges.vala',
     'src/models/terminal_session.vala',
   'src/models/toolbox_nav.vala',
+  'src/models/project_place.vala',
   'src/state/app_state.vala',
   'src/state/editor_draft_state.vala',
   'src/state/activity_log.vala',
@@ -232,6 +248,7 @@ sources = [
   'src/services/asset_cache.vala',
   'src/services/update_check.vala',
   'src/utils/text_utils.vala',
+  'src/views/project_row.vala',
   'src/views/sidebar.vala',
   'src/views/components/markdown_highlighting.vala',
   'src/views/ai_panel/conversation_view.vala',
@@ -239,6 +256,7 @@ sources = [
   'src/models/ai_connection_proposal.vala',
   'src/models/ai_change_plan.vala',
   'src/views/ai_panel.vala',
+  'src/views/ai_panel/delegation.vala',
   'src/views/ai_panel/card_review.vala',
   'src/views/asset_preview_pane.vala',
   'src/views/editor_whitespace_cleaner.vala',
@@ -266,6 +284,8 @@ sources = [
   'src/views/adapters/card_action_dialog.vala',
   'src/views/adapters/repository_lock_dialog.vala',
   'src/views/adapters/missing_projects_dialog.vala',
+  'src/views/add_device_dialog.vala',
+  'src/views/components/qr_code.vala',
   'src/views/adapters/project_create_dialog.vala',
   'src/views/adapters/recovery_dialog.vala',
   'src/views/adapters/conflict_comparison_dialog.vala',
@@ -275,6 +295,9 @@ sources = [
   'src/views/adapters/window_lifecycle_events.vala',
   'src/views/adapters/window_workspace_events.vala',
   'src/views/adapters/window_state_events.vala',
+  'src/views/card_details_pane.vala',
+  'src/views/panel_dividers.vala',
+  'src/views/project_places_pane.vala',
   'src/views/toolbox.vala',
   'src/controllers/card_suggestions.vala',
   'src/views/toolbox/tags_tool_view.vala',
@@ -321,6 +344,7 @@ sources = [
   'src/views/components/dialog_parts.vala',
   'src/views/sharing_settings.vala',
   'src/services/project_overrides.vala',
+  'src/views/project_override_row.vala',
   'src/views/overrides_settings.vala',
   'src/views/project_settings_dialog.vala',
   'src/views/toolbox/trash_tool_view.vala',
@@ -356,6 +380,7 @@ sources = [
   'src/controllers/workspace_layout.vala',
   'src/controllers/panel_width_tracker.vala',
   'src/controllers/flowboard_presenter.vala',
+  'src/controllers/place_visit.vala',
   'src/controllers/toolbox_breadcrumb.vala',
   'src/controllers/toolbox_header_breadcrumbs.vala',
   'src/controllers/toolbox_event_orchestrator.vala',
@@ -503,7 +528,7 @@ executable(
   ] + calendar_compat_vala_args + terminal_compat_vala_args,
   win_subsystem: 'windows',
   c_args: vala_generated_c_args,
-  link_with: hidden_process_link + [open_holder_link, command_capture_lib],
+  link_with: hidden_process_link + [open_holder_link, command_capture_lib, qr_code_lib],
   install: true,
 )
 
@@ -4364,9 +4389,11 @@ app_views_test_sources = [
   'tests/app_views/recovery_file_dialog_test.vala',
   'tests/app_views/sync_overview_test.vala',
   'tests/app_views/missing_projects_test.vala',
+  'tests/app_views/add_device_test.vala',
   'tests/app_views/card_titles_test.vala',
   'tests/app_views/overrides_settings_test.vala',
   'tests/app_views/workspace_pane_test.vala',
+  'tests/app_views/project_places_test.vala',
   'tests/app_views/window_test.vala',
   'tests/app_views/lifetime_test.vala',
   'tests/app_views/main.vala',
@@ -4384,7 +4411,7 @@ app_views_test_exe = executable(
     '--target-glib=2.70',
   ] + calendar_compat_vala_args + terminal_compat_vala_args + app_views_test_vala_args,
   c_args: vala_generated_c_args,
-  link_with: hidden_process_link + [command_capture_lib],
+  link_with: hidden_process_link + [command_capture_lib, qr_code_lib],
   install: false,
 )
 
@@ -4409,9 +4436,11 @@ app_views_test_groups = {
   'toolbox': '/app_views/toolbox',
   'github-sharing': '/app_views/github_sharing',
   'missing-projects': '/app_views/missing_projects',
+  'add-device': '/app_views/add_device',
   'card-titles': '/app_views/card_titles',
   'keep-project-safe': '/app_views/keep_safe',
   'workspace': '/app_views/workspace',
+  'project-places': '/app_views/project_places',
   'window': '/app_views/window',
   'window-documents': '/app_views/document_window',
   'conflict-discard-draft': '/app_views/conflict_comparison/discard_draft',
@@ -5497,6 +5526,8 @@ sidebar_pane_test_exe = executable(
     'src/models/card.vala',
     'src/models/ai.vala',
     'src/utils/text_utils.vala',
+    'src/models/project_place.vala',
+    'src/views/project_row.vala',
     'src/views/sidebar.vala',
     'tests/sidebar_pane_test.vala',
   ],
@@ -5527,6 +5558,7 @@ preferences_dialog_test_exe = executable(
     'src/views/adapters/font_picker.vala',
     'src/models/project.vala',
     'src/views/settings_dialog.vala',
+    'src/views/project_override_row.vala',
     'src/views/preferences_dialog.vala',
     'tests/preferences_dialog_test.vala',
   ],
@@ -5563,6 +5595,7 @@ languages_settings_test_exe = executable(
     'src/models/activity_details.vala',
     'src/models/nudges.vala',
     'src/services/core_interfaces.vala',
+    'src/views/project_override_row.vala',
     'src/views/languages_settings.vala',
     'tests/languages_settings_test.vala',
   ],
@@ -5594,6 +5627,7 @@ window_actions_test_exe = executable(
     'src/controllers/editor_spellcheck.vala',
     'src/views/adapters/font_picker.vala',
     'src/views/settings_dialog.vala',
+    'src/views/project_override_row.vala',
     'src/views/preferences_dialog.vala',
     'src/views/adapters/window_actions.vala',
     'tests/window_actions_test.vala',
@@ -5729,6 +5763,7 @@ ai_panel_view_test_exe = executable(
     'src/models/ai_connection_proposal.vala',
     'src/models/ai_change_plan.vala',
     'src/views/ai_panel.vala',
+    'src/views/ai_panel/delegation.vala',
     'src/views/ai_panel/card_review.vala',
     'src/views/editor_text_merger.vala',
     'tests/ai_panel_view_test.vala',

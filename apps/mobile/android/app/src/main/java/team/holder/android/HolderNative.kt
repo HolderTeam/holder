@@ -1,6 +1,11 @@
 package team.holder.android
 
 import android.content.Context
+import team.holder.android.contract.CardMoveToProject
+import team.holder.android.contract.CardsMoved
+import team.holder.android.contract.Home
+import team.holder.android.contract.HomeJoinProgress
+import team.holder.android.contract.HomeToJoin
 import team.holder.android.contract.Card
 import team.holder.android.contract.CardConnections
 import team.holder.android.contract.CardConnectionsRequest
@@ -572,7 +577,8 @@ object HolderNative {
      * - [backgroundLane]: Git network work, history, backup snapshots, encryption and opening
      *   attachments (whose storage provider may be on the network), so none of it blocks the
      *   others.
-     * - [uploadLane]: storing attachments, one at a time. A large one on a slow connection takes
+     * - [uploadLane]: storing attachments, and moving cards that have them to another project, one
+     *   at a time. A large one on a slow connection takes
      *   minutes, which sync and history mustn't wait for.
      * - [derivedLane]: derived data, such as term statistics and keyphrases, at a low thread
      *   priority. Core stops its work between small pieces while the save lane is busy (see
@@ -779,6 +785,33 @@ object HolderNative {
         // Opening isn't a change unless it made Home: every sync worker run opens Holder.
         val home = saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
         if (home.project != null) onLocalChange?.invoke()
+        rememberHome()
+    }
+
+    /** The projects that have been this phone's Home, in the order they were. Written at each start, so
+     * that it's there before one goes. */
+    private val homes: File? get() = dataDir?.resolve("homes-of-this-phone")
+
+    private fun homesSoFar(): List<String> =
+        homes?.takeIf { it.isFile }?.let { file -> runCatching { file.readLines() }.getOrNull() }.orEmpty().filter { it.isNotBlank() }
+
+    @Synchronized
+    private fun rememberHome() {
+        runCatching {
+            val home = listProjects().firstOrNull { it.isHome }?.projectId ?: return
+            if (home !in homesSoFar()) homes?.appendText("$home\n")
+        }
+    }
+
+    /** Where to save a card written for [projectId]: that project, or this phone's Home if it was the
+     * Home before and has become part of this one. An editor can be open meanwhile, or have left a
+     * recovery copy. */
+    fun projectToSaveIn(projectId: String): String {
+        val past = homesSoFar()
+        if (past.size < 2 || projectId !in past) return projectId
+        val projects = listProjects()
+        if (projects.any { it.projectId == projectId }) return projectId
+        return projects.firstOrNull { it.isHome }?.projectId ?: projectId
     }
 
     /**
@@ -866,8 +899,49 @@ object HolderNative {
         fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })
 
     /** Makes the Home its person already has this phone's Home too. See UseMyHome.kt. */
-    fun useProjectAsHome(projectId: String): HolderProject =
-        fromContractProject(saveLane.call { Projects.useProjectAsHome(it, projectId) })
+    fun useProjectAsHome(projectId: String): HolderProject {
+        // It syncs both Homes, so not on the save lane. The lane has one SSH key at a time: two Homes
+        // that each need their own can't become one here yet. Signed in to GitHub, they can.
+        val home = backgroundLane.call {
+            selectGitSignerForProject(it, projectId)
+            Projects.useProjectAsHome(it, projectId)
+        }
+        rememberHome()
+        onLocalChange?.invoke()
+        return fromContractProject(home)
+    }
+
+    /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
+    fun finishJoiningHome() {
+        val before = listProjects().firstOrNull { it.isHome }?.projectId
+        saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
+        rememberHome()
+        val now = listProjects().firstOrNull { it.isHome }?.projectId
+        if (now == null || now == before) return
+        // Open screens still show the one that has gone, and its cards have yet to be sent.
+        notifyProjectDataChanged(now)
+        onLocalChange?.invoke()
+    }
+
+    /** The Home that this phone has joined and whose cards aren't here yet, if any. The note is
+     * Core's: kJoinedHomePath in home/UseHome.h. */
+    fun homeBeingJoined(): String? = readLane.call { Projects.listProjects(it, limit = 1000) }
+        .firstOrNull { File(it.rootPath, ".git/holder-joined-home").exists() }?.projectId
+
+    // Joining the Home of the person's other device. All on the background lane: the attempt is its
+    // context's, and waits for the network. No screen may use it until the exchange is checked (#1014).
+
+    fun readHomeCode(code: String): HomeToJoin = backgroundLane.callWithoutChange { Home.readHomeCode(it, code) }
+
+    fun askToJoinHome(code: String, deviceName: String) = backgroundLane.callWithoutChange {
+        dataDir?.let { dir -> runCatching { team.holder.android.git.GitIdentity.registerWithNative(it, dir) } }
+        Home.askToJoinHome(it, code, deviceName)
+    }
+
+    fun checkJoiningHome(confirmed: Boolean): HomeJoinProgress =
+        backgroundLane.call { Home.checkJoiningHome(it, confirmed) }
+
+    fun stopJoiningHome() = backgroundLane.callWithoutChange { Home.stopJoiningHome(it) }
 
     internal fun listCardsPage(
         projectId: String,
@@ -1173,6 +1247,18 @@ object HolderNative {
         }
         val card = saveLane.call { Cards.moveCard(it, projectId, cardId, move) }
         return HolderCardMoveResult(cardId = card.cardId, parentCardId = card.parentCardId, sortKey = card.sortKey)
+    }
+
+    /** Moves a card, with the cards below it, to another project, where each gets a new ID.
+     * Attached files are fetched and stored again, so it runs on the upload lane, once what was
+     * being saved is. */
+    fun moveCardToProject(projectId: String, cardId: String, targetProjectId: String): CardsMoved {
+        saveLane.callWithoutChange { }
+        val moved = uploadLane.call {
+            Cards.moveCardToProject(it, projectId, cardId, CardMoveToProject(targetProjectId))
+        }
+        onLocalChange?.invoke()
+        return moved
     }
 
     /** Soft-deletes (trashes) a card; it stops appearing in listCards until restored or purged. */
@@ -1719,7 +1805,8 @@ object HolderNative {
         saveLane.call { Projects.removeProjectDevice(it, projectId, deployKeyId) }
     }
 
-    /** Re-registers the background lane's native git signer with [projectId]'s own key --
+    /** Re-registers the background lane's native git signer with the key [projectId] uses at [remote], or
+     * at its own address --
      * must only ever be called on the background lane, immediately before the one native call
      * it's preparing for, in the same lane call. The context holds one signer, not one per
      * project, so selecting and using it in one lane call is what stops another project's
@@ -1727,13 +1814,16 @@ object HolderNative {
      * Keystore hiccup here shouldn't crash a sync, it should just fail that one push/pull with
      * whatever auth error the native side reports -- same failure shape as a real key mismatch
      * would produce. */
-    private fun selectGitSignerForProject(contextHandle: Long, projectId: String) {
+    private fun selectGitSignerForProject(contextHandle: Long, projectId: String, remote: String? = null) {
         val dir = dataDir ?: return
         runCatching {
             team.holder.android.git.GitIdentity.registerWithNative(
                 contextHandle,
                 dir,
-                alias = team.holder.android.git.GitIdentity.aliasForProject(projectId),
+                alias = team.holder.android.git.GitIdentity.aliasFor(
+                    projectId,
+                    remote ?: Projects.getProject(contextHandle, projectId).gitRemoteUrl,
+                ),
             )
         }
     }
@@ -1754,7 +1844,7 @@ object HolderNative {
 
     fun probeRemoteUrl(projectId: String, url: String): GitTestRemoteResult {
         val result = backgroundLane.call {
-            selectGitSignerForProject(it, projectId)
+            selectGitSignerForProject(it, projectId, url)
             Git.testProjectRemote(it, projectId, RemoteTest(remoteUrl = url))
         }
         return GitTestRemoteResult(

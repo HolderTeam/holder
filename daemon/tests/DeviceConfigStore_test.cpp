@@ -101,6 +101,43 @@ TEST_CASE(
   CHECK(setting->enabled);
 }
 
+TEST_CASE("DeviceConfigStore keeps a project's own language", "[database][config]") {
+  using namespace holder::core;
+  const auto dir = holder::test::make_temp_dir();
+  const auto path = dir / "device.json";
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  initialize_device_config(db, path);
+  set_primary_translation_language(db, "en");
+
+  REQUIRE(set_project_translation_language(db, "a", "fr"));
+  REQUIRE_FALSE(set_project_translation_language(db, "a", "fr"));
+  CHECK(primary_translation_language("a") == "fr");
+  CHECK(primary_translation_language("b") == "en");
+  CHECK(primary_translation_language() == "en");
+
+  // It outlives other changes, also of the daemon's language, and a restart.
+  set_translation_gpu_enabled(db, true);
+  set_cloud_ai_allowed(db, "b", false);
+  set_primary_translation_language(db, "fr");
+  REQUIRE(set_project_translation_language(db, "a", "en"));
+  set_translation_gpu_enabled(db, false);
+  initialize_device_config(db, path);
+  CHECK(primary_translation_language("a") == "en");
+  CHECK(primary_translation_language("b") == "fr");
+  CHECK(project_translation_languages().size() == 1);
+
+  REQUIRE(set_project_translation_language(db, "a", std::nullopt));
+  REQUIRE_FALSE(set_project_translation_language(db, "a", std::nullopt));
+  CHECK(primary_translation_language("a") == "fr");
+  initialize_device_config(db, path);
+  CHECK(project_translation_languages().empty());
+
+  // A new config file starts without any.
+  REQUIRE(set_project_translation_language(db, "a", "en"));
+  initialize_device_config(db, dir / "new.json");
+  CHECK(project_translation_languages().empty());
+}
+
 TEST_CASE("DeviceConfigStore rolls back a partial restore", "[database][config]") {
   const auto root = holder::test::make_temp_dir();
   const auto active = root / "active.json";

@@ -51,9 +51,13 @@ def stated_in_words(case) -> bool:
             and limit.isdigit() and int(limit) > 1000):
         query.discard("include_content")
     method, path = case.operation.method.upper(), case.operation.path
-    return any(positive_acceptance_limits(ROUTES[method, path], path, query,
-                                          set(case.path_parameters or {}),
-                                          set(case.body) if isinstance(case.body, dict) else set()))
+    if (case.query or {}).get("role") in ("participant", "responsible", "promised_to"):
+        query.discard("counterpart_id")
+    params = case.path_parameters or {}
+    body = set(case.body) if isinstance(case.body, dict) else set()
+    if "other_id" in body and case.body["other_id"] != params.get("identity_id"):
+        body.discard("other_id")
+    return any(positive_acceptance_limits(ROUTES[method, path], path, query, set(params), body))
 
 
 def invalid_mutation_not_observed(case) -> bool:
@@ -105,6 +109,34 @@ def test_negative_query_mutation_that_becomes_a_valid_string_is_not_observable()
     assert invalid_mutation_not_observed(case)
     case.query = {"runner_id": ["one", "two"]}
     assert not invalid_mutation_not_observed(case)
+
+
+def test_counterpart_needs_a_specific_milestone_role():
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/milestones"]["GET"],
+                           query={}, path_parameters={}, body=None)
+    assert not stated_in_words(case)
+    case.query["counterpart_id"] = "0"
+    assert stated_in_words(case)
+    case.query["role"] = "any"
+    assert stated_in_words(case)
+    for role in ("participant", "responsible", "promised_to"):
+        case.query["role"] = role
+        assert not stated_in_words(case)
+
+
+def test_only_self_matches_need_a_cross_field_exception():
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/matches"]["POST"],
+                           query={}, path_parameters={"identity_id": "a"}, body={"other_id": "a"})
+    assert stated_in_words(case)
+    case.body["other_id"] = "b"
+    assert not stated_in_words(case)
+
+
+def test_briefing_scope_accounts_for_bounds_even_without_a_viewer():
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/briefing"]["GET"],
+                           query=dict.fromkeys(("since", "as_of", "until"), "0" * 20),
+                           path_parameters={"identity_id": "0"}, body=None)
+    assert stated_in_words(case)
 
 
 def test_unsupported_method_uses_the_declared_operation_for_scope():

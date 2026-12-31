@@ -85,8 +85,8 @@ try:
         sys.exit("Holder opened no window")
     handle = wintypes.HWND(window(first))
     for turn in range(2):  # The event has to work more than once.
-        USER.ShowWindow(handle, MINIMIZE)
-        if not wait_for(lambda: USER.IsIconic(handle), 10):
+        # A window that has only just opened can ignore this, so ask until it's done.
+        if not wait_for(lambda: USER.ShowWindow(handle, MINIMIZE) and USER.IsIconic(handle), 10):
             sys.exit("Holder's window can't be minimised")
         second = start()
         if not wait_for(lambda: second.poll() is not None, 60):

@@ -26,6 +26,7 @@
 #include "github/GitHubSharing.h"
 #include "github/GitHubSignIn.h"
 #include "github/SignInCredentials.h"
+#include "home/DeviceInvitations.h"
 #include "index/FtsIndexer.h"
 #include "index/Reindexer.h"
 #include "llm/LocalModelRunner.h"
@@ -543,6 +544,19 @@ int run_daemon(int argc, char* argv[]) {
             return signals.is_requested();
           },
   }));
+  std::optional<holder::home::DeviceInvitations> device_invitations;
+  if (holder::home::adding_devices_is_on())
+    device_invitations.emplace(holder::home::DeviceInvitationOptions{
+        .db_path = paths.db_path(),
+        .folder = paths.cache_dir / "add-device",
+        .credentials =
+            [&github_sharing] {
+              return holder::github::sign_in_credentials(
+                  github_sharing.sign_in,
+                  std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
+              );
+            },
+    });
   holder::api::HttpServer server(
       bind,
       port,
@@ -555,7 +569,8 @@ int run_daemon(int argc, char* argv[]) {
       concurrency,
       std::move(mcp_access),
       translation_jobs.get(),
-      &github_sharing
+      &github_sharing,
+      device_invitations ? &*device_invitations : nullptr
   );
   const auto bound = server.start();
 
@@ -570,6 +585,9 @@ int run_daemon(int argc, char* argv[]) {
       },
       [&server] {
         return server.open_stream_count() > 0;
+      },
+      [&paths, &secret_store](auto& home_db, auto& home_fts, auto& git, const auto& home) {
+        holder::app::merge_into_home(home_db, home_fts, git, paths, *secret_store, home);
       }
   );
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE

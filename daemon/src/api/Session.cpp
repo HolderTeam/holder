@@ -333,7 +333,9 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    holder::ai::NudgeWording* nudge_wording
+    home::DeviceInvitations* device_invitations,
+    holder::ai::NudgeWording* nudge_wording,
+    TagAssignments* tag_assignments
 )
     : socket_(std::move(socket)),
       db_(db),
@@ -349,7 +351,9 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
-      nudge_wording_(nudge_wording) {}
+      device_invitations_(device_invitations),
+      nudge_wording_(nudge_wording),
+      tag_assignments_(tag_assignments) {}
 
 Session::Session(
     PreparedRequest prepared,
@@ -366,7 +370,9 @@ Session::Session(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    holder::ai::NudgeWording* nudge_wording
+    home::DeviceInvitations* device_invitations,
+    holder::ai::NudgeWording* nudge_wording,
+    TagAssignments* tag_assignments
 )
     : socket_(std::move(prepared.socket)),
       db_(db),
@@ -382,7 +388,9 @@ Session::Session(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
+      device_invitations_(device_invitations),
       nudge_wording_(nudge_wording),
+      tag_assignments_(tag_assignments),
       req_(std::move(prepared.req)),
       request_started_(prepared.request_started),
       path_(std::move(prepared.path)),
@@ -523,7 +531,9 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  translation_jobs_,
                  provider_sessions_,
                  github_sharing_,
-                 nudge_wording_
+                 device_invitations_,
+                 nudge_wording_,
+                 tag_assignments_
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated
     // route has checked is written here, on this request's socket.
@@ -587,11 +597,12 @@ void Session::write_prepared_response(
 
 Session::RequestLane Session::classify_request_lane(const Request& req, const std::string& path) {
   // Initial route-to-lane mapping:
-  // - save: card writes except link graph mutations
+  // - save: card writes except link graph mutations and moves to another project
   // - sync: pulls, pushes, syncs and recovering a project, which other people on it wait for
   // - model: AI runs
   // - background: nudges and other AI and GitHub routes, links/backlinks refresh work, and remote
-  // tests
+  // tests; and moving cards to another project, which copies their files first, for minutes if
+  // they are large. Core locks both projects only once it has the copies.
   // - derived: term statistics, card keyphrases and card connections, over HTTP or MCP, which
   //   count a project's terms
   // - foreground: everything else, AI conversations and the state of a run included
@@ -603,6 +614,7 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                                (path.starts_with("/projects/") &&
                                 (path.ends_with("/github") ||
                                  path.find("/github/") != std::string::npos));
+  const bool is_project_move = is_card_route && path.ends_with("/move-to-project");
   const bool is_link_route = path.find("/links") != std::string::npos ||
                              path.find("/backlinks") != std::string::npos;
   static constexpr std::array<std::string_view, 4> sync{
@@ -622,7 +634,11 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
                            !path.ends_with("/events");
   const bool is_conversation_route = path.starts_with("/ai/threads") ||
                                      path.starts_with("/ai/messages") || is_run_read;
-  const bool is_model_route = path == "/ai/runs" && !is_get_like;
+  const bool is_model_route = !is_get_like && (path == "/ai/runs" ||
+                                               ((path.starts_with("/ai/tag-assignments/") ||
+                                                 path.starts_with("/ai/link-assignments/") ||
+                                                 path.starts_with("/ai/summary-assignments/")) &&
+                                                path.ends_with("/run")));
   const bool is_extraction_preview = path.ends_with("/extractions/preview");
   const bool is_ocr_pack_route = path == "/ocr-packs" ||
                                  (path.starts_with("/ocr-packs/") && path.ends_with("/install"));
@@ -644,13 +660,13 @@ Session::RequestLane Session::classify_request_lane(const Request& req, const st
       (path.ends_with("/cards") || path.ends_with("/edit") || path.ends_with("/connections") ||
        path.ends_with("/plan")))
     return RequestLane::Save;
-  if (is_card_route && !is_get_like && !is_link_route) {
+  if (is_card_route && !is_get_like && !is_link_route && !is_project_move) {
     return RequestLane::Save;
   }
   if (is_sync_route) return RequestLane::Sync;
   if (is_model_route) return RequestLane::Model;
   if (is_conversation_route) return RequestLane::Foreground;
-  if (is_ai_route || is_github_route || is_link_route || is_remote_test_route ||
+  if (is_ai_route || is_github_route || is_link_route || is_project_move || is_remote_test_route ||
       is_extraction_preview || is_ocr_pack_route) {
     return RequestLane::Background;
   }

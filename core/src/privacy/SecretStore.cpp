@@ -1,5 +1,6 @@
 #include "privacy/SecretStore.h"
 
+#include "platform/Fs.h"
 #include "privacy/CryptoService.h"
 #include "privacy/PlatformKeyring.h"
 
@@ -114,17 +115,9 @@ void write_json(const std::filesystem::path& path, const nlohmann::json& body) {
       // LCOV_EXCL_STOP
     }
   }
-  std::error_code ec;
-  std::filesystem::rename(temporary, path, ec);
-#ifdef _WIN32
-  if (ec && std::filesystem::exists(path)) {
-    std::filesystem::remove(path, ec);
-    if (!ec) std::filesystem::rename(temporary, path, ec);
-  }
-#endif
+  const auto ec = holder::core::replace_file(temporary, path);
   if (ec) {
     // LCOV_EXCL_START
-    std::filesystem::remove(temporary);
     throw std::runtime_error("failed to replace secret metadata file: " + ec.message());
     // LCOV_EXCL_STOP
   }

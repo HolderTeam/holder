@@ -163,6 +163,28 @@
         Last user-resized width for Asset Preview. Zero means automatic width.
       </description>
     </key>
+    <key name="card-details-width" type="i">
+      <default>0</default>
+      <summary>Card Details width in pixels</summary>
+      <description>
+        Last user-resized width for Card Details. Zero means automatic width.
+      </description>
+    </key>
+    <key name="place-pinned" type="b">
+      <default>false</default>
+      <summary>Keep a project's place open above the card</summary>
+      <description>
+        Whether a project's place, such as the Flowboard, stays open above the card when the window is tall enough.
+      </description>
+    </key>
+    <key name="place-share" type="d">
+      <range min="0.1" max="0.9"/>
+      <default>0.5</default>
+      <summary>How much of the height a project's place takes above the card</summary>
+      <description>
+        Follows the divider between a project's place and the card under it.
+      </description>
+    </key>
     <key name="tiny-close-streak" type="i">
       <default>0</default>
       <summary>Consecutive closes with tiny window size</summary>

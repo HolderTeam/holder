@@ -188,6 +188,16 @@ Card move_card(holder_context& context, std::string project_id, std::string card
   return card;
 }
 
+CardsMoved move_card_to_project(
+    holder_context& context, std::string project_id, std::string card_id, const CardMoveToProject& destination
+) {
+  auto card = live_card(context, project_id, card_id);
+  if (destination.project_id == project_id) throw InvalidMove("the card is in that project already");
+  card.project_id = destination.project_id;
+  card.card_id = "moved-" + card_id;
+  return {card, {{card_id, card.card_id}}, {"person"}};
+}
+
 
 Card add_card_tag(holder_context& context, std::string project_id, std::string card_id, std::string tag) {
   if (tag.front() == '#') throw InvalidArgument("not a tag: " + tag);
@@ -301,6 +311,12 @@ std::vector<Milestone> remove_card_milestone(holder_context& context, std::strin
   });
   return list_card_milestones(context, project_id, card_id);
 }
+
+Page<Milestone> list_identity_milestones(
+    holder_context&, std::string, std::string, ListIdentityMilestonesRole, std::optional<std::string>,
+    ListIdentityMilestonesOutcome, std::optional<std::string>, std::optional<std::string>,
+    std::optional<std::string>, std::optional<std::string>, std::optional<long long>,
+    std::optional<long long>, std::int32_t, std::optional<std::string>) { return {}; }
 
 std::vector<Milestone> list_milestones_by_day(holder_context& context, std::string project_id, std::string first_day,
                                               std::string last_day, std::optional<std::string> role) {
@@ -484,6 +500,14 @@ HomeProject ensure_home_project(holder_context& context) {
   home.name = std::string(HOME_PROJECT_NAME);
   return {create_project(context, home)};
 }
+
+HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin{code, code}; }
+
+void ask_to_join_home(holder_context&, std::string, std::string) {}
+
+HomeJoinProgress check_joining_home(holder_context&, bool) { return HomeJoinProgress{}; }
+
+void stop_joining_home(holder_context&) {}
 
 Project import_project(holder_context& context, std::string project_root) {
   NewProject project;
@@ -821,6 +845,9 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(holder_context& c
 }
 
 Identity create_identity(holder_context&, std::string) { return {}; }
+IdentityBriefing get_identity_briefing(holder_context&, std::string, std::string, std::string,
+                                        std::string, std::string, std::optional<std::string>,
+                                        std::int32_t) { return {}; }
 Identity get_identity(holder_context&, std::string, std::string) { return {}; }
 Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::string, std::int32_t,
                                           std::optional<std::string>) { return {}; }
@@ -833,6 +860,16 @@ Identity set_preferred_name(holder_context&, std::string, std::string, const Pre
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+Claim propose_identity_match(holder_context&, std::string, std::string, const IdentityMatchProposal&) { return {}; }
+Claim decide_identity_match(holder_context&, std::string, std::string, const IdentityMatchReview&) { return {}; }
+IdentityGroup get_identity_group(holder_context&, std::string, std::string) { return {}; }
+Claim add_resource_attribution(holder_context&, std::string, std::string, const NewResourceAttribution&) { return {}; }
+Page<Claim> list_resource_attributions(holder_context&, std::string, std::string,
+                                        std::optional<ListResourceAttributionsRole>, std::int32_t,
+                                        std::optional<std::string>) { return {}; }
+Page<Claim> list_identity_attributions(holder_context&, std::string, std::string,
+                                        std::optional<ListIdentityAttributionsRole>, std::int32_t,
+                                        std::optional<std::string>) { return {}; }
 Page<Claim> list_claims(holder_context&, std::string, ListClaimsObjectType, std::string,
                         ListClaimsScope, std::int32_t, std::optional<std::string>) { return {}; }
 

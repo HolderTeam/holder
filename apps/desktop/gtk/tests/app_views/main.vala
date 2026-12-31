@@ -50,9 +50,11 @@ public static int main(string[] args) {
     register_recovery_file_dialog_tests();
     register_sync_overview_tests();
     register_missing_projects_tests();
+    register_add_device_tests();
     register_card_titles_tests();
     register_overrides_settings_tests();
     register_workspace_pane_tests();
+    register_project_places_tests();
     register_window_tests();
     register_lifetime_tests();
 #if HOLDER_TERMINAL_VTE

@@ -38,7 +38,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         var root = yield client.request_json("GET", path, null, null);
         string? language = null;
         try {
-            language = (yield client.get_primary_translation_settings()).language;
+            language = (yield client.get_primary_translation_settings()).language_in(project_id);
         } catch (Error e) {
             debug("Could not read preferred PDF title language: %s", e.message);
         }
@@ -101,7 +101,7 @@ public class ApiClientResourcesEndpoints : Object { // LCOV_EXCL_BR_LINE: declar
         query.insert("asset_id", asset.asset_id);
         query.insert("ocr_language", language);
         if (extraction_id != null) query.insert("extraction_id", extraction_id);
-        var root = yield client.request_ocr_preview(extractions_path(project_id) + "/preview", query);
+        var root = yield client.post_slow_json(extractions_path(project_id) + "/preview", null, query);
         var data = ApiParsersCommon.object_member_or_null(root, "data");
         var result = data == null ? null : ApiParsersCommon.object_member_or_null(data, "result");
         if (result == null || !matches_pdf_source(result, asset)) {

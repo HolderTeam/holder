@@ -82,13 +82,6 @@ internal class ToolboxEventOrchestrator : Object {
                 tool_id,
                 segment_index,
                 project_id,
-                card_id,
-                (id) => {
-                    selection_intent_orchestrator.open_card_with_transition.begin(
-                        id,
-                        "toolbox-breadcrumb-card-open"
-                    );
-                },
                 (id) => {
                     sink.show_tool_help_page(id);
                 }

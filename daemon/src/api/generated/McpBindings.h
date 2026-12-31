@@ -129,6 +129,85 @@ template <> struct codec<holder::contract::ListClaimsScope> {
   }
 };
 
+template <> struct codec<holder::contract::ListIdentityAttributionsRole> {
+  static json encode(holder::contract::ListIdentityAttributionsRole value) {
+    switch (value) {
+    case holder::contract::ListIdentityAttributionsRole::Creator:
+      return "creator";
+    case holder::contract::ListIdentityAttributionsRole::Sender:
+      return "sender";
+    case holder::contract::ListIdentityAttributionsRole::Recipient:
+      return "recipient";
+    case holder::contract::ListIdentityAttributionsRole::DepictedPerson:
+      return "depicted_person";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ListIdentityAttributionsRole decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "creator") return holder::contract::ListIdentityAttributionsRole::Creator;
+    if (text == "sender") return holder::contract::ListIdentityAttributionsRole::Sender;
+    if (text == "recipient") return holder::contract::ListIdentityAttributionsRole::Recipient;
+    if (text == "depicted_person")
+      return holder::contract::ListIdentityAttributionsRole::DepictedPerson;
+    throw std::invalid_argument("must be one of creator, sender, recipient, depicted_person");
+  }
+};
+
+template <> struct codec<holder::contract::ListIdentityMilestonesRole> {
+  static json encode(holder::contract::ListIdentityMilestonesRole value) {
+    switch (value) {
+    case holder::contract::ListIdentityMilestonesRole::Any:
+      return "any";
+    case holder::contract::ListIdentityMilestonesRole::Participant:
+      return "participant";
+    case holder::contract::ListIdentityMilestonesRole::Responsible:
+      return "responsible";
+    case holder::contract::ListIdentityMilestonesRole::PromisedTo:
+      return "promised_to";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ListIdentityMilestonesRole decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "any") return holder::contract::ListIdentityMilestonesRole::Any;
+    if (text == "participant") return holder::contract::ListIdentityMilestonesRole::Participant;
+    if (text == "responsible") return holder::contract::ListIdentityMilestonesRole::Responsible;
+    if (text == "promised_to") return holder::contract::ListIdentityMilestonesRole::PromisedTo;
+    throw std::invalid_argument("must be one of any, participant, responsible, promised_to");
+  }
+};
+
+template <> struct codec<holder::contract::ListIdentityMilestonesOutcome> {
+  static json encode(holder::contract::ListIdentityMilestonesOutcome value) {
+    switch (value) {
+    case holder::contract::ListIdentityMilestonesOutcome::Any:
+      return "any";
+    case holder::contract::ListIdentityMilestonesOutcome::Outstanding:
+      return "outstanding";
+    case holder::contract::ListIdentityMilestonesOutcome::Completed:
+      return "completed";
+    case holder::contract::ListIdentityMilestonesOutcome::Cancelled:
+      return "cancelled";
+    case holder::contract::ListIdentityMilestonesOutcome::Skipped:
+      return "skipped";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ListIdentityMilestonesOutcome decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "any") return holder::contract::ListIdentityMilestonesOutcome::Any;
+    if (text == "outstanding") return holder::contract::ListIdentityMilestonesOutcome::Outstanding;
+    if (text == "completed") return holder::contract::ListIdentityMilestonesOutcome::Completed;
+    if (text == "cancelled") return holder::contract::ListIdentityMilestonesOutcome::Cancelled;
+    if (text == "skipped") return holder::contract::ListIdentityMilestonesOutcome::Skipped;
+    throw std::invalid_argument("must be one of any, outstanding, completed, cancelled, skipped");
+  }
+};
+
 template <> struct codec<holder::contract::ListProjectHistoryKind> {
   static json encode(holder::contract::ListProjectHistoryKind value) {
     switch (value) {
@@ -160,6 +239,32 @@ template <> struct codec<holder::contract::ListProjectHistoryKind> {
     throw std::invalid_argument(
         "must be one of card, resource, location, ai_data, project_settings, unknown"
     );
+  }
+};
+
+template <> struct codec<holder::contract::ListResourceAttributionsRole> {
+  static json encode(holder::contract::ListResourceAttributionsRole value) {
+    switch (value) {
+    case holder::contract::ListResourceAttributionsRole::Creator:
+      return "creator";
+    case holder::contract::ListResourceAttributionsRole::Sender:
+      return "sender";
+    case holder::contract::ListResourceAttributionsRole::Recipient:
+      return "recipient";
+    case holder::contract::ListResourceAttributionsRole::DepictedPerson:
+      return "depicted_person";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::ListResourceAttributionsRole decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "creator") return holder::contract::ListResourceAttributionsRole::Creator;
+    if (text == "sender") return holder::contract::ListResourceAttributionsRole::Sender;
+    if (text == "recipient") return holder::contract::ListResourceAttributionsRole::Recipient;
+    if (text == "depicted_person")
+      return holder::contract::ListResourceAttributionsRole::DepictedPerson;
+    throw std::invalid_argument("must be one of creator, sender, recipient, depicted_person");
   }
 };
 
@@ -230,6 +335,10 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
     static constexpr std::string_view fields[] = {"claim_id"};
     return fields;
   }
+  if (name == "add_resource_attribution") {
+    static constexpr std::string_view fields[] = {"claim_id"};
+    return fields;
+  }
   if (name == "create_card") {
     static constexpr std::string_view fields[] = {"card_id"};
     return fields;
@@ -242,16 +351,26 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
     static constexpr std::string_view fields[] = {"resource_id"};
     return fields;
   }
+  if (name == "decide_identity_match") {
+    static constexpr std::string_view fields[] = {"claim_id"};
+    return fields;
+  }
+  if (name == "propose_identity_match") {
+    static constexpr std::string_view fields[] = {"claim_id"};
+    return fields;
+  }
   return {};
 }
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
-         name == "add_claim" || name == "attach_card_resource" || name == "create_card" ||
-         name == "create_identity" || name == "create_resource" || name == "create_translation" ||
-         name == "delete_project_trash_item" || name == "delete_resource" ||
-         name == "detach_card_resource" || name == "keep_both_card_versions" ||
-         name == "move_card" || name == "remove_card_link" || name == "remove_card_milestone" ||
-         name == "remove_card_tag" || name == "restore_card" ||
+         name == "add_claim" || name == "add_resource_attribution" ||
+         name == "attach_card_resource" || name == "create_card" || name == "create_identity" ||
+         name == "create_resource" || name == "create_translation" ||
+         name == "decide_identity_match" || name == "delete_project_trash_item" ||
+         name == "delete_resource" || name == "detach_card_resource" ||
+         name == "keep_both_card_versions" || name == "move_card" ||
+         name == "propose_identity_match" || name == "remove_card_link" ||
+         name == "remove_card_milestone" || name == "remove_card_tag" || name == "restore_card" ||
          name == "restore_card_history_snapshot" || name == "restore_resource_history_snapshot" ||
          name == "set_preferred_name" || name == "trash_card" || name == "update_card" ||
          name == "update_card_milestone" || name == "update_resource" || name == "withdraw_claim";
@@ -412,6 +531,43 @@ inline nlohmann::json invoke_tool(
     auto claim = codec<holder::contract::NewClaim>::decode(arguments.at("claim"));
     authorize_project(project_id);
     return json{{"data", encode(holder::contract::add_claim(context, std::move(project_id), claim))}
+    };
+  }
+  if (tool_name == "add_resource_attribution") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id" && it.key() != "attribution")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("attribution")) throw std::invalid_argument("attribution is required");
+    auto attribution = codec<holder::contract::NewResourceAttribution>::decode(
+        arguments.at("attribution")
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::add_resource_attribution(
+             context,
+             std::move(project_id),
+             std::move(resource_id),
+             attribution
+         ))}
     };
   }
   if (tool_name == "attach_card_resource") {
@@ -586,6 +742,41 @@ inline nlohmann::json invoke_tool(
     return json{
         {"data",
          encode(holder::contract::create_translation(context, std::move(project_id), translation))}
+    };
+  }
+  if (tool_name == "decide_identity_match") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "claim_id" && it.key() != "review")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("claim_id")) throw std::invalid_argument("claim_id is required");
+    auto claim_id = check_text(
+        decode_field<std::string>(arguments.at("claim_id"), "claim_id"),
+        "claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("review")) throw std::invalid_argument("review is required");
+    auto review = codec<holder::contract::IdentityMatchReview>::decode(arguments.at("review"));
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::decide_identity_match(
+             context,
+             std::move(project_id),
+             std::move(claim_id),
+             review
+         ))}
     };
   }
   if (tool_name == "delete_project_trash_item") {
@@ -1019,6 +1210,99 @@ inline nlohmann::json invoke_tool(
          encode(
              holder::contract::get_identity(context, std::move(project_id), std::move(identity_id))
          )}
+    };
+  }
+  if (tool_name == "get_identity_briefing") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "since" &&
+          it.key() != "as_of" && it.key() != "until" && it.key() != "viewer_id" &&
+          it.key() != "limit")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("since")) throw std::invalid_argument("since is required");
+    auto since =
+        check_text(decode_field<std::string>(arguments.at("since"), "since"), "since", 20, 25);
+    if (!arguments.contains("as_of")) throw std::invalid_argument("as_of is required");
+    auto as_of =
+        check_text(decode_field<std::string>(arguments.at("as_of"), "as_of"), "as_of", 20, 25);
+    if (!arguments.contains("until")) throw std::invalid_argument("until is required");
+    auto until =
+        check_text(decode_field<std::string>(arguments.at("until"), "until"), "until", 20, 25);
+    std::optional<std::string> viewer_id;
+    if (const auto value = arguments.find("viewer_id");
+        value != arguments.end() && !value->is_null())
+      viewer_id = check_text(
+          decode_field<std::string>(*value, "viewer_id"),
+          "viewer_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(5)), "limit"),
+        "limit",
+        1,
+        20
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_identity_briefing(
+             context,
+             std::move(project_id),
+             std::move(identity_id),
+             std::move(since),
+             std::move(as_of),
+             std::move(until),
+             std::move(viewer_id),
+             limit
+         ))}
+    };
+  }
+  if (tool_name == "get_identity_group") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::get_identity_group(
+             context,
+             std::move(project_id),
+             std::move(identity_id)
+         ))}
     };
   }
   if (tool_name == "get_resource") {
@@ -1636,6 +1920,58 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (tool_name == "list_identity_attributions") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "role" &&
+          it.key() != "limit" && it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    std::optional<holder::contract::ListIdentityAttributionsRole> role;
+    if (const auto value = arguments.find("role"); value != arguments.end() && !value->is_null())
+      role = decode_field<holder::contract::ListIdentityAttributionsRole>(*value, "role");
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(100)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_identity_attributions(
+             context,
+             std::move(project_id),
+             std::move(identity_id),
+             role,
+             limit,
+             std::move(cursor)
+         ))}
+    };
+  }
   if (tool_name == "list_identity_backlinks") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "identity_id")
@@ -1668,6 +2004,116 @@ inline nlohmann::json invoke_tool(
       return link.source_project_id != project_id || link.target_project_id != project_id;
     });
     return json{{"data", encode(links)}};
+  }
+  if (tool_name == "list_identity_milestones") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "role" &&
+          it.key() != "counterpart_id" && it.key() != "outcome" && it.key() != "kind" &&
+          it.key() != "date_role" && it.key() != "first_day" && it.key() != "last_day" &&
+          it.key() != "first_instant" && it.key() != "last_instant" && it.key() != "limit" &&
+          it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    auto role = decode_field<holder::contract::ListIdentityMilestonesRole>(
+        arguments.value("role", json("any")),
+        "role"
+    );
+    std::optional<std::string> counterpart_id;
+    if (const auto value = arguments.find("counterpart_id");
+        value != arguments.end() && !value->is_null())
+      counterpart_id = check_text(
+          decode_field<std::string>(*value, "counterpart_id"),
+          "counterpart_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    auto outcome = decode_field<holder::contract::ListIdentityMilestonesOutcome>(
+        arguments.value("outcome", json("any")),
+        "outcome"
+    );
+    std::optional<std::string> kind;
+    if (const auto value = arguments.find("kind"); value != arguments.end() && !value->is_null())
+      kind = check_text(
+          decode_field<std::string>(*value, "kind"),
+          "kind",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    std::optional<std::string> date_role;
+    if (const auto value = arguments.find("date_role");
+        value != arguments.end() && !value->is_null())
+      date_role = check_text(
+          decode_field<std::string>(*value, "date_role"),
+          "date_role",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    std::optional<std::string> first_day;
+    if (const auto value = arguments.find("first_day");
+        value != arguments.end() && !value->is_null())
+      first_day = check_text(decode_field<std::string>(*value, "first_day"), "first_day", 10, 10);
+    std::optional<std::string> last_day;
+    if (const auto value = arguments.find("last_day");
+        value != arguments.end() && !value->is_null())
+      last_day = check_text(decode_field<std::string>(*value, "last_day"), "last_day", 10, 10);
+    std::optional<long long> first_instant;
+    if (const auto value = arguments.find("first_instant");
+        value != arguments.end() && !value->is_null())
+      first_instant = decode_field<long long>(*value, "first_instant");
+    std::optional<long long> last_instant;
+    if (const auto value = arguments.find("last_instant");
+        value != arguments.end() && !value->is_null())
+      last_instant = decode_field<long long>(*value, "last_instant");
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(100)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_identity_milestones(
+             context,
+             std::move(project_id),
+             std::move(identity_id),
+             role,
+             std::move(counterpart_id),
+             outcome,
+             std::move(kind),
+             std::move(date_role),
+             std::move(first_day),
+             std::move(last_day),
+             first_instant,
+             last_instant,
+             limit,
+             std::move(cursor)
+         ))}
+    };
   }
   if (tool_name == "list_milestones_by_day") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
@@ -1821,6 +2267,58 @@ inline nlohmann::json invoke_tool(
         {"data", encode(holder::contract::list_project_tags(context, std::move(project_id)))}
     };
   }
+  if (tool_name == "list_resource_attributions") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "resource_id" && it.key() != "role" &&
+          it.key() != "limit" && it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("resource_id")) throw std::invalid_argument("resource_id is required");
+    auto resource_id = check_text(
+        decode_field<std::string>(arguments.at("resource_id"), "resource_id"),
+        "resource_id",
+        4,
+        std::numeric_limits<std::size_t>::max()
+    );
+    std::optional<holder::contract::ListResourceAttributionsRole> role;
+    if (const auto value = arguments.find("role"); value != arguments.end() && !value->is_null())
+      role = decode_field<holder::contract::ListResourceAttributionsRole>(*value, "role");
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(100)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_resource_attributions(
+             context,
+             std::move(project_id),
+             std::move(resource_id),
+             role,
+             limit,
+             std::move(cursor)
+         ))}
+    };
+  }
   if (tool_name == "list_resource_backlinks") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "resource_id")
@@ -1966,6 +2464,42 @@ inline nlohmann::json invoke_tool(
          encode(
              holder::contract::move_card(context, std::move(project_id), std::move(card_id), move)
          )}
+    };
+  }
+  if (tool_name == "propose_identity_match") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "identity_id" && it.key() != "proposal")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("identity_id")) throw std::invalid_argument("identity_id is required");
+    auto identity_id = check_text(
+        decode_field<std::string>(arguments.at("identity_id"), "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("proposal")) throw std::invalid_argument("proposal is required");
+    auto proposal = codec<holder::contract::IdentityMatchProposal>::decode(arguments.at("proposal")
+    );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::propose_identity_match(
+             context,
+             std::move(project_id),
+             std::move(identity_id),
+             proposal
+         ))}
     };
   }
   if (tool_name == "remove_card_link") {

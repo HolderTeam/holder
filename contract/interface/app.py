@@ -11,13 +11,14 @@ from .cards import operations as card_operations
 from .cards.errors import HierarchyInvalid, InvalidMove
 from .daemon import operations as daemon_operations
 from .documents import operations as document_operations
-from .errors import Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
+from .errors import AccessDenied, Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, NotFound, RepositoryLocked
 from .events import operations as event_operations
 from .extractions import operations as extraction_operations
 from .git import operations as git_operations
 from .github import operations as github_operations
 from .history import operations as history_operations
 from .history.errors import HistoryKeyUnavailable, HistoryResponseTooLarge, HistoryUnavailable, RevisionAmbiguous
+from .home import operations as home_operations
 from .identities import operations as identity_operations
 from .links import operations as link_operations
 from .locations import operations as location_operations
@@ -44,6 +45,7 @@ contract = Contract(errors={
     RecoveryTokenInvalid: (400, 4001),
     RebuildFailed: (400, 4002),
     RecoveryTokenFromAnotherVersion: (400, 4003),
+    AccessDenied: (403, 4030),
     NotFound: (404, 4040),
     Conflict: (409, 4090),
     # The project's state rules the request out until its key is restored.
@@ -84,5 +86,6 @@ event_operations.register(contract)
 document_operations.register(contract)
 ai_operations.register(contract)
 github_operations.register(contract)
+home_operations.register(contract)
 
 app = contract.app

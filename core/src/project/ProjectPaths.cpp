@@ -6,6 +6,12 @@
 
 namespace holder::core {
 
+namespace {
+
+constexpr std::size_t kLongestSlug = 64;
+
+} // namespace
+
 std::string slugify(const std::string& input) {
   std::string out;
   bool prev_dash = false;
@@ -34,6 +40,8 @@ std::string slugify(const std::string& input) {
       }
     }
   }
+  // Windows allows 260 characters for a whole path, and Git needs some of them inside this folder.
+  if (out.size() > kLongestSlug) out.resize(kLongestSlug);
   while (!out.empty() && out.back() == '-') {
     out.pop_back();
   }

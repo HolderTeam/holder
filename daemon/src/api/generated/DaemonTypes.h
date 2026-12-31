@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
-// git, github, history, identities, language, links, locations, maintenance, messages, milestones,
-// pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
-// compiler. Do not edit; change the contract, then run make -C contract update.
+// git, github, history, home, identities, language, links, locations, maintenance, messages,
+// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon boundary records and handler signatures.
 #pragma once
@@ -40,6 +40,9 @@ class SessionManager;
 namespace holder::github {
 struct GitHubSharing;
 }
+namespace holder::home {
+class DeviceInvitations;
+}
 
 namespace holder::api::support {
 class EventService;
@@ -48,6 +51,21 @@ struct RequestSocket;
 
 namespace holder::api {
 class TranslationPreviewJobs;
+class TagAssignments;
+struct HomeInvitation {
+  std::string invitation_id{};
+  std::string status{};
+  std::optional<std::string> code{};
+  std::optional<std::string> device_name{};
+  bool wrong_number{};
+  std::optional<long long> expires_at{};
+  std::optional<std::string> message{};
+};
+
+struct HomeInvitationNumber {
+  std::string number{};
+};
+
 struct GitHubAccount {
   long long account_id{};
   std::string login{};
@@ -724,6 +742,114 @@ struct CardLinkDeleteRequest {
   std::optional<std::optional<std::string>> kind{};
 };
 
+struct AiTagSelection {
+  std::string project_id{};
+  std::vector<std::string> card_ids{};
+  std::vector<std::string> tags{};
+  std::string runner_id{};
+  std::string model{};
+};
+
+struct AiTagPermission {
+  std::string assignment_id{};
+  std::string project_id{};
+  std::string project_name{};
+  std::vector<std::string> card_ids{};
+  std::vector<std::string> tags{};
+  std::string runner_id{};
+  std::string model{};
+  std::string account{};
+  long long expires_at{};
+  long long max_calls{};
+  long long max_changes{};
+  long long calls{};
+  long long changed{};
+  long long processed{};
+  std::string status{};
+  std::string confirmation{};
+};
+
+struct AiTagPermissions {
+  bool ok{};
+  std::vector<holder::api::AiTagPermission> data{};
+};
+
+struct AiTagConfirmation {
+  std::string confirmation{};
+};
+
+struct AiTagStop {
+  bool revoke{};
+};
+
+struct AiLinkSelection {
+  std::string project_id{};
+  std::vector<std::string> card_ids{};
+  std::string target_id{};
+  std::string runner_id{};
+  std::string model{};
+};
+
+struct AiLinkPermission {
+  std::string assignment_id{};
+  std::string project_id{};
+  std::string project_name{};
+  std::vector<std::string> card_ids{};
+  std::vector<std::string> source_titles{};
+  std::string target_id{};
+  std::string target_title{};
+  std::string runner_id{};
+  std::string model{};
+  std::string account{};
+  long long expires_at{};
+  long long max_calls{};
+  long long max_changes{};
+  long long calls{};
+  long long changed{};
+  long long processed{};
+  std::string status{};
+  std::string confirmation{};
+};
+
+struct AiLinkPermissions {
+  bool ok{};
+  std::vector<holder::api::AiLinkPermission> data{};
+};
+
+struct AiSummarySelection {
+  std::string project_id{};
+  std::vector<std::string> card_ids{};
+  std::string parent_id{};
+  std::string runner_id{};
+  std::string model{};
+};
+
+struct AiSummaryPermission {
+  std::string assignment_id{};
+  std::string project_id{};
+  std::string project_name{};
+  std::vector<std::string> card_ids{};
+  std::vector<std::string> source_titles{};
+  std::string parent_id{};
+  std::string parent_title{};
+  std::string runner_id{};
+  std::string model{};
+  std::string account{};
+  long long expires_at{};
+  long long max_calls{};
+  long long max_changes{};
+  long long calls{};
+  long long changed{};
+  long long processed{};
+  std::string status{};
+  std::string confirmation{};
+};
+
+struct AiSummaryPermissions {
+  bool ok{};
+  std::vector<holder::api::AiSummaryPermission> data{};
+};
+
 struct AiAssignmentChange {
   std::string kind{};
   std::string card_id{};
@@ -732,6 +858,7 @@ struct AiAssignmentChange {
   std::string commit_oid{};
   std::string undo_status{};
   std::string undo_oid{};
+  std::optional<std::optional<std::string>> source_id{};
 };
 
 struct AiAssignment {
@@ -740,12 +867,40 @@ struct AiAssignment {
   std::string approved_by{};
   long long approved_at{};
   std::vector<holder::api::AiAssignmentChange> changes{};
+  std::string delegation_status{};
 };
 
 struct AiAssignmentPage {
   bool ok{};
   std::vector<holder::api::AiAssignment> data{};
   std::string next_cursor{};
+};
+
+struct AiAssignmentUndoRequest {
+  std::string project_id{};
+  std::string action{};
+  std::vector<std::string> saves{};
+  std::vector<std::string> trash{};
+  std::string preview{};
+};
+
+struct AiAssignmentUndoChange {
+  std::string commit_oid{};
+  std::string status{};
+  std::string title{};
+  std::string value{};
+  std::optional<std::string> target_title{};
+};
+
+struct AiAssignmentUndo {
+  std::string preview{};
+  std::string head_oid{};
+  std::vector<holder::api::AiAssignmentUndoChange> changes{};
+};
+
+struct AiAssignmentUndoResponse {
+  bool ok{};
+  holder::api::AiAssignmentUndo data{};
 };
 
 struct AiPlanChange {
@@ -1040,14 +1195,24 @@ struct TranslationGpuPreference {
   bool enabled{};
 };
 
+struct ProjectTranslationTarget {
+  std::string project_id{};
+  std::string language{};
+};
+
 struct PrimaryTranslationSettings {
   std::string language{};
   std::vector<std::string> supported_languages{};
+  std::vector<holder::api::ProjectTranslationTarget> project_languages{};
 };
 
 struct PrimaryTranslationLanguage {
   std::string language{};
   bool seed_if_unset{false};
+};
+
+struct ProjectTranslationLanguage {
+  std::optional<std::string> language{};
 };
 
 struct AutomaticPdfTranslationNeeds {
@@ -1100,6 +1265,26 @@ struct ExtractionDecision {
 struct ExtractionPreviewDiscard {
   bool discarded{};
 };
+
+holder::api::HomeInvitation start_home_invitation(
+    holder::home::DeviceInvitations* device_invitations
+);
+
+holder::api::HomeInvitation get_home_invitation(
+    holder::home::DeviceInvitations* device_invitations,
+    std::string invitation_id
+);
+
+holder::api::HomeInvitation type_home_invitation_number(
+    holder::home::DeviceInvitations* device_invitations,
+    std::string invitation_id,
+    holder::api::HomeInvitationNumber request
+);
+
+holder::api::HomeInvitation cancel_home_invitation(
+    holder::home::DeviceInvitations* device_invitations,
+    std::string invitation_id
+);
 
 holder::api::GitHubAccountStatus get_github_account(holder::github::GitHubSharing* github_sharing);
 
@@ -1229,6 +1414,7 @@ holder::api::AiProjectAccessResponse get_ai_project_access(holder::platform::Db&
 
 holder::api::AiProjectAccessResponse set_ai_project_access(
     holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
     holder::api::AiProjectAccessUpdate request
 );
 
@@ -1434,10 +1620,125 @@ holder::api::AiMessageCreateResponse delete_ai_messages_message_id_links(
     holder::api::CardLinkDeleteRequest request
 );
 
+holder::api::AiTagPermissions preview_ai_tags(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    holder::api::AiTagSelection request
+);
+
+holder::api::AiTagPermissions get_ai_tags(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments
+);
+
+holder::api::AiTagPermissions run_ai_tags(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagConfirmation request
+);
+
+holder::api::AiTagPermissions stop_ai_tags(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagStop request
+);
+
+holder::api::AiLinkPermissions preview_ai_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    holder::api::AiLinkSelection request
+);
+
+holder::api::AiLinkPermissions get_ai_links(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments
+);
+
+holder::api::AiLinkPermissions run_ai_links(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagConfirmation request
+);
+
+holder::api::AiLinkPermissions stop_ai_links(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagStop request
+);
+
+holder::api::AiSummaryPermissions preview_ai_summaries(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    holder::api::AiSummarySelection request
+);
+
+holder::api::AiSummaryPermissions get_ai_summaries(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments
+);
+
+holder::api::AiSummaryPermissions run_ai_summaries(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::llm::RunnerRegistry* registry,
+    holder::privacy::SecretStore* secret_store,
+    holder::auth::chadjeopardy::SessionManager* provider_sessions,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagConfirmation request
+);
+
+holder::api::AiSummaryPermissions stop_ai_summaries(
+    holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiTagStop request
+);
+
 holder::api::AiAssignmentPage get_ai_assignments(
     holder::platform::Db& db,
+    holder::api::TagAssignments* tag_assignments,
     std::string project_id,
     std::optional<std::string> cursor
+);
+
+holder::api::AiAssignmentUndoResponse undo_ai_assignment(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    holder::git::GitOps* git_ops,
+    holder::api::TagAssignments* tag_assignments,
+    std::string assignment_id,
+    holder::api::AiAssignmentUndoRequest request
 );
 
 holder::api::AiCardDecisionResponse decide_ai_plan(
@@ -1650,6 +1951,13 @@ holder::api::PrimaryTranslationSettings set_primary_translation_language(
     holder::platform::Db& db,
     holder::api::TranslationPreviewJobs* translation_jobs,
     holder::api::PrimaryTranslationLanguage request
+);
+
+holder::api::PrimaryTranslationSettings set_project_translation_language(
+    holder::platform::Db& db,
+    holder::api::TranslationPreviewJobs* translation_jobs,
+    std::string project_id,
+    holder::api::ProjectTranslationLanguage request
 );
 
 holder::api::AutomaticPdfTranslationNeeds get_automatic_pdf_translation_needs(

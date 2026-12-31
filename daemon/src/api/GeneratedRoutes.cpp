@@ -12,6 +12,7 @@
 #include "api/generated/ContractRoutes.h"
 #include "api/generated/DaemonRoutes.h"
 #include "api/support/HttpResponses.h"
+#include "api/support/StorageProviders.h"
 #include "api/support/StreamServer.h"
 #include "capi/Context.h"
 #include "index/FtsIndexer.h"
@@ -131,7 +132,9 @@ struct Context {
   TranslationPreviewJobs* translation_jobs;
   auth::chadjeopardy::SessionManager* provider_sessions;
   github::GitHubSharing* github_sharing;
+  home::DeviceInvitations* device_invitations;
   holder::ai::NudgeWording* nudge_wording;
+  TagAssignments* tag_assignments;
   // The request's Host header: where the caller reached this daemon.
   std::optional<std::string> host;
   // The request's connection, for a route that streams as it runs.
@@ -264,7 +267,9 @@ bool dispatch_generated_routes(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    holder::ai::NudgeWording* nudge_wording
+    home::DeviceInvitations* device_invitations,
+    holder::ai::NudgeWording* nudge_wording,
+    TagAssignments* tag_assignments
 ) {
   const auto target = req.target();
   std::optional<support::RequestSocket> request_socket;
@@ -282,7 +287,9 @@ bool dispatch_generated_routes(
       translation_jobs,
       provider_sessions,
       github_sharing,
+      device_invitations,
       nudge_wording,
+      tag_assignments,
       req.count(http::field::host) > 0
           ? std::optional<std::string>(std::string(req[http::field::host]))
           : std::nullopt,
@@ -326,6 +333,11 @@ bool dispatch_generated_routes(
     const auto paths = holder::core::Paths::resolve("holder");
     core.projects_root = holder::core::default_projects_root();
     core.registry_path = paths.project_registry_path();
+    if (secret_store != nullptr)
+      core.host_storage = {
+          support::storage_opener(*secret_store),
+          paths.cache_dir / "asset-staging"
+      };
     if (const auto answered = contract_http::dispatch(method, path, req.body(), core)) {
       res = support::json_response(static_cast<http::status>(answered->status), answered->body);
       return true;

@@ -203,6 +203,39 @@ searches return the people on matching milestones. Their `role` filter
 selects a date label such as `due`. A past date says nothing about completion.
 Use the project, card and milestone IDs to return to the source.
 
+### Look up a person's milestones
+
+Use `list_identity_milestones` or
+`GET /projects/{project_id}/identities/{identity_id}/milestones`. Supply the
+person's ID in this project. A client answering a question about “me” can use
+the project's private `get_my_identity` choice if that person is available.
+Never infer the choice from a matching name.
+
+For Bob's ID, use Alice's ID as `counterpart_id` in these queries.
+
+| Question | Bob's `role` | Other filters |
+| --- | --- | --- |
+| What do I owe Alice? | `responsible` | `outcome=outstanding` |
+| What am I waiting for from Alice? | `promised_to` | `outcome=outstanding` |
+| When did we last meet on a recorded calendar day? | `participant` | `kind=meeting&date_role=occurred&last_day=2026-06-30&limit=1` |
+
+Leave out `counterpart_id` to find promises involving anyone. In the last
+example, use the desired cutoff day. A scheduled start alone cannot answer
+that question. The meeting needs an explicit `occurred` date and both
+participants.
+
+A search by day leaves out dates with a time, and a search by instant leaves
+out dates without one. To find when two people last met, search once with
+`last_day` and once with `last_instant` in Unix seconds, then compare the two
+results. If both fall on the same day, the order is unknown.
+
+A date filter requires one date to satisfy its label and all supplied bounds.
+Either bound can be omitted. With bounds the latest matching value comes
+first. Otherwise results are ordered by creation time, newest first. Ties
+use ascending milestone ID. Pass `next_cursor` as `cursor` with the same
+project, people and filters. Each result includes the full milestone once,
+including dates outside the search window and the IDs needed to open the card.
+
 ### What is still outstanding?
 
 A promise is outstanding until someone records an outcome. Once Bob sends
@@ -310,10 +343,223 @@ establishes that two names refer to the same person.
   Pages read the current index. Restart the search after changes that could
   affect the order.
 
+## When two records describe one person
+
+A laptop has an Identity for “Alice Smith” from a conference. A phone has
+one for “A. Smith” from a letter. Both records are now in the same project.
+The names, a shared address and even matching service accounts leave the
+two IDs separate. You can check the evidence before deciding whether the
+records belong together.
+
+1. Call `propose_identity_match` on the laptop record with the phone
+   record's ID as `other_id`. Cite the letter as `source` and supply
+   `asserted_by` if you know who made the suggestion.
+2. Read `get_identity_group` from either record. The pair is `proposed`.
+   Open the claim in `proposal_ids` with `get_claim` to check its source.
+   Only the starting ID appears in `identity_ids` at this point.
+3. Call `decide_identity_match` on the proposal's claim ID. Send
+   `{"decision": "confirm"}` or `{"decision": "decline"}`. This creates a
+   separate claim with its own ID, optional source and optional author.
+4. Read the group again. For a confirmed match, use each ID in
+   `identity_ids` to look up its own cards, works, meetings or promises.
+   Keep the member ID with the evidence. Existing single-person operations
+   still read exactly the record you request.
+
+Group membership is a project read. It leaves both records intact and
+does not change anyone's preferred name, private choice, Git authorship or
+permissions. Reading the group from any member returns the same members
+and evidence. Only the starting `identity_id` changes.
+
+### How Holder decides which links to follow
+
+A proposal is an undated `same_person_as` claim between two distinct
+Identities. A decision is an undated `same_person_decision` text claim
+whose subject is that proposal. Its value is `confirm` or `decline`.
+Use `withdraw_claim` to undo either one. The two properties use these
+same rules through `add_claim`. Neither accepts `corrects` or a validity
+period. Both people must still exist in the project for the link to count.
+
+Holder collects live proposals in both directions for each unordered
+pair, then combines the live decisions on those proposals. A decision
+cannot outlive its proposal in this view. All the claims remain available
+for inspection by ID, even after withdrawal.
+
+| Live decisions across the pair | State | Follow the link |
+| --- | --- | --- |
+| None | `proposed` | No |
+| Only confirmations | `confirmed` | Yes |
+| Only declines | `declined` | No |
+| Both | `disputed` | No |
+
+The group includes all records reachable through confirmed links, once
+each. `matches` includes every pair touching a member, so you can also see
+proposals and disputes at the edge of the group. Check `identity_ids` for
+membership. A person's mere presence in `matches` is insufficient.
+Member IDs and the claim IDs in each list are sorted lexically. Pairs
+appear once, ordered by their smaller ID then their larger ID.
+
+For example, confirm A–B and B–C and all three are connected. Withdraw
+A–B and A stands alone while B and C stay connected. If C–A was also
+confirmed, A can still reach B through C. A decline blocks the direct link
+only. Check other confirmed paths before concluding that two records
+are separate.
+
+If a laptop confirms a proposal while a phone declines it, sync keeps
+both decisions. The pair is disputed regardless of the devices' clocks or
+the order of arrival. Follow `confirmation_ids` and `decline_ids` to see
+who said what about which proposal. Withdraw a mistaken decision by ID to
+let the remaining evidence take effect. Withdrawing the last proposal for
+a pair removes that pair from the view.
+
+Core reads one project snapshot and follows the existing subject and target
+indexes from each member. It stores no merged record or group ID. Rebuild
+and recovery use the ordinary claim files. Recovery remaps the people, the
+proposal referenced by each decision, its source and its author together.
+
+## Who is credited on a Resource
+
+A paper lists `["A. Smith", "Bob Jones"]` under `author`. Another credits
+“Alice Smith”. Importing either list creates no people or matches. Once
+you know which Alice each paper credits, use her project ID for both.
+For the first paper, send this body to
+`POST /projects/{project_id}/resources/{resource_id}/attributions`,
+substituting the IDs of Alice and the card that identifies her.
+
+```json
+{
+  "identity_id": "alice-id",
+  "role": "creator",
+  "credit": {"field": "author", "index": 0, "text": "A. Smith"},
+  "source": {"object_type": "card", "object_id": "title-page-notes"}
+}
+```
+
+Add Bob separately with index 1 and his exact spelling. On a letter use
+`sender` for Alice and `recipient` for Bob. On a photograph someone can be
+both `creator` and `depicted_person`. Multiple claims can name the same
+person or disagree about authorship. Use `asserted_by` to record who
+made each assertion.
+
+Each match is a claim. The subject is the Resource, the property is the
+role, and `value.target` is the Identity. The optional `source` can cite a
+card, Resource, Identity or claim. When you also supply a credit, Holder
+checks the metadata field, zero-based position and exact spelling under
+the project lock. A mismatch returns a conflict without saving anything.
+The attribution then cites a text claim on the same Resource. Open it
+with `get_claim` to see the original spelling and its own source, here the
+title-page notes. Its property is `credit:0:author`, with the entire field
+name after the second colon. The position describes the entry when quoted.
+
+Use `list_identity_attributions` with Alice's ID and `role=creator` to find
+both papers. Use `list_resource_attributions` for the people on one work.
+Both include unwithdrawn relationships in the four roles, including those
+made with `add_claim`, while both endpoints are present. Each result is an
+assertion. Read `get_resource` for the current order of credits. The lists
+use ascending claim ID, default to 100 entries and accept a `limit` of
+1–1,000. Continue with `next_cursor` as `cursor` on the same project,
+endpoint and role.
+
+To correct a mistaken match, post the right person's ID and the same
+role with `replaces` set to the mistaken claim ID. To cite the same
+quotation, pass the original claim's `source` again. Holder withdraws the
+old match and adds the correction with `corrects` in one commit. Another
+attempt to replace an already withdrawn match returns a conflict. For an
+independent interpretation omit `replaces`. Use `withdraw_claim` to
+retract one match without a replacement. Its citation remains readable.
+
+Changing or restoring metadata leaves the claims and their quotations
+alone. Assigning a person leaves the metadata, Resource update time and
+file bytes alone. Deleting the Resource removes it from active lists and
+briefings. `list_claims` and `get_claim` retain the history. The Resource ID
+identifies the work, so restoring the same ID in the same project makes
+its live matches visible again. Give an unrelated import a fresh ID.
+Sync and rebuild use the existing claim files. Recovery rewrites the
+Resource, people, source and correction IDs together.
+
+## Before I see Alice
+
+Use `get_identity_briefing` or
+`GET /projects/{project_id}/identities/{identity_id}/briefing`. Start with a
+confirmed ID from `search_identities`. If Bob is preparing to see Alice,
+supply Alice's ID as `identity_id` and Bob's as `viewer_id`. The viewer
+must be a different person in the same project. An owner client can use an
+available `get_my_identity` choice. The briefing itself never reads that
+private choice.
+
+With Bob as viewer, each meeting requires both participants. Each promise
+requires the opposite roles on the same milestone. Leave out the viewer to
+see Alice's recorded roles involving anyone. In that case the result says
+nothing about which promises involve the caller. The viewer never filters
+card links or Resource claims.
+
+| Section | Reason for inclusion | Order |
+| --- | --- | --- |
+| `recent_cards` | A live card links to Alice. Each link keeps its own role. | Latest card update, then card ID and role |
+| `recent_resources` | An unwithdrawn claim links a Resource to Alice. | Latest Resource update, then Resource ID and claim ID |
+| `recorded_days`, `recorded_instants` | Alice is a participant on a `meeting` with an `occurred` date. | Latest matching occurrence first |
+| `unconfirmed_days`, `unconfirmed_instants` | Alice is a participant on an outstanding `meeting` with a past `start` and no recorded occurrence. | Latest matching start first |
+| `upcoming_days`, `upcoming_instants` | Alice is a participant on an outstanding `meeting` with a `start` at or after `as_of` and no recorded occurrence. | Earliest matching start first |
+| `responsible` | Alice owes Bob work. | Newest open commitment first |
+| `promised_to` | Bob owes Alice work. | Newest open commitment first |
+
+Supply `since`, `as_of` and `until` as RFC 3339 timestamps with seconds and
+explicit offsets. Recent changes and recorded occurrences run from `since`
+through `as_of`, inclusive. Outstanding plans without any `occurred` date
+are unconfirmed for starts from `since` up to but excluding `as_of`, and
+upcoming for starts from `as_of` through `until`, inclusive.
+
+For example, a meeting planned for ten minutes ago and a conference that
+was due to start yesterday and end tomorrow both appear as unconfirmed.
+Neither a start nor an end tells you whether Alice attended. A meeting
+planned for today without a time stays upcoming all day.
+
+The written calendar days and the instants must each be in order. For example,
+`2026-06-01T00:00:00+01:00` starts 1 June for all-day meetings, and
+represents 23:00 UTC on 31 May for timed meetings. This lets a caller keep
+all-day dates separate from exact instants, even across a clock change.
+Open work has no time cutoff. The result always describes current records.
+Moving the window into the past cannot recover an earlier version of a promise.
+
+Each section returns at most `limit` items (default 5, range 1–20). Milestone
+ties use ascending ID. Each milestone carries all its people and dates, even
+those outside the window. Multiple matching dates of the same precision
+produce a single result in that section. A meeting with both kinds of date
+can appear in both sections. Check `more` for the names of sections with
+further matches. Increase the limit or follow the full links, claims or
+milestone searches for that person.
+
+Open the card with `card_id` and find the cited `milestone_id`. For a
+letter, use the Resource as the claim subject, `sender` or `recipient`
+as the property and a reference to Alice as the value. Use `resource_id`
+to open the letter and `claim_id` to check the assertion, its source and
+any limits on its validity. The current label or credit text alone cannot
+identify Alice. A file's update time says nothing about whether a letter
+was delivered or a paper was read. A participant list cannot prove attendance.
+
+Core checks the project key and reads all sections in one SQLite snapshot.
+It uses the card link, claim target and milestone person indexes. Nothing
+is saved by the briefing, and it calls no remote service or language model.
+
 ## Working with people from a script
 
-With a local daemon running, use a **disposable project** for this example.
-Each run adds two people, two cards and several claims to its Git history,
+With a local daemon running, use the [read-only script](../../api/examples/briefing.py)
+to find candidates. Choose the ID after checking the matching notes. The
+briefing covers the last 30 days and the next seven days, plus open work.
+
+```sh
+python3 api/examples/briefing.py PROJECT_ID --find manuscripts
+python3 api/examples/briefing.py PROJECT_ID --person ALICE_ID
+python3 api/examples/briefing.py PROJECT_ID --person ALICE_ID --as-me
+```
+
+The last command uses your saved choice. If there is no available choice,
+it stops without guessing. Both scripts use the Python standard library and
+accept `--server-file PATH` for a custom daemon discovery file.
+
+### Create a demonstration
+
+Use a **disposable project** for this example.
+Each run adds two people, three cards, a milestone and several claims to its Git history,
 then rebuilds this project's local index from its files.
 It uses Python 3 and the standard library. Run it from the repository root,
 substituting the ID of your test project.
@@ -325,10 +571,12 @@ python3 api/examples/people.py PROJECT_ID
 The [script](../../api/examples/people.py) reads the daemon's local server file.
 Use `--server-file PATH` if it is elsewhere. The script creates two people
 named Alice, finds the one from Birmingham by searching for `digitised manuscripts` and
-follows a backlink to a promise. Watch the same ID appear after Alice takes
+follows a backlink to a promise. It opens the paper from her briefing,
+then corrects the sender link to the other Alice. The promise stays with
+the first Alice. Watch the same ID appear after Alice takes
 the name Alice Smith, her role is corrected and the index is rebuilt.
 
-Add `--as-me` to attribute the two meeting claims to yourself. The first time,
+Add `--as-me` to attribute the two meeting claims and the promise to yourself. The first time,
 choose a person by number, type `new` to create an unnamed person, or press
 Return to leave the claims unattributed. On the next run the script reuses
 your choice. The preference stays private. The author ID on each attributed
@@ -342,11 +590,18 @@ same operations for the C API and HTTP. The C functions take the prefix
 | --- | --- | --- |
 | `get_my_identity` | GET /my-identity | Check the owner's private choice and whether the person is available here. |
 | `set_my_identity` | PUT /my-identity | Choose, correct or clear the person using the last seen ID. |
+| `get_identity_briefing` | GET /identities/{identity_id}/briefing | Look up recent evidence, meetings and open work. |
 | `create_identity` | POST /identities | Start with an unnamed person. |
 | `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
 | `get_identity` | GET /identities/{identity_id} | Read the record and its selected name ID. |
 | `list_identity_backlinks` | GET /identities/{identity_id}/backlinks | Find cards referring to this person, newest link first. |
 | `set_preferred_name` | PUT /identities/{identity_id}/preferred-name | Supply the last read `expected_claim_id` and the new `claim_id`. Either can be null. On conflict, read again before choosing. |
+| `propose_identity_match` | POST /identities/{identity_id}/matches | Suggest a second record for this person. |
+| `decide_identity_match` | POST /claims/{claim_id}/decision | Confirm or decline the proposal. |
+| `get_identity_group` | GET /identities/{identity_id}/group | Find the connected records and the evidence for each link. |
+| `add_resource_attribution` | POST /resources/{resource_id}/attributions | Associate a person with a work or replace one match. |
+| `list_resource_attributions` | GET /resources/{resource_id}/attributions | Find the people on a work, optionally by role. |
+| `list_identity_attributions` | GET /identities/{identity_id}/attributions | Find a person's works, optionally by role. |
 | `add_claim` | POST /claims | Record a new claim. Use `corrects` for a correction to the same subject and property. |
 | `get_claim` | GET /claims/{claim_id} | Inspect a particular assertion, including its dates and evidence. |
 | `list_claims` | GET /claims | Supply `object_type` and `object_id`. The default scope is `about`. Use `incoming` for relationships to it or `relationships` for both directions. |

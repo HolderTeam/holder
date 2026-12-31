@@ -3,6 +3,11 @@
 from .ai_assignment import AiAssignment
 from .ai_assignment_change import AiAssignmentChange
 from .ai_assignment_page import AiAssignmentPage
+from .ai_assignment_undo import AiAssignmentUndo
+from .ai_assignment_undo_change import AiAssignmentUndoChange
+from .ai_assignment_undo_request import AiAssignmentUndoRequest
+from .ai_assignment_undo_request_action import AiAssignmentUndoRequestAction
+from .ai_assignment_undo_response import AiAssignmentUndoResponse
 from .ai_card_decision import AiCardDecision
 from .ai_card_decision_action import AiCardDecisionAction
 from .ai_card_decision_response import AiCardDecisionResponse
@@ -14,6 +19,9 @@ from .ai_connection_addition import AiConnectionAddition
 from .ai_connection_addition_kind import AiConnectionAdditionKind
 from .ai_connection_decision import AiConnectionDecision
 from .ai_connection_decision_action import AiConnectionDecisionAction
+from .ai_link_permission import AiLinkPermission
+from .ai_link_permissions import AiLinkPermissions
+from .ai_link_selection import AiLinkSelection
 from .ai_local_model_config_data import AiLocalModelConfigData
 from .ai_local_model_config_response import AiLocalModelConfigResponse
 from .ai_local_model_config_update_request import AiLocalModelConfigUpdateRequest
@@ -99,6 +107,14 @@ from .ai_runner_update_request import AiRunnerUpdateRequest
 from .ai_status_data import AiStatusData
 from .ai_status_response import AiStatusResponse
 from .ai_stream_resync_data import AiStreamResyncData
+from .ai_summary_permission import AiSummaryPermission
+from .ai_summary_permissions import AiSummaryPermissions
+from .ai_summary_selection import AiSummarySelection
+from .ai_tag_confirmation import AiTagConfirmation
+from .ai_tag_permission import AiTagPermission
+from .ai_tag_permissions import AiTagPermissions
+from .ai_tag_selection import AiTagSelection
+from .ai_tag_stop import AiTagStop
 from .ai_thread import AiThread
 from .ai_thread_create_request import AiThreadCreateRequest
 from .ai_thread_create_response import AiThreadCreateResponse
@@ -122,6 +138,8 @@ from .automatic_pdf_translation_needs import AutomaticPdfTranslationNeeds
 from .automatic_pdf_translation_needs_response import (
     AutomaticPdfTranslationNeedsResponse,
 )
+from .briefing_card import BriefingCard
+from .briefing_resource import BriefingResource
 from .bye_response import ByeResponse
 from .calendar import Calendar
 from .calendar_milestone import CalendarMilestone
@@ -161,6 +179,7 @@ from .card_metadata import CardMetadata
 from .card_metadata_response import CardMetadataResponse
 from .card_move import CardMove
 from .card_move_intent import CardMoveIntent
+from .card_move_to_project import CardMoveToProject
 from .card_neighbours import CardNeighbours
 from .card_neighbours_response import CardNeighboursResponse
 from .card_prompt import CardPrompt
@@ -180,6 +199,8 @@ from .card_response import CardResponse
 from .card_summary import CardSummary
 from .card_update import CardUpdate
 from .card_version_to_keep import CardVersionToKeep
+from .cards_moved import CardsMoved
+from .cards_moved_response import CardsMovedResponse
 from .caste_info import CasteInfo
 from .caste_info_name import CasteInfoName
 from .caste_recommended_model import CasteRecommendedModel
@@ -272,6 +293,12 @@ from .get_projects_project_id_claims_scope import GetProjectsProjectIdClaimsScop
 from .get_projects_project_id_history_cards_card_id_compare_mode import (
     GetProjectsProjectIdHistoryCardsCardIdCompareMode,
 )
+from .get_projects_project_id_identities_identity_id_milestones_outcome import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome,
+)
+from .get_projects_project_id_identities_identity_id_milestones_role import (
+    GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole,
+)
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
@@ -328,8 +355,21 @@ from .holder_message_read import HolderMessageRead
 from .holder_message_summary import HolderMessageSummary
 from .holder_message_summary_response import HolderMessageSummaryResponse
 from .holder_message_type import HolderMessageType
+from .home_invitation import HomeInvitation
+from .home_invitation_number import HomeInvitationNumber
+from .home_invitation_response import HomeInvitationResponse
+from .home_invitation_status import HomeInvitationStatus
 from .identity import Identity
+from .identity_briefing import IdentityBriefing
+from .identity_briefing_response import IdentityBriefingResponse
 from .identity_card_match import IdentityCardMatch
+from .identity_group import IdentityGroup
+from .identity_group_response import IdentityGroupResponse
+from .identity_match import IdentityMatch
+from .identity_match_proposal import IdentityMatchProposal
+from .identity_match_review import IdentityMatchReview
+from .identity_match_review_decision import IdentityMatchReviewDecision
+from .identity_match_state import IdentityMatchState
 from .identity_name_match import IdentityNameMatch
 from .identity_page import IdentityPage
 from .identity_page_response import IdentityPageResponse
@@ -368,6 +408,8 @@ from .merged_text_response import MergedTextResponse
 from .milestone import Milestone
 from .milestone_date import MilestoneDate
 from .milestone_list_response import MilestoneListResponse
+from .milestone_page import MilestonePage
+from .milestone_page_response import MilestonePageResponse
 from .milestone_person import MilestonePerson
 from .milestone_person_role import MilestonePersonRole
 from .milestone_resolution import MilestoneResolution
@@ -377,6 +419,7 @@ from .milestone_update import MilestoneUpdate
 from .missing_project import MissingProject
 from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
+from .moved_card import MovedCard
 from .my_identity import MyIdentity
 from .my_identity_choice import MyIdentityChoice
 from .my_identity_response import MyIdentityResponse
@@ -387,6 +430,7 @@ from .new_milestone import NewMilestone
 from .new_project import NewProject
 from .new_project_id_scheme import NewProjectIdScheme
 from .new_resource import NewResource
+from .new_resource_attribution import NewResourceAttribution
 from .new_storage_location import NewStorageLocation
 from .new_translation import NewTranslation
 from .ocr_pack import OcrPack
@@ -404,6 +448,7 @@ from .preferred_location_request import PreferredLocationRequest
 from .preferred_name import PreferredName
 from .primary_translation_language import PrimaryTranslationLanguage
 from .primary_translation_settings import PrimaryTranslationSettings
+from .primary_translation_settings_response import PrimaryTranslationSettingsResponse
 from .privacy_mode import PrivacyMode
 from .project import Project
 from .project_activity import ProjectActivity
@@ -429,6 +474,8 @@ from .project_settings_response import ProjectSettingsResponse
 from .project_settings_update import ProjectSettingsUpdate
 from .project_storage_location import ProjectStorageLocation
 from .project_storage_location_response import ProjectStorageLocationResponse
+from .project_translation_language import ProjectTranslationLanguage
+from .project_translation_target import ProjectTranslationTarget
 from .project_update import ProjectUpdate
 from .pull_changes import PullChanges
 from .pull_clash import PullClash
@@ -459,6 +506,7 @@ from .remote_test_result_response import RemoteTestResultResponse
 from .remote_test_result_status import RemoteTestResultStatus
 from .resource import Resource
 from .resource_asset import ResourceAsset
+from .resource_credit import ResourceCredit
 from .resource_history_metadata import ResourceHistoryMetadata
 from .resource_history_page import ResourceHistoryPage
 from .resource_history_page_response import ResourceHistoryPageResponse
@@ -472,6 +520,7 @@ from .resource_history_snapshot_response import ResourceHistorySnapshotResponse
 from .resource_list_response import ResourceListResponse
 from .resource_metadata import ResourceMetadata
 from .resource_response import ResourceResponse
+from .resource_role import ResourceRole
 from .resource_update import ResourceUpdate
 from .runner_capabilities_data import RunnerCapabilitiesData
 from .runner_capabilities_response import RunnerCapabilitiesResponse
@@ -556,6 +605,11 @@ __all__ = (
     "AiAssignment",
     "AiAssignmentChange",
     "AiAssignmentPage",
+    "AiAssignmentUndo",
+    "AiAssignmentUndoChange",
+    "AiAssignmentUndoRequest",
+    "AiAssignmentUndoRequestAction",
+    "AiAssignmentUndoResponse",
     "AiCardDecision",
     "AiCardDecisionAction",
     "AiCardDecisionResponse",
@@ -567,6 +621,9 @@ __all__ = (
     "AiConnectionAdditionKind",
     "AiConnectionDecision",
     "AiConnectionDecisionAction",
+    "AiLinkPermission",
+    "AiLinkPermissions",
+    "AiLinkSelection",
     "AiLocalModelConfigData",
     "AiLocalModelConfigResponse",
     "AiLocalModelConfigUpdateRequest",
@@ -648,6 +705,14 @@ __all__ = (
     "AiStatusData",
     "AiStatusResponse",
     "AiStreamResyncData",
+    "AiSummaryPermission",
+    "AiSummaryPermissions",
+    "AiSummarySelection",
+    "AiTagConfirmation",
+    "AiTagPermission",
+    "AiTagPermissions",
+    "AiTagSelection",
+    "AiTagStop",
     "AiThread",
     "AiThreadCreateRequest",
     "AiThreadCreateResponse",
@@ -669,6 +734,8 @@ __all__ = (
     "AttachmentTranslation",
     "AutomaticPdfTranslationNeeds",
     "AutomaticPdfTranslationNeedsResponse",
+    "BriefingCard",
+    "BriefingResource",
     "ByeResponse",
     "Calendar",
     "CalendarMilestone",
@@ -708,6 +775,7 @@ __all__ = (
     "CardMetadataResponse",
     "CardMove",
     "CardMoveIntent",
+    "CardMoveToProject",
     "CardNeighbours",
     "CardNeighboursResponse",
     "CardPrompt",
@@ -725,6 +793,8 @@ __all__ = (
     "CardSummary",
     "CardUpdate",
     "CardVersionToKeep",
+    "CardsMoved",
+    "CardsMovedResponse",
     "CasteInfo",
     "CasteInfoName",
     "CasteRecommendedModel",
@@ -803,6 +873,8 @@ __all__ = (
     "GetProjectsProjectIdClaimsObjectType",
     "GetProjectsProjectIdClaimsScope",
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
+    "GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome",
+    "GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole",
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",
@@ -859,8 +931,21 @@ __all__ = (
     "HolderMessageSummary",
     "HolderMessageSummaryResponse",
     "HolderMessageType",
+    "HomeInvitation",
+    "HomeInvitationNumber",
+    "HomeInvitationResponse",
+    "HomeInvitationStatus",
     "Identity",
+    "IdentityBriefing",
+    "IdentityBriefingResponse",
     "IdentityCardMatch",
+    "IdentityGroup",
+    "IdentityGroupResponse",
+    "IdentityMatch",
+    "IdentityMatchProposal",
+    "IdentityMatchReview",
+    "IdentityMatchReviewDecision",
+    "IdentityMatchState",
     "IdentityNameMatch",
     "IdentityPage",
     "IdentityPageResponse",
@@ -899,6 +984,8 @@ __all__ = (
     "Milestone",
     "MilestoneDate",
     "MilestoneListResponse",
+    "MilestonePage",
+    "MilestonePageResponse",
     "MilestonePerson",
     "MilestonePersonRole",
     "MilestoneResolution",
@@ -908,6 +995,7 @@ __all__ = (
     "MissingProject",
     "MissingProjectListResponse",
     "MissingProjectReason",
+    "MovedCard",
     "MyIdentity",
     "MyIdentityChoice",
     "MyIdentityResponse",
@@ -918,6 +1006,7 @@ __all__ = (
     "NewProject",
     "NewProjectIdScheme",
     "NewResource",
+    "NewResourceAttribution",
     "NewStorageLocation",
     "NewTranslation",
     "OcrPack",
@@ -935,6 +1024,7 @@ __all__ = (
     "PreferredName",
     "PrimaryTranslationLanguage",
     "PrimaryTranslationSettings",
+    "PrimaryTranslationSettingsResponse",
     "PrivacyMode",
     "Project",
     "ProjectActivity",
@@ -956,6 +1046,8 @@ __all__ = (
     "ProjectSettingsUpdate",
     "ProjectStorageLocation",
     "ProjectStorageLocationResponse",
+    "ProjectTranslationLanguage",
+    "ProjectTranslationTarget",
     "ProjectUpdate",
     "PullChanges",
     "PullClash",
@@ -982,6 +1074,7 @@ __all__ = (
     "RemoteTestResultStatus",
     "Resource",
     "ResourceAsset",
+    "ResourceCredit",
     "ResourceHistoryMetadata",
     "ResourceHistoryPage",
     "ResourceHistoryPageResponse",
@@ -993,6 +1086,7 @@ __all__ = (
     "ResourceListResponse",
     "ResourceMetadata",
     "ResourceResponse",
+    "ResourceRole",
     "ResourceUpdate",
     "RunnerCapabilitiesData",
     "RunnerCapabilitiesResponse",

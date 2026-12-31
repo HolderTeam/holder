@@ -18,6 +18,9 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
     public string expected_mode = "since";
     public bool return_empty_comparison = false;
     public bool wrong_save = false;
+    public bool delegated = false;
+    public bool linking = false;
+    public bool summaries = false;
 
     public async HolderLinux.CardHistoryPage list_card_history(string project_id,
                                                                string card_id,
@@ -112,6 +115,28 @@ private class FakeHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi {
                                                                          string to_oid,
                                                                          string mode = "since") throws Error {
         compare_history_calls++;
+        if (linking || summaries) {
+            bool destination = card_id == "dest";
+            assert(project_id == "p1");
+            if (destination) assert(mode == "since" && from_oid == to_oid);
+            else assert(mode == "change" && from_oid == null);
+            if (card_id == "x") throw new IOError.FAILED("Try again");
+            string name = destination ? "Garden" : "Invoice";
+            if (summaries && !destination) name = "Summary of Peas";
+            return new HolderLinux.CardHistoryComparison(
+                new HolderLinux.CardHistoryVersion(true, "before", name, ""),
+                new HolderLinux.CardHistoryVersion(true, to_oid, name, ""), "Link", {}, false);
+        }
+        if (delegated) {
+            assert(project_id == "p1" && mode == "change" && from_oid == null);
+            string title = card_id == "a" ? "Peas" : card_id == "e" ? "Trip" : "Invoice";
+            var snapshot = new HolderLinux.CardHistoryComparison(
+                new HolderLinux.CardHistoryVersion(true, "before", title, ""),
+                new HolderLinux.CardHistoryVersion(true, card_id == "x" ? "wrong" : to_oid, title, ""),
+                "Tag added", {}, false);
+            snapshot.added_tags = { card_id == "x" ? "unverified" : card_id == "e" ? "travel" : "garden" };
+            return snapshot;
+        }
         assert(from_oid == expected_from_oid);
         assert(to_oid == expected_to_oid);
         assert(mode == expected_mode);
@@ -214,6 +239,52 @@ private class DelayedHistoryApi : MainControllerFakeApi, HolderLinux.IHistoryApi
 
 private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistoryApi,
                                       HolderLinux.IAssignmentHistoryApi {
+    public bool with_creation = false;
+    public bool protected_edit = false;
+    public int preview_calls = 0;
+    public int undo_calls = 0;
+    public string[] undo_trash = {};
+    public async HolderLinux.AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                            string[] saves, string preview, string[] trash) throws Error {
+        assert(project_id == "p1" && assignment_id == "example");
+        assert(saves.length > 0 && saves[0] == (summaries ? "created-save" : "1234567890"));
+        assert(preview == "" || preview == "checked");
+        bool apply = preview != "";
+        if (apply) {
+            undo_calls++;
+            undo_trash = trash;
+        } else {
+            preview_calls++;
+            assert(trash.length == 0);
+        }
+        if (summaries) {
+            assert(saves.length == 1 && saves[0] == "created-save");
+            return new HolderLinux.AssignmentUndo("checked", "head", {
+                new HolderLinux.AssignmentUndoChange(saves[0], apply ? "undone" : "trash", "Summary of Peas", "")
+            });
+        }
+        if (linking) {
+            assert(saves.length == 1);
+            return new HolderLinux.AssignmentUndo("checked", "head", {
+                new HolderLinux.AssignmentUndoChange(saves[0], "ready", "Paid", "dest", "Allotment")
+            });
+        }
+        if (delegated) {
+            assert(saves.length == 1);
+            return new HolderLinux.AssignmentUndo("checked", "head", {
+                new HolderLinux.AssignmentUndoChange(saves[0], "ready", "Invoice", "garden")
+            });
+        }
+        HolderLinux.AssignmentUndoChange[] changes = {
+            new HolderLinux.AssignmentUndoChange(saves[0], protected_edit ? "changed" : (apply ? "undone" : "ready"),
+                                                 "Notes", "")
+        };
+        if (saves.length > 1) {
+            assert(saves.length == 2 && saves[1] == "created-save");
+            changes += new HolderLinux.AssignmentUndoChange(saves[1], apply ? "undone" : "trash", "Seed", "");
+        }
+        return new HolderLinux.AssignmentUndo(apply ? "" : "checked", "head", changes);
+    }
     public int assignment_calls = 0;
     public bool hold_assignments = false;
     private SourceFunc? resume = null;
@@ -236,11 +307,42 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
                 new HolderLinux.AssistantAssignment("missing", "", "", 0, {})
             }, "");
         }
+        if (summaries) {
+            var batch = new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, {
+                new HolderLinux.AssignmentChange("create", "a", "dest", "created", "created-save", "", "", "b"),
+                new HolderLinux.AssignmentChange("create", "", "dest", "existing", "", "", "", "c")
+            });
+            batch.delegation_status = "completed";
+            return new HolderLinux.AssignmentPage({batch}, "");
+        }
+        if (linking) {
+            var links = new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, {
+                new HolderLinux.AssignmentChange("link", "a", "dest", "added", "other-save", "", ""),
+                new HolderLinux.AssignmentChange("link", "b", "dest", "added", "1234567890", "", ""),
+                new HolderLinux.AssignmentChange("link", "c", "dest", "existing", "", "", ""),
+                new HolderLinux.AssignmentChange("link", "x", "dest", "added", "failed-save", "", "")
+            });
+            links.delegation_status = "completed";
+            return new HolderLinux.AssignmentPage({links}, "");
+        }
+        if (delegated) {
+            var tags = new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, {
+                new HolderLinux.AssignmentChange("tag", "a", "", "added", "peas-save", "", ""),
+                new HolderLinux.AssignmentChange("tag", "c", "", "review", "", "", ""),
+                new HolderLinux.AssignmentChange("tag", "e", "", "added", "trip-save", "", ""),
+                new HolderLinux.AssignmentChange("tag", "b", "", "added", "1234567890", "", ""),
+                new HolderLinux.AssignmentChange("tag", "d", "", "existing", "", "", ""),
+                new HolderLinux.AssignmentChange("tag", "x", "", "added", "unknown-save", "", "")
+            });
+            tags.delegation_status = "completed";
+            return new HolderLinux.AssignmentPage({tags}, "");
+        }
         HolderLinux.AssignmentChange[] steps = {
             new HolderLinux.AssignmentChange("edit", "a", "", "updated", "1234567890", "", ""),
             new HolderLinux.AssignmentChange("tag", "a", "", "added", "tag-save", "undone", "undo-save"),
             new HolderLinux.AssignmentChange("link", "b", "", "uncertain", "", "", "")
         };
+        if (with_creation) steps += new HolderLinux.AssignmentChange("create", "c", "", "created", "created-save", "", "");
         return new HolderLinux.AssignmentPage({
             new HolderLinux.AssistantAssignment("example", "Local model", "alex", 10, steps)
         }, "older");
@@ -379,7 +481,7 @@ private Gtk.Expander? history_find_expander(Gtk.Widget root, string label) {
 }
 
 private Gtk.ScrolledWindow? history_find_timeline_scroll(Gtk.Widget root) {
-    if (root is Gtk.ScrolledWindow && ((Gtk.ScrolledWindow) root).get_min_content_width() == 280) {
+    if (root is Gtk.ScrolledWindow && history_find_lane_gutter(root) != null) {
         return (Gtk.ScrolledWindow) root;
     }
     var child = root.get_first_child();
@@ -400,6 +502,14 @@ private Gtk.Widget? history_find_lane_gutter(Gtk.Widget root) {
         child = child.get_next_sibling();
     }
     return null;
+}
+
+// The list and the picked version together, as the window has them side by side.
+private Gtk.Widget history_shown(HolderLinux.HistoryToolView view) {
+    var both = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+    both.append(view.widget);
+    if (view.version_widget != null) both.append((!) view.version_widget);
+    return both;
 }
 
 private void history_collect_lane_gutters(Gtk.Widget root, Gee.ArrayList<Gtk.Widget> gutters) {
@@ -438,6 +548,7 @@ private void test_history_late_list_response_keeps_newer_card() {
     Gtk.SingleSelection card_selection;
     setup_history_context(out project_selection, out card_selection);
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(project_selection, card_selection);
     view.set_tool_visible(true);
@@ -449,9 +560,9 @@ private void test_history_late_list_response_keeps_newer_card() {
     api.release();
     assert(wait_for_condition(() => api.delayed_list_completed));
 
-    var text_view = history_find_text_view(view.widget);
+    var text_view = history_find_text_view(shown);
     assert(text_view != null);
-    assert(history_find_label(view.widget, "History for c2") != null);
+    assert(history_find_label(shown, "History for c2") != null);
     var contents = text_view_contents((!) text_view);
     assert(contents.contains("New wording for c2"));
     assert(!contents.contains("New wording for c1"));
@@ -463,6 +574,7 @@ private void test_history_late_comparison_response_keeps_newer_card() {
     Gtk.SingleSelection card_selection;
     setup_history_context(out project_selection, out card_selection);
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(project_selection, card_selection);
     view.set_tool_visible(true);
@@ -475,9 +587,9 @@ private void test_history_late_comparison_response_keeps_newer_card() {
     api.release();
     assert(wait_for_condition(() => api.delayed_compare_completed));
 
-    var text_view = history_find_text_view(view.widget);
+    var text_view = history_find_text_view(shown);
     assert(text_view != null);
-    assert(history_find_label(view.widget, "History for c2") != null);
+    assert(history_find_label(shown, "History for c2") != null);
     var contents = text_view_contents((!) text_view);
     assert(contents.contains("New wording for c2"));
     assert(!contents.contains("New wording for c1"));
@@ -495,6 +607,7 @@ private void test_history_loads_timeline_and_selected_comparison() {
     card_selection.set_selected(0);
 
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     string? copied_text = null;
     string? copied_card_title = null;
     string? copied_card_content = null;
@@ -517,20 +630,20 @@ private void test_history_loads_timeline_and_selected_comparison() {
     assert(debug_lines.any_match((line) => line.contains(
         "History compared saved-oi to head-oid (since; 2 lines)"
     )));
-    var timeline_scroll = history_find_timeline_scroll(view.widget);
+    var timeline_scroll = history_find_timeline_scroll(shown);
     assert(timeline_scroll != null && ((!) timeline_scroll).get_vexpand());
-    var git_details = history_find_expander(view.widget, "Git details");
+    var git_details = history_find_expander(shown, "Git details");
     assert(git_details != null);
     ((!) git_details).set_expanded(true);
-    assert(history_find_label(view.widget, "Commit: saved-oid") != null);
-    assert(history_find_label(view.widget, "Parents: first-session-oid") != null);
-    assert(history_find_label(view.widget, "Author: Ezra <ezra@example.test>") != null);
-    assert(history_find_label(view.widget, "Message: Update card Card") != null);
-    var text_view = history_find_text_view(view.widget);
+    assert(history_find_label(shown, "Commit: saved-oid") != null);
+    assert(history_find_label(shown, "Parents: first-session-oid") != null);
+    assert(history_find_label(shown, "Author: Ezra <ezra@example.test>") != null);
+    assert(history_find_label(shown, "Message: Update card Card") != null);
+    var text_view = history_find_text_view(shown);
     assert(text_view != null);
-    var copy_text_button = history_find_button(view.widget, "Copy text");
-    var copy_commit_button = history_find_button(view.widget, "Copy commit ID");
-    var copy_as_card_button = history_find_button(view.widget, "Copy as card");
+    var copy_text_button = history_find_button(shown, "Copy text");
+    var copy_commit_button = history_find_button(shown, "Copy commit ID");
+    var copy_as_card_button = history_find_button(shown, "Copy as card");
     assert(copy_as_card_button != null && ((!) copy_as_card_button).get_sensitive());
     assert(copy_text_button != null && ((!) copy_text_button).get_sensitive());
     assert(copy_commit_button != null && ((!) copy_commit_button).get_sensitive());
@@ -547,8 +660,8 @@ private void test_history_loads_timeline_and_selected_comparison() {
     assert(debug_lines.any_match((line) => line.contains(
         "History copy as card requested from saved-oi"
     )));
-    assert(history_find_label(view.widget, "Changed one line") != null);
-    var lane_gutter = history_find_lane_gutter(view.widget);
+    assert(history_find_label(shown, "Changed one line") != null);
+    var lane_gutter = history_find_lane_gutter(shown);
     assert(lane_gutter != null);
     assert(((!) lane_gutter).get_tooltip_text().contains("lane 1 of 1"));
     assert(((!) lane_gutter).get_tooltip_text().contains("no direct visible parents"));
@@ -556,12 +669,12 @@ private void test_history_loads_timeline_and_selected_comparison() {
     assert(contents.contains("- Old wording"));
     assert(contents.contains("+ New wording"));
 
-    var expander = history_find_expander(view.widget, "Show 2 exact saves");
+    var expander = history_find_expander(shown, "Show 2 exact saves");
     assert(expander != null);
     ((!) expander).set_expanded(true);
     var save_time = new DateTime.from_unix_local(9);
     var first_save_button = history_find_button(
-        view.widget, "Saved %s".printf(save_time.format("%e %b %Y, %H:%M"))
+        shown, "Saved %s".printf(save_time.format("%e %b %Y, %H:%M"))
     );
     assert(first_save_button != null);
     api.expected_from_oid = "first-session-oid";
@@ -571,11 +684,11 @@ private void test_history_loads_timeline_and_selected_comparison() {
     assert(wait_for_condition(() => api.compare_history_calls == 2));
 
     api.expected_to_oid = "first-session-oid";
-    var version_button = history_find_button(view.widget, "View version");
+    var version_button = history_find_button(shown, "View version");
     assert(version_button != null);
     ((!) version_button).clicked();
     assert(wait_for_condition(() => api.compare_history_calls == 3));
-    assert(history_find_label(view.widget, "Card") != null);
+    assert(history_find_label(shown, "Card") != null);
     contents = text_view_contents((!) text_view);
     assert(contents == "New wording");
 
@@ -589,7 +702,7 @@ private void test_history_loads_timeline_and_selected_comparison() {
     api.expected_from_oid = "parent-oid";
     api.expected_to_oid = "first-session-oid";
     api.expected_mode = "change";
-    var change_button = history_find_button(view.widget, "This change");
+    var change_button = history_find_button(shown, "This change");
     assert(change_button != null);
     ((!) change_button).clicked();
     assert(wait_for_condition(() => api.compare_history_calls == 5));
@@ -605,12 +718,13 @@ private void test_history_loads_timeline_and_selected_comparison() {
 private void test_history_without_card_does_not_call_api() {
     var api = new FakeHistoryApi();
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.set_tool_visible(true);
     while (MainContext.default().iteration(false)) {}
     assert(api.list_history_calls == 0);
     assert(history_find_label(
-        view.widget, "History shows how the selected card reached its current saved version."
+        shown, "History shows how the selected card reached its current saved version."
     ) != null);
 }
 
@@ -622,7 +736,8 @@ private void test_project_history_renders_without_a_card() {
     project_selection.set_selected(0);
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
     var card_selection = new Gtk.SingleSelection(cards);
-    var view = new HolderLinux.HistoryToolView();
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    var shown = history_shown(view);
     string? opened_card = null;
     string? opened_resource = null;
     view.project_history_card_open_requested.connect((card_id) => { opened_card = card_id; });
@@ -632,49 +747,213 @@ private void test_project_history_renders_without_a_card() {
     view.set_tool_visible(true);
 
     assert(wait_for_condition(() => api.project_history_calls == 1));
-    assert(history_find_label(view.widget, "Merged: Attach project resource") != null);
-    assert(history_has_label_containing(view.widget, "Merged from 2 parents"));
+    assert(history_find_label(shown, "Merged: Attach project resource") != null);
+    assert(history_has_label_containing(shown, "Merged from 2 parents"));
     var gutters = new Gee.ArrayList<Gtk.Widget>();
-    history_collect_lane_gutters(view.widget, gutters);
+    history_collect_lane_gutters(shown, gutters);
     assert(gutters.size == 4);
     assert(gutters[0].get_tooltip_text().contains("lane 1 of 2"));
     assert(gutters[0].get_tooltip_text().contains("2 direct visible parents"));
     assert(gutters[1].get_tooltip_text().contains("lane 1 of 2"));
     assert(gutters[2].get_tooltip_text().contains("lane 2 of 2"));
-    assert(history_find_label(view.widget, "Other Git changes (1)") != null);
-    var affected = history_find_expander(view.widget, "Show 5 affected items");
+    assert(history_find_label(shown, "Other Git changes (1)") != null);
+    var affected = history_find_expander(shown, "Show 5 affected items");
     assert(affected != null);
     ((!) affected).set_expanded(true);
     var card_button = history_find_button(
-        view.widget, "card: Project card — cards/ab/cd/card.md · Milestone: Review — Project review"
+        shown, "card: Project card — cards/ab/cd/card.md · Milestone: Review — Project review"
     );
     assert(card_button != null);
     ((!) card_button).clicked();
     assert(opened_card == "card");
     var resource_button = history_find_button(
-        view.widget, "resource: Project notes — resources/ab/cd/resource.json · Attachment: project-notes.pdf"
+        shown, "resource: Project notes — resources/ab/cd/resource.json · Attachment: project-notes.pdf"
     );
     assert(resource_button != null);
     ((!) resource_button).clicked();
     assert(opened_resource == "resource");
     assert(history_find_label(
-        view.widget,
+        shown,
         "ai data: Release review — ai_messages/ab/cd/message.md · user: Can you review the release notes?"
     ) != null);
     assert(history_find_label(
-        view.widget, "project settings: Privacy settings — .holder/privacy.json · Mode: plain Git"
+        shown, "project settings: Privacy settings — .holder/privacy.json · Mode: plain Git"
     ) != null);
-    assert(history_find_label(view.widget, "Other Git change: notes/external.txt") != null);
-    var filter = history_find_dropdown(view.widget);
+    assert(history_find_label(shown, "Other Git change: notes/external.txt") != null);
+    var filter = history_find_dropdown(shown);
     assert(filter != null);
     ((!) filter).set_selected(2);
     assert(wait_for_condition(() => api.project_history_calls == 2));
     assert(api.last_kind == "resource");
-    var older = history_find_button(view.widget, "Load older activity");
+    var older = history_find_button(shown, "Load older activity");
     assert(older != null);
     ((!) older).clicked();
     assert(wait_for_condition(() => api.project_history_calls == 3));
-    assert(history_find_label(view.widget, "Older project activity") != null);
+    assert(history_find_label(shown, "Older project activity") != null);
+}
+
+private Gtk.CheckButton? history_find_choice(Gtk.Widget root, string oid, bool trash) {
+    if (root is Gtk.CheckButton && root.get_data<string>("save") == oid &&
+        (((Gtk.CheckButton) root).get_child() != null) == trash) return (Gtk.CheckButton) root;
+    for (var child = root.get_first_child(); child != null; child = child.get_next_sibling()) {
+        var found = history_find_choice(child, oid, trash);
+        if (found != null) return found;
+    }
+    return null;
+}
+
+private void test_history_undo_preview_and_confirm() {
+    var api = new FakeProjectHistoryApi() { with_creation = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    view.set_api_client(api);
+    view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
+    view.set_tool_visible(true);
+    var filter = (!) history_find_dropdown(view.widget);
+    filter.set_selected(7);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    ((!) history_find_expander(view.widget, "Inspect assignment")).set_expanded(true);
+    var selected = (!) history_find_button(view.widget, "Undo selected…");
+    assert(!selected.sensitive);
+    ((!) history_find_choice(view.widget, "1234567890", false)).active = true;
+    assert(selected.sensitive);
+    selected.clicked();
+    assert(wait_for_condition(() => api.preview_calls == 1));
+    assert(history_has_label_containing(view.widget, "Restore the previous text"));
+    assert(history_find_choice(view.widget, "created-save", true) == null);
+    ((!) history_find_button(view.widget, "Cancel")).clicked();
+    assert(api.undo_calls == 0);
+    ((!) history_find_button(view.widget, "Undo assignment…")).clicked();
+    assert(wait_for_condition(() => api.preview_calls == 2));
+    var trash = (!) history_find_choice(view.widget, "created-save", true);
+    assert(!trash.active);
+    trash.active = true;
+    ((!) history_find_button(view.widget, "Confirm undo")).clicked();
+    assert(wait_for_condition(() => api.undo_calls == 1));
+    assert(api.undo_trash.length == 1 && api.undo_trash[0] == "created-save");
+    assert(history_has_label_containing(view.widget, "Undo results"));
+    ((!) history_find_button(view.widget, "Refresh History")).clicked();
+    assert(wait_for_condition(() => api.assignment_calls == 2));
+    api.protected_edit = true;
+    ((!) history_find_expander(view.widget, "Inspect assignment")).set_expanded(true);
+    ((!) history_find_button(view.widget, "Undo assignment…")).clicked();
+    assert(wait_for_condition(() => api.preview_calls == 3));
+    assert(history_has_label_containing(view.widget, "Skipped because the card changed"));
+    api.expected_from_oid = "1234567890";
+    api.expected_to_oid = "head";
+    ((!) history_find_expander(view.widget, "Compare later changes")).set_expanded(true);
+    assert(wait_for_condition(() => api.compare_history_calls == 1));
+    assert(history_has_label_containing(view.widget, "+ New wording"));
+    var old_button = (!) history_find_button(view.widget, "Confirm undo");
+    assert(!old_button.sensitive);
+    ((!) history_find_choice(view.widget, "created-save", true)).active = true;
+    assert(old_button.sensitive);
+    filter.set_selected(0);
+    old_button.clicked();
+    assert(api.undo_calls == 1);
+}
+
+private void test_summary_creation_undo_requires_trash_selection() {
+    var api = new FakeProjectHistoryApi() { summaries = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    view.set_api_client(api);
+    view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
+    view.set_tool_visible(true);
+    ((!) history_find_dropdown(view.widget)).set_selected(7);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    assert(history_has_label_containing(view.widget, "Summary cards · 1 of 2 saved"));
+    ((!) history_find_expander(view.widget, "Inspect changes")).set_expanded(true);
+    assert(wait_for_condition(() => history_find_label(view.widget, "Other outcomes") != null));
+    var group = ((!) history_find_label(view.widget, "Summaries under “Garden” · dest")).get_parent();
+    assert(history_find_label(group, "Summary of Peas · a") != null);
+    assert(history_find_label(group, "Source · b") != null);
+    assert(history_find_label(view.widget, "Source · c → dest") != null);
+    assert(api.compare_history_calls == 2 && api.card_metadata_calls == 1);
+    ((!) history_find_choice(group, "created-save", false)).active = true;
+    ((!) history_find_button(view.widget, "Undo selected…")).clicked();
+    assert(wait_for_condition(() => api.preview_calls == 1));
+    var trash = (!) history_find_choice(view.widget, "created-save", true);
+    var confirm = (!) history_find_button(view.widget, "Confirm undo");
+    assert(!trash.active && !confirm.sensitive);
+    trash.active = true;
+    confirm.clicked();
+    assert(wait_for_condition(() => api.undo_calls == 1));
+    assert(api.undo_trash.length == 1 && api.undo_trash[0] == "created-save");
+}
+
+private void test_delegated_links_show_both_ends() {
+    var api = new FakeProjectHistoryApi() { linking = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    view.set_api_client(api);
+    view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
+    view.set_tool_visible(true);
+    ((!) history_find_dropdown(view.widget)).set_selected(7);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    assert(api.compare_history_calls == 0);
+    assert(history_has_label_containing(view.widget, "Links · 3 of 4 saved · 1 already linked"));
+    ((!) history_find_expander(view.widget, "Inspect changes")).set_expanded(true);
+    assert(wait_for_condition(() => history_find_label(view.widget, "Other outcomes") != null));
+    assert(api.compare_history_calls == 5);
+    var group = ((!) history_find_label(view.widget, "Links to “Garden” · dest")).get_parent();
+    assert(history_find_label(group, "Invoice · a") != null);
+    assert(history_find_label(group, "Invoice · b") != null);
+    assert(history_find_choice(group, "failed-save", false) == null);
+    assert(history_find_label(view.widget, "x → dest") != null);
+    assert(history_find_button(view.widget, "Some saves could not load. Refresh History") != null);
+    ((!) history_find_choice(group, "1234567890", false)).active = true;
+    ((!) history_find_button(view.widget, "Undo selected…")).clicked();
+    assert(wait_for_condition(() => api.preview_calls == 1));
+    assert(history_has_label_containing(view.widget, "Paid · b · Remove link to “Allotment” · dest"));
+    assert(api.undo_calls == 0);
+}
+
+private void test_delegated_tags_group_original_saves() {
+    var api = new FakeProjectHistoryApi() { delegated = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    view.set_api_client(api);
+    view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
+    view.set_tool_visible(true);
+    ((!) history_find_dropdown(view.widget)).set_selected(7);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    assert(api.compare_history_calls == 0);
+    assert(api.card_metadata_calls == 0);
+    assert(history_has_label_containing(view.widget, "4 of 6 saved · 1 already tagged · 1 left for review"));
+    var details = (!) history_find_expander(view.widget, "Inspect changes");
+    details.set_expanded(true);
+    assert(wait_for_condition(() => history_find_label(view.widget, "Other outcomes") != null));
+    assert(api.compare_history_calls == 4 && api.card_metadata_calls == 2);
+    var other = ((!) history_find_label(view.widget, "Other outcomes")).get_parent();
+    assert(history_find_label(other, "Current title · Linked card") != null);
+    var travel = ((!) history_find_label(view.widget, "#travel")).get_parent();
+    assert(history_find_label(travel, "Trip") != null);
+    var group = ((!) history_find_label(view.widget, "#garden")).get_parent();
+    assert(history_find_label(group, "Trip") == null);
+    assert(history_find_label(group, "Peas") != null);
+    assert(history_find_label(group, "Invoice") != null);
+    assert(history_find_label(view.widget, "#unverified") == null);
+    assert(history_find_choice(group, "unknown-save", false) == null);
+    var saved = (!) history_find_expander(group, "Add tag · Saved · 12345678");
+    saved.set_expanded(true);
+    assert(history_has_label_containing(group, "Git 1234567890"));
+    details.set_expanded(false);
+    details.set_expanded(true);
+    assert(api.compare_history_calls == 4 && api.card_metadata_calls == 2);
+    ((!) history_find_choice(group, "1234567890", false)).active = true;
+    ((!) history_find_button(view.widget, "Undo selected…")).clicked();
+    assert(wait_for_condition(() => api.preview_calls == 1));
+    assert(history_has_label_containing(view.widget, "Invoice · Remove #garden"));
+    assert(api.undo_calls == 0);
 }
 
 private void test_project_assignments_inspect_only_recorded_saves() {
@@ -682,49 +961,50 @@ private void test_project_assignments_inspect_only_recorded_saves() {
     var projects = new GLib.ListStore(typeof(HolderLinux.Project));
     projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
     var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
-    var view = new HolderLinux.HistoryToolView();
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(new Gtk.SingleSelection(projects), new Gtk.SingleSelection(cards));
     view.set_tool_visible(true);
-    var filter = (!) history_find_dropdown(view.widget);
+    var filter = (!) history_find_dropdown(shown);
     assert(api.assignment_calls == 0);
     filter.set_selected(7);
     assert(wait_for_condition(() => api.assignment_calls == 1));
-    assert(history_has_label_containing(view.widget, "1 card · 2 of 3 saved · 1 undone · Needs attention"));
-    assert(history_has_label_containing(view.widget, "Local model · Approved by alex"));
-    var assignment = (!) history_find_expander(view.widget, "Inspect assignment");
+    assert(history_has_label_containing(shown, "1 card · 2 of 3 saved · 1 undone · Needs attention"));
+    assert(history_has_label_containing(shown, "Local model · Approved by alex"));
+    var assignment = (!) history_find_expander(shown, "Inspect assignment");
     assignment.set_expanded(true);
-    assert(history_has_label_containing(view.widget, "Save unconfirmed"));
+    assert(history_has_label_containing(shown, "Save unconfirmed"));
     assert(api.compare_history_calls == 0);
     api.expected_mode = "change";
     api.expected_from_oid = null;
     api.expected_to_oid = "1234567890";
-    var save = (!) history_find_expander(view.widget, "Edit card · Saved · 12345678");
+    var save = (!) history_find_expander(shown, "Edit card · Saved · 12345678");
     save.set_expanded(true);
     assert(wait_for_condition(() => api.compare_history_calls == 1));
-    assert(history_has_label_containing(view.widget, "Git 1234567890"));
-    assert(history_has_label_containing(view.widget, "+ New wording"));
+    assert(history_has_label_containing(shown, "Git 1234567890"));
+    assert(history_has_label_containing(shown, "+ New wording"));
     save.set_expanded(false);
     save.set_expanded(true);
     assert(api.compare_history_calls == 1);
     api.wrong_save = true;
     api.expected_to_oid = "tag-save";
-    var tag = (!) history_find_expander(view.widget, "Add tag · Saved · tag-save");
+    var tag = (!) history_find_expander(shown, "Add tag · Saved · tag-save");
     tag.set_expanded(true);
     assert(wait_for_condition(() => api.compare_history_calls == 2));
-    assert(history_has_label_containing(view.widget, "This Git save is unavailable."));
-    var older = (!) history_find_button(view.widget, "Load older activity");
+    assert(history_has_label_containing(shown, "This Git save is unavailable."));
+    var older = (!) history_find_button(shown, "Load older activity");
     older.clicked();
     assert(wait_for_condition(() => api.assignment_calls == 2));
-    assert(history_has_label_containing(view.widget, "Assignment record unavailable"));
+    assert(history_has_label_containing(shown, "Assignment record unavailable"));
     assert(!older.get_visible());
     api.hold_assignments = true;
     view.refresh();
     assert(wait_for_condition(() => api.assignment_calls == 3));
     filter.set_selected(0);
     api.finish_assignments();
-    assert(history_has_label_containing(view.widget, "Attach project resource"));
-    assert(!history_has_label_containing(view.widget, "Approved by alex"));
+    assert(history_has_label_containing(shown, "Attach project resource"));
+    assert(!history_has_label_containing(shown, "Approved by alex"));
 }
 
 private void test_history_loads_older_page() {
@@ -739,20 +1019,21 @@ private void test_history_loads_older_page() {
     card_selection.set_selected(0);
 
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(project_selection, card_selection);
     view.set_tool_visible(true);
     assert(wait_for_condition(() => api.list_history_calls == 1));
-    var button = history_find_button(view.widget, "Load older history");
+    var button = history_find_button(shown, "Load older history");
     assert(button != null);
     ((!) button).clicked();
     assert(wait_for_condition(() => api.list_history_calls == 2));
     assert(api.last_cursor == "page-cursor");
-    assert(history_find_label(view.widget, "Card created") != null);
-    var lane_gutter = history_find_lane_gutter(view.widget);
+    assert(history_find_label(shown, "Card created") != null);
+    var lane_gutter = history_find_lane_gutter(shown);
     assert(lane_gutter != null);
     assert(((!) lane_gutter).get_tooltip_text().contains("1 direct visible parent"));
-    button = history_find_button(view.widget, "Load older history");
+    button = history_find_button(shown, "Load older history");
     assert(button != null && !((!) button).get_visible());
 }
 
@@ -798,6 +1079,7 @@ private void test_history_merge_uses_aligned_page_lanes() {
     card_selection.set_selected(0);
 
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(project_selection, card_selection);
     view.set_tool_visible(true);
@@ -805,7 +1087,7 @@ private void test_history_merge_uses_aligned_page_lanes() {
     assert(wait_for_condition(() => api.compare_history_calls == 1));
 
     var gutters = new Gee.ArrayList<Gtk.Widget>();
-    history_collect_lane_gutters(view.widget, gutters);
+    history_collect_lane_gutters(shown, gutters);
     assert(gutters.size == 4);
     var merge_gutter = gutters[0] as Gtk.DrawingArea;
     assert(merge_gutter != null && ((!) merge_gutter).get_content_width() == 56);
@@ -850,11 +1132,12 @@ private void test_empty_comparison_explains_unchanged_text() {
     card_selection.set_selected(0);
 
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(project_selection, card_selection);
     view.set_tool_visible(true);
     assert(wait_for_condition(() => api.compare_history_calls == 1));
-    var text_view = history_find_text_view(view.widget);
+    var text_view = history_find_text_view(shown);
     assert(text_view != null);
     assert(wait_for_condition(() => text_view_contents((!) text_view).contains(
         "No text changes were recorded between these saved versions."
@@ -877,11 +1160,12 @@ private void test_creation_change_compares_from_missing_card() {
     card_selection.set_selected(0);
 
     var view = new HolderLinux.HistoryToolView();
+    var shown = history_shown(view);
     view.set_api_client(api);
     view.bind_context(project_selection, card_selection);
     view.set_tool_visible(true);
     assert(wait_for_condition(() => api.list_history_calls == 1));
-    var change_button = history_find_button(view.widget, "This change");
+    var change_button = history_find_button(shown, "This change");
     assert(change_button != null);
     ((!) change_button).clicked();
     assert(wait_for_condition(() => api.compare_history_calls == 1));
@@ -1050,6 +1334,7 @@ private class HvsHarness : Object {
     public HvsClipboard clipboard = new HvsClipboard();
     public Adw.Window window = new Adw.Window();
     public HolderLinux.HistoryToolView view;
+    public Gtk.Widget shown;
     public Gtk.SingleSelection project_selection;
     public Gtk.SingleSelection card_selection;
     public Gee.ArrayList<string> errors = new Gee.ArrayList<string>();
@@ -1058,8 +1343,12 @@ private class HvsHarness : Object {
 
     public HvsHarness(bool with_cards = true, bool bind = true, bool attach_window = false) {
         hvs_context(with_cards, out project_selection, out card_selection);
-        view = new HolderLinux.HistoryToolView(clipboard);
-        if (attach_window) window.set_content(view.widget);
+        // Without cards, it's the project's history that is under test.
+        view = new HolderLinux.HistoryToolView(
+            with_cards ? HolderLinux.HistoryPart.CARD : HolderLinux.HistoryPart.PROJECT, clipboard
+        );
+        shown = history_shown(view);
+        if (attach_window) window.set_content(shown);
         view.error_reported.connect((title, details) => { errors.add("%s|%s".printf(title, details)); });
         view.debug_log_requested.connect((line) => { debug.add(line); });
         view.history_text_copied.connect((text) => { copied_signals.add(text); });
@@ -1081,7 +1370,7 @@ private class HvsHarness : Object {
     }
 
     public Gtk.ListBox timeline() {
-        var found = hvs_find_timeline(view.widget);
+        var found = hvs_find_timeline(shown);
         assert(found != null);
         return (!) found;
     }
@@ -1093,14 +1382,14 @@ private class HvsHarness : Object {
     }
 
     public Gtk.Button button(string label) {
-        var found = history_find_button(view.widget, label);
+        var found = history_find_button(shown, label);
         assert(found != null);
         return (!) found;
     }
 
     // The git detail labels are only reachable once their expander has been opened.
     public void open_git_details() {
-        var expander = history_find_expander(view.widget, "Git details");
+        var expander = history_find_expander(shown, "Git details");
         assert(expander != null);
         ((!) expander).set_expanded(true);
     }
@@ -1141,7 +1430,7 @@ private void hvs_settle() {
 }
 
 private void test_hvs_shell_adapter_reports_identity_scope_and_navigation() {
-    var view = new HolderLinux.HistoryToolView(new HvsClipboard());
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.CARD, new HvsClipboard());
     assert(view.tool_id == "history");
     assert(view.tool_label == "History");
     assert(view.get_content_widget() == view.widget);
@@ -1161,6 +1450,13 @@ private void test_hvs_shell_adapter_reports_identity_scope_and_navigation() {
     assert(focused.scope_mode == HolderLinux.ToolScopeMode.CARD_FOCUS);
     assert(focused.card_id == "c1" && focused.card_label == "Card A");
     assert(focused.tool_id == "history" && focused.tool_label == "History" && !focused.is_loading);
+
+    // The project's history stays the project's when a card is open.
+    var whole = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT, new HvsClipboard());
+    assert(whole.version_widget == null);
+    var everything = whole.get_scope_snapshot(project, card);
+    assert(everything.scope_mode == HolderLinux.ToolScopeMode.PROJECT_ROOT);
+    assert(everything.card_id == null && everything.card_label == "All activity");
 
     bool root_ok = false;
     bool project_ok = false;
@@ -1210,6 +1506,52 @@ private void test_hvs_choosing_another_row_compares_that_version() {
     assert(h.selected_row_index() == 1);
 }
 
+private void test_hvs_picking_a_version_asks_to_open_it() {
+    var h = new HvsHarness();
+    var opened = 0;
+    h.view.version_opened.connect(() => { opened++; });
+    assert(h.wait_for_page("history"));
+    assert(wait_for_condition(() => h.api.compares.size == 1));
+    // The newest is selected by itself; that opens nothing.
+    assert(opened == 0);
+
+    // Also when it was already the selected one, as after going back to the card.
+    var newest = (!) h.timeline().get_row_at_index(0);
+    h.timeline().row_activated(newest);
+    h.timeline().row_activated(newest);
+    assert(opened == 2);
+}
+
+// Saving refills the card list, which leaves no card selected for a moment.
+private void test_hvs_a_picked_version_stays_picked_when_the_card_is_briefly_deselected() {
+    var h = new HvsHarness();
+    assert(h.wait_for_page("history"));
+    assert(wait_for_condition(() => h.api.compares.size == 1));
+    h.timeline().select_row(h.timeline().get_row_at_index(1));
+    assert(wait_for_condition(() => h.api.compares.size == 2));
+
+    h.card_selection.set_autoselect(false);
+    h.card_selection.set_can_unselect(true);
+    h.card_selection.set_selected(Gtk.INVALID_LIST_POSITION);
+    hvs_settle();
+    assert(h.page() == "empty");
+    h.card_selection.set_selected(0);
+    assert(h.wait_for_page("history"));
+    assert(h.selected_row_index() == 1);
+}
+
+private void test_hvs_the_projects_history_ignores_the_open_card() {
+    var h = new HvsHarness(false);
+    assert(h.wait_for_page("project"));
+    ((GLib.ListStore) h.card_selection.get_model()).append(
+        new HolderLinux.CardSummary("c1", "p1", "Card A", "", 0, null, 1, 1)
+    );
+    h.card_selection.set_selected(0);
+    hvs_settle();
+    assert(h.wait_for_page("project"));
+    assert(h.api.card_calls == 0);
+}
+
 private void test_hvs_the_change_toggle_compares_the_change() {
     var h = new HvsHarness();
     assert(h.wait_for_page("history"));
@@ -1228,7 +1570,7 @@ private void test_hvs_the_change_toggle_compares_the_change() {
 private void test_hvs_project_history_without_a_project_history_api_shows_the_empty_page() {
     var h = new HvsHarness(false);
     assert(h.wait_for_page("project"));
-    assert(history_find_label(h.view.widget, "Project created") != null);
+    assert(history_find_label(h.shown, "Project created") != null);
 
     // An API that only knows card history leaves nothing to show for the project overview.
     h.view.set_api_client(new FakeHistoryApi());
@@ -1252,7 +1594,7 @@ private void test_hvs_a_failed_card_history_load_shows_the_error_page_and_forget
     assert(h.wait_for_page("history"));
     assert(wait_for_condition(() => h.api.compares.size == 1));
     h.open_git_details();
-    assert(history_find_label(h.view.widget, "Commit: c1-2") != null);
+    assert(history_find_label(h.shown, "Commit: c1-2") != null);
     assert(h.button("Copy commit ID").get_sensitive());
 
     h.api.fail_card = true;
@@ -1263,7 +1605,7 @@ private void test_hvs_a_failed_card_history_load_shows_the_error_page_and_forget
     assert(h.errors[0] == "Failed to load card history|card history down");
     assert(h.debug.any_match((line) => line.contains("History load failed: card history down")));
     // Nothing of card A may stay behind for a later refresh or a stray click to act on.
-    assert(history_find_label(h.view.widget, "Commit: c1-2") == null);
+    assert(history_find_label(h.shown, "Commit: c1-2") == null);
     assert(!h.button("Copy commit ID").get_sensitive());
     assert(!h.button("Restore this version").get_sensitive());
 }
@@ -1278,20 +1620,20 @@ private void test_hvs_a_card_without_history_clears_the_previous_cards_details()
     assert(wait_for_condition(() => h.api.compares.size == 2));
     assert(wait_for_condition(() => h.button("Restore this version").get_sensitive()));
     h.open_git_details();
-    assert(history_find_label(h.view.widget, "Commit: c1-1") != null);
+    assert(history_find_label(h.shown, "Commit: c1-1") != null);
     assert(wait_for_condition(() => h.button("Copy text").get_sensitive()));
 
     h.card_selection.set_selected(1);
 
     assert(wait_for_condition(() => h.api.card_calls == 2));
-    assert(wait_for_condition(() => history_find_label(h.view.widget, "No saved history yet") != null));
+    assert(wait_for_condition(() => history_find_label(h.shown, "No saved history yet") != null));
     assert(h.page() == "history");
-    assert(history_find_label(h.view.widget, "Commit: c1-1") == null);
+    assert(history_find_label(h.shown, "Commit: c1-1") == null);
     assert(!h.button("Restore this version").get_sensitive());
     assert(!h.button("Copy commit ID").get_sensitive());
     assert(!h.button("Copy text").get_sensitive());
     assert(!h.button("Copy as card").get_sensitive());
-    var text_view = history_find_text_view(h.view.widget);
+    var text_view = history_find_text_view(h.shown);
     assert(text_view != null && text_view_contents((!) text_view) == "");
 }
 
@@ -1455,7 +1797,7 @@ private void test_hvs_view_version_compares_the_version_itself() {
 
     assert(wait_for_condition(() => h.api.compares.size > before));
     // The version view shows that version's own text instead of a diff.
-    var text_view = history_find_text_view(h.view.widget);
+    var text_view = history_find_text_view(h.shown);
     assert(text_view != null);
     assert(wait_for_condition(() => text_view_contents((!) text_view) == "Wording c1-1"));
 }
@@ -1470,8 +1812,8 @@ private void test_hvs_the_head_version_needs_no_comparison_against_itself() {
     ((Gtk.ToggleButton) h.button("Since this version")).set_active(true);
 
     var current = HolderLinux.HistoryPresenter.current_version_detail();
-    assert(wait_for_condition(() => history_find_label(h.view.widget, current.title) != null));
-    var text_view = history_find_text_view(h.view.widget);
+    assert(wait_for_condition(() => history_find_label(h.shown, current.title) != null));
+    var text_view = history_find_text_view(h.shown);
     assert(text_view != null && text_view_contents((!) text_view) == "");
     assert(h.api.compares.size == 1);
 }
@@ -1479,7 +1821,7 @@ private void test_hvs_the_head_version_needs_no_comparison_against_itself() {
 private void test_hvs_a_failed_comparison_leaves_an_empty_diff() {
     var h = new HvsHarness();
     hvs_select_older_row(h);
-    var text_view = history_find_text_view(h.view.widget);
+    var text_view = history_find_text_view(h.shown);
     assert(text_view != null && text_view_contents((!) text_view).contains("Unchanged line"));
     h.api.fail_compare = true;
     var before = h.api.compares.size;
@@ -1494,7 +1836,7 @@ private void test_hvs_context_lines_are_shown_unmarked_in_the_diff() {
     var h = new HvsHarness();
     assert(h.wait_for_page("history"));
     assert(wait_for_condition(() => h.api.compares.size == 1));
-    var text_view = history_find_text_view(h.view.widget);
+    var text_view = history_find_text_view(h.shown);
     assert(text_view != null);
     assert(wait_for_condition(() => text_view_contents((!) text_view).contains("Unchanged line")));
     assert(text_view_contents((!) text_view).contains("+ Wording c1-2"));
@@ -1637,7 +1979,7 @@ private void test_hvs_project_history_items_open_their_targets() {
     h.view.project_history_card_open_requested.connect((id) => { cards.add(id); });
     h.view.project_history_resource_open_requested.connect((id) => { resources.add(id); });
     h.view.project_history_ai_thread_open_requested.connect((id) => { threads.add(id); });
-    hvs_expand_all(h.view.widget);
+    hvs_expand_all(h.shown);
 
     h.button("card: cards/c9.md").clicked();
     h.button("resource: resources/r9.json").clicked();
@@ -1654,7 +1996,7 @@ private void test_hvs_an_empty_project_history_says_so() {
     h.view.bind_context(h.project_selection, h.card_selection);
 
     assert(h.wait_for_page("project"));
-    assert(history_find_label(h.view.widget, HolderLinux.ProjectHistoryPresenter.EMPTY_TEXT) != null);
+    assert(history_find_label(h.shown, HolderLinux.ProjectHistoryPresenter.EMPTY_TEXT) != null);
 }
 
 private void test_hvs_older_project_activity_appends_and_reports_a_failure() {
@@ -1663,10 +2005,10 @@ private void test_hvs_older_project_activity_appends_and_reports_a_failure() {
     h.view.bind_context(h.project_selection, h.card_selection);
     assert(h.wait_for_page("project"));
     assert(wait_for_condition(() => h.button("Load older activity").get_visible()));
-    assert(history_find_label(h.view.widget, "Older project change") == null);
+    assert(history_find_label(h.shown, "Older project change") == null);
 
     h.button("Load older activity").clicked();
-    assert(wait_for_condition(() => history_find_label(h.view.widget, "Older project change") != null));
+    assert(wait_for_condition(() => history_find_label(h.shown, "Older project change") != null));
     assert(h.errors.size == 0);
 }
 
@@ -1692,7 +2034,14 @@ public static int main(string[] args) {
         test_history_loads_timeline_and_selected_comparison
     );
     Test.add_func("/holder/history-tool/no-card", test_history_without_card_does_not_call_api);
+    Test.add_func("/holder/history-tool/picking-opens", test_hvs_picking_a_version_asks_to_open_it);
+    Test.add_func("/holder/history-tool/pick-survives-save", test_hvs_a_picked_version_stays_picked_when_the_card_is_briefly_deselected);
+    Test.add_func("/holder/history-tool/project-ignores-card", test_hvs_the_projects_history_ignores_the_open_card);
     Test.add_func("/holder/history-tool/project-history", test_project_history_renders_without_a_card);
+    Test.add_func("/holder/history-tool/undo-assignment", test_history_undo_preview_and_confirm);
+    Test.add_func("/holder/history-tool/delegated-summaries", test_summary_creation_undo_requires_trash_selection);
+    Test.add_func("/holder/history-tool/delegated-links", test_delegated_links_show_both_ends);
+    Test.add_func("/holder/history-tool/delegated-tags", test_delegated_tags_group_original_saves);
     Test.add_func("/holder/history-tool/assignments", test_project_assignments_inspect_only_recorded_saves);
     Test.add_func("/holder/history-tool/restore-refresh", test_history_restores_selected_version_and_refreshes);
     Test.add_func("/holder/history-tool/load-older-page", test_history_loads_older_page);

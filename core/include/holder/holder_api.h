@@ -1,8 +1,8 @@
 /*
  * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
- * git, github, history, identities, language, links, locations, maintenance, messages, milestones,
- * pagination, planning, projects, recovery, resources, runtime, search, text, titles, trash) by
- * compiler. Do not edit; change the contract, then run make -C contract update.
+ * git, github, history, home, identities, language, links, locations, maintenance, messages,
+ * milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
+ * trash) by compiler. Do not edit; change the contract, then run make -C contract update.
  *
  * The standalone C declarations for the contract's operations. Results live in the holder_arena the
  * caller passes, until holder_arena_free.
@@ -37,6 +37,10 @@ typedef struct holder_arena holder_arena;
 /* The recovery token was made by an older or newer Holder. The message says which, and what to do,
  * for the user. */
 #define HOLDER_ERROR_RECOVERY_TOKEN_FROM_ANOTHER_VERSION 4003
+/* The Git server answered, but doesn't let this device do it: it doesn't know the device's key or
+ * sign-in, only lets it read, or shows it no such repository. Trying again helps only once that is
+ * changed on the server. */
+#define HOLDER_ERROR_ACCESS_DENIED 4030
 /* The thing asked for does not exist, or is in the trash. */
 #define HOLDER_ERROR_NOT_FOUND 4040
 /* The request conflicts with what exists: what would be created already exists, such as a card with
@@ -725,6 +729,14 @@ typedef struct holder_card_move {
                          place it, null for the root cards; omit for its current parent. Ignored by
                          the other intents. Zero keeps it. */
 } holder_card_move;
+
+/* The project a card moves to, and where that project keeps the files attached to it. */
+typedef struct holder_card_move_to_project {
+  const char* project_id; /* The project to move the card to. */
+  const char*
+      location_id; /* The storage location, in that project, for the attached files. May be left out
+                      when it has only one, or when nothing is attached. NULL when absent. */
+} holder_card_move_to_project;
 
 /* What the link points at. */
 typedef enum holder_new_link_target_type {
@@ -1443,6 +1455,60 @@ typedef struct holder_new_claim {
                            available independently. May be NULL. */
 } holder_new_claim;
 
+/* Ask whether two existing records in this project describe the same person. */
+typedef struct holder_identity_match_proposal {
+  const char* other_id; /* The second Identity, distinct from the first. */
+  const holder_claim_reference*
+      source; /* Evidence for the proposal, such as a card or a letter. May be NULL. */
+  const char* asserted_by; /* Who proposed the match, if known. May be NULL. */
+} holder_identity_match_proposal;
+
+/* Confirm or decline the proposed association. */
+typedef enum holder_identity_match_review_decision {
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_CONFIRM = 1,
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_DECLINE = 2,
+  HOLDER_IDENTITY_MATCH_REVIEW_DECISION_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_identity_match_review_decision;
+
+/* One independent decision about a particular proposal. */
+typedef struct holder_identity_match_review {
+  holder_identity_match_review_decision decision; /* Confirm or decline the proposed association. */
+  const holder_claim_reference* source; /* Evidence for this decision. May be NULL. */
+  const char* asserted_by; /* Who made this decision, if known. May be NULL. */
+} holder_identity_match_review;
+
+/* A specific entry in the Resource metadata the caller inspected. */
+typedef struct holder_resource_credit {
+  const char* field; /* The metadata name, such as author. */
+  int32_t index; /* Zero-based position in that field's ordered values. */
+  const char*
+      text; /* The exact spelling at this position. A change before saving causes a conflict. */
+} holder_resource_credit;
+
+/* This person's role on this Resource. */
+typedef enum holder_new_resource_attribution_role {
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_CREATOR = 1,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_SENDER = 2,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_RECIPIENT = 3,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_NEW_RESOURCE_ATTRIBUTION_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_new_resource_attribution_role;
+
+/* An explicit match between a Resource and one person in this project. */
+typedef struct holder_new_resource_attribution {
+  const char* identity_id; /* The person the caller has identified. */
+  holder_new_resource_attribution_role role; /* This person's role on this Resource. */
+  const holder_resource_credit* credit; /* Quote a metadata entry in a separate text claim cited by
+                                           this attribution. May be NULL. */
+  const holder_claim_reference* source; /* Supporting evidence. With a credit, the credit claim
+                                           cites this source. May be NULL. */
+  const char* asserted_by; /* Who made this assertion, if known. May be NULL. */
+  const char* replaces; /* Withdraw this live attribution for the same Resource and role as part of
+                           saving its correction. May be NULL. */
+} holder_new_resource_attribution;
+
 /* Terms to count across one project's cards, in one language. */
 typedef struct holder_term_statistics_request {
   const char* project_id; /* The project whose cards to count. */
@@ -1928,6 +1994,33 @@ typedef struct holder_kept_card_versions {
                                    new text is what the card already had. May be NULL. */
 } holder_kept_card_versions;
 
+/* The ID a card had, and the one it has in its new project. */
+typedef struct holder_moved_card {
+  const char*
+      old_card_id; /* The card's ID in the project it came from, where it is in the trash. */
+  const char* new_card_id; /* The card's ID in the project it moved to. */
+} holder_moved_card;
+
+typedef struct holder_moved_card_list {
+  const holder_moved_card* items;
+  size_t count;
+} holder_moved_card_list;
+
+/* A card in its new project, with what came along and what didn't. */
+typedef struct holder_cards_moved {
+  holder_card card; /* The card, in the project it moved to. */
+  holder_moved_card_list
+      moved; /* The card and every card below it, parents before their children. */
+  holder_string_list
+      people_left_behind; /* The IDs of people the cards were linked to, or who are credited on
+                             their attached files. They are only known in the project the cards came
+                             from, so those links stayed there. */
+  int32_t text_links_left_behind; /* How many [[links]] in cards' text no longer find their card,
+                                     because it is now in another project than the text, or because
+                                     the other project had a card with that title already. The text
+                                     is as it was. */
+} holder_cards_moved;
+
 /* A tag and how many of a project's live cards carry it. */
 typedef struct holder_tag_count {
   const char* tag; /* The tag, normalized: in lower case. */
@@ -2015,6 +2108,12 @@ typedef struct holder_milestone_list {
   const holder_milestone* items;
   size_t count;
 } holder_milestone_list;
+
+/* One page of a listing. */
+typedef struct holder_milestone_page {
+  holder_milestone_list items; /* The page's items. */
+  const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
+} holder_milestone_page;
 
 /* A milestone on a calendar, with the title of its card. */
 typedef struct holder_calendar_milestone {
@@ -3412,6 +3511,63 @@ typedef struct holder_identity_search_hit_page {
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_identity_search_hit_page;
 
+/* One live card link, including the recorded reason for showing the card. */
+typedef struct holder_briefing_card {
+  const char* card_id; /* Open this card in the briefing's project. */
+  const char* title; /* The card title. */
+  const char* role; /* The link kind as recorded, such as mentions or authored_by. */
+  int64_t updated_at; /* When the card changed. This says nothing about when the people met. */
+} holder_briefing_card;
+
+typedef struct holder_briefing_card_list {
+  const holder_briefing_card* items;
+  size_t count;
+} holder_briefing_card_list;
+
+/* One unwithdrawn assertion about a person and a Resource, including correspondence. */
+typedef struct holder_briefing_resource {
+  const char* resource_id; /* Open this Resource in the briefing's project. */
+  const char* label; /* The Resource label. */
+  const char* claim_id; /* Open this claim to check its source, attribution and validity. */
+  const char* role; /* The recorded relationship property, such as sender or recipient. */
+  int64_t updated_at; /* When the Resource changed. Delivery and reading status are unknown. */
+} holder_briefing_resource;
+
+typedef struct holder_briefing_resource_list {
+  const holder_briefing_resource* items;
+  size_t count;
+} holder_briefing_resource_list;
+
+/* Evidence about a person, with independent limits for each section. */
+typedef struct holder_identity_briefing {
+  const char* project_id; /* The project in which every source ID must be opened. */
+  const char* identity_id; /* The person the briefing concerns. */
+  const char* viewer_id; /* The explicitly requested other person, or null for any counterpart. May
+                            be NULL. */
+  holder_briefing_card_list
+      recent_cards; /* Live links by card update descending, then card ID and link kind. */
+  holder_briefing_resource_list recent_resources; /* Resource claims by Resource update descending,
+                                                     then Resource ID and claim ID. */
+  holder_milestone_list
+      recorded_days; /* Meetings with an occurred day, latest matching day first. */
+  holder_milestone_list
+      recorded_instants; /* Meetings with an occurred instant, latest matching instant first. */
+  holder_milestone_list unconfirmed_days; /* Outstanding meetings with a start day before the as_of
+                                             day, latest matching day first. */
+  holder_milestone_list unconfirmed_instants; /* Outstanding meetings with a start instant before
+                                                 as_of, latest matching instant first. */
+  holder_milestone_list
+      upcoming_days; /* Outstanding meetings with a start day, earliest matching day first. */
+  holder_milestone_list upcoming_instants; /* Outstanding meetings with a start instant, earliest
+                                              matching instant first. */
+  holder_milestone_list responsible; /* Open work this person owes, newest creation first. The
+                                        viewer, if supplied, is promised_to. */
+  holder_milestone_list promised_to; /* Open work promised to this person, newest creation first.
+                                        The viewer, if supplied, is responsible. */
+  holder_string_list more; /* Names of sections with omitted results. Increase limit or use the
+                              underlying reads to explore further. */
+} holder_identity_briefing;
+
 /* One assertion. Independent assertions keep distinct IDs even when their contents agree. */
 typedef struct holder_claim {
   const char*
@@ -3444,6 +3600,45 @@ typedef struct holder_claim_page {
   holder_claim_list items; /* The page's items. */
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_claim_page;
+
+/* Only a confirmed pair connects records. Active confirmations and declines together mean disputed.
+ */
+typedef enum holder_identity_match_state {
+  HOLDER_IDENTITY_MATCH_STATE_PROPOSED = 1,
+  HOLDER_IDENTITY_MATCH_STATE_CONFIRMED = 2,
+  HOLDER_IDENTITY_MATCH_STATE_DECLINED = 3,
+  HOLDER_IDENTITY_MATCH_STATE_DISPUTED = 4,
+  HOLDER_IDENTITY_MATCH_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_identity_match_state;
+
+/* Live evidence for one unordered pair. Open each claim ID with get_claim. */
+typedef struct holder_identity_match {
+  const char* first_id; /* The smaller Identity ID in lexical order. */
+  const char* second_id; /* The other Identity ID. */
+  holder_identity_match_state state; /* Only a confirmed pair connects records. Active confirmations
+                                        and declines together mean disputed. */
+  holder_string_list
+      proposal_ids; /* Unwithdrawn same_person_as claims in either direction, by ID. */
+  holder_string_list confirmation_ids; /* Live confirmations of those proposals, by ID. Each
+                                          decision's subject identifies its proposal. */
+  holder_string_list decline_ids; /* Live declines of those proposals, by ID. */
+} holder_identity_match;
+
+typedef struct holder_identity_match_list {
+  const holder_identity_match* items;
+  size_t count;
+} holder_identity_match_list;
+
+/* The records connected by confirmed matches in one project snapshot. */
+typedef struct holder_identity_group {
+  const char* project_id; /* The project that owns all the records and evidence. */
+  const char* identity_id; /* The starting record. */
+  holder_string_list identity_ids; /* The starting record and everyone reachable through confirmed
+                                      pairs, once each in ID order. */
+  holder_identity_match_list matches; /* All pairs touching these records, including unresolved
+                                         proposals, ordered by first and second ID. */
+} holder_identity_group;
 
 /* The kind of item. */
 typedef enum holder_trash_item_type {
@@ -3748,6 +3943,26 @@ typedef struct holder_card_connections {
                carry, then the rest it mentions. */
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
+
+/* Where a scanned code would have this device join a Home. */
+typedef struct holder_home_to_join {
+  const char* address; /* Home's Git address. */
+  const char* server; /* The server in that address, with any port. Show it by itself: the rest can
+                         be made to look like another's. */
+} holder_home_to_join;
+
+/* How joining a Home stands. Without a number, the other device hasn't answered yet. */
+typedef struct holder_home_join_progress {
+  const char* number; /* Six digits to show, for the person to type on the other device; null until
+                         it has answered. May be NULL. */
+  bool needs_confirming; /* The number was typed, but this device has cards or projects of its own,
+                            which would go to that Home. So ask the person whether their other
+                            device says that this one can open Home now. A code from somebody else
+                            can look right in every other way. Nothing is here yet, and stopping
+                            leaves it so. */
+  const holder_project* project; /* Home, once the number was typed, and confirmed if needed. Its
+                                    cards come with its first sync. May be NULL. */
+} holder_home_join_progress;
 
 /* The version of the core library loaded. */
 int holder_version(
@@ -4344,6 +4559,34 @@ int holder_move_card(
     holder_error** out_error
 );
 
+/* Move a card, and the cards below it, to another project.
+ * They go to the end of that project's top level, with their text, tags, milestones and attached
+ * files. Each gets a new ID, and its history there starts now. The originals go to the trash of the
+ * project they came from, whose history still has them, so anyone who shares that project can still
+ * read them.
+ *
+ * Links between these cards and others keep working, in both directions. [[Links]] in the text only
+ * do so between cards that move together, as they can't lead to another project. Links to people
+ * and to conversations with the Assistant stay behind, and so does text read from an attached file,
+ * which can be read again.
+ *
+ * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
+ * project has nowhere to keep it or several places and location_id doesn't say which, or when a
+ * conversation with the Assistant is among the cards. Moving a card to the project it is in is an
+ * InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_INVALID_MOVE,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_move_card_to_project(
+    holder_context* context,
+    const char* project_id,
+    const char* card_id,
+    const holder_card_move_to_project* destination,
+    holder_arena* arena,
+    const holder_cards_moved** out_cards_moved,
+    holder_error** out_error
+);
+
 /* Tag a card.
  * The tag is kept with the card, apart from its content, which is not changed. A card that already
  * carries the tag, kept with it or written in its content, is left as it is. A card in the trash or
@@ -4557,6 +4800,70 @@ int holder_remove_card_milestone(
     const char* milestone_id,
     holder_arena* arena,
     const holder_milestone_list** out_milestone_list,
+    holder_error** out_error
+);
+
+typedef enum holder_list_identity_milestones_role {
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_DEFAULT = 0, /* any */
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_ANY = 1,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PARTICIPANT = 2,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_RESPONSIBLE = 3,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_PROMISED_TO = 4,
+  HOLDER_LIST_IDENTITY_MILESTONES_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_milestones_role;
+
+typedef enum holder_list_identity_milestones_outcome {
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_DEFAULT = 0, /* any */
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_ANY = 1,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_OUTSTANDING = 2,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_COMPLETED = 3,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_CANCELLED = 4,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_SKIPPED = 5,
+  HOLDER_LIST_IDENTITY_MILESTONES_OUTCOME_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_milestones_outcome;
+
+/* List a person's milestones on live cards in this project, including undated commitments.
+ * Use responsible for what this person owes and promised_to for what they are waiting for.
+ * A counterpart must have the opposite role, or also be a participant for a participant search.
+ * Participation alone implies no promise. Both people must exist in the project.
+ *
+ * A date filter requires a matching date. Use day or instant bounds, never both. Either end may be
+ * open. A search by day leaves out dates with a time, and a search by instant leaves out dates
+ * without one. To find the latest of all, such as when two people last met, do both searches and
+ * compare. With bounds, order by the latest matching value first, otherwise by newest creation
+ * first. Break ties by milestone ID ascending. Each milestone appears once with all dates, roles
+ * and source IDs. Use occurred for recorded events. Neither a planned date nor a resolution proves
+ * an event happened. role: This person's role on the milestone. counterpart_id: Another person on
+ * the same milestone. Requires a specific role. May be NULL. outcome: The recorded outcome,
+ * independent of dates. kind: Exact milestone kind. May be NULL. date_role: Require this date role,
+ * such as due or occurred. May be NULL. first_day: Earliest calendar day, inclusive. May be NULL.
+ * last_day: Latest calendar day, inclusive. May be NULL.
+ * first_instant: Earliest Unix second, inclusive. May be NULL.
+ * last_instant: Latest Unix second, inclusive. May be NULL.
+ * limit: NULL for 100.
+ * cursor: Continue with the same people and filters. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identity_milestones(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_milestones_role role,
+    const char* counterpart_id,
+    holder_list_identity_milestones_outcome outcome,
+    const char* kind,
+    const char* date_role,
+    const char* first_day,
+    const char* last_day,
+    const int64_t* first_instant,
+    const int64_t* last_instant,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_milestone_page** out_page,
     holder_error** out_error
 );
 
@@ -5087,9 +5394,13 @@ int holder_open_missing_project(
  * follow from its list.
  *
  * The Home this device made when it first started goes. Anything the person put in it moves into
- * the other first, and keeps its IDs. If that Home syncs somewhere of its own, or has files Holder
- * doesn't know, that is a Conflict and nothing changes. So is a Home that hasn't been fetched yet.
- * A project that isn't a Home is InvalidArgument.
+ * the other first, and keeps its IDs. If that Home has files Holder doesn't know, that is a
+ * Conflict and nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a
+ * Home is InvalidArgument.
+ *
+ * If the Home this device made syncs, the person's other devices have it too. Both Homes sync
+ * first, which uses the network, and it is a Conflict if they can't. The other devices then follow
+ * at their next sync, and bring what they hadn't sent. That Home's repository stays on its server.
  *
  * If the key of the Home this device made is gone, what this device's database can still tell
  * moves: cards, conversations, people, and what is known about attachments. The attachments
@@ -5937,6 +6248,41 @@ int holder_search_identities(
     holder_error** out_error
 );
 
+/* Catch up on one person from explicit project records.
+ * Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.
+ * Recent card links and Resource claims use source updates. Meeting participants need kind meeting
+ * and a matching occurred or start date. Neither participation nor a scheduled start proves
+ * attendance. For outstanding meetings without any occurred date, starts from since up to but
+ * excluding as_of are unconfirmed. Starts from as_of through until are upcoming. A start today
+ * without a time stays upcoming all day. Check both recorded_days and recorded_instants for the
+ * latest recorded meeting. Compare matching dates in the caller's time zone. A calendar day has no
+ * time of day. Open responsibilities and promises include overdue and undated work outside the
+ * window. Milestone ties use ascending milestone ID. The more list identifies truncated sections.
+ *
+ * Supply viewer_id to narrow meetings and promises to two people. Without it, never assume the
+ * caller is the other party. Open the returned cards, Resources and claims to check the evidence.
+ * since: Start of recent activity, inclusive.
+ * as_of: End of recent activity and start of upcoming meetings, inclusive.
+ * until: End of upcoming meetings, inclusive.
+ * viewer_id: Require this co-participant or opposite promise role. May be NULL.
+ * limit: Maximum items in each section. NULL for 5.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_identity_briefing(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const char* since,
+    const char* as_of,
+    const char* until,
+    const char* viewer_id,
+    const int32_t* limit,
+    holder_arena* arena,
+    const holder_identity_briefing** out_identity_briefing,
+    holder_error** out_error
+);
+
 /* Read one person. A withdrawn preferred name keeps its ID but no longer supplies a display name.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
@@ -5986,6 +6332,8 @@ int holder_set_preferred_name(
  * Names must contain a non-whitespace character. Holder keeps the original spelling.
  * References must be in this project. A correction cites the original without withdrawing it.
  * Record independent accounts separately, even when they agree.
+ * Use propose_identity_match and decide_identity_match for same_person_as and same_person_decision.
+ * These two properties require undated claims without corrects. Withdraw a mistaken one by ID.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_CONFLICT.
  */
@@ -6042,6 +6390,137 @@ int holder_list_claims(
     holder_list_claims_object_type object_type,
     const char* object_id,
     holder_list_claims_scope scope,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* Propose that two project records describe one person. This records a same_person_as claim.
+ * A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or
+ * withdraw it. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_propose_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    const holder_identity_match_proposal* proposal,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Record an explicit confirmation or decline of a live same_person_as proposal.
+ * Never infer a decision from a name, email address or account. Conflicting decisions stay
+ * disputed. Use withdraw_claim on a decision to undo it or on its proposal to retire all its
+ * decisions. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_decide_identity_match(
+    holder_context* context,
+    const char* project_id,
+    const char* claim_id,
+    const holder_identity_match_review* review,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Find the records currently treated as one person and the evidence for each link.
+ * Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that
+ * direct pair, even with a confirmation. Other confirmed paths can still connect its endpoints. Use
+ * get_claim to inspect sources. Read each member separately for its original cards and commitments.
+ * Grouping changes no IDs, private choices, attribution or permissions.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_get_identity_group(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_arena* arena,
+    const holder_identity_group** out_identity_group,
+    holder_error** out_error
+);
+
+/* Record one person's role on a Resource without editing the Resource.
+ * Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.
+ * A cited credit must match the current metadata. Open the returned source claim for its exact
+ * text. For disputed authorship add independent claims. Supply replaces only to correct a specific
+ * match. The new claim cites the withdrawn original in corrects. Use withdraw_claim to retract
+ * without replacing. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_add_resource_attribution(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    const holder_new_resource_attribution* attribution,
+    holder_arena* arena,
+    const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+typedef enum holder_list_resource_attributions_role {
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_NONE = 0, /* null */
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_CREATOR = 1,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_SENDER = 2,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_RECIPIENT = 3,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_LIST_RESOURCE_ATTRIBUTIONS_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_resource_attributions_role;
+
+/* List active attributions on this Resource in claim ID order, one per assertion.
+ * Open each target Identity and follow source for evidence. Independent assertions may disagree.
+ * Read the Resource itself for the original credit order.
+ * role: Only this role. The zero value is null.
+ * limit: NULL for 100.
+ * cursor: Continue for the same Resource and role. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_resource_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* resource_id,
+    holder_list_resource_attributions_role role,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+typedef enum holder_list_identity_attributions_role {
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_NONE = 0, /* null */
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_CREATOR = 1,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_SENDER = 2,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_RECIPIENT = 3,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_DEPICTED_PERSON = 4,
+  HOLDER_LIST_IDENTITY_ATTRIBUTIONS_ROLE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_list_identity_attributions_role;
+
+/* List this person's active Resource attributions in claim ID order, one per assertion.
+ * Open the subject Resource for the work and follow source for evidence. Withdrawn claims and
+ * unavailable Resources are absent. Use list_claims for the full history.
+ * role: Only this role. The zero value is null.
+ * limit: NULL for 100.
+ * cursor: Continue for the same person and role. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_identity_attributions(
+    holder_context* context,
+    const char* project_id,
+    const char* identity_id,
+    holder_list_identity_attributions_role role,
     const int32_t* limit,
     const char* cursor,
     holder_arena* arena,
@@ -6311,6 +6790,58 @@ int holder_suggest_card_connections(
     const holder_card_connections** out_card_connections,
     holder_error** out_error
 );
+
+/* Read where a code scanned from another device leads, without the network.
+ * Ask the person whether that is their own Home before joining it: what is on this device would
+ * move into it. A Conflict if this device already has this Home, or its own syncs somewhere, as
+ * that can't become part of another. What isn't one of these codes is InvalidArgument. Errors:
+ * HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ */
+int holder_read_home_code(
+    holder_context* context,
+    const char* code,
+    holder_arena* arena,
+    const holder_home_to_join** out_home_to_join,
+    holder_error** out_error
+);
+
+/* Ask the device that showed the code to let this one join, and wait for the network.
+ * Not ready to use: the fixes for its security review haven't been checked yet. After an error,
+ * asking again with the same code is safe. A new code ends the earlier attempt. The attempt is this
+ * context's, and goes with it. A Git server that shows another key than the code has is a Conflict.
+ * AccessDenied means that the server is the right one, but the person has to let this device in
+ * there first. Errors: HOLDER_ERROR_ACCESS_DENIED, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ */
+int holder_ask_to_join_home(
+    holder_context* context,
+    const char* code,
+    const char* device_name,
+    holder_error** out_error
+);
+
+/* Look for the other device's answer, and wait for the network. Call it every few seconds.
+ * confirmed is whether the person has said that their other device says this one can open Home now.
+ * Pass false until the progress has needs_confirming.
+ *
+ * Once it returns the project, the attempt is over: sync that project, then call
+ * use_project_as_home. If the app is stopped in between, ensure_home_project does the last step
+ * when the cards are here. A Conflict when this context isn't joining a Home, when somebody else
+ * answered the code too, or when what came isn't a Home this device can take: it never replaces a
+ * key that is here. Errors: HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_check_joining_home(
+    holder_context* context,
+    bool confirmed,
+    holder_arena* arena,
+    const holder_home_join_progress** out_home_join_progress,
+    holder_error** out_error
+);
+
+/* Forget the attempt to join a Home, if there is one. The other device's code stays until it's
+ * closed. */
+int holder_stop_joining_home(holder_context* context, holder_error** out_error);
 
 #ifdef __cplusplus
 }

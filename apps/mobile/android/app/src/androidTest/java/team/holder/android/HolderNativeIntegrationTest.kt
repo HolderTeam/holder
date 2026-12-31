@@ -27,7 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import org.junit.Test
 import org.junit.runner.RunWith
+import team.holder.android.editor.HolderCardWriter
 import team.holder.android.contract.Cards
+import team.holder.android.contract.ConflictException
 import team.holder.android.contract.NewCard
 import team.holder.android.contract.Milestones
 import team.holder.android.contract.MilestoneDate
@@ -287,6 +289,46 @@ class HolderNativeIntegrationTest {
         HolderNative.retrieveAsset(imported.resourceId, imported.assetId, placement.placementId,
                                    destination.absolutePath)
         assertEquals(source.readText(), destination.readText())
+    }
+
+    @Test
+    fun aCardMovesToAnotherProjectWithItsFileFromTheCloud() {
+        initialize()
+        val now = System.currentTimeMillis() / 1000
+        val from = HolderNative.createProject("Garden")
+        val to = HolderNative.createProject("Shopping")
+        val card = HolderNative.createCard(from.projectId, "Tomatoes", "Body")
+        val locationId = UUID.randomUUID().toString()
+        HolderNative.createLocation(locationId, from.projectId, "Drive", "google-drive", emptyMap(), now)
+        val objects = mutableMapOf<String, ByteArray>()
+        StorageHosts.registerStorageProvider(RegisterStorageProviderKind.GOOGLE_DRIVE, object : StorageProvider {
+            override fun put(objectKey: String, stagedFilePath: String, storedSize: Long, storedSha256: String) {
+                objects[objectKey] = File(stagedFilePath).readBytes()
+            }
+            override fun get(objectKey: String, destinationFilePath: String) {
+                File(destinationFilePath).writeBytes(objects.getValue(objectKey))
+            }
+            override fun exists(objectKey: String): Boolean = objects.containsKey(objectKey)
+            override fun remove(objectKey: String) { objects.remove(objectKey) }
+        })
+        val source = File(dataDir, "photo.txt").apply { writeText("a photo") }
+        HolderNative.importAsset(from.projectId, card.cardId, locationId, source.absolutePath)
+
+        // Nowhere to keep it there yet, so nothing moves.
+        assertThrows(ConflictException::class.java) {
+            HolderNative.moveCardToProject(from.projectId, card.cardId, to.projectId)
+        }
+        assertEquals(emptyList<HolderCard>(), HolderNative.listCards(to.projectId))
+
+        HolderNative.createLocation(UUID.randomUUID().toString(), to.projectId, "Drive", "google-drive", emptyMap(), now)
+        val moved = HolderNative.moveCardToProject(from.projectId, card.cardId, to.projectId)
+        assertEquals(moved.card.cardId, HolderNative.listCards(to.projectId).single().cardId)
+        val resource = HolderNative.listResources(to.projectId).single()
+        val asset = HolderNative.getResource(to.projectId, resource.resourceId).assets.single()
+        val back = File(dataDir, "back.txt")
+        HolderNative.retrieveAsset(resource.resourceId, asset.assetId, asset.placements.single().placementId,
+                                   back.absolutePath)
+        assertEquals("a photo", back.readText())
     }
 
     @Test
@@ -582,6 +624,69 @@ class HolderNativeIntegrationTest {
         assertFalse(imported.remoteHintPresent)
         assertEquals("not_attempted", imported.pullStatus)
         assertTrue(HolderNative.encryptionCheck(project.projectId).ok)
+    }
+
+    /** Text can still be on its way into the Home that has just become part of another one. */
+    @Test
+    fun textForTheHomeBefore_isSavedInTheOneNow() {
+        initialize()
+        val theirs = HolderNative.listProjects().single { it.isHome }
+        val folder = HolderNative.onContract { team.holder.android.contract.Projects.getProject(it, theirs.projectId) }.rootPath
+        HolderNative.updateProjectGitRemote(theirs.projectId, folder)
+        val token = HolderNative.exportRecoveryToken(
+            theirs.projectId, "a long password", team.holder.android.contract.RecoveryTokenExportRequestPurpose.RECOVER,
+        ).recoveryToken
+        HolderNative.close()
+        val otherDevice = dataDir
+        dataDir = context.cacheDir.resolve("holder-jni-home-${UUID.randomUUID()}")
+        check(dataDir.mkdirs())
+        pinTestStore(dataDir)
+        try {
+            initialize()
+            val before = HolderNative.listProjects().single { it.isHome }.projectId
+            val open = kotlinx.coroutines.runBlocking { HolderCardWriter.create(before, "Shopping", "Milk", null) }
+            HolderNative.importRecoveryTokenGlobal("a long password", token)
+            assertNull(HolderNative.homeBeingJoined())
+            // As Core leaves it when the app is stopped before the cards came.
+            val joined = HolderNative.onContract { team.holder.android.contract.Projects.getProject(it, theirs.projectId) }
+            File(joined.rootPath, ".git/holder-joined-home").writeText("")
+            assertEquals(theirs.projectId, HolderNative.homeBeingJoined())
+            var changes = 0
+            val onChange = HolderNative.onLocalChange
+            HolderNative.onLocalChange = { changes++ }
+            try {
+                HolderNative.finishJoiningHome()
+                assertEquals(1, changes)
+                HolderNative.finishJoiningHome()
+                assertEquals(1, changes)
+            } finally {
+                HolderNative.onLocalChange = onChange
+            }
+            assertNull(HolderNative.homeBeingJoined())
+            assertEquals(theirs.projectId, HolderNative.listProjects().single().projectId)
+
+            // As after a start, when only the phone's files say what was Home before.
+            HolderNative.close()
+            initialize()
+            val copies = team.holder.android.editor.EditorRecoveryStore(dataDir.resolve("copies"))
+            fun copy(key: String, cardId: String?, title: String, content: String) = copies.write(
+                team.holder.android.editor.EditorRecoveryStore.Draft(
+                    key, before, cardId, null, title, content, 0, 1, baseRevision = open.revision.takeIf { cardId != null },
+                ),
+            )
+            copy("open", open.cardId, "Shopping", "Milk\nBread")
+            copy("new", null, "Idea", "Written meanwhile")
+            val saved = kotlinx.coroutines.runBlocking {
+                team.holder.android.editor.RecoveryReplay.replay(copies, HolderCardWriter)
+            }
+            assertTrue("$saved", saved.size == 2 && saved.all { it.saved })
+            assertEquals("Milk\nBread", HolderNative.getStoredCard(theirs.projectId, open.cardId).text.content)
+            val idea = saved.single { it.key == "new" }.cardId!!
+            assertEquals("Written meanwhile", HolderNative.getStoredCard(theirs.projectId, idea).text.content)
+            assertTrue(copies.all().isEmpty())
+        } finally {
+            otherDevice.deleteRecursively()
+        }
     }
 
     @Test

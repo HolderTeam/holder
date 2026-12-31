@@ -75,6 +75,24 @@ NATIVE = {
         "C", "core/tests/IdentityStore_test.cpp",
         "Find the preferred name after encrypted rebuild and drop it on withdrawal",
     ),
+    **{
+        name: ("C", "core/tests/IdentitySync_test.cpp",
+               "Keep the corrected match and exact Resource credit through plain and encrypted sync and rebuild")
+        for name in ("add_resource_attribution", "list_identity_attributions", "list_resource_attributions")
+    },
+    **{
+        name: ("C", "core/tests/IdentitySync_test.cpp",
+               "Keep contradictory match decisions on two devices through plain and encrypted sync and rebuild")
+        for name in ("propose_identity_match", "decide_identity_match", "get_identity_group")
+    },
+    "get_identity_briefing": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Find an open promise in the recipient's briefing after plain and encrypted sync and rebuild",
+    ),
+    "list_identity_milestones": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Query both people's roles and the explicit outcome after plain and encrypted sync and rebuild",
+    ),
     "list_identity_backlinks": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Keep card roles through a sync, a name change and a rebuild in plain and encrypted projects",
@@ -211,9 +229,27 @@ NATIVE = {
         "C", "core/tests/ContractProjectSettings_test.cpp",
         "Git's history of an encrypted project names nothing unless its people chose that",
     ),
+    "move_card_to_project": (
+        "C", "core/tests/ContractMoveCards_test.cpp",
+        "A card moves to another project with everything below it",
+    ),
     "use_project_as_home": (
         "C", "core/tests/ContractUseHome_test.cpp",
         "The Home a person already has takes the place of an unused one",
+    ),
+    "read_home_code": (
+        "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
+    ),
+    "ask_to_join_home": (
+        "C", "core/tests/ShareHome_test.cpp",
+        "An app joins Home, and is stopped before its cards are here",
+    ),
+    "check_joining_home": (
+        "C", "core/tests/ShareHome_test.cpp",
+        "An app joins Home, and is stopped before its cards are here",
+    ),
+    "stop_joining_home": (
+        "C", "core/tests/ShareHome_test.cpp", "An app hears early that it can't join Home",
     ),
     "list_asset_extractions": (
         "C", "daemon/tests/PdfExtraction_test.cpp", "Read saved pages through Core from a second Git checkout",
@@ -305,6 +341,16 @@ NATIVE = {
         }.items()
         for name in names
     },
+    **{
+        name: (
+            "HTTP",
+            "daemon/tests/HttpHomeInvitations_test.cpp",
+            "A device is added to Home over HTTP by the number it shows",
+        )
+        for name in (
+            "start_home_invitation", "get_home_invitation", "type_home_invitation_number", "cancel_home_invitation",
+        )
+    },
     "register_ssh_signer": (
         "C",
         "core/tests/CApiLegacyHostResource_test.cpp",
@@ -324,6 +370,14 @@ NATIVE = {
     },
     "get_event_cursor": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Checkpoint and restart recovery"),
     "stream_changes": ("HTTP", "daemon/tests/HttpEvents_test.cpp", "Replay, authorization and restart/resync"),
+    **{f"{action}_ai_{kind}": (
+        "HTTP", "daemon/tests/AiTagAssignments_test.cpp",
+        "Exercise one temporary grant, progress, cancellation and bounded saves",
+    ) for kind in ("tags", "links", "summaries") for action in ("preview", "get", "run", "stop")},
+    "undo_ai_assignment": (
+        "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
+        "Recheck selected saves, dependencies and retries when undoing a reviewed assignment from history",
+    ),
     "get_ai_assignments": (
         "HTTP", "daemon/tests/HttpAiRunEvents_test.cpp",
         "Retain exact saves and partial outcomes across retries and page only the selected project's approvals",
@@ -351,7 +405,8 @@ list_ocr_packs install_ocr_pack
 list_translation_packs install_translation_pack
 """,
     "Exercise target persistence and model requirements with the daemon's native PDF pipeline.": """
-get_primary_translation_language set_primary_translation_language get_automatic_pdf_translation_needs
+get_primary_translation_language set_primary_translation_language set_project_translation_language
+get_automatic_pdf_translation_needs
 """,
     "Exercise PDF rerun and review decisions through the running daemon.": """
 preview_pdf_extraction save_pdf_extraction_preview discard_pdf_extraction_preview
@@ -441,6 +496,7 @@ OTHER_TRANSPORT_GAPS = {
     "get_project_settings": "Read the default settings through live HTTP conformance.",
     "update_project_settings": "Turn card titles in Git's history on and off through live HTTP conformance.",
     "open_missing_project": "Bring a removed project back through live HTTP conformance.",
+    "move_card_to_project": "Move a card with a child between two projects through live HTTP conformance.",
     "use_project_as_home": "Refuse a project that isn't a Home through live HTTP conformance.",
     "resolve_conflict_copy": "Exercise a stale review and successful save on a seeded conflict over HTTP.",
     "trash_conflict_copy": "Exercise guarded cleanup of a seeded conflict through live HTTP conformance.",
@@ -466,9 +522,22 @@ BEHAVIOR_LIMITS = {
 # only operations whose behavior is asserted, and only the transports the scenario runs through.
 # The test ID is exact, including resource parameters. {transport} is the C/HTTP fixture ID.
 SCENARIOS = (
+    *(("test_tag_assignment", f"test_one_summary_parent[{mode}]",
+       "Create only under one parent and protect later work when undoing after restart",
+       ("HTTP",), ("preview_ai_summaries", "get_ai_summaries", "run_ai_summaries",
+                   "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
+    *(("test_tag_assignment", f"test_one_link_destination[{mode}]",
+       "Bind one destination, skip existing and stale notes and undo only a selected reference after restart",
+       ("HTTP",), ("preview_ai_links", "get_ai_links", "run_ai_links", "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
+    *(("test_tag_assignment", f"test_one_permission[{mode}]",
+       "Apply one scoped tag, skip hostile and edited notes and reverse the save after restarting",
+       ("HTTP",), ("preview_ai_tags", "get_ai_tags", "run_ai_tags", "get_ai_assignments", "undo_ai_assignment"))
+      for mode in ("plain", "encrypted_git")),
     *(("test_assistant_history", f"test_assignment_saves_are_independent_of_the_conversation[{mode}]",
        "Inspect a reviewed plan after a later edit, conversation deletion and an offline restart",
-       ("HTTP",), ("get_ai_assignments", "decide_ai_plan", "compare_card_history", "list_project_history"))
+       ("HTTP",), ("get_ai_assignments", "undo_ai_assignment", "decide_ai_plan", "compare_card_history", "list_project_history"))
       for mode in ("plain", "encrypted_git")),
     ("test_people", "test_my_identity[{transport}]",
      "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),
@@ -509,16 +578,42 @@ SCENARIOS = (
      "A meeting and opposite commitments on one card, including rescheduling and trash", ("C", "HTTP"),
      ("add_card_milestone", "update_card_milestone", "list_card_milestones", "remove_card_milestone",
       "list_milestones_by_day", "get_calendar")),
+    ("test_people", "test_identity_briefing[{transport}]",
+     "Follow a person from search to evidence and correct links, claims and promises", ("C", "HTTP"),
+     ("get_identity_briefing", "search_identities", "add_card_link", "remove_card_link")),
+    ("test_people", "test_identity_milestones[{transport}]",
+     "Query opposite promises, participation, date ranges, pages and outcomes on live cards", ("C", "HTTP"),
+     ("list_identity_milestones", "list_card_milestones", "add_card_milestone", "update_card_milestone")),
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),
+    ("test_people", "test_identity_group_is_reversible[{transport}]",
+     "Keep original references through a chain, cycle, withdrawal and rebuild", ("C", "HTTP"),
+     ("propose_identity_match", "decide_identity_match", "get_identity_group", "withdraw_claim")),
+    ("test_people", "test_identity_group_disagreements[{transport}]",
+     "Keep evidence for reversed proposals and conflicting decisions", ("C", "HTTP"),
+     ("propose_identity_match", "decide_identity_match", "get_identity_group", "withdraw_claim")),
+    ("test_people", "test_identity_group_scope[{transport}]",
+     "Reject self-matches, foreign evidence and decisions about unrelated claims", ("C", "HTTP"),
+     ("propose_identity_match", "decide_identity_match", "get_identity_group", "add_claim")),
+    ("test_people", "test_resource_attributions_and_corrections[{transport}]",
+     "Check both directions, disputed authorship, atomic replacement, metadata restore and removal", ("C", "HTTP"),
+     ("add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
+    ("test_people", "test_resource_attributions_require_local_evidence[{transport}]",
+     "Reject foreign people, resources and evidence", ("C", "HTTP"),
+     ("add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
+    ("test_people", "test_resource_attribution_preserves_attachment_bytes",
+     "Retrieve unchanged file bytes and ordered credits after a correction", ("HTTP",),
+     ("add_resource_attribution", "list_resource_attributions")),
     ("test_people", "test_independent_claims_and_corrections[{transport}]",
      "Dated relationships with evidence, corrections and withdrawal", ("C", "HTTP"),
      ("add_claim", "get_claim", "list_claims", "withdraw_claim")),
     ("test_people", "test_missing_key_blocks_cached_reads_and_writes[{transport}]",
      "Missing project key bars cached reads and writes", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
-      "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim")),
+      "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim",
+      "propose_identity_match", "decide_identity_match", "get_identity_group",
+      "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),
      ("start_provider_sign_in", "get_provider_sign_in", "cancel_provider_sign_in", "list_provider_accounts")),
@@ -596,6 +691,10 @@ SCENARIOS = (
     ("test_extractions", "test_automatic_pdf_translation_preserves_target_pages_and_changes_primary",
      "Preserve target-language pages and report the models needed by the new Primary language after restart",
      ("HTTP",), ("get_primary_translation_language", "set_primary_translation_language",
+                 "get_automatic_pdf_translation_needs")),
+    ("test_extractions", "test_a_project_has_its_own_primary_language",
+     "Give one project its own Primary language, keep it after restart, and go back to the daemon's",
+     ("HTTP",), ("get_primary_translation_language", "set_project_translation_language",
                  "get_automatic_pdf_translation_needs")),
     ("test_extractions", "test_translation_gpu_preference_defaults_to_cpu_and_survives_restart",
      "Persist the device GPU translation preference with CPU as the default",

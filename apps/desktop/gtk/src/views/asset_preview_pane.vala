@@ -55,6 +55,17 @@ internal class PdfPageView : Gtk.DrawingArea {
     }
 }
 
+// Only there to wrap: with the usual role of a cell it would say its button's name a second time.
+private class PreviewActionCell : Gtk.FlowBoxChild {
+    static construct {
+        set_accessible_role(Gtk.AccessibleRole.GROUP);
+    }
+
+    public PreviewActionCell(Gtk.Widget button) {
+        Object(child: button, focusable: false);
+    }
+}
+
 public class AssetPreviewPane : Object {
     private Gtk.Label resource_label;
     private Gtk.Label filename_label;
@@ -1050,20 +1061,25 @@ public class AssetPreviewPane : Object {
         controls.append(zoom_controls);
         root.append(controls);
 
-        var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        // They wrap, as the panel can be narrower than all three.
+        var actions = new Gtk.FlowBox() {
+            selection_mode = Gtk.SelectionMode.NONE,
+            column_spacing = 6,
+            row_spacing = 6,
+            max_children_per_line = 3
+        };
         actions.set_margin_bottom(10);
-        actions.set_margin_start(10);
-        actions.set_margin_end(10);
-        actions.set_halign(Gtk.Align.END);
+        actions.set_margin_start(4);
+        actions.set_margin_end(4);
         var attach = new Gtk.Button.with_label("Attach File…");
         attach.clicked.connect(() => attach_requested());
-        actions.append(attach);
+        actions.append(new PreviewActionCell(attach));
         open_external_button = new Gtk.Button.with_label("Open Externally");
         open_external_button.clicked.connect(() => { open_external_requested(); });
-        actions.append(open_external_button);
+        actions.append(new PreviewActionCell(open_external_button));
         export_button = new Gtk.Button.with_label("Export…");
         export_button.clicked.connect(() => { export_requested(); });
-        actions.append(export_button);
+        actions.append(new PreviewActionCell(export_button));
         root.append(actions);
         return root;
     }

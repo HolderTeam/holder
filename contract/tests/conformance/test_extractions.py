@@ -277,7 +277,7 @@ def test_holderctl_primary_translation_language():
         target = "fr" if "fr" in supported else "en"
         written = run("primary-language", "--json", target, "--if-unset")
         assert written.returncode == 0, written.stderr
-        expected = {"language": target, "supported_languages": supported}
+        expected = {"language": target, "supported_languages": supported, "project_languages": []}
         assert json.loads(written.stdout) == expected
         assert daemon.request("GET", "/translation/primary-language") == (200, expected)
 
@@ -287,7 +287,7 @@ def test_holderctl_primary_translation_language():
         daemon.restart()
         assert json.loads(run("primary-language", "--json").stdout) == expected
 
-        english = {"language": "en", "supported_languages": supported}
+        english = {"language": "en", "supported_languages": supported, "project_languages": []}
         assert json.loads(run("primary-language", "en", "--json").stdout) == english
         daemon.restart()
         assert json.loads(run("primary-language", target, "--if-unset", "--json").stdout) == english
@@ -1420,7 +1420,7 @@ def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tm
             body = None if language is None else json.dumps({"language": language}).encode()
             return api.conforming(operation, *daemon.exchange(method, "/translation/primary-language", body))
 
-        assert settings() == {"language": "en", "supported_languages": ["en", "fr"]}
+        assert settings() == {"language": "en", "supported_languages": ["en", "fr"], "project_languages": []}
         unsupported = daemon.exchange("PUT", "/translation/primary-language", b'{"language":"00"}')
         assert unsupported[0] == 400
         assert api.conforming("set_primary_translation_language", *unsupported)["error"]["code"] == "invalid_argument"
@@ -1474,6 +1474,56 @@ def test_automatic_pdf_translation_preserves_target_pages_and_changes_primary(tm
             assert needs()["missing_packs"] == []
             daemon.restart()
             assert read(translated) == in_french
+    finally:
+        daemon.close()
+
+
+def test_a_project_has_its_own_primary_language(tmp_path):
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("requires a daemon")
+    source = tmp_path / "notes.pdf"
+    write_pdf(source, texts=(b"The public library is open every morning, and the staff help children find stories.",))
+    daemon = Daemon(binary)
+    try:
+        api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+        project = api.create_project("Reads French")
+        other = api.create_project("Reads what the device reads")
+        attach = pdf_attachment_importer(api, daemon, project, tmp_path)
+        extraction = attach(source)
+
+        def choose(language, project_id=project):
+            return daemon.exchange("PUT", f"/projects/{project_id}/translation-language",
+                                   json.dumps({"language": language}).encode())
+
+        def settings():
+            return api.conforming("get_primary_translation_language",
+                                  *daemon.exchange("GET", "/translation/primary-language", None))
+
+        def target():
+            return api.call("get_automatic_pdf_translation_needs", project_id=project,
+                            extraction_id=extraction)["target_language"]
+
+        assert target() == "en"
+        chosen = api.conforming("set_project_translation_language", *choose("fr"))["data"]
+        assert chosen["language"] == "en"
+        assert chosen["project_languages"] == [{"project_id": project, "language": "fr"}]
+        assert target() == "fr"
+        assert choose("00")[0] == 400
+        assert choose("fr", "not-a-project")[0] == 404
+        assert settings() == chosen
+
+        # It stays through a restart, and when the device's own language changes.
+        daemon.exchange("PUT", "/translation/primary-language", b'{"language":"fr"}')
+        api.conforming("set_project_translation_language", *choose("en"))
+        daemon.restart()
+        assert target() == "en"
+        assert settings()["project_languages"] == [{"project_id": project, "language": "en"}]
+        assert other not in json.dumps(settings())
+
+        back = api.conforming("set_project_translation_language", *choose(None))["data"]
+        assert back["project_languages"] == []
+        assert target() == "fr"
     finally:
         daemon.close()
 

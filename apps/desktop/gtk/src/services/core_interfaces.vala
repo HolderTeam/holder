@@ -213,10 +213,31 @@ internal string? primary_language_from_locales(string[] locales, string[] suppor
 public class PrimaryTranslationSettings : Object {
     public string language { get; private set; }
     public string[] supported_languages { get; private set; }
+    // The projects that have their own, by ID. Null when this Holder can't do that yet.
+    public Gee.Map<string, string>? project_languages { get; private set; }
 
-    public PrimaryTranslationSettings(string language, string[] supported_languages) {
+    public PrimaryTranslationSettings(string language, string[] supported_languages,
+                                      Gee.Map<string, string>? project_languages = null) {
         this.language = language;
         this.supported_languages = supported_languages;
+        this.project_languages = project_languages;
+    }
+
+    public string? own_language(string project_id) {
+        return project_languages == null ? null : ((!) project_languages)[project_id];
+    }
+
+    // What applies in the project.
+    public string language_in(string project_id) {
+        return own_language(project_id) ?? language;
+    }
+
+    public static string name_of(string code) {
+        switch (code) {
+        case "en": return "English";
+        case "fr": return "French";
+        default: return code;
+        }
     }
 }
 
@@ -297,6 +318,12 @@ public class TranslationGpuSettings : Object {
 public interface ITranslationGpuApi : Object {
     public abstract async TranslationGpuSettings get_translation_gpu_settings() throws Error;
     public abstract async TranslationGpuSettings set_translation_gpu_enabled(bool enabled) throws Error;
+}
+
+public interface IProjectLanguageApi : Object {
+    // Null for the primary language again.
+    public abstract async PrimaryTranslationSettings set_project_translation_language(string project_id,
+                                                                                      string? language) throws Error;
 }
 
 public interface IPrimaryTranslationApi : Object {
@@ -463,6 +490,11 @@ public interface IHolderApi : Object {
                                                                    string replaced_revision,
                                                                    string? title,
                                                                    string content) throws Error;
+    // Moves a card, with the cards below it, to another project. ApiError.CONFLICT, with nothing moved,
+    // when it can't all go.
+    public abstract async CardsMoved move_card_to_project(string project_id,
+                                                          string card_id,
+                                                          string target_project_id) throws Error;
     // Two changes to one text, merged line by line; null when they clash.
     public abstract async string? merge_text(string base_text, string mine, string theirs) throws Error;
     public abstract async void update_card_position(string project_id,
@@ -470,9 +502,9 @@ public interface IHolderApi : Object {
                                                     string? parent_card_id,
                                                     double sort_key,
                                                     int64 updated_at) throws Error;
-    // trash_subtree sends every live descendant to Trash too; otherwise children move up a level.
     // Its live children, AI cards and threads included, which the lists leave out.
     public abstract async int count_card_children(string project_id, string card_id) throws Error;
+    // trash_subtree sends every live descendant to Trash too; otherwise children move up a level.
     public abstract async void delete_card(string project_id, string card_id, bool trash_subtree = false) throws Error;
     public abstract async CardMoveResult move_card(string project_id,
                                                    string card_id,
@@ -594,7 +626,21 @@ public interface IHistoryApi : Object {
                                                     string oid) throws Error;
 }
 
+public interface IDelegationApi : Object {
+    public abstract async AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
+                                                     string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
+                                                               string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission preview_summaries(string project_id, string[] cards, string parent_id,
+                                                                   string runner_id, string model) throws Error;
+    public abstract async AssignmentPermission? assignment_permission() throws Error;
+    public abstract async AssignmentPermission run_assignment(AssignmentPermission grant) throws Error;
+    public abstract async AssignmentPermission stop_assignment(AssignmentPermission grant, bool revoke) throws Error;
+}
+
 public interface IAssignmentHistoryApi : Object {
+    public abstract async AssignmentUndo undo_assignment(string project_id, string assignment_id,
+                                                          string[] saves, string preview, string[] trash) throws Error;
     public abstract async AssignmentPage list_assignments(string project_id, string cursor = "") throws Error;
 }
 
@@ -644,6 +690,8 @@ public interface IPresence : Object {
     // The daemon reported a change to this project's own records, its sync state among them, as
     // when a background pull finishes. git_revision is the project's current commit, when known.
     public signal void project_changed(string project_id, string? git_revision);
+    // The project is no longer on this device, as when its Home became part of another one.
+    public signal void project_removed(string project_id);
 }
 
 // One project's recorded sync state, read on its own. A separate capability so small API fakes

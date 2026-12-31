@@ -7,12 +7,14 @@
 #include <git2.h>
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <fstream>
 #include <mutex>
+#include <set>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -70,6 +72,9 @@ bool is_hash_of(const std::string& hashed, const std::string& name) {
   return std::ranges::equal(expected, std::span(hash.data(), size));
 }
 
+// The end of a line from KeysToAskFor.
+constexpr std::string_view kOnlyAskedFor = " holder-only-asks-for-this";
+
 struct Line {
   std::string names;
   std::string key;
@@ -84,6 +89,7 @@ struct Line {
 
 // Nothing for a comment, or a line with a marker such as @revoked, which libgit2 doesn't use.
 std::optional<Line> parse(const std::string& text) {
+  if (text.ends_with(kOnlyAskedFor)) return std::nullopt;
   std::istringstream words(text);
   std::string names;
   std::string type;
@@ -120,6 +126,7 @@ bool matches(std::string_view pattern, std::string_view name) {
 // Whether a line says anything about the server, even in a way libgit2 doesn't use: a marker, such
 // as @revoked, or a pattern.
 bool mentions(const std::string& text, const ServerKey& server) {
+  if (text.ends_with(kOnlyAskedFor)) return false;
   std::istringstream words(text);
   std::string names;
   if (!(words >> names) || names.starts_with('#')) return false;
@@ -188,6 +195,43 @@ std::string without(
     kept += text + "\n";
   }
   return kept;
+}
+
+// The lines of every KeysToAskFor there is now. one_change_at_a_time() guards it.
+std::multiset<std::string>& being_asked_for() {
+  static std::multiset<std::string> lines;
+  return lines;
+}
+
+// Only what a crash left: another connection may need the others just now.
+void forget_asked_for(const fs::path& file) {
+  std::string kept;
+  bool found = false;
+  for (const auto& line : lines_of(file)) {
+    if (line.ends_with(kOnlyAskedFor) && !being_asked_for().contains(line))
+      found = true;
+    else
+      kept += line + "\n";
+  }
+  if (found) holder::core::RealFs().write_file(file, kept);
+}
+
+// Adds whole lines to [file], and makes it if it isn't there.
+void add_lines(const fs::path& file, std::string added) {
+  std::error_code ec;
+  if (fs::exists(file, ec)) {
+    // Added to, not written again: on a computer it's the person's own file.
+    const auto before = holder::core::RealFs().read_file(file);
+    if (!before.empty() && !before.ends_with('\n')) added.insert(0, "\n");
+    std::ofstream out(file, std::ios::binary | std::ios::app);
+    out << added;
+    if (!out.flush()) throw std::runtime_error("can't add to the list of known servers");
+    return;
+  }
+  // As ssh makes it.
+  if (fs::create_directories(file.parent_path()))
+    fs::permissions(file.parent_path(), fs::perms::owner_all);
+  holder::core::RealFs().write_file(file, added);
 }
 
 // Two changes at once would lose each other's servers.
@@ -285,20 +329,50 @@ void trust_new_server(
         return mentions(line, {host, port, ""});
       }))
     return;
-  std::error_code ec;
-  if (fs::exists(file, ec)) {
-    // Added to, not written again: on a computer it's the person's own file.
-    const auto before = holder::core::RealFs().read_file(file);
-    if (!before.empty() && !before.ends_with('\n')) added.insert(0, "\n");
-    std::ofstream out(file, std::ios::binary | std::ios::app);
-    out << added;
-    if (!out.flush()) throw std::runtime_error("can't add to the list of known servers");
-    return;
+  add_lines(file, std::move(added));
+}
+
+KeysToAskFor::KeysToAskFor(
+    fs::path file,
+    const std::string& own_name,
+    const std::string& name,
+    int port,
+    const std::vector<std::string>& keys
+)
+    : file_(std::move(file)) {
+  std::string added;
+  for (const auto& key : keys) {
+    require_valid({name, port, key});
+    // ssh takes capitals for the same, so it's told that this isn't for the server's own name.
+    const auto for_port = "]:" + std::to_string(port);
+    lines_.push_back(
+        "[" + name + for_port + ",![" + own_name + for_port + " " + key + std::string(kOnlyAskedFor)
+    );
+    added += lines_.back() + "\n";
   }
-  // As ssh makes it.
-  if (fs::create_directories(file.parent_path()))
-    fs::permissions(file.parent_path(), fs::perms::owner_all);
-  holder::core::RealFs().write_file(file, added);
+  const std::scoped_lock lock(one_change_at_a_time());
+  forget_asked_for(file_);
+  add_lines(file_, std::move(added));
+  being_asked_for().insert(lines_.begin(), lines_.end());
+}
+
+KeysToAskFor::~KeysToAskFor() {
+  {
+    const std::scoped_lock lock(one_change_at_a_time());
+    auto& all = being_asked_for();
+    for (const auto& line : lines_)
+      if (const auto one = all.find(line); one != all.end()) all.erase(one);
+  }
+  forget_keys_to_ask_for(file_);
+}
+
+void forget_keys_to_ask_for(const fs::path& file) {
+  const std::scoped_lock lock(one_change_at_a_time());
+  try {
+    forget_asked_for(file);
+  } catch (const std::exception& error) {
+    spdlog::warn("Couldn't clean the list of known servers: {}", error.what());
+  }
 }
 
 void forget_server_key(const fs::path& file, const ServerKey& server) {

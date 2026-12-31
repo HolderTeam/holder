@@ -13,6 +13,7 @@
 #include "git/RemoteGit.h"
 #include "home/AddDevice.h"
 #include "home/ShareHome.h"
+#include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
 
 #include <git2.h>
@@ -46,6 +47,9 @@ using holder::git::trust_server;
 
 namespace {
 
+const std::string kEcdsa =
+    "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBN6x4r/bIEYkg"
+    "FXM+EWuFks8F6jvWt+ivKkG2n9XepKTYOEdZwSYLlSdyiz64WxPi+NpuEM3Y5k3PzTJ40dT6mQ=";
 const std::string kOne =
     "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
 const std::string kOther =
@@ -182,8 +186,51 @@ TEST_CASE("A server whose name is hashed is recognised", "[git][ssh-trust]") {
   CHECK(read(file) == "[git.example.com]:2222 " + kOther + "\n");
 }
 
+TEST_CASE("A key that is only asked for isn't trusted, not even after a crash", "[git]") {
+  const auto file = holder::test::make_temp_dir() / ".ssh" / "known_hosts";
+  holder::git::trust_server(file, {"other.example.com", 22, kOne});
+  const auto before = read(file);
+  {
+    const holder::git::KeysToAskFor asking(file, "git.example.com", "GIT.EXAMPLE.COM", 22, {kOne});
+    CHECK(read(file).size() > before.size());
+    CHECK(holder::git::known_keys(file, "git.example.com", 22).empty());
+    CHECK(holder::git::known_kinds(file, "git.example.com", 22).empty());
+    std::filesystem::copy_file(file, file.parent_path() / "crashed");
+  }
+  CHECK(read(file) == before);
+
+  std::filesystem::rename(file.parent_path() / "crashed", file);
+  // It isn't in the way of trusting the server's real key.
+  holder::git::trust_new_server(file, "git.example.com", 22, {kEcdsa});
+  CHECK(holder::git::known_keys(file, "git.example.com", 22) == std::vector<std::string>{kEcdsa});
+  const holder::git::KeysToAskFor again(file, "git.example.com", "GIT.EXAMPLE.COM", 22, {kOne});
+  CHECK(std::ranges::count(read(file), '\n') == 3); // The crashed one is gone.
+  // Another connection, or another one that asks, leaves it there.
+  const auto asking = read(file);
+  holder::git::forget_keys_to_ask_for(file);
+  CHECK(read(file) == asking);
+  { const holder::git::KeysToAskFor other(file, "example.com", "EXAMPLE.COM", 22, {kOne}); }
+  CHECK(read(file) == asking);
+}
+
 #ifndef _WIN32
 namespace {
+
+// As a crash does.
+void leave_keys_to_ask_for(
+    const std::filesystem::path& file,
+    const std::string& own_name,
+    const std::string& name,
+    int port,
+    const std::string& key
+) {
+  std::string left;
+  {
+    const holder::git::KeysToAskFor asking(file, own_name, name, port, {key});
+    left = read(file);
+  }
+  std::ofstream(file, std::ios::binary) << left;
+}
 
 const char* found_sshd() {
   for (const auto* path : {"/usr/sbin/sshd", "/usr/bin/sshd"})
@@ -367,7 +414,7 @@ TEST_CASE("A new SSH server is trusted once, and never with another key", "[git]
   using Status = holder::git::RemoteProbeStatus;
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 20000 + getpid() % 20000;
+  const int port = free_port();
   {
     const Server server(root / "one", port);
     const auto first = server.probe();
@@ -420,7 +467,7 @@ TEST_CASE(
   CAPTURE(host);
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 40000 + getpid() % 10000;
+  const int port = free_port();
   {
     const Server before(root / "one", port, {"ecdsa"});
     const auto first = before.probe(host);
@@ -444,6 +491,33 @@ TEST_CASE(
   CHECK(trusted.status != Status::UnknownError);
 }
 
+TEST_CASE("A server shows the kind of key it's asked for", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const std::string host = GENERATE("127.0.0.1", "localhost");
+  CAPTURE(host);
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  const Server server(root / "one", port, {"ecdsa", "ed25519"});
+  const auto git = holder::git::in_process_remote_git();
+  REQUIRE(server.probe(host).status == holder::git::RemoteProbeStatus::UnknownServer);
+  // Both kinds, though this device would see only one of them by itself.
+  for (const std::size_t which : {0U, 1U})
+    CHECK(git->key_like(host, port, {server.key(which)}) == server.key(which));
+  // It says what the server has, not what was hoped for.
+  CHECK(git->key_like(host, port, {kOne}) == server.key(1));
+  // Nothing was trusted, and nothing is left of it.
+  CHECK(read(holder::git::known_servers_file()).empty());
+  CHECK(server.probe(host).status == holder::git::RemoteProbeStatus::UnknownServer);
+
+  const int other_port = free_port();
+  const Server only_ecdsa(root / "two", other_port, {"ecdsa"});
+  REQUIRE(only_ecdsa.probe(host).server);
+  CHECK_FALSE(git->key_like(host, other_port, {server.key(1)}));
+}
+
 TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
@@ -453,7 +527,7 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   CAPTURE(host);
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 50000 + getpid() % 10000;
+  const int port = free_port();
   {
     const Server before(root / "one", port, {"rsa"});
     REQUIRE(before.probe(host).status == Status::UnknownServer);
@@ -477,7 +551,68 @@ TEST_CASE("A server known by an RSA key is refused with another one", "[git][ssh
   CHECK(changed.server == ServerKey{host, port, after.key()});
 }
 
-TEST_CASE("A new device trusts whichever key of a server the code has", "[git][ssh-trust]") {
+TEST_CASE("A key that was only asked for doesn't let another server in", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  {
+    const Server known(root / "one", port, {"rsa"});
+    REQUIRE(known.probe("localhost").server);
+    holder::contract::trust_git_server("localhost", port, known.key());
+  }
+  const std::string kind = GENERATE("rsa", "ed25519");
+  CAPTURE(kind);
+  const Server impostor(root / "two", port, {kind});
+  REQUIRE(impostor.probe("127.0.0.1").server); // It's up.
+  const auto file = holder::git::known_servers_file();
+  // As after a crash. Before 1.9, libgit2 uses the other spelling for a server with an RSA key.
+  leave_keys_to_ask_for(file, "localhost", "LOCALHOST", port, impostor.key());
+  // ssh takes capitals for the same name.
+  const auto ssh = [&](const std::string& list) {
+    const auto command = "ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=yes "
+                         "-o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile='" +
+                         list + "' -p " + std::to_string(port) + " nobody@localhost true 2>'" +
+                         (root / "said").string() + "'";
+    CHECK(std::system(command.c_str()) != 0);
+    return read(root / "said");
+  };
+  CHECK(ssh(file.string()).find("Permission denied") == std::string::npos);
+  // It would have got as far as signing in.
+  const auto trusting = root / "trusting";
+  std::ofstream(trusting) << "[localhost]:" << port << " " << impostor.key() << "\n";
+  CHECK(ssh(trusting.string()).find("Permission denied") != std::string::npos);
+
+  const auto probed = impostor.probe("localhost");
+  INFO(probed.error_message);
+  // Not as far as signing in, which is where it would be refused.
+  CHECK(probed.status != holder::git::RemoteProbeStatus::AuthFailed);
+  if (kind == "rsa") CHECK(probed.server == ServerKey{"localhost", port, impostor.key()});
+}
+
+TEST_CASE("An address can't use a key that was only asked for", "[git][ssh-trust]") {
+  if (found_sshd() == nullptr) SKIP("needs sshd");
+  git_libgit2_init();
+  if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
+  const auto root = holder::test::make_temp_dir();
+  holder::contract::configure_git_home(root.string());
+  const int port = free_port();
+  const Server server(root / "one", port);
+  REQUIRE(server.probe().server); // It's up.
+  const auto file = holder::git::known_servers_file();
+  const std::string name = "::ffff:7f00:1"; // 127.0.0.1, as Holder writes it to ask for a key.
+  leave_keys_to_ask_for(file, "127.0.0.1", name, port, server.key());
+  const auto probed = server.probe("[" + name + "]");
+  INFO(probed.error_message);
+  if (probed.status == holder::git::RemoteProbeStatus::NetworkError)
+    SKIP("this system doesn't connect to IPv4 that way");
+  CHECK(probed.status == holder::git::RemoteProbeStatus::UnknownServer);
+  CHECK(read(file).empty());
+}
+
+TEST_CASE("A new device trusts a server's key only once it was shown", "[git][ssh-trust]") {
   if (found_sshd() == nullptr) SKIP("needs sshd");
   git_libgit2_init();
   if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
@@ -498,11 +633,16 @@ TEST_CASE("A new device trusts whichever key of a server the code has", "[git][s
   const auto known = [&] {
     return holder::git::known_keys(holder::git::known_servers_file(), "127.0.0.1", port);
   };
-  SECTION("either of them, and only that one") {
-    const auto key = server.key(GENERATE(std::size_t{0}, std::size_t{1}));
-    CAPTURE(key, shown.server->key);
+  const bool shows_first = shown.server->key == server.key(0);
+  SECTION("the one it shows, and only that one") {
+    const auto key = shown.server->key;
     // Nobody can sign in to it, so that's as far as it goes.
     CHECK_THROWS_AS(join({kOther, key}), std::runtime_error);
+    CHECK(known() == std::vector{key});
+  }
+  SECTION("its other one, which it only shows when it's asked for that kind") {
+    const auto key = server.key(shows_first ? 1 : 0);
+    CHECK_THROWS_AS(join({key}), holder::model::AccessDeniedError);
     CHECK(known() == std::vector{key});
   }
   SECTION("neither") {
@@ -525,7 +665,7 @@ TEST_CASE("A server on another port of a known one is a new server", "[git][ssh-
   CAPTURE(known, own);
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 25000 + getpid() % 5000;
+  const int port = free_port();
   {
     const Server computer(root / "computer", port, {known});
     REQUIRE(computer.probe().server);
@@ -548,7 +688,7 @@ TEST_CASE("A server that hasn't changed is never said to have", "[git][ssh-trust
   if ((git_libgit2_features() & GIT_FEATURE_SSH) == 0) SKIP("needs libgit2 with SSH");
   const auto root = holder::test::make_temp_dir();
   holder::contract::configure_git_home(root.string());
-  const int port = 30000 + getpid() % 10000;
+  const int port = free_port();
 
   SECTION("known by an RSA key, whose signatures an old libgit2 can't agree on") {
     const bool also_another = GENERATE(false, true);

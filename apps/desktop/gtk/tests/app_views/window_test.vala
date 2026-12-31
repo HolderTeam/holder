@@ -313,7 +313,10 @@ private enum TranslationLookupDisconnect { NONE, SETTINGS, REQUIREMENTS, REFRESH
 
 private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.IPrimaryTranslationApi {
     public int primary_lookups;
+    public int other_lookups;
     public int needs_lookups;
+    // The open project's own language, when it has one. Everywhere else it's English.
+    public string? project_language = null;
     public TranslationLookupDisconnect disconnect_on_request = TranslationLookupDisconnect.NONE;
 
     private void disconnect_once(TranslationLookupDisconnect request) throws Error {
@@ -324,7 +327,10 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
 
     public async HolderLinux.PrimaryTranslationSettings get_primary_translation_settings() throws Error {
         disconnect_once(TranslationLookupDisconnect.SETTINGS);
-        return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
+        if (project_language == null) return new HolderLinux.PrimaryTranslationSettings("en", { "en" });
+        var own = new Gee.HashMap<string, string>();
+        own["p1"] = (!) project_language;
+        return new HolderLinux.PrimaryTranslationSettings("en", { "en", "fr" }, own);
     }
 
     public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
@@ -342,7 +348,12 @@ private class WindowAutomaticTranslationApi : WindowTranslationApi, HolderLinux.
     public async Gee.ArrayList<HolderLinux.SavedPdfTranslation> list_pdf_translations_in_language(
         string project_id, string extraction_id, string language
     ) throws Error {
-        assert(language == "en");
+        if (project_language != null && language != project_language) {
+            // The one look at what else there is: nothing is saved in another language here.
+            other_lookups++;
+            return new Gee.ArrayList<HolderLinux.SavedPdfTranslation>();
+        }
+        assert(language == (project_language ?? "en"));
         primary_lookups++;
         if (primary_lookups == 2) disconnect_once(TranslationLookupDisconnect.REFRESH);
         return yield list_pdf_translations(project_id, extraction_id);
@@ -823,6 +834,31 @@ private void test_a_recovery_draft_can_be_restored_or_discarded() {
     f.destroy();
 }
 
+private void test_a_picked_version_stays_open_until_another_card_opens() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    // Comparing right after an edit: the save finishes while the version is open.
+    set_editor_text(f, "# Card 1\n\nEdited");
+    workspace.toolbox.history_tool.version_opened();
+    assert(workspace.is_showing_version());
+    save_from_window(f);
+    av_settle();
+    assert(!f.controller().has_unsaved_editor_changes());
+    assert(workspace.is_showing_version());
+
+    f.window.set_ai_thread_title("Planning");
+    f.window.update_window_title("Renamed");
+    f.window.set_search_summary_text("2 results");
+    assert(workspace.is_showing_version());
+
+    f.open_card("c2");
+    assert(!workspace.is_showing_version());
+    f.destroy();
+}
+
 private void test_the_workspace_panels_follow_their_toggles() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -1220,7 +1256,10 @@ private void test_attach_file_takes_over_pdf_search_preview() {
     api.picked_path = null;
     f.picker.chosen = File.new_for_path(window_write_png());
     var resource_lists = api.list_resources_calls;
-    preview_button(workspace.asset_preview, "Attach File…").clicked();
+    var attach = preview_button(workspace.asset_preview, "Attach File…");
+    // As a cell it would say the button's name twice.
+    assert(attach.get_parent().get_accessible_role() == Gtk.AccessibleRole.GROUP);
+    attach.clicked();
     assert(wait_for_condition(() => f.has_toast("Asset imported and attached to this Card.") &&
         api.list_resources_calls > resource_lists));
     assert(api.imports == 1);
@@ -1527,10 +1566,13 @@ private void test_translate_saved_pdf_text() {
 }
 
 private void test_open_pdf_waits_for_automatic_translation(bool change_settings, bool slow_polling = false,
-    TranslationLookupDisconnect disconnect = TranslationLookupDisconnect.NONE) {
+    TranslationLookupDisconnect disconnect = TranslationLookupDisconnect.NONE, string? project_language = null) {
     var f = new WindowFixture();
     f.advance_to_slow_pdf_polling = slow_polling;
     var api = new WindowAutomaticTranslationApi();
+    api.project_language = project_language;
+    var code = project_language ?? "en";
+    var language = HolderLinux.PrimaryTranslationSettings.name_of(code);
     prepare_pdf_search(api);
     f.api = api;
     f.open_loaded();
@@ -1568,19 +1610,21 @@ private void test_open_pdf_waits_for_automatic_translation(bool change_settings,
     var payload = new Json.Object();
     payload.set_object_member("provenance", provenance);
     payload.set_array_member("pages", pages);
-    payload.set_string_member("target_language", "en");
+    payload.set_string_member("target_language", code);
     api.stored_translation = new HolderLinux.PdfTranslation("stored", { "French text", "Pain and fatigue" }, payload);
 
     assert(wait_for_condition(() => read.get_visible(), 3000));
     assert(api.needs_lookups == initial_needs_lookups + (change_settings ? 1 : 0));
     assert(api.disconnect_on_request == TranslationLookupDisconnect.NONE);
+    assert(api.other_lookups == (project_language == null ? 0 : 1));
     assert(read.get_mapped() && f.preview_state() == "pdf");
-    assert(read.label == "English Translation");
+    assert(read.label == "%s Translation".printf(language));
     assert(read.get_prev_sibling() == preview_button(pane, "Text"));
     assert(f.shows_label("Page 2 of 11"));
     assert(api.translation_reads == 0);
     read.clicked();
-    assert(wait_for_condition(() => f.shows_label("Saved English translation · Review unchanged page 2")));
+    assert(wait_for_condition(() => f.shows_label(
+        "Saved %s translation · Review unchanged page 2".printf(language))));
     assert(f.preview_state() == "pdf-text" && f.shows_label("Page 2 of 2"));
     assert(!f.shows_label("Preserve headings in the English translation"));
     f.destroy();
@@ -1899,7 +1943,6 @@ private void test_the_window_shows_what_the_controller_reports() {
     w.refresh_milestones_after_card_save();
     w.refresh_history_after_card_save("p1", "c1");
     w.refresh_trash_tool();
-    w.on_flowboard_project_overview_requested("p1");
     w.on_flowboard_context_load_requested("p1", null);
 
     var lists = f.api.list_cards_calls;
@@ -2810,10 +2853,10 @@ private void test_adding_a_storage_location_shows_timeout_advice() {
     f.open_loaded();
     f.window.on_api_client_connected(new HolderLinux.ApiClient(
         "http://127.0.0.1:8080", "test-credential", new WindowFailureTransport()));
-    var toolbox = f.window.workspace_for_tests.toolbox;
-    toolbox.show_tool("resources");
+    var workspace = f.window.workspace_for_tests;
+    workspace.show_place("resources");
     Gtk.Button? add_folder = null;
-    foreach (var widget in av_descendants(toolbox.widget)) {
+    foreach (var widget in av_descendants(workspace.toolbox.places.widget)) {
         var button = widget as Gtk.Button;
         if (button != null && button.get_label() == "Add Folder") {
             add_folder = button;
@@ -2856,6 +2899,55 @@ private void test_sharing_a_card_opens_an_email() {
     f.window.sidebar_for_tests.card_email_requested("c2");
     assert(wait_for_condition(() => f.launcher.launched.size == 2));
     assert(f.launcher.launched[1].contains("Another") && !f.launcher.launched[0].contains("Another"));
+    f.destroy();
+}
+
+private void test_a_card_moves_to_another_project() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    // With no other project there is nothing to choose.
+    f.window.sidebar_for_tests.card_move_to_project_requested("c1");
+    var alone = f.wait_for_dialog();
+    assert(alone.get_extra_child() == null && !alone.has_response("move"));
+    wait_for_dialog_open_frames(alone);
+    av_answer(alone, "cancel");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    f.api.home_project = new HolderLinux.Project("p2", "Shopping", "plain", "/tmp/p2", 1, 1);
+    f.controller().reload_everything_with_selection.begin("p1", "c1");
+    assert(wait_for_condition(() => f.shows_text("Shopping")));
+    f.open_card("c1");
+    f.api.people_left_behind = 2;
+
+    f.window.sidebar_for_tests.card_move_to_project_requested("c1");
+    var dialog = f.wait_for_dialog();
+    assert(dialog.get_heading() == "Move to Another Project");
+    var choice = (Gtk.DropDown) dialog.get_extra_child();
+    // Not the project it is in.
+    for (uint i = 0; i < choice.get_model().get_n_items(); i++) {
+        assert(((Gtk.StringObject) choice.get_model().get_item(i)).get_string() != "Project 1");
+    }
+    assert(choice.get_model().get_n_items() == 1);
+    // The search box, which comes with many projects, needs to know what to search.
+    assert(choice.get_expression() != null);
+    // The project it is in is encrypted.
+    assert(((Gtk.StringObject) choice.get_model().get_item(0)).get_string() == "Shopping · Not encrypted");
+    wait_for_dialog_open_frames(dialog);
+    av_answer(dialog, "move");
+    assert(wait_for_condition(() => f.api.last_moved_to == "p1/c1 to p2"));
+    assert(wait_for_condition(() => f.debug_contains("Links to 2 people stayed behind.")));
+
+    // From the board, and refused.
+    f.api.last_moved_to = "";
+    f.api.move_to_project_problem = "nothing was moved, because the attached file can't be copied";
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    f.window.workspace_for_tests.toolbox.flowboard_card_move_to_project_requested("c1");
+    var refused = f.wait_for_dialog();
+    wait_for_dialog_open_frames(refused);
+    av_answer(refused, "move");
+    assert(wait_for_condition(() => f.debug_contains("Move card failed")));
+    assert(f.api.last_moved_to == "");
     f.destroy();
 }
 
@@ -3355,7 +3447,7 @@ private void test_a_dropped_file_needs_a_card_storage_and_a_location() {
     assert(wait_for_condition(() => f.has_toast(HolderLinux.AssetImportFlow.NOT_READY_MESSAGE)));
     f.destroy();
 
-    // With storage but no preferred location, the Resources tool opens to set one up.
+    // With storage but no preferred location, Resources opens to set one up.
     var g = new WindowFixture();
     var api = new WindowStorageApi();
     api.preferred_location = null;
@@ -3364,8 +3456,7 @@ private void test_a_dropped_file_needs_a_card_storage_and_a_location() {
     g.open_card("c1");
     g.window.on_workspace_file_dropped(file, window_mark_at_end(g));
     assert(wait_for_condition(() => g.has_toast(HolderLinux.AssetImportFlow.NEEDS_LOCATION_MESSAGE)));
-    var toolbox = g.window.workspace_for_tests.toolbox;
-    assert(toolbox.widget.get_visible() && toolbox.is_showing_tool("resources"));
+    assert(g.window.workspace_for_tests.open_place == "resources");
     g.destroy();
 }
 
@@ -3380,7 +3471,8 @@ private void test_a_dropped_image_is_imported_and_placed_where_it_landed() {
 
     assert(wait_for_condition(() => f.editor_text().contains("holder://resource/r-new")));
     assert(api.imports == 1);
-    assert(f.window.workspace_for_tests.toolbox.is_showing_tool("resources"));
+    // The card stays, with the picture in it.
+    assert(f.window.workspace_for_tests.open_place == null);
 
     // A failed import is reported and leaves the card as it was.
     api.fail_import = true;
@@ -3938,6 +4030,95 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     f.destroy();
 }
 
+private void test_a_phone_is_added_once_home_syncs() {
+    var f = new WindowFixture();
+    var api = new FakeHomeInvitationApi();
+    f.api = api;
+    var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.open_loaded();
+    api.home_project = home;
+    f.controller().reload_everything.begin();
+    av_settle();
+    f.window.activate_action("add-device", null);
+    var asking = f.wait_for_dialog();
+    assert(asking.heading == "Home Isn't Synced Yet");
+    av_answer(asking, "sync");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
+
+    home.git_remote_url = "git@git.example.com:alice/home.git";
+    f.controller().reload_everything.begin();
+    av_settle();
+    api.becomes("waiting_for_device");
+    f.window.activate_action("add-device", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    var dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
+    assert(wait_for_condition(() => dialog.qr.visible));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() == dialog) dialog.force_close();
+        return api.cancelled.size == 1;
+    }));
+
+    // A project left behind leads to the same setup.
+    api.listed = new Gee.ArrayList<HolderLinux.Project>();
+    api.listed.add(new HolderLinux.Project("p2", "Garden", "encrypted_git", "/tmp/p2", 1, 1));
+    f.window.activate_action("add-device", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
+    api.becomes("sent", "Pixel");
+    assert(wait_for_condition(() => dialog.sync_btn.visible));
+    dialog.sync_btn.clicked();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    ((!) f.window.get_visible_dialog()).force_close();
+    f.destroy();
+}
+
+private void test_preferences_offer_to_add_a_phone() {
+    var f = new WindowFixture();
+    var api = new FakeHomeInvitationApi();
+    f.api = api;
+    f.open_loaded();
+    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) {
+        is_home = true, git_remote_url = "git@git.example.com:alice/home.git"
+    };
+    f.controller().reload_everything.begin();
+    av_settle();
+    var before = Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    assert(av_find_label((!) f.window.get_visible_dialog(), HolderLinux.AddDeviceText.ROW) == null);
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
+
+    Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", "1", true);
+    f.window.handle_show_preferences_action();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
+    var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
+    // Closing the code goes back to where it was asked for.
+    api.becomes("waiting_for_device");
+    wt_click(preferences, "Add…");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == preferences;
+    }));
+    // The search finds it.
+    preferences.search.text = "phone";
+    assert(wait_for_condition(() => av_find_label(preferences, "Sync · Devices") != null));
+
+    if (before == null) Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
+    else Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", (!) before, true);
+    f.destroy();
+}
+
 private void test_the_recovery_file_is_always_homes() {
     var f = new WindowFixture();
     var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
@@ -3946,12 +4127,12 @@ private void test_the_recovery_file_is_always_homes() {
     f.controller().reload_everything.begin();
     av_settle();
     assert(f.controller().get_current_project().project_id != "h1");
-    // With nothing online, it says what the file needs, and leads to the setup.
+    // With nothing synced, it says what the file needs, and leads to the setup.
     f.window.activate_action("save-recovery-file", null);
     var asking = f.wait_for_dialog();
     // The other project is on a server, but Home has its key.
-    assert(asking.heading == "Home Isn't Online Yet");
-    av_answer(asking, "online");
+    assert(asking.heading == "Home Isn't Synced Yet");
+    av_answer(asking, "sync");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
     ((!) f.window.get_visible_dialog()).force_close();
     assert(f.api.last_exported_project_id != "h1");
@@ -3961,7 +4142,7 @@ private void test_the_recovery_file_is_always_homes() {
     f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
     f.window.activate_action("save-recovery-file", null);
     asking = f.wait_for_dialog();
-    assert(asking.heading == "Your Cards Aren't Online Yet");
+    assert(asking.heading == "Your Cards Aren't Synced Yet");
     av_answer(asking, "save");
     // The file opens only a copy of the folder, which is hidden on most systems.
     var home_kept = home.root_path;
@@ -4107,6 +4288,44 @@ private void test_projects_from_another_device_appear_and_missing_ones_are_menti
     api.missing.clear();
     f.presence.project_changed("p7", "r1");
     assert(wait_for_condition(() => !f.shows_label("1 project isn't here yet…")));
+    f.destroy();
+}
+
+private class HomeThatGoesApi : MainControllerFakeApi {
+    public bool gone = false;
+
+    public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
+        var projects = yield base.list_projects();
+        if (gone) projects.remove((!) projects.first_match((project) => project.project_id == "p1"));
+        return projects;
+    }
+}
+
+private void test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written() {
+    var f = new WindowFixture();
+    var api = new HomeThatGoesApi();
+    f.api = api;
+    f.open_loaded();
+    f.open_card("c1");
+
+    // One that wasn't open only leaves the list, and news of an unknown one changes nothing.
+    f.presence.project_removed("p9");
+    av_settle();
+    assert(f.controller().selected_project_id() == "p1");
+
+    f.window.workspace_for_tests.editor_buffer.set_text("# Card 1\n\nHalf a sent", -1);
+    api.home_project = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    api.gone = true;
+    api.fail_update_card = true;
+    f.presence.project_removed("p1");
+    assert(wait_for_condition(() => f.controller().selected_project_id() == "h1"));
+    assert(!f.controller().has_project_summary("p1"));
+    assert(wait_for_condition(() => f.controller().selected_card_id() == "c1"));
+    api.fail_update_card = false;
+
+    var dialog = f.wait_for_dialog();
+    av_answer(dialog, "restore");
+    assert(f.editor_text() == "# Card 1\n\nHalf a sent");
     f.destroy();
 }
 
@@ -4402,7 +4621,18 @@ private void test_help_and_local_info_leave_the_open_card_alone() {
     f.destroy();
 }
 
+// The Assistant's assignments are in the project's history, not in a card's.
+private void test_undoing_an_assignment_refreshes_the_cards() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var lists = f.api.list_cards_calls;
+    f.window.workspace_for_tests.toolbox.project_history_tool.assignment_undone("p1");
+    assert(wait_for_condition(() => f.api.list_cards_calls > lists));
+    f.destroy();
+}
+
 internal void register_window_tests() {
+    av_add_test("/app_views/window/assignment_undone", test_undoing_an_assignment_refreshes_the_cards);
     av_add_test("/app_views/window/pulled_project_name", test_a_pulled_project_name_reaches_the_window);
     av_add_test("/app_views/window/starts_and_loads", test_the_window_starts_and_loads_the_first_project);
     av_add_test("/app_views/window/toolbar_actions", test_the_toolbar_actions_reach_the_controller);
@@ -4414,6 +4644,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/clashing_save", test_a_clashing_save_offers_to_compare_both_versions);
     av_add_test("/app_views/window/recovery_draft", test_a_recovery_draft_can_be_restored_or_discarded);
     av_add_test("/app_views/window/panels", test_the_workspace_panels_follow_their_toggles);
+    av_add_test("/app_views/window/picked_version", test_a_picked_version_stays_open_until_another_card_opens);
     av_add_test("/app_views/window/search", test_searching_runs_shows_and_clears_results);
     av_add_test("/app_views/document_window/pdf_search", test_pdf_search_opens_the_matching_attachment_and_page);
     av_add_test("/app_views/document_window/pdf_search_accent", test_pdf_search_highlights_an_accented_word);
@@ -4436,6 +4667,8 @@ internal void register_window_tests() {
                 () => test_open_pdf_waits_for_automatic_translation(true));
     av_add_test("/app_views/document_window/automatic_translation_slow_refresh",
                 () => test_open_pdf_waits_for_automatic_translation(false, true));
+    av_add_test("/app_views/document_window/automatic_translation_in_the_projects_language",
+                () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.NONE, "fr"));
     av_add_test("/app_views/document_window/automatic_translation_retries_after_disconnect",
                 () => test_open_pdf_waits_for_automatic_translation(false, false, TranslationLookupDisconnect.REFRESH));
     av_add_test("/app_views/document_window/automatic_translation_retries_settings_after_disconnect",
@@ -4481,6 +4714,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/reconnect_api_diagnostics", test_reconnecting_disconnects_the_previous_api_diagnostics);
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
+    av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
     av_add_test("/app_views/window/failed_invite_after_closing",
@@ -4526,6 +4760,10 @@ internal void register_window_tests() {
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
+    av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_syncs);
+    av_add_test("/app_views/window/add_device/preferences", test_preferences_offer_to_add_a_phone);
+    av_add_test("/app_views/window/home_that_went",
+                test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);
     av_add_test("/app_views/window/use_my_home_let_in", test_a_recovery_file_helps_a_new_computer_in);
     av_add_test("/app_views/window/use_my_home_offer", test_my_home_is_offered_only_while_nothing_was_made);

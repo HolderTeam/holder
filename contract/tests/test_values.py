@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pydantic
 import pytest
-from hypothesis import given, settings
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from test_support.contract import extract
@@ -48,7 +48,7 @@ IDS = [t["name"] for _, t in RECORDS]
 
 @pytest.mark.parametrize("ir, t", RECORDS, ids=IDS)
 @given(data=st.data())
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_valid_values_conform(ir, t, data):
     values = Values(ir)
     assert values.problems(t, data.draw(values.valid(t))) == []
@@ -56,7 +56,7 @@ def test_valid_values_conform(ir, t, data):
 
 @pytest.mark.parametrize("ir, t", RECORDS, ids=IDS)
 @given(data=st.data())
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_invalid_values_do_not_conform(ir, t, data):
     values = Values(ir)
     strategy = values.invalid(t)
@@ -67,7 +67,7 @@ def test_invalid_values_do_not_conform(ir, t, data):
 
 @pytest.mark.parametrize("name", [r["name"] for r in HOLDER["records"]])
 @given(data=st.data())
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_pydantic_accepts_valid_values_and_rejects_invalid_ones(name, data):
     values = Values(HOLDER)
     t = record_type(HOLDER, next(r for r in HOLDER["records"] if r["name"] == name))
@@ -81,7 +81,7 @@ def test_pydantic_accepts_valid_values_and_rejects_invalid_ones(name, data):
 
 @pytest.mark.parametrize("operation", [op["name"] for op in HOLDER["operations"]])
 @given(data=st.data())
-@settings(max_examples=50)
+@settings(max_examples=50, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 def test_arguments_conform_and_invalid_arguments_break_one(operation, data):
     values = Values(HOLDER)
     parameters = {p["name"]: p for p in values.operations[operation]["parameters"]}

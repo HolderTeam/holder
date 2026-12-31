@@ -131,7 +131,9 @@ private class LanguageFake : Object, HolderLinux.IPrimaryTranslationApi {
         if (fail) {
             throw new IOError.FAILED("offline");
         }
-        return new HolderLinux.PrimaryTranslationSettings("fr", {"en", "fr"});
+        var own = new Gee.HashMap<string, string>();
+        own["reads-english"] = "en";
+        return new HolderLinux.PrimaryTranslationSettings("fr", {"en", "fr"}, own);
     }
 
     public async HolderLinux.PrimaryTranslationSettings set_primary_translation_language(string language) throws Error {
@@ -149,10 +151,10 @@ private class LanguageFake : Object, HolderLinux.IPrimaryTranslationApi {
     }
 }
 
-private string language_of(Object api) {
+private string language_of(Object api, string project_id = "p1") {
     var loop = new MainLoop();
     string language = "";
-    HolderLinux.CardSuggestionsPresenter.primary_language.begin(api, (obj, res) => {
+    HolderLinux.CardSuggestionsPresenter.primary_language.begin(api, project_id, (obj, res) => {
         language = HolderLinux.CardSuggestionsPresenter.primary_language.end(res);
         loop.quit();
     });
@@ -163,6 +165,7 @@ private string language_of(Object api) {
 private void test_primary_language_falls_back_to_english() {
     var api = new LanguageFake();
     assert(language_of(api) == "fr");
+    assert(language_of(api, "reads-english") == "en");
     api.fail = true;
     assert(language_of(api) == "en");
     assert(language_of(new Object()) == "en");

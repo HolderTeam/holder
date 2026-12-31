@@ -43,7 +43,8 @@ public class PreferencesDialog : SettingsDialog {
         add_category(build_editor_page(), "Display and whitespace");
         if (languages != null) add_category((!) languages, "Translation and scans");
         add_category(build_sync_page(sync_groups), "Safe copies and devices");
-        add_category(build_privacy_page(), "Unsaved copies");
+        privacy_page = build_privacy_page();
+        add_category(privacy_page, "Unsaved copies and Assistant permissions");
     }
 
     private static Adw.PreferencesPage new_page(string name, string title, string icon_name) {
@@ -57,11 +58,7 @@ public class PreferencesDialog : SettingsDialog {
         foreach (var project in projects) {
             if (!ProjectOverrides.has((!) settings, project.project_id, key)) continue;
             var on = ProjectOverrides.get_boolean((!) settings, project.project_id, key);
-            var row = new Adw.ActionRow() {
-                use_markup = false, activatable = true, title = "%s: %s".printf(project.label, on ? "On" : "Off"),
-                subtitle = "Changed for this project", name = project.project_id
-            };
-            row.add_suffix(new Gtk.Image.from_icon_name("go-next-symbolic"));
+            var row = new ProjectOverrideRow(project, on ? "On" : "Off");
             row.activated.connect(show_overrides_of);
             setting.bind_property("visible", row, "visible", BindingFlags.SYNC_CREATE);
             group.add(row);
@@ -69,7 +66,7 @@ public class PreferencesDialog : SettingsDialog {
     }
 
     private void show_overrides_of(Adw.ActionRow row) {
-        overrides_requested(row.name);
+        overrides_requested(((ProjectOverrideRow) row).project_id);
     }
 
     // Handlers take their row from the signal rather than capturing it: a closure capturing a local
@@ -266,6 +263,8 @@ public class PreferencesDialog : SettingsDialog {
         page.add(whitespace_group);
         return page;
     }
+
+    internal Adw.PreferencesPage privacy_page { get; private set; }
 
     private Adw.PreferencesPage build_privacy_page() {
         var page = new_page("privacy", "Privacy", "channel-secure-symbolic");

@@ -33,7 +33,8 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs", "provider_sessions", "github_sharing", "nudge_wording",
+    "translation_jobs", "provider_sessions", "github_sharing", "device_invitations",
+    "nudge_wording", "tag_assignments",
 ]
 SERVICE_TYPES = {
     "db": "holder::platform::Db&",
@@ -49,7 +50,9 @@ SERVICE_TYPES = {
     "translation_jobs": "holder::api::TranslationPreviewJobs*",
     "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
     "github_sharing": "holder::github::GitHubSharing*",
+    "device_invitations": "holder::home::DeviceInvitations*",
     "nudge_wording": "holder::ai::NudgeWording*",
+    "tag_assignments": "holder::api::TagAssignments*",
 }
 CORE_RECORDS = frozenset({
     "DeviceKeyOwner", "DeviceRequest", "Extraction", "NewTranslation", "ProjectStorageLocation",
@@ -113,7 +116,28 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         "holder::api::GitHubFailed": 502,
         "holder::api::GitHubUnavailable": 503,
     }
+    home_invitation_errors = {
+        "holder::api::HomeInvitationNotFound": 404,
+        "holder::api::HomeInvitationConflict": 409,
+        "holder::api::HomeInvitationsUnavailable": 503,
+    }
     return {
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/HomeInvitations.h",
+                services=("device_invitations",),
+                arguments=arguments,
+                exceptions={error: status for error, status in home_invitation_errors.items() if status in statuses},
+                response_mode="envelope",
+            )
+            for name, arguments, statuses in (
+                ("start_home_invitation", (), {503}),
+                ("get_home_invitation", ("invitation_id",), {404, 503}),
+                ("type_home_invitation_number", ("invitation_id", "request"), {404, 409, 503}),
+                ("cancel_home_invitation", ("invitation_id",), {404, 503}),
+            )
+        },
         **{
             name: BoundaryBinding(
                 handler=f"holder::api::{name}",
@@ -192,7 +216,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
         ),
         "set_ai_project_access": BoundaryBinding(
             handler="holder::api::set_ai_project_access",
-            services=("db",),
+            services=("db", "tag_assignments"),
             arguments=("request",),
             exceptions={},
         ),
@@ -516,11 +540,37 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             preserve_ai_request_body=True,
             preserve_status_error_codes=True,
         ),
+        **{
+            f"{action}_ai_{kind}": BoundaryBinding(
+                handler=f"holder::api::{action}_ai_{kind}",
+                header="api/AiRuns.h",
+                services=(
+                    ("db", "fts", "git_ops", "registry", "secret_store", "provider_sessions", "tag_assignments")
+                    if action in ("preview", "run") else ("db", "tag_assignments")
+                ),
+                arguments=arguments,
+                exceptions={},
+            )
+            for kind in ("tags", "links", "summaries")
+            for action, arguments in (
+                ("preview", ("request",)),
+                ("get", ()),
+                ("run", ("assignment_id", "request")),
+                ("stop", ("assignment_id", "request")),
+            )
+        },
         "get_ai_assignments": BoundaryBinding(
             handler="holder::api::get_ai_assignments",
             header="api/AiRuns.h",
-            services=("db",),
+            services=("db", "tag_assignments"),
             arguments=("project_id", "cursor"),
+            exceptions={},
+        ),
+        "undo_ai_assignment": BoundaryBinding(
+            handler="holder::api::undo_ai_assignment",
+            header="api/AiRuns.h",
+            services=("db", "fts", "git_ops", "tag_assignments"),
+            arguments=("assignment_id", "request"),
             exceptions={},
         ),
         "decide_ai_plan": BoundaryBinding(
@@ -897,6 +947,14 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             services=("db", "translation_jobs"),
             arguments=("request",),
             exceptions={},
+        ),
+        "set_project_translation_language": BoundaryBinding(
+            handler="holder::api::set_project_translation_language",
+            header="api/TranslationPreviewRoutes.h",
+            services=("db", "translation_jobs"),
+            arguments=("project_id", "request"),
+            exceptions={"holder::api::TranslationPreviewNotFound": 404},
+            response_mode="envelope",
         ),
         "get_automatic_pdf_translation_needs": BoundaryBinding(
             handler="holder::api::get_automatic_pdf_translation_needs",

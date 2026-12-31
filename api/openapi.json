@@ -96,6 +96,75 @@
         }
       }
     },
+    "/ai/assignments/{assignment_id}/undo": {
+      "post": {
+        "summary": "Preview or undo confirmed saves from a local Assistant assignment.",
+        "description": "Confirm the same selection and explicitly identify any creations to move to Trash.\nRecheck dependencies and later edits before writing new Git saves. Refresh a stale\npreview before trying again. No model, conversation or external MCP access is used.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiAssignmentUndoRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssignmentUndoResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/capabilities": {
       "get": {
         "summary": "Get local model runner capabilities",
@@ -127,6 +196,250 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/RunnerCapabilitiesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments": {
+      "get": {
+        "summary": "Inspect this device's current link permission and progress without starting work.",
+        "description": "Inspect this device's current link permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments/preview": {
+      "post": {
+        "summary": "Bind selected sources and a single destination without authorizing calls or writes.",
+        "description": "Bind selected sources and a single destination without authorizing calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiLinkSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm one displayed link assignment or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/link-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiLinkPermissions"
                 }
               }
             }
@@ -4314,6 +4627,494 @@
         }
       }
     },
+    "/ai/summary-assignments": {
+      "get": {
+        "summary": "Inspect this device's current summary permission and progress without starting work.",
+        "description": "Inspect this device's current summary permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments/preview": {
+      "post": {
+        "summary": "Bind selected sources and one parent for new summaries without authorizing calls or writes.",
+        "description": "Bind selected sources and one parent for new summaries without authorizing calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiSummarySelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm creating one summary per selected note or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/summary-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiSummaryPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments": {
+      "get": {
+        "summary": "Inspect this device's current permission and progress without starting work.",
+        "description": "Inspect this device's current permission and progress without starting work.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/preview": {
+      "post": {
+        "summary": "Resolve one immutable selection without authorizing any calls or writes.",
+        "description": "Resolve one immutable selection without authorizing any calls or writes.",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/{assignment_id}/run": {
+      "post": {
+        "summary": "Confirm one displayed assignment or resume after a repository lock.",
+        "description": "Runs on a model worker. Read progress or stop from another request.\nNever starts automatically, including after a restart.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/tag-assignments/{assignment_id}/stop": {
+      "post": {
+        "summary": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "description": "Stop or revoke one assignment. Discard outstanding answers and keep completed saves.",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AiTagStop"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiTagPermissions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai/threads": {
       "get": {
         "summary": "List AI threads by project",
@@ -6104,6 +6905,319 @@
           },
           "500": {
             "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home/invitations": {
+      "post": {
+        "summary": "Start adding a device to Home",
+        "description": "Not ready to use: it is turned off unless the daemon is told otherwise. The daemon makes a code for the new\ndevice to scan, and waits for it; read the attempt to follow it. One still going on is returned as it is.",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home/invitations/{invitation_id}": {
+      "get": {
+        "summary": "Read how adding a device stands",
+        "description": "Read how adding a device stands",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Stop adding a device",
+        "description": "One that is over already is returned as it is, and so is one still sending, which ends by itself.",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/home/invitations/{invitation_id}/number": {
+      "post": {
+        "summary": "Give the number that the new device shows",
+        "description": "Read the attempt for the result. The right one lists the device in Home and sends it what opens Home. A few\nwrong ones end the attempt.",
+        "parameters": [
+          {
+            "name": "invitation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Invitation Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeInvitationNumber"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeInvitationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "It isn't the latest attempt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It isn't waiting for a number",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Adding a device isn't turned on",
             "content": {
               "application/json": {
                 "schema": {
@@ -10450,6 +11564,122 @@
         }
       }
     },
+    "/projects/{project_id}/cards/{card_id}/move-to-project": {
+      "post": {
+        "summary": "Move a card, and the cards below it, to another project.",
+        "description": "They go to the end of that project's top level, with their text, tags, milestones and attached files. Each gets\na new ID, and its history there starts now. The originals go to the trash of the project they came from, whose\nhistory still has them, so anyone who shares that project can still read them.\n\nLinks between these cards and others keep working, in both directions. [[Links]] in the text only do so between\ncards that move together, as they can't lead to another project. Links to people and to conversations\nwith the Assistant stay behind, and so does text read from an attached file, which can be read again.\n\nNothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has\nnowhere to keep it or several places and location_id doesn't say which, or when a conversation with the\nAssistant is among the cards. Moving a card to the project it is in is an InvalidMove.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "card_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CardMoveToProject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardsMovedResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose. An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "A card cannot go where it was asked to: under itself or one of its descendants, beside a card that cannot be its sibling, or up a level from the top.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/cards/{card_id}/neighbours": {
       "get": {
         "summary": "Read the cards around a live card: edited just before and after it, and beside it among its siblings.",
@@ -11271,7 +12501,7 @@
       },
       "post": {
         "summary": "Record a name, fact, relationship or correction with its own ID.",
-        "description": "Names must contain a non-whitespace character. Holder keeps the original spelling.\nReferences must be in this project. A correction cites the original without withdrawing it.\nRecord independent accounts separately, even when they agree.",
+        "description": "Names must contain a non-whitespace character. Holder keeps the original spelling.\nReferences must be in this project. A correction cites the original without withdrawing it.\nRecord independent accounts separately, even when they agree.\nUse propose_identity_match and decide_identity_match for same_person_as and same_person_decision.\nThese two properties require undated claims without corrects. Withdraw a mistaken one by ID.",
         "parameters": [
           {
             "name": "project_id",
@@ -11431,6 +12661,112 @@
           },
           "409": {
             "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/claims/{claim_id}/decision": {
+      "post": {
+        "summary": "Record an explicit confirmation or decline of a live same_person_as proposal.",
+        "description": "Never infer a decision from a name, email address or account. Conflicting decisions stay disputed.\nUse withdraw_claim on a decision to undo it or on its proposal to retire all its decisions.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ClaimId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMatchReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
             "content": {
               "application/json": {
                 "schema": {
@@ -15492,6 +16828,152 @@
         }
       }
     },
+    "/projects/{project_id}/identities/{identity_id}/attributions": {
+      "get": {
+        "summary": "List this person's active Resource attributions in claim ID order, one per assertion.",
+        "description": "Open the subject Resource for the work and follow source for evidence. Withdrawn claims and\nunavailable Resources are absent. Use list_claims for the full history.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ResourceRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this role.",
+              "title": "Role"
+            },
+            "description": "Only this role."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue for the same person and role.",
+              "title": "Cursor"
+            },
+            "description": "Continue for the same person and role."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/identities/{identity_id}/backlinks": {
       "get": {
         "summary": "List the cards that refer to a person in this project, newest link first.",
@@ -15533,6 +17015,664 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LinkListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/identities/{identity_id}/briefing": {
+      "get": {
+        "summary": "Catch up on one person from explicit project records.",
+        "description": "Give ordered RFC 3339 seconds with offsets. Calendar days use the written dates of the bounds.\nRecent card links and Resource claims use source updates. Meeting participants need kind meeting\nand a matching occurred or start date. Neither participation nor a scheduled start proves attendance.\nFor outstanding meetings without any occurred date, starts from since up to but excluding as_of\nare unconfirmed. Starts from as_of through until are upcoming. A start today without a time\nstays upcoming all day. Check both recorded_days and recorded_instants for the latest recorded meeting.\nCompare matching dates in the caller's time zone. A calendar day has no time of day.\nOpen responsibilities and promises include overdue and undated work outside the window.\nMilestone ties use ascending milestone ID. The more list identifies truncated sections.\n\nSupply viewer_id to narrow meetings and promises to two people. Without it, never assume the\ncaller is the other party. Open the returned cards, Resources and claims to check the evidence.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DateTime",
+              "description": "Start of recent activity, inclusive."
+            },
+            "description": "Start of recent activity, inclusive."
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DateTime",
+              "description": "End of recent activity and start of upcoming meetings, inclusive."
+            },
+            "description": "End of recent activity and start of upcoming meetings, inclusive."
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/DateTime",
+              "description": "End of upcoming meetings, inclusive."
+            },
+            "description": "End of upcoming meetings, inclusive."
+          },
+          {
+            "name": "viewer_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IdentityId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Require this co-participant or opposite promise role.",
+              "title": "Viewer Id"
+            },
+            "description": "Require this co-participant or opposite promise role."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "description": "Maximum items in each section.",
+              "format": "int32",
+              "default": 5,
+              "title": "Limit"
+            },
+            "description": "Maximum items in each section."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityBriefingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/identities/{identity_id}/group": {
+      "get": {
+        "summary": "Find the records currently treated as one person and the evidence for each link.",
+        "description": "Follow confirmed pairs in either direction, including chains and cycles. A decline blocks that direct\npair, even with a confirmation. Other confirmed paths can still connect its endpoints.\nUse get_claim to inspect sources. Read each member separately for its original cards and commitments.\nGrouping changes no IDs, private choices, attribution or permissions.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityGroupResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/identities/{identity_id}/matches": {
+      "post": {
+        "summary": "Propose that two project records describe one person. This records a same_person_as claim.",
+        "description": "A proposal alone never joins the records. Keep the returned claim_id to confirm, decline or withdraw it.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IdentityMatchProposal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/identities/{identity_id}/milestones": {
+      "get": {
+        "summary": "List a person's milestones on live cards in this project, including undated commitments.",
+        "description": "Use responsible for what this person owes and promised_to for what they are waiting for.\nA counterpart must have the opposite role, or also be a participant for a participant search.\nParticipation alone implies no promise. Both people must exist in the project.\n\nA date filter requires a matching date. Use day or instant bounds, never both. Either end may be\nopen. A search by day leaves out dates with a time, and a search by instant leaves out dates without one.\nTo find the latest of all, such as when two people last met, do both searches and compare.\nWith bounds, order by the latest matching value first, otherwise by newest creation first.\nBreak ties by milestone ID ascending. Each milestone appears once with all dates, roles and source IDs.\nUse occurred for recorded events. Neither a planned date nor a resolution proves an event happened.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "identity_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IdentityId"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "participant",
+                "responsible",
+                "promised_to"
+              ],
+              "type": "string",
+              "description": "This person's role on the milestone.",
+              "default": "any",
+              "title": "Role"
+            },
+            "description": "This person's role on the milestone."
+          },
+          {
+            "name": "counterpart_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IdentityId"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Another person on the same milestone. Requires a specific role.",
+              "title": "Counterpart Id"
+            },
+            "description": "Another person on the same milestone. Requires a specific role."
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "any",
+                "outstanding",
+                "completed",
+                "cancelled",
+                "skipped"
+              ],
+              "type": "string",
+              "description": "The recorded outcome, independent of dates.",
+              "default": "any",
+              "title": "Outcome"
+            },
+            "description": "The recorded outcome, independent of dates."
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MilestoneText"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Exact milestone kind.",
+              "title": "Kind"
+            },
+            "description": "Exact milestone kind."
+          },
+          {
+            "name": "date_role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/MilestoneRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Require this date role, such as due or occurred.",
+              "title": "Date Role"
+            },
+            "description": "Require this date role, such as due or occurred."
+          },
+          {
+            "name": "first_day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Day"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Earliest calendar day, inclusive.",
+              "title": "First Day"
+            },
+            "description": "Earliest calendar day, inclusive."
+          },
+          {
+            "name": "last_day",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/Day"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Latest calendar day, inclusive.",
+              "title": "Last Day"
+            },
+            "description": "Latest calendar day, inclusive."
+          },
+          {
+            "name": "first_instant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": -9223372036854775808,
+                  "format": "int64"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Earliest Unix second, inclusive.",
+              "title": "First Instant"
+            },
+            "description": "Earliest Unix second, inclusive."
+          },
+          {
+            "name": "last_instant",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "maximum": 9223372036854775807,
+                  "minimum": -9223372036854775808,
+                  "format": "int64"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Latest Unix second, inclusive.",
+              "title": "Last Instant"
+            },
+            "description": "Latest Unix second, inclusive."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue with the same people and filters.",
+              "title": "Cursor"
+            },
+            "description": "Continue with the same people and filters."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MilestonePageResponse"
                 }
               }
             }
@@ -16998,6 +19138,256 @@
         }
       }
     },
+    "/projects/{project_id}/resources/{resource_id}/attributions": {
+      "get": {
+        "summary": "List active attributions on this Resource in claim ID order, one per assertion.",
+        "description": "Open each target Identity and follow source for evidence. Independent assertions may disagree.\nRead the Resource itself for the original credit order.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          },
+          {
+            "name": "role",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ResourceRole"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this role.",
+              "title": "Role"
+            },
+            "description": "Only this role."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue for the same Resource and role.",
+              "title": "Cursor"
+            },
+            "description": "Continue for the same Resource and role."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Record one person's role on a Resource without editing the Resource.",
+        "description": "Only link a person explicitly identified by the caller. A spelling alone cannot identify someone.\nA cited credit must match the current metadata. Open the returned source claim for its exact text.\nFor disputed authorship add independent claims. Supply replaces only to correct a specific match.\nThe new claim cites the withdrawn original in corrects. Use withdraw_claim to retract without replacing.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "resource_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ResourceId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewResourceAttribution"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/resources/{resource_id}/backlinks": {
       "get": {
         "summary": "List the links to a resource.",
@@ -17347,6 +19737,84 @@
           },
           "503": {
             "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/translation-language": {
+      "put": {
+        "summary": "Give a project its own Primary language on this device, or null to use the daemon's again.",
+        "description": "It must be one of the supported_languages. Nobody else in the project gets it.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectTranslationLanguage"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrimaryTranslationSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected failure.",
             "content": {
               "application/json": {
                 "schema": {
@@ -17956,7 +20424,7 @@
     "/projects/{project_id}/use-as-home": {
       "post": {
         "summary": "Make the Home a person already has, from another device, this device's Home too.",
-        "description": "Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then\ngiven every project on this device, with its key. The person's other projects follow from its list.\n\nThe Home this device made when it first started goes. Anything the person put in it moves into the other first,\nand keeps its IDs. If that Home syncs somewhere of its own, or has files Holder doesn't know, that is a Conflict\nand nothing changes. So is a Home that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.\n\nIf the key of the Home this device made is gone, what this device's database can still tell moves: cards,\nconversations, people, and what is known about attachments. The attachments themselves stay locked, and cards in\nthe Trash stay behind. All but the people get new IDs if that Home synced, as other devices may still have it.\nIts folder stays, in case the key turns up. A keyring that is locked or can't be reached may still have the key,\nso that is KeyringUnavailable and nothing changes.\n\nDoing it again changes nothing.",
+        "description": "Open its recovery file and let its cards arrive first. Only for someone who says it is theirs: this Home is then\ngiven every project on this device, with its key. The person's other projects follow from its list.\n\nThe Home this device made when it first started goes. Anything the person put in it moves into the other first,\nand keeps its IDs. If that Home has files Holder doesn't know, that is a Conflict and nothing changes. So is a\nHome that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.\n\nIf the Home this device made syncs, the person's other devices have it too. Both Homes sync first, which uses\nthe network, and it is a Conflict if they can't. The other devices then follow at their next sync, and bring\nwhat they hadn't sent. That Home's repository stays on its server.\n\nIf the key of the Home this device made is gone, what this device's database can still tell moves: cards,\nconversations, people, and what is known about attachments. The attachments themselves stay locked, and cards in\nthe Trash stay behind. All but the people get new IDs if that Home synced, as other devices may still have it.\nIts folder stays, in case the key turns up. A keyring that is locked or can't be reached may still have the key,\nso that is KeyringUnavailable and nothing changes.\n\nDoing it again changes nothing.",
         "parameters": [
           {
             "name": "project_id",
@@ -20143,6 +22611,11 @@
             "type": "array",
             "title": "Changes",
             "description": "The selected operations. An empty list means the local receipt is unavailable."
+          },
+          "delegation_status": {
+            "type": "string",
+            "title": "Delegation Status",
+            "description": "Empty for reviewed changes. Otherwise the current or final state of delegated work."
           }
         },
         "additionalProperties": false,
@@ -20152,7 +22625,8 @@
           "assistant",
           "approved_by",
           "approved_at",
-          "changes"
+          "changes",
+          "delegation_status"
         ],
         "title": "AiAssignment",
         "description": "A locally approved plan, retained independently of the conversation and its retries."
@@ -20172,7 +22646,7 @@
           "target_id": {
             "type": "string",
             "title": "Target Id",
-            "description": "The other card ID for a resolved link, empty otherwise."
+            "description": "The destination of a link or the parent of a delegated summary, empty otherwise."
           },
           "status": {
             "type": "string",
@@ -20193,6 +22667,18 @@
             "type": "string",
             "title": "Undo Oid",
             "description": "Full Git commit ID of a confirmed reversal, empty otherwise."
+          },
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id",
+            "description": "Source note of a delegated summary, even if no card was created."
           }
         },
         "additionalProperties": false,
@@ -20239,6 +22725,147 @@
         ],
         "title": "AiAssignmentPage",
         "description": "A page of this device's Assistant assignments, newest first."
+      },
+      "AiAssignmentUndo": {
+        "properties": {
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Identifies the reviewed state and selection. Empty after confirmation."
+          },
+          "head_oid": {
+            "type": "string",
+            "title": "Head Oid",
+            "description": "Project revision used for the preview, for comparing later changes."
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/AiAssignmentUndoChange"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "One outcome per selected save in the assignment's order."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "preview",
+          "head_oid",
+          "changes"
+        ],
+        "title": "AiAssignmentUndo",
+        "description": "Result for the selected saves. Show the original changes and any later work in History."
+      },
+      "AiAssignmentUndoChange": {
+        "properties": {
+          "commit_oid": {
+            "type": "string",
+            "title": "Commit Oid",
+            "description": "Original Git commit ID."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "ready, trash, undone, not_selected, dependent, kept, changed, missing, unavailable,\nhistory_limit, outside_history, uncertain, locked, not_attempted or stale.\nhistory_limit means the bounded search stopped early. outside_history means the\nrecorded save is readable but absent from the card's current history.\nOnly ready and explicitly confirmed trash steps can write."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Current card title for local review, empty if unavailable."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "Tag or link target ID for local review, empty otherwise."
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title",
+            "description": "Current title of the linked card in this project, if available. Only for display."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "commit_oid",
+          "status",
+          "title",
+          "value"
+        ],
+        "title": "AiAssignmentUndoChange",
+        "description": "One requested save in the original plan order."
+      },
+      "AiAssignmentUndoRequest": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the assignment."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "preview",
+              "undo"
+            ],
+            "title": "Action",
+            "description": "Preview without writing, or confirm the preview."
+          },
+          "saves": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Saves",
+            "description": "Full original Git commit IDs to consider, at most sixteen. Never expanded automatically."
+          },
+          "trash": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Trash",
+            "description": "Creation saves explicitly chosen for Trash at confirmation. Empty during preview."
+          },
+          "preview": {
+            "type": "string",
+            "title": "Preview",
+            "description": "Empty during preview. Echo the returned preview for the same selection to confirm."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "action",
+          "saves",
+          "trash",
+          "preview"
+        ],
+        "title": "AiAssignmentUndoRequest",
+        "description": "Preview or confirm a selection from a local assignment. No card contents are accepted."
+      },
+      "AiAssignmentUndoResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the request was processed. Check each individual outcome."
+          },
+          "data": {
+            "$ref": "#/components/schemas/AiAssignmentUndo",
+            "description": "Selection and review state."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiAssignmentUndoResponse",
+        "description": "Local preview or recorded undo outcomes."
       },
       "AiCardDecision": {
         "properties": {
@@ -20502,6 +23129,216 @@
         ],
         "title": "AiConnectionDecision",
         "description": "Apply or undo a reviewed subset of the suggestions for one saved card."
+      },
+      "AiLinkPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "source_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Titles",
+            "description": "Saved titles for local review, in card_ids order."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Only permitted destination, fixed before confirmation."
+          },
+          "target_title": {
+            "type": "string",
+            "title": "Target Title",
+            "description": "Saved title of the destination. The model receives this title alone for the destination."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum reference links, at most one per source."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "source_titles",
+          "target_id",
+          "target_title",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiLinkPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiLinkPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiLinkPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiLinkPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiLinkSelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to sixteen different live plain cards, in processing order."
+          },
+          "target_id": {
+            "type": "string",
+            "title": "Target Id",
+            "description": "Exact ID of a different live plain note in the same project."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "target_id",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiLinkSelection",
+        "description": "Choose source notes and one fixed destination in this project. No model call."
       },
       "AiLocalModelConfigData": {
         "properties": {
@@ -23681,6 +26518,449 @@
         "title": "AiStreamResyncData",
         "description": "AI StreamResyncData."
       },
+      "AiSummaryPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "source_titles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Source Titles",
+            "description": "Saved titles for local review, in card_ids order."
+          },
+          "parent_id": {
+            "type": "string",
+            "title": "Parent Id",
+            "description": "Only permitted parent, fixed before confirmation."
+          },
+          "parent_title": {
+            "type": "string",
+            "title": "Parent Title",
+            "description": "For local confirmation only. No parent data is sent to the model."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum new summary cards, at most one per source."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "source_titles",
+          "parent_id",
+          "parent_title",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiSummaryPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiSummaryPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiSummaryPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiSummaryPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiSummarySelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to eight different live plain cards, in processing order."
+          },
+          "parent_id": {
+            "type": "string",
+            "title": "Parent Id",
+            "description": "Exact ID of a different live plain note in the same project."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "parent_id",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiSummarySelection",
+        "description": "Choose source notes and one fixed parent in this project. No model call."
+      },
+      "AiTagConfirmation": {
+        "properties": {
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Echo the one-use confirmation. Replays cannot launch or resume again."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "confirmation"
+        ],
+        "title": "AiTagConfirmation",
+        "description": "Explicit confirmation after inspecting the preview or a pause."
+      },
+      "AiTagPermission": {
+        "properties": {
+          "assignment_id": {
+            "type": "string",
+            "title": "Assignment Id",
+            "description": "The local assignment, also used to inspect or undo confirmed saves."
+          },
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Fixed project ID."
+          },
+          "project_name": {
+            "type": "string",
+            "title": "Project Name",
+            "description": "Project name at preview."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "Selected saved notes, in order."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "Permitted existing tags. At most one addition per note."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "Selected provider or local runner."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model for this assignment."
+          },
+          "account": {
+            "type": "string",
+            "title": "Account",
+            "description": "Local profile or cloud account label. No credentials."
+          },
+          "expires_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Expires At",
+            "description": "Deadline in epoch seconds, including any pauses."
+          },
+          "max_calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Calls",
+            "description": "Maximum model invocations."
+          },
+          "max_changes": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Max Changes",
+            "description": "Maximum tag additions."
+          },
+          "calls": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Calls",
+            "description": "Invocations reserved so far, including failures."
+          },
+          "changed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Changed",
+            "description": "Confirmed saves."
+          },
+          "processed": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Processed",
+            "description": "Number of cards with a final outcome."
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "description": "Preview, running, locked, or a terminal outcome. See History for individual cards."
+          },
+          "confirmation": {
+            "type": "string",
+            "title": "Confirmation",
+            "description": "Single-use confirmation returned only for preview or a resumable lock."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assignment_id",
+          "project_id",
+          "project_name",
+          "card_ids",
+          "tags",
+          "runner_id",
+          "model",
+          "account",
+          "expires_at",
+          "max_calls",
+          "max_changes",
+          "calls",
+          "changed",
+          "processed",
+          "status",
+          "confirmation"
+        ],
+        "title": "AiTagPermission",
+        "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
+      },
+      "AiTagPermissions": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok",
+            "description": "Whether the operation succeeded."
+          },
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AiTagPermission"
+            },
+            "type": "array",
+            "title": "Data",
+            "description": "At most one assignment. A preview grants no permission."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "AiTagPermissions",
+        "description": "The current assignment on this device, or an empty list."
+      },
+      "AiTagSelection": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "Project containing the selected notes."
+          },
+          "card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Card Ids",
+            "description": "One to sixteen different live plain cards, in processing order."
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags",
+            "description": "One to eight existing normalized tag names."
+          },
+          "runner_id": {
+            "type": "string",
+            "title": "Runner Id",
+            "description": "The built-in local runner or an explicitly selected cloud account type and provider."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "description": "Exact model, or empty to resolve one during preview."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "card_ids",
+          "tags",
+          "runner_id",
+          "model"
+        ],
+        "title": "AiTagSelection",
+        "description": "Select saved notes and existing project tags for a preview. No model call."
+      },
+      "AiTagStop": {
+        "properties": {
+          "revoke": {
+            "type": "boolean",
+            "title": "Revoke",
+            "description": "Record revocation from Preferences or a stop from the Assistant."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revoke"
+        ],
+        "title": "AiTagStop",
+        "description": "End this permission permanently."
+      },
       "AiThread": {
         "properties": {
           "thread_id": {
@@ -24351,7 +27631,7 @@
           "target_language": {
             "type": "string",
             "title": "Target Language",
-            "description": "The daemon's current Primary language."
+            "description": "The project's current Primary language."
           },
           "missing_packs": {
             "items": {
@@ -24397,6 +27677,83 @@
           "data"
         ],
         "title": "AutomaticPdfTranslationNeedsResponse"
+      },
+      "BriefingCard": {
+        "properties": {
+          "card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "Open this card in the briefing's project."
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "The card title."
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "The link kind as recorded, such as mentions or authored_by."
+          },
+          "updated_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Updated At",
+            "description": "When the card changed. This says nothing about when the people met."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card_id",
+          "title",
+          "role",
+          "updated_at"
+        ],
+        "title": "BriefingCard",
+        "description": "One live card link, including the recorded reason for showing the card."
+      },
+      "BriefingResource": {
+        "properties": {
+          "resource_id": {
+            "$ref": "#/components/schemas/ResourceId",
+            "description": "Open this Resource in the briefing's project."
+          },
+          "label": {
+            "type": "string",
+            "title": "Label",
+            "description": "The Resource label."
+          },
+          "claim_id": {
+            "$ref": "#/components/schemas/ClaimId",
+            "description": "Open this claim to check its source, attribution and validity."
+          },
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "description": "The recorded relationship property, such as sender or recipient."
+          },
+          "updated_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Updated At",
+            "description": "When the Resource changed. Delivery and reading status are unknown."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "resource_id",
+          "label",
+          "claim_id",
+          "role",
+          "updated_at"
+        ],
+        "title": "BriefingResource",
+        "description": "One unwithdrawn assertion about a person and a Resource, including correspondence."
       },
       "ByeResponse": {
         "properties": {
@@ -26247,6 +29604,27 @@
         "title": "CardMove",
         "description": "Where to move a card, relative to another card or among its siblings."
       },
+      "CardMoveToProject": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project to move the card to."
+          },
+          "location_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Location Id",
+            "description": "The storage location, in that project, for the attached files. May be left out when it has only one, or when\nnothing is attached."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id"
+        ],
+        "title": "CardMoveToProject",
+        "description": "The project a card moves to, and where that project keeps the files attached to it."
+      },
       "CardNeighbours": {
         "properties": {
           "newer": {
@@ -26753,6 +30131,66 @@
         ],
         "title": "CardVersionToKeep",
         "description": "New text for a card, and the version of the card it replaces."
+      },
+      "CardsMoved": {
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/Card",
+            "description": "The card, in the project it moved to."
+          },
+          "moved": {
+            "items": {
+              "$ref": "#/components/schemas/MovedCard"
+            },
+            "type": "array",
+            "title": "Moved",
+            "description": "The card and every card below it, parents before their children."
+          },
+          "people_left_behind": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "People Left Behind",
+            "description": "The IDs of people the cards were linked to, or who are credited on their attached files. They are only known in\nthe project the cards came from, so those links stayed there."
+          },
+          "text_links_left_behind": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Text Links Left Behind",
+            "description": "How many [[links]] in cards' text no longer find their card, because it is now in another project than the text,\nor because the other project had a card with that title already. The text is as it was."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "card",
+          "moved",
+          "people_left_behind",
+          "text_links_left_behind"
+        ],
+        "title": "CardsMoved",
+        "description": "A card in its new project, with what came along and what didn't."
+      },
+      "CardsMovedResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CardsMoved"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "CardsMovedResponse"
       },
       "CasteInfo": {
         "properties": {
@@ -29840,6 +33278,137 @@
           "device.request"
         ]
       },
+      "HomeInvitation": {
+        "properties": {
+          "invitation_id": {
+            "type": "string",
+            "title": "Invitation Id",
+            "description": "The attempt's ID."
+          },
+          "status": {
+            "$ref": "#/components/schemas/HomeInvitationStatus",
+            "description": "How it stands."
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code",
+            "description": "What the QR code says; null before there is one, and once it can't be used. Whoever has it can ask to join."
+          },
+          "device_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Device Name",
+            "description": "What the device that asked calls itself, which can be anything; null when it hasn't said."
+          },
+          "wrong_number": {
+            "type": "boolean",
+            "title": "Wrong Number",
+            "description": "Whether the last number typed was wrong."
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At",
+            "description": "When the code stops working, in seconds since the Unix epoch; null before there is one."
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message",
+            "description": "What failed, or what is in the way while Holder keeps trying; null otherwise."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "invitation_id",
+          "status",
+          "code",
+          "device_name",
+          "wrong_number",
+          "expires_at",
+          "message"
+        ],
+        "title": "HomeInvitation",
+        "description": "An attempt to add a device to Home."
+      },
+      "HomeInvitationNumber": {
+        "properties": {
+          "number": {
+            "type": "string",
+            "title": "Number",
+            "description": "Its six digits, and nothing else."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "number"
+        ],
+        "title": "HomeInvitationNumber",
+        "description": "The number the new device shows."
+      },
+      "HomeInvitationResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/HomeInvitation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "HomeInvitationResponse"
+      },
+      "HomeInvitationStatus": {
+        "type": "string",
+        "enum": [
+          "starting",
+          "waiting_for_device",
+          "waiting_for_number",
+          "sending",
+          "sent",
+          "cancelled",
+          "expired",
+          "wrong_numbers",
+          "two_devices",
+          "failed"
+        ]
+      },
       "Identity": {
         "properties": {
           "project_id": {
@@ -29880,6 +33449,155 @@
         ],
         "title": "Identity",
         "description": "A person a project refers to, whether or not they use Holder."
+      },
+      "IdentityBriefing": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project in which every source ID must be opened."
+          },
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The person the briefing concerns."
+          },
+          "viewer_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The explicitly requested other person, or null for any counterpart."
+          },
+          "recent_cards": {
+            "items": {
+              "$ref": "#/components/schemas/BriefingCard"
+            },
+            "type": "array",
+            "title": "Recent Cards",
+            "description": "Live links by card update descending, then card ID and link kind."
+          },
+          "recent_resources": {
+            "items": {
+              "$ref": "#/components/schemas/BriefingResource"
+            },
+            "type": "array",
+            "title": "Recent Resources",
+            "description": "Resource claims by Resource update descending, then Resource ID and claim ID."
+          },
+          "recorded_days": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Recorded Days",
+            "description": "Meetings with an occurred day, latest matching day first."
+          },
+          "recorded_instants": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Recorded Instants",
+            "description": "Meetings with an occurred instant, latest matching instant first."
+          },
+          "unconfirmed_days": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Unconfirmed Days",
+            "description": "Outstanding meetings with a start day before the as_of day, latest matching day first."
+          },
+          "unconfirmed_instants": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Unconfirmed Instants",
+            "description": "Outstanding meetings with a start instant before as_of, latest matching instant first."
+          },
+          "upcoming_days": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Upcoming Days",
+            "description": "Outstanding meetings with a start day, earliest matching day first."
+          },
+          "upcoming_instants": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Upcoming Instants",
+            "description": "Outstanding meetings with a start instant, earliest matching instant first."
+          },
+          "responsible": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Responsible",
+            "description": "Open work this person owes, newest creation first. The viewer, if supplied, is promised_to."
+          },
+          "promised_to": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Promised To",
+            "description": "Open work promised to this person, newest creation first. The viewer, if supplied, is responsible."
+          },
+          "more": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "More",
+            "description": "Names of sections with omitted results. Increase limit or use the underlying reads to explore further."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "identity_id",
+          "viewer_id",
+          "recent_cards",
+          "recent_resources",
+          "recorded_days",
+          "recorded_instants",
+          "unconfirmed_days",
+          "unconfirmed_instants",
+          "upcoming_days",
+          "upcoming_instants",
+          "responsible",
+          "promised_to",
+          "more"
+        ],
+        "title": "IdentityBriefing",
+        "description": "Evidence about a person, with independent limits for each section."
+      },
+      "IdentityBriefingResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IdentityBriefing"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "IdentityBriefingResponse"
       },
       "IdentityCardMatch": {
         "properties": {
@@ -29932,9 +33650,203 @@
         "title": "IdentityCardMatch",
         "description": "One matching live card explicitly linked to this person."
       },
+      "IdentityGroup": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project that owns all the records and evidence."
+          },
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The starting record."
+          },
+          "identity_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Identity Ids",
+            "description": "The starting record and everyone reachable through confirmed pairs, once each in ID order."
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/IdentityMatch"
+            },
+            "type": "array",
+            "title": "Matches",
+            "description": "All pairs touching these records, including unresolved proposals, ordered by first and second ID."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "identity_id",
+          "identity_ids",
+          "matches"
+        ],
+        "title": "IdentityGroup",
+        "description": "The records connected by confirmed matches in one project snapshot."
+      },
+      "IdentityGroupResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/IdentityGroup"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "IdentityGroupResponse"
+      },
       "IdentityId": {
         "type": "string",
         "minLength": 1
+      },
+      "IdentityMatch": {
+        "properties": {
+          "first_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The smaller Identity ID in lexical order."
+          },
+          "second_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The other Identity ID."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "proposed",
+              "confirmed",
+              "declined",
+              "disputed"
+            ],
+            "title": "State",
+            "description": "Only a confirmed pair connects records. Active confirmations and declines together mean disputed."
+          },
+          "proposal_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Proposal Ids",
+            "description": "Unwithdrawn same_person_as claims in either direction, by ID."
+          },
+          "confirmation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Confirmation Ids",
+            "description": "Live confirmations of those proposals, by ID. Each decision's subject identifies its proposal."
+          },
+          "decline_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Decline Ids",
+            "description": "Live declines of those proposals, by ID."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "first_id",
+          "second_id",
+          "state",
+          "proposal_ids",
+          "confirmation_ids",
+          "decline_ids"
+        ],
+        "title": "IdentityMatch",
+        "description": "Live evidence for one unordered pair. Open each claim ID with get_claim."
+      },
+      "IdentityMatchProposal": {
+        "properties": {
+          "other_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The second Identity, distinct from the first."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Evidence for the proposal, such as a card or a letter."
+          },
+          "asserted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who proposed the match, if known."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "other_id"
+        ],
+        "title": "IdentityMatchProposal",
+        "description": "Ask whether two existing records in this project describe the same person."
+      },
+      "IdentityMatchReview": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "confirm",
+              "decline"
+            ],
+            "title": "Decision",
+            "description": "Confirm or decline the proposed association."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Evidence for this decision."
+          },
+          "asserted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made this decision, if known."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "IdentityMatchReview",
+        "description": "One independent decision about a particular proposal."
       },
       "IdentityNameMatch": {
         "properties": {
@@ -31102,6 +35014,55 @@
         ],
         "title": "MilestoneListResponse"
       },
+      "MilestonePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Milestone"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The page's items."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass back to get the next page; null on the last page."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "MilestonePage"
+      },
+      "MilestonePageResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MilestonePage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "MilestonePageResponse"
+      },
       "MilestonePerson": {
         "properties": {
           "identity_id": {
@@ -31305,6 +35266,26 @@
           "data"
         ],
         "title": "MissingProjectListResponse"
+      },
+      "MovedCard": {
+        "properties": {
+          "old_card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "The card's ID in the project it came from, where it is in the trash."
+          },
+          "new_card_id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "The card's ID in the project it moved to."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "old_card_id",
+          "new_card_id"
+        ],
+        "title": "MovedCard",
+        "description": "The ID a card had, and the one it has in its new project."
       },
       "MyIdentity": {
         "properties": {
@@ -31748,6 +35729,70 @@
         ],
         "title": "NewResource",
         "description": "A resource to make."
+      },
+      "NewResourceAttribution": {
+        "properties": {
+          "identity_id": {
+            "$ref": "#/components/schemas/IdentityId",
+            "description": "The person the caller has identified."
+          },
+          "role": {
+            "$ref": "#/components/schemas/ResourceRole",
+            "description": "This person's role on this Resource."
+          },
+          "credit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResourceCredit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Quote a metadata entry in a separate text claim cited by this attribution."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Supporting evidence. With a credit, the credit claim cites this source."
+          },
+          "asserted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Who made this assertion, if known."
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Withdraw this live attribution for the same Resource and role as part of saving its correction."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "identity_id",
+          "role"
+        ],
+        "title": "NewResourceAttribution",
+        "description": "An explicit match between a Resource and one person in this project."
       },
       "NewStorageLocation": {
         "properties": {
@@ -32229,16 +36274,43 @@
             "type": "array",
             "title": "Supported Languages",
             "description": "Target language tags supported by the daemon's model catalog."
+          },
+          "project_languages": {
+            "items": {
+              "$ref": "#/components/schemas/ProjectTranslationTarget"
+            },
+            "type": "array",
+            "title": "Project Languages",
+            "description": "Projects with a Primary language of their own. Every other project uses `language`."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "language",
-          "supported_languages"
+          "supported_languages",
+          "project_languages"
         ],
         "title": "PrimaryTranslationSettings",
         "description": "The current target and the daemon's available target language choices."
+      },
+      "PrimaryTranslationSettingsResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PrimaryTranslationSettings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "PrimaryTranslationSettingsResponse"
       },
       "PrivacyMode": {
         "type": "string",
@@ -32960,6 +37032,52 @@
           "data"
         ],
         "title": "ProjectStorageLocationResponse"
+      },
+      "ProjectTranslationLanguage": {
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The target language tag, or null to use the daemon's Primary language again."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "language"
+        ],
+        "title": "ProjectTranslationLanguage",
+        "description": "A project's own Primary language, kept on this device and never shared with the project."
+      },
+      "ProjectTranslationTarget": {
+        "properties": {
+          "project_id": {
+            "type": "string",
+            "title": "Project Id",
+            "description": "The project it applies to."
+          },
+          "language": {
+            "type": "string",
+            "title": "Language",
+            "description": "The project's target language tag."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "language"
+        ],
+        "title": "ProjectTranslationTarget",
+        "description": "A project that has its own Primary language on this device."
       },
       "ProjectUpdate": {
         "properties": {
@@ -33790,6 +37908,39 @@
         "title": "ResourceAsset",
         "description": "A file that belongs to a resource."
       },
+      "ResourceCredit": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Field",
+            "description": "The metadata name, such as author."
+          },
+          "index": {
+            "type": "integer",
+            "maximum": 2147483647,
+            "minimum": 0,
+            "format": "int32",
+            "title": "Index",
+            "description": "Zero-based position in that field's ordered values."
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text",
+            "description": "The exact spelling at this position. A change before saving causes a conflict."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "index",
+          "text"
+        ],
+        "title": "ResourceCredit",
+        "description": "A specific entry in the Resource metadata the caller inspected."
+      },
       "ResourceHistoryMetadata": {
         "properties": {
           "type": {
@@ -34069,6 +38220,15 @@
           "data"
         ],
         "title": "ResourceResponse"
+      },
+      "ResourceRole": {
+        "type": "string",
+        "enum": [
+          "creator",
+          "sender",
+          "recipient",
+          "depicted_person"
+        ]
       },
       "ResourceType": {
         "type": "string",

@@ -2,6 +2,7 @@
 
 #include <map>
 #include <system_error>
+#include <utility>
 
 namespace holder::git {
 namespace {
@@ -54,6 +55,16 @@ std::shared_ptr<std::recursive_mutex> repo_mutex_for(const std::filesystem::path
   auto created = std::make_shared<std::recursive_mutex>();
   slot = created;
   return created;
+}
+
+TwoRepoLocks::TwoRepoLocks(const std::filesystem::path& one, const std::filesystem::path& other) {
+  auto first = canonical_repo_key(one);
+  auto second = canonical_repo_key(other);
+  if (second < first) std::swap(first, second);
+  first_ = repo_mutex_for(first);
+  second_ = repo_mutex_for(second);
+  first_lock_ = std::unique_lock(*first_);
+  second_lock_ = std::unique_lock(*second_);
 }
 
 std::shared_ptr<std::mutex> sync_mutex_for(const std::filesystem::path& repo_root) {

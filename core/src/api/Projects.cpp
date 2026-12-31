@@ -9,11 +9,14 @@
 #include "card/CardRepo.h"
 #include "git/GitOps.h"
 #include "history/FirstPush.h"
+#include "home/FollowHome.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
 #include "identity/Uuid.h"
 #include "platform/Tx.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/DefaultProject.h"
 #include "project/ProjectImport.h"
 #include "project/ProjectManifest.h"
@@ -24,15 +27,15 @@
 #include "project/ProjectSyncRepo.h"
 #include "resource/LocationBindingStore.h"
 #include "resource/LocationRepo.h"
+#include "sync/ProjectSyncOperation.h"
 #include "sync/UnreadProject.h"
-
-#include <spdlog/spdlog.h>
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -283,6 +286,8 @@ Project remove(holder_context& context, const std::string& project_id) {
   // A Home that another device made can be: one that was opened here and isn't wanted after all.
   if (holder::home::is_home(project))
     throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
+  if (project.project_key_id && holder::home::key_came_along(project))
+    holder::privacy::remove_project_key(project_id, *project.project_key_id);
   holder::platform::Tx transaction(context.db);
   holder::project::ProjectRepo(context.db).remove(project_id);
   holder::project::ProjectSyncRepo(context.db).remove(project_id);
@@ -386,15 +391,27 @@ void keep_storage_logins(holder_context& context, const std::string& from, const
   if (preferred && !logins.preferred(to)) logins.set_preferred(to, *preferred, now_epoch_seconds());
 }
 
-} // namespace
-
-Project use_project_as_home(holder_context& context, std::string project_id) {
-  return with_contract_errors([&] {
-    find(context, project_id);
-    std::optional<holder::git::RealGitOps> own_git;
-    auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-    std::optional<holder::model::Project> forgotten;
-    try {
+// See use_project_as_home in the contract. When not [online] it only finishes one that had begun,
+// and leaves what needs the network to the next sync.
+void merge_home(holder_context& context, const std::string& project_id, bool online) {
+  std::optional<holder::git::RealGitOps> own_git;
+  if (context.git == nullptr) holder::capi::set_git_credentials(context, own_git.emplace());
+  auto& git = context.git != nullptr ? *context.git : *own_git;
+  std::optional<holder::model::Project> forgotten;
+  try {
+    const bool told = online && holder::home::tell_other_devices(
+                                    context.db,
+                                    &context.fts,
+                                    git,
+                                    project_id,
+                                    now_epoch_seconds()
+                                );
+    std::function<void()> send;
+    if (online)
+      send = [&] {
+        holder::home::push_own_home(context.db, &context.fts, git, now_epoch_seconds());
+      };
+    const auto use = [&] {
       holder::home::use_home(
           context.db,
           &context.fts,
@@ -407,16 +424,52 @@ Project use_project_as_home(holder_context& context, std::string project_id) {
             holder::core::ProjectRegistry(context.registry_path).forget(replaced);
             forgotten = replaced;
           },
-          now_epoch_seconds()
+          now_epoch_seconds(),
+          send
       );
-    } catch (const std::invalid_argument& error) {
-      throw InvalidArgument(error.what());
-    } catch (...) {
-      // It is still here, and in use.
-      if (forgotten) holder::core::ProjectRegistry(context.registry_path).restore(*forgotten);
-      throw;
+    };
+    // That can only push. If another device sent something in between, this one has to pull
+    // first.
+    constexpr int kTries = 3;
+    for (int left = kTries;; --left) {
+      try {
+        use();
+        break;
+      } catch (const holder::home::NotSentYet&) {
+        if (left == 1 || !online) throw;
+        holder::home::sync_own_home(context.db, &context.fts, git, now_epoch_seconds());
+      }
     }
-    holder::capi::settle_project_list(context);
+    if (told) {
+      // The other devices may look for it at any moment. If this fails, the next sync sends it.
+      try {
+        (void)holder::sync::run_project_sync(
+            context.db,
+            &context.fts,
+            git,
+            project_id,
+            {.pull = false, .push = true, .branch = "", .now = now_epoch_seconds()}
+        );
+      } catch (const std::exception& error) {
+        spdlog::warn("Can't send the Home that is left yet: {}", error.what());
+      }
+    }
+  } catch (const std::invalid_argument& error) {
+    throw InvalidArgument(error.what());
+  } catch (...) {
+    // It is still here, and in use.
+    if (forgotten) holder::core::ProjectRegistry(context.registry_path).restore(*forgotten);
+    throw;
+  }
+  holder::capi::settle_project_list(context);
+}
+
+} // namespace
+
+Project use_project_as_home(holder_context& context, std::string project_id) {
+  return with_contract_errors([&] {
+    find(context, project_id);
+    merge_home(context, project_id, true);
     return to_project(find(context, project_id));
   });
 }
@@ -461,13 +514,7 @@ std::vector<ProjectListItem> list_projects(
 
 HomeProject ensure_home_project(holder_context& context) {
   return with_contract_errors([&] {
-    if (const auto home = holder::home::home_to_finish(context.db)) {
-      try {
-        use_project_as_home(context, *home);
-      } catch (const std::exception& error) {
-        spdlog::warn("Can't finish merging Home yet: {}", error.what());
-      }
-    }
+    holder::capi::finish_home_at_start(context);
     const auto created = holder::project::ensure_default_project(
         context.db,
         holder::identity::uuid_v4,
@@ -546,3 +593,12 @@ Project delete_project(holder_context& context, std::string project_id) {
 }
 
 } // namespace holder::contract
+
+void holder::capi::finish_home_at_start(holder_context& context) {
+  try {
+    if (const auto home = holder::home::home_to_finish(context.db))
+      holder::contract::merge_home(context, *home, false);
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't finish merging Home yet: {}", error.what());
+  }
+}

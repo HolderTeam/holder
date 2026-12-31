@@ -365,6 +365,10 @@ public class MainController : Object, IAiRunContext {
         return yield cards_controller.count_card_children(card_id);
     }
 
+    public async void move_card_to_project(string card_id, Project target) {
+        yield cards_controller.move_card_to_project(card_id, target);
+    }
+
     public async void move_card_to_trash(string card_id, bool trash_subtree = false) {
         yield cards_controller.move_card_to_trash(card_id, trash_subtree);
     }

@@ -9,6 +9,7 @@
 #include "platform/ProfileLock.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -16,8 +17,17 @@ namespace holder::git {
 class GitOps;
 class RealGitOps;
 } // namespace holder::git
+namespace holder::home {
+class HomeJoining;
+}
+namespace holder::model {
+struct Location;
+}
 namespace holder::privacy {
 class SecretStore;
+}
+namespace holder::resource {
+class StorageProvider;
 }
 
 // The services operations run with. holder_context_open makes a context that owns its database
@@ -66,6 +76,22 @@ struct holder_context {
   std::shared_ptr<holder::git::GitCredentialProvider> credential_provider; // nullable
   // A host can supply its device keyring for location binding metadata.
   holder::privacy::SecretStore* secret_store = nullptr;
+
+  // For a host that keeps each location's sign-in or folder itself, instead of registering a
+  // provider for each kind (holder::capi::storage_provider).
+  struct HostStorage {
+    // Opens a location. One that is just being made has the location whose place it shares.
+    std::function<std::shared_ptr<holder::resource::StorageProvider>(
+        const holder::model::Location& location,
+        const holder::model::Location* same_place_as
+    )>
+        open;
+    std::filesystem::path staging_root;
+  };
+  HostStorage host_storage;
+
+  // While this device is joining a Home (api/HomeJoining.cpp).
+  std::shared_ptr<holder::home::HomeJoining> home_joining;
 };
 
 namespace holder::capi {
@@ -75,13 +101,19 @@ inline std::filesystem::path rebuild_readiness_path(const std::filesystem::path&
   return data_dir / "server" / "database-rebuild-ready.json";
 }
 
-// Gives core's own Git what it can sign in with: the host's GitHub sign-in, then the context's SSH
-// signer, or the keys Git finds without one.
+// What core's own Git can sign in with: the host's GitHub sign-in, then the context's SSH signer,
+// or the keys Git finds without one. Null for those keys alone.
+std::shared_ptr<holder::git::GitCredentialProvider> git_credentials(const holder_context& context);
 void set_git_credentials(const holder_context& context, holder::git::RealGitOps& git);
 
 // Tells Home's list about a project that was added or changed (home/ProjectList.h). Not while a
 // project is locked.
 void settle_project_list(const holder_context& context);
+
+// Finishes merging two Homes, if Holder was stopped while it did. Doesn't use the network, so what
+// has to be sent first waits for the next sync. Before anything reads or syncs a project. Never
+// throws: the next start tries again.
+void finish_home_at_start(holder_context& context);
 
 } // namespace holder::capi
 
