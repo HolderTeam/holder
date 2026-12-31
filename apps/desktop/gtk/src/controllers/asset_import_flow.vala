@@ -49,7 +49,7 @@ public class AssetImportFlow : Object {
     public const int QUICK_POLLS = 50;
     public const uint SLOW_POLL_INTERVAL_MS = 1000;
     public const string NOT_READY_MESSAGE = "Select a Card before dropping local files.";
-    public const string NEEDS_LOCATION_MESSAGE = "Add and choose a preferred Storage Location first.";
+    public const string NEEDS_LOCATION_MESSAGE = "First choose where files are kept: Project Settings, Storage.";
     public const string FAILED_TITLE = "Failed to import Asset";
 
     private IScheduler scheduler; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer

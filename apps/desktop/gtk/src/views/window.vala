@@ -434,7 +434,6 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.resources_card_open_requested.connect(() => { place_visit.choose_card(); });
         toolbox.milestones_card_open_requested.connect(() => { place_visit.choose_card(); });
         toolbox.history_card_open_requested.connect(() => { place_visit.choose_card(); });
-        toolbox.git_conflict_card_open_requested.connect(() => { place_visit.choose_card(); });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         window_sidebar_event_binder = new WindowSidebarEventBinder(
@@ -534,7 +533,7 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.bind_connections_context(project_selection, card_store, card_selection);
         toolbox.bind_flowboard_controller(flowboard_controller);
         guided_setup.project_connected.connect((project_id) => {
-            toolbox.git_sync_tool.refresh_servers.begin();
+            refresh_servers.begin();
         });
         ai_panel.assignments.saved.connect((project_id) => {
             controller.refresh_ai_cards.begin(project_id);
@@ -542,13 +541,7 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.project_history_tool.assignment_undone.connect((project_id) => {
             controller.refresh_ai_cards.begin(project_id);
         });
-        toolbox.git_project_pulled.connect((project_id) => {
-            refresh_cards_after_git_change.begin(project_id);
-            check_pull_report.begin(project_id, false);
-        });
-        toolbox.git_compare_conflict_requested.connect((project_id, original_id, copy_id) => {
-            compare_conflict_cards(project_id, original_id, copy_id);
-        });
+        toolbox.storage_requested.connect((project_id) => { show_project_settings(project_id, "storage"); });
         workspace.asset_preview_toggled.connect((visible) => {
             workspace.set_asset_preview_visible(visible);
             if (!visible) {
@@ -2259,7 +2252,7 @@ public class MainWindow : Adw.ApplicationWindow {
             }
             if (comparison.original.card_id != original_id || comparison.copy_card.card_id != copy_id ||
                 comparison.original.project_id != project_id || comparison.copy_card.project_id != project_id) {
-                dialog.show_load_error("The conflict pair changed. Refresh Git Sync and try again.");
+                dialog.show_load_error("The two versions changed meanwhile. Close this and compare them again.");
                 return;
             }
             dialog.show_versions(comparison);
@@ -2311,7 +2304,6 @@ public class MainWindow : Adw.ApplicationWindow {
             yield comparison_api.trash_conflict_copy(project_id, copy_id, token, carry_over);
             if (conflict_comparison_is_current(dialog, api, project_id)) {
                 dialog.force_close();
-                toolbox.git_sync_tool.refresh_after_conflict_resolution();
                 refresh_cards_after_git_change.begin(project_id, "Could not refresh cards after resolving the conflict");
                 var toast = new Adw.Toast("Conflict resolved. The other version is in Trash.");
                 toast.set_button_label("Undo");
@@ -2333,7 +2325,6 @@ public class MainWindow : Adw.ApplicationWindow {
         if (controller.get_api_client() != api || controller.selected_project_id() != project_id) return;
         try {
             yield api.restore_trash_item(project_id, "card", copy_id);
-            toolbox.git_sync_tool.refresh_after_conflict_resolution();
             refresh_trash_tool();
             yield refresh_cards_after_git_change(project_id, "Could not refresh cards after restoring the other version");
         } catch (Error e) {
@@ -2358,7 +2349,6 @@ public class MainWindow : Adw.ApplicationWindow {
                     return;
                 }
                 dialog.force_close();
-                toolbox.git_sync_tool.refresh_after_conflict_resolution();
                 refresh_cards_after_git_change.begin(project_id, "Could not refresh cards after keeping both");
                 add_toast("Kept both versions as separate cards.");
             }
@@ -2445,7 +2435,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 if (notice.opens_comparison()) {
                     compare_conflict_cards(project_id, notice.original_id, notice.copy_id);
                 } else {
-                    workspace.show_tool("git");
+                    show_project_settings(project_id, "sync");
                 }
             });
         }
@@ -2463,6 +2453,31 @@ public class MainWindow : Adw.ApplicationWindow {
         });
         activity_feedback.enqueue_toast(toast);
         refresh_cards_after_git_change.begin(project_id, "Could not show the other version in the card list");
+    }
+
+    // By syncing now, or when it was given its server.
+    internal void project_was_pulled(string project_id) {
+        refresh_cards_after_git_change.begin(project_id);
+        check_pull_report.begin(project_id, false);
+        toolbox.refresh_history(project_id, controller.selected_card_id() ?? "");
+    }
+
+    // The project list shows which projects have a server, so it's told when one gets, changes or loses it.
+    private async void refresh_servers() {
+        var api = controller.get_api_client();
+        if (api == null) return;
+        try {
+            var projects = yield ((!) api).list_projects();
+            for (uint i = 0; i < project_store.get_n_items(); i++) {
+                var listed = (Project) project_store.get_item(i);
+                var now = projects.first_match((project) => project.project_id == listed.project_id);
+                if (now != null && listed.git_remote_url != ((!) now).git_remote_url) {
+                    listed.git_remote_url = ((!) now).git_remote_url;
+                }
+            }
+        } catch (Error e) {
+            log_debug_line("PROJECTS could not read their servers: %s".printf(e.message));
+        }
     }
 
     private async void refresh_cards_after_git_change(string project_id,
@@ -2949,10 +2964,21 @@ public class MainWindow : Adw.ApplicationWindow {
         var sync = new SyncSettings((!) api, (!) project, server_access());
         sync.said.connect(say_in_front);
         sync.keep_safe_requested.connect(() => { show_keep_safe(); });
-        sync.changed.connect(() => { toolbox.git_sync_tool.refresh_servers.begin(); });
-        sync.pulled.connect(() => { toolbox.git_project_pulled(project_id); });
+        sync.changed.connect(() => { refresh_servers.begin(); });
+        sync.pulled.connect(() => { project_was_pulled(project_id); });
+        sync.activity_requested.connect((kind, message, details) => {
+            toolbox.activity_requested(kind, message, project_id, null, details);
+        });
         sync.card_open_requested.connect((card_id) => {
-            leave_settings_for_card.begin(project_id, () => { request_card_selection(card_id); });
+            leave_settings_for_card.begin(project_id, () => {
+                place_visit.choose_card();
+                selection_intent_orchestrator.open_conflict_card.begin(project_id, card_id);
+            });
+        });
+        sync.help_requested.connect(() => {
+            var open = get_visible_dialog() as ProjectSettingsDialog;
+            if (open != null) ((!) open).close();
+            show_tool_help_page("sync");
         });
         sync.compare_requested.connect((original_id, copy_id) => {
             leave_settings_for_card.begin(project_id, () => { compare_conflict_cards(project_id, original_id, copy_id); });
@@ -3095,7 +3121,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void new_project_sync_ended(Project project, string message, string problem) {
-        toolbox.git_sync_tool.refresh_servers.begin();
+        refresh_servers.begin();
         refresh_project_list.begin();
         if (problem != "") log_debug_line("PROJECTS %s was not put beside Home: %s".printf(project.project_id, problem));
         add_toast(message);

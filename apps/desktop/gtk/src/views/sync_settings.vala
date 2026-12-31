@@ -30,6 +30,8 @@ public class SyncSettings : Object {
     public signal void pulled();
     public signal void card_open_requested(string card_id);
     public signal void compare_requested(string original_id, string copy_id);
+    public signal void activity_requested(string kind, string message, ActivityDetails? details);
+    public signal void help_requested();
 
     public SyncSettings(IHolderApi api, Project project, ServerAccess access, GitSyncController? controller = null,
                         IUriLauncher? launcher = null, ITextClipboard? clipboard = null) {
@@ -37,6 +39,9 @@ public class SyncSettings : Object {
         this.project = project;
         this.access = access;
         this.controller = controller ?? new GitSyncController();
+        this.controller.activity_requested.connect((kind, message, project_id, card_id, details) => {
+            activity_requested(kind, message, details);
+        });
         this.launcher = launcher ?? new AppInfoUriLauncher();
         this.clipboard = clipboard ?? new GtkTextClipboard();
         github_access = new GitHubAccessSection(this.launcher);
@@ -102,6 +107,10 @@ public class SyncSettings : Object {
         github_access.set_project(project);
         if (project.is_only_here) render_only_here();
         else render_synced();
+        var read = new Gtk.Button.with_label("Read");
+        read.clicked.connect(() => { help_requested(); });
+        add_group(new Adw.PreferencesGroup()).add(
+            row("How syncing works", "What is safe, other devices, and what to do when it stops", read));
     }
 
     private string to_draw() {

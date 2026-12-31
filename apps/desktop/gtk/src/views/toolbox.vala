@@ -4,7 +4,6 @@ public class ToolboxPane : Object {
     // Internal so the app view tests, built into the same program, can raise the tools' signals.
     internal ConnectionsToolView connections_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TagsToolView tags_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    internal GitSyncToolView git_sync_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal ResourcesToolView resources_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal MilestonesToolView milestones_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal HistoryToolView history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -37,11 +36,9 @@ public class ToolboxPane : Object {
     public signal void tags_card_open_requested(string card_id);
     public signal void resources_card_open_requested(string card_id);
     public signal void milestones_card_open_requested(string card_id);
-    public signal void git_conflict_card_open_requested(string project_id, string card_id);
-    public signal void git_compare_conflict_requested(string project_id, string original_id, string copy_id);
-    public signal void git_project_pulled(string project_id);
     public signal void resource_references_requested(ProjectResource resource);
     public signal void asset_preview_requested(ProjectResource resource, ResourceAsset asset);
+    public signal void storage_requested(string project_id);
     public signal void project_resources_loaded(string project_id,
                                                 Gee.ArrayList<ProjectResource> resources);
     public signal void connections_card_create_child_requested(string card_id);
@@ -56,7 +53,6 @@ public class ToolboxPane : Object {
     public signal void history_restore_succeeded(string project_id, string card_id);
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
-    public signal void save_recovery_file_requested();
     public signal void graph_requested();
     public signal void place_requested(string place_id);
     public signal void place_help_requested(string place_id);
@@ -88,9 +84,6 @@ public class ToolboxPane : Object {
         if (tags_tool != null) {
             tags_tool.set_api_client(api);
         }
-        if (git_sync_tool != null) {
-            git_sync_tool.set_api_client(api);
-        }
         if (resources_tool != null) {
             resources_tool.set_api_client(api);
         }
@@ -110,9 +103,6 @@ public class ToolboxPane : Object {
         this.settings = settings;
         if (connections_tool != null) {
             connections_tool.set_settings(settings);
-        }
-        if (git_sync_tool != null) {
-            git_sync_tool.set_settings(settings);
         }
     }
 
@@ -157,9 +147,6 @@ public class ToolboxPane : Object {
             apply_shell_state();
         });
         apply_shell_state();
-        if (git_sync_tool != null) {
-            git_sync_tool.set_project_selection(project_selection);
-        }
         if (resources_tool != null) {
             resources_tool.set_project_selection(project_selection);
         }
@@ -359,6 +346,7 @@ public class ToolboxPane : Object {
         resources_tool.resource_references_requested.connect((resource) => {
             resource_references_requested(resource);
         });
+        resources_tool.storage_requested.connect((project_id) => { storage_requested(project_id); });
         resources_tool.project_resources_loaded.connect((project_id, resources) => {
             project_resources_loaded(project_id, resources);
         });
@@ -407,41 +395,6 @@ public class ToolboxPane : Object {
         project_history_tool.set_tool_visible(false);
 
         card_details = new CardDetailsPane(connections_tool, tags_tool, history_tool);
-
-        git_sync_tool = new GitSyncToolView();
-        tool_adapters.set("git", git_sync_tool);
-        git_sync_tool.error_reported.connect((title_text, details) => {
-            error_reported(title_text, details);
-        });
-        git_sync_tool.toast_requested.connect((message) => {
-            toast_requested(message);
-        });
-        git_sync_tool.conflict_card_open_requested.connect((project_id, card_id) => {
-            git_conflict_card_open_requested(project_id, card_id);
-        });
-        git_sync_tool.compare_conflict_requested.connect((project_id, original_id, copy_id) => {
-            git_compare_conflict_requested(project_id, original_id, copy_id);
-        });
-        git_sync_tool.save_recovery_file_requested.connect(() => {
-            save_recovery_file_requested();
-        });
-        git_sync_tool.project_pulled.connect((project_id) => {
-            git_project_pulled(project_id);
-        });
-        git_sync_tool.repository_history_changed.connect((project_id) => {
-            var card = card_selection != null
-                ? card_selection.get_selected_item() as CardSummary : null;
-            if (card != null) refresh_history(project_id, card.card_id);
-        });
-        git_sync_tool.activity_requested.connect((kind, message, project_id, card_id, details) => {
-            activity_requested(kind, message, project_id, card_id, details);
-        });
-        git_sync_tool.set_api_client(api);
-        git_sync_tool.set_settings(settings);
-        git_sync_tool.set_project_selection(project_selection);
-
-        var git_page = stack.add_titled(git_sync_tool.widget, "git", "Git Sync");
-        git_page.set_icon_name("folder-remote-symbolic");
 
         terminal_tool = new TerminalToolView();
         tool_adapters.set("terminals", terminal_tool);

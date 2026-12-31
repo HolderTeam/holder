@@ -2,9 +2,6 @@ namespace HolderLinux {
 
 // What Desktop says about keeping a project on a server.
 public class KeepSafeText : Object {
-    public const string INTRO =
-        "It's only on this device. Keep a copy on a server and you can lose the device without losing your cards. " +
-        "Nobody else is given access: sharing is a separate step, if you ever want it.";
     public const string WEB_ADDRESS =
         "That's a web address. Holder needs the SSH one, like git@example.com:alice/notes.git, because it signs in " +
         "with a key and not a password.";
@@ -30,24 +27,6 @@ public class KeepSafeText : Object {
         }
         return ("%s has a different key from the one this device knows it by, so Holder didn't connect. Someone may be " +
             "pretending to be it. Ask whoever runs it whether its key changed.").printf(host);
-    }
-
-    public static string github_choice(bool available, bool encrypted) {
-        if (!available) {
-            return "GitHub isn't available here.";
-        }
-        return "Sign in, and Holder makes a private repository for it and keeps it in sync. " + (encrypted
-            ? "GitHub can see the project's name, but not what's in it."
-            : "This project isn't encrypted, so GitHub can read it.");
-    }
-
-    // What is and isn't safe once a project is on a server.
-    public static string what_is_safe(bool encrypted) {
-        return encrypted
-            ? "Your cards are locked before they leave this device, so the server can't read them. Without a key, " +
-              "neither can you: if this is the only device with this project, save a recovery file somewhere else."
-            : "This project isn't encrypted, so anyone who can open its repository can read it. If you lose this " +
-              "device, you can get your cards back from there.";
     }
 
     public static bool is_web_address(string address) {

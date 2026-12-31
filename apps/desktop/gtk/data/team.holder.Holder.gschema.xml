@@ -228,13 +228,6 @@
         The line stays away until it has something else to say: only-here, not-sent, or no-recovery-file.
       </description>
     </key>
-    <key name="git-github-username" type="s">
-      <default>''</default>
-      <summary>Last used GitHub username in guided setup</summary>
-      <description>
-        Used to prefill the guided Git sync setup for subsequent projects.
-      </description>
-    </key>
     <key name="update-last-check-at" type="x">
       <default>0</default>
       <summary>Last automatic update check time</summary>

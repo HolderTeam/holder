@@ -40,7 +40,6 @@ public static int main(string[] args) {
     // which on runners without a real display can take seconds of skipped frames.
     Gtk.Settings.get_default().gtk_enable_animations = false;
     av_use_source_markdown_language();
-    av_shadow_github_cli();
 
     register_editor_renderer_tests();
     register_internal_link_navigator_tests();

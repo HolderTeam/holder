@@ -375,9 +375,6 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
                                                                             string? basis_commit = null) throws Error {
         return new HolderLinux.NudgeEvaluationResult(kind, false, false, "fake_not_implemented");
     }
-    public async Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> list_git_provider_catalog() throws Error {
-        return new Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>();
-    }
     public async void set_project_git_remote(string project_id,
                                              string? git_remote_url) throws Error {}
     public async HolderLinux.GitTestRemoteResult test_project_git_remote(string project_id,

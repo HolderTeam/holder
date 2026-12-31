@@ -152,7 +152,7 @@ private void test_times_out_after_the_maximum_number_of_polls() {
 
     assert(result.outcome == HolderLinux.GoogleDriveConnectOutcome.TIMED_OUT);
     assert(result.error_title == "Google Drive connection timed out");
-    assert(result.error_details == "Try connecting again from the Resources tool.");
+    assert(result.error_details == "Try connecting again.");
     assert(fixture.scheduler.waits == HolderLinux.GoogleDriveConnectFlow.MAX_POLL_ATTEMPTS);
     assert(fixture.api.list_calls == HolderLinux.GoogleDriveConnectFlow.MAX_POLL_ATTEMPTS + 1);
 }

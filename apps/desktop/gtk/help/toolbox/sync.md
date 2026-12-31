@@ -1,6 +1,8 @@
-# Git Sync
+# Syncing
 
-A project marked **Only on this device** in the project list has no other copy. Git Sync keeps one on a server, so you can lose this device without losing your cards. Nobody else is given access: sharing is a separate step.
+A project marked **Only on this device** in the project list has no other copy. Syncing keeps one on a server, so you can lose this device without losing your cards. Nobody else is given access: sharing is a separate step.
+
+To see how a project syncs, open **Project Settings…** in the ⋮ menu beside it and choose **Sync**. **Sync Now** is there too, though Holder syncs by itself every few minutes.
 
 ## Keep every project safe
 
@@ -16,23 +18,29 @@ After that, new encrypted projects go to the same place by themselves. To stop t
 
 On a new computer, GitLab or your own server has to let that computer in too. Open your recovery file, and Holder shows you the key to add. Make sure you can sign in there without the old computer.
 
-## Keep one project safe
+## Use a repository of your own
 
-Choose where its copy goes:
+You can choose the repository for one project. In its **Project Settings…**, under **Sync**, press **Connect…**, or **Change…** if it already syncs:
 
-- **GitHub.** Sign in and press **Keep it on GitHub**. Holder makes a private repository and keeps it in sync.
-- **Another Git server**, such as your own. No GitHub account is needed.
-    1. Make an empty, private repository there.
-    2. Press **Copy the key** and add it to your account there. If this device has no key yet, press **Make a key** first.
-    3. Enter the repository's SSH address, such as `git@example.com:alice/notes.git`, and press **Keep it there**.
+1. Make an empty, private repository on your server.
+2. Press **Copy** beside this computer's key and add the key to your account there. If there is no key yet, press **Make a Key** first.
+3. Enter the repository's SSH address, such as `git@example.com:alice/notes.git`, and press **Connect**.
 
-The first time this device connects to a server, Holder shows you the server's key. Check it against what the server's own page or its owner says before you press **Trust this server**. If a server's key later changes, Holder doesn't connect: ask whoever runs it.
+After a change, the copy on the old server stays there, but isn't kept up to date any more.
 
-If you already use Git, **More ways to set this up** has the other options.
+The first time this device connects to a server, Holder shows you the server's key. Check it against what the server's own page or its owner says before you trust it. If a server's key later changes, Holder doesn't connect: ask whoever runs it.
+
+## Stop syncing
+
+In **Project Settings…**, under **Sync**, press **Stop…**. The copy that is already on the server stays there, and your cards stay here.
+
+## Two versions of a card
+
+When a card is changed on two devices at once, Holder keeps both versions. They're listed in **Project Settings…**, under **Sync**. Press **Compare…** to choose one or combine them.
 
 ## What is and isn't safe
 
-An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, press **Save a recovery file…** and keep the file somewhere else.
+An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, choose **Save Recovery File…** in the ☰ menu and keep the file somewhere else.
 
 A project that isn't encrypted can be read by anyone who can open its repository.
 
@@ -62,7 +70,7 @@ Home remembers all your projects, so another device that has your Home gets them
 
 ## When GitHub won't let a project sync
 
-A project on GitHub syncs as the person signed in to GitHub, or with an SSH key this device already has. When GitHub refuses it, Holder says so here:
+A project on GitHub syncs as the person signed in to GitHub, or with an SSH key this device already has. When GitHub refuses it, Holder says so in **Project Settings…**, under **Sync**:
 
 1. Sign in to GitHub with the account that was invited. The project then syncs by itself.
 2. If that account can't open the repository, ask its owner to invite you, or sign in as the account they invited.

@@ -264,10 +264,9 @@ private void test_the_toolbox_leaves_the_card_being_written() {
     w.set_card_details_visible(true);
     w.show_version_mode();
     w.set_toolbox_visible(true);
-    av_settle();
+    assert(wait_for_condition(() => w.open_place == null));
     w.set_toolbox_visible(false);
-    av_settle();
-    assert(w.card_in_view && w.is_showing_version());
+    assert(wait_for_condition(() => w.card_in_view && w.is_showing_version()));
 
     // Searching or opening a card meanwhile doesn't lose it.
     w.set_toolbox_visible(true);

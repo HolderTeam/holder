@@ -368,7 +368,7 @@ private void test_add_dialog_starts_empty_and_enables_save_only_with_a_label() {
 
 private void test_saving_the_add_dialog_creates_the_resource_with_trimmed_values() {
     var h = new ResourcesViewHarness();
-    assert(h.wait_for_locations_refresh());
+    assert(h.wait_for_first_list());
     var dialog = rvd_open_add_dialog(h);
     var content = rvd_content(dialog);
     rv_entry_after_label(content, "Identifier (optional)").set_text("  https://example.test/x  ");

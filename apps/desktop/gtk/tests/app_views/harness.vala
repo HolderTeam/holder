@@ -85,26 +85,6 @@ internal void av_use_source_markdown_language() {
     }
 }
 
-// The Git Sync tool asks the GitHub CLI whether it is logged in, and then asks GitHub who the user
-// is. The tests put a stand-in `gh` first on PATH that always says it is not logged in, so no test
-// reads the user's login or goes online. Windows runs commands its own way and the tests do not
-// install gh there.
-internal void av_shadow_github_cli() {
-    if (Path.DIR_SEPARATOR_S != "/") {
-        return;
-    }
-    var dir = av_temp_dir();
-    var gh = Path.build_filename(dir, "gh");
-    try {
-        FileUtils.set_contents(gh, "#!/bin/sh\necho 'You are not logged into any GitHub hosts.' >&2\nexit 1\n");
-    } catch (FileError e) {
-        assert_not_reached();
-    }
-    FileUtils.chmod(gh, 0755);
-    var path = Environment.get_variable("PATH") ?? "/usr/bin:/bin";
-    Environment.set_variable("PATH", dir + ":" + path, true);
-}
-
 // The window keeps downloaded assets in a private cache under the user cache directory. Each test
 // run gets its own, so a run never finds an earlier run's copy (or the user's).
 internal void av_isolate_cache() {

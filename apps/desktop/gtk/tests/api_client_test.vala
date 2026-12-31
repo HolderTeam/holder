@@ -1245,81 +1245,6 @@ private void test_list_ai_provider_catalog_empty_provider_defaults_returns_empty
     assert(providers.size == 0);
 }
 
-private void test_list_git_provider_catalog_parses_providers() {
-    var transport = new FakeApiHttpTransport();
-    transport.enqueue_read(
-        200,
-        "{\"providers\":[{\"id\":\"github\",\"name\":\"GitHub\",\"kind\":\"hosted\",\"defaults\":{\"preferred_transport\":\"ssh\"},\"git\":{\"transports\":[\"ssh\",\"https\"]}}]}"
-    );
-    var client = make_client(transport);
-
-    bool done = false;
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>? providers = null;
-    client.list_git_provider_catalog.begin((obj, res) => {
-        try {
-            providers = client.list_git_provider_catalog.end(res);
-        } catch (Error e) {
-            providers = null;
-        }
-        done = true;
-    });
-
-    assert(wait_for_condition(() => done));
-    assert(providers != null);
-    assert(providers.size == 1);
-    assert(providers[0].id == "github");
-    assert(providers[0].preferred_transport == "ssh");
-    assert(providers[0].transports_summary == "ssh, https");
-    assert(transport.last_uri.has_suffix("/git_providers.json"));
-}
-
-private void test_list_git_provider_catalog_parses_examples() {
-    var transport = new FakeApiHttpTransport();
-    transport.enqueue_read(
-        200,
-        "{\"providers\":[{\"id\":\"github\",\"name\":\"GitHub\",\"kind\":\"hosted\",\"git\":{\"transports\":[\"ssh\",\"https\"],\"examples\":{\"ssh\":\"git@github.com:owner/repo.git\",\"https\":\"https://github.com/owner/repo.git\"}}}]}"
-    );
-    var client = make_client(transport);
-
-    bool done = false;
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>? providers = null;
-    client.list_git_provider_catalog.begin((obj, res) => {
-        try {
-            providers = client.list_git_provider_catalog.end(res);
-        } catch (Error e) {
-            providers = null;
-        }
-        done = true;
-    });
-
-    assert(wait_for_condition(() => done));
-    assert(providers != null);
-    assert(providers.size == 1);
-    assert(providers[0].ssh_example == "git@github.com:owner/repo.git");
-    assert(providers[0].https_example == "https://github.com/owner/repo.git");
-}
-
-private void test_list_git_provider_catalog_missing_providers_returns_empty() {
-    var transport = new FakeApiHttpTransport();
-    transport.enqueue_read(200, "{\"title\":\"Git Providers\"}");
-    var client = make_client(transport);
-
-    bool done = false;
-    Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>? providers = null;
-    client.list_git_provider_catalog.begin((obj, res) => {
-        try {
-            providers = client.list_git_provider_catalog.end(res);
-        } catch (Error e) {
-            providers = null;
-        }
-        done = true;
-    });
-
-    assert(wait_for_condition(() => done));
-    assert(providers != null);
-    assert(providers.size == 0);
-}
-
 private void test_git_remote_test_and_push_parse_results() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(
@@ -3197,12 +3122,6 @@ int main(string[] args) {
                   test_list_ai_provider_catalog_falls_back_to_provider_id_display_name);
     Test.add_func("/api_client/list_ai_provider_catalog_empty_provider_defaults_returns_empty",
                   test_list_ai_provider_catalog_empty_provider_defaults_returns_empty);
-    Test.add_func("/api_client/list_git_provider_catalog_parses_providers",
-                  test_list_git_provider_catalog_parses_providers);
-    Test.add_func("/api_client/list_git_provider_catalog_parses_examples",
-                  test_list_git_provider_catalog_parses_examples);
-    Test.add_func("/api_client/list_git_provider_catalog_missing_providers_returns_empty",
-                  test_list_git_provider_catalog_missing_providers_returns_empty);
     Test.add_func("/api_client/git_remote_test_and_push_parse_results",
                   test_git_remote_test_and_push_parse_results);
     Test.add_func("/api_client/set_project_git_remote_handles_null_and_non_empty_url",

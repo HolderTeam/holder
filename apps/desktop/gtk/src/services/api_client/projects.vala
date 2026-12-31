@@ -6,7 +6,7 @@ public class ApiClientProjectsEndpoints : Object { // LCOV_EXCL_BR_LINE: declara
         query.insert("include_card_counts", "true"); // LCOV_EXCL_BR_LINE: hash insert branch artifact
         var root = yield client.request_json("GET", "/projects", null, query); // LCOV_EXCL_BR_LINE: yield resume edge artifact
         var projects = ApiParsersProjects.parse_projects(root); // LCOV_EXCL_BR_LINE: call/return branch artifact
-        // Each project's sync state, which the sidebar and the Git tool show.
+        // Each project's sync state, which the sidebar and the Sync page show.
         foreach (var project in projects) {
             project.sync = yield get_project_sync_status(client, project.project_id);
         }
