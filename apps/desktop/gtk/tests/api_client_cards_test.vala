@@ -445,6 +445,24 @@ private void test_card_context_follows_cursor() {
     assert(transport.last_uri.contains("cursor=page%20two"));
 }
 
+private void test_count_card_children_counts_every_type_and_page() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"items\":[{},{}],\"next_cursor\":\"page two\"}}");
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"items\":[{}],\"next_cursor\":null}}");
+    var client = make_client(transport);
+
+    int count = -1;
+    client.count_card_children.begin("p 1", "c1", (obj, res) => {
+        try { count = client.count_card_children.end(res); } catch (Error e) { count = -2; }
+    });
+    assert(wait_for_condition(() => count != -1));
+    assert(count == 3);
+    assert(transport.last_uri.contains("/projects/p%201/cards?"));
+    assert(transport.last_uri.contains("parent=c1"));
+    assert(transport.last_uri.contains("card_type=any"));
+    assert(transport.last_uri.contains("cursor=page%20two"));
+}
+
 private void test_cards_with_tag_follows_cursor() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(
@@ -1043,6 +1061,7 @@ public static int main(string[] args) {
                   test_list_link_kinds_reads_the_catalog);
     Test.add_func("/api_client_cards/card_context_follows_cursor", test_card_context_follows_cursor);
     Test.add_func("/api_client_cards/cards_with_tag_follows_cursor", test_cards_with_tag_follows_cursor);
+    Test.add_func("/api_client_cards/count_card_children_counts_every_type_and_page", test_count_card_children_counts_every_type_and_page);
     Test.add_func("/api_client_cards/calendar_and_milestone_endpoints",
                   test_calendar_and_milestone_endpoints);
     Test.add_func("/api_client_cards/tag-assignment", test_tag_assignment_endpoints);

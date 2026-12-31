@@ -148,7 +148,7 @@ class JoinHomeFlow(
                 JoinHomeStep.IsItYours(found.server, found.address, parseGitHubOwnerRepo(found.address)?.first, cards)
         } catch (_: InvalidArgumentException) {
             notOne = text
-            steps.value = JoinHomeStep.Scanning("That isn't a code from Holder. On your computer, choose Add Your Phone.")
+            steps.value = JoinHomeStep.Scanning("That isn't a code from Holder. On your computer, choose Add your phone.")
         }
     }
 

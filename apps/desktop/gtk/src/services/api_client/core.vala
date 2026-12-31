@@ -452,6 +452,10 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         );
     }
 
+    public async int count_card_children(string project_id, string card_id) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+        return yield ApiClientCardsEndpoints.count_card_children(this, project_id, card_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+    }
+
     public async void delete_card(string project_id, string card_id, bool trash_subtree = false) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
         yield ApiClientCardsEndpoints.delete_card(this, project_id, card_id, trash_subtree); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }

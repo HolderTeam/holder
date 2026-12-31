@@ -41,7 +41,8 @@ void create_card(
     double sort_key,
     const std::optional<std::string>& parent_card_id = std::nullopt,
     long long updated_at = 1,
-    const std::optional<long long>& deleted_at = std::nullopt
+    const std::optional<long long>& deleted_at = std::nullopt,
+    const std::optional<std::string>& card_type = std::nullopt
 ) {
   holder::model::Card card;
   card.card_id = card_id;
@@ -53,6 +54,7 @@ void create_card(
   card.created_at = 1;
   card.updated_at = updated_at;
   card.deleted_at = deleted_at;
+  card.card_type = card_type;
   cards.create(card);
 }
 
@@ -376,6 +378,38 @@ TEST_CASE("CardPlacementResolver excludes deleted tied siblings", "[card][placem
       simple_request(CardPlacementIntent::ToStart)
   );
   REQUIRE(ordered.sort_key == 19.0);
+}
+
+TEST_CASE("CardPlacementResolver moves past siblings that aren't shown", "[card][placement]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  create_project(db, "p1");
+  holder::card::CardRepo cards(db);
+  const auto add = [&](const std::string& id, double key, const std::optional<std::string>& type) {
+    create_card(cards, id, "p1", id, key, std::nullopt, 1, std::nullopt, type);
+  };
+  add("a", 1, std::nullopt);
+  add("reply-1", 2, "ai");
+  add("newer", 3, "a-newer-type");
+  add("b", 4, std::nullopt);
+  add("thread", 5, "thread");
+  add("reply-2", 6, "ai");
+  const CardPlacementResolver resolver(cards);
+  const auto move = [&](const std::string& id, CardPlacementIntent intent) {
+    CardPlacementRequest request;
+    request.intent = intent;
+    return resolver.resolve("p1", id, request, 9).sort_key;
+  };
+  // Past the next card that is shown, however many aren't.
+  CHECK(move("b", CardPlacementIntent::Left) < 1);
+  CHECK(move("a", CardPlacementIntent::Right) > 4);
+  // Nothing shown is further on, so nothing moves.
+  CHECK(move("a", CardPlacementIntent::Left) == 1);
+  CHECK(move("b", CardPlacementIntent::Right) == 4);
+  // An AI card moves among AI cards.
+  CHECK(move("reply-2", CardPlacementIntent::Left) < 2);
+  CHECK(move("reply-1", CardPlacementIntent::Right) > 6);
+  CHECK(move("thread", CardPlacementIntent::ToStart) == 5);
 }
 
 TEST_CASE("CardPlacementResolver Left/Right move within siblings", "[card][placement]") {
