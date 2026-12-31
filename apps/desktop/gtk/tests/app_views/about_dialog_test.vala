@@ -90,10 +90,12 @@ private void test_the_log_opens_at_its_newest_line() {
     foreach (var lines in new int[] {15, 25, 40, 400}) {
         var f = new AboutFixture(new MainControllerFakeApi(), true, lines);
         var place = f.dialog.log_scroll.vadjustment;
-        assert(wait_for_condition(() => place.page_size > 100 && place.upper > place.page_size
+        // With small letters, the shorter ones fit without scrolling.
+        assert(wait_for_condition(() => place.page_size > 100 && (lines < 40 || place.upper > place.page_size)
             && place.value + place.page_size >= place.upper - 1));
         // The view is still being measured after that.
         for (var i = 0; i < 5; i++) av_settle();
+        assert(place.value + place.page_size >= place.upper - 1);
         f.log.append("one more");
         assert(wait_for_condition(() => place.value + place.page_size >= place.upper - 1));
         f.destroy();
