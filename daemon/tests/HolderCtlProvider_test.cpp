@@ -91,6 +91,7 @@ class ProviderFixture {
                          in.string() + "\" > \"" + out.string() + "\" 2>&1";
     const int code = holder::test::run_system_command(command);
     auto output = fs.read_file(out);
+    std::erase(output, '\r'); // Windows ends each line with it.
     INFO(output);
     CHECK((code == 0) == (expected == 0));
     return output;
