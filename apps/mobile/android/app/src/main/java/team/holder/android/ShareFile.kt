@@ -57,6 +57,12 @@ fun shareFile(
     )
 }
 
+/** Shares a line of text, such as a public key, with another app. */
+fun shareText(context: Context, text: String, chooserTitle: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(send, chooserTitle))
+}
+
 /** [name] with anything but letters, digits, dots, dashes and underscores replaced by `-`,
  * so a project or device name can't make a path or an awkward attachment name. */
 internal fun safeFileName(name: String): String =

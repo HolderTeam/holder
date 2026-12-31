@@ -12,6 +12,7 @@ import java.security.PrivateKey
 import team.holder.android.contract.Runtime
 import team.holder.android.contract.SignerHosts
 import team.holder.android.contract.SshSigner
+import team.holder.android.git.github.parseGitHubOwnerRepo
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
@@ -49,13 +50,21 @@ internal val BUNDLED_KNOWN_HOSTS = listOf(
  * JNI to Keystore's Signature API through the generated signer adapter.
  */
 object GitIdentity {
-    /** Each Holder project gets its own Keystore keypair/deploy key -- GitHub (and every other
-     * git host that supports deploy keys) rejects the same public key being registered as a
-     * deploy key on more than one repository, so a single shared device-wide key only ever
-     * actually works for the first project connected. See [team.holder.android.HolderNative]'s
-     * git push/pull/sync entry points for where this drives which key the native signer
-     * actually uses for a given project's git network operation. */
+    /** A project's own key. GitHub refuses the same deploy key on two repositories, so there each
+     * project needs one. See [aliasFor] for when it's used. */
     fun aliasForProject(projectId: String): String = "$DEFAULT_KEY_ALIAS-$projectId"
+
+    /** Whether the project already has a key of its own. */
+    fun hasOwnKey(projectId: String): Boolean = keyStore().containsAlias(aliasForProject(projectId))
+
+    /** The key the project signs in with at [remote]. On the person's own server that's the phone's,
+     * so that they add only one there, unless the project has its own. */
+    fun aliasFor(projectId: String, remote: String?): String =
+        if (needsOwnKey(remote) || hasOwnKey(projectId)) aliasForProject(projectId) else DEFAULT_KEY_ALIAS
+
+    /** Over https, GitHub needs no key at all, so none is made for it. */
+    internal fun needsOwnKey(remote: String?): Boolean =
+        remote != null && !remote.trim().startsWith("https://", ignoreCase = true) && parseGitHubOwnerRepo(remote.trim()) != null
 
     private fun keyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
