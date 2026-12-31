@@ -910,10 +910,11 @@ object HolderNative {
         fromContractProject(saveLane.call { Projects.openMissingProject(it, projectId) })
 
     /** For the list of devices in Home, which Core adds this phone to when Home syncs. The key is the one
-     * for the person's own servers. */
+     * for the person's own servers. When it can't be read, what was said before stays: saying there's none
+     * would take it off the list. */
     private fun nameThisPhone(context: Context) {
         runCatching {
-            val key = runCatching { team.holder.android.git.keyFingerprint(team.holder.android.git.GitIdentity.sshPublicKeyLine()) }.getOrNull()
+            val key = team.holder.android.git.keyFingerprint(team.holder.android.git.GitIdentity.sshPublicKeyLine())
             backgroundLane.callWithoutChange { Home.nameThisDevice(it, deviceName(context), key) }
         }.onFailure { android.util.Log.w("HolderNative", "couldn't note this phone's name: ${it::class.java.simpleName}") }
     }

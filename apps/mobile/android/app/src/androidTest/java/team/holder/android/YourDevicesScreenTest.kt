@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -52,6 +53,7 @@ class YourDevicesScreenTest {
         compose.onNodeWithText("This device").assertIsDisplayed()
         // Only the other one can go.
         compose.onAllNodesWithText("Remove…").assertCountEquals(1)
+        compose.onNodeWithContentDescription("Remove Old tablet").assertIsDisplayed()
         compose.onNodeWithText("Remove…").performClick()
         compose.onNodeWithText("Remove “Old tablet”?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
@@ -78,7 +80,8 @@ class YourDevicesScreenTest {
             val home = HolderNative.listProjects().single { it.isHome }
             val folder = dataDir.resolve("projects").listFiles().orEmpty().single { it.resolve(".git").exists() }
             HolderNative.updateProjectGitRemote(home.projectId, folder.absolutePath)
-            HolderNative.gitSyncNow(home.projectId)
+            // Which lists the phone. A sync that brings something says so like this.
+            HolderNative.notifyProjectDataChanged(home.projectId)
             compose.waitUntil(10_000) { compose.onAllNodesWithText("This device").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText(deviceName(context)).assertIsDisplayed()
         } finally {

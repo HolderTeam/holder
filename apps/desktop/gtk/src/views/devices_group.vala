@@ -52,6 +52,7 @@ public class DevicesGroup : Adw.PreferencesGroup {
             subtitle = DevicesText.about(device);
             if (device.this_device) return;
             var remove_btn = new Gtk.Button.with_label("Remove…") { valign = Gtk.Align.CENTER };
+            remove_btn.update_property(Gtk.AccessibleProperty.LABEL, "Remove %s".printf(DevicesText.called(device)), -1);
             remove_btn.clicked.connect(() => { remove_requested(); });
             add_suffix(remove_btn);
         }

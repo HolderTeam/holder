@@ -33,6 +33,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -205,7 +207,12 @@ internal fun YourDevicesContent(
                     content = { Text(deviceTitle(device)) },
                     supportingContent = { Text(aboutDevice(device)) },
                     trailingContent = if (device.thisDevice) null else {
-                        { TextButton(enabled = !busy, onClick = { removing = device }) { Text("Remove…") } }
+                        {
+                            TextButton(
+                                enabled = !busy, onClick = { removing = device },
+                                modifier = Modifier.semantics { contentDescription = "Remove ${deviceTitle(device)}" },
+                            ) { Text("Remove…") }
+                        }
                     },
                 )
             }
