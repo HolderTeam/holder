@@ -15,7 +15,7 @@ intended would want different things.
 | --- | --- |
 | You, in every project | **Preferences** (called **Settings** on macOS, Windows and Android) |
 | One project | **Project Settings**, in the ⋮ menu beside the project |
-| One card or document, now | Not a setting. Put it next to the card or document, such as **Translate** on an attachment |
+| One card or document, now | Not a setting. Put it next to the card or document, such as **Translate** on an attachment, or in the card's own ⋮ menu (`card_menu` in `src/views/workspace_pane.vala`) and the one on the card in the list (`src/views/sidebar.vala`). Not in the ☰ menu |
 
 Project Settings has three pages:
 

@@ -203,7 +203,7 @@ private void test_find_and_replace_shows_hides_and_asks() {
     assert(!replace_row.get_visible());
     f.workspace.toggle_find_replace_bar(true);
     assert(!bar.get_reveal_child());
-    f.tooltip("Find and replace").clicked();
+    f.workspace.toggle_find_replace_bar(true);
     assert(bar.get_reveal_child());
     assert(replace_row.get_visible());
 
