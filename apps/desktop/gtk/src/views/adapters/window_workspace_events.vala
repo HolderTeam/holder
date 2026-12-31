@@ -7,7 +7,7 @@ internal interface IWorkspaceEventSource : Object {
     public abstract signal void explorer_panel_toggled(bool visible);
     public abstract signal void ai_panel_toggled(bool visible);
     public abstract signal void toolbox_toggled(bool visible);
-    public abstract signal void open_debug_panel_requested();
+    public abstract signal void troubleshooting_requested();
     public abstract signal void search_activated();
     public abstract signal void search_changed();
     public abstract signal void search_cleared();
@@ -26,7 +26,7 @@ internal interface IWorkspaceEventSink : Object {
     public abstract void on_workspace_explorer_panel_toggled(bool visible);
     public abstract void on_workspace_ai_panel_toggled(bool visible);
     public abstract void on_workspace_toolbox_toggled(bool visible);
-    public abstract void on_workspace_open_debug_panel_requested();
+    public abstract void on_workspace_troubleshooting_requested();
     public abstract void on_workspace_search_activated();
     public abstract void on_workspace_search_changed();
     public abstract void on_workspace_search_cleared();
@@ -66,8 +66,8 @@ internal class WindowWorkspaceEventBinder : Object {
         workspace.toolbox_toggled.connect((visible) => {
             sink.on_workspace_toolbox_toggled(visible);
         });
-        workspace.open_debug_panel_requested.connect(() => {
-            sink.on_workspace_open_debug_panel_requested();
+        workspace.troubleshooting_requested.connect(() => {
+            sink.on_workspace_troubleshooting_requested();
         });
         workspace.search_activated.connect(() => {
             sink.on_workspace_search_activated();

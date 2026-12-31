@@ -432,7 +432,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         }
     }
 
-    public async HolderLinux.HealthInfo get_health_info() throws Error {
+    public virtual async HolderLinux.HealthInfo get_health_info() throws Error {
         if (fail_health) {
             throw new IOError.FAILED("health failed");
         }

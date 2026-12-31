@@ -19,7 +19,7 @@ private class RecordingWorkspace : WorkspaceFixture {
         w.ai_panel_toggled.connect((visible) => { events.add("ai|" + visible.to_string()); });
         w.asset_preview_toggled.connect((visible) => { events.add("asset_preview|" + visible.to_string()); });
         w.toolbox_toggled.connect((visible) => { events.add("toolbox|" + visible.to_string()); });
-        w.open_debug_panel_requested.connect(() => { events.add("open_debug_panel"); });
+        w.troubleshooting_requested.connect(() => { events.add("troubleshooting"); });
         w.search_activated.connect(() => { events.add("search_activated"); });
         w.search_changed.connect(() => { events.add("search_changed"); });
         w.search_cleared.connect(() => { events.add("search_cleared"); });
@@ -155,9 +155,9 @@ private void test_the_search_and_editor_toggles_hide_their_parts() {
     f.destroy();
 }
 
-private void test_an_app_message_offers_the_debug_panel() {
+private void test_an_app_message_offers_troubleshooting() {
     var f = new RecordingWorkspace();
-    var debug_button = av_button_with_label(f.workspace.widget, "Open Debug Panel");
+    var debug_button = av_button_with_label(f.workspace.widget, "Troubleshooting");
     var revealer = (Gtk.Revealer) (!) debug_button.get_ancestor(typeof(Gtk.Revealer));
 
     f.workspace.set_app_message("Cannot reach the daemon");
@@ -165,7 +165,7 @@ private void test_an_app_message_offers_the_debug_panel() {
     assert(debug_button.get_visible());
     assert(revealer.get_reveal_child());
     debug_button.clicked();
-    assert(f.events.contains("open_debug_panel"));
+    assert(f.events.contains("troubleshooting"));
 
     f.workspace.set_app_message("  ");
     assert(!debug_button.get_visible());
@@ -917,7 +917,7 @@ private void test_search_results_list_their_titles_and_snippets() {
 internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/header_buttons", test_the_header_buttons_raise_their_requests);
     av_add_test("/app_views/workspace/search_and_editor_toggles", test_the_search_and_editor_toggles_hide_their_parts);
-    av_add_test("/app_views/workspace/app_message", test_an_app_message_offers_the_debug_panel);
+    av_add_test("/app_views/workspace/app_message", test_an_app_message_offers_troubleshooting);
     av_add_test("/app_views/workspace/search_entry", test_the_search_entry_raises_its_requests);
     av_add_test("/app_views/workspace/find_replace", test_find_and_replace_shows_hides_and_asks);
     av_add_test("/app_views/workspace/code_blocks", test_code_blocks_are_coloured_by_their_language);

@@ -43,7 +43,7 @@ private void test_local_info_flow_success() {
     assert(wait_for_condition(() => done));
     assert(result != null);
     assert(result.state == HolderLinux.LocalInfoLoadState.SUCCESS);
-    assert(result.markdown.contains("# Local info"));
+    assert(result.markdown.contains("## Health"));
 }
 
 private void test_local_info_flow_failure() {

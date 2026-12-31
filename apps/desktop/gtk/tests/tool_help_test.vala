@@ -22,7 +22,6 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     var terminals = controller.load("terminals");
     var sync = controller.load("sync");
     var trash = controller.load("trash");
-    var debug = controller.load("debug");
 
     assert(connections.title == "Connections");
     assert(resources.title == "Resources");
@@ -31,7 +30,6 @@ private void test_load_uses_known_titles_for_all_explicit_tool_ids() {
     assert(terminals.title == "Terminals");
     assert(sync.title == "Syncing");
     assert(trash.title == "Trash");
-    assert(debug.title == "Debug");
 }
 
 private void test_load_reads_real_help_resource_when_available() {

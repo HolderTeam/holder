@@ -520,8 +520,9 @@ private class WindowFixture : Object {
         return (Adw.AlertDialog) (!) window.get_visible_dialog();
     }
 
+    // What the window's texts say, and what Holder has been doing.
     public string debug_log() {
-        var text = new StringBuilder();
+        var text = new StringBuilder(window.workspace_for_tests.toolbox.debug_log.text());
         foreach (var widget in av_descendants(window)) {
             var view = widget as Gtk.TextView;
             if (view != null) {
@@ -590,18 +591,7 @@ private class WindowFixture : Object {
     }
 
     public bool debug_contains(string text) {
-        foreach (var widget in av_descendants(window.workspace_for_tests.toolbox.debug_tool.widget)) {
-            var view = widget as Gtk.TextView;
-            if (view != null) {
-                Gtk.TextIter start;
-                Gtk.TextIter end;
-                ((!) view).buffer.get_bounds(out start, out end);
-                if (((!) view).buffer.get_text(start, end, false).contains(text)) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return window.workspace_for_tests.toolbox.debug_log.text().contains(text);
     }
 
     public bool shows_label(string text) {
@@ -677,12 +667,10 @@ private void test_the_window_menu_opens_its_pages_and_dialogs() {
     assert(workspace.get_find_text() == "");
 
     w.handle_show_about_action();
-    var about = f.wait_for_dialog();
-    assert(about.get_heading() == "Holder " + HolderLinux.VERSION);
-    av_answer(about, "close");
-
-    w.handle_show_local_info_action();
-    assert(wait_for_condition(() => f.editor_text().contains("Local")));
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.AboutDialog));
+    assert(((HolderLinux.AboutDialog) w.get_visible_dialog()).shown_category() == "about");
+    assert(wait_for_condition(() => f.shows_text("Holder " + HolderLinux.VERSION)));
+    ((!) w.get_visible_dialog()).force_close();
 
     w.handle_show_preferences_action();
     assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.PreferencesDialog));
@@ -910,8 +898,10 @@ private void test_the_workspace_panels_follow_their_toggles() {
     assert(workspace.toolbox.widget.get_visible());
     w.on_workspace_toolbox_toggled(false);
     assert(!workspace.toolbox.widget.get_visible());
-    w.on_workspace_open_debug_panel_requested();
-    assert(workspace.toolbox.is_showing_tool("debug"));
+    w.on_workspace_troubleshooting_requested();
+    assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.AboutDialog));
+    assert(((HolderLinux.AboutDialog) w.get_visible_dialog()).shown_category() == "troubleshooting");
+    ((!) w.get_visible_dialog()).force_close();
 
     w.on_navigation_loading_changed(true);
     w.on_navigation_loading_changed(false);
@@ -4801,8 +4791,8 @@ private void test_a_pulled_project_name_reaches_the_window() {
     f.destroy();
 }
 
-// Help and local info take the card's place in the editor. They must not be saved as its text.
-private void test_help_and_local_info_leave_the_open_card_alone() {
+// Help takes the card's place in the editor. It must not be saved as its text.
+private void test_help_leaves_the_open_card_alone() {
     var f = new WindowFixture();
     f.open_loaded();
     f.open_card("c1");
@@ -4818,11 +4808,6 @@ private void test_help_and_local_info_leave_the_open_card_alone() {
     f.open_card("c1");
     assert(f.api.update_card_calls == saves);
 
-    f.window.handle_show_local_info_action();
-    assert(wait_for_condition(() => f.controller().get_current_card() == null));
-    assert(!f.controller().has_unsaved_editor_changes());
-    f.open_card("c1");
-    assert(f.api.update_card_calls == saves);
     f.destroy();
 }
 
@@ -4938,7 +4923,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/unsafe_close", test_an_unsaveable_card_asks_before_closing);
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
-    av_add_test("/app_views/window/help_leaves_the_card", test_help_and_local_info_leave_the_open_card_alone);
+    av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
     av_add_test("/app_views/window/f9", test_f9_toggles_the_toolbox_unless_a_terminal_has_focus);
     av_add_test("/app_views/window/icon_without_id", test_an_app_without_an_id_uses_holders_icon);
     av_add_test("/app_views/window/selection_and_edits", test_selection_and_editor_changes_reach_the_controller);

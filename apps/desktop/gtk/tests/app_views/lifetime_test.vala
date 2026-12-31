@@ -42,8 +42,15 @@ private void test_tool_views_are_freed() {
     lt_check("HistoryToolView", new HolderLinux.HistoryToolView());
     lt_check("HistoryToolView (project)", new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT));
     lt_check("TrashToolView", new HolderLinux.TrashToolView());
-    lt_check("DebugToolView", new HolderLinux.DebugToolView());
     lt_check("AiPanel", new HolderLinux.AiPanel());
+}
+
+private void test_about_dialog_is_freed() {
+    var dialog = new HolderLinux.AboutDialog(
+        new HolderLinux.DebugLog(),
+        new HolderLinux.LocalInfoFlowController(new AboutInfoContext(), new HolderLinux.LocalInfoController()),
+        new SharingClipboard());
+    lt_check("AboutDialog", (owned) dialog);
 }
 
 private void test_preferences_dialog_is_freed() {
@@ -131,6 +138,7 @@ public void register_lifetime_tests() {
     av_add_test("/app-views/lifetime/scoped-form", test_a_scoped_form_is_freed_when_it_is_removed);
     av_add_test("/app-views/lifetime/tool-views", test_tool_views_are_freed);
     av_add_test("/app-views/lifetime/preferences-dialog", test_preferences_dialog_is_freed);
+    av_add_test("/app-views/lifetime/about-dialog", test_about_dialog_is_freed);
     av_add_test("/app-views/lifetime/keep-safe-dialog", test_keep_safe_dialog_is_freed);
     av_add_test("/app-views/lifetime/project-settings", test_project_settings_are_freed);
 }

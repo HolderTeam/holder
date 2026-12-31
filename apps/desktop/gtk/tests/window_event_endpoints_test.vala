@@ -153,7 +153,6 @@ internal interface IWindowActionSink : Object {
     public abstract void on_find_replace_requested();
     public abstract void on_print_requested();
     public abstract void on_email_card_requested();
-    public abstract void on_show_local_info_requested();
     public abstract void on_show_preferences_requested();
     public abstract void on_show_about_requested();
 }
@@ -179,7 +178,7 @@ internal interface IWorkspaceEventSink : Object {
     public abstract void on_workspace_explorer_panel_toggled(bool visible);
     public abstract void on_workspace_ai_panel_toggled(bool visible);
     public abstract void on_workspace_toolbox_toggled(bool visible);
-    public abstract void on_workspace_open_debug_panel_requested();
+    public abstract void on_workspace_troubleshooting_requested();
     public abstract void on_workspace_search_activated();
     public abstract void on_workspace_search_changed();
     public abstract void on_workspace_search_cleared();
@@ -198,7 +197,7 @@ internal interface IWorkspaceEventSource : Object {
     public abstract signal void explorer_panel_toggled(bool visible);
     public abstract signal void ai_panel_toggled(bool visible);
     public abstract signal void toolbox_toggled(bool visible);
-    public abstract signal void open_debug_panel_requested();
+    public abstract signal void troubleshooting_requested();
     public abstract signal void search_activated();
     public abstract signal void search_changed();
     public abstract signal void search_cleared();
@@ -264,15 +263,6 @@ public interface ILocalInfoLogger : Object {
 // from src/controllers/local_info_flow.vala
 public interface ILocalInfoFlowContext : Object {
     public abstract IHolderApi? get_api_client();
-}
-
-// from src/views/adapters/local_info.vala
-public interface ILocalInfoViewSink : Object {
-    public abstract void set_editor_state(string text, bool editable);
-    public abstract void show_editor_mode();
-    public abstract void update_window_title(string title_text);
-    public abstract void set_status(string text);
-    public abstract void show_error(string title_text, string details);
 }
 
 // Signal-only stand-in: WindowMainControllerSignalSource only connects to these signals.
@@ -344,7 +334,7 @@ public class WorkspacePane : Object {
     public signal void explorer_panel_toggled(bool visible);
     public signal void ai_panel_toggled(bool visible);
     public signal void toolbox_toggled(bool visible);
-    public signal void open_debug_panel_requested();
+    public signal void troubleshooting_requested();
     public signal void search_activated();
     public signal void search_changed();
     public signal void search_cleared();
@@ -372,7 +362,6 @@ public class MainWindow : Object {
     public int log_status_activity_calls = 0;
     public string last_log_status_activity_text = "";
     public int set_editor_state_calls = 0;
-    public string last_shown_page = "";
     public string last_set_editor_state_text = "";
     public bool last_set_editor_state_editable = false;
     public int set_validated_tag_occurrences_calls = 0;
@@ -446,7 +435,6 @@ public class MainWindow : Object {
     public int handle_toggle_toolbox_action_calls = 0;
     public int handle_find_replace_action_calls = 0;
     public int handle_print_action_calls = 0;
-    public int handle_show_local_info_action_calls = 0;
     public int handle_show_preferences_action_calls = 0;
     public int handle_show_about_action_calls = 0;
     public int on_sidebar_card_move_to_trash_requested_calls = 0;
@@ -464,7 +452,7 @@ public class MainWindow : Object {
     public bool last_on_workspace_ai_panel_toggled_visible = false;
     public int on_workspace_toolbox_toggled_calls = 0;
     public bool last_on_workspace_toolbox_toggled_visible = false;
-    public int on_workspace_open_debug_panel_requested_calls = 0;
+    public int on_workspace_troubleshooting_requested_calls = 0;
     public int on_workspace_search_activated_calls = 0;
     public int on_workspace_search_changed_calls = 0;
     public int on_workspace_search_cleared_calls = 0;
@@ -517,13 +505,6 @@ public class MainWindow : Object {
         calls++;
         call_log.add("log_status_activity");
         last_log_status_activity_text = text;
-    }
-
-    public bool refuse_page = false;
-
-    public bool show_page(string text) {
-        last_shown_page = text;
-        return !refuse_page;
     }
 
     public void set_editor_state(string text, bool editable) {
@@ -826,12 +807,6 @@ public class MainWindow : Object {
         call_log.add("handle_print_action");
     }
 
-    public void handle_show_local_info_action() {
-        handle_show_local_info_action_calls++;
-        calls++;
-        call_log.add("handle_show_local_info_action");
-    }
-
     public void handle_show_preferences_action() {
         handle_show_preferences_action_calls++;
         calls++;
@@ -904,10 +879,10 @@ public class MainWindow : Object {
         last_on_workspace_toolbox_toggled_visible = visible;
     }
 
-    public void on_workspace_open_debug_panel_requested() {
-        on_workspace_open_debug_panel_requested_calls++;
+    public void on_workspace_troubleshooting_requested() {
+        on_workspace_troubleshooting_requested_calls++;
         calls++;
-        call_log.add("on_workspace_open_debug_panel_requested");
+        call_log.add("on_workspace_troubleshooting_requested");
     }
 
     public void on_workspace_search_activated() {
@@ -1532,8 +1507,6 @@ private void test_window_action_sink_forwards_every_action() {
     sink.on_print_requested();
     assert(mw.handle_print_action_calls == 1);
 
-    sink.on_show_local_info_requested();
-    assert(mw.handle_show_local_info_action_calls == 1);
 
     sink.on_show_preferences_requested();
     assert(mw.handle_show_preferences_action_calls == 1);
@@ -1602,8 +1575,8 @@ private void test_workspace_event_sink_forwards_every_event() {
     sink.on_workspace_toolbox_toggled(true);
     assert(mw.on_workspace_toolbox_toggled_calls == 1);
 
-    sink.on_workspace_open_debug_panel_requested();
-    assert(mw.on_workspace_open_debug_panel_requested_calls == 1);
+    sink.on_workspace_troubleshooting_requested();
+    assert(mw.on_workspace_troubleshooting_requested_calls == 1);
 
     sink.on_workspace_search_activated();
     assert(mw.on_workspace_search_activated_calls == 1);
@@ -1669,8 +1642,8 @@ private void test_workspace_event_source_forwards_every_signal() {
     assert(toolbox_visible);
 
     int debug_panel_calls = 0;
-    src.open_debug_panel_requested.connect(() => { debug_panel_calls++; });
-    workspace.open_debug_panel_requested();
+    src.troubleshooting_requested.connect(() => { debug_panel_calls++; });
+    workspace.troubleshooting_requested();
     assert(debug_panel_calls == 1);
 
     int search_activated_calls = 0;
@@ -1833,40 +1806,6 @@ private void test_local_info_flow_context_forwards_to_main_controller() {
     assert(context.get_api_client() == mc.api_client);
 }
 
-private void test_local_info_view_sink_forwards_every_event() {
-    var mw = new HolderLinux.MainWindow();
-    var sink = new HolderLinux.WindowLocalInfoViewSink(mw);
-
-    sink.set_editor_state("body", false);
-    assert(mw.last_shown_page == "body");
-
-    sink.show_editor_mode();
-    assert(mw.show_editor_mode_calls == 1);
-
-    sink.update_window_title("Local Info");
-    assert(mw.update_window_title_calls == 1);
-    assert(mw.last_update_window_title_title_text == "Local Info");
-
-    sink.set_status("Ready");
-    assert(mw.set_status_calls == 1);
-    assert(mw.last_set_status_text == "Ready");
-
-    sink.show_error("Bad", "Broken");
-    assert(mw.show_error_calls == 1);
-    assert(mw.last_show_error_title_text == "Bad");
-    assert(mw.last_show_error_details == "Broken");
-
-    // An open card that isn't saved stays, and so do its title and status.
-    mw.refuse_page = true;
-    sink.set_editor_state("body", false);
-    sink.show_editor_mode();
-    sink.update_window_title("Local Info");
-    sink.set_status("Ready");
-    assert(mw.show_editor_mode_calls == 1);
-    assert(mw.update_window_title_calls == 1);
-    assert(mw.set_status_calls == 1);
-}
-
 public static int main(string[] args) {
     Test.init(ref args);
 
@@ -1905,8 +1844,6 @@ public static int main(string[] args) {
                   test_local_info_logger_forwards_to_toolbox);
     Test.add_func(prefix + "local-info-flow-context-forwards-to-main-controller",
                   test_local_info_flow_context_forwards_to_main_controller);
-    Test.add_func(prefix + "local-info-view-sink-forwards-every-event",
-                  test_local_info_view_sink_forwards_every_event);
 
     return Test.run();
 }

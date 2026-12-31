@@ -12,7 +12,6 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public int toggle_toolbox_calls = 0;
     public int find_replace_calls = 0;
     public int print_calls = 0;
-    public int show_local_info_calls = 0;
     public int show_preferences_calls = 0;
     public int show_about_calls = 0;
 
@@ -35,7 +34,6 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public void on_toggle_toolbox_requested() { toggle_toolbox_calls++; }
     public void on_find_replace_requested() { find_replace_calls++; }
     public void on_print_requested() { print_calls++; }
-    public void on_show_local_info_requested() { show_local_info_calls++; }
     public int email_card_calls = 0;
     public int move_card_to_project_calls = 0;
     public void on_move_card_to_project_requested() { move_card_to_project_calls++; }
@@ -79,7 +77,6 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     activate(action_group, "find-replace");
     activate(action_group, "print");
     activate(action_group, "email-card");
-    activate(action_group, "show-local-info");
     activate(action_group, "show-preferences");
     activate(action_group, "show-about");
 
@@ -93,7 +90,6 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     assert(sink.find_replace_calls == 1);
     assert(sink.print_calls == 1);
     assert(sink.email_card_calls == 1);
-    assert(sink.show_local_info_calls == 1);
     assert(sink.show_preferences_calls == 1);
     assert(sink.show_about_calls == 1);
 }

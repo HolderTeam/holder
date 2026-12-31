@@ -50,8 +50,6 @@ internal class ToolHelpController : Object {
             return "Syncing";
         case "trash":
             return "Trash";
-        case "debug":
-            return "Debug";
         default:
             var readable = tool_id.replace("-", " ").replace("_", " ");
             if (readable.strip().length == 0) {

@@ -388,10 +388,6 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.send_current_card_as_email();
     }
 
-    public void on_show_local_info_requested() {
-        owner.handle_show_local_info_action();
-    }
-
     public void on_show_preferences_requested() {
         owner.handle_show_preferences_action();
     }
@@ -469,8 +465,8 @@ internal class WindowWorkspaceEventSink : Object, IWorkspaceEventSink {
         owner.on_workspace_toolbox_toggled(visible);
     }
 
-    public void on_workspace_open_debug_panel_requested() {
-        owner.on_workspace_open_debug_panel_requested();
+    public void on_workspace_troubleshooting_requested() {
+        owner.on_workspace_troubleshooting_requested();
     }
 
     public void on_workspace_search_activated() {
@@ -533,8 +529,8 @@ internal class WindowWorkspaceEventSource : Object, IWorkspaceEventSource {
         workspace.toolbox_toggled.connect((visible) => {
             toolbox_toggled(visible);
         });
-        workspace.open_debug_panel_requested.connect(() => {
-            open_debug_panel_requested();
+        workspace.troubleshooting_requested.connect(() => {
+            troubleshooting_requested();
         });
         workspace.search_activated.connect(() => {
             search_activated();
