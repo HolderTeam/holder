@@ -1559,6 +1559,8 @@ holder_suggested_link_list to_c_list(
     const std::vector<contract::SuggestedLink>& values
 );
 holder_card_connections to_c(holder_arena* arena, const contract::CardConnections& value);
+holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value);
+holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value);
 
 holder_core_version to_c(holder_arena* arena, const contract::CoreVersion& value) {
   holder_core_version out{};
@@ -3958,6 +3960,22 @@ holder_card_connections to_c(holder_arena* arena, const contract::CardConnection
   out.complete = value.complete;
   out.tags = to_c_list(arena, value.tags);
   out.links = to_c_list(arena, value.links);
+  return out;
+}
+
+holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value) {
+  holder_home_to_join out{};
+  out.address = copy(arena, value.address);
+  out.server = copy(arena, value.server);
+  return out;
+}
+
+holder_home_join_progress to_c(holder_arena* arena, const contract::HomeJoinProgress& value) {
+  holder_home_join_progress out{};
+  out.number = copy_text(arena, value.number);
+  out.project = copy_optional<holder_project>(arena, value.project, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
@@ -9452,6 +9470,61 @@ int holder_suggest_card_connections(
     auto* out = make<holder_card_connections>(arena);
     *out = to_c(arena, contract::suggest_card_connections(*context, request_value));
     *out_card_connections = out;
+  });
+}
+
+int holder_read_home_code(
+    holder_context* context,
+    const char* code,
+    holder_arena* arena,
+    const holder_home_to_join** out_home_to_join,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_to_join != nullptr, "out_home_to_join must not be null");
+    *out_home_to_join = nullptr;
+    const auto code_value = text(code, "code", 1, SIZE_MAX);
+    auto* out = make<holder_home_to_join>(arena);
+    *out = to_c(arena, contract::read_home_code(*context, code_value));
+    *out_home_to_join = out;
+  });
+}
+
+int holder_ask_to_join_home(
+    holder_context* context,
+    const char* code,
+    const char* device_name,
+    holder_error** out_error
+) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    const auto code_value = text(code, "code", 1, SIZE_MAX);
+    const auto device_name_value = text(device_name, "device_name", 0, SIZE_MAX);
+    contract::ask_to_join_home(*context, code_value, device_name_value);
+  });
+}
+
+int holder_check_joining_home(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_join_progress** out_home_join_progress,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_home_join_progress != nullptr, "out_home_join_progress must not be null");
+    *out_home_join_progress = nullptr;
+    auto* out = make<holder_home_join_progress>(arena);
+    *out = to_c(arena, contract::check_joining_home(*context));
+    *out_home_join_progress = out;
+  });
+}
+
+int holder_stop_joining_home(holder_context* context, holder_error** out_error) {
+  return run_guarded(out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    contract::stop_joining_home(*context);
   });
 }
 

@@ -4,9 +4,11 @@
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
+#include "home/UseHome.h"
 #include "identity/Uuid.h"
 #include "message/SshPublicKey.h"
 #include "model/ConflictError.h"
+#include "platform/Fs.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
@@ -254,6 +256,9 @@ std::optional<Project> HomeJoining::receive(
     git.set_remote("origin", *project.git_remote_url);
     repo.create(project);
   }
+  // So that it becomes this device's Home even if Holder is stopped before its cards are here.
+  if (!is_home(project))
+    holder::core::RealFs().write_file(fs::path(project.root_path) / kJoinedHomePath, "");
   remember_this_device(project, body.at("device_id").get<std::string>());
   if (!registry_path.empty()) holder::core::ProjectRegistry(registry_path).restore(project);
   erase(*opens_home_);

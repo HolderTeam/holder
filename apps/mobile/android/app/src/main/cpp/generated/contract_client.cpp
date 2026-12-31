@@ -1041,6 +1041,8 @@ jobject to_java_holder_similar_cards(JNIEnv* env, const holder_similar_cards& va
 jobject to_java_holder_suggested_tag(JNIEnv* env, const holder_suggested_tag& value);
 jobject to_java_holder_suggested_link(JNIEnv* env, const holder_suggested_link& value);
 jobject to_java_holder_card_connections(JNIEnv* env, const holder_card_connections& value);
+jobject to_java_holder_home_to_join(JNIEnv* env, const holder_home_to_join& value);
+jobject to_java_holder_home_join_progress(JNIEnv* env, const holder_home_join_progress& value);
 bool from_java_holder_language_sample(JNIEnv* env, jobject object, holder_language_sample& out, Keep& keep);
 bool from_java_holder_source_language(JNIEnv* env, jobject object, holder_source_language& out, Keep& keep);
 bool from_java_holder_ocr_configuration(JNIEnv* env, jobject object, holder_ocr_configuration& out, Keep& keep);
@@ -4220,6 +4222,34 @@ jobject to_java_holder_card_connections(JNIEnv* env, const holder_card_connectio
   args[5].l = locals.add(to_java_list(env, (value.tags).items, (value.tags).count, [&](const auto& item) -> jobject { return to_java_holder_suggested_tag(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
   args[6].l = locals.add(to_java_list(env, (value.links).items, (value.links).count, [&](const auto& item) -> jobject { return to_java_holder_suggested_link(env, item); }));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_home_to_join(JNIEnv* env, const holder_home_to_join& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HomeToJoin");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(string(env, value.address));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.server));
+  if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_home_join_progress(JNIEnv* env, const holder_home_join_progress& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/HomeJoinProgress");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Lteam/holder/android/contract/Project;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(string(env, value.number));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add((value.project ? to_java_holder_project(env, *value.project) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
@@ -10258,4 +10288,61 @@ Java_team_holder_android_contract_Search_suggestCardConnections(JNIEnv* env, job
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_card_connections(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Home_readHomeCode(JNIEnv* env, jobject, jlong context_handle, jstring a_code) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_code = nullptr;
+  if (!c_text(env, a_code, keep, p_code)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_home_to_join* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_read_home_code(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_code,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_home_to_join(env, (*out));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Home_askToJoinHome(JNIEnv* env, jobject, jlong context_handle, jstring a_code, jstring a_device_name) {
+  if (!context_handle) { fail(env, "context is required"); return ; }
+  Keep keep;
+  const char* p_code = nullptr;
+  if (!c_text(env, a_code, keep, p_code)) return ;
+  const char* p_device_name = nullptr;
+  if (!c_text(env, a_device_name, keep, p_device_name)) return ;
+  holder_error* error = nullptr;
+  const int status = holder_ask_to_join_home(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_code,
+      p_device_name,
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Home_checkJoiningHome(JNIEnv* env, jobject, jlong context_handle) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_home_join_progress* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_check_joining_home(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_home_join_progress(env, (*out));
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_team_holder_android_contract_Home_stopJoiningHome(JNIEnv* env, jobject, jlong context_handle) {
+  if (!context_handle) { fail(env, "context is required"); return ; }
+  Keep keep;
+  holder_error* error = nullptr;
+  const int status = holder_stop_joining_home(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return ; }
 }

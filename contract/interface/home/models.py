@@ -1,8 +1,10 @@
-"""Adding one of the person's devices to Home, from the device that has it."""
+"""Adding one of the person's devices to Home: from the device that has it, and on the new one."""
 
 from typing import Literal
 
 from authoring import Int64, Record
+
+from ..projects.models import Project
 
 type HomeInvitationStatus = Literal[
     "starting", "waiting_for_device", "waiting_for_number", "sending", "sent",
@@ -38,3 +40,21 @@ class HomeInvitationNumber(Record):
 
     number: str
     """Its six digits, and nothing else."""
+
+
+class HomeToJoin(Record):
+    """Where a scanned code would have this device join a Home."""
+
+    address: str
+    """Home's Git address."""
+    server: str
+    """The server in that address, with any port. Show it by itself: the rest can be made to look like another's."""
+
+
+class HomeJoinProgress(Record):
+    """How joining a Home stands. With neither, the other device hasn't answered yet."""
+
+    number: str | None
+    """Six digits to show, for the person to type on the other device; null until it has answered."""
+    project: Project | None
+    """Home, once the number was typed. Its cards come with its first sync."""

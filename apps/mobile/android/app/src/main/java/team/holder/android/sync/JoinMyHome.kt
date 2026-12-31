@@ -1,0 +1,140 @@
+package team.holder.android.sync
+
+import java.io.IOException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import team.holder.android.HolderNative
+import team.holder.android.contract.ConflictException
+import team.holder.android.contract.DataCorruptedException
+import team.holder.android.contract.HomeJoinProgress
+import team.holder.android.contract.InvalidArgumentException
+import team.holder.android.contract.KeyMissingException
+
+/** How joining the Home of the person's other device stands. A trouble is what is in the way while
+ * Holder keeps trying. */
+sealed interface JoinState {
+    data class Asking(val trouble: String? = null) : JoinState
+    data class Waiting(val trouble: String? = null) : JoinState
+    /** The person types [number] on the other device. */
+    data class ShowNumber(val number: String, val trouble: String? = null) : JoinState
+    /** Home is here without its cards. From now on, it's finished even if the app is closed. */
+    data class Fetching(val trouble: String? = null) : JoinState
+    data object Joined : JoinState
+    /** The code was closed on the other device, or nobody typed the number in time. */
+    data object TooLate : JoinState
+    data class Failed(val reason: String) : JoinState
+}
+
+/** What joining needs from [HolderNative]. Each waits, often for the network. */
+interface JoinSteps {
+    fun ask(code: String, deviceName: String)
+    fun check(): HomeJoinProgress
+    fun stop()
+    fun projectIds(): Set<String>
+    /** Throws when the cards couldn't be fetched. */
+    fun fetch(projectId: String)
+    fun useAsHome(projectId: String)
+    fun remove(projectId: String)
+}
+
+object NativeJoinSteps : JoinSteps {
+    override fun ask(code: String, deviceName: String) = HolderNative.askToJoinHome(code, deviceName)
+    override fun check() = HolderNative.checkJoiningHome()
+    override fun stop() = HolderNative.stopJoiningHome()
+    override fun projectIds() = HolderNative.listProjects().map { it.projectId }.toSet()
+    override fun fetch(projectId: String) {
+        val pulled = HolderNative.pullGit(projectId)
+        if (pulled.status != "succeeded") throw IOException(pulled.errorMessage ?: pulled.status)
+    }
+    override fun useAsHome(projectId: String) { HolderNative.useProjectAsHome(projectId) }
+    override fun remove(projectId: String) = HolderNative.deleteProject(projectId)
+}
+
+/** The other device's code lasts ten minutes, and what it sends last can take a moment. */
+internal const val JOIN_LASTS_MS = 11 * 60_000L
+private const val LOOK_EVERY_MS = 3_000L
+
+/** Joins the Home that [code] leads to. Only after the person said that it is theirs, and signed in to
+ * its server. Tries again after anything that can pass, such as a lost connection. Cancelling it
+ * before Home is here forgets the attempt. */
+suspend fun joinMyHome(
+    code: String,
+    deviceName: String,
+    steps: JoinSteps = NativeJoinSteps,
+    now: () -> Long = { System.nanoTime() / 1_000_000 },
+    pause: suspend (Long) -> Unit = { delay(it) },
+    report: (JoinState) -> Unit,
+) {
+    val until = now() + JOIN_LASTS_MS
+
+    /** What [step] gives, or null once it is too late. */
+    suspend fun <T : Any> keepTrying(trouble: (String?) -> JoinState, step: () -> T?): T? {
+        while (now() < until) {
+            try {
+                withContext(Dispatchers.IO) { step() }?.let { return it }
+                report(trouble(null))
+            } catch (error: Exception) {
+                if (!canPass(error)) throw error
+                report(trouble(reasonOf(error)))
+            }
+            pause(LOOK_EVERY_MS)
+        }
+        report(JoinState.TooLate)
+        return null
+    }
+
+    try {
+        val before: Set<String>
+        val home: String
+        try {
+            before = withContext(Dispatchers.IO) { steps.projectIds() }
+            report(JoinState.Asking())
+            keepTrying(JoinState::Asking) { steps.ask(code, deviceName) } ?: return
+            report(JoinState.Waiting())
+            var number: String? = null
+            home = keepTrying({ trouble -> number?.let { JoinState.ShowNumber(it, trouble) } ?: JoinState.Waiting(trouble) }) {
+                val progress = steps.check()
+                number = progress.number ?: number
+                progress.project?.projectId
+            } ?: return
+        } finally {
+            withContext(NonCancellable + Dispatchers.IO) { runCatching { steps.stop() } }
+        }
+
+        report(JoinState.Fetching())
+        while (true) {
+            try {
+                withContext(Dispatchers.IO) { steps.fetch(home) }
+                break
+            } catch (error: Exception) {
+                if (!canPass(error)) throw error
+                report(JoinState.Fetching(reasonOf(error)))
+            }
+            pause(LOOK_EVERY_MS)
+        }
+        try {
+            withContext(Dispatchers.IO) { steps.useAsHome(home) }
+        } catch (error: ConflictException) {
+            // Left as it was found: a second Home among the projects would only confuse.
+            if (home !in before) withContext(Dispatchers.IO) { runCatching { steps.remove(home) } }
+            throw error
+        }
+        report(JoinState.Joined)
+    } catch (error: Exception) {
+        if (error is CancellationException) throw error
+        report(JoinState.Failed(reasonOf(error)))
+    }
+}
+
+/** Whether trying again can help. */
+private fun canPass(error: Exception): Boolean = when (error) {
+    is CancellationException, is ConflictException, is InvalidArgumentException, is DataCorruptedException,
+    is KeyMissingException -> false
+    else -> true
+}
+
+private fun reasonOf(error: Exception): String =
+    error.message?.removePrefix("conflict: ")?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName

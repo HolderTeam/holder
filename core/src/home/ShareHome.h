@@ -93,8 +93,9 @@ class HomeJoining {
   std::optional<std::string> number();
 
   // Once the number was typed: makes Home a project here, waiting for its first sync, and returns
-  // it. Then sync it, and call use_home. Nothing while the person hasn't typed it. Waits for the
-  // network. Throws ConflictError if a different project has Home's ID here.
+  // it. Then sync it, and call use_home; home_to_finish has it until then. Nothing while the person
+  // hasn't typed it. Waits for the network. Throws ConflictError if a different project has Home's
+  // ID here.
   std::optional<holder::model::Project> receive(
       holder::platform::Db& db,
       holder::git::GitOps& git,

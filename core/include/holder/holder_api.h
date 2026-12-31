@@ -3753,6 +3753,21 @@ typedef struct holder_card_connections {
   holder_suggested_link_list links; /* Cards it doesn't link to yet, best first. */
 } holder_card_connections;
 
+/* Where a scanned code would have this device join a Home. */
+typedef struct holder_home_to_join {
+  const char* address; /* Home's Git address. */
+  const char* server; /* The server in that address, with any port. Show it by itself: the rest can
+                         be made to look like another's. */
+} holder_home_to_join;
+
+/* How joining a Home stands. With neither, the other device hasn't answered yet. */
+typedef struct holder_home_join_progress {
+  const char* number; /* Six digits to show, for the person to type on the other device; null until
+                         it has answered. May be NULL. */
+  const holder_project* project; /* Home, once the number was typed. Its cards come with its first
+                                    sync. May be NULL. */
+} holder_home_join_progress;
+
 /* The version of the core library loaded. */
 int holder_version(
     holder_arena* arena,
@@ -6382,6 +6397,51 @@ int holder_suggest_card_connections(
     const holder_card_connections** out_card_connections,
     holder_error** out_error
 );
+
+/* Read where a code scanned from another device leads, without the network.
+ * Ask the person whether that is their own Home before joining it: what is on this device would
+ * move into it. A Conflict if this device's own Home syncs somewhere, as it can't become part of
+ * another. What isn't one of these codes is InvalidArgument. Errors: HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ */
+int holder_read_home_code(
+    holder_context* context,
+    const char* code,
+    holder_arena* arena,
+    const holder_home_to_join** out_home_to_join,
+    holder_error** out_error
+);
+
+/* Ask the device that showed the code to let this one join, and wait for the network.
+ * Not ready to use: the exchange hasn't been checked yet. After an error, asking again with the
+ * same code is safe. A new code ends the earlier attempt. The attempt is this context's, and goes
+ * with it. A Git server that shows another key than the code has is a Conflict. Errors:
+ * HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE.
+ */
+int holder_ask_to_join_home(
+    holder_context* context,
+    const char* code,
+    const char* device_name,
+    holder_error** out_error
+);
+
+/* Look for the other device's answer, and wait for the network. Call it every few seconds.
+ * Once it returns the project, the attempt is over: sync that project, then call
+ * use_project_as_home. If the app is stopped in between, ensure_home_project does the last step
+ * when the cards are here. A Conflict when this context isn't joining a Home. Errors:
+ * HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_check_joining_home(
+    holder_context* context,
+    holder_arena* arena,
+    const holder_home_join_progress** out_home_join_progress,
+    holder_error** out_error
+);
+
+/* Forget the attempt to join a Home, if there is one. The other device's code stays until it's
+ * closed. */
+int holder_stop_joining_home(holder_context* context, holder_error** out_error);
 
 #ifdef __cplusplus
 }
