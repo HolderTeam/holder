@@ -307,7 +307,7 @@ Card update(
     const std::string& project_id,
     const std::string& card_id,
     const CardUpdate& update,
-    bool written_by_ai = false
+    holder::core::AiCredit credit = holder::core::AiCredit::None
 ) {
   const ProjectHold hold(context, project_id);
   auto store = card_store(context);
@@ -325,12 +325,11 @@ Card update(
   if (reparent) check_parent(store, card, *update.parent_card_id);
   const auto updated_at = update.updated_at.value_or(now_epoch_seconds());
   try {
-    if (rewrite &&
-        !store.save_text(
-            project_id,
-            card_id,
-            {update.title, update.content, update.base_revision, updated_at, written_by_ai}
-        ))
+    if (rewrite && !store.save_text(
+                       project_id,
+                       card_id,
+                       {update.title, update.content, update.base_revision, updated_at, credit}
+                   ))
       throw NotFound("card not found: " + card_id);
     if (reparent || resort) {
       store.move(
@@ -582,10 +581,10 @@ Card save_assistant_text(
     const std::string& project_id,
     const std::string& card_id,
     const CardUpdate& change,
-    bool written_by_ai
+    holder::core::AiCredit credit
 ) {
   return with_contract_errors([&] {
-    return update(context, project_id, card_id, change, written_by_ai);
+    return update(context, project_id, card_id, change, credit);
   });
 }
 

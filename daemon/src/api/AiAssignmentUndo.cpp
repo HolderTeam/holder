@@ -276,7 +276,14 @@ std::string reverse_step(Review& review, const Step& step) {
     contract::CardUpdate update;
     update.content = step.original_body;
     update.base_revision = revision;
-    revision = contract::save_assistant_text(core, project, id, update, step.original_ai).revision;
+    revision = contract::save_assistant_text(
+                   core,
+                   project,
+                   id,
+                   update,
+                   review::restored_credit(step.original_ai)
+    )
+                   .revision;
   } else {
     review::change_connection(core, project, id, {step.kind, step.result.value, ""}, true);
     const auto saved = review::live_connection_card(core, project, id);

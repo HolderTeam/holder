@@ -96,9 +96,14 @@ unknown. The assistant may already have received the prompt.
 ### Written by AI
 
 Holder shows **Written by AI** above a card when you copy an Assistant
-reply to it, accept a draft or a replacement as proposed, or ask an
-assistant to create a summary card. This applies to local and cloud
-assistants. The label stays outside the card text.
+reply to it, accept a draft as proposed, or ask an assistant to create a
+summary card. This applies to local and cloud assistants. The label stays
+outside the card text.
+
+An accepted replacement gets the label only if the body was empty or
+the card already had the label. If you wrote the original text, History
+records the assistant's edit and the card stays unlabelled, even after
+a complete rewrite.
 
 Change the title or body and the label goes away. If you edit a suggestion
 during review, the saved card starts without the label. Moving a card or

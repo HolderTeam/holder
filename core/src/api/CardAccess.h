@@ -24,7 +24,7 @@ Card save_assistant_text(
     const std::string& project_id,
     const std::string& card_id,
     const CardUpdate& update,
-    bool written_by_ai
+    holder::core::AiCredit credit
 );
 
 inline long long now_epoch_seconds() {

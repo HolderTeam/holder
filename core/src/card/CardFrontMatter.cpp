@@ -281,19 +281,23 @@ std::string text_id(const std::string& title, const std::string& body) {
   return holder::git::GitRepo::blob_id(text);
 }
 
-OtherCardField ai_credit(const std::string& title, const std::string& body) {
-  return {kAiText, std::string(kAiText) + ": " + text_id(title, body) + "\n"};
+OtherCardField credit_field(const std::string& title, const std::string& body, AiCredit credit) {
+  const auto prefix = credit == AiCredit::Edited ? "edit-" : "";
+  return {kAiText, std::string(kAiText) + ": " + prefix + text_id(title, body) + "\n"};
 }
 
 } // namespace
 
-bool written_by_ai(const ParsedCardFile& file) {
+AiCredit ai_credit(const ParsedCardFile& file) {
   const auto& fields = file.other_fields;
   const auto it = std::ranges::find(fields, kAiText, &OtherCardField::name);
   if (it == fields.end() || std::ranges::count(fields, kAiText, &OtherCardField::name) != 1)
-    return false;
+    return AiCredit::None;
   const auto value = YAML::Load(it->text)[kAiText];
-  return value.IsScalar() && value.Scalar() == text_id(file.card.title, file.body);
+  if (!value.IsScalar()) return AiCredit::None;
+  const auto id = text_id(file.card.title, file.body);
+  if (value.Scalar() == id) return AiCredit::Written;
+  return value.Scalar() == "edit-" + id ? AiCredit::Edited : AiCredit::None;
 }
 
 std::vector<OtherCardField> ai_text_fields(
@@ -302,14 +306,15 @@ std::vector<OtherCardField> ai_text_fields(
     bool credit
 ) {
   if (!credit) return {};
-  return {ai_credit(title, body)};
+  return {credit_field(title, body, AiCredit::Written)};
 }
 
-void set_ai_credit(ParsedCardFile& file, bool credit) {
+void set_ai_credit(ParsedCardFile& file, AiCredit credit) {
   std::erase_if(file.other_fields, [](const auto& field) {
     return field.name == kAiText;
   });
-  if (credit) file.other_fields.push_back(ai_credit(file.card.title, file.body));
+  if (credit != AiCredit::None)
+    file.other_fields.push_back(credit_field(file.card.title, file.body, credit));
 }
 
 bool same_prompt(

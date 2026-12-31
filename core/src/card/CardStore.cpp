@@ -279,8 +279,9 @@ void CardStore::create(
   }
 
   holder::core::ParsedCardFile file{card, links, milestones, tags, content, other_fields, prompted};
-  const auto message = holder::core::written_by_ai(file) ? holder::history::kAiCreate
-                                                         : message_for_adding(project, card);
+  const auto message = project.privacy_mode != "encrypted_git" && holder::core::written_by_ai(file)
+                           ? holder::history::kAiCreate
+                           : message_for_adding(project, card);
   if (!placements.empty()) {
     std::vector<CardChange> changes;
     changes.push_back({std::nullopt, std::move(file)});
@@ -630,14 +631,15 @@ bool CardStore::save_text(
   target.card.title = title;
   target.card.updated_at = change.updated_at;
   target.body = std::move(body);
-  holder::core::set_ai_credit(target, change.written_by_ai);
+  holder::core::set_ai_credit(target, change.credit);
   apply_card_changes(
       project,
       *card,
       std::move(target),
       {},
-      change.written_by_ai ? holder::history::kAiEdit
-                           : "Update card " + called(project, *card, title)
+      change.credit != holder::core::AiCredit::None && project.privacy_mode != "encrypted_git"
+          ? holder::history::kAiEdit
+          : "Update card " + called(project, *card, title)
   );
   return true;
 }
@@ -698,7 +700,7 @@ CardStore::KeptBoth CardStore::keep_both(
   target.card.title = new_title;
   target.card.updated_at = now;
   target.body = content;
-  holder::core::set_ai_credit(target, false);
+  holder::core::set_ai_credit(target, holder::core::AiCredit::None);
   std::vector<CardChange> others;
   for (const auto& placed : append_card_placement(card_repo_, copy.card)) {
     if (placed.card_id == card_id) {
@@ -749,7 +751,7 @@ void CardStore::save_conflict_resolution(
   target.card.title = title;
   target.card.updated_at = updated_at;
   target.body = content;
-  holder::core::set_ai_credit(target, false);
+  holder::core::set_ai_credit(target, holder::core::AiCredit::None);
   target.links = link_repo_.list_outgoing(project_id, card_id);
   apply_card_changes(
       project,
@@ -782,7 +784,7 @@ void CardStore::separate_conflict_copy(
   target.card = *card;
   target.card.title = title;
   target.card.updated_at = updated_at;
-  if (title != card->title) holder::core::set_ai_credit(target, false);
+  if (title != card->title) holder::core::set_ai_credit(target, holder::core::AiCredit::None);
   target.links = link_repo_.list_outgoing(project_id, copy_id);
   std::erase_if(target.links, [](const auto& link) {
     return link.kind == holder::model::kConflictCopyLinkKind;

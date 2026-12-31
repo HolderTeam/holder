@@ -1804,7 +1804,7 @@ TEST_CASE(
   CHECK(post(decision) == "updated");
   const auto applied = text();
   CHECK(applied.content == "Reviewed change");
-  CHECK(applied.written_by_ai);
+  CHECK_FALSE(applied.written_by_ai);
   CHECK(applied.title == "Same title");
   CHECK(cards.get("target")->parent_card_id == "other");
   CHECK(cards.get_content(*cards.get("other")) == "Unrelated");

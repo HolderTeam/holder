@@ -642,9 +642,20 @@ CardHistoryPage CardHistoryService::list(
           continue;
         }
       }
+      // An encrypted project's ordinary commit messages reveal no AI attribution.
+      // Check the card locally before grouping adjacent text saves.
+      const auto credited_update = [&](const std::string& oid, const std::string& message) {
+        return project.privacy_mode == "encrypted_git" && message.starts_with("Update card ") &&
+               holder::core::ai_credit(snapshot_at(repo, project, card_id, oid).card) !=
+                   holder::core::AiCredit::None;
+      };
       // Only the card's own edits group; attachment events always stand alone.
       if (!page.entries.empty() && card_commit && !page.entries.back().resource_id &&
-          may_group(page.entries.back(), commit)) {
+          may_group(page.entries.back(), commit) && !credited_update(commit.oid, commit.message) &&
+          !credited_update(
+              page.entries.back().first_oid,
+              page.entries.back().saves.front().message
+          )) {
         auto& entry = page.entries.back();
         entry.first_oid = commit.oid;
         entry.started_at = commit.committed_at;
@@ -743,14 +754,20 @@ CardHistoryPage CardHistoryService::list(
     const auto before_oid = entry.parent_oids.empty()
                                 ? std::optional<std::string>{}
                                 : std::optional<std::string>{entry.parent_oids.front()};
-    entry.summary = describe_change(
-        snapshot_at(repo, project, card_id, before_oid),
-        snapshot_at(repo, project, card_id, entry.last_oid),
-        entry.kind
-    );
-    if (!entry.saves.empty() &&
-        (entry.saves.front().message == kAiCreate || entry.saves.front().message == kAiEdit))
-      entry.summary = "Written by AI · " + entry.summary;
+    const auto before = snapshot_at(repo, project, card_id, before_oid);
+    const auto after = snapshot_at(repo, project, card_id, entry.last_oid);
+    entry.summary = describe_change(before, after, entry.kind);
+    // A tag, link or move can carry the same marker. Credit only the save of the text.
+    if (after.exists && (entry.kind == "created" || entry.kind == "updated") &&
+        (!before.exists || before.card.body != after.card.body ||
+         before.card.card.title != after.card.card.title) &&
+        entry.saves.front().message != kPlanUndoEdit) {
+      const auto credit = holder::core::ai_credit(after.card);
+      if (credit == holder::core::AiCredit::Written)
+        entry.summary = "Written by AI · " + entry.summary;
+      else if (credit == holder::core::AiCredit::Edited)
+        entry.summary = "Edited by AI · " + entry.summary;
+    }
   }
   return page;
 }

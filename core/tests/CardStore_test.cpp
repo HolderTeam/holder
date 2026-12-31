@@ -2220,7 +2220,11 @@ TEST_CASE(
     "[cardstore][ai-credit]"
 ) {
   TagFixture f("Before");
-  REQUIRE(f.store.save_text("proj-1", kTagged, {{}, "Assistant draft", {}, 2, true}));
+  REQUIRE(f.store.save_text(
+      "proj-1",
+      kTagged,
+      {{}, "Assistant draft", {}, 2, holder::core::AiCredit::Written}
+  ));
   const auto card = f.store.get(kTagged);
   const auto draft = f.store.get_text(*card);
   REQUIRE(draft->written_by_ai);

@@ -24,7 +24,7 @@ TEST_CASE(
   file.body = "First\nSecond\n";
   file.other_fields.push_back({"future", "future: keep\n"});
   CHECK_FALSE(written_by_ai(file));
-  set_ai_credit(file, true);
+  set_ai_credit(file, AiCredit::Written);
   const auto raw = render_card_file(file);
   REQUIRE(raw.find("ai_text_blob: ") != std::string::npos);
   CHECK(written_by_ai(parse_card_file(raw)));
@@ -39,9 +39,12 @@ TEST_CASE(
   edited.body = file.body;
   edited.card.title += " revised";
   CHECK_FALSE(written_by_ai(edited));
-  set_ai_credit(edited, true);
+  set_ai_credit(edited, AiCredit::Written);
   CHECK(written_by_ai(parse_card_file(render_card_file(edited))));
-  set_ai_credit(edited, false);
+  set_ai_credit(edited, AiCredit::Edited);
+  CHECK_FALSE(written_by_ai(edited));
+  CHECK(ai_credit(parse_card_file(render_card_file(edited))) == AiCredit::Edited);
+  set_ai_credit(edited, AiCredit::None);
   CHECK_FALSE(written_by_ai(edited));
   REQUIRE(edited.other_fields.size() == 1);
   CHECK(edited.other_fields.front().name == "future");

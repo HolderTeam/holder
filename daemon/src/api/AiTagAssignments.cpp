@@ -778,10 +778,7 @@ AssignmentScope preview_assignment(
          {"status", "not_attempted"}}
     );
     if (scope.destination) {
-      if (scope.summaries()) {
-        items.back()["source_id"] = id;
-        items.back()["written_by_ai"] = true;
-      }
+      if (scope.summaries()) items.back()["source_id"] = id;
       scope.destination->source_titles.push_back(note->title);
       items.back()["target_id"] = scope.destination->id;
     }

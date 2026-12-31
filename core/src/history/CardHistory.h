@@ -28,7 +28,7 @@ holder::core::ParsedCardFile read_saved_card(
 // Fixed descriptions, deliberately distinct from older messages ending in
 // a private card name. Only the local approval record identifies the assignment.
 inline constexpr char kAiCreate[] = "Assistant wrote a card";
-inline constexpr char kAiEdit[] = "Assistant rewrote the card text";
+inline constexpr char kAiEdit[] = "Assistant edited the card text";
 inline constexpr char kPlanCreate[] = "Assistant plan added a card";
 inline constexpr char kPlanEdit[] = "Assistant plan edited a card";
 inline constexpr char kPlanTag[] = "Assistant plan added a tag";

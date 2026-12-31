@@ -300,7 +300,10 @@ def exercise_summaries(daemon, privacy, prompts, sent, release):
     assert read(made[1])["written_by_ai"] and read(made[2])["written_by_ai"]
     activity = api.call("list_project_history", project_id=project)["activities"]
     messages = {entry["oid"]: entry["message"] for entry in activity}
-    assert all(messages[save] == "Assistant wrote a card" for save in saves)
+    assert all(messages[save] == "Assistant plan added a card" for save in saves)
+    entries = api.call("list_card_history", project_id=project, card_id=made[0])["entries"]
+    assert entries[-1]["summary"].startswith("Written by AI")
+    assert "Written by AI" not in entries[0]["summary"]
     assert read(made[4])["content"] == "A short summary."
     assert [read(cid) for cid in [parent, *ids]] == original
     assert len(prompts) == 5

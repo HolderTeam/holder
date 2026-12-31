@@ -45,7 +45,7 @@ struct CardTextChange {
   // The revision the new text was written from; unset replaces whatever is there.
   std::optional<std::string> base_revision;
   long long updated_at = 0;
-  bool written_by_ai = false;
+  holder::core::AiCredit credit = holder::core::AiCredit::None;
 };
 
 /// [card]'s text from its file under [project]'s root, decrypted for an encrypted project, or

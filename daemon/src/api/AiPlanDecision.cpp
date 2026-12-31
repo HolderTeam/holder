@@ -112,10 +112,7 @@ AiConnectionAddition connection(const AiPlanChange& row, const json& cards) {
   return {"link", card_id(cards, row.value), target.at("revision").get<std::string>()};
 }
 
-const char* plan_commit_message(const json& item, bool undo) {
-  const auto& kind = item.at("kind");
-  if (!undo && item.value("written_by_ai", false))
-    return kind == "create" ? history::kAiCreate : history::kAiEdit;
+const char* plan_commit_message(const std::string& kind, bool undo) {
   if (kind == "create") return undo ? history::kPlanUndoCreate : history::kPlanCreate;
   if (kind == "link") return undo ? history::kPlanUndoLink : history::kPlanLink;
   if (kind == "tag") return undo ? history::kPlanUndoTag : history::kPlanTag;
@@ -149,8 +146,13 @@ std::string apply_row(
     update.content = row.value;
     update.base_revision = source->revision;
     item["before_ai"] = source->written_by_ai;
-    const auto saved =
-        contract::save_assistant_text(core, project, id, update, !row.edited_by_user);
+    const auto saved = contract::save_assistant_text(
+        core,
+        project,
+        id,
+        update,
+        review::edit_credit(*source, row.edited_by_user)
+    );
     cards[row.source] = snapshot(saved);
     item["revision"] = saved.revision;
     return "updated";
@@ -194,7 +196,6 @@ bool apply_plan(
       approval.checkpoint(receipt);
       break;
     }
-    if (row.kind == "create" || row.kind == "edit") item["written_by_ai"] = !row.edited_by_user;
     if (row.kind != "create") item["before_revision"] = cards.at(row.source).at("revision");
     approval.checkpoint(receipt);
     try {
@@ -255,8 +256,13 @@ std::string undo_row(
     contract::CardUpdate update;
     update.content = request.before;
     update.base_revision = current->revision;
-    const auto restored =
-        contract::save_assistant_text(core, project, id, update, item.value("before_ai", false));
+    const auto restored = contract::save_assistant_text(
+        core,
+        project,
+        id,
+        update,
+        review::restored_credit(item.value("before_ai", false))
+    );
     cards[row.source] = snapshot(restored);
     item["undo_revision"] = restored.revision;
   } else {
@@ -387,7 +393,10 @@ std::string review::record_plan_save(
     const std::function<std::string()>& write
 ) {
   const auto* key = undo ? "undo_oid" : "commit_oid";
-  holder::git::GitOps::CommitRecord save(*core.git, plan_commit_message(item, undo));
+  holder::git::GitOps::CommitRecord save(
+      *core.git,
+      plan_commit_message(item.at("kind").get<std::string>(), undo)
+  );
   const auto project = receipt.at("project_id").get<std::string>();
   const bool changes_card = !undo && item.at("kind") != "create";
   const auto before = changes_card

@@ -327,13 +327,15 @@ AiCardDecisionResponse decide_ai_edit(
   approval.checkpoint(receipt);
   try {
     std::optional<holder::git::GitOps::CommitRecord> reversal;
-    if (undo) reversal.emplace(*core.git, history::kPlanUndoEdit);
+    if (undo && stored->privacy_mode != "encrypted_git")
+      reversal.emplace(*core.git, history::kPlanUndoEdit);
     const auto saved = contract::save_assistant_text(
         core,
         project,
         id,
         update,
-        undo ? receipt.value("before_ai", false) : !request.edited_by_user
+        undo ? review::restored_credit(receipt.value("before_ai", false))
+             : review::edit_credit(*current, request.edited_by_user)
     );
     receipt[undo ? "undo_revision" : "revision"] = saved.revision;
     receipt["status"] = undo ? "undone" : "updated";
