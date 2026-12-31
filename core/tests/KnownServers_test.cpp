@@ -205,10 +205,32 @@ TEST_CASE("A key that is only asked for isn't trusted, not even after a crash", 
   CHECK(holder::git::known_keys(file, "git.example.com", 22) == std::vector<std::string>{kEcdsa});
   const holder::git::KeysToAskFor again(file, "git.example.com", "GIT.EXAMPLE.COM", 22, {kOne});
   CHECK(std::ranges::count(read(file), '\n') == 3); // The crashed one is gone.
+  // Another connection, or another one that asks, leaves it there.
+  const auto asking = read(file);
+  holder::git::forget_keys_to_ask_for(file);
+  CHECK(read(file) == asking);
+  { const holder::git::KeysToAskFor other(file, "example.com", "EXAMPLE.COM", 22, {kOne}); }
+  CHECK(read(file) == asking);
 }
 
 #ifndef _WIN32
 namespace {
+
+// As a crash does.
+void leave_keys_to_ask_for(
+    const std::filesystem::path& file,
+    const std::string& own_name,
+    const std::string& name,
+    int port,
+    const std::string& key
+) {
+  std::string left;
+  {
+    const holder::git::KeysToAskFor asking(file, own_name, name, port, {key});
+    left = read(file);
+  }
+  std::ofstream(file, std::ios::binary) << left;
+}
 
 const char* found_sshd() {
   for (const auto* path : {"/usr/sbin/sshd", "/usr/bin/sshd"})
@@ -547,7 +569,7 @@ TEST_CASE("A key that was only asked for doesn't let another server in", "[git][
   REQUIRE(impostor.probe("127.0.0.1").server); // It's up.
   const auto file = holder::git::known_servers_file();
   // As after a crash. Before 1.9, libgit2 uses the other spelling for a server with an RSA key.
-  const holder::git::KeysToAskFor left(file, "localhost", "LOCALHOST", port, {impostor.key()});
+  leave_keys_to_ask_for(file, "localhost", "LOCALHOST", port, impostor.key());
   // ssh takes capitals for the same name.
   const auto ssh = [&](const std::string& list) {
     const auto command = "ssh -F none -o BatchMode=yes -o StrictHostKeyChecking=yes "
@@ -581,7 +603,7 @@ TEST_CASE("An address can't use a key that was only asked for", "[git][ssh-trust
   REQUIRE(server.probe().server); // It's up.
   const auto file = holder::git::known_servers_file();
   const std::string name = "::ffff:7f00:1"; // 127.0.0.1, as Holder writes it to ask for a key.
-  const holder::git::KeysToAskFor left(file, "127.0.0.1", name, port, {server.key()});
+  leave_keys_to_ask_for(file, "127.0.0.1", name, port, server.key());
   const auto probed = server.probe("[" + name + "]");
   INFO(probed.error_message);
   if (probed.status == holder::git::RemoteProbeStatus::NetworkError)

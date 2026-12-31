@@ -14,6 +14,7 @@
 #include <cctype>
 #include <fstream>
 #include <mutex>
+#include <set>
 #include <span>
 #include <sstream>
 #include <stdexcept>
@@ -196,11 +197,18 @@ std::string without(
   return kept;
 }
 
+// The lines of every KeysToAskFor there is now. one_change_at_a_time() guards it.
+std::multiset<std::string>& being_asked_for() {
+  static std::multiset<std::string> lines;
+  return lines;
+}
+
+// Only what a crash left: another connection may need the others just now.
 void forget_asked_for(const fs::path& file) {
   std::string kept;
   bool found = false;
   for (const auto& line : lines_of(file)) {
-    if (line.ends_with(kOnlyAskedFor))
+    if (line.ends_with(kOnlyAskedFor) && !being_asked_for().contains(line))
       found = true;
     else
       kept += line + "\n";
@@ -337,15 +345,26 @@ KeysToAskFor::KeysToAskFor(
     require_valid({name, port, key});
     // ssh takes capitals for the same, so it's told that this isn't for the server's own name.
     const auto for_port = "]:" + std::to_string(port);
-    added += "[" + name + for_port + ",![" + own_name + for_port + " " + key +
-             std::string(kOnlyAskedFor) + "\n";
+    lines_.push_back(
+        "[" + name + for_port + ",![" + own_name + for_port + " " + key + std::string(kOnlyAskedFor)
+    );
+    added += lines_.back() + "\n";
   }
   const std::scoped_lock lock(one_change_at_a_time());
   forget_asked_for(file_);
   add_lines(file_, std::move(added));
+  being_asked_for().insert(lines_.begin(), lines_.end());
 }
 
-KeysToAskFor::~KeysToAskFor() { forget_keys_to_ask_for(file_); }
+KeysToAskFor::~KeysToAskFor() {
+  {
+    const std::scoped_lock lock(one_change_at_a_time());
+    auto& all = being_asked_for();
+    for (const auto& line : lines_)
+      if (const auto one = all.find(line); one != all.end()) all.erase(one);
+  }
+  forget_keys_to_ask_for(file_);
+}
 
 void forget_keys_to_ask_for(const fs::path& file) {
   const std::scoped_lock lock(one_change_at_a_time());
