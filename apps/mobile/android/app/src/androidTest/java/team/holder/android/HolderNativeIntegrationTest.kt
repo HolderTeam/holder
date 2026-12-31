@@ -591,7 +591,7 @@ class HolderNativeIntegrationTest {
         val folder = HolderNative.onContract { team.holder.android.contract.Projects.getProject(it, theirs.projectId) }.rootPath
         HolderNative.updateProjectGitRemote(theirs.projectId, folder)
         val token = HolderNative.exportRecoveryToken(
-            theirs.projectId, "9876", team.holder.android.contract.RecoveryTokenExportRequestPurpose.RECOVER,
+            theirs.projectId, "a long password", team.holder.android.contract.RecoveryTokenExportRequestPurpose.RECOVER,
         ).recoveryToken
         HolderNative.close()
         val otherDevice = dataDir
@@ -602,7 +602,7 @@ class HolderNativeIntegrationTest {
             initialize()
             val before = HolderNative.listProjects().single { it.isHome }.projectId
             val open = kotlinx.coroutines.runBlocking { HolderCardWriter.create(before, "Shopping", "Milk", null) }
-            HolderNative.importRecoveryTokenGlobal("9876", token)
+            HolderNative.importRecoveryTokenGlobal("a long password", token)
             assertNull(HolderNative.homeBeingJoined())
             // As Core leaves it when the app is stopped before the cards came.
             val joined = HolderNative.onContract { team.holder.android.contract.Projects.getProject(it, theirs.projectId) }
