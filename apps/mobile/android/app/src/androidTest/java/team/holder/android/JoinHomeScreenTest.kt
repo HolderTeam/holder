@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,7 +24,7 @@ import team.holder.android.ui.screens.JoinHomeStep
 @RunWith(AndroidJUnit4::class)
 class JoinHomeScreenTest {
     @get:Rule
-    val compose = createAndroidComposeRule<ComponentActivity>()
+    val compose = holderAndroidComposeRule<ComponentActivity>()
 
     private var step by mutableStateOf<JoinHomeStep>(JoinHomeStep.Start)
     private var refused by mutableStateOf(false)
