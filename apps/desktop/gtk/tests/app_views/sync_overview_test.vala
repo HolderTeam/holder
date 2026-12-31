@@ -459,6 +459,7 @@ private void test_devices_can_be_taken_off_the_list() {
     assert(how.contains("On git.example.com, delete its key (below) from your account."));
     assert(HolderLinux.DevicesText.how_to_remove(api.devices[2], f.overview.projects()).contains("delete the key it uses"));
 
+    assert(how.has_suffix("any other server that the lost device's projects use."));
     var nowhere = new Gee.ArrayList<HolderLinux.Project>();
     assert(HolderLinux.DevicesText.how_to_remove(api.devices[1], nowhere).has_suffix("doesn't lock it out."));
 

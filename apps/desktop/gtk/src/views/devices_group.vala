@@ -13,7 +13,7 @@ public class DevicesText : Object {
     }
 
     // Taking it off the list does none of this, so it comes first. Which servers have something of
-    // the person's comes from the projects that sync.
+    // the person's comes from the projects that sync here, and the lost device can have others.
     public static string how_to_remove(HomeDevice device, Gee.List<Project> projects) {
         var steps = "";
         var said = new Gee.HashSet<string>();
@@ -29,7 +29,8 @@ public class DevicesText : Object {
                     place, device.ssh_key != "" ? "its key (below)" : "the key it uses");
         }
         var keeps = "It keeps the cards it already has, and removing it here doesn't lock it out.";
-        return steps == "" ? keeps : keeps + " If you've lost it, also stop it from getting new cards:" + steps;
+        return steps == "" ? keeps : keeps + " If you've lost it, also stop it from getting new cards:" + steps +
+            "\n\nDo the same on any other server that the lost device's projects use.";
     }
 
     public const string GITHUB = "GitHub";

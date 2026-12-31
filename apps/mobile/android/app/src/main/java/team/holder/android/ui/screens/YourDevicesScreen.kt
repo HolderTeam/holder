@@ -49,6 +49,7 @@ import team.holder.android.ui.openUrlExternally
 
 private const val GITHUB = "GitHub"
 private const val GITHUB_ACCESS_URL = "https://github.com/settings/apps/authorizations"
+private const val GITHUB_KEYS_URL = "https://github.com/settings/keys"
 
 internal fun deviceTitle(device: HomeDevice): String = device.name.ifBlank { "A device without a name" }
 
@@ -65,7 +66,8 @@ internal fun serversOf(remotes: List<String>): List<String> = remotes.mapNotNull
     if (parseGitHubOwnerRepo(remote) != null) GITHUB else LocalNetworkAccess.hostOfGitRemote(remote)
 }.distinct()
 
-/** Taking a device off the list does none of this, so it comes first. */
+/** Taking a device off the list does none of this, so it comes first. The lost device can have projects
+ * that this one doesn't, on servers nobody here knows of. */
 internal fun howToRemove(device: HomeDevice, servers: List<String>): String {
     val keeps = "It keeps the cards it already has, and removing it here doesn't lock it out."
     if (servers.isEmpty()) return keeps
@@ -78,7 +80,7 @@ internal fun howToRemove(device: HomeDevice, servers: List<String>): String {
         } else {
             "On $it, delete $key from your account."
         }
-    }
+    } + "\n\nDo the same on any other server that the lost device's projects use."
 }
 
 /** The devices that use the person's Home, with a way to take one off the list. */
@@ -157,6 +159,7 @@ internal fun YourDevicesContent(
                     }
                     if (GITHUB in servers) {
                         TextButton(onClick = { onOpenUrl(GITHUB_ACCESS_URL) }) { Text("Holder's Access on GitHub") }
+                        TextButton(onClick = { onOpenUrl(GITHUB_KEYS_URL) }) { Text("SSH Keys on GitHub") }
                     }
                 }
             },

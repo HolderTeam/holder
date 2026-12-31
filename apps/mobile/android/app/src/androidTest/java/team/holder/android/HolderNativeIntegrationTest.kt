@@ -431,6 +431,19 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
+    fun initialize_saysWhatThisPhoneIsCalledAndWhichKeyItUses() {
+        initialize()
+        val said = org.json.JSONObject(dataDir.walk().single { it.name == "this-device.json" }.readText())
+        assertEquals(deviceName(context), said.getString("name"))
+        assertEquals(team.holder.android.git.keyFingerprint(team.holder.android.git.GitIdentity.sshPublicKeyLine()), said.getString("ssh_key"))
+        // Home syncs nowhere yet, so there's nothing to list.
+        assertEquals(emptyList<Any>(), HolderNative.listHomeDevices())
+        val unknown = UUID.randomUUID().toString()
+        assertThrows(team.holder.android.contract.NotFoundException::class.java) { HolderNative.removeHomeDevice(unknown) }
+        assertThrows(team.holder.android.contract.NotFoundException::class.java) { HolderNative.restoreHomeDevice(unknown) }
+    }
+
+    @Test
     fun initialize_bootstrapsEncryptedHomeWithTheContractsWelcomeCard() {
         initialize()
 
