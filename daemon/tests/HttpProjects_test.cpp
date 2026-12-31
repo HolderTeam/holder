@@ -903,7 +903,7 @@ TEST_CASE("HTTP project routes cover validation and not-found branches", "[http]
           token,
           boost::beast::http::verb::post,
           "/projects/nope/recovery-token/export",
-          {{"pin", "1234"}},
+          {{"pin", "velvet badger lantern"}},
           boost::beast::http::status::not_found
       )["ok"] == false
   );
@@ -914,7 +914,7 @@ TEST_CASE("HTTP project routes cover validation and not-found branches", "[http]
           token,
           boost::beast::http::verb::post,
           "/projects/proj-1/recovery-token/export",
-          {{"pin", "1234"}},
+          {{"pin", "velvet badger lantern"}},
           boost::beast::http::status::bad_request
       )["ok"] == false
   );
@@ -936,7 +936,7 @@ TEST_CASE("HTTP project routes cover validation and not-found branches", "[http]
           token,
           boost::beast::http::verb::post,
           "/projects/nope/recovery-token/import",
-          {{"pin", "1234"}, {"recovery_token", "abc"}},
+          {{"pin", "velvet badger lantern"}, {"recovery_token", "abc"}},
           boost::beast::http::status::not_found
       )["ok"] == false
   );

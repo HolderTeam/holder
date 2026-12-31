@@ -413,6 +413,8 @@ public class MainWindow : Adw.ApplicationWindow {
 
         sidebar = new SidebarPane(project_selection, card_selection, ai_thread_selection);
         sidebar.ai_thread_opened.connect(workspace.show_ai_assistant);
+        sidebar.project_settings_requested.connect(show_project_settings);
+        sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
         window_sidebar_event_binder = new WindowSidebarEventBinder(
             new WindowSidebarEventSource(sidebar),
             new WindowSidebarEventSink(this)
@@ -1184,6 +1186,8 @@ public class MainWindow : Adw.ApplicationWindow {
         if (decision != WindowCloseDecision.BLOCK) {
             asset_preview.close_ocr_review();
             asset_preview.close_translation();
+            var app = application as App;
+            if (app != null) ((!) app).closing();
             controller.leave_backend();
         }
         return decision == WindowCloseDecision.BLOCK;
@@ -2759,6 +2763,43 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
 
+    // Inviting and removing people carry on after the settings are closed. Kept here, they still say
+    // how they ended, and are shown again when the settings are.
+    private Gee.HashMap<string, SharingSettings> project_sharing = new Gee.HashMap<string, SharingSettings>();
+
+    internal void show_project_settings(string project_id) {
+        var api = controller.get_api_client();
+        var project = imported_project(project_id);
+        if (api == null || project == null) return;
+        var sharing = project_sharing.get(project_id);
+        if (sharing == null || !((!) sharing).busy) {
+            sharing = new SharingSettings((!) api, (!) project);
+            ((!) sharing).recovery_file_requested.connect(save_home_recovery_file);
+            ((!) sharing).said.connect(say_in_front);
+            ((!) sharing).new_project_requested.connect(leave_settings_for_new_project);
+            project_sharing.set(project_id, (!) sharing);
+        }
+        new ProjectSettingsDialog((!) project, (!) sharing).present(this);
+    }
+
+    private void leave_settings_for_new_project() {
+        var open = get_visible_dialog() as ProjectSettingsDialog;
+        if (open != null) ((!) open).close();
+        show_new_project_dialog();
+    }
+
+    // A toast in the window would be behind open settings.
+    private void say_in_front(string message) {
+        for (uint i = 0; i < dialogs.get_n_items(); i++) {
+            var open = dialogs.get_item(i) as SettingsDialog;
+            if (open != null && ((!) open).get_mapped()) {
+                ((!) open).show_message(message);
+                return;
+            }
+        }
+        add_toast(message);
+    }
+
     // Opens Languages, at the one a document needs when that is known.
     internal void show_language_preferences(string? language) {
         show_preferences_dialog().show_category(workspace.languages.page.name);
@@ -2774,13 +2815,26 @@ public class MainWindow : Adw.ApplicationWindow {
         share_controller.send_card_as_email(card, body_text);
     }
 
-    // Advice, not a rule: the person chooses how strong a password their project needs.
-    private const string RECOVERY_PASSWORD_NOTE =
-            "Note: Longer passwords offer better protection. A few unrelated words are harder to " +
-            "guess than a short number.";
+    // The card whose menu was used may not be the one in the editor yet.
+    private async void send_card_as_email(string card_id) {
+        var current = controller.get_current_card();
+        if (current != null && ((!) current).card_id == card_id) {
+            send_current_card_as_email();
+            return;
+        }
+        var api = controller.get_api_client();
+        var project = project_selection.get_selected_item() as Project;
+        if (api == null || project == null) return;
+        try {
+            var card = yield ((!) api).get_card(((!) project).project_id, card_id);
+            share_controller.send_card_as_email(card, card.content);
+        } catch (Error e) {
+            add_toast("Couldn't open the card. %s".printf(e.message));
+        }
+    }
 
     // The keys open only a copy of the folder, so say where it is and what else that takes.
-    private void show_folder_to_copy() {
+    private string folder_to_copy() {
         var folder = Discovery.data_folder();
         var inside = File.new_for_path(folder);
         string[] elsewhere = {};
@@ -2792,15 +2846,23 @@ public class MainWindow : Adw.ApplicationWindow {
         var body = "Quit Holder first, then copy this whole folder:\n%s\n\n".printf(folder) +
             "To use the copy, put it back in exactly the same place, under the same username.";
         if (elsewhere.length > 0) body += "\n\nThese projects are somewhere else, so copy them too:\n" + string.joinv("\n", elsewhere);
-        var dialog = new Adw.AlertDialog("Now Copy Your Holder Folder", body);
-        dialog.add_response("close", "Close");
-        dialog.add_response("show", "Show Folder");
-        dialog.set_response_appearance("show", Adw.ResponseAppearance.SUGGESTED);
-        dialog.set_default_response("show");
-        dialog.set_close_response("close");
+        return body;
+    }
+
+    private void request_save_recovery_file(Project project, bool from_setup, string warning = "", bool for_own_copy = false) {
+        var dialog = new RecoveryFileDialog(recovery_controller, project, warning, file_picker, null,
+                                            for_own_copy ? folder_to_copy() : "");
         var handlers = SignalScope.until_closed(dialog);
-        handlers.add(dialog, dialog.response.connect((response) => {
-            if (response != "show") return;
+        handlers.add(dialog, dialog.saved.connect(() => {
+            if (project.is_home) sync_overview.note_recovery_file(project);
+            // Under the dialog, for when it closes.
+            for (uint i = 0; i < dialogs.get_n_items(); i++) {
+                var setup = dialogs.get_item(i) as KeepSafeDialog;
+                if (from_setup && setup != null) ((!) setup).recovery_file_saved();
+            }
+        }));
+        handlers.add(dialog, dialog.folder_requested.connect(() => {
+            var folder = Discovery.data_folder();
             try {
                 uri_launcher.launch(File.new_for_path(folder).get_uri());
             } catch (Error e) {
@@ -2810,44 +2872,9 @@ public class MainWindow : Adw.ApplicationWindow {
         dialog.present(this);
     }
 
-    private void request_save_recovery_file(Project? project, bool from_setup, string warning = "", bool for_own_copy = false) {
-        recovery_dialog_adapter.request_pin(
-            "Save Recovery File",
-            (warning != "" ? warning + "\n\n" : "") +
-            "Choose a password. You need both the file and its password to open your cards.\n\n" +
-            "Keep them to yourself, as they open all your projects. To share one project, use Sharing.",
-            (pin) => {
-                save_recovery_file.begin(project, pin, from_setup, for_own_copy);
-            },
-            RECOVERY_PASSWORD_NOTE
-        );
-    }
-
     internal void request_import_recovery_key() {
         recovery_dialog_adapter.open_import_dialog((pin, recovery_token) => {
             import_recovery_key_payload.begin(pin, recovery_token);
-        });
-    }
-
-    private async void save_recovery_file(Project? project, string pin, bool from_setup, bool for_own_copy) {
-        var prepared = yield recovery_ui_controller.prepare_export_save(
-            project,
-            pin
-        );
-        if (prepared == null) {
-            return;
-        }
-
-        recovery_dialog_adapter.open_save_dialog(prepared.default_filename, (path) => {
-            var saved = recovery_ui_controller.save_payload_to_path(path, prepared.payload);
-            if (!saved) return;
-            if (project != null && ((!) project).is_home) sync_overview.note_recovery_file((!) project);
-            if (for_own_copy) show_folder_to_copy();
-            // Its toast would be behind the dialog.
-            var preferences = get_visible_dialog() as PreferencesDialog;
-            if (preferences != null) ((!) preferences).show_message("Saved the recovery file.");
-            var setup_dialog = get_visible_dialog() as KeepSafeDialog;
-            if (from_setup && setup_dialog != null) ((!) setup_dialog).recovery_file_saved();
         });
     }
 
@@ -3104,6 +3131,10 @@ public class MainWindow : Adw.ApplicationWindow {
     // itself never reads them, and valac warns about methods nothing in a program calls.
     internal MainController controller_for_tests {
         get { return controller; }
+    }
+
+    internal SidebarPane sidebar_for_tests {
+        get { return sidebar; }
     }
 
     internal WorkspacePane workspace_for_tests {

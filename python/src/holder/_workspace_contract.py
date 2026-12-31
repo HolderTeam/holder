@@ -218,6 +218,7 @@ class SearchCard(TypedDict):
     created_at: int
     snippet: str
     rank: float
+    card_type: str | None
 
 
 class SearchPdfPage(TypedDict):
@@ -315,6 +316,12 @@ class MilestonePerson(TypedDict):
     role: Literal["participant", "responsible", "promised_to"]
 
 
+class MilestoneResolution(TypedDict):
+    """The current outcome recorded by the user. It neither requires nor supplies a date."""
+
+    outcome: Literal["outstanding", "completed", "cancelled", "skipped"]
+
+
 class Milestone(TypedDict):
     """
     A milestone on a card: its dates, which may repeat a role or be none, and what it
@@ -330,6 +337,7 @@ class Milestone(TypedDict):
     created_at: int
     updated_at: int
     people: list[MilestonePerson]
+    resolution: MilestoneResolution
 
 
 class NewMilestone(TypedDict):
@@ -339,6 +347,7 @@ class NewMilestone(TypedDict):
     kind: NotRequired[MilestoneText | None]
     description: NotRequired[MilestoneText | None]
     people: NotRequired[list[MilestonePerson]]
+    resolution: NotRequired[MilestoneResolution]
 
 
 class MilestoneUpdate(TypedDict):
@@ -348,6 +357,7 @@ class MilestoneUpdate(TypedDict):
     kind: NotRequired[MilestoneText | None]
     description: NotRequired[MilestoneText | None]
     people: NotRequired[list[MilestonePerson]]
+    resolution: NotRequired[MilestoneResolution]
 
 
 class CalendarMilestone(Milestone):
@@ -639,9 +649,14 @@ class CardOperations(Protocol):
         cursor: str | None = None,
         include_content: bool = False,
         include_child_count: bool = False,
+        card_type: Literal["any", "ai", "thread"] | None = None,
     ) -> Page[CardListItem]:
         """
         Page through a project's live cards.
+
+        By default this is what the main views show: plain cards, and with tag also the
+        AI cards and threads someone gave that tag. Pass card_type for the others, such
+        as a conversation's cards with its ID as parent.
 
         Tag result views use updated_desc, which puts the latest card update first and
         breaks ties by descending card ID. Rebuilding the projection from the same card

@@ -7,22 +7,30 @@ from authoring import Field, Record
 from ..projects.ids import ProjectId
 
 
+class GeneratedPassword(Record):
+    """A password Core made up."""
+
+    password: str
+    """Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user."""
+
+
 class RecoveryTokenExportRequest(Record):
-    """PIN used to wrap the project key, and who the file is for."""
+    """Password for the file, and who the file is for."""
 
     pin: str
-    """User-provided PIN used to wrap or unwrap the key. Ignored, and may be empty, for a plain project, whose file holds
-    no key."""
+    """Password that will open the file, as typed: Core ignores spaces, invisible characters and the case of A to Z. At
+    least 12 characters without those. Ignored, and may be empty, for a plain project, whose file holds no key."""
     purpose: Literal["share", "recover"] = "share"
     """Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its owner keeps, to
     open the project again on a device of their own."""
 
 
 class RecoveryTokenImportRequest(Record):
-    """PIN and recovery key message to restore."""
+    """Password and recovery key message to restore."""
 
     pin: str
-    """PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no key."""
+    """Password the file was made with, as typed; Core ignores the same differences as when exporting. Ignored, and may be
+    empty, for a plain project, whose file holds no key."""
     recovery_token: Annotated[str, Field(min_length=1)]
     """A Holder Message (.holder) of type recovery.key."""
 

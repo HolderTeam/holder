@@ -7,8 +7,10 @@
 #include "git/InterruptedPull.h"
 #include "git/RepoLocks.h"
 #include "git/RepoSyncMetrics.h"
+#include "history/FirstPush.h"
 #include "home/Home.h"
 #include "home/ProjectList.h"
+#include "privacy/ProjectKeyScope.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
@@ -113,6 +115,9 @@ ProjectSyncResult run_project_sync(
   if (!request.pull && !request.push) {
     throw std::invalid_argument("project sync must request pull, push, or both");
   }
+  // Every card is read, so ask the keyring for the project's key once, not once per file. The
+  // API's callers hold a scope already; the daemon's background syncs don't.
+  const holder::privacy::ProjectKeyScope project_keys;
 
   holder::project::ProjectRepo projects(db);
   const auto initial = projects.get(project_id);
@@ -198,12 +203,22 @@ ProjectSyncResult run_project_sync(
   }
 
   // An earlier pull that was interrupted is undone before this one, or a push, builds on it.
+  const bool encrypted = project.privacy_mode == "encrypted_git";
+  bool shared = true;
   const auto open_project = [&] {
     holder::git::undo_interrupted_pull(project.root_path);
     if (holder::card::CardMutation::pending(project.root_path))
       holder::store::Rebuilder(db, fts).rebuild_project(project);
     git.open_or_init(project.root_path);
+    // Before a fetch, which can wipe the traces of an earlier remote.
+    shared = !encrypted || holder::history::may_be_shared(project.root_path);
     git.set_remote("origin", *project.git_remote_url);
+  };
+
+  const auto update_translations = [&] {
+    if (!encrypted || !holder::history::point_translations_at_new_commits(git, project)) return;
+    holder::store::Rebuilder(db, fts).rebuild_project(project);
+    holder::history::forget_replaced_commits(project);
   };
 
   bool allow_push_after_pull_failure = request.push_after_failed_pull;
@@ -239,6 +254,10 @@ ProjectSyncResult run_project_sync(
         // way the saved commit is kept.
         try {
           check_recovery_remote(git, project);
+          if (!shared) {
+            holder::ai::encrypt_plain_ai_messages(git, project);
+            holder::history::clean_before_first_pull(project);
+          }
           git.pull_fetched_ff_only("origin");
         } catch (const holder::git::NonFastForwardPullError& diverged) {
           allow_push_after_pull_failure = false;
@@ -258,6 +277,7 @@ ProjectSyncResult run_project_sync(
         allow_push_after_pull_failure = false;
         reconcile_index_after_pull(db, fts, project);
         complete_recovery_manifest(db, git, project, request.now);
+        update_translations();
         result.pull.hidden_cards_repaired =
             repair_hierarchy_after_pull(db, fts, project, request.now);
         result.pull.changes.hidden_cards_repaired = result.pull.hidden_cards_repaired;
@@ -299,6 +319,8 @@ ProjectSyncResult run_project_sync(
         open_project();
         if (project.privacy_mode == "encrypted_git") {
           holder::ai::encrypt_plain_ai_messages(git, project);
+          holder::history::clean_before_first_push(project);
+          update_translations();
           holder::privacy::assert_encryption_push_safe(project.root_path);
         }
         return bound_destination(git, *project.git_remote_url);

@@ -636,6 +636,21 @@ UPDATE schema_version SET version = 25 WHERE version = 24;
   tx.commit();
 }
 
+void migrate_v25_to_v26(Db& db) {
+  Tx tx(db);
+  if (!table_has_column(db, "milestones", "outcome"))
+    db.exec(R"SQL(
+ALTER TABLE milestones ADD COLUMN outcome TEXT NOT NULL DEFAULT 'outstanding'
+    CHECK(outcome IN ('outstanding', 'completed', 'cancelled', 'skipped'));
+)SQL");
+  db.exec(R"SQL(
+CREATE INDEX IF NOT EXISTS idx_milestones_resolved
+  ON milestones(project_id, card_id) WHERE outcome <> 'outstanding';
+UPDATE schema_version SET version = 26 WHERE version = 25;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -802,6 +817,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 24:
       migrate_v24_to_v25(db);
       version = 25;
+      migrated = true;
+      break;
+    case 25:
+      migrate_v25_to_v26(db);
+      version = 26;
       migrated = true;
       break;
     default:

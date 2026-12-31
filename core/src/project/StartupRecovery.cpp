@@ -2,6 +2,7 @@
 
 #include "identity/Uuid.h"
 #include "project/ProjectManifest.h"
+#include "project/ProjectPaths.h"
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 
@@ -9,7 +10,6 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <fstream>
 #include <sstream>
@@ -34,27 +34,6 @@ bool looks_like_project_root(const std::filesystem::path& root) {
           std::filesystem::exists(root / "locations") ||
           std::filesystem::exists(root / ".holder" / "privacy.json") ||
           std::filesystem::exists(root / ".holder" / "project.json"));
-}
-
-std::string derive_project_name_from_root(const std::filesystem::path& root) {
-  std::string name = root.filename().string();
-  if (name.empty()) return "Project";
-
-  for (char& ch : name) {
-    if (ch == '-' || ch == '_') ch = ' ';
-  }
-
-  bool capitalize = true;
-  for (char& ch : name) {
-    if (std::isspace(static_cast<unsigned char>(ch))) {
-      capitalize = true;
-      continue;
-    }
-    ch = capitalize ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch)))
-                    : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-    capitalize = false;
-  }
-  return name;
 }
 
 void load_privacy_metadata(holder::model::Project& project) {
@@ -131,7 +110,7 @@ std::vector<holder::model::Project> recover_project_roots(
         if (require_durable_manifest) {
           throw std::runtime_error("project has no durable manifest: " + root.string());
         }
-        project.name = derive_project_name_from_root(root);
+        project.name = holder::core::name_from_folder(root);
         project.id_scheme = holder::model::IdScheme::Uuid4;
         project.root_path = root.string();
         project.created_at = now_epoch_seconds();

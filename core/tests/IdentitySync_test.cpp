@@ -6,6 +6,7 @@
 
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "card/CardPaths.h"
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
 #include "git/GitOps.h"
@@ -230,10 +231,12 @@ TEST_CASE("A promise keeps its direction across devices", "[sync][identities][mi
       std::vector<contract::MilestonePerson>{{alice, Role::Responsible}, {bob, Role::PromisedTo}};
   const auto made = contract::add_card_milestone(here, id, card, promise);
   devices.share();
-  const auto check = [&](holder_context& context) {
+  using Outcome = contract::MilestoneResolutionOutcome;
+  const auto check = [&](holder_context& context, Outcome expected) {
     const auto saved = contract::list_card_milestones(context, id, card);
     REQUIRE(saved.size() == 1);
     CHECK(saved[0].milestone_id == made.milestone_id);
+    CHECK(saved[0].resolution.outcome == expected);
     REQUIRE(saved[0].people.size() == 2);
     CHECK(saved[0].people[0].identity_id == alice);
     CHECK(saved[0].people[0].role == Role::Responsible);
@@ -241,14 +244,79 @@ TEST_CASE("A promise keeps its direction across devices", "[sync][identities][mi
     CHECK(saved[0].people[1].role == Role::PromisedTo);
     return saved[0].dates.size();
   };
-  CHECK(check(there) == 0);
+  CHECK(check(there, Outcome::Outstanding) == 0);
   contract::MilestoneUpdate move;
+  move.resolution = contract::MilestoneResolution{Outcome::Completed};
   move.dates = std::vector<contract::MilestoneDate>{{"due", "2026-12-15", {}}};
   contract::update_card_milestone(there, id, card, made.milestone_id, move);
   phone.push();
   REQUIRE(laptop.pull().empty());
   devices.converge();
-  CHECK(check(here) == 1);
+  CHECK(check(here, Outcome::Completed) == 1);
+  contract::MilestoneUpdate reopen;
+  reopen.resolution = contract::MilestoneResolution{Outcome::Outstanding};
+  contract::update_card_milestone(here, id, card, made.milestone_id, reopen);
+  devices.converge();
+  CHECK(check(there, Outcome::Outstanding) == 1);
+}
+
+TEST_CASE(
+    "A device that knows less about a milestone still syncs it, and loses nothing",
+    "[sync][identities][milestones]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  contract::NewCard note;
+  note.title = "Meeting";
+  const auto card = contract::create_card(here, id, note).card_id;
+  const auto made = contract::add_card_milestone(here, id, card, {});
+  devices.share();
+
+  // The laptop has a newer Holder.
+  const auto path = holder::core::card_rel_path(card);
+  const auto read = [&](Device& device) {
+    const auto bytes = device.blob(path);
+    const auto& key = device.project.project_key_id;
+    return key ? privacy::decrypt_project_blob(id, *key, bytes) : bytes;
+  };
+  auto text = read(laptop);
+  const auto line = "milestone_id: " + made.milestone_id + "\n";
+  REQUIRE(text.find(line) != std::string::npos);
+  text.insert(
+      text.find(line) + line.size(),
+      "    outcome: delegated\n    people: [{identity_id: " + uuid_v4() + ", role: helper}]\n"
+  );
+  laptop.replace(path, text);
+  laptop.push();
+
+  // The phone changed the same card meanwhile, and changes the milestone afterwards.
+  contract::CardUpdate words;
+  words.title = "Meeting with Bob";
+  words.base_revision = contract::get_card(there, id, card).revision;
+  contract::update_card(there, id, card, words);
+  auto merged = phone.pull();
+  CHECK(merged.merged_card_ids == std::vector{card});
+  merged.merged_card_ids.clear();
+  CHECK(merged.empty());
+  const auto shown = contract::list_card_milestones(there, id, card);
+  REQUIRE(shown.size() == 1);
+  CHECK(shown[0].resolution.outcome == contract::MilestoneResolutionOutcome::Outstanding);
+  contract::MilestoneUpdate describe;
+  describe.description = "Send the draft";
+  contract::update_card_milestone(there, id, card, made.milestone_id, describe);
+  phone.push();
+  REQUIRE(laptop.pull().empty());
+  devices.converge();
+  for (auto* device : {&laptop, &phone}) {
+    CHECK(read(*device).find("Meeting with Bob") != std::string::npos);
+    CHECK(read(*device).find("Send the draft") != std::string::npos);
+    CHECK(read(*device).find("outcome: delegated") != std::string::npos);
+    CHECK(read(*device).find("role: helper") != std::string::npos);
+  }
 }
 
 TEST_CASE(

@@ -1,6 +1,10 @@
 #include "api/AiThreadRead.h"
 
 #include "ai/AiThreadRepo.h"
+#include "api/CoreErrors.h"
+#include "index/FtsIndexer.h"
+#include "project/ProjectRepo.h"
+#include "sync/UnreadProject.h"
 
 #include <optional>
 #include <string>
@@ -22,6 +26,12 @@ AiThread thread_item(const holder::model::AiThread& thread) {
 } // namespace
 
 AiThreadListResponse get_ai_threads(holder::platform::Db& db, std::string project_id) {
+  // A project without its key would look as if it had no conversations.
+  holder::contract::with_contract_errors([&] {
+    holder::index::FtsIndexer fts(db);
+    if (const auto project = holder::project::ProjectRepo(db).get(project_id))
+      holder::sync::read_unread_project(db, &fts, *project);
+  });
   AiThreadListResponse response{true, {}};
   for (const auto& thread : holder::ai::AiThreadRepo(db).list(project_id)) {
     response.data.push_back(thread_item(thread));

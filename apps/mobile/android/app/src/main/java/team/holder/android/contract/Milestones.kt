@@ -8,6 +8,14 @@ enum class MilestonePersonRole(val value: String) {
     PROMISED_TO("promised_to"),
 }
 
+/** Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open. */
+enum class MilestoneResolutionOutcome(val value: String) {
+    OUTSTANDING("outstanding"),
+    COMPLETED("completed"),
+    CANCELLED("cancelled"),
+    SKIPPED("skipped"),
+}
+
 /** One of a milestone's dates: a role and exactly one of a day or an instant. */
 data class MilestoneDate(
     /** What the date is for. */
@@ -24,6 +32,12 @@ data class MilestonePerson(
     val identityId: String,
     /** A participant has no implied obligation. A responsible person owes the action to the person promised_to. */
     val role: MilestonePersonRole,
+)
+
+/** The current outcome recorded by the user. It neither requires nor supplies a date. */
+data class MilestoneResolution(
+    /** Outstanding until explicitly completed, cancelled or skipped. Only outstanding milestones remain open. */
+    val outcome: MilestoneResolutionOutcome,
 )
 
 /** A milestone on a card: its dates, which may repeat a role or be none, and what it is. */
@@ -46,6 +60,8 @@ data class Milestone(
     val updatedAt: Long,
     /** People in recorded order. Each person and role pair can appear once. Roles do not imply completion. */
     val people: List<MilestonePerson>,
+    /** The recorded outcome, independent of every date, including occurred and resolved. */
+    val resolution: MilestoneResolution,
 )
 
 /** A milestone on a calendar, with the title of its card. */
@@ -68,6 +84,8 @@ data class CalendarMilestone(
     val updatedAt: Long,
     /** People in recorded order. Each person and role pair can appear once. Roles do not imply completion. */
     val people: List<MilestonePerson>,
+    /** The recorded outcome, independent of every date, including occurred and resolved. */
+    val resolution: MilestoneResolution,
     /** The title of the card the milestone is on. */
     val cardTitle: String,
 )
@@ -76,9 +94,9 @@ data class CalendarMilestone(
 data class Calendar(
     /** The milestones with a date in the window, as a day in its days or an instant in its instants, each once, by when they were made and then by ID. */
     val milestones: List<CalendarMilestone>,
-    /** The live cards made in the window, by when they were made and then by ID. */
+    /** The live cards made in the window, without AI cards and threads, by when they were made and then by ID. */
     val createdCards: List<CardMetadata>,
-    /** The live cards last changed in the window, other than by being made, by when and then by ID. */
+    /** The live cards last changed in the window, other than by being made, without AI cards and threads, by when and then by ID. */
     val updatedCards: List<CardMetadata>,
 )
 
@@ -92,6 +110,8 @@ data class NewMilestone(
     val description: String? = null,
     /** People and their roles. Omit for none. */
     val people: List<MilestonePerson>? = null,
+    /** Omit for an outstanding milestone. */
+    val resolution: MilestoneResolution? = null,
 )
 
 /** A change to a milestone. Each field left out keeps its value. */
@@ -104,6 +124,8 @@ data class MilestoneUpdate(
     val description: Change<String> = Change.Keep,
     /** Replace the people and roles. An empty list clears them. Omit to keep them. */
     val people: List<MilestonePerson>? = null,
+    /** Record or correct the outcome. Set outstanding to reopen. Omit to keep it. */
+    val resolution: MilestoneResolution? = null,
 )
 
 /** The milestones operations of core's C API. Each fails with a [ContractException]. */

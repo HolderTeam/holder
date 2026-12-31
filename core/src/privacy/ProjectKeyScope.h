@@ -6,7 +6,8 @@ namespace holder::privacy {
 // and kept until the outermost one closes, which wipes them. An operation that encrypts or
 // decrypts many files (trashing a card with its children, a sync merge) then asks the keyring
 // once, not once per file: on Android each lookup goes through the Keystore and takes 35-70 ms.
-// Every C API call and contract operation opens one, so no key outlives the call that fetched it.
+// Every C API call, contract operation and project sync opens one, so no key outlives the call that
+// fetched it.
 class ProjectKeyScope {
  public:
   ProjectKeyScope();

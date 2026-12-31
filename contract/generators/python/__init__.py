@@ -144,7 +144,7 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
         ("card_tag_remove", "Card", "card_id", "taggable", "remove_tag", []),
         ("card", "Card", "card_id", "standard", "read", []),
         ("card_page", "Card", "card_id", "standard", "list",
-         ["parent", "tag", "order", "limit", "cursor", "include_content", "include_child_count"]),
+         ["parent", "tag", "order", "limit", "cursor", "include_content", "include_child_count", "card_type"]),
         ("card_create", "Card", "card_id", "standard", "create", []),
         ("card_update", "Card", "card_id", "standard", "update", []),
         ("card_milestones", "Milestone", "milestone_id", "nested", "list", []),
@@ -280,12 +280,16 @@ def generate_python_adapter_spec(ir: ContractView) -> str:
                 or type(limit) is not int
                 or any(
                     "default" not in operation.parameter(name).model_fields_set or operation.parameter(name).default is not None
-                    for name in ("parent", "tag", "cursor")
+                    for name in ("parent", "tag", "cursor", "card_type")
                 )
                 or any(operation.parameter(name).default is not False for name in ("include_content", "include_child_count"))
             ):
                 raise Unsupported("Unsupported Python Card page result or query defaults")
-            adapter.update(order_values=order.type.values, order_default=order.default, limit=limit)
+            card_type, nullable = ir.resolve_type(operation.parameter("card_type").type)
+            if not isinstance(card_type, LiteralType) or not nullable:
+                raise Unsupported("Python Card listing needs nullable card types")
+            adapter.update(order_values=order.type.values, order_default=order.default, limit=limit,
+                           card_type_values=card_type.values)
         if (trait, role) == ("versioned", "restore") and "default" in operation.parameter("oid").model_fields_set:
             raise Unsupported(f"Python {subject} needs a required revision")
         if trait == "versioned" and role == "list":
@@ -386,7 +390,7 @@ def generate_python_workspace(ir: ContractView) -> str:
         lines.append(f"{name} = {annotation(ir.alias(name))}")
     order = next(parameter.type for parameter in ir.operation("list_projects").parameters if parameter.name == "order")
     lines.append(f"ProjectListOrder = {annotation(order)}")
-    for name in ("CardMetadata", "CardBreadcrumb", "TagOccurrence", "CardPrompt", "CardListItem", "Card", "NewCard", "CardUpdate", "CardMove", "Page", "Project", "ProjectUpdate", "TrashItem", "TrashDeleteResult", "TagCount", "CardReferenceResolveRequest", "CardReferenceCandidate", "CardReferenceResolveData", "SearchCard", "SearchPdfPage", "SearchTextRange", "SearchPdfMatch", "SearchResource", "Link", "NewLink", "LinkKindLabels", "MilestoneDate", "MilestonePerson", "Milestone", "NewMilestone", "MilestoneUpdate", "CalendarMilestone", "Calendar", "AssetPlacement", "ResourceAsset", "Resource", "NewResource", "ResourceUpdate", "AssetImport", "ProjectStorageLocation", "HistoryAuthor", "CardHistorySave", "CardHistoryEntry", "CardHistoryPage", "CardHistoryVersion", "CardHistorySnapshot", "CardHistoryDiffLine", "CardHistoryComparison", "CardHistoryRestoreResult", "HistoryAffectedPath", "HistoryAffectedObject", "ProjectActivity", "ProjectHistoryPage", "ResourceHistoryRevision", "ResourceHistoryPage", "ResourceHistoryMetadata", "ResourceHistorySnapshot", "ResourceHistoryRestoreResult"):
+    for name in ("CardMetadata", "CardBreadcrumb", "TagOccurrence", "CardPrompt", "CardListItem", "Card", "NewCard", "CardUpdate", "CardMove", "Page", "Project", "ProjectUpdate", "TrashItem", "TrashDeleteResult", "TagCount", "CardReferenceResolveRequest", "CardReferenceCandidate", "CardReferenceResolveData", "SearchCard", "SearchPdfPage", "SearchTextRange", "SearchPdfMatch", "SearchResource", "Link", "NewLink", "LinkKindLabels", "MilestoneDate", "MilestonePerson", "MilestoneResolution", "Milestone", "NewMilestone", "MilestoneUpdate", "CalendarMilestone", "Calendar", "AssetPlacement", "ResourceAsset", "Resource", "NewResource", "ResourceUpdate", "AssetImport", "ProjectStorageLocation", "HistoryAuthor", "CardHistorySave", "CardHistoryEntry", "CardHistoryPage", "CardHistoryVersion", "CardHistorySnapshot", "CardHistoryDiffLine", "CardHistoryComparison", "CardHistoryRestoreResult", "HistoryAffectedPath", "HistoryAffectedObject", "ProjectActivity", "ProjectHistoryPage", "ResourceHistoryRevision", "ResourceHistoryPage", "ResourceHistoryMetadata", "ResourceHistorySnapshot", "ResourceHistoryRestoreResult"):
         record = ir.record(name)
         base = record.base or "TypedDict"
         if record.type_parameters:

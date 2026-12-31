@@ -99,21 +99,20 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> Response[ErrorResponse | ProjectRecoveryTokenExportResultResponse]:
-    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
-    without
-    any user or password in it.
+    """Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
+    travels
+    without any user or password in it.
 
-     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
-    another
+     A plain project's token holds no key and needs no password: it names the project and its Git remote,
+    so another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
-    is a Conflict.
+    is an encrypted project with a password under 12 characters. A Home can only be exported to
+    recover it: otherwise it is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
-            for.
+        body (RecoveryTokenExportRequest): Password for the file, and who the file is for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -141,21 +140,20 @@ def sync(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> ErrorResponse | ProjectRecoveryTokenExportResultResponse | None:
-    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
-    without
-    any user or password in it.
+    """Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
+    travels
+    without any user or password in it.
 
-     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
-    another
+     A plain project's token holds no key and needs no password: it names the project and its Git remote,
+    so another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
-    is a Conflict.
+    is an encrypted project with a password under 12 characters. A Home can only be exported to
+    recover it: otherwise it is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
-            for.
+        body (RecoveryTokenExportRequest): Password for the file, and who the file is for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -178,21 +176,20 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> Response[ErrorResponse | ProjectRecoveryTokenExportResultResponse]:
-    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
-    without
-    any user or password in it.
+    """Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
+    travels
+    without any user or password in it.
 
-     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
-    another
+     A plain project's token holds no key and needs no password: it names the project and its Git remote,
+    so another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
-    is a Conflict.
+    is an encrypted project with a password under 12 characters. A Home can only be exported to
+    recover it: otherwise it is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
-            for.
+        body (RecoveryTokenExportRequest): Password for the file, and who the file is for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -218,21 +215,20 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: RecoveryTokenExportRequest,
 ) -> ErrorResponse | ProjectRecoveryTokenExportResultResponse | None:
-    """Wrap an encrypted project's key in a portable token protected by a PIN. An http(s) remote travels
-    without
-    any user or password in it.
+    """Wrap an encrypted project's key in a portable token protected by a password. An http(s) remote
+    travels
+    without any user or password in it.
 
-     A plain project's token holds no key and needs no PIN: it names the project and its Git remote, so
-    another
+     A plain project's token holds no key and needs no password: it names the project and its Git remote,
+    so another
     device with access to that remote can add the project. A plain project without a remote is
     InvalidArgument, as
-    is an encrypted project with an empty PIN. A Home can only be exported to recover it: otherwise it
-    is a Conflict.
+    is an encrypted project with a password under 12 characters. A Home can only be exported to
+    recover it: otherwise it is a Conflict.
 
     Args:
         project_id (str):
-        body (RecoveryTokenExportRequest): PIN used to wrap the project key, and who the file is
-            for.
+        body (RecoveryTokenExportRequest): Password for the file, and who the file is for.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

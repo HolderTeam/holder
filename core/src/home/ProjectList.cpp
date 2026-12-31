@@ -3,6 +3,7 @@
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "home/HomeDevices.h"
 #include "home/MergeHome.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
@@ -16,6 +17,7 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "sync/PullConflictResolution.h"
+#include "sync/UnreadProject.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -181,6 +183,11 @@ void remember(
     long long now
 ) {
   if (record.empty()) {
+    if (holder::project::is_unread(project.root_path))
+      throw holder::privacy::PrivacyError(
+          holder::privacy::PrivacyErrorCode::KeyMaterialMissing,
+          "the project hasn't been read since its key was missing"
+      );
     describe_project(project, record);
     record["name"] = project.name;
     if (auto address = address_of(project)) record["git_remote_url"] = *address;
@@ -227,7 +234,16 @@ class ProjectList {
         continue;
       const auto record = records.find(project.project_id);
       const bool done = attempt(project.project_id, [&] {
-        settle_one(project, record == records.end() ? json::object() : record->second);
+        auto body = record == records.end() ? json::object() : record->second;
+        if (!holder::project::is_unread(project.root_path)) {
+          settle_one(project, std::move(body));
+          return;
+        }
+        // Its real name and address come first, or the list would get the makeshift ones.
+        unlock(project, body);
+        holder::index::FtsIndexer fts(db_);
+        holder::sync::read_unread_project(db_, &fts, project);
+        settle_one(*repo_.get(project.project_id), std::move(body));
       });
       if (!done) keys_not_saved(project);
     }
@@ -910,7 +926,9 @@ ProjectListChanges settle_project_list(
     const auto home = listed_home(projects);
     if (!home) return {};
     settle_home_keys(*home);
-    return ProjectList(db, git, *home, now).settle();
+    const auto changes = ProjectList(db, git, *home, now).settle();
+    note_this_device_joined(git, *home, now);
+    return changes;
   } catch (const std::exception& error) {
     spdlog::warn("Can't read Home's list of projects yet: {}", error.what());
     return {};

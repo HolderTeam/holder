@@ -11,11 +11,12 @@ T = TypeVar("T", bound="RecoveryTokenImportRequest")
 
 @_attrs_define
 class RecoveryTokenImportRequest:
-    """PIN and recovery key message to restore.
+    """Password and recovery key message to restore.
 
     Attributes:
-        pin (str): PIN the key was wrapped with. Ignored, and may be empty, for a plain project, whose file holds no
-            key.
+        pin (str): Password the file was made with, as typed; Core ignores the same differences as when exporting.
+            Ignored, and may be
+            empty, for a plain project, whose file holds no key.
         recovery_token (str): A Holder Message (.holder) of type recovery.key.
     """
 

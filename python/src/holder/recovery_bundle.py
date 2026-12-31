@@ -44,7 +44,7 @@ def _snapshot_assets(lines: Iterable[str], project_id: str) -> dict[str, _Asset]
                 row["format"] != "holder-recovery-snapshot"
                 or type(row["version"]) is not int
                 or row["version"] != version
-                or version not in (1, 2, 3)
+                or version not in (1, 2, 3, 4)
                 or len(kinds) != 1
                 or (version == 1 and kinds != ["card"])
                 or row[kinds[0]]["project_id"] != project_id

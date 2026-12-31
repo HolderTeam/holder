@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace holder::index {
 class FtsIndexer;
@@ -47,6 +48,17 @@ void finish_merging_home(
 std::optional<holder::model::Project> bootstrap_default_home_project(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts
+);
+
+// The projects whose key was missing when the database was rebuilt (sync/UnreadProject.h).
+std::vector<holder::model::Project> unread_projects(holder::platform::Db& db);
+
+// Core reads such a project once its key is back, but not what the daemon keeps of its AI threads
+// and dismissed nudges. Does that for those of [projects] that have been read by now. Never throws:
+// neither is worth keeping Holder closed for.
+void restore_ai_state_of_projects_read(
+    holder::platform::Db& db,
+    const std::vector<holder::model::Project>& projects
 );
 
 // Writes the manifest of each project that has none, skipping a locked project until next time.
