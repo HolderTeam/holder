@@ -234,6 +234,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string last_created_project_name = "";
     public string last_created_title = "";
     public string last_created_content = "";
+    public bool last_created_by_ai = false;
     public string? last_created_parent_card_id = null;
     public string last_updated_title = "";
     public string last_updated_content = "";
@@ -344,6 +345,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public string test_project_git_remote_error = "";
     public bool test_project_git_remote_has_head = false;
     public bool test_project_git_remote_trusted_elsewhere = false;
+    public string test_project_git_remote_server_key = "";
     public Gee.ArrayList<string> ai_capability_models = new Gee.ArrayList<string>();
     private int list_projects_index = 0;
     private int list_cards_index = 0;
@@ -658,6 +660,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             removable_card_tags
         );
         card.revision = "read-%d".printf(get_card_calls);
+        card.written_by_ai = written_by_ai;
         return card;
     }
 
@@ -1139,10 +1142,6 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return new HolderLinux.NudgeEvaluationResult(kind, false, false, "fake_not_implemented");
     }
 
-    public virtual async Gee.ArrayList<HolderLinux.GitProviderCatalogEntry> list_git_provider_catalog() throws Error {
-        return new Gee.ArrayList<HolderLinux.GitProviderCatalogEntry>();
-    }
-
     public virtual async void set_project_git_remote(string project_id,
                                              string? git_remote_url) throws Error {
         if (fail_set_project_git_remote) {
@@ -1167,7 +1166,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
                                                    test_project_git_remote_status,
                                                    test_project_git_remote_has_head,
                                                    test_project_git_remote_error,
-                                                   test_project_git_remote_trusted_elsewhere);
+                                                   test_project_git_remote_trusted_elsewhere,
+                                                   test_project_git_remote_server_key);
     }
 
     public virtual async HolderLinux.GitSyncResult sync_project_git(string project_id,
@@ -1222,7 +1222,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public async string create_card(string project_id,
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
         if (fail_create_card) {
             throw new IOError.FAILED("create card failed");
         }
@@ -1230,6 +1231,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_created_project_id = project_id;
         last_created_title = title;
         last_created_content = content;
+        last_created_by_ai = written_by_ai;
         last_created_parent_card_id = parent_card_id;
         if (slow_create_card) {
             var loop = new MainLoop();
@@ -1250,6 +1252,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool last_title_was_sent = false;
     // The text get_card returns, when another app changed it.
     public string? content_elsewhere = null;
+    public bool written_by_ai = false;
     public bool clash_next_update = false;
     public int keep_both_calls = 0;
     public int keep_both_clashes = 0;

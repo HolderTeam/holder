@@ -28,8 +28,8 @@ public class MissingProjectsText : Object {
                 ? UNREADABLE
                 : "It has never synced and its folder here is gone, so there's nothing to bring back.");
         case "never_synced":
-            return "It has never synced, so its cards are only on the device it was made on. Open Git Sync there and " +
-                "keep it safe, and it will come here too.";
+            return "It has never synced, so its cards are only on the device it was made on. Open its Project " +
+                "Settings there, choose Sync and keep it safe, and it will come here too.";
         case "not_fetched":
             return project.error != ""
                 ? "Its cards couldn't be fetched: %s".printf(project.error)

@@ -1,33 +1,5 @@
 namespace HolderLinux {
 
-public class GitProviderCatalogEntry : Object {
-    public string id { get; construct; }
-    public string name { get; construct; }
-    public string kind { get; construct; }
-    public string preferred_transport { get; construct; }
-    public string transports_summary { get; construct; }
-    public string ssh_example { get; construct; }
-    public string https_example { get; construct; }
-
-    public GitProviderCatalogEntry(string id,
-                                   string name,
-                                   string kind,
-                                   string preferred_transport,
-                                   string transports_summary,
-                                   string ssh_example,
-                                   string https_example) {
-        Object(
-            id: id,
-            name: name,
-            kind: kind,
-            preferred_transport: preferred_transport,
-            transports_summary: transports_summary,
-            ssh_example: ssh_example,
-            https_example: https_example
-        );
-    }
-}
-
 public class GitTestRemoteResult : Object {
     public string project_id { get; construct; }
     public string remote_url { get; construct; }
@@ -36,20 +8,24 @@ public class GitTestRemoteResult : Object {
     public string error_message { get; construct; }
     // Whether another of the person's devices already trusts the key the server showed.
     public bool trusted_elsewhere { get; construct; }
+    // That key, as its type and base64, when this device doesn't trust it. Otherwise empty.
+    public string server_key { get; construct; }
 
     public GitTestRemoteResult(string project_id,
                                string remote_url,
                                string status,
                                bool remote_has_head,
                                string error_message,
-                               bool trusted_elsewhere = false) {
+                               bool trusted_elsewhere = false,
+                               string server_key = "") {
         Object(
             project_id: project_id,
             remote_url: remote_url,
             status: status,
             remote_has_head: remote_has_head,
             error_message: error_message,
-            trusted_elsewhere: trusted_elsewhere
+            trusted_elsewhere: trusted_elsewhere,
+            server_key: server_key
         );
     }
 }

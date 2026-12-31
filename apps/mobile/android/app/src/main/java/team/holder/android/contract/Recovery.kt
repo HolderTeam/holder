@@ -184,6 +184,8 @@ data class RecoverySnapshotCard(
     val resources: List<RecoverySnapshotResource>,
     /** The storage locations those resources' assets are placed in. */
     val locations: List<RecoverySnapshotLocation>,
+    /** Whether the saved title and body are credited to an assistant. */
+    val writtenByAi: Boolean,
 )
 
 /** One page of a project's recovery snapshot. */

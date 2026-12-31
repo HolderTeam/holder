@@ -258,7 +258,8 @@ RecoverySnapshotCard to_snapshot(
   } catch (const InvalidArgument& error) {
     throw Error(error.what());
   }
-  out.title = card.title;
+  out.title = text.title.empty() ? card.title : text.title;
+  out.written_by_ai = text.written_by_ai;
   out.content = std::move(text.content);
   out.tags = std::move(text.tags);
   if (version < WITH_CARD_TYPES) {
@@ -422,6 +423,8 @@ json to_json(const RecoverySnapshotCard& card, int version) {
        {"links", std::move(links)},
        {"milestones", std::move(milestones)}}
   );
+  // Old snapshots have no attribution. Keep ordinary card lines unchanged.
+  if (card.written_by_ai) result["written_by_ai"] = true;
   if (version >= WITH_CARD_TYPES) {
     result["card_type"] = optional(card.card_type);
     auto& prompted = result["prompted"] = nullptr;
@@ -595,6 +598,11 @@ void read_declarations(const json& body, auto& card) {
 
 RecoverySnapshotCard card_from_json(const json& body, int version) {
   RecoverySnapshotCard card;
+  if (body.contains("written_by_ai")) {
+    if (!body.at("written_by_ai").is_boolean())
+      throw InvalidArgument("written_by_ai must be a boolean");
+    card.written_by_ai = body.at("written_by_ai").get<bool>();
+  }
   card.card_id = text(body, "card_id", true);
   card.project_id = text(body, "project_id", true);
   card.project_name = text(body, "project_name", true);
@@ -765,6 +773,7 @@ holder::card::BatchCardInput to_model(RecoverySnapshotCard card) {
   item.tags = std::move(card.tags);
   item.card_type = std::move(card.card_type);
   item.prompted = std::move(card.prompted);
+  item.written_by_ai = card.written_by_ai;
   item.created_at = card.created_at;
   item.updated_at = card.updated_at;
   item.parent_card_id = card.parent_card_id;

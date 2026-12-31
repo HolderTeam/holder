@@ -230,10 +230,6 @@ internal class WindowToolboxEventSink : Object, IToolboxEventSink {
         owner.select_ai_thread_from_history(thread_id);
     }
 
-    public void save_home_recovery_file() {
-        owner.save_home_recovery_file();
-    }
-
     public void append_text_to_current_card(string text) {
         owner.append_text_to_current_card(text);
     }
@@ -273,9 +269,6 @@ internal class WindowToolboxEventSource : Object, IToolboxEventSource {
         toolbox.milestones_card_open_requested.connect((card_id) => {
             milestones_card_open_requested(card_id);
         });
-        toolbox.git_conflict_card_open_requested.connect((project_id, card_id) => {
-            git_conflict_card_open_requested(project_id, card_id);
-        });
         toolbox.resource_references_requested.connect((resource) => {
             resource_references_requested(resource);
         });
@@ -299,9 +292,6 @@ internal class WindowToolboxEventSource : Object, IToolboxEventSource {
         });
         toolbox.history_card_open_requested.connect((card_id) => { history_card_open_requested(card_id); });
         toolbox.history_ai_thread_open_requested.connect((thread_id) => { history_ai_thread_open_requested(thread_id); });
-        toolbox.save_recovery_file_requested.connect(() => {
-            save_recovery_file_requested();
-        });
         toolbox.terminal_copy_to_card_requested.connect((text) => {
             terminal_copy_to_card_requested(text);
         });

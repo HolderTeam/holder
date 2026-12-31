@@ -544,6 +544,7 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
             removable_tags
         );
         card.revision = data.get_string_member_with_default("revision", "");
+        card.written_by_ai = data.get_boolean_member_with_default("written_by_ai", false);
         return card;
     }
 

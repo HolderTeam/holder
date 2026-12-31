@@ -409,8 +409,9 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
     public async string create_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
                                     string title,
                                     string content,
-                                    string? parent_card_id = null) throws Error {
-        return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+                                    string? parent_card_id = null,
+                                    bool written_by_ai = false) throws Error {
+        return yield ApiClientCardsEndpoints.create_card(this, project_id, title, content, parent_card_id, written_by_ai); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
     public async CardDetail update_card(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
@@ -873,11 +874,6 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         if (data == null || data.get_node_type() != Json.NodeType.ARRAY)
             throw new ApiError.PROTOCOL("Missing results for the reviewed cards.");
         return data.get_array();
-    }
-
-    // Git
-    public async Gee.ArrayList<GitProviderCatalogEntry> list_git_provider_catalog() throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
-        return yield ApiClientGitEndpoints.list_git_provider_catalog(this); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
     public async void set_project_git_remote(string project_id, // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

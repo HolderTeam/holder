@@ -88,6 +88,7 @@ def card_payload(index=0, project_id="p-0", content=False):
         result["removable_tags"] = []
         result["revision"] = "a" * 40
         result["prompted"] = None
+        result["written_by_ai"] = False
     return result
 
 
@@ -386,7 +387,7 @@ def test_card_create_hierarchy_defaults_and_content(scope):
         requests.append(request)
         if request.method == "POST":
             assert request.url.path == "/projects/p-0/cards"
-            expected = {"title": "New card", "content": ""}
+            expected = {"title": "New card", "content": "", "written_by_ai": False}
             if parent is not None:
                 expected["parent_card_id"] = parent
             assert json.loads(request.content) == expected

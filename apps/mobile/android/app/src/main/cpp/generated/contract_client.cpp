@@ -1545,10 +1545,10 @@ jobject to_java_holder_card_prompt(JNIEnv* env, const holder_card_prompt& value)
 jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/Card");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lteam/holder/android/contract/CardPrompt;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;DJJLjava/lang/Long;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lteam/holder/android/contract/CardPrompt;Z)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[16] = {};
+  jvalue args[17] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -1578,6 +1578,7 @@ jobject to_java_holder_card(JNIEnv* env, const holder_card& value) {
   if (env->ExceptionCheck()) return nullptr;
   args[15].l = locals.add((value.prompted ? to_java_holder_card_prompt(env, *value.prompted) : nullptr));
   if (env->ExceptionCheck()) return nullptr;
+  args[16].z = static_cast<jboolean>(value.written_by_ai ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -2767,10 +2768,10 @@ jobject to_java_holder_recovery_snapshot_location(JNIEnv* env, const holder_reco
 jobject to_java_holder_recovery_snapshot_card(JNIEnv* env, const holder_recovery_snapshot_card& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RecoverySnapshotCard");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/RecoverySnapshotCardPrivacyMode;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lteam/holder/android/contract/CardPrompt;Ljava/lang/String;DJJLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/RecoverySnapshotCardPrivacyMode;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;Lteam/holder/android/contract/CardPrompt;Ljava/lang/String;DJJLjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[17] = {};
+  jvalue args[18] = {};
   args[0].l = locals.add(string(env, value.card_id));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.project_id));
@@ -2802,6 +2803,7 @@ jobject to_java_holder_recovery_snapshot_card(JNIEnv* env, const holder_recovery
   if (env->ExceptionCheck()) return nullptr;
   args[16].l = locals.add(to_java_list(env, (value.locations).items, (value.locations).count, [&](const auto& item) -> jobject { return to_java_holder_recovery_snapshot_location(env, item); }));
   if (env->ExceptionCheck()) return nullptr;
+  args[17].z = static_cast<jboolean>(value.written_by_ai ? JNI_TRUE : JNI_FALSE);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -5622,6 +5624,7 @@ bool from_java_holder_new_card(JNIEnv* env, jobject object, holder_new_card& out
   static const jfieldID field_sort_key = env->GetFieldID(type, "sortKey", "Ljava/lang/Double;");
   static const jfieldID field_created_at = env->GetFieldID(type, "createdAt", "Ljava/lang/Long;");
   static const jfieldID field_updated_at = env->GetFieldID(type, "updatedAt", "Ljava/lang/Long;");
+  static const jfieldID field_written_by_ai = env->GetFieldID(type, "writtenByAi", "Z");
   out = holder_new_card{};
   {
     Locals locals(env);
@@ -5676,6 +5679,11 @@ bool from_java_holder_new_card(JNIEnv* env, jobject object, holder_new_card& out
     } else {
       out.updated_at = nullptr;
     }
+  }
+  {
+    auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.written_by_ai)>>>();
+    *held = env->GetBooleanField(object, field_written_by_ai) == JNI_TRUE;
+    out.written_by_ai = held;
   }
   return !env->ExceptionCheck();
 }

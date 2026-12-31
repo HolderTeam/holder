@@ -12,7 +12,6 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void tags_card_open_requested(string card_id);
     public abstract signal void resources_card_open_requested(string card_id);
     public abstract signal void milestones_card_open_requested(string card_id);
-    public abstract signal void git_conflict_card_open_requested(string project_id, string card_id);
     public abstract signal void resource_references_requested(ProjectResource resource);
     public abstract signal void connections_card_create_child_requested(string card_id);
     public abstract signal void flowboard_card_move_to_trash_requested(string card_id);
@@ -26,7 +25,6 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void history_restore_succeeded(string card_id);
     public abstract signal void history_card_open_requested(string card_id);
     public abstract signal void history_ai_thread_open_requested(string thread_id);
-    public abstract signal void save_recovery_file_requested();
     public abstract signal void terminal_copy_to_card_requested(string text);
     public abstract signal void activity_requested(string kind,
                                                   string message,
@@ -42,7 +40,6 @@ internal interface IToolboxEventSink : Object {
     public abstract void confirm_move_card_to_trash(string card_id);
     public abstract void reload_card_after_history_restore(string card_id);
     public abstract void select_ai_thread_from_history(string thread_id);
-    public abstract void save_home_recovery_file();
     public abstract void append_text_to_current_card(string text);
     public abstract void log_activity(string kind,
                                       string message,
@@ -117,9 +114,6 @@ internal class ToolboxEventOrchestrator : Object {
                 "toolbox-milestones-card-open"
             );
         });
-        toolbox.git_conflict_card_open_requested.connect((project_id, card_id) => {
-            selection_intent_orchestrator.open_conflict_card.begin(project_id, card_id);
-        });
         toolbox.resource_references_requested.connect((resource) => {
             controller.show_resource_references(resource);
         });
@@ -151,9 +145,6 @@ internal class ToolboxEventOrchestrator : Object {
         });
         toolbox.history_ai_thread_open_requested.connect((thread_id) => {
             sink.select_ai_thread_from_history(thread_id);
-        });
-        toolbox.save_recovery_file_requested.connect(() => {
-            sink.save_home_recovery_file();
         });
         toolbox.terminal_copy_to_card_requested.connect((text) => {
             sink.append_text_to_current_card(text);

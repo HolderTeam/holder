@@ -42,6 +42,17 @@ def test_failed_native_context_initialization_releases_workspace(native, tmp_pat
         assert session.create_plain_project(name="Recovered")["name"] == "Recovered"
 
 
+def test_workspace_keeps_assistant_credit_until_a_text_edit(native, tmp_path):
+    with open_workspace(tmp_path / "workspace") as session:
+        project = session.create_plain_project(name="Baking")["project_id"]
+        cards = session.card_operations
+        created = cards.create_card(project, {"title": "Bread", "content": "Let rise.", "written_by_ai": True})
+        assert created["written_by_ai"] is True
+        assert cards.get_card(project, created["card_id"])["written_by_ai"] is True
+        saved = cards.update_card(project, created["card_id"], {"content": "Rest for an hour.", "overwrite": True})
+        assert saved["written_by_ai"] is False
+
+
 def test_cards_carry_their_type_and_prompt(native, tmp_path):
     workspace = tmp_path / "workspace"
     with open_workspace(workspace) as session:
@@ -63,6 +74,7 @@ def test_cards_carry_their_type_and_prompt(native, tmp_path):
     try:
         record = context.get_live_card(project_id, plain)
         assert record["card_type"] is None and record["prompted"] is None
+        assert record["written_by_ai"] is False
         record = context.get_live_card(project_id, asked)
         assert record["card_type"] == "ai"
         assert record["prompted"] == {

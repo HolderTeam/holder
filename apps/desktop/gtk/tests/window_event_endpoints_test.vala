@@ -88,7 +88,6 @@ internal interface IToolboxEventSink : Object {
     public abstract void confirm_move_card_to_trash(string card_id);
     public abstract void reload_card_after_history_restore(string card_id);
     public abstract void select_ai_thread_from_history(string thread_id);
-    public abstract void save_home_recovery_file();
     public abstract void append_text_to_current_card(string text);
     public abstract void log_activity(string kind,
                                       string message,
@@ -109,7 +108,6 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void tags_card_open_requested(string card_id);
     public abstract signal void resources_card_open_requested(string card_id);
     public abstract signal void milestones_card_open_requested(string card_id);
-    public abstract signal void git_conflict_card_open_requested(string project_id, string card_id);
     public abstract signal void resource_references_requested(ProjectResource resource);
     public abstract signal void connections_card_create_child_requested(string card_id);
     public abstract signal void flowboard_card_move_to_trash_requested(string card_id);
@@ -123,7 +121,6 @@ internal interface IToolboxEventSource : Object {
     public abstract signal void history_restore_succeeded(string card_id);
     public abstract signal void history_card_open_requested(string card_id);
     public abstract signal void history_ai_thread_open_requested(string thread_id);
-    public abstract signal void save_recovery_file_requested();
     public abstract signal void terminal_copy_to_card_requested(string text);
     public abstract signal void activity_requested(string kind,
                                                   string message,
@@ -325,7 +322,6 @@ public class ToolboxPane : Object {
     public signal void tags_card_open_requested(string card_id);
     public signal void resources_card_open_requested(string card_id);
     public signal void milestones_card_open_requested(string card_id);
-    public signal void git_conflict_card_open_requested(string project_id, string card_id);
     public signal void resource_references_requested(ProjectResource resource);
     public signal void connections_card_create_child_requested(string card_id);
     public signal void flowboard_card_move_to_trash_requested(string card_id);
@@ -335,7 +331,6 @@ public class ToolboxPane : Object {
     public signal void history_restore_succeeded(string _project_id, string card_id);
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
-    public signal void save_recovery_file_requested();
     public signal void terminal_copy_to_card_requested(string text);
     public signal void activity_requested(string kind, string message, string? project_id, string? card_id, ActivityDetails? details);
 }
@@ -1350,8 +1345,6 @@ private void test_toolbox_event_sink_forwards_every_event() {
     assert(mw.select_ai_thread_from_history_calls == 1);
     assert(mw.last_select_ai_thread_from_history_thread_id == "t1");
 
-    sink.save_home_recovery_file();
-    assert(mw.save_home_recovery_file_calls == 1);
 
     sink.append_text_to_current_card("more text");
     assert(mw.append_text_to_current_card_calls == 1);
@@ -1405,14 +1398,6 @@ private void test_toolbox_event_source_forwards_every_signal() {
     string milestones_open = "";
     src.milestones_card_open_requested.connect((id) => { milestones_open = id; });
     toolbox.milestones_card_open_requested("c5");
-    bool conflict_open = false;
-    src.git_conflict_card_open_requested.connect((project_id, card_id) => {
-        assert(project_id == "p1");
-        assert(card_id == "c-copy");
-        conflict_open = true;
-    });
-    toolbox.git_conflict_card_open_requested("p1", "c-copy");
-    assert(conflict_open);
     assert(milestones_open == "c5");
 
     HolderLinux.ProjectResource? resource_seen = null;
@@ -1469,11 +1454,6 @@ private void test_toolbox_event_source_forwards_every_signal() {
     src.history_ai_thread_open_requested.connect((id) => { history_thread_open = id; });
     toolbox.history_ai_thread_open_requested("t1");
     assert(history_thread_open == "t1");
-
-    int save_recovery_calls = 0;
-    src.save_recovery_file_requested.connect(() => { save_recovery_calls++; });
-    toolbox.save_recovery_file_requested();
-    assert(save_recovery_calls == 1);
 
     string terminal_copy_text = "";
     src.terminal_copy_to_card_requested.connect((t) => { terminal_copy_text = t; });

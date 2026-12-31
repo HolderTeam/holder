@@ -320,6 +320,43 @@ TEST_CASE("Recovery capture stops before reading cards beyond its budget", "[rec
   );
 }
 
+TEST_CASE(
+    "AI credit survives placement, tags, links and a recovery copy until a text edit",
+    "[recovery][ai-credit]"
+) {
+  Host host;
+  const auto id = host.project_id;
+  const auto parent = host.card("Human");
+  const auto created = contract::create_card(
+      host.context,
+      id,
+      {"Leaf mould", "Keep it damp.", {}, {}, {}, {}, true}
+  );
+  REQUIRE(created.written_by_ai);
+  CHECK_FALSE(contract::get_card(host.context, id, parent).written_by_ai);
+  contract::CardUpdate placement;
+  placement.parent_card_id = parent;
+  CHECK(contract::update_card(host.context, id, created.card_id, placement).written_by_ai);
+  CHECK(contract::add_card_tag(host.context, id, created.card_id, "garden").written_by_ai);
+  host.link(created.card_id, contract::NewLinkTargetType::Card, parent, "ref");
+  CHECK(contract::get_card(host.context, id, created.card_id).written_by_ai);
+  const auto copy = host.restore(host.read(id).lines);
+  const auto page = host.read(copy.project_id);
+  REQUIRE(page.cards.size() == 2);
+  for (const auto& card : page.cards) {
+    const auto restored = contract::get_card(host.context, copy.project_id, card.card_id);
+    CHECK(restored.written_by_ai == (card.title == "Leaf mould"));
+  }
+  contract::CardUpdate change;
+  change.overwrite = true;
+  change.title = created.title;
+  CHECK(contract::update_card(host.context, id, created.card_id, change).written_by_ai);
+  change.title = "Compost";
+  CHECK_FALSE(contract::update_card(host.context, id, created.card_id, change).written_by_ai);
+  change.title = created.title;
+  CHECK_FALSE(contract::update_card(host.context, id, created.card_id, change).written_by_ai);
+}
+
 TEST_CASE("A recovery snapshot keeps a card's tags", "[recovery]") {
   Host host;
   const auto id = host.card("Tagged", std::nullopt, std::nullopt, "Body #written");

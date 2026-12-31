@@ -19,12 +19,6 @@ private void test_recovery_and_git_models_preserve_constructor_values() {
     assert(import_result.pull_status == "pulled");
     assert(import_result.pull_error == "none");
 
-    var provider = new HolderLinux.GitProviderCatalogEntry(
-        "github", "GitHub", "cloud", "ssh", "ssh or https", "git@github.com:me/repo.git", "https://github.com/me/repo.git"
-    );
-    assert(provider.id == "github");
-    assert(provider.preferred_transport == "ssh");
-
     var test_remote = new HolderLinux.GitTestRemoteResult(
         "proj-3", "https://example/repo.git", "ok", true, ""
     );

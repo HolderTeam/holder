@@ -2280,7 +2280,7 @@ object HolderNative {
     )
 
     private fun storedCard(card: Card) =
-        StoredCard(card.cardId, CardText(card.title, card.content), card.revision, card.updatedAt)
+        StoredCard(card.cardId, CardText(card.title, card.content), card.revision, card.updatedAt, card.writtenByAi)
 
     private fun fromContractCard(card: Card) = HolderCard(
         card.cardId, card.projectId, card.title, card.parentCardId,
