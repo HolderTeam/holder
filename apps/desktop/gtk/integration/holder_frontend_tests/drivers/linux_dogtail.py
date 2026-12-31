@@ -656,7 +656,10 @@ class LinuxDogtailDriver(FrontendDriver):
         self.open_project_place("Resources")
         # The search over all cards stays at the top of the window.
         search_entry = self._find_search_entry()
-        entries = [node for node in self._text_entries(self._current_window()) if node != search_entry]
+        entries = [
+            node for node in self._text_entries(self._current_window())
+            if search_entry is None or self._node_y(node) > self._node_y(search_entry)
+        ]
         if not entries:
             raise RuntimeError("Resources view did not expose a filter entry")
         self._set_text(entries[0], query)
@@ -678,6 +681,8 @@ class LinuxDogtailDriver(FrontendDriver):
         dialog = self._wait_for(lambda: self._find_dialog("Delete Resource"), timeout=10.0)
         delete = self._wait_for(lambda: self._find_named(dialog, "Delete"), timeout=10.0)
         self._click_node(delete)
+        self._wait_for(lambda: True if self._find_dialog("Delete Resource") is None else None, timeout=10.0)
+        self.filter_resources("")
         self._wait_for(
             lambda: True if self._find_named(self._current_window(), "No resources in this project.") is not None else None,
             timeout=10.0,
