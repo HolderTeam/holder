@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -44,10 +45,10 @@ def name(person, spelling, **options):
     return {"subject": ref(person), "property": "known_as", "value": {"kind": "text", "text": spelling}, **options}
 
 
-def refused(kind, call, operation, **args):
+def refused(expected_kind, call, operation, **args):
     with pytest.raises(OperationError) as error:
         call(operation, **args)
-    assert error.value.kind == kind, error.value
+    assert error.value.kind == expected_kind, error.value
 
 
 @pytest.fixture
@@ -627,6 +628,9 @@ def test_people_example(answer):
     output = subprocess.check_output(command, input=(answer or "") + "\n", text=True, timeout=60)
     assert output.count("Name match Alice ") == 2
     assert "Follow up I promised to send her the catalogue." in output
+    assert "Paper A survey of medieval bindings." in output
+    assert "Promised to Alice Send the catalogue " in output
+    assert "Paper now linked to the other Alice " in output
     notes = [line for line in output.splitlines() if "Birmingham conference" in line]
     assert len(notes) == 4 and all("[manuscripts] [digitised]" in line for line in notes)
     assert notes[1] == notes[0].replace("Alice ", "Alice Smith ")
@@ -777,6 +781,8 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("set_my_identity", {"choice": {"expected_identity_id": alice["identity_id"], "identity_id": None}}),
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
+                           ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
+                           ("get_identity_briefing", {"identity_id": alice["identity_id"], **WINDOW}),
                            ("get_claim", {"claim_id": saved["claim_id"]}), ("list_claims", ref(alice)),
                            ("create_identity", {}), ("add_claim", {"claim": name(alice, "A")}),
                            ("set_preferred_name", {"identity_id": alice["identity_id"],
@@ -878,3 +884,303 @@ def test_milestone_outcome_is_independent_of_dates(call):
     skipped = call("add_card_milestone", **source, milestone={"dates": [], "resolution": {"outcome": "skipped"}})
     moved = call("update_card_milestone", **source, milestone_id=skipped["milestone_id"], update={"dates": dates})
     assert moved["resolution"] == {"outcome": "skipped"} and moved["dates"] == dates
+
+
+def test_identity_milestones(transport, call):
+    alice = named(call, "Alice")["identity_id"]
+    bob = named(call, "Bob")["identity_id"]
+    other = named(call, "Alice")["identity_id"]
+    card_id = call("create_card", card={"title": "Meeting notes"})["card_id"]
+
+    def person(who, role):
+        return {"identity_id": who, "role": role}
+
+    def make(people, dates=(), **values):
+        return call("add_card_milestone", card_id=card_id, milestone={"dates": list(dates), "people": people, **values})
+
+    def query(who=alice, **filters):
+        return call("list_identity_milestones", identity_id=who, **filters)
+
+    def rejected(error, who=alice, **filters):
+        refused(error, call, "list_identity_milestones", identity_id=who, **filters)
+
+    def update(item, **changes):
+        return call("update_card_milestone", card_id=card_id, milestone_id=item["milestone_id"], update=changes)
+
+    attendees = [person(alice, "participant"), person(bob, "participant")]
+    outgoing = [person(alice, "responsible"), person(bob, "promised_to")]
+    incoming = [person(bob, "responsible"), person(alice, "promised_to")]
+    first = {"date": "2026-01-01", "role": "occurred"}
+    last = {"date": "2026-02-01", "role": "occurred"}
+    due = {"date": "2026-03-01", "role": "due"}
+    meeting = make(attendees, [last, first, due], kind="meeting")
+    paper = make(outgoing, description="Send paper")
+    notes = make(incoming, [due], description="Return comments")
+    separate = make([*attendees, person(alice, "responsible"), person(other, "promised_to")],
+                    [first], kind="meeting")
+    assert query()["items"] == sorted([paper, notes, meeting, separate],
+                                      key=lambda m: (-m["created_at"], m["milestone_id"]))
+    assert query(other)["items"] == [separate]
+    mine = {"role": "responsible", "counterpart_id": bob, "outcome": "outstanding"}
+    theirs = {**mine, "role": "promised_to"}
+    assert query(**mine) == {"items": [paper], "next_cursor": None}
+    assert query(**theirs)["items"] == [notes]
+    assert query(bob, role="promised_to", counterpart_id=alice)["items"] == [paper]
+    assert query(role="participant", counterpart_id=bob, kind="Meeting")["items"] == []
+    assert query(role="participant", counterpart_id=other)["items"] == []
+    assert query(**mine, date_role="due")["items"] == []
+    assert query(**theirs, date_role="due")["items"] == [notes]
+    window = {"role": "participant", "counterpart_id": bob, "kind": "meeting",
+              "date_role": "occurred", "last_day": due["date"]}
+    assert query(**window)["items"] == [meeting, separate]
+    assert query(**window, first_day=due["date"])["items"] == []
+    assert query(**window, first_day="2026-04-01")["items"] == []
+    page = query(limit=1, **window)
+    assert page["items"] == [meeting] and page["next_cursor"]
+    cursor = page["next_cursor"]
+    assert query(cursor=cursor, **window) == {"items": [separate], "next_cursor": None}
+    for changed in ({"role": "responsible"}, {"outcome": "completed"}, {"counterpart_id": other},
+                    {"kind": "visit"}, {"date_role": "due"}, {"last_day": first["date"]}):
+        rejected("InvalidArgument", cursor=cursor, **{**window, **changed})
+    rejected("InvalidArgument", who=bob, cursor=cursor, **window)
+    rejected("InvalidArgument", cursor="bad")
+    rejected("InvalidArgument", counterpart_id=bob)
+    rejected("InvalidArgument", counterpart_id=bob, role="any")
+    rejected("InvalidArgument", first_day="2026-02-29")
+    rejected("InvalidArgument", first_day=first["date"], last_instant=0)
+    foreign_project = transport.create_project("Foreign")
+    foreign = transport.call("create_identity", project_id=foreign_project)["identity_id"]
+    rejected("NotFound", who=foreign)
+    rejected("NotFound", role="responsible", counterpart_id=foreign)
+
+    equal_days = query(date_role="occurred", last_day=first["date"], limit=1)
+    again = query(date_role="occurred", last_day=first["date"], cursor=equal_days["next_cursor"])
+    assert equal_days["items"] + again["items"] == sorted([meeting, separate], key=lambda m: m["milestone_id"])
+    paper = update(paper, dates=[{"role": "due", "datetime": "1970-01-01T01:00:00+01:00"},
+                                 {"role": "due", "datetime": "1969-12-31T23:59:59Z"}])
+    assert query(**mine, first_instant=0, last_instant=0)["items"] == [paper]
+    assert query(last_instant=-1)["items"] == [paper]
+    assert query(first_instant=1)["items"] == []
+    assert query(**mine, first_day="1900-01-01")["items"] == []
+    for outcome in ("completed", "cancelled", "skipped"):
+        paper = update(paper, resolution={"outcome": outcome})
+        assert query(**mine)["items"] == []
+        assert query(**theirs)["items"] == [notes]
+        assert query(outcome=outcome)["items"] == [paper]
+    paper = update(paper, resolution={"outcome": "outstanding"}, dates=[])
+    assert query(**mine)["items"] == [paper]
+    follow_up = call("create_card", card={"title": "Follow-up"})["card_id"]
+    copy = call("add_card_milestone", card_id=follow_up,
+                milestone={"dates": [], "people": outgoing, "description": "Send paper"})
+    page = query(**mine, limit=1)
+    assert page["next_cursor"]
+    rest = query(**mine, cursor=page["next_cursor"])
+    assert rest["next_cursor"] is None
+    assert page["items"] + rest["items"] == sorted([paper, copy], key=lambda m: (-m["created_at"], m["milestone_id"]))
+    call("trash_card", card_id=card_id)
+    assert query()["items"] == [copy]
+    call("restore_card", card_id=card_id)
+    assert {m["card_id"] for m in query(**mine)["items"]} == {card_id, follow_up}
+    call("remove_card_milestone", card_id=card_id, milestone_id=paper["milestone_id"])
+    assert query(**mine)["items"] == [copy]
+
+
+WINDOW = {"since": "2026-05-01T00:00:00Z", "as_of": "2026-06-01T00:00:00+01:00",
+          "until": "2026-07-01T00:00:00+01:00"}
+
+
+def test_identity_briefing(transport, call):
+    alice, namesake, viewer = (named(call, spelling) for spelling in ("Alice", "Alice", "Bob"))
+    project = alice["project_id"]
+    private = transport.call("create_project", project={"name": "Elsewhere", "privacy_mode": "encrypted_git"})
+    elsewhere = private["project_id"]
+    foreign = transport.call("create_identity", project_id=elsewhere)
+    other_card = transport.call("create_card", project_id=elsewhere, card={"title": "Private manuscripts"})
+    transport.call("add_card_link", project_id=elsewhere, card_id=other_card["card_id"], link=person_link(foreign))
+    conference = call("create_card", card={"title": "Birmingham", "content": "Digitising manuscripts"})["card_id"]
+    call("add_card_link", card_id=conference, link=person_link(alice))
+    paper = call("create_card", card={"title": "Her paper", "content": "Original text"})["card_id"]
+    call("add_card_link", card_id=paper, link=person_link(alice, "sent_by"))
+    resource = call("create_resource", resource={"type": "letter", "label": "Cover letter",
+                                                  "metadata": {"author": ["Alice"]}})
+    target = {"object_type": "resource", "object_id": resource["resource_id"]}
+    claim = call("add_claim", claim={"subject": target, "property": "sender",
+                                      "value": {"kind": "reference", "target": ref(alice)}})
+    hit, = call("search_identities", q="manuscripts")["items"]
+    assert hit["identity_id"] == alice["identity_id"]
+
+    def brief(who=hit["identity_id"], **options):
+        window = {"since": "2000-01-01T00:00:00Z", "as_of": "2099-01-01T00:00:00Z",
+                  "until": "2099-01-02T00:00:00Z", "viewer_id": viewer["identity_id"], **options}
+        return call("get_identity_briefing", identity_id=who, **window)
+
+    def promise(subject, recipient, dates):
+        people = [{"identity_id": subject["identity_id"], "role": "responsible"},
+                  {"identity_id": recipient["identity_id"], "role": "promised_to"}]
+        return call("add_card_milestone", card_id=conference, milestone={"people": people, "dates": dates})
+
+    mine = promise(viewer, alice, [])
+    theirs = promise(alice, viewer, [{"role": "due", "date": "1999-01-01"}])
+    promise(alice, namesake, [])
+    result = brief()
+    assert result["project_id"] == project and result["viewer_id"] == viewer["identity_id"]
+    assert result["identity_id"] == alice["identity_id"] and not result["more"]
+    assert result["responsible"] == [theirs] and result["promised_to"] == [mine]
+    assert len(brief(viewer_id=None)["responsible"]) == 2
+    assert brief(viewer_id=None)["viewer_id"] is None
+    assert brief(viewer_id=None, limit=1)["more"] == ["recent_cards", "responsible"]
+    assert brief(**WINDOW)["promised_to"] == [mine]
+    assert {(c["card_id"], c["role"]) for c in result["recent_cards"]} == {(paper, "sent_by"), (conference, "mentions")}
+    source, = [c for c in result["recent_cards"] if c["role"] == "sent_by"]
+    assert call("get_card", card_id=source["card_id"])["content"] == "Original text"
+    letter, = result["recent_resources"]
+    assert letter["claim_id"] == claim["claim_id"] and letter["role"] == "sender"
+    assert call("get_resource", resource_id=letter["resource_id"]) == resource
+    assert not brief(namesake["identity_id"])["recent_resources"]
+    assert brief(limit=1)["recent_cards"] == result["recent_cards"][:1]
+    assert brief(as_of="2000-01-01T00:00:00Z")["recent_cards"] == []
+    transport.call("rebuild_project", request={"project_id": project})
+    assert brief() == result
+
+    call("withdraw_claim", claim_id=claim["claim_id"])
+    assert not brief()["recent_resources"]
+    call("remove_card_link", card_id=paper, **person_link(alice, "sent_by"))
+    call("add_card_link", card_id=paper, link=person_link(namesake, "sent_by"))
+    assert [c["card_id"] for c in brief()["recent_cards"]] == [conference]
+    assert [c["card_id"] for c in brief(namesake["identity_id"])["recent_cards"]] == [paper]
+    call("update_card_milestone", card_id=conference, milestone_id=mine["milestone_id"],
+         update={"resolution": {"outcome": "completed"}})
+    assert brief()["promised_to"] == [] and brief()["responsible"] == [theirs]
+    call("trash_card", card_id=conference)
+    assert not brief()["recent_cards"] and not brief()["responsible"]
+    call("restore_card", card_id=conference)
+    assert brief()["responsible"] == [theirs]
+    for person, other in ((foreign, viewer), (alice, foreign)):
+        refused("NotFound", call, "get_identity_briefing", identity_id=person["identity_id"],
+                viewer_id=other["identity_id"], **WINDOW)
+
+
+def test_briefing_meetings(call):
+    alice, bob = named(call, "Alice")["identity_id"], named(call, "Bob")["identity_id"]
+    card_id = call("create_card", card={"title": "Meeting notes"})["card_id"]
+    people = [{"identity_id": who, "role": "participant"} for who in (alice, bob)]
+
+    def make(role, *dates, attendees=people, kind="meeting", outcome="outstanding"):
+        labels = [{"role": role, ("date" if len(d) == 10 else "datetime"): d} for d in dates]
+        return call("add_card_milestone", card_id=card_id, milestone={
+            "kind": kind, "dates": labels, "people": attendees, "resolution": {"outcome": outcome}})
+
+    def brief(**params):
+        return call("get_identity_briefing", identity_id=alice, **{"viewer_id": bob, **WINDOW, **params})
+
+    earlier = make("occurred", "2026-05-01", "2026-05-31")
+    recent = make("occurred", "2026-06-01")
+    recorded = make("occurred", "2026-05-31T23:00:00Z")
+    next_day = make("start", "2026-06-12", "2026-06-01")
+    later = make("start", "2026-07-01")
+    instant = make("start", "2026-06-30T23:00:00Z")
+    soon = make("start", "2026-06-01T00:00:00+01:00")
+    conference = call("add_card_milestone", card_id=card_id, milestone={
+        "kind": "meeting", "people": people,
+        "dates": [{"role": "start", "date": "2026-05-31"}, {"role": "end", "date": "2026-06-02"}]})
+    first_day = make("start", "2026-05-01")
+    ten_minutes_ago = make("start", "2026-05-31T22:50:00Z")
+    first_instant = make("start", WINDOW["since"])
+    make("start", "2026-04-30", "2026-04-30T23:59:59Z")
+    make("start", "2026-05-30", attendees=people[:1])
+    make("start", "2026-05-30", kind="concert")
+    for outcome in ("completed", "cancelled", "skipped"):
+        make("start", "2026-05-30", outcome=outcome)
+    make("start", "2026-06-30T23:00:01Z")
+    make("start", "2026-06-02", outcome="cancelled")
+    make("start", "2026-06-02", attendees=people[:1])
+    make("occurred", "2026-06-02")
+    make("occurred", "2026-05-05", kind="concert")
+    make("due", "2026-06-02")
+    call("add_card_milestone", card_id=card_id, milestone={"people": people, "kind": "meeting",
+         "dates": [{"date": "2026-04-01", "role": "occurred"}, {"date": "2026-06-02", "role": "start"},
+                   {"datetime": "2026-05-30T09:00:00Z", "role": "start"}]})
+    result = brief()
+    assert result["recorded_days"] == [recent, earlier]
+    assert result["recorded_instants"] == [recorded]
+    assert result["unconfirmed_days"] == [conference, first_day]
+    assert result["unconfirmed_instants"] == [ten_minutes_ago, first_instant]
+    assert result["upcoming_days"] == [next_day, later]
+    assert result["upcoming_instants"] == [soon, instant]
+    assert result["responsible"] == result["promised_to"] == []
+    one = brief(limit=1)
+    assert one["more"] == ["recorded_days", "unconfirmed_days", "unconfirmed_instants",
+                           "upcoming_days", "upcoming_instants"]
+    assert all(one[field] == result[field][:1] for field in one["more"])
+    after = brief(as_of="2026-06-01T00:00:01+01:00")
+    assert after["unconfirmed_instants"] == [soon, ten_minutes_ago, first_instant]
+    assert after["upcoming_instants"] == [instant]
+    assert after["upcoming_days"] == [next_day, later]
+    for invalid in ({"since": "2026-05-32T00:00:00Z"}, {"until": WINDOW["since"]},
+                    {"viewer_id": alice}, {"since": "2026-06-01T00:00:01+01:00"},
+                    {"until": "2026-05-31T23:00:00Z"}):
+        refused("InvalidArgument", call, "get_identity_briefing", identity_id=alice, **{**WINDOW, **invalid})
+
+
+def test_last_meeting_needs_both_kinds_of_date(call):
+    alice, bob = named(call, "Alice")["identity_id"], named(call, "Bob")["identity_id"]
+    people = [{"identity_id": who, "role": "participant"} for who in (alice, bob)]
+    card_id = call("create_card", card={"title": "Two meetings"})["card_id"]
+
+    def meeting(**when):
+        return call("add_card_milestone", card_id=card_id,
+                    milestone={"kind": "meeting", "people": people, "dates": [{"role": "occurred", **when}]})
+
+    january = meeting(date="2026-01-03")
+    may = meeting(datetime="2026-05-12T09:00:00Z")
+    query = {"identity_id": alice, "role": "participant", "counterpart_id": bob,
+             "kind": "meeting", "date_role": "occurred", "limit": 1}
+    assert call("list_identity_milestones", **query, last_day="2026-06-01")["items"] == [january]
+    assert call("list_identity_milestones", **query, last_instant=1780272000)["items"] == [may]
+    report = call("get_identity_briefing", identity_id=alice, viewer_id=bob, limit=1,
+                  since="2026-01-01T00:00:00Z", as_of="2026-06-01T00:00:00Z", until="2026-06-02T00:00:00Z")
+    assert report["recorded_days"] == [january]
+    assert report["recorded_instants"] == [may]
+    assert report["more"] == []
+
+
+def test_read_only_briefing_example():
+    binary = os.environ.get("HOLDER_DAEMON")
+    if not binary:
+        pytest.skip("set HOLDER_DAEMON to run the example")
+    daemon = shared_daemon(binary)
+    client = Http(IR, load_contract(CONTRACT, "interface"), daemon)
+    project = client.create_project("Before the meeting")
+
+    def invoke(operation, **args):
+        return client.call(operation, project_id=project, **args)
+
+    alice = named(invoke, "Alice")
+    bob = named(invoke, "Bob")
+    card = invoke("create_card", card={"title": "Digitising manuscripts"})["card_id"]
+    invoke("add_card_link", card_id=card, link=person_link(alice))
+    item = invoke("add_card_milestone", card_id=card, milestone={
+        "dates": [], "description": "Send a catalogue",
+        "people": [{"identity_id": alice["identity_id"], "role": "promised_to"},
+                   {"identity_id": bob["identity_id"], "role": "responsible"}]})
+    start = (datetime.now(UTC) - timedelta(minutes=10)).isoformat(timespec="seconds")
+    plan = invoke("add_card_milestone", card_id=card, milestone={
+        "kind": "meeting", "description": "Discuss the collection",
+        "dates": [{"role": "start", "datetime": start}],
+        "people": [{"identity_id": who["identity_id"], "role": "participant"} for who in (alice, bob)]})
+    script = CONTRACT.parent / "api/examples/briefing.py"
+    command = [sys.executable, script, project, "--server-file", daemon.directory / "data/holder/server/holder.json"]
+    candidates = subprocess.check_output([*command, "--find", "manuscripts"], text=True, timeout=60)
+    assert alice["identity_id"] in candidates and bob["identity_id"] not in candidates and card in candidates
+    person = [*command, "--person", alice["identity_id"]]
+    general = subprocess.check_output(person, text=True, timeout=60)
+    assert "Promised to them Send a catalogue undated" in general
+    unavailable = subprocess.run([*person, "--as-me"], text=True, timeout=60, capture_output=True, check=False)
+    assert unavailable.returncode and "No available identity" in unavailable.stderr
+    assert invoke("get_my_identity")["identity_id"] is None
+    invoke("set_my_identity", choice={"expected_identity_id": None, "identity_id": bob["identity_id"]})
+    personal = subprocess.check_output([*person, "--as-me"], text=True, timeout=60)
+    assert "Planned meeting (unconfirmed) Discuss the collection" in personal
+    assert plan["milestone_id"] in personal and "Recorded meeting" not in personal
+    assert "I owe them Send a catalogue undated" in personal
+    assert card in personal and item["milestone_id"] in personal

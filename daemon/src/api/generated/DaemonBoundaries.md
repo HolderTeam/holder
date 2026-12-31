@@ -3,14 +3,16 @@
 
 This inventory covers every declared daemon-only operation. Core-backed HTTP operations use `ContractRoutes.h` and `ContractJson.h`; their implementation remains in core. Runtime authentication and connection ownership remain outside generated dispatch.
 
-110 complete daemon-only HTTP boundaries.
-
 ## Complete boundaries
 
 Public record fields, handler parameter declarations, route/parameter validation, success encoding and error response fields are generated from the compiler result. Runtime services, handler names, exception-to-status bindings and compatibility diagnostic wording are backend data.
 
 | Operation | HTTP | Runtime handler | Services |
 | --- | --- | --- | --- |
+| `start_home_invitation` | `POST /home/invitations` | `holder::api::start_home_invitation` | device_invitations |
+| `get_home_invitation` | `GET /home/invitations/{invitation_id}` | `holder::api::get_home_invitation` | device_invitations |
+| `type_home_invitation_number` | `POST /home/invitations/{invitation_id}/number` | `holder::api::type_home_invitation_number` | device_invitations |
+| `cancel_home_invitation` | `DELETE /home/invitations/{invitation_id}` | `holder::api::cancel_home_invitation` | device_invitations |
 | `get_github_account` | `GET /github/account` | `holder::api::get_github_account` | github_sharing |
 | `sign_out_of_github` | `DELETE /github/account` | `holder::api::sign_out_of_github` | github_sharing |
 | `start_github_sign_in` | `POST /github/sign-in` | `holder::api::start_github_sign_in` | github_sharing |
@@ -34,7 +36,7 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_local_model_config` | `GET /ai/local-models/config` | `holder::api::get_local_model_config` | db |
 | `put_local_model_config` | `PUT /ai/local-models/config` | `holder::api::put_local_model_config` | db |
 | `get_ai_project_access` | `GET /ai/project-access` | `holder::api::get_ai_project_access` | db |
-| `set_ai_project_access` | `PUT /ai/project-access` | `holder::api::set_ai_project_access` | db |
+| `set_ai_project_access` | `PUT /ai/project-access` | `holder::api::set_ai_project_access` | db, tag_assignments |
 | `list_provider_settings` | `GET /ai/providers/settings` | `holder::api::list_provider_settings` | db |
 | `set_provider_setting` | `PUT /ai/providers/settings` | `holder::api::set_provider_setting` | db |
 | `delete_provider_setting` | `DELETE /ai/providers/settings/{provider}` | `holder::api::delete_provider_setting` | db |
@@ -72,7 +74,20 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `post_ai_messages_capture` | `POST /ai/messages/capture` | `holder::api::post_ai_messages_capture` | db, fts, uuid_v4 |
 | `post_ai_messages_message_id_links` | `POST /ai/messages/{message_id}/links` | `holder::api::post_ai_messages_message_id_links` | db, fts |
 | `delete_ai_messages_message_id_links` | `DELETE /ai/messages/{message_id}/links` | `holder::api::delete_ai_messages_message_id_links` | db, fts |
-| `get_ai_assignments` | `GET /ai/assignments` | `holder::api::get_ai_assignments` | db |
+| `preview_ai_tags` | `POST /ai/tag-assignments/preview` | `holder::api::preview_ai_tags` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `get_ai_tags` | `GET /ai/tag-assignments` | `holder::api::get_ai_tags` | db, tag_assignments |
+| `run_ai_tags` | `POST /ai/tag-assignments/{assignment_id}/run` | `holder::api::run_ai_tags` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `stop_ai_tags` | `POST /ai/tag-assignments/{assignment_id}/stop` | `holder::api::stop_ai_tags` | db, tag_assignments |
+| `preview_ai_links` | `POST /ai/link-assignments/preview` | `holder::api::preview_ai_links` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `get_ai_links` | `GET /ai/link-assignments` | `holder::api::get_ai_links` | db, tag_assignments |
+| `run_ai_links` | `POST /ai/link-assignments/{assignment_id}/run` | `holder::api::run_ai_links` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `stop_ai_links` | `POST /ai/link-assignments/{assignment_id}/stop` | `holder::api::stop_ai_links` | db, tag_assignments |
+| `preview_ai_summaries` | `POST /ai/summary-assignments/preview` | `holder::api::preview_ai_summaries` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `get_ai_summaries` | `GET /ai/summary-assignments` | `holder::api::get_ai_summaries` | db, tag_assignments |
+| `run_ai_summaries` | `POST /ai/summary-assignments/{assignment_id}/run` | `holder::api::run_ai_summaries` | db, fts, git_ops, registry, secret_store, provider_sessions, tag_assignments |
+| `stop_ai_summaries` | `POST /ai/summary-assignments/{assignment_id}/stop` | `holder::api::stop_ai_summaries` | db, tag_assignments |
+| `get_ai_assignments` | `GET /ai/assignments` | `holder::api::get_ai_assignments` | db, tag_assignments |
+| `undo_ai_assignment` | `POST /ai/assignments/{assignment_id}/undo` | `holder::api::undo_ai_assignment` | db, fts, git_ops, tag_assignments |
 | `decide_ai_plan` | `POST /ai/runs/{run_id}/plan` | `holder::api::decide_ai_plan` | db, fts, git_ops |
 | `decide_ai_connections` | `POST /ai/runs/{run_id}/connections` | `holder::api::decide_ai_connections` | db, fts, git_ops |
 | `decide_ai_edit` | `POST /ai/runs/{run_id}/edit` | `holder::api::decide_ai_edit` | db, fts, git_ops |

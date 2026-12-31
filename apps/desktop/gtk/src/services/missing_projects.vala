@@ -34,6 +34,32 @@ public interface IMissingProjectsApi : Object {
     public abstract async void remove_project_from_device(string project_id) throws Error;
 }
 
+// How adding a device to this one's Home stands. The statuses keep the contract's names.
+public class HomeInvitationState : Object {
+    public string invitation_id { get; construct; }
+    public string status { get; construct; }
+    // What the QR code says; empty when there is none to scan.
+    public string code { get; construct; }
+    // What the device that asked calls itself, which can be anything.
+    public string device_name { get; construct; }
+    public bool wrong_number { get; construct; }
+    public string message { get; construct; }
+
+    public HomeInvitationState(string invitation_id, string status, string code = "", string device_name = "",
+                               bool wrong_number = false, string message = "") {
+        Object(invitation_id: invitation_id, status: status, code: code, device_name: device_name,
+               wrong_number: wrong_number, message: message);
+    }
+}
+
+public interface IHomeInvitationApi : Object {
+    public abstract async HomeInvitationState start_home_invitation() throws Error;
+    public abstract async HomeInvitationState get_home_invitation(string invitation_id) throws Error;
+    public abstract async HomeInvitationState type_home_invitation_number(string invitation_id,
+                                                                          string number) throws Error;
+    public abstract async HomeInvitationState cancel_home_invitation(string invitation_id) throws Error;
+}
+
 // "I already use Holder": bringing the Home a person already has to a new device.
 public class UseMyHomeText : Object {
     public const string TITLE = "Import My Existing Data";

@@ -16,6 +16,9 @@ namespace holder::git {
 class GitOps;
 class RealGitOps;
 } // namespace holder::git
+namespace holder::home {
+class HomeJoining;
+}
 namespace holder::privacy {
 class SecretStore;
 }
@@ -66,6 +69,8 @@ struct holder_context {
   std::shared_ptr<holder::git::GitCredentialProvider> credential_provider; // nullable
   // A host can supply its device keyring for location binding metadata.
   holder::privacy::SecretStore* secret_store = nullptr;
+  // While this device is joining a Home (api/HomeJoining.cpp).
+  std::shared_ptr<holder::home::HomeJoining> home_joining;
 };
 
 namespace holder::capi {
@@ -75,8 +80,9 @@ inline std::filesystem::path rebuild_readiness_path(const std::filesystem::path&
   return data_dir / "server" / "database-rebuild-ready.json";
 }
 
-// Gives core's own Git what it can sign in with: the host's GitHub sign-in, then the context's SSH
-// signer, or the keys Git finds without one.
+// What core's own Git can sign in with: the host's GitHub sign-in, then the context's SSH signer,
+// or the keys Git finds without one. Null for those keys alone.
+std::shared_ptr<holder::git::GitCredentialProvider> git_credentials(const holder_context& context);
 void set_git_credentials(const holder_context& context, holder::git::RealGitOps& git);
 
 // Tells Home's list about a project that was added or changed (home/ProjectList.h). Not while a

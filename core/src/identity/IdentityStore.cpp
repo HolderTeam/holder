@@ -1,6 +1,7 @@
 #include "identity/IdentityStore.h"
 
 #include "card/CardMutation.h"
+#include "card/MilestoneRepo.h"
 #include "identity/IdentityManifest.h"
 #include "identity/Uuid.h"
 #include "model/ConflictError.h"
@@ -42,6 +43,7 @@ class Statement {
   void reset() { check(sqlite3_reset(statement_)); }
 
   void bind(int index, int value) { check(sqlite3_bind_int(statement_, index, value)); }
+  void bind(int index, long long value) { check(sqlite3_bind_int64(statement_, index, value)); }
   void bind(int index, double value) { check(sqlite3_bind_double(statement_, index, value)); }
 
   void bind(int index, const std::string& value) {
@@ -435,6 +437,133 @@ std::vector<Identity> IdentityStore::list(
   while (stmt.next())
     people.push_back(stored_record(parse_identity, stmt.record(), "identity index"));
   return people;
+}
+
+PersonBriefing IdentityStore::briefing(
+    const std::string& project_id,
+    const std::string& identity_id,
+    const std::string& since,
+    const std::string& as_of,
+    const std::string& until,
+    const std::optional<std::string>& viewer_id,
+    int limit
+) {
+  if (limit < 1 || limit > 20) throw std::invalid_argument("invalid briefing limit");
+  if (viewer_id == identity_id) throw std::invalid_argument("the viewer must be another person");
+  const auto first = milestone_datetime_epoch(since);
+  const auto now = milestone_datetime_epoch(as_of);
+  const auto last = milestone_datetime_epoch(until);
+  const auto first_day = since.substr(0, 10);
+  const auto today = as_of.substr(0, 10);
+  const auto last_day = until.substr(0, 10);
+  if (first > now || now > last || first_day > today || today > last_day)
+    throw std::invalid_argument("briefing bounds must be in order for both days and instants");
+
+  // Access can finish recovery before opening one consistent snapshot for every section.
+  Access access(*this, project_id);
+  platform::Tx read(db_, platform::Tx::Mode::Read);
+  if (!person_row(db_, project_id, identity_id) ||
+      (viewer_id && !person_row(db_, project_id, *viewer_id)))
+    throw NotFound("identity not found");
+
+  PersonBriefing result;
+  auto recent = [&](const char* sql, const char* name, auto append) {
+    Statement rows(db_, sql);
+    rows.bind(1, project_id);
+    rows.bind(2, identity_id);
+    rows.bind(3, first);
+    rows.bind(4, now);
+    rows.bind(5, limit + 1);
+    int count = 0;
+    while (rows.next()) {
+      if (count++ == limit) {
+        result.more.emplace_back(name);
+        break;
+      }
+      append(rows);
+    }
+  };
+  // Without ANALYZE, SQLite can scan the date range once per link or visit all project
+  // claims. Drive these reads by the person, then fetch each linked source by ID.
+  recent(
+      R"sql(
+SELECT c.card_id, c.title, l.kind, c.updated_at
+FROM card_links l INDEXED BY idx_card_links_to
+CROSS JOIN cards c INDEXED BY idx_cards_project_card_id
+  ON c.project_id = l.project_id AND c.card_id = l.from_card_id
+WHERE l.project_id = ?1 AND l.to_card_id = ?2 AND l.to_type = 'identity'
+  AND (l.target_project_id IS NULL OR l.target_project_id = ?1)
+  AND c.deleted_at IS NULL AND c.updated_at BETWEEN ?3 AND ?4
+ORDER BY c.updated_at DESC, c.card_id, l.kind LIMIT ?5
+)sql",
+      "recent_cards",
+      [&](const Statement& row) {
+        result.recent_cards.push_back({row.record(0), row.record(1), row.record(2), row.integer(3)}
+        );
+      }
+  );
+  // A credit string alone does not identify anyone. Keep the assertion ID and the
+  // original relationship property, even when two sources disagree.
+  recent(
+      R"sql(
+SELECT r.resource_id, r.label, a.claim_id, a.property, r.updated_at
+FROM claims a INDEXED BY idx_claims_target
+CROSS JOIN resources r ON r.project_id = a.project_id AND r.resource_id = a.subject_id
+WHERE a.project_id = ?1 AND a.target_type = 'identity' AND a.target_id = ?2
+  AND a.subject_type = 'resource' AND r.updated_at BETWEEN ?3 AND ?4
+  AND json_extract(a.record_json, '$.withdrawn') = 0
+ORDER BY r.updated_at DESC, r.resource_id, a.claim_id LIMIT ?5
+)sql",
+      "recent_resources",
+      [&](const Statement& row) {
+        result.recent_resources.push_back(
+            {row.record(0), row.record(1), row.record(2), row.record(3), row.integer(4)}
+        );
+      }
+  );
+
+  card::MilestoneRepo milestones(db_);
+  auto section = [&](const char* name, const card::PersonMilestoneQuery& query) {
+    auto page = milestones.list_for_person(project_id, identity_id, query, limit);
+    if (page.next) result.more.emplace_back(name);
+    return std::move(page.items);
+  };
+  using card::MeetingSection;
+  auto meetings = [&](const char* name, MeetingSection group, bool days) {
+    card::PersonMilestoneQuery query;
+    query.role = "participant";
+    query.counterpart_id = viewer_id;
+    query.kind = "meeting";
+    query.meeting_section = group;
+    query.date_role = group == MeetingSection::Recorded ? "occurred" : "start";
+    if (group != MeetingSection::Recorded) query.outcome = "outstanding";
+    const bool upcoming = group == MeetingSection::Upcoming;
+    if (days) {
+      query.first_day = upcoming ? today : first_day;
+      query.last_day = upcoming ? last_day : today;
+    } else {
+      query.first_instant = upcoming ? now : first;
+      query.last_instant = upcoming ? last : now;
+    }
+    return section(name, query);
+  };
+  result.recorded_days = meetings("recorded_days", MeetingSection::Recorded, true);
+  result.recorded_instants = meetings("recorded_instants", MeetingSection::Recorded, false);
+  result.unconfirmed_days = meetings("unconfirmed_days", MeetingSection::Unconfirmed, true);
+  result.unconfirmed_instants =
+      meetings("unconfirmed_instants", MeetingSection::Unconfirmed, false);
+  result.upcoming_days = meetings("upcoming_days", MeetingSection::Upcoming, true);
+  result.upcoming_instants = meetings("upcoming_instants", MeetingSection::Upcoming, false);
+
+  card::PersonMilestoneQuery work;
+  work.counterpart_id = viewer_id;
+  work.outcome = "outstanding";
+  work.role = "responsible";
+  result.responsible = section("responsible", work);
+  work.role = "promised_to";
+  result.promised_to = section("promised_to", work);
+  read.commit();
+  return result;
 }
 
 std::vector<PersonMatch> IdentityStore::search(

@@ -48,7 +48,7 @@ public class KeepSafeGroup : Adw.PreferencesGroup {
             copies_row.title = "Some projects haven't been sent yet";
             copies_row.subtitle = "They have a server, but no copy there from this device. The list below says which.";
         } else {
-            copies_row.title = some_only_here ? "Some projects are only on this device" : "Every project has a copy online";
+            copies_row.title = some_only_here ? "Some projects are only on this device" : "Every project has a copy on a server";
             copies_row.subtitle = some_only_here
                 ? "If you lose this computer, you lose the ones that say so below."
                 : "Losing this computer doesn't lose what has synced.";

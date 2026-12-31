@@ -1,6 +1,9 @@
 package team.holder.android
 
 import android.content.Context
+import team.holder.android.contract.Home
+import team.holder.android.contract.HomeJoinProgress
+import team.holder.android.contract.HomeToJoin
 import team.holder.android.contract.Card
 import team.holder.android.contract.CardConnections
 import team.holder.android.contract.CardConnectionsRequest
@@ -779,6 +782,33 @@ object HolderNative {
         // Opening isn't a change unless it made Home: every sync worker run opens Holder.
         val home = saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
         if (home.project != null) onLocalChange?.invoke()
+        rememberHome()
+    }
+
+    /** The projects that have been this phone's Home, in the order they were. Written at each start, so
+     * that it's there before one goes. */
+    private val homes: File? get() = dataDir?.resolve("homes-of-this-phone")
+
+    private fun homesSoFar(): List<String> =
+        homes?.takeIf { it.isFile }?.let { file -> runCatching { file.readLines() }.getOrNull() }.orEmpty().filter { it.isNotBlank() }
+
+    @Synchronized
+    private fun rememberHome() {
+        runCatching {
+            val home = listProjects().firstOrNull { it.isHome }?.projectId ?: return
+            if (home !in homesSoFar()) homes?.appendText("$home\n")
+        }
+    }
+
+    /** Where to save a card written for [projectId]: that project, or this phone's Home if it was the
+     * Home before and has become part of this one. An editor can be open meanwhile, or have left a
+     * recovery copy. */
+    fun projectToSaveIn(projectId: String): String {
+        val past = homesSoFar()
+        if (past.size < 2 || projectId !in past) return projectId
+        val projects = listProjects()
+        if (projects.any { it.projectId == projectId }) return projectId
+        return projects.firstOrNull { it.isHome }?.projectId ?: projectId
     }
 
     /**
@@ -882,9 +912,42 @@ object HolderNative {
             selectGitSignerForProject(it, projectId)
             Projects.useProjectAsHome(it, projectId)
         }
+        rememberHome()
         onLocalChange?.invoke()
         return fromContractProject(home)
     }
+
+    /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
+    fun finishJoiningHome() {
+        val before = listProjects().firstOrNull { it.isHome }?.projectId
+        saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
+        rememberHome()
+        val now = listProjects().firstOrNull { it.isHome }?.projectId
+        if (now == null || now == before) return
+        // Open screens still show the one that has gone, and its cards have yet to be sent.
+        notifyProjectDataChanged(now)
+        onLocalChange?.invoke()
+    }
+
+    /** The Home that this phone has joined and whose cards aren't here yet, if any. The note is
+     * Core's: kJoinedHomePath in home/UseHome.h. */
+    fun homeBeingJoined(): String? = readLane.call { Projects.listProjects(it, limit = 1000) }
+        .firstOrNull { File(it.rootPath, ".git/holder-joined-home").exists() }?.projectId
+
+    // Joining the Home of the person's other device. All on the background lane: the attempt is its
+    // context's, and waits for the network. No screen may use it until the exchange is checked (#1014).
+
+    fun readHomeCode(code: String): HomeToJoin = backgroundLane.callWithoutChange { Home.readHomeCode(it, code) }
+
+    fun askToJoinHome(code: String, deviceName: String) = backgroundLane.callWithoutChange {
+        dataDir?.let { dir -> runCatching { team.holder.android.git.GitIdentity.registerWithNative(it, dir) } }
+        Home.askToJoinHome(it, code, deviceName)
+    }
+
+    fun checkJoiningHome(confirmed: Boolean): HomeJoinProgress =
+        backgroundLane.call { Home.checkJoiningHome(it, confirmed) }
+
+    fun stopJoiningHome() = backgroundLane.callWithoutChange { Home.stopJoiningHome(it) }
 
     internal fun listCardsPage(
         projectId: String,

@@ -456,8 +456,14 @@ ProjectSyncResult run_project_sync(
     const std::string& project_id,
     const ProjectSyncRequest& request
 ) {
+  // Not one that was only joined: until the app makes that one Home, the person can still cancel.
+  const auto is_merging = [&] {
+    const auto project = holder::project::ProjectRepo(db).get(project_id);
+    return project && holder::home::is_taking_in(*project) &&
+           holder::home::home_to_finish(db) == project_id;
+  };
   // One that was stopped has to be done before the next pull. Any other tries again after it.
-  if (request.finish_home && holder::home::home_to_finish(db) == project_id) {
+  if (request.finish_home && is_merging()) {
     try {
       request.finish_home(project_id);
     } catch (const std::exception& error) {
@@ -465,8 +471,7 @@ ProjectSyncResult run_project_sync(
     }
   }
   auto result = sync_every_address(db, fts, git, project_id, request);
-  if (!request.finish_home || result.pull.status != PullPhaseStatus::Succeeded ||
-      holder::home::home_to_finish(db) != project_id)
+  if (!request.finish_home || result.pull.status != PullPhaseStatus::Succeeded || !is_merging())
     return result;
   try {
     request.finish_home(project_id);

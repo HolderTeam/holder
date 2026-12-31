@@ -46,6 +46,15 @@ command_capture_lib = static_library(
   install: false,
 )
 
+# The QR code for adding a phone.
+qr_code_lib = static_library(
+  'holder-qr-code',
+  ['src/services/qr_code.c', 'third_party/qrcodegen/qrcodegen.c'],
+  include_directories: include_directories('third_party/qrcodegen'),
+  dependencies: [dependency('glib-2.0')],
+  install: false,
+)
+
 # Says where a GTK test's startup is stuck. Only Windows reports anything.
 startup_watch_lib = static_library(
   'holder-test-startup-watch',
@@ -148,6 +157,12 @@ install_data(
   rename: 'holder.jpg',
 )
 
+install_data(
+  'third_party/qrcodegen/LICENSE',
+  install_dir: join_paths(datadir, 'holder-desktop'),
+  rename: 'qrcodegen-licence.txt',
+)
+
 foreach icon_size : ['16x16', '24x24', '32x32', '48x48', '64x64', '128x128', '256x256', '512x512']
   install_data(
     'data/icons/hicolor' / icon_size / 'apps/team.holder.Holder.png',
@@ -239,6 +254,7 @@ sources = [
   'src/models/ai_connection_proposal.vala',
   'src/models/ai_change_plan.vala',
   'src/views/ai_panel.vala',
+  'src/views/ai_panel/delegation.vala',
   'src/views/ai_panel/card_review.vala',
   'src/views/asset_preview_pane.vala',
   'src/views/editor_whitespace_cleaner.vala',
@@ -266,6 +282,8 @@ sources = [
   'src/views/adapters/card_action_dialog.vala',
   'src/views/adapters/repository_lock_dialog.vala',
   'src/views/adapters/missing_projects_dialog.vala',
+  'src/views/add_device_dialog.vala',
+  'src/views/components/qr_code.vala',
   'src/views/adapters/project_create_dialog.vala',
   'src/views/adapters/recovery_dialog.vala',
   'src/views/adapters/conflict_comparison_dialog.vala',
@@ -503,7 +521,7 @@ executable(
   ] + calendar_compat_vala_args + terminal_compat_vala_args,
   win_subsystem: 'windows',
   c_args: vala_generated_c_args,
-  link_with: hidden_process_link + [open_holder_link, command_capture_lib],
+  link_with: hidden_process_link + [open_holder_link, command_capture_lib, qr_code_lib],
   install: true,
 )
 
@@ -4364,6 +4382,7 @@ app_views_test_sources = [
   'tests/app_views/recovery_file_dialog_test.vala',
   'tests/app_views/sync_overview_test.vala',
   'tests/app_views/missing_projects_test.vala',
+  'tests/app_views/add_device_test.vala',
   'tests/app_views/card_titles_test.vala',
   'tests/app_views/overrides_settings_test.vala',
   'tests/app_views/workspace_pane_test.vala',
@@ -4384,7 +4403,7 @@ app_views_test_exe = executable(
     '--target-glib=2.70',
   ] + calendar_compat_vala_args + terminal_compat_vala_args + app_views_test_vala_args,
   c_args: vala_generated_c_args,
-  link_with: hidden_process_link + [command_capture_lib],
+  link_with: hidden_process_link + [command_capture_lib, qr_code_lib],
   install: false,
 )
 
@@ -4409,6 +4428,7 @@ app_views_test_groups = {
   'toolbox': '/app_views/toolbox',
   'github-sharing': '/app_views/github_sharing',
   'missing-projects': '/app_views/missing_projects',
+  'add-device': '/app_views/add_device',
   'card-titles': '/app_views/card_titles',
   'keep-project-safe': '/app_views/keep_safe',
   'workspace': '/app_views/workspace',
@@ -5729,6 +5749,7 @@ ai_panel_view_test_exe = executable(
     'src/models/ai_connection_proposal.vala',
     'src/models/ai_change_plan.vala',
     'src/views/ai_panel.vala',
+    'src/views/ai_panel/delegation.vala',
     'src/views/ai_panel/card_review.vala',
     'src/views/editor_text_merger.vala',
     'tests/ai_panel_view_test.vala',

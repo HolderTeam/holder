@@ -46,6 +46,22 @@ AiProviderDisconnectResponse disconnect_provider_account(
   return {true, {{}, true}};
 }
 
+using home::DeviceInvitations;
+
+HomeInvitation start_home_invitation(DeviceInvitations*) {
+  throw HomeInvitationsUnavailable("add_device_unavailable", "Not turned on.");
+}
+HomeInvitation get_home_invitation(DeviceInvitations*, std::string) {
+  throw HomeInvitationNotFound("not_found", "Not the latest attempt.");
+}
+HomeInvitation type_home_invitation_number(DeviceInvitations*, std::string, HomeInvitationNumber request) {
+  assert(request.number == "012345");
+  throw HomeInvitationConflict("not_waiting", "Not waiting.");
+}
+HomeInvitation cancel_home_invitation(DeviceInvitations*, std::string invitation_id) {
+  return {invitation_id, "cancelled", std::nullopt, "Pixel", false, 5, std::nullopt};
+}
+
 using github::GitHubSharing;
 
 GitHubAccountStatus get_github_account(GitHubSharing*) { return {GitHubAccount{2, "bob"}, false}; }
@@ -114,7 +130,7 @@ AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
   return {true, {}};
 }
 
-AiProjectAccessResponse set_ai_project_access(holder::platform::Db&, AiProjectAccessUpdate request) {
+AiProjectAccessResponse set_ai_project_access(holder::platform::Db&, TagAssignments*, AiProjectAccessUpdate request) {
   return {true, {request.project_id}};
 }
 
@@ -415,10 +431,71 @@ AiRunListResponse get_ai_runs(
   return {true, {{.run_id = thread_id.value_or(project_id.value_or(""))}}};
 }
 
+AiTagPermissions preview_ai_tags(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiTagSelection
+) { return {true, {}}; }
+
+AiTagPermissions get_ai_tags(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiTagPermissions run_ai_tags(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiTagPermissions stop_ai_tags(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
+AiLinkPermissions preview_ai_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiLinkSelection
+) { return {true, {}}; }
+
+AiLinkPermissions get_ai_links(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiLinkPermissions run_ai_links(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiLinkPermissions stop_ai_links(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
+AiSummaryPermissions preview_ai_summaries(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, AiSummarySelection
+) { return {true, {}}; }
+
+AiSummaryPermissions get_ai_summaries(holder::platform::Db&, TagAssignments*) { return {true, {}}; }
+
+AiSummaryPermissions run_ai_summaries(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    holder::llm::RunnerRegistry*, holder::privacy::SecretStore*, holder::auth::chadjeopardy::SessionManager*,
+    TagAssignments*, std::string, AiTagConfirmation
+) { return {true, {}}; }
+
+AiSummaryPermissions stop_ai_summaries(holder::platform::Db&, TagAssignments*, std::string, AiTagStop) {
+  return {true, {}};
+}
+
 AiAssignmentPage get_ai_assignments(
-    holder::platform::Db&, std::string project_id, std::optional<std::string> cursor
+    holder::platform::Db&, TagAssignments*, std::string project_id, std::optional<std::string> cursor
 ) {
   return {true, {}, project_id + cursor.value_or("")};
+}
+
+AiAssignmentUndoResponse undo_ai_assignment(
+    holder::platform::Db&, holder::index::FtsIndexer*, holder::git::GitOps*,
+    TagAssignments*, std::string, AiAssignmentUndoRequest
+) {
+  return {true, {}};
 }
 
 AiCardDecisionResponse decide_ai_plan(
@@ -757,7 +834,9 @@ int main() {
     holder::api::TranslationPreviewJobs* translation_jobs = nullptr;
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
     holder::github::GitHubSharing* github_sharing = nullptr;
+    holder::home::DeviceInvitations* device_invitations = nullptr;
     holder::ai::NudgeWording* nudge_wording = nullptr;
+    holder::api::TagAssignments* tag_assignments = nullptr;
   } context;
   const auto github = [&](const char* method, const char* target, const char* body = "") {
     const auto answered = daemon_http::dispatch(method, target, body, context);
@@ -768,6 +847,10 @@ int main() {
   assert(github("POST", "/github/sign-in").status == 503);
   assert(github("GET", "/github/sign-in/old").status == 404);
   assert(github("GET", "/projects/p/github").status == 403);
+  assert(github("POST", "/home/invitations").status == 503);
+  assert(github("GET", "/home/invitations/a").status == 404);
+  assert(github("POST", "/home/invitations/a/number", R"({"number":"012345"})").status == 409);
+  assert(github("DELETE", "/home/invitations/a").body["data"]["device_name"] == "Pixel");
   assert(github("GET", "/projects/p/github/contributors").status == 502);
   assert(github("POST", "/projects/p/github/repository").body["data"]["outcome"] == "ready");
   assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");

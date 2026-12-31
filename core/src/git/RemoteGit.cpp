@@ -6,6 +6,7 @@
 #include "git/RemoteAddress.h"
 
 #include <git2.h>
+#include <git2/sys/alloc.h>
 #include <sodium.h>
 #if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
@@ -13,9 +14,13 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <mutex>
 #include <set>
+#include <thread>
 #include <utility>
 
 namespace holder::git {
@@ -137,8 +142,12 @@ Repository open_repository(const std::string& git_directory) {
 // One use of a server. libgit2's callbacks point at this, so it stays where it is.
 class Connection {
  public:
-  explicit Connection(const RemoteAccess& access)
-      : access_(access) {
+  explicit Connection(
+      const RemoteAccess& access,
+      std::optional<std::size_t> most_bytes = std::nullopt
+  )
+      : access_(access),
+        most_bytes_(most_bytes) {
     if (access_.credentials) access_.credentials->begin_operation();
   }
   Connection(const Connection&) = delete;
@@ -164,12 +173,16 @@ class Connection {
       return acquire_git_credential(out, url, username, allowed_types, of(self).credentials());
     };
     // LCOV_EXCL_STOP
-    if (!access_.on_progress) return callbacks;
+    if (!access_.on_progress && !most_bytes_) return callbacks;
     callbacks.sideband_progress = [](const char*, int, void* self) {
       return of(self).progress();
     };
-    callbacks.transfer_progress = [](const git_indexer_progress*, void* self) {
-      return of(self).progress();
+    callbacks.transfer_progress = [](const git_indexer_progress* so_far, void* self) {
+      auto& connection = of(self);
+      connection.too_big_ = connection.most_bytes_ &&
+                            (so_far->received_bytes > *connection.most_bytes_ ||
+                             so_far->total_objects > kMostObjects);
+      return connection.too_big_ ? static_cast<int>(GIT_EUSER) : connection.progress();
     };
     callbacks.pack_progress = [](int, std::uint32_t, std::uint32_t, void* self) {
       return of(self).progress();
@@ -202,6 +215,7 @@ class Connection {
 
   GitCredentialProvider* credentials() const { return access_.credentials.get(); }
   bool changed() const { return changed_; }
+  bool too_big() const { return too_big_; }
   const std::optional<std::string>& refused() const { return refused_; }
 
   // Whether libgit2 can't connect to this server by its own name, though nothing is wrong. Before
@@ -385,11 +399,13 @@ class Connection {
   }
 
   int progress() const {
-    access_.on_progress();
+    if (access_.on_progress) access_.on_progress();
     return 0;
   }
 
   const RemoteAccess& access_;
+  const std::optional<std::size_t> most_bytes_;
+  bool too_big_ = false;
   bool changed_ = false;
   std::optional<std::string> refused_;
   // While connecting by another name: the server as known_hosts has it.
@@ -488,6 +504,15 @@ int connect_remote(
                : connect_either_way(remote, direction, callbacks, connection.credentials());
   };
   int rc = connect(false);
+  // libgit2 lists a folder's refs and then looks each one up. One removed meanwhile stops it.
+  const auto lost_a_ref = [] {
+    const auto* error = git_error_last();
+    return error != nullptr && error->klass == GIT_ERROR_REFERENCE;
+  };
+  for (int i = 0; i < 20 && rc != 0 && lost_a_ref(); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    rc = connect(false);
+  }
   if (rc == 0) return 0;
   if (connection.saw_no_key(url.c_str())) {
     // A connection that was only cut works the second time.
@@ -573,6 +598,23 @@ class RefspecArray {
   git_strarray array_{};
 };
 
+// What the connected [remote] has now whose names start with [prefix].
+std::vector<std::string> names_there(git_remote* remote, std::string_view prefix) {
+  const git_remote_head** heads = nullptr;
+  std::size_t count = 0;
+  const int rc = git_remote_ls(&heads, &count, remote);
+  if (rc != 0) throw git_err("git_remote_ls failed", rc); // LCOV_EXCL_LINE
+  std::vector<std::string> out;
+  for (std::size_t i = 0; i < count && out.size() < kMostRefs; ++i) {
+    std::string name = heads[i]->name;
+    int valid = 0;
+    if (name.starts_with(prefix) && git_reference_name_is_valid(&valid, name.c_str()) == 0 &&
+        valid != 0)
+      out.push_back(std::move(name));
+  }
+  return out;
+}
+
 // [refspecs] with what the connected [remote] has now in place of any "refs/a/*": libgit2 fetches
 // only by a whole name when there's no place to put it.
 std::vector<std::string> with_names_there(
@@ -585,20 +627,8 @@ std::vector<std::string> with_names_there(
       out.push_back(refspec);
       continue;
     }
-    const git_remote_head** heads = nullptr;
-    std::size_t count = 0;
-    const int rc = git_remote_ls(&heads, &count, remote);
-    if (rc != 0) throw git_err("git_remote_ls failed", rc); // LCOV_EXCL_LINE
-    const auto under = std::string_view(refspec).substr(0, refspec.size() - 1);
-    for (std::size_t i = 0, found = 0; i < count && found < kMostRefs; ++i) {
-      const std::string name = heads[i]->name;
-      int valid = 0;
-      if (!name.starts_with(under) || git_reference_name_is_valid(&valid, name.c_str()) != 0 ||
-          valid == 0)
-        continue;
-      out.push_back(name);
-      ++found;
-    }
+    for (auto& name : names_there(remote, std::string_view(refspec).substr(0, refspec.size() - 1)))
+      out.push_back(std::move(name));
   }
   return out;
 }
@@ -612,16 +642,74 @@ Remote find_remote(git_repository* repo, const RemoteTransfer& transfer, int& rc
   return remote;
 }
 
+// Newer versions call it LIBGIT2_VERSION_MAJOR.
+#if defined(LIBGIT2_VER_MAJOR) &&                                                                  \
+    (LIBGIT2_VER_MAJOR < 1 || (LIBGIT2_VER_MAJOR == 1 && LIBGIT2_VER_MINOR < 7))
+#error "MemoryLimit needs libgit2 1.7 or later: before that, git_allocator had more functions."
+#endif
+
+// While this exists, libgit2 gets no piece of memory over [most] bytes on this thread, and what
+// needed one fails. A few bytes from a server can describe a huge object, as a difference from
+// another, and libgit2 has no limit of its own.
+class MemoryLimit {
+ public:
+  explicit MemoryLimit(std::optional<std::size_t> most) {
+    if (!most) return;
+    git_allocator limited{};
+    limited.gmalloc = [](std::size_t size, const char*, int) {
+      return allowed(size) ? std::malloc(size) : nullptr;
+    };
+    limited.grealloc = [](void* old, std::size_t size, const char*, int) {
+      return allowed(size) ? std::realloc(old, size) : nullptr;
+    };
+    limited.gfree = [](void* old) {
+      std::free(old);
+    };
+    // For good, as it's libgit2's usual one for every other thread and time.
+    static const int rc = git_libgit2_opts(GIT_OPT_SET_ALLOCATOR, &limited);
+    if (rc != 0) throw git_err("git_libgit2_opts failed", rc); // LCOV_EXCL_LINE
+    most_ = *most;
+    reached_ = false;
+  }
+  ~MemoryLimit() { most_ = 0; }
+  MemoryLimit(const MemoryLimit&) = delete;
+  MemoryLimit& operator=(const MemoryLimit&) = delete;
+
+  bool reached() const { return most_ != 0 && reached_; }
+
+ private:
+  static bool allowed(std::size_t size) {
+    if (most_ == 0 || size <= most_) return true;
+    reached_ = true;
+    return false;
+  }
+
+  static thread_local std::size_t most_; // 0 for no limit.
+  static thread_local bool reached_;
+};
+
+thread_local std::size_t MemoryLimit::most_ = 0;
+thread_local bool MemoryLimit::reached_ = false;
+
 class InProcessRemoteGit final : public RemoteGit {
  public:
   std::optional<std::string> fetch(const RemoteTransfer& transfer) override {
     const auto repo = open_repository(transfer.git_directory);
     // Before the remote, which points at it.
-    Connection connection(transfer.access);
+    Connection connection(transfer.access, transfer.most_bytes);
     int rc = 0;
     const auto remote = find_remote(repo.get(), transfer, rc);
     if (rc != 0) throw git_err("git_remote_lookup failed", rc);
 
+    // From a folder on this computer, libgit2 packs the objects itself, a megabyte at a time.
+    std::error_code ignored;
+    const std::string from = git_remote_url(remote.get());
+    const bool is_folder =
+        from.starts_with("file://") ||
+        std::filesystem::exists(std::u8string(from.begin(), from.end()), ignored);
+    const MemoryLimit memory(
+        transfer.most_bytes && !is_folder ? std::optional(kLargestPiece) : transfer.most_bytes
+    );
     git_fetch_options options{};
     rc = git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION);
     if (rc != 0) throw git_err("git_fetch_options_init failed", rc); // LCOV_EXCL_LINE
@@ -635,6 +723,7 @@ class InProcessRemoteGit final : public RemoteGit {
     } else if (rc == 0) {
       rc = git_remote_fetch(remote.get(), nullptr, &options, nullptr);
     }
+    if (rc != 0 && (connection.too_big() || memory.reached())) throw TransferTooBigError();
     if (rc != 0) throw git_err("git_remote_fetch failed", rc);
 
     // Only known while connected.
@@ -644,6 +733,20 @@ class InProcessRemoteGit final : public RemoteGit {
       branch = trim_ref_prefix(name.ptr, "refs/heads/");
     git_buf_dispose(&name);
     return branch;
+  }
+
+  std::vector<std::string> list(const RemoteTransfer& transfer, const std::string& prefix)
+      override {
+    const auto repo = open_repository(transfer.git_directory);
+    // Before the remote, which points at it.
+    Connection connection(transfer.access);
+    int rc = 0;
+    const auto remote = find_remote(repo.get(), transfer, rc);
+    if (rc != 0) throw git_err("git_remote_lookup failed", rc);
+    const auto callbacks = connection.callbacks();
+    rc = connect_remote(remote.get(), GIT_DIRECTION_FETCH, callbacks, connection);
+    if (rc != 0) throw git_err("git_remote_connect failed", rc);
+    return names_there(remote.get(), prefix);
   }
 
   PushResult push(const RemoteTransfer& transfer, const std::string& branch) override {

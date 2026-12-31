@@ -3936,6 +3936,53 @@ private void test_preferences_lead_to_keeping_cards_safe() {
     f.destroy();
 }
 
+private void test_a_phone_is_added_once_home_syncs() {
+    var f = new WindowFixture();
+    var api = new FakeHomeInvitationApi();
+    f.api = api;
+    var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
+    f.open_loaded();
+    api.home_project = home;
+    f.controller().reload_everything.begin();
+    av_settle();
+    f.window.activate_action("add-device", null);
+    var asking = f.wait_for_dialog();
+    assert(asking.heading == "Home Isn't Synced Yet");
+    av_answer(asking, "sync");
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    assert(wait_for_condition(() => {
+        // libadwaita 1.5 ignores this while the dialog is still opening.
+        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
+        return f.window.get_visible_dialog() == null;
+    }));
+
+    home.git_remote_url = "git@git.example.com:alice/home.git";
+    f.controller().reload_everything.begin();
+    av_settle();
+    api.becomes("waiting_for_device");
+    f.window.activate_action("add-device", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    var dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
+    assert(wait_for_condition(() => dialog.qr.visible));
+    assert(wait_for_condition(() => {
+        if (f.window.get_visible_dialog() == dialog) dialog.force_close();
+        return api.cancelled.size == 1;
+    }));
+
+    // A project left behind leads to the same setup.
+    api.listed = new Gee.ArrayList<HolderLinux.Project>();
+    api.listed.add(new HolderLinux.Project("p2", "Garden", "encrypted_git", "/tmp/p2", 1, 1));
+    f.window.activate_action("add-device", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.AddDeviceDialog));
+    dialog = (HolderLinux.AddDeviceDialog) f.window.get_visible_dialog();
+    api.becomes("sent", "Pixel");
+    assert(wait_for_condition(() => dialog.sync_btn.visible));
+    dialog.sync_btn.clicked();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
+    ((!) f.window.get_visible_dialog()).force_close();
+    f.destroy();
+}
+
 private void test_the_recovery_file_is_always_homes() {
     var f = new WindowFixture();
     var home = new HolderLinux.Project("h1", "Home", "encrypted_git", "/tmp/h1", 1, 1) { is_home = true };
@@ -3944,12 +3991,12 @@ private void test_the_recovery_file_is_always_homes() {
     f.controller().reload_everything.begin();
     av_settle();
     assert(f.controller().get_current_project().project_id != "h1");
-    // With nothing online, it says what the file needs, and leads to the setup.
+    // With nothing synced, it says what the file needs, and leads to the setup.
     f.window.activate_action("save-recovery-file", null);
     var asking = f.wait_for_dialog();
     // The other project is on a server, but Home has its key.
-    assert(asking.heading == "Home Isn't Online Yet");
-    av_answer(asking, "online");
+    assert(asking.heading == "Home Isn't Synced Yet");
+    av_answer(asking, "sync");
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.KeepSafeDialog));
     ((!) f.window.get_visible_dialog()).force_close();
     assert(f.api.last_exported_project_id != "h1");
@@ -3959,7 +4006,7 @@ private void test_the_recovery_file_is_always_homes() {
     f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "home.holder"));
     f.window.activate_action("save-recovery-file", null);
     asking = f.wait_for_dialog();
-    assert(asking.heading == "Your Cards Aren't Online Yet");
+    assert(asking.heading == "Your Cards Aren't Synced Yet");
     av_answer(asking, "save");
     // The file opens only a copy of the folder, which is hidden on most systems.
     var home_kept = home.root_path;
@@ -4562,6 +4609,7 @@ internal void register_window_tests() {
                 test_projects_from_another_device_appear_and_missing_ones_are_mentioned);
     av_add_test("/app_views/window/card_clicked_while_opening",
                 test_a_card_clicked_while_its_project_opens_stays_open);
+    av_add_test("/app_views/window/add_device", test_a_phone_is_added_once_home_syncs);
     av_add_test("/app_views/window/home_that_went",
                 test_a_home_that_became_part_of_another_is_followed_with_the_text_being_written);
     av_add_test("/app_views/window/use_my_home", test_the_home_a_person_already_has_is_taken_on);

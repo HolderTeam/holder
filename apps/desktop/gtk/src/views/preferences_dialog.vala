@@ -43,7 +43,8 @@ public class PreferencesDialog : SettingsDialog {
         add_category(build_editor_page(), "Display and whitespace");
         if (languages != null) add_category((!) languages, "Translation and scans");
         add_category(build_sync_page(sync_groups), "Safe copies and devices");
-        add_category(build_privacy_page(), "Unsaved copies");
+        privacy_page = build_privacy_page();
+        add_category(privacy_page, "Unsaved copies and Assistant permissions");
     }
 
     private static Adw.PreferencesPage new_page(string name, string title, string icon_name) {
@@ -266,6 +267,8 @@ public class PreferencesDialog : SettingsDialog {
         page.add(whitespace_group);
         return page;
     }
+
+    internal Adw.PreferencesPage privacy_page { get; private set; }
 
     private Adw.PreferencesPage build_privacy_page() {
         var page = new_page("privacy", "Privacy", "channel-secure-symbolic");

@@ -2,6 +2,7 @@
 
 #include "git/GitOps.h"
 #include "model/Identity.h"
+#include "model/Milestone.h"
 #include "model/Project.h"
 #include "platform/Db.h"
 #include "platform/Fs.h"
@@ -44,6 +45,33 @@ struct PersonMatch {
   bool preferred = false;
   std::vector<CardEvidence> cards;
   long long card_count = 0;
+};
+
+struct PersonBriefing {
+  struct CardLink {
+    std::string card_id;
+    std::string title;
+    std::string role;
+    long long updated_at;
+  };
+  struct ResourceClaim {
+    std::string resource_id;
+    std::string label;
+    std::string claim_id;
+    std::string role;
+    long long updated_at;
+  };
+  std::vector<CardLink> recent_cards;
+  std::vector<ResourceClaim> recent_resources;
+  std::vector<model::Milestone> recorded_days;
+  std::vector<model::Milestone> recorded_instants;
+  std::vector<model::Milestone> unconfirmed_days;
+  std::vector<model::Milestone> unconfirmed_instants;
+  std::vector<model::Milestone> upcoming_days;
+  std::vector<model::Milestone> upcoming_instants;
+  std::vector<model::Milestone> responsible;
+  std::vector<model::Milestone> promised_to;
+  std::vector<std::string> more;
 };
 
 class IdentityStore {
@@ -106,6 +134,15 @@ class IdentityStore {
       int limit
   );
   std::vector<model::Identity> find_by_name(const std::string& project_id, const std::string& name);
+  PersonBriefing briefing(
+      const std::string& project_id,
+      const std::string& identity_id,
+      const std::string& since,
+      const std::string& as_of,
+      const std::string& until,
+      const std::optional<std::string>& viewer_id,
+      int limit
+  );
   std::vector<PersonMatch> search(
       const std::string& project_id,
       const std::string& query,

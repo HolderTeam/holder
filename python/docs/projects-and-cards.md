@@ -201,8 +201,9 @@ from holder import MilestoneDate, MilestonePerson
 
 def record_meeting(card, alice_id, bob_id):
     card.milestones.create(
+        kind="meeting",
         description="Discuss the paper",
-        dates=[MilestoneDate("start", date(2026, 6, 1))],
+        dates=[MilestoneDate("occurred", date(2026, 6, 1))],
         people=[MilestonePerson(p, "participant") for p in (alice_id, bob_id)],
     )
     draft = card.milestones.create(
@@ -219,18 +220,41 @@ def record_meeting(card, alice_id, bob_id):
 ```
 
 The draft now has a due date. The review remains undated. Both retain
-their original roles. To find what Bob still owes Alice on this card, check
-the outcome and both roles on the same milestone.
+their original roles. To find what Bob still owes Alice across all live cards
+in the project, query both roles on the same milestone. Switch Bob's role to
+`promised_to` to find the undated review he is waiting for.
 
 ```python
-for milestone in card.milestones:
-    if (milestone.outcome == "outstanding"
-            and MilestonePerson(bob_id, "responsible") in milestone.people
-            and MilestonePerson(alice_id, "promised_to") in milestone.people):
-        print(milestone.description, milestone.card_id, milestone.id)
+from datetime import UTC, date, datetime
+
+for milestone in project.milestones.for_person(
+    bob_id, role="responsible", counterpart_id=alice_id, outcome="outstanding"
+):
+    print(milestone.description, milestone.card_id, milestone.id)
+
+
+def last_meeting(end):
+    meetings = project.milestones.for_person(
+        bob_id, role="participant", counterpart_id=alice_id,
+        kind="meeting", date_role="occurred", end=end,
+    )
+    return next(iter(meetings), None)
+
+last_by_day = last_meeting(date.today())
+last_by_time = last_meeting(datetime.now(UTC).replace(microsecond=0))
 ```
 
-This returns the draft and its source IDs. After Bob sends the draft, use
+A search by day leaves out meetings recorded with a time, and a search by time
+leaves out those with only a day. Compare the two results to find the last
+meeting of all.
+
+Both daemon and embedded workspaces fetch pages as you iterate. The results
+include undated promises unless you supply `date_role`, `start` or `end`.
+Bounds are inclusive and accept calendar days or aware datetimes in separate
+queries. With bounds the latest matching date comes first. Without bounds
+the newest creation comes first. Use `milestone.card` to read the source.
+
+After Bob sends the draft, use
 `draft.update(outcome="completed")`. Alice's review stays open. You can also
 record `"cancelled"` or `"skipped"`, or reopen the draft with
 `draft.update(outcome="outstanding")`. These edits keep the dates and people.
@@ -244,3 +268,44 @@ keep the current outcome.
 Use `milestone.update(people=[...])` to replace the roles or
 `milestone.update(people=[])` to clear them. The dictionary API accepts
 the same pairs as `{"identity_id": alice_id, "role": "responsible"}`.
+
+
+### Before seeing Alice
+
+Given the two people above, Bob can check what to follow up with Alice.
+Use aware datetimes with whole seconds. Both a daemon project and a private
+embedded copy support the same read.
+
+```python
+from datetime import UTC, datetime, timedelta
+
+now = datetime.now(UTC).replace(microsecond=0)
+report = project.briefing(
+    alice_id,
+    viewer_id=bob_id,
+    since=(now - timedelta(days=30)).astimezone(),
+    as_of=now.astimezone(),
+    until=(now + timedelta(days=7)).astimezone(),
+)
+for item in report.promised_to:
+    print("I owe Alice", item.description, item.card_id, item.milestone_id)
+for item in report.responsible:
+    print("Waiting for Alice", item.description, item.card_id, item.milestone_id)
+for item in report.recent_cards:
+    print(item.role, item.title, item.card_id)
+for item in report.recent_resources:
+    print(item.role, item.label, item.resource_id, item.claim_id)
+if report.more:
+    print("More results available in", ", ".join(report.more))
+```
+
+The role is always Alice's. Omit `viewer_id` to see her work with anyone.
+The time window filters recent sources and meetings. Open work remains
+visible even if it is overdue or has no date. Check `recorded_days` and
+`recorded_instants` for past occurrences. A planned start before `as_of`
+with no recorded occurrence appears in `unconfirmed_days` or
+`unconfirmed_instants` while the meeting is outstanding. Attendance is
+unknown. Check `upcoming_days` and `upcoming_instants` for plans starting
+at or after `as_of`, including all-day plans for that day. Each list has its own
+`limit` of 1–20 items, default 5. Use `project.cards.get(item.card_id)` or
+`project.resources.get(item.resource_id)` to open the evidence.

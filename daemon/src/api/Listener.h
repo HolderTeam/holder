@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ai/NudgeWording.h"
+#include "api/AiTagAssignments.h"
 #include "api/ConcurrencyProfile.h"
 #include "api/Session.h"
 #include "card/CardStore.h"
@@ -33,6 +34,9 @@ class SessionManager;
 namespace holder::github {
 struct GitHubSharing;
 }
+namespace holder::home {
+class DeviceInvitations;
+}
 
 namespace holder::api {
 
@@ -62,7 +66,8 @@ class Listener {
       const mcp::Access* mcp_access = nullptr,
       TranslationPreviewJobs* translation_jobs = nullptr,
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
-      github::GitHubSharing* github_sharing = nullptr
+      github::GitHubSharing* github_sharing = nullptr,
+      home::DeviceInvitations* device_invitations = nullptr
   );
 
   BoundInfo start();
@@ -108,6 +113,7 @@ class Listener {
   TranslationPreviewJobs* translation_jobs_;
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
+  home::DeviceInvitations* device_invitations_;
   std::mutex event_service_mutex_;
   std::shared_ptr<holder::api::support::EventService> events_;
   // Only when the caller supplied git_ops_; otherwise each worker has its own.
@@ -116,6 +122,7 @@ class Listener {
   std::unique_ptr<holder::git::ExecutorGitOps> executor_git_ops_;
   std::unique_ptr<holder::core::SerialExecutor> ai_runtime_executor_;
   std::unique_ptr<holder::ai::NudgeWording> nudge_wording_;
+  TagAssignments tag_assignments_;
 
   mutable std::mutex ingress_queue_mutex_;
   std::condition_variable ingress_queue_cv_;
