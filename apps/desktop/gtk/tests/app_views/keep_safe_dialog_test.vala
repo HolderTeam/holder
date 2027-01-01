@@ -235,10 +235,11 @@ private GuidedSetupFixture only_home() {
     f.api.shelf.remove_at(3);
     f.api.shelf.remove_at(2);
     f.api.shelf.remove_at(0);
-    // Older libadwaita never says that a dialog closed which hadn't been drawn yet.
+    // Older libadwaita never says that a dialog closed which hadn't been drawn yet. A Mac may not
+    // draw a window in the background, and doesn't need to.
     var frames = 0;
     f.dialog.add_tick_callback(() => { return ++frames < 3; });
-    assert(wait_for_condition(() => frames >= 3, 5000));
+    wait_for_condition(() => frames >= 3, 1000);
     return f;
 }
 

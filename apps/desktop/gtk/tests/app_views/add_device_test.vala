@@ -157,7 +157,7 @@ private void test_a_phone_is_added_by_its_number() {
     assert(wait_for_condition(() => f.api.typed.size == 2));
     f.api.becomes("sent", "Pixel <3");
     assert(wait_for_condition(() => f.dialog.done_btn.visible));
-    assert(wait_for_condition(() => f.dialog.done_btn.has_focus)); // So Enter presses it.
+    assert(wait_for_condition(() => f.dialog.done_btn.is_focus())); // So Enter presses it.
     assert(f.dialog.note_text.has_prefix("“Pixel <3” can open your Home now."));
     assert(!f.dialog.again_btn.visible && !f.dialog.number.visible);
     f.close();
@@ -184,9 +184,9 @@ private void test_why_a_phone_was_not_added_is_said() {
         if (status == "two_devices") {
             // An Enter meant for the number would hide the warning.
             av_settle();
-            assert(!f.dialog.again_btn.has_focus);
+            assert(!f.dialog.again_btn.is_focus());
         } else {
-            assert(wait_for_condition(() => f.dialog.again_btn.has_focus));
+            assert(wait_for_condition(() => f.dialog.again_btn.is_focus()));
         }
         assert(f.dialog.note_text == HolderLinux.AddDeviceText.ended(f.api.now));
         assert(!f.dialog.qr.visible && !f.dialog.number.visible && !f.dialog.done_btn.visible);
