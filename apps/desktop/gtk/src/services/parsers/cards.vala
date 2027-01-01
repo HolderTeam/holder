@@ -114,9 +114,24 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
             var titles = row.has_member("source_titles") ? row.get_array_member("source_titles") : null;
             if (grant.target_id == "" || grant.target_title.strip() == "" || titles == null ||
                 titles.get_length() != ids.length || ids.length == 0 || ids.length > (summary ? 8 : 16) ||
-                (summary && (grant.max_calls != ids.length || grant.max_changes != ids.length)) ||
                 grant.target_id in ids)
                 throw new ApiError.PROTOCOL("Invalid assignment destination or limits");
+            if (summary) {
+                string[] skipped = {};
+                if (row.has_member("too_long_card_ids")) {
+                    var long_ids = row.get_array_member("too_long_card_ids");
+                    for (uint i = 0; i < long_ids.get_length(); i++) {
+                        var id = long_ids.get_string_element(i);
+                        if (!(id in ids) || id in skipped)
+                            throw new ApiError.PROTOCOL("Invalid skipped summary source");
+                        skipped += id;
+                    }
+                }
+                int eligible = ids.length - skipped.length;
+                if (grant.max_calls != eligible || grant.max_changes != eligible)
+                    throw new ApiError.PROTOCOL("Invalid summary limits");
+                grant.too_long_card_ids = skipped;
+            }
             string[] sources = {};
             for (uint i = 0; i < titles.get_length(); i++) sources += titles.get_string_element(i);
             grant.source_titles = sources;

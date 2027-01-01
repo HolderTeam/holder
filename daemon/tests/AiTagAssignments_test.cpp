@@ -275,6 +275,52 @@ TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime"
     CHECK(prompts.size() == 1);
   }
 
+  SECTION("Preview and execution count title and body bytes together") {
+    holder::test::create_card_fixture(cards, "edge", "garden", "é", std::string(4094, 'x'), 5);
+    holder::test::create_card_fixture(cards, "over", "garden", "ë", std::string(4095, 'z'), 6);
+    summaries.card_ids = {"edge", "over"};
+    const auto grant = preview_summaries();
+    CHECK(grant.too_long_card_ids == std::vector<std::string>{"over"});
+    CHECK(grant.max_calls == 1);
+    CHECK(grant.max_changes == 1);
+    CHECK(prompts.empty());
+    const auto result = run_summaries(grant);
+    CHECK(result.too_long_card_ids == grant.too_long_card_ids);
+    CHECK(result.status == "completed");
+    CHECK(result.processed == 2);
+    CHECK(result.changed == 1);
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts.front().find("zzzz") == std::string::npos);
+    CHECK(history().changes.at(1).status == "review");
+  }
+
+  SECTION("All sources too long means zero calls, even if a client starts the job") {
+    holder::test::create_card_fixture(cards, "long", "garden", "Rain", std::string(4096, 'a'), 5);
+    summaries.card_ids = {"long"};
+    const auto grant = preview_summaries();
+    CHECK(grant.too_long_card_ids == summaries.card_ids);
+    CHECK(grant.max_calls == 0);
+    CHECK(grant.max_changes == 0);
+    const auto result = run_summaries(grant);
+    CHECK(result.status == "completed");
+    CHECK(result.calls == 0);
+    CHECK(result.changed == 0);
+    CHECK(prompts.empty());
+  }
+
+  SECTION("Summary length counts decoded Unicode characters, including JSON escapes") {
+    const bool escape = GENERATE(false, true);
+    std::string body;
+    for (int i = 0; i < 512; ++i)
+      body += "🌱";
+    summary_answer = nlohmann::json{{"summary", body + "ა"}}.dump(-1, ' ', escape);
+    CHECK(run_summaries(preview_summaries()).changed == 0);
+    summary_answer = nlohmann::json{{"summary", body}}.dump(-1, ' ', escape);
+    CHECK(run_summaries(preview_summaries()).changed == 1);
+    const auto created = history().changes.at(0).card_id;
+    CHECK(holder::contract::get_card(core, "garden", created).content == body);
+  }
+
   SECTION("The model can supply only a short summary body") {
     std::vector<std::string> invalid{
         "null",

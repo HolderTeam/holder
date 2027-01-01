@@ -485,6 +485,9 @@ class AiSummaryPermission(Record):
     """Preview, running, locked, or a terminal outcome. See History for individual cards."""
     confirmation: str
     """Single-use confirmation returned only for preview or a resumable lock."""
+    too_long_card_ids: list[str]
+    """Selected notes over 4,096 UTF-8 bytes for title and body together, in selection order.
+    They are skipped without a model call and excluded from both limits."""
 
 
 class AiSummaryPermissions(Record):

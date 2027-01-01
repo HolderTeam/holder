@@ -465,9 +465,10 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
     std::chrono::milliseconds timeout,
-    std::string_view format
+    const SuggestionOptions& suggestion
 ) {
-  if (stop.load() || timeout.count() <= 0) return std::nullopt;
+  if (stop.load() || timeout.count() <= 0 || suggestion.max_tokens <= 0) return std::nullopt;
+  const auto& format = suggestion.format;
   std::string model;
   if (preferred_model) {
     if (!can_generate_local_suggestion(*preferred_model)) return std::nullopt;
@@ -557,7 +558,7 @@ std::optional<std::string> LocalModelRunner::generate_local_suggestion(
   };
   const auto info = post("/api/show", {{"model", model}}, 2 * 1024 * 1024);
   if (!installed_model(info)) return std::nullopt;
-  nlohmann::json options{{"num_predict", 80}};
+  nlohmann::json options{{"num_predict", suggestion.max_tokens}};
   {
     // Switching the context size can reload the model just to write a title.
     // Leave suggestion-only models at their usual allocation.

@@ -42,7 +42,7 @@ class LocalModelRunner {
       const std::atomic<bool>& stop,
       std::optional<std::string_view> preferred_model = std::nullopt,
       std::chrono::milliseconds timeout = std::chrono::seconds(5),
-      std::string_view format = {}
+      const SuggestionOptions& suggestion = {}
   );
   bool stream_generate(
       const std::string& model,

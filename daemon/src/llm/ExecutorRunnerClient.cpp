@@ -86,11 +86,11 @@ std::optional<std::string> ExecutorRunnerClient::generate_local_suggestion(
     const std::atomic<bool>& stop,
     std::optional<std::string_view> preferred_model,
     std::chrono::milliseconds timeout,
-    std::string_view format
+    const SuggestionOptions& suggestion
 ) {
   // An optional suggestion has its own deadline and must not queue behind a chat stream.
-  return inner_ ? inner_->generate_local_suggestion(prompt, stop, preferred_model, timeout, format)
-                : std::nullopt;
+  if (!inner_) return std::nullopt;
+  return inner_->generate_local_suggestion(prompt, stop, preferred_model, timeout, suggestion);
 }
 
 } // namespace holder::llm

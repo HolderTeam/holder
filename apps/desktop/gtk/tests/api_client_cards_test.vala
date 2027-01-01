@@ -697,7 +697,9 @@ private void test_tag_assignment_endpoints() {
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.has_suffix("/ai/link-assignments/one%20task/stop") && !grant.active());
 
-    var summary_response = link_response.replace("target_id", "parent_id").replace("target_title", "parent_title");
+    var summary_response = link_response.replace("target_id", "parent_id").replace("target_title", "parent_title")
+        .replace("\"max_calls\":2,\"max_changes\":2",
+                 "\"max_calls\":1,\"max_changes\":1,\"too_long_card_ids\":[\"rose\"]");
     transport.enqueue_read(200, summary_response);
     done = false;
     client.preview_summaries.begin("garden", {"peas", "rose"}, "dest", "auto-local", "acorn", (obj, res) => {
@@ -706,6 +708,7 @@ private void test_tag_assignment_endpoints() {
     });
     assert(wait_for_condition(() => done));
     assert(transport.last_uri.has_suffix("/ai/summary-assignments/preview") && grant.summaries());
+    assert(grant.max_calls == 1 && grant.max_changes == 1 && "rose" in grant.too_long_card_ids);
     assert(grant.target_id == "dest" && grant.target_title == "Plants");
     transport.enqueue_read(200, summary_response.replace("preview", "locked"));
     done = false;

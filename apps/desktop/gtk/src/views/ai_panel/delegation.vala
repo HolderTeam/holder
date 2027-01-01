@@ -301,24 +301,39 @@ internal class DelegationView : Gtk.Box {
         string[] names = {};
         for (int i = 0; i < grant.card_ids.length; i++) {
             string id = grant.card_ids[i];
-            if (grant.kind != AssignmentKind.TAGS) names += "“%s” · %s".printf(grant.source_titles[i], id);
-            else if (note_titles.has_key(id)) names += note_titles[id];
+            if (grant.kind != AssignmentKind.TAGS) {
+                string name = "“%s” · %s".printf(grant.source_titles[i], id);
+                names += id in grant.too_long_card_ids ? "Too long · " + name : name;
+            } else if (note_titles.has_key(id)) names += note_titles[id];
             else names += id;
         }
         return names;
     }
+
+    private const string SUMMARY_LIMIT = "The limit is about 4,000 characters including the title, " +
+        "or fewer in some languages.";
 
     private async void confirm(AssignmentPermission grant) {
         var service = api;
         var retry = grant.status == "locked";
         if (service == null || launching) return;
         var contents = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+        int skipped = grant.too_long_card_ids.length;
+        if (grant.summaries() && grant.max_calls == 0) {
+            var notice = new Adw.AlertDialog("No notes fit the summary limit",
+                "Choose shorter notes. " + SUMMARY_LIMIT + " Nothing has been sent to the assistant.");
+            notice.add_response("close", "Close");
+            notice.set_close_response("close");
+            yield notice.choose(this.get_parent(), null);
+            return;
+        }
         contents.append(caption(description(grant)));
         var cloud = AiRunTarget.is_cloud(grant.runner_id);
         if (cloud) {
             string extra = grant.links() ? " with the destination title" : " with the permitted tags";
             if (grant.summaries()) extra = "";
-            contents.append(caption("The selected cloud provider will receive each saved source title and body" +
+            string sources = skipped > 0 ? "each eligible source title and body" : "each saved source title and body";
+            contents.append(caption("The selected cloud provider will receive " + sources +
                 extra + ", one note at a time. You can block cloud AI for this project in Config."));
         } else contents.append(caption("Small on-device models make more mistakes. Check the changes afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
@@ -328,9 +343,14 @@ internal class DelegationView : Gtk.Box {
                 "It skips titles already in use under this parent. Check summaries for mistakes."));
         if (grant.kind != AssignmentKind.TAGS) contents.append(caption("Source notes"));
         foreach (var name in source_names(grant)) contents.append(caption(name));
-        var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?",
-            grant.summaries() ? "Existing cards stay unchanged. Limits include all retries."
-                              : "Leave uncertain matches for review. Limits include all retries.", contents,
+        string details = grant.summaries() ? "Existing cards stay unchanged. Limits include all retries."
+                                           : "Leave uncertain matches for review. Limits include all retries.";
+        if (skipped > 0) {
+            string warning = skipped == 1 ? "One note is too long and will be skipped."
+                : "%d notes are too long and will be skipped.".printf(skipped);
+            details = warning + " " + SUMMARY_LIMIT + "\n\n" + details;
+        }
+        var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?", details, contents,
             retry ? "Resume" : "Allow once and start");
         if ((yield popup.choose(this.get_parent(), null)) != "ok" || service != api || launching) return;
         if (!retry && (project_id != grant.project_id || busy())) return;

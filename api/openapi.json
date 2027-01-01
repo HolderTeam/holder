@@ -27479,6 +27479,14 @@
             "type": "string",
             "title": "Confirmation",
             "description": "Single-use confirmation returned only for preview or a resumable lock."
+          },
+          "too_long_card_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Too Long Card Ids",
+            "description": "Selected notes over 4,096 UTF-8 bytes for title and body together, in selection order.\nThey are skipped without a model call and excluded from both limits."
           }
         },
         "additionalProperties": false,
@@ -27501,7 +27509,8 @@
           "changed",
           "processed",
           "status",
-          "confirmation"
+          "confirmation",
+          "too_long_card_ids"
         ],
         "title": "AiSummaryPermission",
         "description": "One temporary permission. The daemon fixes the selection and all limits before launch."
