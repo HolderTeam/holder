@@ -122,7 +122,7 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
     override fun onCleared() {
         // The rest needs no screen.
         val state = (flow.step.value as? JoinHomeStep.Joining)?.state
-        if (state is JoinState.Fetching || state is JoinState.Switching) GitSyncScheduler.enqueueSoon(getApplication())
+        if (state is JoinState.Fetching || state is JoinState.Switching || state is JoinState.TooLateToCancel) GitSyncScheduler.enqueueSoon(getApplication())
     }
 
     private suspend fun access(owner: String, repo: String, signIn: Boolean): HomeAccess {
@@ -452,6 +452,11 @@ private fun ColumnScope.Joining(
         is JoinState.NotRemoved -> {
             Trouble("That Home couldn't be removed again: ${state.reason}")
             Text("Delete it in your list of projects, or Holder may still finish joining it.")
+            Button(onClick = onDone) { Text("Done") }
+        }
+        JoinState.TooLateToCancel -> {
+            Text("It's too late to cancel. The other devices that share this phone's Home may already know that it moves.")
+            Text("Nothing is lost. Holder finishes the move by itself as soon as it can reach both Homes.")
             Button(onClick = onDone) { Text("Done") }
         }
         // The step before this one shows it.

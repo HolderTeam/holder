@@ -40,6 +40,8 @@ sealed interface JoinState {
     data class NotLetIn(val reason: String) : JoinState
     /** The person cancelled, but Home couldn't be removed, so Holder may still finish joining it. */
     data class NotRemoved(val reason: String) : JoinState
+    /** The person cancelled, but this phone's other devices may have been told where its Home goes. The background sync finishes it. */
+    data object TooLateToCancel : JoinState
 }
 
 /** What joining needs from [HolderNative]. Each waits, often for the network. */
@@ -185,7 +187,9 @@ suspend fun joinMyHome(
         }
         report(JoinState.Joined)
     } catch (error: Exception) {
-        if (error is JoiningGivenUp) (removeAgain() as? Exception)?.let { report(JoinState.NotRemoved(reasonOf(it))) }
+        if (error is JoiningGivenUp) (removeAgain() as? Exception)?.let {
+            report(if (it is ConflictException) JoinState.TooLateToCancel else JoinState.NotRemoved(reasonOf(it)))
+        }
         if (error is CancellationException) throw error
         report(if (error is AccessDeniedException) JoinState.NotLetIn(reasonOf(error)) else JoinState.Failed(reasonOf(error)))
     }

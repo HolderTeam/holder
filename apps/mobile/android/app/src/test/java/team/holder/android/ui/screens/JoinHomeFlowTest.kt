@@ -308,7 +308,7 @@ class JoinHomeFlowTest {
     }
 
     @Test
-    fun `a phone whose Home syncs hears why it can't`() = test {
+    fun `a phone that has this Home already hears so`() = test {
         val flow = flow()
         flow.open("mine", 0)
         assertEquals("This device already has this Home", flow.reach<JoinHomeStep.Stopped>().reason)

@@ -282,10 +282,22 @@ ProjectSettings change_settings(
 
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
-  const auto list_lock = holder::home::project_is_removed(context.db, project_id);
   // A Home that another device made can be: one that was opened here and isn't wanted after all.
-  if (holder::home::is_home(project))
-    throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
+  // Unless the person's other devices are on their way to it.
+  const auto check = [&] {
+    if (holder::home::is_home(project))
+      throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
+    if (holder::home::is_moving_to(context.db, project_id))
+      throw Conflict("this device's Home is already moving into that one");
+  };
+  check();
+  const auto list_lock = holder::home::project_is_removed(context.db, project_id);
+  std::optional<holder::git::RealGitOps> own_git;
+  auto& git = context.git != nullptr ? *context.git : own_git.emplace();
+  const auto home_lock = git.lock_operation(
+      holder::home::own_home_folder(context.db).value_or(project.root_path)
+  );
+  check();
   if (project.project_key_id && holder::home::key_came_along(project))
     holder::privacy::remove_project_key(project_id, *project.project_key_id);
   holder::platform::Tx transaction(context.db);

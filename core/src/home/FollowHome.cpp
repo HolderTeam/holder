@@ -119,7 +119,12 @@ bool tell_other_devices(
   // The same again if it is there, which saves it if Holder was stopped before it had.
   auto record = get_home_record(*own, kMovedRecords, chosen_id);
   if (!record) record = record_for_other_devices(db, git, *own, *projects.get(chosen_id), now);
-  put_home_record(git, *own, kMovedRecords, chosen_id, std::move(*record));
+  {
+    // Removing the chosen Home looks for the record under the same lock (is_moving_to).
+    const auto lock = git.lock_operation(own->root_path);
+    if (!projects.get(chosen_id)) throw ConflictError("that Home isn't on this device any more");
+    put_home_record(git, *own, kMovedRecords, chosen_id, std::move(*record));
+  }
   sync(own->project_id, false);
   return true;
 }
@@ -186,6 +191,18 @@ void take_in_what_is_here(holder::platform::Db& db, const Project& home) {
     take_in_later(home, other->project_id);
     return;
   }
+}
+
+bool is_moving_to(holder::platform::Db& db, const std::string& project_id) {
+  const auto own = own_home(db);
+  if (!own || own->project_id == project_id || !has_key(*own)) return false;
+  const auto there = moved_to(*own);
+  return there && there->id == project_id;
+}
+
+std::optional<std::string> own_home_folder(holder::platform::Db& db) {
+  const auto own = own_home(db);
+  return own ? std::make_optional(own->root_path) : std::nullopt;
 }
 
 bool shares_cards_with_own_home(holder::platform::Db& db, const Project& project) {

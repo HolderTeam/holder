@@ -4089,7 +4089,8 @@ ProjectSettings update_project_settings(
 /// projects does not bring it back; making it again does. Returns the project as it was.
 ///
 /// This device's Home can't be removed: a Conflict. It holds what opens the person's other
-/// projects.
+/// projects. Nor can a Home that it is becoming part of, once the person's other devices may have
+/// been told.
 /// @throws NotFound, Conflict
 Project delete_project(holder_context& context, std::string project_id);
 

@@ -100,8 +100,9 @@ def sync_detailed(
     If the Home this device made syncs, the person's other devices have it too. Both Homes sync first,
     which uses
     the network. If they can't, it fails without being a Conflict, and can be tried again. The other
-    devices then follow at their next sync, and bring
-    what they hadn't sent. That Home's repository stays on its server.
+    devices then
+    follow at their next sync, and bring what they hadn't sent. That Home's repository stays on its
+    server.
 
     If the key of the Home this device made is gone, what this device's database can still tell moves:
     cards,
@@ -157,8 +158,9 @@ def sync(
     If the Home this device made syncs, the person's other devices have it too. Both Homes sync first,
     which uses
     the network. If they can't, it fails without being a Conflict, and can be tried again. The other
-    devices then follow at their next sync, and bring
-    what they hadn't sent. That Home's repository stays on its server.
+    devices then
+    follow at their next sync, and bring what they hadn't sent. That Home's repository stays on its
+    server.
 
     If the key of the Home this device made is gone, what this device's database can still tell moves:
     cards,
@@ -209,8 +211,9 @@ async def asyncio_detailed(
     If the Home this device made syncs, the person's other devices have it too. Both Homes sync first,
     which uses
     the network. If they can't, it fails without being a Conflict, and can be tried again. The other
-    devices then follow at their next sync, and bring
-    what they hadn't sent. That Home's repository stays on its server.
+    devices then
+    follow at their next sync, and bring what they hadn't sent. That Home's repository stays on its
+    server.
 
     If the key of the Home this device made is gone, what this device's database can still tell moves:
     cards,
@@ -264,8 +267,9 @@ async def asyncio(
     If the Home this device made syncs, the person's other devices have it too. Both Homes sync first,
     which uses
     the network. If they can't, it fails without being a Conflict, and can be tried again. The other
-    devices then follow at their next sync, and bring
-    what they hadn't sent. That Home's repository stays on its server.
+    devices then
+    follow at their next sync, and bring what they hadn't sent. That Home's repository stays on its
+    server.
 
     If the key of the Home this device made is gone, what this device's database can still tell moves:
     cards,

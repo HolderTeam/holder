@@ -209,6 +209,18 @@ class JoinMyHomeTest {
     }
 
     @Test
+    fun `a cancel after the other devices were told comes too late`() {
+        val steps = Steps(uses = listOf(IOException("no network"))).apply { remove = ConflictException("conflict: moving") }
+        val seen = mutableListOf<JoinState>()
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                joinMyHome("code", "Pixel", 0, steps, { clock }, { if ("use home" in steps.calls) throw JoiningGivenUp() }, {}) { seen += it }
+            }
+        }
+        assertEquals(JoinState.TooLateToCancel, seen.last())
+    }
+
+    @Test
     fun `a Home that can't be opened goes again`() = runBlocking<Unit> {
         val steps = Steps(fetches = listOf(DataCorruptedException("not Home's key")))
         assertEquals(JoinState.Failed("not Home's key"), join(steps).last())

@@ -22,10 +22,10 @@ import team.holder.android.sync.JoiningGivenUp
 import team.holder.android.sync.sinceBoot
 import team.holder.android.ui.githubErrorMessage
 
-/** What the screen for joining Home from another device shows. */
 /** This phone's Home before it joins another, and how many cards it has, if that's known. */
 data class OwnHome(val cards: Int?, val syncs: Boolean)
 
+/** What the screen for joining Home from another device shows. */
 sealed interface JoinHomeStep {
     data object Start : JoinHomeStep
     /** [hint] is about what the camera saw last. */

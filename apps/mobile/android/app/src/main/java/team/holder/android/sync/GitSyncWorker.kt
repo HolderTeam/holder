@@ -146,7 +146,12 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             if (only != null) return@runCatching
 
             // Its cards may have just come. Nothing is lost if this fails: the next run tries again.
-            runCatching { HolderNative.finishJoiningHome() }
+            runCatching { HolderNative.finishJoiningHome() }.onFailure {
+                DiagnosticsLog.append(
+                    logFile,
+                    DiagnosticsEntry(System.currentTimeMillis() / 1000, "Joining Home isn't finished: ${it.message}"),
+                )
+            }
 
             // Devices whose person lost access. Its own failures never count as sync failures:
             // they don't stop syncing, and the next run tries again.

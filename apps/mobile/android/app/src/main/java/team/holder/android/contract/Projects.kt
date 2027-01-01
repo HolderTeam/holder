@@ -311,8 +311,8 @@ object Projects {
      * Home that hasn't been fetched yet. A project that isn't a Home is InvalidArgument.
      *
      * If the Home this device made syncs, the person's other devices have it too. Both Homes sync first, which uses
-     * the network. If they can't, it fails without being a Conflict, and can be tried again. The other devices then follow at their next sync, and bring
-     * what they hadn't sent. That Home's repository stays on its server.
+     * the network. If they can't, it fails without being a Conflict, and can be tried again. The other devices then
+     * follow at their next sync, and bring what they hadn't sent. That Home's repository stays on its server.
      *
      * If the key of the Home this device made is gone, what this device's database can still tell moves: cards,
      * conversations, people, and what is known about attachments. The attachments themselves stay locked, and cards in
@@ -383,7 +383,8 @@ object Projects {
      * The project's files and keys are kept, and its removal is remembered, so that looking for projects does not
      * bring it back; making it again does. Returns the project as it was.
      *
-     * This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+     * This device's Home can't be removed: a Conflict. It holds what opens the person's other projects. Nor can a Home
+     * that it is becoming part of, once the person's other devices may have been told.
      */
     external fun deleteProject(
         contextHandle: Long,

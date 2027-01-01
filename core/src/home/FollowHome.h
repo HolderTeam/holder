@@ -5,6 +5,7 @@
 #include "model/Project.h"
 #include "platform/Db.h"
 
+#include <optional>
 #include <string>
 
 // A Home that syncs can become part of another (home/UseHome.h). Its person's other devices have it
@@ -59,6 +60,12 @@ void follow_home(
 // After this device's Home was fetched, before it is read. Another device may have made a Home part
 // of it that is open here too, as a project of its own. It is then noted as taking that one in.
 void take_in_what_is_here(holder::platform::Db& db, const holder::model::Project& home);
+
+// Whether this device's own Home says that it becomes part of [project_id]. Other devices may have
+// read that, so it can't be taken back. Hold own Home's lock while the answer matters.
+bool is_moving_to(holder::platform::Db& db, const std::string& project_id);
+// The folder of this device's own Home, if it has one.
+std::optional<std::string> own_home_folder(holder::platform::Db& db);
 
 // Whether [project] is a Home that has cards of this device's own one, which hasn't become part of
 // it here yet. Its cards can't be read into the database until then.

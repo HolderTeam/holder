@@ -81,6 +81,8 @@ class JoinHomeScreenTest {
         compose.onNodeWithText("Cancel").assertDoesNotExist()
         step = JoinHomeStep.Joining(JoinState.Stopping)
         sees("Stopping")
+        step = JoinHomeStep.Joining(JoinState.TooLateToCancel)
+        sees("too late to cancel")
         step = JoinHomeStep.Joining(JoinState.Joined)
         tap("Done")
         assertEquals(listOf("scan", "mine", "give up", "added", "back"), calls)

@@ -87,6 +87,8 @@ def sync_detailed(
     bring it back; making it again does. Returns the project as it was.
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+    Nor can a Home
+    that it is becoming part of, once the person's other devices may have been told.
 
     Args:
         project_id (str):
@@ -122,6 +124,8 @@ def sync(
     bring it back; making it again does. Returns the project as it was.
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+    Nor can a Home
+    that it is becoming part of, once the person's other devices may have been told.
 
     Args:
         project_id (str):
@@ -152,6 +156,8 @@ async def asyncio_detailed(
     bring it back; making it again does. Returns the project as it was.
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+    Nor can a Home
+    that it is becoming part of, once the person's other devices may have been told.
 
     Args:
         project_id (str):
@@ -185,6 +191,8 @@ async def asyncio(
     bring it back; making it again does. Returns the project as it was.
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
+    Nor can a Home
+    that it is becoming part of, once the person's other devices may have been told.
 
     Args:
         project_id (str):
