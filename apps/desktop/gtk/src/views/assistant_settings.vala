@@ -24,7 +24,11 @@ public class AssistantSettings : Object {
             box.append(group);
             box.append(problem);
             box.append(buttons);
-            var view = new Adw.ToolbarView() { content = box };
+            // Where the window is too low for it, or an error makes it longer, it scrolls.
+            var scroller = new Gtk.ScrolledWindow() {
+                child = box, hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true
+            };
+            var view = new Adw.ToolbarView() { content = scroller };
             view.add_top_bar(new Adw.HeaderBar());
             child = view;
         }

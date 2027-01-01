@@ -161,7 +161,13 @@ private class Shown : Object {
 
     public Gtk.Widget open(string title) {
         row(title).activated();
-        settle();
+        // libadwaita 1.5 keeps a dialog that is closed in the same moment it opens.
+        bool opened = false;
+        Timeout.add(100, () => {
+            opened = true;
+            return Source.REMOVE;
+        });
+        assert(wait_for_condition(() => opened));
         assert(view.details != null);
         return (!) view.details;
     }
@@ -795,8 +801,25 @@ private void test_provider_plan_recovery_and_unsafe_browser_url() {
     assert(scheduler.pending_with_delay(1000) == 0);
 }
 
+// Warnings still fail the test that logs them, but for one GTK 4.14 logs when a dialog with a field closes.
+private void fail_on_warnings() {
+    Log.set_always_fatal(LogLevelFlags.LEVEL_ERROR);
+    Log.set_writer_func((level, fields) => {
+        var message = "";
+        foreach (var field in fields) {
+            if (field.key == "MESSAGE" && field.length < 0) message = (string) field.value;
+        }
+        if ((level & (LogLevelFlags.LEVEL_WARNING | LogLevelFlags.LEVEL_CRITICAL)) != 0 &&
+            !message.contains("did not receive a focus-out event")) {
+            Test.fail();
+        }
+        return Log.writer_default(level, fields);
+    });
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
+    fail_on_warnings();
     if (!Gtk.init_check()) {
         stdout.printf("Skipping Assistant settings tests: GTK display is unavailable.\n");
         return 0;
