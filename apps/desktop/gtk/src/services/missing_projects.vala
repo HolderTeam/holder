@@ -34,7 +34,6 @@ public interface IMissingProjectsApi : Object {
     public abstract async void remove_project_from_device(string project_id) throws Error;
 }
 
-// How adding a device to this one's Home stands. The statuses keep the contract's names.
 // What the code says of Home, for the person to compare on both screens.
 public class HomeToCompare : Object {
     public string server { get; construct; }
@@ -48,6 +47,7 @@ public class HomeToCompare : Object {
     }
 }
 
+// How adding a device to this one's Home stands. The statuses keep the contract's names.
 public class HomeInvitationState : Object {
     public string invitation_id { get; construct; }
     public string status { get; construct; }

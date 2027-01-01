@@ -340,7 +340,7 @@ internal fun JoinHomeContent(
                     step.home.computer?.let { Fact("Computer", it) }
                     step.home.account?.let { Fact("GitHub account", it) } ?: Fact("Server", step.home.server)
                     step.home.homeCode?.let { Fact("Home", it) }
-                    Text("Look under the code on your computer. If it's somebody else's computer, or they sent you the code, stop here.")
+                    Text("Look under the QR code on your computer. If it's somebody else's computer, or they sent you the code, stop here.")
                     Text(whatYouShare(step.cards))
                     Button(onClick = onItsMine) { Text("Yes, It's the Same") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
