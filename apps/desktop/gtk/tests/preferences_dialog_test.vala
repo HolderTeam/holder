@@ -22,7 +22,7 @@ private void test_preferences_dialog_constructs_appearance_page() {
     view.set_show_line_numbers(true);
 
     var dialog = new HolderLinux.PreferencesDialog(buffer, view, null, null, font_style);
-    assert(dialog.get_title() == "Preferences");
+    assert(dialog.get_title() == (HolderLinux.PLATFORM == "darwin" ? "Settings" : "Preferences"));
     assert(!dialog.custom_font_row.get_active());
     assert(!dialog.custom_font_choice_row.get_visible());
     assert(dialog.custom_font_choice_row.get_title() ==
