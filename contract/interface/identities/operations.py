@@ -28,6 +28,8 @@ from .models import (
     IdentityMatchProposal,
     IdentityMatchReview,
     IdentitySearchHit,
+    MyCommitAuthor,
+    MyCommitAuthorChoice,
     MyIdentity,
     MyIdentityChoice,
     NewClaim,
@@ -56,6 +58,30 @@ def register(contract: Contract) -> None:
         """Remember who I am in this project privately in Home, or on this device until Home is ready.
 
         A stale choice is a conflict. This never changes the person, any claims or Git author details.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/my-commit-author",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable])
+    def get_my_commit_author(
+        project_id: Annotated[ProjectId, Path()],
+        preview: Annotated[Literal["current", "automatic", "anonymous", "git", "github", "pseudonym"], Query()] = "current",
+    ) -> MyCommitAuthor:
+        """Show the next save's public Git fields privately, without changing any settings.
+
+        Preview a different policy before choosing it. A pseudonym preview proposes a random
+        address if this checkout has none. A custom choice supplies both fields directly.
+        """
+
+    @contract.route("PUT", "/projects/{project_id}/my-commit-author",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable, Conflict])
+    def set_my_commit_author(
+        project_id: Annotated[ProjectId, Path()],
+        choice: Annotated[MyCommitAuthorChoice, Body()],
+    ) -> MyCommitAuthor:
+        """Choose future Git credit in this checkout only. No commit, shared claim or access change.
+
+        A stale revision or changed preview is a conflict. Automatic may disclose a different
+        name or address as accounts, remotes or Git configuration change.
         """
 
     @contract.route("POST", "/projects/{project_id}/identities", authority=ProjectAuthority("write"),

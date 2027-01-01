@@ -1,4 +1,5 @@
 #pragma once
+#include "git/CommitAuthor.h"
 #include "git/GitCredentialProvider.h"
 #include "git/PushResult.h"
 #include "git/RemoteGit.h"
@@ -118,6 +119,11 @@ class GitRepo {
   std::optional<std::filesystem::path> working_directory() const;
   // Refuses a locked repository, for a change that opened it in another way than open_for_writing.
   void require_unlocked();
+
+  // Without a preview, the very same pair used by commit and merge. An explicit
+  // choice belongs only to this checkout and never changes Git's own defaults.
+  SaveAuthor save_author(std::optional<AuthorMode> preview = std::nullopt) const;
+  SaveAuthor set_save_author(const AuthorChoice& choice);
 
   // Removes the repository's lock files on request, whatever holds them (GitLocks.h).
   std::vector<std::string> clear_locks();

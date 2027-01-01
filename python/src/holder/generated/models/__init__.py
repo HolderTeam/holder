@@ -299,6 +299,9 @@ from .get_projects_project_id_identities_identity_id_milestones_outcome import (
 from .get_projects_project_id_identities_identity_id_milestones_role import (
     GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole,
 )
+from .get_projects_project_id_my_commit_author_preview import (
+    GetProjectsProjectIdMyCommitAuthorPreview,
+)
 from .git_author_confirmation import GitAuthorConfirmation
 from .git_author_observation import GitAuthorObservation
 from .git_author_observation_page import GitAuthorObservationPage
@@ -439,6 +442,12 @@ from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
 from .missing_project_response import MissingProjectResponse
 from .moved_card import MovedCard
+from .my_commit_author import MyCommitAuthor
+from .my_commit_author_choice import MyCommitAuthorChoice
+from .my_commit_author_choice_mode import MyCommitAuthorChoiceMode
+from .my_commit_author_mode import MyCommitAuthorMode
+from .my_commit_author_response import MyCommitAuthorResponse
+from .my_commit_author_source import MyCommitAuthorSource
 from .my_identity import MyIdentity
 from .my_identity_choice import MyIdentityChoice
 from .my_identity_response import MyIdentityResponse
@@ -894,6 +903,7 @@ __all__ = (
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
     "GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome",
     "GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole",
+    "GetProjectsProjectIdMyCommitAuthorPreview",
     "GitAuthorConfirmation",
     "GitAuthorObservation",
     "GitAuthorObservationPage",
@@ -1034,6 +1044,12 @@ __all__ = (
     "MissingProjectReason",
     "MissingProjectResponse",
     "MovedCard",
+    "MyCommitAuthor",
+    "MyCommitAuthorChoice",
+    "MyCommitAuthorChoiceMode",
+    "MyCommitAuthorMode",
+    "MyCommitAuthorResponse",
+    "MyCommitAuthorSource",
     "MyIdentity",
     "MyIdentityChoice",
     "MyIdentityResponse",

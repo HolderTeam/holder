@@ -74,6 +74,11 @@ NATIVE = {
         for name in ("get_my_identity", "set_my_identity")
     },
     **{
+        name: ("C", "core/tests/IdentitySync_test.cpp",
+               "Keep future credit private to each checkout while sharing evidence of past saves")
+        for name in ("get_my_commit_author", "set_my_commit_author")
+    },
+    **{
         name: ("C", "core/tests/IdentityStore_test.cpp",
                "Keep the selected name and withdrawn claim through encrypted project rebuilds")
         for name in ("create_identity", "get_identity", "list_identities", "set_preferred_name",
@@ -567,6 +572,9 @@ SCENARIOS = (
     ("test_people", "test_my_identity[{transport}]",
      "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),
      ("get_my_identity", "set_my_identity")),
+    ("test_people", "test_my_commit_author[{transport}]",
+     "Confirm future credit separately from sharing an association", ("C", "HTTP"),
+     ("get_my_commit_author", "set_my_commit_author")),
     ("test_people", "test_names_and_paging[{transport}]",
      "Unnamed people, aliases, namesakes, paging and stale choices", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "set_preferred_name", "add_claim", "withdraw_claim")),
@@ -657,7 +665,7 @@ SCENARIOS = (
     ("test_people", "test_missing_key_blocks_cached_reads_and_writes[{transport}]",
      "Missing project key bars cached reads and writes", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
-      "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim",
+      "get_my_identity", "set_my_identity", "get_my_commit_author", "set_my_commit_author", "add_claim", "get_claim", "list_claims", "withdraw_claim",
       "propose_identity_match", "decide_identity_match", "get_identity_group",
       "list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),

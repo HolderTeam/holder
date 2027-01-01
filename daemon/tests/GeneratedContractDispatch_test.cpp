@@ -612,6 +612,27 @@ Keyphrases extract_keyphrases(const KeyphraseRequest&) {
   dispatching->invoke("extract_keyphrases");
   return {};
 }
+MyCommitAuthor get_my_commit_author(
+    holder_context& context,
+    std::string,
+    GetMyCommitAuthorPreview preview
+) {
+  REQUIRE(preview == GetMyCommitAuthorPreview::Pseudonym);
+  context.invoke("get_my_commit_author");
+  return {};
+}
+MyCommitAuthor set_my_commit_author(
+    holder_context& context,
+    std::string,
+    const MyCommitAuthorChoice& choice
+) {
+  REQUIRE(choice.mode == MyCommitAuthorChoiceMode::Custom);
+  REQUIRE(choice.name == "Bob");
+  REQUIRE(choice.email == "bob@example.org");
+  REQUIRE_FALSE(choice.expected_revision);
+  context.invoke("set_my_commit_author");
+  return {};
+}
 MyIdentity get_my_identity(holder_context& context, std::string) {
   context.invoke("get_my_identity");
   return {};
@@ -831,7 +852,19 @@ TEST_CASE(
   identity_write.push_back({"conflict", 409, [] {
                               throw holder::contract::Conflict("operation rejected");
                             }});
+  auto author_write = author_read;
+  author_write.push_back(identity_write.back());
   const std::vector<RouteCase> routes{
+      {"get_my_commit_author",
+       "GET",
+       "/projects/a/my-commit-author?preview=pseudonym",
+       "",
+       author_read},
+      {"set_my_commit_author",
+       "PUT",
+       "/projects/a/my-commit-author",
+       R"({"expected_revision":null,"mode":"custom","name":"Bob","email":"bob@example.org"})",
+       author_write},
       {"get_my_identity", "GET", "/projects/a/my-identity", "", identity_read},
       {"set_my_identity",
        "PUT",

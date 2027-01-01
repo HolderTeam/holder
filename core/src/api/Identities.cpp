@@ -244,6 +244,122 @@ MyIdentity set_my_identity(
   );
 }
 
+namespace {
+
+std::optional<git::AuthorMode> preview_mode(GetMyCommitAuthorPreview preview) {
+  switch (preview) {
+  case GetMyCommitAuthorPreview::Current:
+    return std::nullopt;
+  case GetMyCommitAuthorPreview::Automatic:
+    return git::AuthorMode::Automatic;
+  case GetMyCommitAuthorPreview::Anonymous:
+    return git::AuthorMode::Anonymous;
+  case GetMyCommitAuthorPreview::Git:
+    return git::AuthorMode::Git;
+  case GetMyCommitAuthorPreview::Github:
+    return git::AuthorMode::Github;
+  case GetMyCommitAuthorPreview::Pseudonym:
+    return git::AuthorMode::Pseudonym;
+  }
+  throw InvalidArgument("unknown author preview");
+}
+
+git::AuthorMode chosen_mode(MyCommitAuthorChoiceMode mode) {
+  switch (mode) {
+  case MyCommitAuthorChoiceMode::Automatic:
+    return git::AuthorMode::Automatic;
+  case MyCommitAuthorChoiceMode::Anonymous:
+    return git::AuthorMode::Anonymous;
+  case MyCommitAuthorChoiceMode::Git:
+    return git::AuthorMode::Git;
+  case MyCommitAuthorChoiceMode::Github:
+    return git::AuthorMode::Github;
+  case MyCommitAuthorChoiceMode::Pseudonym:
+    return git::AuthorMode::Pseudonym;
+  case MyCommitAuthorChoiceMode::Custom:
+    return git::AuthorMode::Custom;
+  }
+  throw InvalidArgument("unknown author choice");
+}
+
+MyCommitAuthorMode author_mode(git::AuthorMode mode) {
+  switch (mode) {
+  case git::AuthorMode::Automatic:
+    return MyCommitAuthorMode::Automatic;
+  case git::AuthorMode::Anonymous:
+    return MyCommitAuthorMode::Anonymous;
+  case git::AuthorMode::Git:
+    return MyCommitAuthorMode::Git;
+  case git::AuthorMode::Github:
+    return MyCommitAuthorMode::Github;
+  case git::AuthorMode::Pseudonym:
+    return MyCommitAuthorMode::Pseudonym;
+  case git::AuthorMode::Custom:
+    return MyCommitAuthorMode::Custom;
+  }
+  throw InvalidArgument("unknown author mode");
+}
+
+MyCommitAuthorSource author_source(git::AuthorSource source) {
+  switch (source) {
+  case git::AuthorSource::Host:
+    return MyCommitAuthorSource::Host;
+  case git::AuthorSource::Git:
+    return MyCommitAuthorSource::Git;
+  case git::AuthorSource::Github:
+    return MyCommitAuthorSource::Github;
+  case git::AuthorSource::Custom:
+    return MyCommitAuthorSource::Custom;
+  case git::AuthorSource::Pseudonym:
+    return MyCommitAuthorSource::Pseudonym;
+  case git::AuthorSource::Anonymous:
+    return MyCommitAuthorSource::Anonymous;
+  case git::AuthorSource::Unavailable:
+    return MyCommitAuthorSource::Unavailable;
+  case git::AuthorSource::Invalid:
+    return MyCommitAuthorSource::Invalid;
+  }
+  throw InvalidArgument("unknown author source");
+}
+
+MyCommitAuthor credit(const std::string& project_id, const git::SaveAuthor& save) {
+  return {
+      project_id,
+      save.revision,
+      author_mode(save.mode),
+      author_source(save.source),
+      save.author.name,
+      save.author.email
+  };
+}
+
+} // namespace
+
+MyCommitAuthor get_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    GetMyCommitAuthorPreview preview
+) {
+  return with_people(context, [&](auto& store) {
+    return credit(project_id, store.save_author(project_id, preview_mode(preview)));
+  });
+}
+
+MyCommitAuthor set_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    const MyCommitAuthorChoice& choice
+) {
+  return with_people(context, [&](auto& store) {
+    const git::AuthorChoice change{
+        chosen_mode(choice.mode),
+        {choice.name, choice.email},
+        choice.expected_revision
+    };
+    return credit(project_id, store.save_author(project_id, std::nullopt, change));
+  });
+}
+
 Identity create_identity(holder_context& context, std::string project_id) {
   return with_people(context, [&](auto& store) {
     return person(store.create(project_id, now_epoch_seconds()));

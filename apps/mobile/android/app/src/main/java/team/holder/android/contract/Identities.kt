@@ -1,6 +1,15 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+enum class GetMyCommitAuthorPreview(val value: String) {
+    CURRENT("current"),
+    AUTOMATIC("automatic"),
+    ANONYMOUS("anonymous"),
+    GIT("git"),
+    GITHUB("github"),
+    PSEUDONYM("pseudonym"),
+}
+
 enum class ListClaimsObjectType(val value: String) {
     IDENTITY("identity"),
     CARD("card"),
@@ -26,6 +35,28 @@ enum class ListIdentityAttributionsRole(val value: String) {
     SENDER("sender"),
     RECIPIENT("recipient"),
     DEPICTED_PERSON("depicted_person"),
+}
+
+/** The selected or previewed policy. Automatic follows the host account then Git settings. */
+enum class MyCommitAuthorMode(val value: String) {
+    AUTOMATIC("automatic"),
+    ANONYMOUS("anonymous"),
+    GIT("git"),
+    GITHUB("github"),
+    CUSTOM("custom"),
+    PSEUDONYM("pseudonym"),
+}
+
+/** Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback. */
+enum class MyCommitAuthorSource(val value: String) {
+    HOST("host"),
+    GIT("git"),
+    GITHUB("github"),
+    CUSTOM("custom"),
+    PSEUDONYM("pseudonym"),
+    ANONYMOUS("anonymous"),
+    UNAVAILABLE("unavailable"),
+    INVALID("invalid"),
 }
 
 /** The kind of object being referenced. */
@@ -100,6 +131,16 @@ enum class IdentityMatchState(val value: String) {
     DISPUTED("disputed"),
 }
 
+/** Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+enum class MyCommitAuthorChoiceMode(val value: String) {
+    AUTOMATIC("automatic"),
+    ANONYMOUS("anonymous"),
+    GIT("git"),
+    GITHUB("github"),
+    CUSTOM("custom"),
+    PSEUDONYM("pseudonym"),
+}
+
 /** Confirm or decline the proposed association. */
 enum class IdentityMatchReviewDecision(val value: String) {
     CONFIRM("confirm"),
@@ -126,6 +167,22 @@ data class MyIdentity(
     val identityId: String? = null,
     /** True when the chosen person is present here and can be cited in a claim. */
     val available: Boolean,
+)
+
+/** The Git author and committer for the next Holder save on this device, or a preview. */
+data class MyCommitAuthor(
+    /** The project whose local Git checkout supplied the settings. */
+    val projectId: String,
+    /** Current private preference revision. Null until the first choice, even for previews. */
+    val revision: String? = null,
+    /** The selected or previewed policy. Automatic follows the host account then Git settings. */
+    val mode: MyCommitAuthorMode,
+    /** Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback. */
+    val source: MyCommitAuthorSource,
+    /** Name visible to everyone with Git history, even for encrypted projects. */
+    val name: String,
+    /** Address visible alongside the name. A no-reply address can identify an account. */
+    val email: String,
 )
 
 /** A person a project refers to, whether or not they use Holder. */
@@ -424,6 +481,18 @@ data class MyIdentityChoice(
     val identityId: String? = null,
 )
 
+/** Confirm an exact preview or provide a custom pair. This never publishes an attribution claim. */
+data class MyCommitAuthorChoice(
+    /** Revision read before choosing. Null if no preference was saved. */
+    val expectedRevision: String? = null,
+    /** Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+    val mode: MyCommitAuthorChoiceMode,
+    /** Exact Git name to accept. */
+    val name: String,
+    /** Exact address to accept. Holder's fallback is reserved for anonymous or automatic credit. */
+    val email: String,
+)
+
 /** Select a display name only if the previous choice is still current. */
 data class PreferredName(
     /** The preferred claim ID last read, or null if none was chosen. */
@@ -537,6 +606,28 @@ object Identities {
         projectId: String,
         choice: MyIdentityChoice,
     ): MyIdentity
+
+    /**
+     * Show the next save's public Git fields privately, without changing any settings.
+     * Preview a different policy before choosing it. A pseudonym preview proposes a random
+     * address if this checkout has none. A custom choice supplies both fields directly.
+     */
+    external fun getMyCommitAuthor(
+        contextHandle: Long,
+        projectId: String,
+        preview: GetMyCommitAuthorPreview = GetMyCommitAuthorPreview.CURRENT,
+    ): MyCommitAuthor
+
+    /**
+     * Choose future Git credit in this checkout only. No commit, shared claim or access change.
+     * A stale revision or changed preview is a conflict. Automatic may disclose a different
+     * name or address as accounts, remotes or Git configuration change.
+     */
+    external fun setMyCommitAuthor(
+        contextHandle: Long,
+        projectId: String,
+        choice: MyCommitAuthorChoice,
+    ): MyCommitAuthor
 
     /**
      * Create an unnamed person in this project.

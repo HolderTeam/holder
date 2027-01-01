@@ -5,6 +5,7 @@
 #include "identity/IdentityManifest.h"
 #include "identity/Uuid.h"
 #include "model/ConflictError.h"
+#include "model/GitLockedError.h"
 #include "platform/Migrations.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
@@ -919,6 +920,25 @@ static IdentityStore::GitAuthorReader::Observations read_authors(
     throw;
   } catch (const std::exception&) {
     throw HistoryError("could not read project Git authors");
+  }
+}
+
+git::SaveAuthor IdentityStore::save_author(
+    const std::string& project_id,
+    std::optional<git::AuthorMode> preview,
+    const std::optional<git::AuthorChoice>& change
+) {
+  Access access(*this, project_id);
+  try {
+    git::GitRepo repo;
+    repo.open_existing_without_config_changes(access.project.root_path);
+    return change ? repo.set_save_author(*change) : repo.save_author(preview);
+  } catch (const model::ConflictError&) {
+    throw;
+  } catch (const model::GitLockedError&) {
+    throw;
+  } catch (const std::runtime_error&) {
+    throw HistoryError("could not access this project's Git author settings");
   }
 }
 

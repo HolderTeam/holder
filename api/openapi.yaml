@@ -10810,6 +10810,131 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/my-commit-author:
+    get:
+      summary: Show the next save's public Git fields privately, without changing any settings.
+      description: 'Preview a different policy before choosing it. A pseudonym preview proposes a random
+
+        address if this checkout has none. A custom choice supplies both fields directly.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      - name: preview
+        in: query
+        required: false
+        schema:
+          enum: [current, automatic, anonymous, git, github, pseudonym]
+          type: string
+          default: current
+          title: Preview
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyCommitAuthorResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none. The project''s Git history cannot be read right now.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    put:
+      summary: Choose future Git credit in this checkout only. No commit, shared claim or access change.
+      description: 'A stale revision or changed preview is a conflict. Automatic may disclose a different
+
+        name or address as accounts, remotes or Git configuration change.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MyCommitAuthorChoice'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MyCommitAuthorResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them. The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none. The project''s Git history cannot be read right now.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/my-identity:
     get:
       summary: Read the private choice of who I am in this project.
@@ -19651,6 +19776,64 @@ components:
       required: [old_card_id, new_card_id]
       title: MovedCard
       description: The ID a card had, and the one it has in its new project.
+    MyCommitAuthor:
+      properties:
+        project_id: {$ref: '#/components/schemas/ProjectId', description: The project whose local Git
+            checkout supplied the settings.}
+        revision:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Revision
+          description: Current private preference revision. Null until the first choice, even for previews.
+        mode:
+          type: string
+          enum: [automatic, anonymous, git, github, custom, pseudonym]
+          title: Mode
+          description: The selected or previewed policy. Automatic follows the host account then Git settings.
+        source:
+          type: string
+          enum: [host, git, github, custom, pseudonym, anonymous, unavailable, invalid]
+          title: Source
+          description: Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback.
+        name: {type: string, title: Name, description: 'Name visible to everyone with Git history, even
+            for encrypted projects.'}
+        email: {type: string, title: Email, description: Address visible alongside the name. A no-reply
+            address can identify an account.}
+      additionalProperties: false
+      type: object
+      required: [project_id, revision, mode, source, name, email]
+      title: MyCommitAuthor
+      description: The Git author and committer for the next Holder save on this device, or a preview.
+    MyCommitAuthorChoice:
+      properties:
+        expected_revision:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Expected Revision
+          description: Revision read before choosing. Null if no preference was saved.
+        mode:
+          type: string
+          enum: [automatic, anonymous, git, github, custom, pseudonym]
+          title: Mode
+          description: Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit.
+        name: {type: string, title: Name, description: Exact Git name to accept.}
+        email: {type: string, title: Email, description: Exact address to accept. Holder's fallback is
+            reserved for anonymous or automatic credit.}
+      additionalProperties: false
+      type: object
+      required: [expected_revision, mode, name, email]
+      title: MyCommitAuthorChoice
+      description: Confirm an exact preview or provide a custom pair. This never publishes an attribution
+        claim.
+    MyCommitAuthorResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/MyCommitAuthor'}
+      type: object
+      required: [ok, data]
+      title: MyCommitAuthorResponse
     MyIdentity:
       properties:
         project_id: {$ref: '#/components/schemas/ProjectId', description: The project in which the person

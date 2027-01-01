@@ -2250,6 +2250,104 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "set_my_identity");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/my\\-commit\\-author$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    holder::contract::GetMyCommitAuthorPreview preview{};
+    try {
+      const auto query_values = decode_query(query_string);
+      check_query_names(query_values, {"preview"});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto query_preview = query_values.find("preview");
+      if (query_preview != query_values.end()) {
+        const auto& text = query_preview->second;
+        if (text == "current")
+          preview = holder::contract::GetMyCommitAuthorPreview::Current;
+        else if (text == "automatic")
+          preview = holder::contract::GetMyCommitAuthorPreview::Automatic;
+        else if (text == "anonymous")
+          preview = holder::contract::GetMyCommitAuthorPreview::Anonymous;
+        else if (text == "git")
+          preview = holder::contract::GetMyCommitAuthorPreview::Git;
+        else if (text == "github")
+          preview = holder::contract::GetMyCommitAuthorPreview::Github;
+        else if (text == "pseudonym")
+          preview = holder::contract::GetMyCommitAuthorPreview::Pseudonym;
+        else
+          throw std::invalid_argument(
+              "preview must be one of current, automatic, anonymous, git, github, pseudonym"
+          );
+      } else {
+        preview = holder::contract::GetMyCommitAuthorPreview::Current;
+      }
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_my_commit_author");
+    }
+    try {
+      auto result = holder::contract::get_my_commit_author(context, std::move(project_id), preview);
+      return success(200, contract_json::encode(result), "get_my_commit_author");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "get_my_commit_author");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "get_my_commit_author");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "get_my_commit_author");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "get_my_commit_author");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "get_my_commit_author");
+    } catch (const holder::contract::HistoryUnavailable& error) {
+      return failure(503, "history_unavailable", error.what(), "get_my_commit_author");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "get_my_commit_author");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "get_my_commit_author");
+    }
+  }
+  if (static const std::regex route("^/projects/([^/]+)/my\\-commit\\-author$");
+      method == "PUT" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    holder::contract::MyCommitAuthorChoice choice{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      choice = contract_json::decode<holder::contract::MyCommitAuthorChoice>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "set_my_commit_author");
+    }
+    try {
+      auto result = holder::contract::set_my_commit_author(context, std::move(project_id), choice);
+      return success(200, contract_json::encode(result), "set_my_commit_author");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::HistoryUnavailable& error) {
+      return failure(503, "history_unavailable", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "set_my_commit_author");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "set_my_commit_author");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "set_my_commit_author");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/identities$");
       method == "POST" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -6574,6 +6672,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
       std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/my\\-identity$");
+      std::regex_match(route_path, route))
+    return {"GET", "PUT"};
+  if (static const std::regex route("^/projects/([^/]+)/my\\-commit\\-author$");
       std::regex_match(route_path, route))
     return {"GET", "PUT"};
   if (static const std::regex route("^/projects/([^/]+)/identities$");

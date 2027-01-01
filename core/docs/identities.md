@@ -55,8 +55,9 @@ cached record.
 ## The owner's choice
 
 Use [`holderctl me choose`](../../cli/README.md#your-name-in-history) to
-select a person in the current project. Review Git author details separately
-with `holderctl me link`. Only the latter publishes an authorship claim.
+select a person in the current project. Review a recorded Git author with
+`holderctl me link` or preview your next save with `holderctl me author`.
+Sharing an authorship claim requires its own confirmation.
 
 Each project has its own answer to “which person am I?”. The ordinary person
 record lives alongside everyone else's. Choosing an existing person leaves
@@ -73,6 +74,44 @@ an existing Home choice, including a clear, takes precedence. Otherwise the
 device moves its choice into Home. A damaged record prevents replacement.
 Another device can receive the ID before it has the person. Check
 [`available` before citing them](../../contract/interface/identities/README.md#who-am-i-in-this-project).
+
+## Who will Git credit on the next save?
+
+Every Holder commit, including a merge, uses the same selection as the
+owner's preview. It supplies both the author and the committer. Anyone who
+receives the Git history can read both fields, even for encrypted projects.
+Saving needs no setup, person record, account or network.
+
+| Choice | Fields written by Holder |
+| --- | --- |
+| Automatic (default) | Use the host account address when available, with Git's configured name if usable or the account name otherwise. Next try Git's own name and email. Finally use the anonymous pair. |
+| Anonymous | `Holder <holder@localhost>`, shared by everyone using this fallback. |
+| Git | The confirmed pair from Git configuration, while both fields still match. |
+| GitHub | The confirmed login and account-specific no-reply address while that account is signed in and origin is on GitHub or absent. |
+| Custom | The confirmed name and email, independent of sign-in and Git settings. |
+| Pseudonym | `Contributor` with a random UUIDv4 at `holder.invalid`. No person, account, machine or project ID goes into the address. |
+
+With Git or GitHub selected, a changed or unavailable pair gives anonymous
+credit until it matches again or the owner makes another choice. This
+includes switching accounts or moving a GitHub fetch or push URL to another host.
+Automatic follows changes, including a switch from a no-reply address
+to Git's configured email. A damaged preference gives anonymous credit.
+
+The local Git config key `holder.saveAuthor` holds one versioned record
+with a revision, mode, any pinned pair and the random address if chosen.
+Changing mode retains that address for later use. The record is plaintext
+on disk and applies to anyone using that local repository. Git sync never
+copies it. Neither Git's own `user.name` and `user.email` nor the global
+configuration are edited. Home carries the private person ID separately.
+A fresh clone starts in automatic mode. On a second device the owner can
+explicitly reuse a pseudonym from a self-attributed, undated claim as a
+fixed pair. A claim is evidence to review, never permission to impersonate
+a contributor.
+
+Choosing credit creates no commit or claim, changes no access rights and
+leaves all previous Git objects intact. Linking the pair to a person is a
+separate shared write. See [the owner operations](../../contract/interface/identities/README.md#future-git-credit)
+and [the CLI](../../cli/README.md#credit-for-future-saves).
 
 ## Saves and recovery
 
@@ -764,6 +803,8 @@ same operations for the C API and HTTP. The C functions take the prefix
 | --- | --- | --- |
 | `get_my_identity` | GET /my-identity | Check the owner's private choice and whether the person is available here. |
 | `set_my_identity` | PUT /my-identity | Choose, correct or clear the person using the last seen ID. |
+| `get_my_commit_author` | GET /my-commit-author | Preview the next Git name and address and their source. |
+| `set_my_commit_author` | PUT /my-commit-author | Confirm future credit for this local repository. |
 | `get_identity_briefing` | GET /identities/{identity_id}/briefing | Look up recent evidence, meetings and open work. |
 | `create_identity` | POST /identities | Start with an unnamed person. |
 | `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |

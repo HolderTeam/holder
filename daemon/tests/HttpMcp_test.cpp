@@ -120,6 +120,8 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
     CHECK(lookup->at("annotations").at("readOnlyHint") == true);
   }
   CHECK(tool_named("get_my_identity") == tools.end());
+  CHECK(tool_named("get_my_commit_author") == tools.end());
+  CHECK(tool_named("set_my_commit_author") == tools.end());
   const auto milestones = tool_named("list_identity_milestones");
   REQUIRE(milestones != tools.end());
   CHECK(milestones->at("annotations").at("readOnlyHint") == true);

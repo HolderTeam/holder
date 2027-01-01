@@ -60,7 +60,7 @@ def call(transport):
 
 def test_my_identity_is_private_to_the_owner():
     contract = ContractView.model_validate(IR)
-    for name in ("get_my_identity", "set_my_identity"):
+    for name in ("get_my_identity", "set_my_identity", "get_my_commit_author", "set_my_commit_author"):
         operation = contract.operation(name)
         assert operation.authority is None
         assert operation.mcp is None
@@ -96,6 +96,68 @@ def test_my_identity(call, transport):
     assert call("get_my_identity") == unset
     assert call("get_claim", claim_id=claim["claim_id"]) == claim
     assert call("get_identity", identity_id=alice["identity_id"]) == alice
+
+
+def test_my_commit_author(call, transport):
+    project = call("get_project")
+    other = transport.create_project("Separate checkout")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", project["root_path"], *args], text=True).strip()
+
+    def choose(preview):
+        return call("set_my_commit_author", choice={
+            "expected_revision": preview["revision"], "mode": preview["mode"],
+            "name": preview["name"], "email": preview["email"],
+        })
+
+    # No setup is needed for the first save. Private "me" is independent.
+    initial = call("get_my_commit_author")
+    assert initial["mode"] == "automatic" and initial["revision"] is None
+    alice = call("create_identity")["identity_id"]
+    me = call("set_my_identity", choice={"expected_identity_id": None, "identity_id": alice})
+    assert call("get_my_commit_author") == initial
+    before = call("list_git_authors")["items"]
+    assert before[0]["email"] == initial["email"]
+    head = git("rev-parse", "HEAD")
+    proposal = call("get_my_commit_author", preview="pseudonym")
+    assert proposal["email"].endswith("@holder.invalid")
+    assert call("get_my_commit_author") == initial
+    alias = choose(proposal)
+    assert alias["revision"] and alias == {**proposal, "revision": alias["revision"]}
+    assert call("get_my_commit_author") == alias
+    assert transport.call("get_my_commit_author", project_id=other)["revision"] is None
+    assert transport.call("get_my_commit_author", project_id=other, preview="pseudonym")["email"] != alias["email"]
+    assert git("rev-parse", "HEAD") == head
+    assert not call("list_git_author_claims")["items"]
+    refused("Conflict", call, "set_my_commit_author", choice={
+        "expected_revision": None, "mode": "anonymous", "name": "Holder", "email": "holder@localhost",
+    })
+    for bad_name, bad_email in (("Alice", "HOLDER@localhost"), ("A<lice", "a@example.org"),
+                                ("Alice", "x\ny@example.org"), (" ", "a@example.org"), ("Alice", "invalid")):
+        refused("InvalidArgument", call, "set_my_commit_author", choice={
+            "expected_revision": alias["revision"], "mode": "custom", "name": bad_name, "email": bad_email,
+        })
+    assert call("get_my_commit_author") == alias
+    call("create_card", card={"title": "Before linking", "content": "One"})
+    saved = git("rev-parse", "HEAD")
+    assert git("show", "-s", "--format=%an <%ae> %cn <%ce>") == " ".join(
+        [f"Contributor <{alias['email']}>"] * 2)
+    assert call("list_git_contributors")["items"][0]["state"] == "unknown"
+    call("confirm_git_author", confirmation={"identity_id": alice, "asserted_by": alice,
+                                             "name": alias["name"], "email": alias["email"]})
+    assert call("list_git_contributors")["items"][0]["identity_id"] == alice
+    custom = choose({**alias, "mode": "custom", "name": "A. Author", "email": "a@example.org"})
+    assert custom["source"] == "custom"
+    call("create_card", card={"title": "New credit", "content": "Two"})
+    assert git("show", "-s", "--format=%an <%ae>") == "A. Author <a@example.org>"
+    assert call("get_my_commit_author", preview="pseudonym")["email"] == alias["email"]
+    choose(call("get_my_commit_author", preview="anonymous"))
+    call("create_card", card={"title": "Anonymous", "content": "Three"})
+    assert call("list_git_contributors")["items"][0]["state"] == "fallback"
+    assert git("show", "-s", "--format=%ae", saved) == alias["email"]
+    assert call("list_git_authors")["items"][-len(before):] == before
+    assert call("get_my_identity") == me
 
 
 def test_names_and_paging(call):
@@ -1498,7 +1560,9 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
         history = transport.call("list_project_history", project_id=pid)["activities"]
         assert history and all("attribution" not in row["author"] for row in history)
         for op, fields in (("get_identity", {"identity_id": alice["identity_id"]}), ("list_identities", {}),
-                           ("get_my_identity", {}),
+                           ("get_my_identity", {}), ("get_my_commit_author", {}),
+                           ("set_my_commit_author", {"choice": {"expected_revision": None, "mode": "anonymous",
+                                                                "name": "Holder", "email": "holder@localhost"}}),
                            ("set_my_identity", {"choice": {"expected_identity_id": alice["identity_id"], "identity_id": None}}),
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),

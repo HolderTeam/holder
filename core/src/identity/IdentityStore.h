@@ -158,6 +158,11 @@ class IdentityStore {
   );
   // Assign an ID and check new references under the same project lock as the write.
   model::Claim add_claim(model::Claim claim);
+  git::SaveAuthor save_author(
+      const std::string& project_id,
+      std::optional<git::AuthorMode> preview,
+      const std::optional<git::AuthorChoice>& change = std::nullopt
+  );
   git::GitHistoryPage git_authors(
       const std::string& project_id,
       const std::optional<std::string>& after,

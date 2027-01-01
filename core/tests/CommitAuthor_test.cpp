@@ -6,11 +6,13 @@
 
 #include "git/CommitAuthor.h"
 #include "git/GitRepo.h"
+#include "model/ConflictError.h"
 
 #include <git2.h>
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 
@@ -142,6 +144,107 @@ TEST_CASE("A name set in Git without an email is still used", "[git]") {
     project.set_own(name, nullptr);
     CHECK(project.change() == "alice <2+alice@users.noreply.github.com>");
   }
+}
+
+TEST_CASE(
+    "An offline save can stay anonymous or use a stable local pseudonym",
+    "[git][identities]"
+) {
+  Project project;
+  using Mode = git::AuthorMode;
+  using Source = git::AuthorSource;
+  const auto fallback = "Holder <holder@localhost>";
+  CHECK(project.repo.save_author().source == Source::Anonymous);
+  CHECK(project.change() == fallback);
+  auto first = project.repo.save_author(Mode::Pseudonym);
+  CHECK_FALSE(first.revision);
+  CHECK(first.author.email.ends_with("@holder.invalid"));
+  CHECK(project.change() == fallback);
+  const auto picked = project.repo.set_save_author({first.mode, first.author, {}});
+  const auto alias = "Contributor <" + first.author.email + ">";
+  CHECK(project.change() == alias);
+  project.set_own("Alice", "alice@example.org");
+  const git::CommitAuthorScope account([](const std::string&) {
+    return git::CommitAuthor{"alice", "2+alice@users.noreply.github.com"};
+  });
+  project.repo.open_existing(project.dir);
+  CHECK(project.change() == alias);
+  CHECK_THROWS_AS(
+      project.repo.set_save_author({first.mode, first.author, {}}),
+      holder::model::ConflictError
+  );
+  const auto next = project.repo.save_author(Mode::Anonymous);
+  const auto hidden = project.repo.set_save_author({next.mode, next.author, picked.revision});
+  CHECK(project.change() == fallback);
+  CHECK(project.repo.save_author(Mode::Pseudonym).author == first.author);
+  CHECK(project.repo.save_author(Mode::Git).author.email == "alice@example.org");
+  const auto automatic = project.repo.save_author(Mode::Automatic);
+  project.repo.set_save_author({automatic.mode, automatic.author, hidden.revision});
+  CHECK(project.change() == "Alice <2+alice@users.noreply.github.com>");
+}
+
+TEST_CASE(
+    "An explicit Git or GitHub pair never switches to a different address",
+    "[git][identities]"
+) {
+  using Mode = git::AuthorMode;
+  using Source = git::AuthorSource;
+  Project project;
+  const auto fallback = "Holder <holder@localhost>";
+  const git::CommitAuthor signed_in{"alice", "42+alice@users.noreply.github.com"};
+  std::optional<git::CommitAuthor> active = signed_in;
+  const git::CommitAuthorScope account([&](const std::string&) {
+    return active;
+  });
+  project.repo.set_remote("origin", "git@github.com:alice/notes.git");
+  CHECK(project.repo.save_author(Mode::Git).source == Source::Unavailable);
+  project.set_own("A. Author", "alice@example.org");
+  CHECK(project.change() == "A. Author <42+alice@users.noreply.github.com>");
+  const auto preview = project.repo.save_author(Mode::Github);
+  REQUIRE(preview.author == signed_in);
+  const git::AuthorChoice pin{Mode::Github, preview.author, {}};
+  active.reset();
+  CHECK_THROWS_AS(project.repo.set_save_author(pin), holder::model::ConflictError);
+  active = signed_in;
+  const auto saved = project.repo.set_save_author(pin);
+  CHECK(project.change() == "alice <42+alice@users.noreply.github.com>");
+  active.reset();
+  CHECK(project.repo.save_author().source == Source::Unavailable);
+  CHECK(project.change() == fallback);
+  active = git::CommitAuthor{"bob", "1+bob@users.noreply.github.com"};
+  CHECK(project.change() == fallback);
+  active = signed_in;
+  project.repo.set_remote("origin", "https://example.org/alice/notes.git");
+  CHECK(project.change() == fallback);
+  project.repo.set_remote("origin", "https://github.com/alice/notes.git");
+  CHECK(project.change() == "alice <42+alice@users.noreply.github.com>");
+  git_repository* raw = nullptr;
+  REQUIRE(git_repository_open(&raw, project.dir.string().c_str()) == 0);
+  CHECK(git_remote_set_pushurl(raw, "origin", "https://elsewhere.example/alice/notes.git") == 0);
+  git_repository_free(raw);
+  CHECK(project.repo.save_author(Mode::Github).source == Source::Unavailable);
+  CHECK(project.change() == fallback);
+  auto config = project.repo.save_author(Mode::Git);
+  project.repo.set_save_author({Mode::Git, config.author, saved.revision});
+  CHECK(project.change() == "A. Author <alice@example.org>");
+  project.set_own("B. Author", "alice@example.org");
+  CHECK(project.change() == fallback);
+  project.set_own("A. Author", "bob@example.org");
+  CHECK(project.change() == fallback);
+  CHECK(project.repo.save_author().mode == Mode::Git);
+  CHECK(project.repo.save_author(Mode::Git).author.email == "bob@example.org");
+}
+
+TEST_CASE("An unreadable author preference fails closed and can be replaced", "[git][identities]") {
+  Project project;
+  project.set_own("Private", "private@example.org");
+  std::ofstream(project.dir / ".git" / "config", std::ios::app)
+      << "\n[holder]\n\tsaveAuthor = broken\n";
+  CHECK(project.repo.save_author().source == git::AuthorSource::Invalid);
+  CHECK(project.change() == "Holder <holder@localhost>");
+  const git::CommitAuthor custom{"Zoë \"A\" Smith", "zoe@example.org"};
+  project.repo.set_save_author({git::AuthorMode::Custom, custom, {}});
+  CHECK(project.change() == "Zoë \"A\" Smith <zoe@example.org>");
 }
 
 TEST_CASE("Usernames are read from the addresses services give accounts", "[git]") {

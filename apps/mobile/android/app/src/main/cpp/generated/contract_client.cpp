@@ -761,6 +761,28 @@ jobject to_java_holder_history_affected_object_kind(JNIEnv* env, int value) {
   return entry;
 }
 
+// MyCommitAuthorMode, from its C value, which counts from 1.
+jobject to_java_holder_my_commit_author_mode(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyCommitAuthorMode");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/MyCommitAuthorMode;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
+// MyCommitAuthorSource, from its C value, which counts from 1.
+jobject to_java_holder_my_commit_author_source(JNIEnv* env, int value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyCommitAuthorSource");
+  static const jmethodID values = env->GetStaticMethodID(type, "values", "()[Lteam/holder/android/contract/MyCommitAuthorSource;");
+  auto entries = static_cast<jobjectArray>(env->CallStaticObjectMethod(type, values));
+  if (!entries) return nullptr;
+  jobject entry = env->GetObjectArrayElement(entries, value - 1);
+  env->DeleteLocalRef(entries);
+  return entry;
+}
+
 // ClaimReferenceObjectType, from its C value, which counts from 1.
 jobject to_java_holder_claim_reference_object_type(JNIEnv* env, int value) {
   static const jclass type = global_class(env, "team/holder/android/contract/ClaimReferenceObjectType");
@@ -1062,6 +1084,7 @@ jobject to_java_holder_resource_history_metadata(JNIEnv* env, const holder_resou
 jobject to_java_holder_resource_history_snapshot(JNIEnv* env, const holder_resource_history_snapshot& value);
 jobject to_java_holder_resource_history_restore_result(JNIEnv* env, const holder_resource_history_restore_result& value);
 jobject to_java_holder_my_identity(JNIEnv* env, const holder_my_identity& value);
+jobject to_java_holder_my_commit_author(JNIEnv* env, const holder_my_commit_author& value);
 jobject to_java_holder_identity(JNIEnv* env, const holder_identity& value);
 jobject to_java_holder_identity_page(JNIEnv* env, const holder_identity_page& value);
 jobject to_java_holder_identity_name_match(JNIEnv* env, const holder_identity_name_match& value);
@@ -1178,6 +1201,7 @@ bool from_java_holder_trash_conflict_copy_request(JNIEnv* env, jobject object, h
 bool from_java_holder_push_options(JNIEnv* env, jobject object, holder_push_options& out, Keep& keep);
 bool from_java_holder_remote_test(JNIEnv* env, jobject object, holder_remote_test& out, Keep& keep);
 bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_identity_choice& out, Keep& keep);
+bool from_java_holder_my_commit_author_choice(JNIEnv* env, jobject object, holder_my_commit_author_choice& out, Keep& keep);
 bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep);
 bool from_java_holder_new_claim(JNIEnv* env, jobject object, holder_new_claim& out, Keep& keep);
 bool from_java_holder_git_author_confirmation(JNIEnv* env, jobject object, holder_git_author_confirmation& out, Keep& keep);
@@ -3772,6 +3796,28 @@ jobject to_java_holder_my_identity(JNIEnv* env, const holder_my_identity& value)
   args[1].l = locals.add(string(env, value.identity_id));
   if (env->ExceptionCheck()) return nullptr;
   args[2].z = static_cast<jboolean>(value.available ? JNI_TRUE : JNI_FALSE);
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_my_commit_author(JNIEnv* env, const holder_my_commit_author& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyCommitAuthor");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Lteam/holder/android/contract/MyCommitAuthorMode;Lteam/holder/android/contract/MyCommitAuthorSource;Ljava/lang/String;Ljava/lang/String;)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[6] = {};
+  args[0].l = locals.add(string(env, value.project_id));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].l = locals.add(string(env, value.revision));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(to_java_holder_my_commit_author_mode(env, static_cast<int>(value.mode)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(to_java_holder_my_commit_author_source(env, static_cast<int>(value.source)));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.name));
+  if (env->ExceptionCheck()) return nullptr;
+  args[5].l = locals.add(string(env, value.email));
+  if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -7286,6 +7332,41 @@ bool from_java_holder_my_identity_choice(JNIEnv* env, jobject object, holder_my_
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_my_commit_author_choice(JNIEnv* env, jobject object, holder_my_commit_author_choice& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/MyCommitAuthorChoice");
+  if (!type) return false;
+  static const jfieldID field_expected_revision = env->GetFieldID(type, "expectedRevision", "Ljava/lang/String;");
+  static const jfieldID field_mode = env->GetFieldID(type, "mode", "Lteam/holder/android/contract/MyCommitAuthorChoiceMode;");
+  static const jfieldID field_name = env->GetFieldID(type, "name", "Ljava/lang/String;");
+  static const jfieldID field_email = env->GetFieldID(type, "email", "Ljava/lang/String;");
+  out = holder_my_commit_author_choice{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_expected_revision));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.expected_revision)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_mode));
+    if (env->ExceptionCheck()) return false;
+    out.mode = item ? static_cast<holder_my_commit_author_choice_mode>(ordinal(env, item) + 1) : static_cast<holder_my_commit_author_choice_mode>(0);
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_name));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.name)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_email));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.email)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_preferred_name(JNIEnv* env, jobject object, holder_preferred_name& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/PreferredName");
   if (!type) return false;
@@ -10420,6 +10501,46 @@ Java_team_holder_android_contract_Identities_setMyIdentity(JNIEnv* env, jobject,
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_my_identity(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_getMyCommitAuthor(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_preview) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const holder_get_my_commit_author_preview p_preview = a_preview ? static_cast<holder_get_my_commit_author_preview>(ordinal(env, a_preview) + 1) : static_cast<holder_get_my_commit_author_preview>(0);
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_my_commit_author* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_get_my_commit_author(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_preview,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_my_commit_author(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_setMyCommitAuthor(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jobject a_choice) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  if (!a_choice) { fail(env, "choice is required"); return nullptr; }
+  auto* p_choice = keep.make<holder_my_commit_author_choice>();
+  if (!from_java_holder_my_commit_author_choice(env, a_choice, *p_choice, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_my_commit_author* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_set_my_commit_author(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_choice,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_my_commit_author(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL

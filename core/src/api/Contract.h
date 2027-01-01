@@ -925,6 +925,20 @@ struct MyIdentityChoice {
       identity_id; ///< An existing person in this project, or null to clear the choice.
 };
 
+/// Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit.
+enum class MyCommitAuthorChoiceMode { Automatic, Anonymous, Git, Github, Custom, Pseudonym };
+
+/// Confirm an exact preview or provide a custom pair. This never publishes an attribution claim.
+struct MyCommitAuthorChoice {
+  std::optional<std::string>
+      expected_revision; ///< Revision read before choosing. Null if no preference was saved.
+  MyCommitAuthorChoiceMode
+      mode; ///< Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit.
+  std::string name; ///< Exact Git name to accept.
+  std::string email; ///< Exact address to accept. Holder's fallback is reserved for anonymous or
+                     ///< automatic credit.
+};
+
 /// Select a display name only if the previous choice is still current.
 struct PreferredName {
   std::optional<std::string>
@@ -2519,6 +2533,35 @@ struct MyIdentity {
   std::optional<std::string> identity_id; ///< The saved person, even before their record arrives on
                                           ///< this device. Null means no choice.
   bool available{}; ///< True when the chosen person is present here and can be cited in a claim.
+};
+
+/// The selected or previewed policy. Automatic follows the host account then Git settings.
+enum class MyCommitAuthorMode { Automatic, Anonymous, Git, Github, Custom, Pseudonym };
+
+/// Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback.
+enum class MyCommitAuthorSource {
+  Host,
+  Git,
+  Github,
+  Custom,
+  Pseudonym,
+  Anonymous,
+  Unavailable,
+  Invalid
+};
+
+/// The Git author and committer for the next Holder save on this device, or a preview.
+struct MyCommitAuthor {
+  std::string project_id; ///< The project whose local Git checkout supplied the settings.
+  std::optional<std::string> revision; ///< Current private preference revision. Null until the
+                                       ///< first choice, even for previews.
+  MyCommitAuthorMode mode; ///< The selected or previewed policy. Automatic follows the host account
+                           ///< then Git settings.
+  MyCommitAuthorSource source; ///< Why this pair was selected. Unavailable and invalid use Holder's
+                               ///< anonymous fallback.
+  std::string name; ///< Name visible to everyone with Git history, even for encrypted projects.
+  std::string
+      email; ///< Address visible alongside the name. A no-reply address can identify an account.
 };
 
 /// A person a project refers to, whether or not they use Holder.
@@ -4558,6 +4601,30 @@ MyIdentity set_my_identity(
     holder_context& context,
     std::string project_id,
     const MyIdentityChoice& choice
+);
+
+enum class GetMyCommitAuthorPreview { Current, Automatic, Anonymous, Git, Github, Pseudonym };
+
+/// Show the next save's public Git fields privately, without changing any settings.
+/// Preview a different policy before choosing it. A pseudonym preview proposes a random
+/// address if this checkout has none. A custom choice supplies both fields directly.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable
+MyCommitAuthor get_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    GetMyCommitAuthorPreview preview
+);
+
+/// Choose future Git credit in this checkout only. No commit, shared claim or access change.
+/// A stale revision or changed preview is a conflict. Automatic may disclose a different
+/// name or address as accounts, remotes or Git configuration change.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable, Conflict
+MyCommitAuthor set_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    const MyCommitAuthorChoice& choice
 );
 
 /// Create an unnamed person in this project.

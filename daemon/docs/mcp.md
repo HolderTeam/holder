@@ -561,6 +561,10 @@ recorded name and email when citing a save. For a `mixed` card entry
 inspect each save's own attribution and author time. If attribution is
 absent, leave the contributor undecided.
 
+The owner's next Git author and local preference are private. MCP exposes
+neither `get_my_commit_author` nor `set_my_commit_author`. A published author
+claim says nothing about what the next save on another device will use.
+
 Use `list_git_contributors` to find who has contributed to this project's
 Git history. Each page groups commits by person or unresolved author.
 Follow `next_cursor` before reporting project totals. Keep anonymous saves

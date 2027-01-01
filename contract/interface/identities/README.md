@@ -143,6 +143,22 @@ IDs and evidence, and use `withdraw_claim` to undo a decision or retire
 a proposal. Both original IDs remain usable throughout. See the
 [examples of chains, cycles and conflicting decisions](../../../core/docs/identities.md#when-two-records-describe-one-person).
 
+## Future Git credit
+
+Only the owner can use `get_my_commit_author` and `set_my_commit_author`.
+These operations are absent from MCP. The read returns the current selection
+by default. To preview another policy, pass `preview` as `automatic`, `git`,
+`github`, `pseudonym` or `anonymous`. A new pseudonym preview is a proposal
+until saved. Show both fields and explain their visibility in Git history.
+Check `source` for unavailable or damaged settings before offering a choice.
+
+On confirmation, send the preview's `mode`, `name` and `email` with its
+`revision` as `expected_revision` (initially null). For `custom`, supply
+the exact pair the owner entered and the revision from the current read.
+On conflict, read again and ask before applying a different result. A save
+updates only [the local preference](../../../core/docs/identities.md#who-will-git-credit-on-the-next-save).
+Never infer consent to `confirm_git_author` from the preference.
+
 ## Git author evidence
 
 Use `list_git_contributors` for a [directory of recorded contributions](../../../core/docs/identities.md#who-contributed-to-this-project).

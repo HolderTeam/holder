@@ -1338,6 +1338,29 @@ typedef struct holder_my_identity_choice {
                               be NULL. */
 } holder_my_identity_choice;
 
+/* Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+typedef enum holder_my_commit_author_choice_mode {
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_AUTOMATIC = 1,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_ANONYMOUS = 2,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_GIT = 3,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_GITHUB = 4,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_CUSTOM = 5,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_PSEUDONYM = 6,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_my_commit_author_choice_mode;
+
+/* Confirm an exact preview or provide a custom pair. This never publishes an attribution claim. */
+typedef struct holder_my_commit_author_choice {
+  const char* expected_revision; /* Revision read before choosing. Null if no preference was saved.
+                                    May be NULL. */
+  holder_my_commit_author_choice_mode
+      mode; /* Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+  const char* name; /* Exact Git name to accept. */
+  const char* email; /* Exact address to accept. Holder's fallback is reserved for anonymous or
+                        automatic credit. */
+} holder_my_commit_author_choice;
+
 /* Select a display name only if the previous choice is still current. */
 typedef struct holder_preferred_name {
   const char* expected_claim_id; /* The preferred claim ID last read, or null if none was chosen.
@@ -3485,6 +3508,46 @@ typedef struct holder_my_identity {
                               Null means no choice. May be NULL. */
   bool available; /* True when the chosen person is present here and can be cited in a claim. */
 } holder_my_identity;
+
+/* The selected or previewed policy. Automatic follows the host account then Git settings. */
+typedef enum holder_my_commit_author_mode {
+  HOLDER_MY_COMMIT_AUTHOR_MODE_AUTOMATIC = 1,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_ANONYMOUS = 2,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_GIT = 3,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_GITHUB = 4,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_CUSTOM = 5,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_PSEUDONYM = 6,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_my_commit_author_mode;
+
+/* Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback. */
+typedef enum holder_my_commit_author_source {
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_HOST = 1,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_GIT = 2,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_GITHUB = 3,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_CUSTOM = 4,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_PSEUDONYM = 5,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_ANONYMOUS = 6,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_UNAVAILABLE = 7,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_INVALID = 8,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_my_commit_author_source;
+
+/* The Git author and committer for the next Holder save on this device, or a preview. */
+typedef struct holder_my_commit_author {
+  const char* project_id; /* The project whose local Git checkout supplied the settings. */
+  const char* revision; /* Current private preference revision. Null until the first choice, even
+                           for previews. May be NULL. */
+  holder_my_commit_author_mode mode; /* The selected or previewed policy. Automatic follows the host
+                                        account then Git settings. */
+  holder_my_commit_author_source source; /* Why this pair was selected. Unavailable and invalid use
+                                            Holder's anonymous fallback. */
+  const char* name; /* Name visible to everyone with Git history, even for encrypted projects. */
+  const char*
+      email; /* Address visible alongside the name. A no-reply address can identify an account. */
+} holder_my_commit_author;
 
 /* A person a project refers to, whether or not they use Holder. */
 typedef struct holder_identity {
@@ -6390,6 +6453,49 @@ int holder_set_my_identity(
     const holder_my_identity_choice* choice,
     holder_arena* arena,
     const holder_my_identity** out_my_identity,
+    holder_error** out_error
+);
+
+typedef enum holder_get_my_commit_author_preview {
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_DEFAULT = 0, /* current */
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_CURRENT = 1,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_AUTOMATIC = 2,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_ANONYMOUS = 3,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_GIT = 4,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_GITHUB = 5,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_PSEUDONYM = 6,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_get_my_commit_author_preview;
+
+/* Show the next save's public Git fields privately, without changing any settings.
+ * Preview a different policy before choosing it. A pseudonym preview proposes a random
+ * address if this checkout has none. A custom choice supplies both fields directly.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_get_my_commit_author(
+    holder_context* context,
+    const char* project_id,
+    holder_get_my_commit_author_preview preview,
+    holder_arena* arena,
+    const holder_my_commit_author** out_my_commit_author,
+    holder_error** out_error
+);
+
+/* Choose future Git credit in this checkout only. No commit, shared claim or access change.
+ * A stale revision or changed preview is a conflict. Automatic may disclose a different
+ * name or address as accounts, remotes or Git configuration change.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_set_my_commit_author(
+    holder_context* context,
+    const char* project_id,
+    const holder_my_commit_author_choice* choice,
+    holder_arena* arena,
+    const holder_my_commit_author** out_my_commit_author,
     holder_error** out_error
 );
 

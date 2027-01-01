@@ -47,6 +47,36 @@ class MyIdentityChoice(Record):
     """An existing person in this project, or null to clear the choice."""
 
 
+class MyCommitAuthor(Record):
+    """The Git author and committer for the next Holder save on this device, or a preview."""
+
+    project_id: ProjectId
+    """The project whose local Git checkout supplied the settings."""
+    revision: str | None
+    """Current private preference revision. Null until the first choice, even for previews."""
+    mode: Literal["automatic", "anonymous", "git", "github", "custom", "pseudonym"]
+    """The selected or previewed policy. Automatic follows the host account then Git settings."""
+    source: Literal["host", "git", "github", "custom", "pseudonym", "anonymous", "unavailable", "invalid"]
+    """Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback."""
+    name: str
+    """Name visible to everyone with Git history, even for encrypted projects."""
+    email: str
+    """Address visible alongside the name. A no-reply address can identify an account."""
+
+
+class MyCommitAuthorChoice(Record):
+    """Confirm an exact preview or provide a custom pair. This never publishes an attribution claim."""
+
+    expected_revision: str | None
+    """Revision read before choosing. Null if no preference was saved."""
+    mode: Literal["automatic", "anonymous", "git", "github", "custom", "pseudonym"]
+    """Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit."""
+    name: str
+    """Exact Git name to accept."""
+    email: str
+    """Exact address to accept. Holder's fallback is reserved for anonymous or automatic credit."""
+
+
 class IdentityNameMatch(Record):
     """The best matching live name or alias, with its original spelling."""
 

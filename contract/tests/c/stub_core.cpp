@@ -869,6 +869,8 @@ Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::str
 std::vector<Link> list_identity_backlinks(holder_context&, std::string, std::string, bool) { return {}; }
 Page<Identity> list_identities(holder_context&, std::string, std::optional<std::string>, std::int32_t,
                                std::optional<std::string>) { return {}; }
+MyCommitAuthor get_my_commit_author(holder_context&, std::string, GetMyCommitAuthorPreview) { return {}; }
+MyCommitAuthor set_my_commit_author(holder_context&, std::string, const MyCommitAuthorChoice&) { return {}; }
 MyIdentity get_my_identity(holder_context&, std::string) { return {}; }
 MyIdentity set_my_identity(holder_context&, std::string, const MyIdentityChoice&) { return {}; }
 Identity set_preferred_name(holder_context&, std::string, std::string, const PreferredName&) { return {}; }

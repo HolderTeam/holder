@@ -279,6 +279,64 @@ TEST_CASE(
   CHECK_FALSE(unknown.display_name);
 }
 
+TEST_CASE(
+    "Two devices share evidence of credit but choose future credit independently",
+    "[sync][identities][history]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  using Preview = contract::GetMyCommitAuthorPreview;
+  using Choice = contract::MyCommitAuthorChoiceMode;
+  const auto alice = laptop.people.create(id, 1);
+  const auto proposal = contract::get_my_commit_author(here, id, Preview::Pseudonym);
+  const auto alias = contract::set_my_commit_author(
+      here,
+      id,
+      {{}, Choice::Pseudonym, proposal.name, proposal.email}
+  );
+  laptop.record(alice, "known_as", "Alice");
+  contract::confirm_git_author(
+      here,
+      id,
+      {alice.identity_id, alias.name, alias.email, {}, {}, alice.identity_id}
+  );
+  devices.share();
+  CHECK_FALSE(contract::get_my_commit_author(there, id, Preview::Current).revision);
+  const auto directory = [&](holder_context& context) {
+    return contract::list_git_contributors(context, id, 50, {}).items.front();
+  };
+  CHECK(directory(there).identity_id == alice.identity_id);
+  // Bob on the second checkout doesn't inherit Alice's preference.
+  const auto bob =
+      contract::set_my_commit_author(there, id, {{}, Choice::Custom, "Bob", "bob@example.org"});
+  phone.people.create(id, 2);
+  phone.push();
+  laptop.pull();
+  CHECK(directory(here).authors.front().email == bob.email);
+  CHECK_FALSE(directory(here).identity_id);
+  CHECK(contract::get_my_commit_author(here, id, Preview::Current).email == alias.email);
+  // Alice can explicitly reuse the published pair on another device.
+  contract::set_my_commit_author(
+      there,
+      id,
+      {bob.revision, Choice::Custom, alias.name, alias.email}
+  );
+  phone.record(alice, "known_as", "Ally");
+  phone.push();
+  laptop.pull();
+  devices.converge();
+  for (auto* context : {&here, &there}) {
+    const auto group = directory(*context);
+    CHECK(group.identity_id == alice.identity_id);
+    CHECK(group.commit_count == 3);
+    CHECK(group.authors.front().email == alias.email);
+  }
+}
+
 TEST_CASE("Git authorship and its withdrawal survive sync and rebuild", "[sync][identities]") {
   TwoDevices devices(GENERATE(false, true));
   auto& laptop = devices.laptop;
