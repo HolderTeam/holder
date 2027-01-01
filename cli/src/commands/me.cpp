@@ -1,6 +1,6 @@
 #include "commands/Commands.h"
 
-#include "commands/Support.h"
+#include "commands/People.h"
 #include "identity/Uuid.h"
 
 #include <iostream>
@@ -28,16 +28,8 @@ constexpr const char* usage =
     "  holderctl me author link      Share a claim for the previewed author\n"
     "Linking shares a claim with the project. It never changes Git settings or commits.\n";
 
-std::string ask(const std::string& prompt) {
-  std::cout << prompt << std::flush;
-  std::string answer;
-  if (!std::getline(std::cin, answer)) return {};
-  return trim_ascii_whitespace(answer);
-}
-
-bool confirm(const std::string& prompt) {
-  return ask(prompt + " Type yes to confirm, or press Return to cancel. ") == "yes";
-}
+using people::ask;
+using people::confirm;
 
 std::string pair_text(const Json& author) {
   return author.at("name").get<std::string>() + " <" + author.at("email").get<std::string>() + ">";
@@ -52,7 +44,7 @@ bool is_pseudonym(std::string_view pair) {
   return identity::is_valid_uuid(id) && id[14] == '4';
 }
 
-enum class List { People, Authors, Links, Pseudonyms };
+enum class List { Authors, Links, Pseudonyms };
 
 void show_credit(const Json& credit) {
   const auto mode = json_string(credit, "mode");
@@ -86,13 +78,8 @@ void show_credit(const Json& credit) {
       << "Anyone with Git history can read the author and committer, even in an encrypted project.\n";
 }
 
-struct Project {
-  const holder::core::Paths& paths;
-  std::string base;
-
-  Json request(Verb method, const std::string& path, const Json& body = Json::object()) const {
-    return card_api_request(paths, method, base + path, body).at("data");
-  }
+struct Project : people::Project {
+  using people::Project::Project;
 
   std::optional<Json> create_person() const {
     const auto name = ask("Name to share with this project (Return to cancel): ");
@@ -119,10 +106,9 @@ struct Project {
 
   // Numbers apply to this page only. Never resolve a choice by a possibly shared name.
   std::optional<Json> select(List list, const std::string& id) const {
-    const std::string path = list == List::People    ? "/identities?limit=10"
-                             : list == List::Authors ? "/git-authors?limit=100"
-                                                     : "/git-authors/claims?limit=20&identity_id=" +
-                                                           url_encode_component(id);
+    const std::string path = list == List::Authors ? "/git-authors?limit=100"
+                                                   : "/git-authors/claims?limit=20&identity_id=" +
+                                                         url_encode_component(id);
     std::set<std::string> shown;
     std::string cursor;
     for (;;) {
@@ -130,9 +116,7 @@ struct Project {
       std::vector<Json> choices;
       for (const auto& item : page.at("items")) {
         std::string text;
-        if (list == List::People) {
-          text = identity_label(paths, base, item);
-        } else if (list == List::Authors) {
+        if (list == List::Authors) {
           const auto pair = pair_text(item);
           if (!shown.insert(pair).second) continue;
           text = printable(pair) + "  " + json_string(item, "oid");
@@ -148,7 +132,7 @@ struct Project {
       }
 
       const auto next = json_string(page, "next_cursor");
-      if (choices.empty() && list != List::People) {
+      if (choices.empty()) {
         // A page of repeated saves or other people's claims needs no decision.
         if (!next.empty()) {
           cursor = "&cursor=" + url_encode_component(next);
@@ -162,12 +146,10 @@ struct Project {
         return {};
       }
       std::string prompt = choices.empty() ? "" : "Enter a number, ";
-      if (list == List::People) prompt += "'new' to create a person, ";
       if (!next.empty()) prompt += "'more' for the next page, ";
       for (;;) {
         const auto answer = ask(prompt + "or Return to cancel: ");
         if (answer.empty()) return {};
-        if (list == List::People && answer == "new") return create_person();
         if (!next.empty() && answer == "more") break;
         for (std::size_t i = 0; i < choices.size(); ++i)
           if (answer == std::to_string(i + 1)) return std::make_optional(choices[i]);
@@ -370,7 +352,7 @@ int command_me(const holder::core::Paths& paths, int argc, char* argv[]) {
     throw CliError("invalid_usage", usage, {}, "", 2);
 
   const auto project_id = read_current_project_id(paths);
-  const Project project{paths, "/projects/" + url_encode_component(project_id)};
+  const Project project{paths, project_id};
   if (author && sub != "link") {
     const auto result = card_api_request(paths, Verb::get, project.base + "/my-commit-author");
     if (sub == "--json") {
@@ -428,12 +410,17 @@ int command_me(const holder::core::Paths& paths, int argc, char* argv[]) {
     if (!id.empty() && !available && !confirm("Replace your choice before it has synced?"))
       return 0;
     std::cout << "Who are you in this project?\n";
-    const auto person = project.select(List::People, id);
-    if (!person) return 0;
+    auto selected = project.pick_person();
+    if (selected.choice == Project::Choice::Cancel) return 0;
+    if (selected.choice == Project::Choice::New) {
+      const auto created = project.create_person();
+      if (!created) return 0;
+      selected.id = json_string(*created, "identity_id");
+    }
     project.request(
         Verb::put,
         "/my-identity",
-        {{"expected_identity_id", old}, {"identity_id", person->at("identity_id")}}
+        {{"expected_identity_id", old}, {"identity_id", selected.id}}
     );
     std::cout
         << "Remembered privately. To review and share Git author details, use holderctl me link.\n";

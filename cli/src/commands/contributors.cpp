@@ -7,6 +7,7 @@
 #include <iostream>
 #include <map>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 
@@ -19,7 +20,9 @@ constexpr const char* usage =
     "Usage: holderctl contributors [--all | [--limit N] [--cursor TOKEN]] [--json]\n"
     "Group commits by person in the current project. By default, read the first 200 commits.\n"
     "Use --limit (1 to 200) or --cursor for one page, or --all for totals across all pages.\n"
-    "Use holderctl history --person ID to inspect a person's changes.\n";
+    "Use holderctl history --person ID to inspect a person's changes.\n"
+    "Use holderctl contributors review COMMIT to inspect an exact author pair.\n"
+    "Use holderctl contributors review --help for link, correct, withdraw and claim.\n";
 
 [[noreturn]] void invalid_usage() { throw CliError("invalid_usage", usage, {}, "", 2); }
 
@@ -132,6 +135,8 @@ void print_directory(const Json& page, bool continued) {
 } // namespace
 
 int command_contributors(const holder::core::Paths& paths, int argc, char* argv[]) {
+  if (argc > 2 && !std::string_view(argv[2]).starts_with("-"))
+    return command_contributor_review(paths, argc, argv);
   bool json = false;
   bool all = false;
   std::string limit, cursor;

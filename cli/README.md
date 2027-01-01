@@ -127,6 +127,56 @@ the History cursor even if a page has no matches. Add `--kind card` for
 changes to cards or `--json` for the full details. The filter needs a daemon
 that supplies attribution.
 
+### Review another contributor
+
+Start with the full example commit IDs from `holderctl contributors --all`.
+Each ID selects the **exact Git name and address** on that commit. Reviewing
+one example finds all commits by that pair, even after the address changed
+hands. Use `claim` to open an assertion by its claim ID, including a
+withdrawn one.
+
+```sh
+holderctl contributors review COMMIT
+holderctl contributors review COMMIT --json
+holderctl contributors link FIRST_COMMIT SECOND_COMMIT
+holderctl contributors claim CLAIM
+```
+
+For example, select Bob's old GitHub address and his later work address
+together. Pick Bob by number and check his project ID, especially if two
+people share a name. Enter `new` to create a person using the first recorded
+name. The preview shows the proposed name, shared links and matching saves.
+Return cancels the entire change. Confirmation saves everything in one Git
+commit. Anonymous or incomplete authors cannot be linked.
+
+For a shared editorial address, use the same example commit for both
+periods. Here Carol takes over at midnight UTC on 1 May.
+
+```sh
+holderctl contributors link COMMIT --person BOB_ID --until 2026-05-01T00:00:00Z
+holderctl contributors link COMMIT --person CAROL_ID --from 2026-05-01T00:00:00Z
+holderctl contributors correct CLAIM --person CAROL_ID
+holderctl contributors withdraw CLAIM
+```
+
+Times can also be Unix seconds. A start is inclusive and an end is
+exclusive. Without dates, a new link covers all time. Corrections keep
+the original period unless you give new bounds or use `--all-time`.
+A correction that specifies only dates keeps the person. An overlap
+with another person requires typing `overlap`. Competing claims leave
+affected saves ambiguous until the evidence is corrected.
+
+Use `--as-me` to name yourself as reviewer or `--source-card CARD_ID` to
+cite evidence on the new links. Earlier evidence stays on the original
+claim. The review leaves your private person, future Git credit, sign-in
+and previous commits unchanged.
+
+Add `--json` for a **read-only preview**, including on commands that
+normally write. Use `--person ID` or `--new` when choosing a person in
+JSON mode. Each commit includes its current attribution. An `after`
+field shows the proposed result for affected commits. Review again if
+the history or evidence changed before confirmation.
+
 ## Your name in History
 
 Run `holderctl current` to check the project first. Use `holderctl use PROJECT` to switch projects.
