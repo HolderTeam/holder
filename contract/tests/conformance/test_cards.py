@@ -663,6 +663,9 @@ class Cards(RuleBasedStateMachine):
     def add_card_link(self, data):
         card_id, project = self.a_card(data)
         link = data.draw(self.values().record("NewLink"))
+        if link.get("created_at") == 0:
+            # In a card's file, 0 means that nobody knows, and the card's own time is used.
+            link["created_at"] = 1
         if self.resources and data.draw(st.integers(0, 3)) == 0:
             link = {**link, "target_type": "resource", "target_id": data.draw(st.sampled_from(list(self.resources)))}
             link.pop("target_project_id", None)
