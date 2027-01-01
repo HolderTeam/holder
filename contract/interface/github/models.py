@@ -49,10 +49,12 @@ type GitHubJoinOutcome = Literal["joined", "already_in", "read_only", "invitatio
 """What joining did: accepted the invitation; nothing, as the account can push already; or nothing, as it can only
 read the repository, its invitation can't be accepted any more, or it has none and can't see the repository."""
 
-type GitHubSetupOutcome = Literal["ready", "app_needed", "repository_public"]
+type GitHubSetupOutcome = Literal[
+    "ready", "app_needed", "permissions_needed", "repository_public"
+]
 """What setting up a project's repository did: it's there, private, and is the project's remote now; nothing, as the
-account's owner has to allow Holder's GitHub App on it first; or nothing, as a repository made for the project earlier
-has become public since."""
+account's owner has to allow Holder's GitHub App on it first; nothing, as they have to accept a permission that the App
+asks for since they allowed it; or nothing, as a repository made for the project earlier has become public since."""
 
 class GitHubAccount(Record):
     """A GitHub account."""

@@ -49,17 +49,21 @@ private void test_apply_keeps_project_store_items_when_unchanged() {
     var ai_thread_store = new GLib.ListStore(typeof(HolderLinux.AiThreadSummary));
     var renderer = new HolderLinux.SidebarDataRenderer(project_store, card_store, ai_thread_store);
 
-    renderer.apply(make_projects(), make_cards(), make_threads());
+    var projects = make_projects();
+    renderer.apply(projects, make_cards(), make_threads());
     assert(project_store.get_n_items() == 1);
     var first_item = project_store.get_item(0) as HolderLinux.Project;
     assert(first_item != null);
 
-    // Apply an equivalent snapshot (new objects, same values) and verify no rebuild.
-    renderer.apply(make_projects(), make_cards(), make_threads());
-    assert(project_store.get_n_items() == 1);
-    var second_item = project_store.get_item(0) as HolderLinux.Project;
-    assert(second_item != null);
-    assert(first_item == second_item);
+    var rebuilt = 0;
+    project_store.items_changed.connect(() => { rebuilt++; });
+    renderer.apply(projects, make_cards(), make_threads());
+    assert(rebuilt == 0 && project_store.get_item(0) == first_item);
+
+    // Read again, they are shown even if they look the same: the window learns more about those it shows.
+    var again = make_projects();
+    renderer.apply(again, make_cards(), make_threads());
+    assert(project_store.get_n_items() == 1 && project_store.get_item(0) == again[0]);
 }
 
 private void test_projects_with_the_same_name_are_numbered() {

@@ -9,6 +9,10 @@ public class GitHubSharingText : Object {
             return "%s is public, so anyone could see this project. Make it private in its settings on GitHub."
                 .printf(result.repository);
         }
+        if (result.outcome == "permissions_needed") {
+            return "Holder needs a permission on GitHub that it didn't ask for when you allowed it on your account. " +
+                "Open GitHub, review the new permissions and accept them. Holder carries on by itself.";
+        }
         return result.repository == ""
             ? "GitHub needs you to allow Holder on your account, once. Open GitHub and choose which repositories it may " +
               "use, then Install. Holder carries on by itself.\n" +

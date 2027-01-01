@@ -607,12 +607,39 @@ TEST_CASE("A project gets a repository of its own on GitHub", "[github][http]") 
   CHECK(answer.at("outcome") == "app_needed");
   CHECK(answer.at("url") == "https://github.com/apps/holder-project-setup/installations/new");
   CHECK(f.fake.made.empty());
+  const auto told = [&](const std::string& what) {
+    const auto said = f.cli("setup --project new");
+    CHECK(said.code != 0);
+    CHECK(has(said.error, what));
+  };
+  told("Allow Holder to use your GitHub account");
   {
     const holder::test::EnvGuard development("HOLDER_GITHUB_CLIENT_ID", "Iv23liFvueeHnGLLdbRz");
     CHECK(has(result().at("url").get<std::string>(), "holder-project-setup-development/"));
   }
 
-  f.fake.installations = {{{"id", 7}, {"account", {{"id", 1}}}, {"suspended_at", nullptr}}};
+  // The app asks for more than they allowed when they installed it, so nothing could be put there.
+  const auto allowing = [&](const json& permissions) {
+    f.fake.installations = {
+        {{"id", 7},
+         {"account", {{"id", 1}}},
+         {"suspended_at", nullptr},
+         {"permissions", permissions}}
+    };
+  };
+  for (const auto& old :
+       {json{{"administration", "write"}, {"metadata", "read"}},
+        json{{"administration", "write"}, {"contents", "read"}},
+        json{{"contents", "write"}}}) {
+    allowing(old);
+    answer = result();
+    CHECK(answer.at("outcome") == "permissions_needed");
+    CHECK(answer.at("url") == "https://github.com/settings/installations/7");
+    CHECK(f.fake.made.empty());
+  }
+  told("Review and accept it, then run this again: https://github.com/settings/installations/7");
+
+  allowing({{"administration", "write"}, {"contents", "write"}});
   f.fake.app_sees_made = false;
   answer = result();
   CHECK(answer.at("outcome") == "app_needed");
@@ -620,10 +647,12 @@ TEST_CASE("A project gets a repository of its own on GitHub", "[github][http]") 
   const std::string repository = "alice/holder-mum-s-shopping-new";
   CHECK(f.fake.made == std::map<std::string, bool>{{repository, true}});
   CHECK(f.fake.made_for == "Mum's  Shopping!");
+  told("Allow Holder to use " + repository);
 
   f.fake.app_sees_made = true;
   f.fake.made[repository] = false;
   CHECK(result().at("outcome") == "repository_public");
+  told(repository + " is public");
   CHECK_FALSE(projects.get("new")->git_remote_url);
 
   // The one made by the first attempt is used, rather than another.

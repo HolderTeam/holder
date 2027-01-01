@@ -229,6 +229,10 @@ std::optional<Installation> GitHubClient::own_installation(long long account_id)
         const auto suspended = item.find("suspended_at");
         if (suspended != item.end() && !suspended->is_null()) continue;
         found = Installation{item.at("id").get<long long>()};
+        const auto permissions = item.find("permissions");
+        if (permissions == item.end() || !permissions->is_object()) continue;
+        for (const auto* needed : {"administration", "contents"})
+          if (permissions->value(needed, "") != "write") found->allows_syncing = false;
       }
       return installations.size();
     });

@@ -18076,7 +18076,7 @@ components:
       enum: [admin, write, read, not_visible, unknown]
     GitHubSetupOutcome:
       type: string
-      enum: [ready, app_needed, repository_public]
+      enum: [ready, app_needed, permissions_needed, repository_public]
     GitHubSetupResult:
       properties:
         outcome: {$ref: '#/components/schemas/GitHubSetupOutcome', description: What happened. The project

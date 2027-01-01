@@ -17,6 +17,9 @@ internal data class GitHubInstallation(
     val accountId: Long,
     val accountLogin: String,
     val accountType: String,
+    /** It can make repositories and put cards in them. When the app asks for more than it did, GitHub
+     * keeps to what the person allowed before, until they accept the rest. */
+    val allowsSyncing: Boolean = true,
 ) {
     /** Hand-constructed rather than read from a `html_url` field on the installation
      * object -- unverified whether that field is even present on `GET /user/installations`'
@@ -130,6 +133,8 @@ internal object GitHubApi {
                                 accountId = account.getLong("id"),
                                 accountLogin = account.getString("login"),
                                 accountType = account.getString("type"),
+                                allowsSyncing = installation.optJSONObject("permissions")
+                                    ?.let { given -> listOf("administration", "contents").all { given.optString(it) == "write" } } ?: true,
                             )
                         },
                     )

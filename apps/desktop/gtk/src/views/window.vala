@@ -32,7 +32,7 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal GuidedSetup guided_setup = new GuidedSetup();
     private bool guided_setup_was_running = false;
-    private SyncOverview sync_overview;
+    internal SyncOverview sync_overview;
     private NewProjectSync new_project_sync;
     private GitHubAccountBox guided_setup_account = new GitHubAccountBox();
     private Adw.ToastOverlay toast_overlay; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer

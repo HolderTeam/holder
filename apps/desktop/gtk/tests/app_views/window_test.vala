@@ -2912,6 +2912,32 @@ private void test_adding_a_storage_location_shows_timeout_advice() {
     f.destroy();
 }
 
+private void test_a_server_stays_known_when_cards_arrive() {
+    var f = new WindowFixture();
+    f.api.project_git_remote_url = null;
+    f.open_loaded();
+    f.open_card("c1");
+    // Brings the same project again, as nothing has changed.
+    var loads = f.api.list_cards_calls;
+    f.window.handle_refresh_action();
+    assert(wait_for_condition(() => f.api.list_cards_calls > loads));
+    wait_for_condition(() => false, 100);
+    assert(f.window.sync_overview.projects()[0].is_only_here);
+
+    f.api.project_git_remote_url = "git@github.com:alice/notes.git";
+    f.window.guided_setup.project_connected("p1");
+    assert(wait_for_condition(() => !f.window.sync_overview.projects()[0].is_only_here));
+    assert(!((!) f.controller().get_current_project()).is_only_here);
+
+    // Its first sync ends, and the cards are read again.
+    loads = f.api.list_cards_calls;
+    f.window.project_was_pulled("p1");
+    assert(wait_for_condition(() => f.api.list_cards_calls > loads));
+    wait_for_condition(() => false, 100);
+    assert(!f.window.sync_overview.projects()[0].is_only_here);
+    f.destroy();
+}
+
 private void test_the_sync_page_and_the_window() {
     var f = new WindowFixture();
     f.api.project_git_remote_url = null;
@@ -4085,8 +4111,9 @@ private void test_a_recovery_file_can_be_saved_and_opened() {
 
     // Importing reads the chosen file, asks for its PIN, and summarises what it restored.
     w.request_import_recovery_key();
+    var asked = f.wait_for_dialog();
     f.enter_pin("2468");
-    var summary = f.wait_for_dialog();
+    var summary = f.wait_for_dialog(asked);
     assert(summary.get_heading() != "Enter the Password");
     av_answer(summary, "ok");
     f.destroy();
@@ -5114,6 +5141,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);
+    av_add_test("/app_views/window/server_stays_known", test_a_server_stays_known_when_cards_arrive);
     av_add_test("/app_views/window/invite_after_closing", test_an_invitation_ends_after_its_settings_close);
     av_add_test("/app_views/window/failed_invite_after_closing",
                 test_a_failed_invitation_is_said_after_its_settings_close);

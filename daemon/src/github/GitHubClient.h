@@ -66,6 +66,9 @@ struct Invitation {
 // Where a person has allowed the app on their own account.
 struct Installation {
   long long id = 0;
+  // It can make repositories and put cards in them. When the app asks for more than it did, GitHub
+  // keeps to what the person allowed before, until they accept the rest.
+  bool allows_syncing = true;
 };
 
 struct OwnRepository {

@@ -220,7 +220,7 @@ public class ProjectInvite : Object, IPasswordMaker {
                     yield start(typed, password);
                     return;
                 }
-                if (now.url != ((!) setup).url) {
+                if (now.outcome != ((!) setup).outcome || now.url != ((!) setup).url) {
                     setup = now;
                     note = GitHubSharingText.setup_needed(now);
                     changed();

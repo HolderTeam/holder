@@ -1750,7 +1750,7 @@ inline holder::api::GitHubSetupResult codec<holder::api::GitHubSetupResult>::dec
     result.outcome = check_literal(
         decode_field<std::string>(value.at("outcome"), "outcome"),
         "outcome",
-        {"ready", "app_needed", "repository_public"}
+        {"ready", "app_needed", "permissions_needed", "repository_public"}
     );
   }
   if (!value.contains("repository")) throw std::invalid_argument("repository must be a string");
