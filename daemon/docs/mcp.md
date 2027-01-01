@@ -73,6 +73,11 @@ text. The run allows six lookups and up to 32 KiB of results.
 Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
 
+Ordinary assistant lookups exclude conversations and their replies, even
+when they match a search or a link points to them. The assistant checks
+up to 20 local search hits for five matching cards. Your own search and
+the tools available to external MCP clients are independent of this filter.
+
 The assistant is asked to cite cards as `[[Card title]]`. Click an underlined
 reference in a desktop reply or put the cursor in it and press Ctrl+Enter
 (⌘Return on a Mac).

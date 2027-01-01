@@ -74,9 +74,22 @@ std::string excerpt(const json& value, std::size_t limit) {
   return std::string(ai::title_text::utf8_prefix(value.get_ref<const std::string&>(), limit));
 }
 
-// Keep paths, timestamps, unrelated metadata and non-card links out of cloud requests.
-json reduce_result(std::string_view name, const json& data, std::string& message) {
+// Conversations share the card index. Ordinary assistant lookups should only
+// see cards from the main lists, even when a chat is a search hit or link.
+bool listed(const json& row) {
+  const auto& type = row.at("card_type");
+  return type.is_null() || card::has_trait(type.get<std::string>(), card::CardTrait::Listed);
+}
+
+json reduce_result(
+    std::string_view name,
+    const json& data,
+    std::string& message,
+    const card::CardRepo& cards,
+    const std::string& project
+) {
   if (name == "get_card") {
+    if (!listed(data)) throw std::invalid_argument("Unavailable card");
     const auto title = excerpt(data.at("title"), 160);
     const auto content = excerpt(data.at("content"), 8192);
     message = "“" + title + "”";
@@ -89,11 +102,13 @@ json reduce_result(std::string_view name, const json& data, std::string& message
   }
   auto results = json::array();
   if (name == "list_cards" || name == "search_cards") {
-    const auto& cards = name == "list_cards" ? data.at("items") : data;
-    for (const auto& card : cards) {
+    const auto& rows = name == "list_cards" ? data.at("items") : data;
+    for (const auto& card : rows) {
+      if (!listed(card)) continue;
       json item = {{"card_id", card.at("card_id")}, {"title", excerpt(card.at("title"), 160)}};
       if (name == "search_cards") item["snippet"] = excerpt(card.at("snippet"), 320);
       results.push_back(std::move(item));
+      if (results.size() == 5) break;
     }
     if (name == "list_cards") message = "Listed recent cards";
     if (name == "search_cards" && results.empty()) message += " (no matches)";
@@ -102,7 +117,10 @@ json reduce_result(std::string_view name, const json& data, std::string& message
     message = incoming ? "Checked backlinks" : "Checked links";
     for (const auto& link : data) {
       if (link.at("source_type") != "card" || link.at("target_type") != "card") continue;
-      results.push_back({{"card_id", link.at(incoming ? "source_id" : "target_id")}});
+      const auto& id = link.at(incoming ? "source_id" : "target_id");
+      const auto other = cards.find_by_id(project, id, model::CardScope::Live);
+      if (!other || !card::has_trait(other->card_type, card::CardTrait::Listed)) continue;
+      results.push_back({{"card_id", id}});
       if (results.size() == 5) break;
     }
   }
@@ -243,6 +261,8 @@ json lookup_project(
   const auto fields = lookup->field.empty() ? 0u : 1u;
   if (arguments.size() != (name == person_lookup ? 2u : fields))
     throw std::invalid_argument("Unknown lookup or arguments");
+  const card::CardRepo cards(db);
+  std::optional<model::Card> source;
   if (!lookup->field.empty()) {
     auto& text = arguments.at(lookup->field).get_ref<std::string&>();
     if (text.empty() || text.size() > 256 || text.find('\0') != text.npos)
@@ -250,21 +270,26 @@ json lookup_project(
     if (name == "search_cards") message = "Searched for “" + text + "”";
     if (lookup->field == "card_id") {
       // Keep real IDs authoritative, even if another card has that title.
-      const holder::card::CardRepo cards(db);
       constexpr auto live = holder::model::CardScope::Live;
-      if (!cards.find_by_id(project, text, live)) {
-        const auto matches = cards.find_by_exact_title(project, text, live, 2);
-        if (matches.size() != 1) {
-          message = matches.empty() ? "No matching card in this project"
-                                    : "Several cards have that title";
-          return json{{"error", message + ". Use search_cards to find the right card ID."}};
-        }
-        text = matches.front().card_id;
+      source = cards.find_by_id(project, text, live);
+      if (!source) {
+        auto matches = cards.find_by_exact_title(project, text, live, 2);
+        if (matches.size() == 1) source = std::move(matches.front());
+        if (matches.size() > 1) message = "Several cards have that title";
       }
+      if (!source || !card::has_trait(source->card_type, card::CardTrait::Listed)) {
+        if (message.empty()) message = "No matching card in this project";
+        return json{{"error", message + ". Use search_cards to find the right card ID."}};
+      }
+      text = source->card_id;
     }
   }
-  if (name == "list_cards" || name == "search_cards") arguments["limit"] = 5;
-  if (name == "list_cards") arguments["order"] = "updated_desc";
+  // Allow for chat hits in the local index. Only five excerpts can leave Holder.
+  if (name == "search_cards") arguments["limit"] = 20;
+  if (name == "list_cards") {
+    arguments["limit"] = 5;
+    arguments["order"] = "updated_desc";
+  }
 
   std::optional<holder::index::FtsIndexer> own_fts;
   holder_context core(db, fts ? *fts : own_fts.emplace(db));
@@ -278,7 +303,7 @@ json lookup_project(
     arguments["q"] = literal_words(arguments.at("q").get_ref<const std::string&>());
     result = invoke(core, project, name, arguments);
   }
-  return reduce_result(name, result.at("data"), message);
+  return reduce_result(name, result.at("data"), message, cards, project);
 }
 
 } // namespace

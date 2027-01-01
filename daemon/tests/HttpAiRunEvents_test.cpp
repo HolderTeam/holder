@@ -2009,6 +2009,49 @@ TEST_CASE(
   CHECK(tools.exhausted());
 }
 
+TEST_CASE("Ordinary project lookups cannot read conversations", "[project-lookups]") {
+  using namespace holder;
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  test::create_project(db, "here", (root / "here").string());
+  core::initialize_device_config(db, root / "device.json");
+  index::FtsIndexer fts(db);
+  card::CardStore cards(db, &fts);
+  test::create_card_fixture(cards, "note", "here", "Works", "Renovation plan", 1);
+  test::create_card_fixture(cards, "chat", "here", "Discussion", "Renovation prompt", 2);
+  test::create_card_fixture(cards, "reply", "here", "Response", "Renovation reply", 3);
+  db.exec("UPDATE cards SET card_type='thread' WHERE card_id='chat';"
+          "UPDATE cards SET card_type='ai' WHERE card_id='reply';");
+  card::LinkRepo(db).upsert_links(
+      "here",
+      "note",
+      {{"here", "note", "reply", "card", "ref", std::nullopt, 4, std::nullopt}}
+  );
+  card::LinkRepo(db).upsert_links(
+      "here",
+      "chat",
+      {{"here", "chat", "note", "card", "ref", std::nullopt, 5, std::nullopt}}
+  );
+  holder_context context(db, fts);
+  REQUIRE(contract::search_cards(context, "here", "Renovation", 5, 0).size() == 3);
+  const auto destination = GENERATE(LookupDestination::Local, LookupDestination::Cloud);
+  const auto tools = project_lookups(destination, db, &fts, "here", [](std::string) {
+  });
+  const auto run = [&](const std::string& name, const Json& arguments) {
+    return Json::parse(tools.call(name, arguments).output);
+  };
+  const auto found = run("search_cards", {{"q", "Renovation"}});
+  REQUIRE(found.size() == 1);
+  CHECK(found.front().at("card_id") == "note");
+  CHECK(run("get_card", {{"card_id", "reply"}}).contains("error"));
+  CHECK(run("get_card", {{"card_id", "Discussion"}}).contains("error"));
+  CHECK(run("list_card_links", {{"card_id", "note"}}) == Json::array());
+  CHECK(run("list_card_backlinks", {{"card_id", "note"}}) == Json::array());
+  CHECK(run("list_card_links", {{"card_id", "chat"}}).contains("error"));
+}
+
 TEST_CASE("Project search handles everyday punctuation within one lookup", "[project-lookups]") {
   using namespace holder::api;
   using Json = nlohmann::json;
