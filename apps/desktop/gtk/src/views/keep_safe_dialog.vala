@@ -169,7 +169,10 @@ public class KeepSafeDialog : Adw.Dialog {
         }
     }
 
+    private bool gone = false;
+
     private void stop() {
+        gone = true;
         account.cancel.begin();
         setup.stop_waiting();
     }
@@ -230,6 +233,11 @@ public class KeepSafeDialog : Adw.Dialog {
             if (!setup.available) throw new IOError.FAILED("Holder isn't ready yet.");
             yield setup.load();
             yield account.refresh();
+            // They may have closed the window or gone elsewhere meanwhile.
+            if (gone || pages.visible_page != start_page) {
+                github_btn.sensitive = true;
+                return;
+            }
             start_note.visible = false;
             if (account.signed_in) {
                 choose_projects();
@@ -473,12 +481,30 @@ public class KeepSafeDialog : Adw.Dialog {
     // Which projects
 
     private void choose_projects() {
+        // With nothing to ask, this starts to send.
+        if (gone) return;
+        var left = 0;
         var choices = 0;
         foreach (var item in setup.projects) {
-            if (!item.connected) choices++;
+            if (item.connected) continue;
+            left++;
+            if (!item.always_included) choices++;
         }
-        var next = choices == 0 ? build_nothing_left() : build_projects();
-        pages.replace({ start_page, next });
+        if (left > 0 && choices == 0) {
+            // Only Home, which always goes: there's nothing to ask.
+            if (setup.by_hand) {
+                pages.replace({ start_page, build_by_hand(false) });
+            } else {
+                run_setup();
+            }
+            return;
+        }
+        pages.replace({ start_page, left == 0 ? build_nothing_left() : build_projects() });
+    }
+
+    private void run_setup() {
+        pages.replace({ build_run() });
+        setup.run.begin();
     }
 
     private Adw.NavigationPage build_projects() {
@@ -496,21 +522,24 @@ public class KeepSafeDialog : Adw.Dialog {
                 pages.push(build_by_hand(false));
                 return;
             }
-            pages.replace({ build_run() });
-            setup.run.begin();
+            run_setup();
         });
         var account_name = setup.place != null ? ((!) setup.place).account : "your GitHub account";
         Gtk.Widget[] parts = {
             heading(setup.place == null || ((!) setup.place).on_gitlab
                 ? "Holder will keep these projects in private repositories on %s.".printf(account_name)
                 : "Holder will keep these projects in repositories on %s.".printf(account_name)), group,
-            dim_label("Encrypted projects are locked before they leave this computer. %s can see their names, but not your cards."
-                .printf(setup.place == null ? "GitHub" : ((!) setup.place).on_gitlab ? "GitLab" : "Whoever runs the server"))
+            what_they_see()
         };
         if (!setup.synced_before.is_empty) parts += dim_label("Already on a server: %s.".printf(names_of(setup.synced_before)));
         if (unsent.length > 0)
             parts += dim_label("They have a server, but nothing was sent yet, so Holder tries again: %s.".printf(string.joinv(", ", unsent)));
         return page("projects", "Your Projects", parts, { start_btn });
+    }
+
+    private Gtk.Widget what_they_see() {
+        return dim_label("Encrypted projects are locked before they leave this computer. %s can see their names, but not your cards."
+            .printf(setup.place == null ? "GitHub" : ((!) setup.place).on_gitlab ? "GitLab" : "Whoever runs the server"));
     }
 
     private Adw.NavigationPage build_nothing_left() {
@@ -564,7 +593,7 @@ public class KeepSafeDialog : Adw.Dialog {
         continue_btn.clicked.connect(() => {
             pages.replace({ setup.home_is_safe ? build_recovery() : build_done(false) });
         });
-        var built = page("run", "Making It Safe", { run_note, allow_box, stages }, { continue_btn, again_btn, addresses_again_btn });
+        var built = page("run", "Making It Safe", { run_note, allow_box, stages, what_they_see() }, { continue_btn, again_btn, addresses_again_btn });
         render_run();
         return built;
     }
