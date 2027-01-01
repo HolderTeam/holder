@@ -19,9 +19,20 @@ namespace holder::core {
 void initialize_device_config(holder::platform::Db& db, const std::filesystem::path& path);
 void persist_device_config(holder::platform::Db& db);
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path);
-std::vector<std::string> cloud_blocked_projects();
-bool cloud_ai_allowed(const std::string& project_id);
-void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_id, bool allowed);
+struct CloudAccess {
+  bool allowed = true;
+  // By project ID, for the projects with a choice of their own.
+  std::map<std::string, bool> projects;
+};
+CloudAccess cloud_access();
+// Without a project: outside any, or in one without a choice of its own.
+bool cloud_ai_allowed(const std::optional<std::string>& project_id);
+// Nothing for [allowed] removes a project's own choice.
+void set_cloud_ai_allowed(
+    holder::platform::Db& db,
+    const std::optional<std::string>& project_id,
+    std::optional<bool> allowed
+);
 bool translation_gpu_enabled();
 // An attempt is valid only while the same GPU preference is active.
 std::optional<std::size_t> translation_gpu_attempt();

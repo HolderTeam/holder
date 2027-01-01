@@ -20,7 +20,7 @@ public class LocalInfoController : Object {
 
         try {
             var capabilities = yield api.get_ai_capabilities();
-            local_models_section = build_local_models_section(capabilities.models);
+            local_models_section = build_runtime_section(capabilities) + build_local_models_section(capabilities.models);
         } catch (Error e) {
             local_models_section = "- `unavailable`\n";
             if (logger != null) {
@@ -118,6 +118,14 @@ public class LocalInfoController : Object {
             local_models_section + "\n" +
             "## Sync\n" +
             sync_section.str;
+    }
+
+    private static string build_runtime_section(AiCapabilitiesInfo capabilities) {
+        var section = "- Ollama: `%s`\n".printf(capabilities.runner_available ? "available" : "unavailable");
+        if (capabilities.runner_version.strip() != "") section += "- version: `%s`\n".printf(capabilities.runner_version);
+        if (capabilities.caste_name.strip() != "") section += "- this computer: `%s`\n".printf(capabilities.caste_name);
+        if (capabilities.runner_error.strip() != "") section += "- error: `%s`\n".printf(capabilities.runner_error);
+        return section;
     }
 
     private Gee.ArrayList<Project> order_projects_home_first(Gee.ArrayList<Project> projects) {

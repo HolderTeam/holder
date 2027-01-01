@@ -78,7 +78,7 @@ internal class DelegationView : Gtk.Box {
     private static string description(AssignmentPermission grant) {
         var deadline = new DateTime.from_unix_local(grant.expires_at);
         var provider = grant.runner_id == AiRunTarget.CHATGPT_PLAN ? "ChatGPT subscription"
-            : grant.runner_id == "auto-local" ? "On this device" : grant.runner_id;
+            : grant.runner_id == AiRunTarget.AUTO_LOCAL ? "On this device" : grant.runner_id;
         string task = "Add at most one existing tag per note from this list\n" + string.joinv(", ", grant.tags);
         if (grant.links())
             task = "Add a reference from each matching source to this destination only\n“%s” · %s".printf(
@@ -153,7 +153,7 @@ internal class DelegationView : Gtk.Box {
             if (serial != request) return;
             unavailable = true;
             if (current != null && current.active()) {
-                progress.label = "Progress unavailable. Check permission in Preferences → Privacy.";
+                progress.label = "Progress unavailable. Check permission in Preferences → Assistant.";
                 if (new DateTime.now_utc().to_unix() < current.expires_at) schedule_refresh();
             }
             changed();
@@ -366,10 +366,10 @@ internal class DelegationView : Gtk.Box {
             if (grant.summaries()) extra = "";
             string sources = skipped > 0 ? "each eligible source title and body" : "each saved source title and body";
             contents.append(caption("The selected cloud provider will receive " + sources +
-                extra + ", one note at a time. You can block cloud AI for this project in Config."));
+                extra + ", one note at a time. You can turn off online services for this project in its settings."));
         } else contents.append(caption("Small on-device models make more mistakes. Check the changes afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
-            "Stop in the Assistant or revoke in Preferences → Privacy. Review or undo in History."));
+            "Stop in the Assistant or revoke in Preferences → Assistant. Review or undo in History."));
         if (grant.summaries())
             contents.append(caption("Holder names each card “Summary of” followed by the source title. " +
                 "It skips titles already in use under this parent. Check summaries for mistakes."));
@@ -405,7 +405,6 @@ internal class DelegationView : Gtk.Box {
     }
 
     public Adw.PreferencesGroup permissions() {
-        refresh.begin();
         return new PermissionGroup(this);
     }
 
@@ -416,7 +415,7 @@ internal class DelegationView : Gtk.Box {
         private string id = "";
 
         public PermissionGroup(DelegationView owner) {
-            title = "Assistant permissions";
+            title = "What It May Do";
             this.owner = owner;
             row.title = "One-time assignment";
             row.add_suffix(revoke);

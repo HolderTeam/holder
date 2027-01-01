@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
+
+if TYPE_CHECKING:
+    from ..models.ai_cloud_access import AiCloudAccess
+
 
 T = TypeVar("T", bound="AiProjectAccessResponse")
 
@@ -15,16 +19,16 @@ class AiProjectAccessResponse:
 
     Attributes:
         ok (bool): Whether the request succeeded.
-        data (list[str]): Project IDs where cloud AI is prohibited. Other projects allow explicit cloud runs.
+        data (AiCloudAccess): Where cloud AI may be used on this device.
     """
 
     ok: bool
-    data: list[str]
+    data: AiCloudAccess
 
     def to_dict(self) -> dict[str, Any]:
         ok = self.ok
 
-        data = self.data
+        data = self.data.to_dict()
 
         field_dict: dict[str, Any] = {}
 
@@ -39,10 +43,12 @@ class AiProjectAccessResponse:
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.ai_cloud_access import AiCloudAccess
+
         d = dict(src_dict)
         ok = d.pop("ok")
 
-        data = cast(list[str], d.pop("data"))
+        data = AiCloudAccess.from_dict(d.pop("data"))
 
         ai_project_access_response = cls(
             ok=ok,

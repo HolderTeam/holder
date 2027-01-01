@@ -786,7 +786,7 @@ bool LocalModelRunner::stream_generate(
 }
 
 bool LocalModelRunner::try_spawn(std::string* error) {
-  if (spawn_attempted_.exchange(true)) {
+  if (spawn_attempted_.load()) {
     return false;
   }
 
@@ -803,6 +803,8 @@ bool LocalModelRunner::try_spawn(std::string* error) {
     }
     return false;
   }
+  // Only now, as it can be installed later and then be started by a retry.
+  if (spawn_attempted_.exchange(true)) return false;
 
   try {
     std::lock_guard<std::mutex> lock(process_mu_);

@@ -747,7 +747,7 @@ class LinuxDogtailDriver(FrontendDriver):
         return self._has_visible_named("Clear search", timeout=10.0)
 
     def ai_panel_is_visible(self) -> bool:
-        expected = ("Intelligence", "Assistant", "Config", "Send", "New Thread")
+        expected = ("Intelligence", "Assistant", "Assignments", "New Thread")
         return all(self._has_visible_named(name, timeout=10.0) for name in expected)
 
     def _current_app(self):

@@ -838,6 +838,86 @@ private void test_set_panel_visible_starts_and_stops_polling() {
     assert(scheduler.cancel_calls > 0);
 }
 
+private class RetryApi : AiRunFakeApi, HolderLinux.IAiRunnerRetryApi {
+    public string retried = "";
+    public string wakes = "";
+
+    public RetryApi() {
+        add("here", true, false);
+        add("asleep", true, false);
+        add("off", false, false);
+        add("awake", true, true);
+    }
+
+    private void add(string id, bool enabled, bool available) {
+        var none = new Gee.ArrayList<string>();
+        runners.add(new HolderLinux.AiRunnerInfo(
+            id, id, "ollama", "", "manual", enabled, 0, 0,
+            new HolderLinux.AiRunnerRuntimeInfo(true, available, false, 0, "", "", none, new Gee.ArrayList<HolderLinux.AiRunnerPullInfo>())
+        ));
+    }
+
+    public async void retry_ai_runner(string runner_id) throws Error {
+        Idle.add(retry_ai_runner.callback);
+        yield;
+        retried += runner_id + " ";
+        if (runner_id != wakes) throw new IOError.FAILED("still asleep");
+        var before = runners;
+        runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+        foreach (var runner in before) add(runner.runner_id, runner.enabled, runner.runtime.available || runner.runner_id == runner_id);
+    }
+}
+
+private void test_what_could_not_be_reached_is_tried_again_when_somebody_looks() {
+    var api = new RetryApi();
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
+    int shown = 0;
+    controller.render_status_requested.connect(() => { shown++; });
+    controller.came_back();
+    while (MainContext.default().iteration(false)) {}
+    // Nobody looks.
+    assert(api.retried == "" && shown == 0);
+
+    controller.set_settings_visible(true);
+    // Another look meanwhile doesn't ask twice.
+    controller.came_back();
+    assert(wait_for_condition(() => api.retried == "here asleep "));
+    while (MainContext.default().iteration(false)) {}
+    assert(api.retried == "here asleep ");
+
+    // Installed meanwhile, which is seen on coming back to the window.
+    api.retried = "";
+    api.wakes = "here";
+    shown = 0;
+    controller.came_back();
+    assert(wait_for_condition(() => shown == 2));
+    assert(api.retried == "here asleep ");
+    api.retried = "";
+    controller.came_back();
+    assert(wait_for_condition(() => api.retried != ""));
+    while (MainContext.default().iteration(false)) {}
+    assert(api.retried == "asleep ");
+}
+
+private void test_a_download_is_followed_while_the_settings_or_the_panel_show_it() {
+    var api = new AiRunFakeApi();
+    api.status_active_pull_jobs = 1;
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    var scheduler = new TestScheduler();
+    var controller = new HolderLinux.AiRunController(ctx, scheduler);
+
+    controller.set_settings_visible(true);
+    assert(wait_for_condition(() => scheduler.repeating_scheduled > 0));
+    controller.set_panel_visible(true);
+    controller.set_settings_visible(false);
+    assert(scheduler.cancel_calls == 0);
+    controller.set_panel_visible(false);
+    assert(scheduler.cancel_calls > 0);
+}
+
 private void test_refresh_status_with_no_api_is_noop() {
     var ctx = new AiRunFakeContext();
     ctx.api = null;
@@ -1792,6 +1872,14 @@ int main(string[] args) {
     Test.add_func(
         "/ai_run/create_thread_from_prompt_without_project_errors",
         test_create_thread_from_prompt_without_project_errors
+    );
+    Test.add_func(
+        "/ai_run/unreachable_runners_tried_again",
+        test_what_could_not_be_reached_is_tried_again_when_somebody_looks
+    );
+    Test.add_func(
+        "/ai_run/download_followed_from_the_settings",
+        test_a_download_is_followed_while_the_settings_or_the_panel_show_it
     );
     Test.add_func(
         "/ai_run/set_panel_visible_starts_and_stops_polling",

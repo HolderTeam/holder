@@ -35,6 +35,64 @@ private class ProjectLanguageApi : Object, HolderLinux.IPrimaryTranslationApi, H
     }
 }
 
+private class CloudAccessApi : Object, HolderLinux.IAiCloudAccessApi {
+    public HolderLinux.AiCloudAccess access = new HolderLinux.AiCloudAccess(true);
+    public bool fail;
+
+    public async HolderLinux.AiCloudAccess get_ai_cloud_access() throws Error {
+        return access;
+    }
+
+    public async HolderLinux.AiCloudAccess set_ai_cloud_access(string? project_id, bool? allowed) throws Error {
+        Idle.add(set_ai_cloud_access.callback);
+        yield;
+        if (fail) throw new IOError.FAILED("disk full");
+        var own = new Gee.HashMap<string, bool>();
+        if (allowed != null) own[(!) project_id] = (!) allowed;
+        access = new HolderLinux.AiCloudAccess(access.allowed, own);
+        return access;
+    }
+}
+
+private void test_a_project_has_its_own_rule_for_online_services() {
+    const string TITLE = "Never use online services";
+    var api = new CloudAccessApi();
+    foreach (var everywhere in new bool[] { true, false }) {
+        api.access = new HolderLinux.AiCloudAccess(everywhere);
+        var overrides = new HolderLinux.OverridesSettings(overrides_test_settings(), overrides_test_project("a", "Notes"), api);
+        var looked_up = 0;
+        var problem = "";
+        overrides.cloud_access_changed.connect(() => { looked_up++; });
+        overrides.failed.connect((message) => { problem = message; });
+        var window = new Adw.Window() { content = overrides.page };
+        window.present();
+        av_settle();
+        assert(overrides.summary() == "None");
+        ((!) overrides_button(overrides.page, "Change a Setting…")).clicked();
+        // It starts the other way round.
+        ((!) overrides_row((!) overrides.choosing, TITLE)).activated();
+        assert(wait_for_condition(() => overrides.summary() == "1 setting changed"));
+        assert(api.access.allows("a") == !everywhere && looked_up == 1);
+        var row = (!) overrides_row(overrides.page, TITLE);
+        assert(row.subtitle == "Everywhere else: " + (everywhere ? "Off" : "On"));
+        var toggle = (Gtk.Switch) row.activatable_widget;
+        assert(toggle.active == everywhere);
+
+        // One that can't be saved goes back, and says so.
+        api.fail = true;
+        toggle.active = !everywhere;
+        assert(wait_for_condition(() => problem.contains("disk full")));
+        toggle = (Gtk.Switch) ((!) overrides_row(overrides.page, TITLE)).activatable_widget;
+        assert(toggle.active == everywhere);
+        api.fail = false;
+        ((!) overrides_button(overrides.page, "Reset")).clicked();
+        assert(wait_for_condition(() => overrides.summary() == "None"));
+        assert(api.access.allows("a") == everywhere);
+        window.destroy();
+        av_settle();
+    }
+}
+
 private void test_a_project_has_its_own_language() {
     var api = new ProjectLanguageApi();
     var overrides = new HolderLinux.OverridesSettings(overrides_test_settings(), overrides_test_project("a", "Notes"), api);
@@ -243,6 +301,7 @@ public void register_overrides_settings_tests() {
     av_add_test(prefix + "store", test_a_project_keeps_its_own_choices);
     av_add_test(prefix + "page", test_only_what_differs_is_listed);
     av_add_test(prefix + "language", test_a_project_has_its_own_language);
+    av_add_test(prefix + "online-services", test_a_project_has_its_own_rule_for_online_services);
     av_add_test(prefix + "trimming", test_trimming_does_nothing_while_whitespace_is_preserved);
     av_add_test(prefix + "preferences", test_preferences_says_which_projects_differ);
 }

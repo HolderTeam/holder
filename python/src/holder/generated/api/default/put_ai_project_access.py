@@ -75,12 +75,13 @@ def sync_detailed(
     client: AuthenticatedClient | Client,
     body: AiProjectAccessUpdate,
 ) -> Response[AiProjectAccessResponse | ErrorResponse]:
-    """Allow or prohibit cloud AI for a project on this device
+    """Allow or prohibit cloud AI on this device, for every project or only for one
 
-     Allow or prohibit cloud AI for a project on this device
+     Allow or prohibit cloud AI on this device, for every project or only for one
 
     Args:
-        body (AiProjectAccessUpdate): Set cloud AI access for a project on this device.
+        body (AiProjectAccessUpdate): Allow or prohibit cloud AI on this device, for every project
+            or only for one.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -106,12 +107,13 @@ def sync(
     client: AuthenticatedClient | Client,
     body: AiProjectAccessUpdate,
 ) -> AiProjectAccessResponse | ErrorResponse | None:
-    """Allow or prohibit cloud AI for a project on this device
+    """Allow or prohibit cloud AI on this device, for every project or only for one
 
-     Allow or prohibit cloud AI for a project on this device
+     Allow or prohibit cloud AI on this device, for every project or only for one
 
     Args:
-        body (AiProjectAccessUpdate): Set cloud AI access for a project on this device.
+        body (AiProjectAccessUpdate): Allow or prohibit cloud AI on this device, for every project
+            or only for one.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -132,12 +134,13 @@ async def asyncio_detailed(
     client: AuthenticatedClient | Client,
     body: AiProjectAccessUpdate,
 ) -> Response[AiProjectAccessResponse | ErrorResponse]:
-    """Allow or prohibit cloud AI for a project on this device
+    """Allow or prohibit cloud AI on this device, for every project or only for one
 
-     Allow or prohibit cloud AI for a project on this device
+     Allow or prohibit cloud AI on this device, for every project or only for one
 
     Args:
-        body (AiProjectAccessUpdate): Set cloud AI access for a project on this device.
+        body (AiProjectAccessUpdate): Allow or prohibit cloud AI on this device, for every project
+            or only for one.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -161,12 +164,13 @@ async def asyncio(
     client: AuthenticatedClient | Client,
     body: AiProjectAccessUpdate,
 ) -> AiProjectAccessResponse | ErrorResponse | None:
-    """Allow or prohibit cloud AI for a project on this device
+    """Allow or prohibit cloud AI on this device, for every project or only for one
 
-     Allow or prohibit cloud AI for a project on this device
+     Allow or prohibit cloud AI on this device, for every project or only for one
 
     Args:
-        body (AiProjectAccessUpdate): Set cloud AI access for a project on this device.
+        body (AiProjectAccessUpdate): Allow or prohibit cloud AI on this device, for every project
+            or only for one.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

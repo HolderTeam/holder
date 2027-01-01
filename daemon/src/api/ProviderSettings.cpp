@@ -14,7 +14,11 @@
 namespace holder::api {
 
 AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
-  return {true, holder::core::cloud_blocked_projects()};
+  const auto access = holder::core::cloud_access();
+  AiCloudAccess data{access.allowed, {}};
+  for (const auto& [project, allowed] : access.projects)
+    data.projects.push_back({project, allowed});
+  return {true, std::move(data)};
 }
 
 AiProjectAccessResponse set_ai_project_access(
@@ -22,13 +26,15 @@ AiProjectAccessResponse set_ai_project_access(
     TagAssignments* tag_assignments,
     AiProjectAccessUpdate request
 ) {
-  const auto project = holder::project::ProjectRepo(db).get(request.project_id);
-  if (!project || project->project_id != request.project_id)
-    throw std::invalid_argument("Unknown project.");
-  if (!request.cloud_allowed && tag_assignments)
-    tag_assignments->block_cloud(db, project->project_id);
+  if (request.project_id) {
+    const auto project = holder::project::ProjectRepo(db).get(*request.project_id);
+    if (!project || project->project_id != *request.project_id)
+      throw std::invalid_argument("Unknown project.");
+  }
+  if (tag_assignments)
+    tag_assignments->set_cloud_allowed(db, request.project_id, request.cloud_allowed);
   else
-    holder::core::set_cloud_ai_allowed(db, project->project_id, request.cloud_allowed);
+    holder::core::set_cloud_ai_allowed(db, request.project_id, request.cloud_allowed);
   return get_ai_project_access(db);
 }
 

@@ -1832,13 +1832,15 @@ TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[proje
   db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
           "VALUES('sensitive', 'private', 'Thread', 1, 1);");
   holder::core::initialize_device_config(db, root / "device.json");
-  CHECK(get_ai_project_access(db).data.empty());
-  CHECK(
-      set_ai_project_access(db, nullptr, {"private", false}).data ==
-      std::vector<std::string>{"private"}
-  );
+  CHECK(get_ai_project_access(db).data.projects.empty());
+  const auto blocked = set_ai_project_access(db, nullptr, {"private", false}).data;
+  CHECK(blocked.cloud_allowed);
+  REQUIRE(blocked.projects.size() == 1);
+  CHECK(blocked.projects.at(0).project_id == "private");
+  CHECK_FALSE(blocked.projects.at(0).cloud_allowed);
+  CHECK_THROWS(set_ai_project_access(db, nullptr, {"unknown", false}));
   holder::core::initialize_device_config(db, root / "other.json");
-  CHECK(get_ai_project_access(db).data.empty());
+  CHECK(get_ai_project_access(db).data.projects.empty());
   holder::core::initialize_device_config(db, root / "device.json");
   boost::asio::io_context io;
   boost::asio::ip::tcp::socket socket(io);
@@ -1868,7 +1870,13 @@ TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[proje
   REQUIRE_THROWS_WITH(run(), "The card does not belong to the current project.");
   request.project_id.reset();
   REQUIRE_THROWS_WITH(run(), "The card does not belong to the current project.");
-  CHECK(set_ai_project_access(db, nullptr, {"private", true}).data.empty());
+  set_ai_project_access(db, nullptr, {std::nullopt, false});
+  request.context.reset();
+  request.project_id.reset();
+  REQUIRE_THROWS_WITH(run(), "Cloud AI is blocked on this device.");
+  CHECK_THROWS(set_ai_project_access(db, nullptr, {std::nullopt, std::nullopt}));
+  CHECK(set_ai_project_access(db, nullptr, {std::nullopt, true}).data.cloud_allowed);
+  CHECK(set_ai_project_access(db, nullptr, {"private", std::nullopt}).data.projects.empty());
   CHECK(holder::ai::AiRunRepo(db).list_by_project("private").empty());
 }
 

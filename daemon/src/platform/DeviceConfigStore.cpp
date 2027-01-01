@@ -49,7 +49,7 @@ std::map<std::string, std::string> project_languages;
 bool translation_gpu = false;
 bool translation_gpu_suspended = false;
 std::size_t translation_gpu_generation = 0;
-std::set<std::string> blocked;
+CloudAccess cloud;
 
 void update_translation_gpu(bool enabled) {
   if (translation_gpu == enabled) return;
@@ -120,13 +120,14 @@ void write_snapshot(
     const std::filesystem::path& path,
     const std::optional<std::string>& language,
     const std::map<std::string, std::string>& languages_by_project,
-    const std::set<std::string>& blocked_projects,
+    const CloudAccess& cloud_choices,
     bool gpu_enabled
 ) {
   auto body = snapshot(db, language);
   if (!languages_by_project.empty()) body["project_translation_languages"] = languages_by_project;
   if (gpu_enabled) body["translation_gpu_enabled"] = true;
-  if (!blocked_projects.empty()) body["cloud_blocked_projects"] = blocked_projects;
+  if (!cloud_choices.allowed) body["cloud_allowed"] = false;
+  if (!cloud_choices.projects.empty()) body["project_cloud_allowed"] = cloud_choices.projects;
   std::filesystem::create_directories(path.parent_path());
   auto temporary = path;
   temporary += ".tmp" + unique_temp_suffix();
@@ -166,7 +167,13 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   auto own_languages =
       body.value("project_translation_languages", std::map<std::string, std::string>{});
   const bool gpu_enabled = body.value("translation_gpu_enabled", false);
-  auto projects = body.value("cloud_blocked_projects", std::set<std::string>{});
+  CloudAccess access{
+      body.value("cloud_allowed", true),
+      body.value("project_cloud_allowed", std::map<std::string, bool>{})
+  };
+  // Blocked before a project could also be allowed.
+  for (const auto& project : body.value("cloud_blocked_projects", std::set<std::string>{}))
+    access.projects.emplace(project, false);
   holder::platform::Tx tx(db);
   holder::ai::AiLocalModelConfigRepo local(db);
   if (body.contains("local_model") && !body.at("local_model").is_null()) {
@@ -212,7 +219,7 @@ void restore_unlocked(holder::platform::Db& db, const std::filesystem::path& pat
   primary_language = std::move(language);
   project_languages = std::move(own_languages);
   update_translation_gpu(gpu_enabled);
-  blocked = std::move(projects);
+  cloud = std::move(access);
 }
 
 } // namespace
@@ -224,7 +231,7 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
   } else {
     write_snapshot(db, path, std::nullopt, {}, {}, false);
     update_translation_gpu(false);
-    blocked.clear();
+    cloud = {};
     primary_language.reset();
     project_languages.clear();
   }
@@ -234,14 +241,7 @@ void initialize_device_config(holder::platform::Db& db, const std::filesystem::p
 void persist_device_config(holder::platform::Db& db) {
   std::lock_guard lock(config_mutex);
   if (!configured_path.has_value()) return;
-  write_snapshot(
-      db,
-      *configured_path,
-      primary_language,
-      project_languages,
-      blocked,
-      translation_gpu
-  );
+  write_snapshot(db, *configured_path, primary_language, project_languages, cloud, translation_gpu);
 }
 
 void restore_device_config(holder::platform::Db& db, const std::filesystem::path& path) {
@@ -249,23 +249,33 @@ void restore_device_config(holder::platform::Db& db, const std::filesystem::path
   restore_unlocked(db, path);
 }
 
-std::vector<std::string> cloud_blocked_projects() {
+CloudAccess cloud_access() {
   std::lock_guard lock(config_mutex);
-  return {blocked.begin(), blocked.end()};
+  return cloud;
 }
 
-bool cloud_ai_allowed(const std::string& project_id) {
+bool cloud_ai_allowed(const std::optional<std::string>& project_id) {
   std::lock_guard lock(config_mutex);
-  return !blocked.contains(project_id);
+  if (!project_id) return cloud.allowed;
+  const auto own = cloud.projects.find(*project_id);
+  return own != cloud.projects.end() ? own->second : cloud.allowed;
 }
 
-void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_id, bool allowed) {
+void set_cloud_ai_allowed(
+    holder::platform::Db& db,
+    const std::optional<std::string>& project_id,
+    std::optional<bool> allowed
+) {
   std::lock_guard lock(config_mutex);
-  auto next = blocked;
-  if (allowed)
-    next.erase(project_id);
+  auto next = cloud;
+  if (project_id && allowed)
+    next.projects.insert_or_assign(*project_id, *allowed);
+  else if (project_id)
+    next.projects.erase(*project_id);
+  else if (allowed)
+    next.allowed = *allowed;
   else
-    next.insert(project_id);
+    throw std::invalid_argument("cloud_allowed is required without a project.");
   if (configured_path)
     write_snapshot(
         db,
@@ -275,7 +285,7 @@ void set_cloud_ai_allowed(holder::platform::Db& db, const std::string& project_i
         next,
         translation_gpu
     );
-  blocked = std::move(next);
+  cloud = std::move(next);
 }
 
 bool translation_gpu_enabled() {
@@ -298,7 +308,7 @@ void set_translation_gpu_enabled(holder::platform::Db& db, bool enabled) {
   std::lock_guard lock(config_mutex);
   if (translation_gpu == enabled) return;
   if (configured_path)
-    write_snapshot(db, *configured_path, primary_language, project_languages, blocked, enabled);
+    write_snapshot(db, *configured_path, primary_language, project_languages, cloud, enabled);
   update_translation_gpu(enabled);
 }
 
@@ -331,7 +341,7 @@ bool set_project_translation_language(
     next.erase(project_id);
   if (next == project_languages) return false;
   if (configured_path)
-    write_snapshot(db, *configured_path, primary_language, next, blocked, translation_gpu);
+    write_snapshot(db, *configured_path, primary_language, next, cloud, translation_gpu);
   project_languages = std::move(next);
   return true;
 }
@@ -345,7 +355,7 @@ bool set_primary_translation_language(
   if ((seed_if_unset && primary_language) || primary_language == language) return false;
   const bool changed = primary_language.value_or("en") != language;
   if (configured_path)
-    write_snapshot(db, *configured_path, language, project_languages, blocked, translation_gpu);
+    write_snapshot(db, *configured_path, language, project_languages, cloud, translation_gpu);
   primary_language = std::move(language);
   return changed;
 }

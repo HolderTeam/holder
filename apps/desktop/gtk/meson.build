@@ -309,7 +309,7 @@ sources = [
   'src/views/toolbox/connections_tool_view.vala',
   'src/controllers/ai_config_presenter.vala',
   'src/controllers/ai_config_drafts.vala',
-  'src/views/ai_panel/config.vala',
+  'src/views/assistant_settings.vala',
   'src/views/ai_panel/narrow_layout.vala',
   'src/views/ai_panel/provider_plan.vala',
   'src/views/languages_settings.vala',
@@ -5516,8 +5516,8 @@ ai_catalog_panel_view_test_exe = executable(
 
 test('holder-gtk-ai-catalog-panel-view-tests', ai_catalog_panel_view_test_exe)
 
-ai_config_panel_view_test_exe = executable(
-  'holder-gtk-ai-config-panel-view-tests',
+assistant_settings_test_exe = executable(
+  'holder-gtk-assistant-settings-tests',
   [
     'tests/support/test_utils.vala',
     'tests/support/main_controller_fakes.vala',
@@ -5536,11 +5536,12 @@ ai_config_panel_view_test_exe = executable(
     'src/services/uri_launcher.vala',
     'src/controllers/ai_config_presenter.vala',
     'src/controllers/ai_config_drafts.vala',
-    'src/views/ai_panel/config.vala',
+    'src/views/assistant_settings.vala',
+    'src/views/project_override_row.vala',
     'src/views/ai_panel/narrow_layout.vala',
     'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
-    'tests/ai_config_panel_view_test.vala',
+    'tests/assistant_settings_test.vala',
   ],
   dependencies: [
     dependency('gtk4'),
@@ -5551,13 +5552,13 @@ ai_config_panel_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
-    '--internal-header=holder-gtk-ai-config-panel-view-tests.p/internal.h',
+    '--internal-header=holder-gtk-assistant-settings-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
 )
 
-test('holder-gtk-ai-config-panel-view-tests', ai_config_panel_view_test_exe)
+test('holder-gtk-assistant-settings-tests', assistant_settings_test_exe)
 
 ai_panel_view_test_exe = executable(
   'holder-gtk-ai-panel-view-tests',
@@ -5581,7 +5582,8 @@ ai_panel_view_test_exe = executable(
     'src/services/uri_launcher.vala',
     'src/controllers/ai_config_presenter.vala',
     'src/controllers/ai_config_drafts.vala',
-    'src/views/ai_panel/config.vala',
+    'src/views/assistant_settings.vala',
+    'src/views/project_override_row.vala',
     'src/views/ai_panel/narrow_layout.vala',
     'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',

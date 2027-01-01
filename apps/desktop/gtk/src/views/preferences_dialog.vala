@@ -29,7 +29,8 @@ public class PreferencesDialog : SettingsDialog {
                              IFontPicker? font_picker = null,
                              Adw.PreferencesPage? languages = null,
                              Adw.PreferencesGroup[] sync_groups = {},
-                             Project[] projects = {}) {
+                             Project[] projects = {},
+                             Adw.PreferencesPage? assistant = null) {
         base("Preferences");
         this.projects = projects;
         this.font_picker = font_picker ?? new GtkFontPicker();
@@ -42,9 +43,9 @@ public class PreferencesDialog : SettingsDialog {
         add_category(build_appearance_page(), "Theme and font");
         add_category(build_editor_page(), "Display and whitespace");
         if (languages != null) add_category((!) languages, "Translation and scans");
+        if (assistant != null) add_category((!) assistant, "Models and services");
         add_category(build_sync_page(sync_groups), "Safe copies and devices");
-        privacy_page = build_privacy_page();
-        add_category(privacy_page, "Unsaved copies and Assistant permissions");
+        add_category(build_privacy_page(), "Unsaved copies");
     }
 
     private static Adw.PreferencesPage new_page(string name, string title, string icon_name) {
@@ -274,8 +275,6 @@ public class PreferencesDialog : SettingsDialog {
         page.add(whitespace_group);
         return page;
     }
-
-    internal Adw.PreferencesPage privacy_page { get; private set; }
 
     private Adw.PreferencesPage build_privacy_page() {
         var page = new_page("privacy", "Privacy", "channel-secure-symbolic");
