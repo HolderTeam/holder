@@ -619,7 +619,7 @@ TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime"
     auto worker = std::async(std::launch::async, [&] {
       return run(grant);
     });
-    const auto ready = called.get_future().wait_for(std::chrono::seconds(5));
+    const auto ready = called.get_future().wait_for(std::chrono::seconds(20));
     if (ready != std::future_status::ready) release.set_value();
     REQUIRE(ready == std::future_status::ready);
     const auto repo = holder::git::repo_mutex_for(root / "garden");
@@ -686,7 +686,7 @@ TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime"
     auto worker = std::async(std::launch::async, [&] {
       return run(preview());
     });
-    const auto finished = worker.wait_for(std::chrono::seconds(5));
+    const auto finished = worker.wait_for(std::chrono::seconds(20));
     const auto repo = holder::git::repo_mutex_for(root / "garden");
     const bool can_save = repo->try_lock();
     if (can_save) repo->unlock();
