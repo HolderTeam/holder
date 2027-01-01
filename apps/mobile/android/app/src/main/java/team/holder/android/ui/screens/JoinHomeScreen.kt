@@ -347,7 +347,7 @@ internal fun JoinHomeContent(
                 }
                 is JoinHomeStep.SignIn -> {
                     Title("Sign in to GitHub")
-                    Text("Your Home is in ${step.owner}'s account, so sign in as ${step.owner}. If that's an organisation, sign in with an account that can use its repositories.")
+                    Text("Your Home is in ${step.owner}'s account, so sign in as ${step.owner}.")
                     step.error?.let { Trouble(it) }
                     Button(onClick = onSignIn) { Text("Sign in to GitHub") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }

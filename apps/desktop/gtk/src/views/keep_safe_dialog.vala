@@ -473,12 +473,28 @@ public class KeepSafeDialog : Adw.Dialog {
     // Which projects
 
     private void choose_projects() {
+        var left = 0;
         var choices = 0;
         foreach (var item in setup.projects) {
-            if (!item.connected) choices++;
+            if (item.connected) continue;
+            left++;
+            if (!item.always_included) choices++;
         }
-        var next = choices == 0 ? build_nothing_left() : build_projects();
-        pages.replace({ start_page, next });
+        if (left > 0 && choices == 0) {
+            // Only Home, which always goes: there's nothing to ask.
+            if (setup.by_hand) {
+                pages.replace({ start_page, build_by_hand(false) });
+            } else {
+                run_setup();
+            }
+            return;
+        }
+        pages.replace({ start_page, left == 0 ? build_nothing_left() : build_projects() });
+    }
+
+    private void run_setup() {
+        pages.replace({ build_run() });
+        setup.run.begin();
     }
 
     private Adw.NavigationPage build_projects() {
@@ -496,8 +512,7 @@ public class KeepSafeDialog : Adw.Dialog {
                 pages.push(build_by_hand(false));
                 return;
             }
-            pages.replace({ build_run() });
-            setup.run.begin();
+            run_setup();
         });
         var account_name = setup.place != null ? ((!) setup.place).account : "your GitHub account";
         Gtk.Widget[] parts = {

@@ -29,14 +29,22 @@ public class AddDeviceText : Object {
             device_name != "" ? name_or_default(device_name) : "A device");
     }
 
-    // The phone shows the same lines.
-    public static string to_compare(HomeToCompare home) {
-        var lines = new StringBuilder("Your phone will ask whether it shows the same:");
-        if (home.computer != "") lines.append("\nComputer: %s".printf(home.computer));
-        lines.append(home.account != "" ? "\nGitHub account: %s".printf(home.account)
-                                        : "\nServer: %s".printf(home.server));
-        if (home.home_code != "") lines.append("\nHome: %s".printf(home.home_code));
-        return lines.str;
+    public const string COMPARE = "Does your phone show the same?";
+
+    // Each name with its value after it, as the phone shows them.
+    public static string[] to_compare(HomeToCompare home) {
+        string[] facts = {};
+        if (home.computer != "") {
+            facts += "Computer";
+            facts += home.computer;
+        }
+        facts += home.account != "" ? "GitHub account" : "Server";
+        facts += home.account != "" ? home.account : home.server;
+        if (home.home_code != "") {
+            facts += "Home";
+            facts += home.home_code;
+        }
+        return facts;
     }
 
     public const string MAY_BE_LEFT = "A project that is only on this computer won't arrive until you sync it.";
@@ -105,9 +113,9 @@ internal class AddDeviceDialog : Adw.Dialog {
     private Gtk.Label note = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
     };
-    private Gtk.Label compare = new Gtk.Label("") {
-        xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, visible = false
-    };
+    // Looks like the phone's, so that only the text has to be compared.
+    private Gtk.Box compare = new Gtk.Box(Gtk.Orientation.VERTICAL, 12) { visible = false };
+    private string compared = "";
     private Gtk.Label left_behind = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, visible = false
     };
@@ -125,7 +133,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     internal Gtk.Button done_btn = new Gtk.Button.with_label("Done");
 
     public string note_text { get { return note.label; } }
-    public string compare_text { get { return compare.visible ? compare.label : ""; } }
+    public string compare_text { get { return compare.visible ? compared : ""; } }
     public string left_behind_text { get { return left_behind.visible ? left_behind.label : ""; } }
     public string trouble_text { get { return trouble.visible ? trouble.label : ""; } }
 
@@ -275,6 +283,30 @@ internal class AddDeviceDialog : Adw.Dialog {
             number.text = "";
             number.grab_focus();
         }
+        // So that Enter presses it.
+        if (before != latest.status && done_btn.visible) done_btn.grab_focus();
+        else if (before != latest.status && again_btn.visible) again_btn.grab_focus();
+    }
+
+    private void show_to_compare(string[] facts) {
+        var text = string.joinv("\n", facts);
+        if (text == compared) return;
+        compared = text;
+        Gtk.Widget? old;
+        while ((old = compare.get_first_child()) != null) compare.remove((!) old);
+        compare.append(line(AddDeviceText.COMPARE, "heading"));
+        for (var i = 0; i + 1 < facts.length; i += 2) {
+            var fact = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
+            fact.append(line(facts[i], "caption-heading"));
+            fact.append(line(facts[i + 1], "heading"));
+            compare.append(fact);
+        }
+    }
+
+    private static Gtk.Label line(string text, string style) {
+        var label = new Gtk.Label(text) { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
+        label.add_css_class(style);
+        return label;
     }
 
     private void say(string text) {
@@ -290,7 +322,7 @@ internal class AddDeviceDialog : Adw.Dialog {
         qr.visible = status == "waiting_for_device" && qr.has_code;
         var home = state != null ? ((!) state).home : null;
         compare.visible = qr.visible && home != null;
-        compare.label = home != null ? AddDeviceText.to_compare((!) home) : "";
+        if (home != null) show_to_compare(AddDeviceText.to_compare((!) home));
         number.visible = asked;
         add_btn.visible = asked;
         again_btn.visible = ended != "" && status != "sent";

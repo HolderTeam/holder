@@ -219,6 +219,19 @@ private void test_every_encrypted_project_is_kept_safe() {
     f.expect("Work & Notes");
 }
 
+private void test_only_home_is_synced_without_asking() {
+    var f = new GuidedSetupFixture();
+    f.api.shelf.remove_at(3);
+    f.api.shelf.remove_at(2);
+    f.api.shelf.remove_at(0);
+    f.dialog.github_btn.clicked();
+    f.expect_page("run");
+    f.finish();
+    assert(f.work_done() == "set up home, sync home, sync home");
+    f.dialog.continue_btn.clicked();
+    f.expect_page("recovery");
+}
+
 private void test_ticks_decide_what_leaves_the_device() {
     var f = new GuidedSetupFixture();
     f.to_projects();
@@ -743,6 +756,7 @@ private void test_places_name_repositories() {
 public void register_keep_safe_dialog_tests() {
     var prefix = "/app-views/keep-safe/";
     av_add_test(prefix + "everything", test_every_encrypted_project_is_kept_safe);
+    av_add_test(prefix + "only-home", test_only_home_is_synced_without_asking);
     av_add_test(prefix + "ticks", test_ticks_decide_what_leaves_the_device);
     av_add_test(prefix + "sign-in", test_signing_in_comes_first_when_needed);
     av_add_test(prefix + "close-sign-in", test_closing_the_dialog_gives_up_the_code);

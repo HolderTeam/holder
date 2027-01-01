@@ -267,7 +267,7 @@ internal fun SetUpSyncContent(
         }
     }
     if (offeringOthers && waiting.isNotEmpty()) {
-        GitHubBackfillDialog(waiting, oneTime = false, onFinished = {
+        GitHubBackfillDialog(waiting, oneTime = false, startNow = waiting.size == 1, onFinished = {
             offeringOthers = false
             scope.launch { readOthers() }
         })

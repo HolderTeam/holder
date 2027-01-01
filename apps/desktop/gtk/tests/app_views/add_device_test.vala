@@ -106,11 +106,10 @@ private void test_a_phone_is_added_by_its_number() {
     assert(f.dialog.compare_text == "");
     f.api.home = new HolderLinux.HomeToCompare("github.com", "alice", "Alice's <laptop>", "73de d337 47e5");
     f.hears("waiting_for_device");
-    assert(f.dialog.compare_text == "Your phone will ask whether it shows the same:\n" +
-           "Computer: Alice's <laptop>\nGitHub account: alice\nHome: 73de d337 47e5");
+    assert(f.dialog.compare_text == "Computer\nAlice's <laptop>\nGitHub account\nalice\nHome\n73de d337 47e5");
     f.api.home = new HolderLinux.HomeToCompare("git.example.com:8443", "", "", "");
     f.hears("waiting_for_device");
-    assert(f.dialog.compare_text.has_suffix("same:\nServer: git.example.com:8443"));
+    assert(f.dialog.compare_text == "Server\ngit.example.com:8443");
     assert(wait_for_condition(() => f.fits()));
     f.hears("waiting_for_device", "", false, "no network");
     assert(f.dialog.trouble_text == "Still trying: no network.");
@@ -158,6 +157,7 @@ private void test_a_phone_is_added_by_its_number() {
     assert(wait_for_condition(() => f.api.typed.size == 2));
     f.api.becomes("sent", "Pixel <3");
     assert(wait_for_condition(() => f.dialog.done_btn.visible));
+    assert(wait_for_condition(() => f.dialog.done_btn.has_focus)); // So Enter presses it.
     assert(f.dialog.note_text.has_prefix("“Pixel <3” can open your Home now."));
     assert(!f.dialog.again_btn.visible && !f.dialog.number.visible);
     f.close();
@@ -181,6 +181,7 @@ private void test_why_a_phone_was_not_added_is_said() {
     foreach (var status in new string[] { "expired", "wrong_numbers", "two_devices", "cancelled", "failed" }) {
         f.api.becomes(status, "", false, "Home is locked");
         assert(wait_for_condition(() => f.dialog.again_btn.visible));
+        assert(wait_for_condition(() => f.dialog.again_btn.has_focus));
         assert(f.dialog.note_text == HolderLinux.AddDeviceText.ended(f.api.now));
         assert(!f.dialog.qr.visible && !f.dialog.number.visible && !f.dialog.done_btn.visible);
         f.api.becomes("waiting_for_device");
