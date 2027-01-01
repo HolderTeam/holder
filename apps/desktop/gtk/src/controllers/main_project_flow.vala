@@ -109,7 +109,10 @@ internal class MainProjectFlowController : Object {
         }
 
         owner.current_project = selected;
-        owner.window_title_changed(selected.label);
+        // A board move refreshes the list while the editor keeps its card and title.
+        if (owner.current_card == null || owner.current_card.project_id != selected.project_id) {
+            owner.window_title_changed(selected.label);
+        }
         if (owner.project_cards_loading_status_id != 0) {
             owner.scheduler.cancel(owner.project_cards_loading_status_id);
             owner.project_cards_loading_status_id = 0;

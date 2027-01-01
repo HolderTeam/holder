@@ -3074,6 +3074,36 @@ private void test_printing_from_a_cards_menu_prints_that_card() {
     f.destroy();
 }
 
+private void test_reordering_a_card_keeps_the_flowboard_open() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    var title = f.window.title;
+    var workspace = f.window.workspace_for_tests;
+    workspace.show_place("flowboard");
+    assert(workspace.open_place == "flowboard" && !workspace.card_in_view);
+
+    // Drop the other card on the left edge of the one open behind the board.
+    var loads = f.api.list_cards_calls;
+    workspace.toolbox.flowboard_tool.move_intent_requested("c2", "p1", "before", "c1", null);
+    assert(wait_for_condition(() => f.api.list_cards_calls > loads));
+    av_settle();
+    assert(f.api.last_move_intent == "before" && f.api.last_move_card_id == "c2");
+    assert(workspace.open_place == "flowboard");
+    assert(f.controller().selected_card_id() == "c1");
+    assert(f.controller().get_current_card().card_id == "c1");
+    workspace.leave_place();
+    assert(f.window.title == title);
+
+    // Opening the card explicitly still leaves the board.
+    workspace.show_place("flowboard");
+    workspace.toolbox.flowboard_tool.card_open_requested("c2");
+    assert(wait_for_condition(() => workspace.open_place == null &&
+        f.controller().get_current_card()?.card_id == "c2"));
+    f.destroy();
+}
+
 private void test_a_card_moves_to_another_project() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -5128,6 +5158,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
     av_add_test("/app_views/window/card_menu_loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
+    av_add_test("/app_views/window/flowboard_move", test_reordering_a_card_keeps_the_flowboard_open);
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);
