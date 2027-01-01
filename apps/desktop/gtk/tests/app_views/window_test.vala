@@ -1935,7 +1935,7 @@ private void test_the_window_shows_what_the_controller_reports() {
     w.set_validated_tag_occurrences({});
 
     w.append_text_to_current_card("$ make test");
-    assert(f.editor_text().has_suffix("$ make test"));
+    assert(f.editor_text().has_suffix("```\n$ make test\n```\n"));
 
     w.show_tool_help_page("flowboard");
     assert(wait_for_condition(() => w.get_title() != "Renamed"));
@@ -3483,15 +3483,20 @@ private void test_copying_from_the_terminal_makes_a_card_when_none_is_open() {
     f.api.hold_create_card = false;
     var release = (owned) f.api.release_create_card;
     release();
-    assert(wait_for_condition(() => f.editor_text().has_suffix("$ make test\n\nall passed")));
+    assert(wait_for_condition(() => f.editor_text().has_suffix("```\n$ make test\n```\n\n```\nall passed\n```\n")));
     assert(f.api.create_card_calls == made + 1);
     assert(f.api.last_created_title.has_prefix("Terminal 20"));
-    assert(f.api.last_created_content == "# %s\n\n$ make\n".printf(f.api.last_created_title));
+    assert(f.api.last_created_content == "# %s\n\n```\n$ make\n```\n".printf(f.api.last_created_title));
 
     // It is open now, so the next goes there as well.
     w.append_text_to_current_card("$ exit");
-    assert(f.editor_text().has_suffix("$ exit"));
+    assert(f.editor_text().has_suffix("all passed\n```\n\n```\n$ exit\n```\n"));
     assert(f.api.create_card_calls == made + 1);
+
+    // An empty terminal makes no empty block, and no card.
+    var before = f.editor_text();
+    w.append_text_to_current_card("\n\n");
+    assert(f.editor_text() == before);
     f.destroy();
 }
 
@@ -3503,7 +3508,7 @@ private void test_copying_from_the_terminal_goes_to_the_card_behind_help() {
     f.window.show_tool_help_page("connections");
     assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
     f.window.append_text_to_current_card("$ make");
-    assert(wait_for_condition(() => f.editor_text().has_suffix("$ make")));
+    assert(wait_for_condition(() => f.editor_text().has_suffix("```\n$ make\n```\n")));
     assert(!f.editor_text().contains("Connect your ideas"));
 
     // One that can't be loaded doesn't stop it.
@@ -3512,7 +3517,7 @@ private void test_copying_from_the_terminal_goes_to_the_card_behind_help() {
     f.api.fail_get_card = true;
     f.window.append_text_to_current_card("$ ls");
     assert(wait_for_condition(() => f.api.create_card_calls == made + 1));
-    assert(f.api.last_created_content.has_suffix("$ ls\n"));
+    assert(f.api.last_created_content.has_suffix("```\n$ ls\n```\n"));
     f.destroy();
 }
 
@@ -5029,7 +5034,7 @@ private void test_help_leaves_the_open_card_alone() {
     f.window.show_tool_help_page("connections");
     assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
     // What was typed is saved first.
-    assert(f.api.last_updated_content.has_suffix("My own words"));
+    assert(f.api.last_updated_content.contains("My own words"));
     var saves = f.api.update_card_calls;
 
     assert(!f.controller().has_unsaved_editor_changes());

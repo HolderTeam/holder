@@ -49,6 +49,14 @@ private void test_appends_with_single_newline_when_existing_text_empty_or_newlin
     assert(last_toast == "Copied terminal output into card.");
 }
 
+private void test_code_block_keeps_the_text_as_it_was() {
+    assert(HolderLinux.CardAppendController.as_code_block("# done\n* one") == "```\n# done\n* one\n```\n");
+    assert(HolderLinux.CardAppendController.as_code_block("echo `date`") == "```\necho `date`\n```\n");
+    // The text has a block itself, as when a Markdown file was shown.
+    assert(HolderLinux.CardAppendController.as_code_block("```sh\nls\n```") == "````\n```sh\nls\n```\n````\n");
+    assert(HolderLinux.CardAppendController.as_code_block("a ````` b") == "``````\na ````` b\n``````\n");
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/card-append/requires-non-empty-extra-text", test_requires_non_empty_extra_text);
@@ -60,6 +68,7 @@ public static int main(string[] args) {
         "/holder/card-append/single-newline-when-existing-text-empty-or-newline-terminated",
         test_appends_with_single_newline_when_existing_text_empty_or_newline_terminated
     );
+    Test.add_func("/holder/card-append/code-block-keeps-the-text", test_code_block_keeps_the_text_as_it_was);
     return Test.run();
 }
 
