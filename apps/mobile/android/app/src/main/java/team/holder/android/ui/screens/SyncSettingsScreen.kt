@@ -32,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +46,7 @@ import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
 import team.holder.android.sync.GitSyncScheduler
+import team.holder.android.ui.FirstTimeQuestion
 import team.holder.android.ui.GitHubBackfillDialog
 import team.holder.android.ui.githubCheckFailureReason
 import team.holder.android.ui.githubErrorMessage
@@ -62,7 +64,12 @@ private const val SYNC_HELP_URL = "https://www.holder.team/android/sync"
  * StorageSettingsScreen instead. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher) {
+fun SyncSettingsScreen(
+    onBack: () -> Unit,
+    onUseMyHome: () -> Unit,
+    onRecoveryFile: () -> Unit,
+    browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val backgroundSyncEnabled by HolderSettings.gitBackgroundSyncEnabled(context).collectAsState(initial = HolderSettings.GIT_BACKGROUND_SYNC_DEFAULT)
@@ -86,6 +93,7 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
     // status is Connected. Idempotent (no-ops after the first real time), so it's safe to
     // call from every one of those places rather than needing one single canonical trigger.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
+    var startsNew by rememberSaveable { mutableStateOf(false) }
 
     val requestNotificationPermission = rememberSyncNotificationPermissionRequest()
 
@@ -274,6 +282,22 @@ fun SyncSettingsScreen(onBack: () -> Unit, browserLauncher: GitHubConnectionCoor
             ) { Text("Learn more about syncing.") }
 
             backfillCandidates?.let { candidates ->
+                if (!startsNew && candidates.any { it.isHome }) {
+                    // Without an answer to the offer, it comes again later, as after joining another Home.
+                    FirstTimeQuestion(
+                        onStartNew = { startsNew = true },
+                        onOtherDevice = {
+                            backfillCandidates = null
+                            onUseMyHome()
+                        },
+                        onRecoveryFile = {
+                            backfillCandidates = null
+                            onRecoveryFile()
+                        },
+                        onDismiss = { backfillCandidates = null },
+                    )
+                    return@let
+                }
                 GitHubBackfillDialog(
                     projects = candidates,
                     onFinished = {

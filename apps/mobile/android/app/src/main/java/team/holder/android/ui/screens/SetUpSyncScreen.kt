@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment
@@ -40,6 +41,7 @@ import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.ui.FirstTimeQuestion
 import team.holder.android.ui.GitHubBackfillDialog
 import team.holder.android.ui.Output
 import team.holder.android.ui.OutputLog
@@ -81,20 +83,24 @@ fun SetUpSyncScreen(
     browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
     onBack: () -> Unit,
     onAdvanced: () -> Unit,
+    onUseMyHome: () -> Unit,
+    onRecoveryFile: () -> Unit,
     onDone: () -> Unit,
     doneLabel: String? = null,
 ) {
     ProjectPage(projectId, "Set up sync", onBack) { project, output ->
-        SetUpSyncContent(project, output, browserLauncher, onAdvanced, onDone, doneLabel)
+        SetUpSyncContent(project, output, browserLauncher, onAdvanced, onUseMyHome, onRecoveryFile, onDone, doneLabel)
     }
 }
 
 @Composable
-private fun SetUpSyncContent(
+internal fun SetUpSyncContent(
     project: HolderProject,
     output: OutputLog,
     browserLauncher: GitHubConnectionCoordinator.GitHubBrowserLauncher,
     onAdvanced: () -> Unit,
+    onUseMyHome: () -> Unit,
+    onRecoveryFile: () -> Unit,
     onDone: () -> Unit,
     doneLabel: String? = null,
 ) {
@@ -229,12 +235,36 @@ private fun SetUpSyncContent(
         if (step == GuidedStep.Approve && !working && githubStatus is GitHubStatus.Connected) start(fresh = false)
     }
 
+    var startsNew by rememberSaveable { mutableStateOf(false) }
+    // What the person chose, while they're asked first.
+    var chosen by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun afterAsking(syncsHome: Boolean, action: () -> Unit) = if (startsNew || !syncsHome) action() else chosen = action
+    chosen?.let { action ->
+        FirstTimeQuestion(
+            onStartNew = {
+                startsNew = true
+                chosen = null
+                action()
+            },
+            onOtherDevice = {
+                chosen = null
+                onUseMyHome()
+            },
+            onRecoveryFile = {
+                chosen = null
+                onRecoveryFile()
+            },
+            onDismiss = { chosen = null },
+        )
+    }
+
     val waiting = others.orEmpty()
     val offerOthers = {
-        offeringOthers = true
-        // Seen and opened here, so Settings' one-time offer needn't ask again.
-        scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
-        Unit
+        afterAsking(waiting.any { it.isHome }) {
+            offeringOthers = true
+            // Seen and opened here, so Settings' one-time offer needn't ask again.
+            scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
+        }
     }
     if (offeringOthers && waiting.isNotEmpty()) {
         GitHubBackfillDialog(waiting, oneTime = false, onFinished = {
@@ -296,7 +326,7 @@ private fun SetUpSyncContent(
                 problem?.let { message ->
                     Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
                 }
-                Button(onClick = { start(fresh = true) }, enabled = !working, modifier = Modifier.padding(top = 12.dp)) {
+                Button(onClick = { afterAsking(project.isHome) { start(fresh = true) } }, enabled = !working, modifier = Modifier.padding(top = 12.dp)) {
                     if (working) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
@@ -322,7 +352,7 @@ private fun SetUpSyncContent(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                TextButton(onClick = onAdvanced, modifier = Modifier.padding(top = 4.dp)) { Text("Configure a Git repo") }
+                TextButton(onClick = { afterAsking(project.isHome, onAdvanced) }, modifier = Modifier.padding(top = 4.dp)) { Text("Configure a Git repo") }
             }
         }
         return

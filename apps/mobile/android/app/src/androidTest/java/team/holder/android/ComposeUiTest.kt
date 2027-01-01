@@ -28,6 +28,21 @@ import team.holder.android.ui.screens.SettingsScreen
 import team.holder.android.ui.screens.StorageSettingsScreen
 import team.holder.android.ui.screens.SyncSettingsScreen
 
+// Never actually invoked by these render-only tests (nothing here taps "Connect GitHub") --
+// just enough to satisfy SyncSettingsScreen/RecoverProjectScreen's real signature.
+internal val noOpGitHubBrowserLauncher = object : GitHubConnectionCoordinator.GitHubBrowserLauncher {
+    override fun resolveBrowser(
+        context: android.content.Context,
+        authorizationUrl: String,
+    ): GitHubConnectionCoordinator.BrowserLaunch? = error("not used by this test")
+    override fun launch(
+        context: android.content.Context,
+        browser: GitHubConnectionCoordinator.BrowserLaunch,
+        uri: android.net.Uri,
+        attemptId: java.util.UUID,
+    ) = error("not used by this test")
+}
+
 @RunWith(AndroidJUnit4::class)
 class ComposeUiTest {
     @get:Rule
@@ -37,21 +52,6 @@ class ComposeUiTest {
     // resource lookup) landing and recomposing, not just on composition. 5s was enough on
     // fast emulators but flaked on the slower API 36 image under CI's software renderer.
     private val backgroundWorkTimeoutMs = 15_000L
-
-    // Never actually invoked by these render-only tests (nothing here taps "Connect GitHub") --
-    // just enough to satisfy SyncSettingsScreen/RecoverProjectScreen's real signature.
-    private val noOpGitHubBrowserLauncher = object : GitHubConnectionCoordinator.GitHubBrowserLauncher {
-        override fun resolveBrowser(
-            context: android.content.Context,
-            authorizationUrl: String,
-        ): GitHubConnectionCoordinator.BrowserLaunch? = error("not used by this test")
-        override fun launch(
-            context: android.content.Context,
-            browser: GitHubConnectionCoordinator.BrowserLaunch,
-            uri: android.net.Uri,
-            attemptId: java.util.UUID,
-        ) = error("not used by this test")
-    }
 
     @Test
     fun markdownViewer_rendersHeadingsListsAndWikilinkLabels() {
@@ -381,7 +381,7 @@ class ComposeUiTest {
     @Test
     fun syncSettingsScreen_rendersWithoutCrashing() {
         composeRule.setContent {
-            SyncSettingsScreen(onBack = {}, browserLauncher = noOpGitHubBrowserLauncher)
+            SyncSettingsScreen(onBack = {}, onUseMyHome = {}, onRecoveryFile = {}, browserLauncher = noOpGitHubBrowserLauncher)
         }
 
         composeRule.onNodeWithText("Automatic background sync").assertIsDisplayed()
