@@ -15,7 +15,7 @@ public class ApiParsersAi { // LCOV_EXCL_LINE: declaration-only coverage artifac
 
     private static AiRunnerInfo? find_auto_local_runner(Gee.ArrayList<AiRunnerInfo> runners) {
         foreach (var runner in runners) {
-            if (runner.runner_id == "auto-local" || runner.source == "auto_local") {
+            if (runner.runner_id == AiRunTarget.AUTO_LOCAL || runner.source == "auto_local") {
                 return runner;
             }
         }

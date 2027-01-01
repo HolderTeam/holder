@@ -1899,10 +1899,20 @@ private void test_clicking_a_thread_opens_the_assistant() {
     }
     assert(assistant_is_open(f));
 
-    intelligence_pages(f).set_visible_child_name("config");
+    intelligence_pages(f).set_visible_child_name("assignments");
     assert(!assistant_is_open(f));
     f.window.select_ai_thread_from_history("t1");
     assert(assistant_is_open(f));
+    f.destroy();
+}
+
+private void test_the_assistants_settings_open_from_its_panel() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.window.workspace_for_tests.ai_panel.settings_requested();
+    var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
+    assert(preferences.shown_category() == "assistant");
+    preferences.force_close();
     f.destroy();
 }
 
@@ -5308,6 +5318,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/app_selected_thread_conversation",
                 test_threads_the_app_selects_show_their_conversation);
     av_add_test("/app_views/window/thread_click_opens_assistant", test_clicking_a_thread_opens_the_assistant);
+    av_add_test("/app_views/window/assistant_settings_open", test_the_assistants_settings_open_from_its_panel);
     av_add_test("/app_views/window/chosen_runner_saved", test_the_chosen_runner_is_saved);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);

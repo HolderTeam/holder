@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IHomeDevicesApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAccessApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IHomeDevicesApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -766,28 +766,48 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiProjectAc
         return yield ApiClientAiEndpoints.list_ai_provider_credentials(this); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
-    public async bool cloud_ai_allowed(string project_id) throws Error {
-        var root = yield request_json("GET", "/ai/project-access", null, null);
-        var data = root.get_member("data");
-        if (data == null || data.get_node_type() != Json.NodeType.ARRAY)
-            throw new ApiError.PROTOCOL("Missing cloud AI restrictions.");
-        foreach (var item in data.get_array().get_elements()) {
-            if (item.get_value_type() != typeof(string))
-                throw new ApiError.PROTOCOL("Invalid cloud AI restriction.");
-            if (item.get_string() == project_id) return false;
-        }
-        return true;
+    public async AiCloudAccess get_ai_cloud_access() throws Error {
+        return parse_cloud_access(yield request_json("GET", "/ai/project-access", null, null));
     }
 
-    public async void set_cloud_ai_allowed(string project_id, bool allowed) throws Error {
+    public async AiCloudAccess set_ai_cloud_access(string? project_id, bool? allowed) throws Error {
         var body = new Json.Builder();
         body.begin_object();
         body.set_member_name("project_id");
-        body.add_string_value(project_id);
+        if (project_id == null) body.add_null_value();
+        else body.add_string_value((!) project_id);
         body.set_member_name("cloud_allowed");
-        body.add_boolean_value(allowed);
+        if (allowed == null) body.add_null_value();
+        else body.add_boolean_value((!) allowed);
         body.end_object();
-        yield request_json("PUT", "/ai/project-access", json_string_from_builder(body), null);
+        return parse_cloud_access(
+            yield request_json("PUT", "/ai/project-access", json_string_from_builder(body), null)
+        );
+    }
+
+    // Nothing is guessed here, as a wrong answer could send cards to a company.
+    private static AiCloudAccess parse_cloud_access(Json.Object root) throws Error {
+        var data = root.get_member("data");
+        if (data == null || ((!) data).get_node_type() != Json.NodeType.OBJECT)
+            throw new ApiError.PROTOCOL("Missing cloud AI access.");
+        var values = ((!) data).get_object();
+        var projects = new Gee.HashMap<string, bool>();
+        var listed = values.get_member("projects");
+        if (!has_bool(values, "cloud_allowed") || listed == null ||
+            ((!) listed).get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Invalid cloud AI access.");
+        foreach (var item in ((!) listed).get_array().get_elements()) {
+            var own = item.get_node_type() == Json.NodeType.OBJECT ? item.get_object() : null;
+            if (own == null || !((!) own).has_member("project_id") || !has_bool((!) own, "cloud_allowed"))
+                throw new ApiError.PROTOCOL("Invalid cloud AI access of a project.");
+            projects[((!) own).get_string_member("project_id")] = ((!) own).get_boolean_member("cloud_allowed");
+        }
+        return new AiCloudAccess(values.get_boolean_member("cloud_allowed"), projects);
+    }
+
+    private static bool has_bool(Json.Object object, string name) {
+        var value = object.get_member(name);
+        return value != null && ((!) value).get_value_type() == typeof(bool);
     }
 
     public async Gee.ArrayList<AiProviderSettingState> list_ai_provider_settings() throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

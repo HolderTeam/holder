@@ -73,6 +73,11 @@ internal class AiPanelEventOrchestrator : Object {
             ai_run_controller.start_model_pull.begin(model_tag);
         });
 
+        // A download is followed while its progress can be seen.
+        ai_panel.settings_shown.connect((shown) => {
+            ai_run_controller.set_settings_visible(shown);
+        });
+
         ai_run_controller.status_changed.connect((text) => {
             sink.set_status(text);
         });

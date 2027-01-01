@@ -703,12 +703,16 @@ void TagAssignments::request_stop() {
   }
 }
 
-void TagAssignments::block_cloud(Db& db, const std::string& project) {
+void TagAssignments::set_cloud_allowed(
+    Db& db,
+    const std::optional<std::string>& project,
+    std::optional<bool> allowed
+) {
   const std::lock_guard lock(mutex);
-  holder::core::set_cloud_ai_allowed(db, project, false);
+  holder::core::set_cloud_ai_allowed(db, project, allowed);
   const auto affected = [&](const auto& job) {
-    return job && job->scope.project_id == project &&
-           job->scope.runner_id != RunnerRegistry::kAutoLocalRunnerId;
+    return job && job->scope.runner_id != RunnerRegistry::kAutoLocalRunnerId &&
+           !holder::core::cloud_ai_allowed(job->scope.project_id);
   };
   if (affected(preview)) preview.reset();
   if (affected(current) && current->live()) current->finish("access_lost");

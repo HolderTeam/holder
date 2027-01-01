@@ -813,8 +813,9 @@ TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime"
       support::set_run_cloud_model_override_for_tests(
           [&](const auto&, const auto&, const auto&, const auto& prompt, std::string*) {
             prompts.push_back(prompt);
-            set_ai_project_access(db, &jobs, {"garden", false});
-            set_ai_project_access(db, &jobs, {"garden", true});
+            // Blocking every project stops it too.
+            set_ai_project_access(db, &jobs, {std::nullopt, false});
+            set_ai_project_access(db, &jobs, {std::nullopt, true});
             return std::optional<std::string>(link_answer);
           }
       );

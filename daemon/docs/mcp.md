@@ -39,14 +39,17 @@ current project. Lookups can use additional requests. There are no per-card
 prompts or project approvals. Holder does not run cloud lookups in the
 background.
 
-For a sensitive project, open **Intelligence → Config** and select
-**Block cloud AI for this project on this device**. The daemon rejects cloud
-runs for that project, including ones from the CLI and requests that only
-name a thread. This setting persists on this device and is independent of
-local MCP and local assistants. Set it separately on other devices.
-Clients can read the blocked project IDs with `GET /ai/project-access` and
-change one with `PUT /ai/project-access` using
-`{"project_id":"…","cloud_allowed":false}`.
+To keep cards away from cloud assistants, open **Preferences → Assistant** and
+turn on **Never use online services**. One project can have it differently, in
+**Project Settings → Overrides**. The daemon then rejects cloud runs, including
+ones from the CLI and requests that only name a thread. This setting persists
+on this device and is independent of local MCP and local assistants. Set it
+separately on other devices. Clients can read it with `GET /ai/project-access`
+and change it with `PUT /ai/project-access`:
+
+- `{"project_id":null,"cloud_allowed":false}` for every project without a choice of its own
+- `{"project_id":"…","cloud_allowed":false}` for one project
+- `{"project_id":"…","cloud_allowed":null}` to remove a project's own choice
 
 If the prompt leaves no room for lookup tools, the assistant can still
 answer the prompt on its own. For API keys, Holder also checks the remaining

@@ -523,9 +523,10 @@ public interface IAiCardDecisionApi : Object {
     public abstract async Json.Array decide_ai_edit(string run_id, string body) throws Error;
 }
 
-public interface IAiProjectAccessApi : Object {
-    public abstract async bool cloud_ai_allowed(string project_id) throws Error;
-    public abstract async void set_cloud_ai_allowed(string project_id, bool allowed) throws Error;
+public interface IAiCloudAccessApi : Object {
+    public abstract async AiCloudAccess get_ai_cloud_access() throws Error;
+    // For every project without a choice of its own, or only for one. Null for [allowed] removes that one's choice.
+    public abstract async AiCloudAccess set_ai_cloud_access(string? project_id, bool? allowed) throws Error;
 }
 
 // Kept separate so controller fakes need not implement browser sign-in.

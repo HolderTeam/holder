@@ -27,7 +27,12 @@ class TagAssignments {
   std::atomic<int> stops_waiting{0};
   bool stopping = false;
   void request_stop();
-  void block_cloud(holder::platform::Db& db, const std::string& project);
+  // As in DeviceConfigStore. Ends what may not go on.
+  void set_cloud_allowed(
+      holder::platform::Db& db,
+      const std::optional<std::string>& project,
+      std::optional<bool> allowed
+  );
   bool active(const std::string& id);
 };
 

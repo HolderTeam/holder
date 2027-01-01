@@ -44,8 +44,10 @@ public class AiPanel : Object {
     private string? access_project;
     private uint access_serial;
     private bool cloud_allowed = true;
-    private bool updating_access;
-    private AiConfigPanelView ai_config_panel;
+    private Gtk.Widget set_up;
+    private Gtk.Box run_target_box;
+    private Gtk.Box composer;
+    internal AssistantSettings settings { get; private set; }
     private Gtk.Stack page_stack;
     private AiPanelRenderState render_state;
     private string? nudges_project_id;
@@ -79,24 +81,27 @@ public class AiPanel : Object {
     public signal void status_refresh_requested();
     public signal void run_target_chosen(string runner_id, string model_name);
     public signal void pull_model_requested(string model_tag);
+    internal signal void settings_requested();
+    internal signal void settings_shown(bool shown);
+    // For a person looking at the settings, or at the window when they aren't open.
+    internal signal void said(string message);
     public signal void error_reported(string title, string details);
     public signal void debug_log_requested(string line);
     public signal void title_suggestion_apply_requested(string nudge_id, string card_id, string title);
 
     public AiPanel() {
         render_state = new AiPanelRenderState();
-        ai_config_panel = new AiConfigPanelView();
-        ai_config_panel.error_reported.connect((title, details) => {
-            error_reported(title, details);
-        });
-        ai_config_panel.debug_log_requested.connect((line) => {
-            debug_log_requested(line);
-        });
-        ai_config_panel.pull_model_requested.connect((model_tag) => {
-            pull_model_requested(model_tag);
-        });
-        ai_config_panel.plan_models_changed.connect(update_plan_target);
-        ai_config_panel.usable_keys_changed.connect(update_key_targets);
+        settings = new AssistantSettings();
+        settings.show_permissions(assignments.permissions());
+        settings.said.connect((message) => said(message));
+        settings.page.map.connect(() => settings_shown(true));
+        settings.page.unmap.connect(() => settings_shown(false));
+        settings.debug_log_requested.connect((line) => debug_log_requested(line));
+        settings.pull_model_requested.connect((model_tag) => pull_model_requested(model_tag));
+        settings.plan_models_changed.connect(update_plan_target);
+        settings.usable_keys_changed.connect(update_key_targets);
+        settings.services_checked.connect(apply_render_state);
+        settings.cloud_access_changed.connect(check_access);
         widget = build_ui();
         assignments.failed.connect((message) => error_reported("Assistant assignment", message));
         assignments.cloud_confirmed.connect(() => { cloud_notice_seen = true; });
@@ -104,10 +109,6 @@ public class AiPanel : Object {
         conversation.widget.card_requested.connect((reference) => card_requested(reference));
         conversation.copy_to_card_requested.connect((reply) => copy_to_card_requested(reply));
         notify["cloud-notice-seen"].connect(apply_render_state);
-        ai_config_panel.block_cloud.toggled.connect(() => {
-            if (updating_access || access_project == null) return;
-            update_access.begin((!) access_project, !ai_config_panel.block_cloud.active);
-        });
         apply_render_state();
     }
 
@@ -120,13 +121,14 @@ public class AiPanel : Object {
             nudges_request_serial++;
             render_nudges(new Gee.ArrayList<AiNudge>());
         }
-        ai_config_panel.set_api_client(api);
+        settings.set_api_client(api);
         if (changed) {
             set_access_project(null);
             assignment_list.set_client(api as IAssignmentHistoryApi);
             assignments.set_client(api);
             local_runners = null;
             key_targets.clear();
+            check_access();
         }
     }
 
@@ -136,48 +138,34 @@ public class AiPanel : Object {
         access_project = project_id;
         assignments.project_id = project_id;
         if (proposal != null && proposal.project_id != project_id) show_proposal(null);
+        check_access();
+    }
+
+    // Until it's known, nothing is sent to an online service.
+    internal void check_access() {
         access_serial++;
-        var available = api_client is IAiProjectAccessApi && project_id != null;
-        ai_config_panel.block_cloud.visible = available;
-        cloud_allowed = !available;
-        if (available) update_access.begin((!) project_id, null);
+        cloud_allowed = !(api_client is IAiCloudAccessApi);
+        if (!cloud_allowed) load_access.begin((IAiCloudAccessApi) api_client, access_serial);
         apply_render_state();
     }
 
-    private async void update_access(string project_id, bool? allow) {
-        var api = api_client as IAiProjectAccessApi;
-        if (api == null) return;
-        var serial = ++access_serial;
-        var block = ai_config_panel.block_cloud;
-        block.sensitive = false;
-        block.inconsistent = true;
-        cloud_allowed = false;
-        apply_render_state();
+    private async void load_access(IAiCloudAccessApi api, uint serial) {
         try {
-            if (allow != null) yield api.set_cloud_ai_allowed(project_id, (!) allow);
-            var allowed = yield api.cloud_ai_allowed(project_id);
+            var access = yield api.get_ai_cloud_access();
             if (serial != access_serial) return;
-            cloud_allowed = allowed;
-            updating_access = true;
-            block.active = !allowed;
-            block.inconsistent = false;
-            updating_access = false;
-            block.sensitive = true;
+            cloud_allowed = access.allows(access_project);
         } catch (Error e) {
             if (serial != access_serial) return;
-            error_reported(allow == null ? "Could not check cloud AI access"
-                                         : "Could not confirm the cloud AI setting",
+            error_reported("Couldn't check whether online services may be used",
                            e.message + " Reopen Intelligence to check again.");
         }
         apply_render_state();
     }
 
-    public void refresh_config(string? project_id = null) {
-        if (project_id != null && project_id == access_project && ai_config_panel.block_cloud.visible)
-            update_access.begin((!) project_id, null);
-        else
-            set_access_project(project_id);
-        ai_config_panel.refresh.begin(project_id);
+    public void refresh_settings(string? project_id = null) {
+        if (project_id != access_project) set_access_project(project_id);
+        else check_access();
+        settings.refresh.begin();
     }
 
     internal void show_assistant() {
@@ -316,13 +304,13 @@ public class AiPanel : Object {
     public void render_status(AiCapabilitiesInfo capabilities,
                               AiStatusInfo status,
                               Gee.ArrayList<AiRunnerInfo> runners) {
-        ai_config_panel.render_local_models(capabilities, status, runners);
+        settings.show_local_models(capabilities, status, runners);
         local_runners = runners;
         update_run_target_controls();
     }
 
     public void render_status_error(string message) {
-        ai_config_panel.render_local_models_error(message);
+        settings.show_local_models_error(message);
     }
 
     private Gtk.Widget build_ui() {
@@ -345,6 +333,9 @@ public class AiPanel : Object {
         });
         header.append(title);
         header.append(refresh);
+        var open_settings = new Gtk.Button.from_icon_name("view-more-symbolic") { tooltip_text = "Assistant settings" };
+        open_settings.clicked.connect(() => settings_requested());
+        header.append(open_settings);
         box.append(header);
 
         var stack = new Gtk.Stack();
@@ -370,7 +361,7 @@ public class AiPanel : Object {
         thread_row.append(new_thread_btn);
         assistant.append(thread_row);
 
-        var run_target_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        run_target_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         ai_runner_options = new Gtk.StringList(null);
         ai_runner_dropdown = new Gtk.DropDown(ai_runner_options, null);
         ai_runner_dropdown.set_hexpand(true);
@@ -398,6 +389,8 @@ public class AiPanel : Object {
         run_target_box.append(ai_runner_dropdown);
         run_target_box.append(ai_model_dropdown);
         assistant.append(run_target_box);
+        set_up = build_set_up();
+        assistant.append(set_up);
 
         ai_nudges_section = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
         ai_nudges_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
@@ -419,12 +412,13 @@ public class AiPanel : Object {
         conversation.widget.set_top_margin(12);
         conversation.widget.set_bottom_margin(12);
 
-        append_composer(assistant);
+        composer = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+        append_composer(composer);
+        assistant.append(composer);
 
         assignment_list = new AssignmentList(assignments);
         stack.add_titled(assistant, "assistant", "Assistant");
         stack.add_titled(assignment_list, "assignments", "Assignments");
-        stack.add_titled(ai_config_panel.widget, "config", "Config");
         stack.set_visible_child_name("assistant");
         stack.notify["visible-child"].connect(update_assignment_bar);
 
@@ -437,6 +431,39 @@ public class AiPanel : Object {
         assignment_bar.append(assignments);
         box.append(assignment_bar);
         return box;
+    }
+
+    private Gtk.Widget build_set_up() {
+        var page = new Adw.StatusPage() {
+            title = "Who Should Answer?", vexpand = true, visible = false,
+            description = "The Assistant needs a model on this computer, or an online service."
+        };
+        page.add_css_class("compact");
+        var button = new Gtk.Button.with_label("Set Up the Assistant…") { halign = Gtk.Align.CENTER };
+        button.add_css_class("pill");
+        button.add_css_class("suggested-action");
+        button.clicked.connect(() => settings_requested());
+        page.child = button;
+        return page;
+    }
+
+    // Nobody can answer, and that isn't just something that hasn't been looked up yet.
+    private bool needs_set_up() {
+        if (local_runners == null || !settings.nobody_online()) return false;
+        foreach (var runner in (!) local_runners) {
+            // One that is off or out of reach was set up, and the lists say what is wrong with it.
+            if (runner.runner_id != AiRunTarget.AUTO_LOCAL || !runner.runtime.models.is_empty) return false;
+        }
+        return true;
+    }
+
+    private void show_set_up() {
+        var needed = needs_set_up();
+        set_up.visible = needed;
+        run_target_box.visible = !needed;
+        composer.visible = !needed;
+        // Earlier conversations can still be read.
+        transcript_stack.visible = !needed || proposal != null || conversation.widget.buffer.get_char_count() > 0;
     }
 
     private void update_assignment_bar() {
@@ -582,6 +609,7 @@ public class AiPanel : Object {
     }
 
     private void apply_render_state() {
+        show_set_up();
         update_assignment_bar();
         ai_assistant_thread_label.set_text(render_state.thread_title);
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
@@ -590,7 +618,7 @@ public class AiPanel : Object {
         cloud_notice.visible = cloud && (!cloud_allowed || !cloud_notice_seen);
         if (cloud_notice.visible && selected != null) {
             cloud_notice.label = !cloud_allowed
-                ? "Cloud AI is unavailable for this project. Check Config or choose a local model."
+                ? "Online services are turned off for this project. Change that in its settings or in Preferences, or choose a model on this computer."
                 : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
                    + "The assistant may search this project and send relevant card contents to the provider. "
                    + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
@@ -598,7 +626,7 @@ public class AiPanel : Object {
                    + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
                    + "Delegating tags or links sends each chosen source note with the allowed tags or destination title. "
                    + "Create summaries sends each selected note’s saved title and body. "
-                   + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
+                   + "Lookups can use extra requests. You can turn off online services in the Assistant’s settings.").printf(selected.name);
         }
         var ready = run_target_ready();
         var choosing = access_project != null && proposal == null;
@@ -608,7 +636,7 @@ public class AiPanel : Object {
         if ((plan.active && !plan.visible) || (delegate_task.active && !delegate_task.visible)) ask.active = true;
         show_mode();
         more.sensitive = draft_btn.sensitive = render_state.send_enabled && ready;
-        var supported = selected != null && (selected.runner_id == "auto-local" || cloud) &&
+        var supported = selected != null && (selected.runner_id == AiRunTarget.AUTO_LOCAL || cloud) &&
             (selected.runner_id != AiRunTarget.CHATGPT_PLAN || get_selected_model_name() != null);
         delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy();
         delegate_btn.tooltip_text = supported ? "Allow one assignment to add existing tags to selected notes."
@@ -654,11 +682,11 @@ public class AiPanel : Object {
 
     private string unavailable_reason() {
         if (selected_run_target_runner() == null) return "Choose an assistant before sending.";
-        if (!cloud_allowed) return "Check cloud AI access for this project in Config.";
+        if (!cloud_allowed) return "Online services are turned off for this project.";
         if (wanted_runner_id == AiRunTarget.CHATGPT_PLAN) {
-            return "Your ChatGPT subscription is not available. Check it in Config, or choose another runner.";
+            return "Your ChatGPT subscription is not available. Check it in the Assistant’s settings, or choose something else.";
         }
-        return "This API key is not available. Check it in Config, or choose another runner.";
+        return "This API key is not available. Check it in the Assistant’s settings, or choose something else.";
     }
 
     private static AiRunnerInfo cloud_target(string id, string name, bool available,
@@ -672,9 +700,7 @@ public class AiPanel : Object {
     private void update_key_targets(Gee.ArrayList<AiRuntimeProvider> providers) {
         key_targets.clear();
         foreach (var provider in providers) {
-            // The same name as in Config, where this provider also has the ChatGPT subscription.
-            var name = provider.id == AiProviderPlanView.PROVIDER_ID ? "OpenAI" : provider.display_name;
-            if (name.strip().length == 0) name = provider.id;
+            var name = AssistantSettings.service_name(provider);
             key_targets.add(cloud_target(AiRunTarget.for_api_key(provider.id), "%s API key".printf(name), true));
         }
         if (local_runners != null) update_run_target_controls();

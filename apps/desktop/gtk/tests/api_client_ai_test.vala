@@ -640,11 +640,63 @@ private void test_create_update_delete_ai_runner_requests() {
     assert(transport.last_uri.contains("/ai/runners/manual-a"));
 }
 
+private void test_cloud_access_is_read_and_changed() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"cloud_allowed\":false,\"projects\":[" +
+        "{\"project_id\":\"a\",\"cloud_allowed\":true}]}}");
+    var client = make_client(transport);
+    HolderLinux.AiCloudAccess? access = null;
+    client.get_ai_cloud_access.begin((obj, res) => {
+        try {
+            access = client.get_ai_cloud_access.end(res);
+        } catch (Error e) {
+            assert_not_reached();
+        }
+    });
+    assert(wait_for_condition(() => access != null));
+    assert(!((!) access).allowed && !((!) access).allows(null));
+    assert(((!) access).allows("a") && !((!) access).allows("b"));
+
+    string?[] asked = { null, "a", "a" };
+    for (int i = 0; i < 3; i++) {
+        transport.enqueue_read(200, "{\"ok\":true,\"data\":{\"cloud_allowed\":true,\"projects\":[]}}");
+        access = null;
+        bool? allowed = i == 2 ? null : (bool?) false;
+        client.set_ai_cloud_access.begin(asked[i], allowed, (obj, res) => {
+            try {
+                access = client.set_ai_cloud_access.end(res);
+            } catch (Error e) {
+                assert_not_reached();
+            }
+        });
+        assert(wait_for_condition(() => access != null));
+        assert(transport.last_method == "PUT" && transport.last_uri.has_suffix("/ai/project-access"));
+    }
+
+    // An answer that isn't understood is no permission.
+    foreach (var wrong in new string[] { "[\"a\"]", "{}", "{\"cloud_allowed\":1,\"projects\":[]}",
+                                         "{\"cloud_allowed\":true}", "{\"cloud_allowed\":true,\"projects\":[1]}",
+                                         "{\"cloud_allowed\":true,\"projects\":[{\"project_id\":\"a\"}]}" }) {
+        transport.enqueue_read(200, "{\"ok\":true,\"data\":" + wrong + "}");
+        bool refused = false;
+        client.get_ai_cloud_access.begin((obj, res) => {
+            try {
+                client.get_ai_cloud_access.end(res);
+                assert_not_reached();
+            } catch (Error e) {
+                refused = e is HolderLinux.ApiError.PROTOCOL;
+            }
+        });
+        assert(wait_for_condition(() => refused));
+    }
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
 
     Test.add_func("/api_client_ai/get_ai_capabilities_with_runner_query",
                   test_get_ai_capabilities_with_runner_query);
+    Test.add_func("/api_client_ai/cloud_access", test_cloud_access_is_read_and_changed);
     Test.add_func("/api_client_ai/get_ai_capabilities_without_runner_query",
                   test_get_ai_capabilities_without_runner_query);
     Test.add_func("/api_client_ai/get_ai_status_parses_response",

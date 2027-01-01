@@ -838,6 +838,23 @@ private void test_set_panel_visible_starts_and_stops_polling() {
     assert(scheduler.cancel_calls > 0);
 }
 
+private void test_a_download_is_followed_while_the_settings_or_the_panel_show_it() {
+    var api = new AiRunFakeApi();
+    api.status_active_pull_jobs = 1;
+    var ctx = new AiRunFakeContext();
+    ctx.api = api;
+    var scheduler = new TestScheduler();
+    var controller = new HolderLinux.AiRunController(ctx, scheduler);
+
+    controller.set_settings_visible(true);
+    assert(wait_for_condition(() => scheduler.repeating_scheduled > 0));
+    controller.set_panel_visible(true);
+    controller.set_settings_visible(false);
+    assert(scheduler.cancel_calls == 0);
+    controller.set_panel_visible(false);
+    assert(scheduler.cancel_calls > 0);
+}
+
 private void test_refresh_status_with_no_api_is_noop() {
     var ctx = new AiRunFakeContext();
     ctx.api = null;
@@ -1792,6 +1809,10 @@ int main(string[] args) {
     Test.add_func(
         "/ai_run/create_thread_from_prompt_without_project_errors",
         test_create_thread_from_prompt_without_project_errors
+    );
+    Test.add_func(
+        "/ai_run/download_followed_from_the_settings",
+        test_a_download_is_followed_while_the_settings_or_the_panel_show_it
     );
     Test.add_func(
         "/ai_run/set_panel_visible_starts_and_stops_polling",
