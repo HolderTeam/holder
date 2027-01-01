@@ -23,7 +23,8 @@ once() {
   local home="$work/$1" log="$logs/$1.log"
   mkdir -p "$home/tmp"
   # A screen number for each run: starting together, two would sometimes pick the same one.
-  env -u GTK_IM_MODULE -u QT_IM_MODULE -u XMODIFIERS HOME="$home" TMPDIR="$home/tmp" \
+  env -u GTK_IM_MODULE -u QT_IM_MODULE -u XMODIFIERS -u XDG_DATA_HOME -u XDG_CONFIG_HOME \
+    -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME="$home" TMPDIR="$home/tmp" \
     GSETTINGS_SCHEMA_DIR="$build/data" GSETTINGS_BACKEND=memory ADW_DISABLE_PORTAL=1 GIO_USE_VFS=local \
     GDK_BACKEND=x11 GTK_A11Y=none GSK_RENDERER=cairo \
     xvfb-run -a -n "$((200 + $1))" -s "-screen 0 1600x1000x24" dbus-run-session -- \

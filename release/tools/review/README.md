@@ -2,6 +2,8 @@
 
 For trying open PRs on Linux, one by one or several together. You run these by hand; no workflow uses them.
 
+**These scripts run the PR's code on your computer, as you.** It can read your files, your keys and your GitHub sign-in, and building it is enough for that. Read a PR from somebody you don't know first, all of it, or use a virtual machine without any of those. The empty home folders below only guard against accidents.
+
 ```sh
 cd release/tools/review
 ./join.sh 1240 1246          # main with these PRs on top, in a folder of its own
@@ -12,7 +14,7 @@ cd release/tools/review
 ```
 
 - **`join.sh`** never touches your branch or your files. It stops when a PR clashes with `main` or with one before it. Without a number you get `main` by itself. Run it again for newer commits: the next build then only compiles what changed.
-- **`test.sh`** prints one line for each step, and ends with an error if one failed. Core's and the daemon's tests run in several parts at once, each with an empty home folder, so they never see your own data or Git settings.
+- **`test.sh`** first says which commits it tests, then prints one line for each step, and ends with an error if one failed. Core's and the daemon's tests run in several parts at once, each with an empty home folder, so they don't see your own data or Git settings.
 - **`repeat.sh`** runs one test of the desktop's window program many times: here 60 times, 20 at once. Build with `./test.sh desktop` first. Some tests only fail when the computer is busy, so try more at once too.
 - **`watch-prs.sh`** remembers what it has reported, so after a break it starts with what you missed.
 
@@ -36,8 +38,14 @@ python3 -m pip install -r contract/requirements.txt    # for the contract check
 
 To work on two joined versions at once, give each its own `HOLDER_REVIEW_DIR`.
 
+`join.sh` also keeps the commits it fetched under `refs/review/` in your repository. To remove those:
+
+```sh
+git for-each-ref --format='delete %(refname)' refs/review | git update-ref --stdin
+```
+
 ## Before you blame a PR
 
 - Run a failing test by itself, and then on `main`, several times each. Say how many of how many failed.
-- Look at which commit you tested. A PR may have moved while you were building.
+- Look at which commit you tested, in the first lines of `test.sh`. A PR may have moved while you were building.
 - A clean run on Linux says nothing about a Mac, Windows or Android.

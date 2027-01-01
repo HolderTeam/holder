@@ -27,7 +27,8 @@ done
 git fetch --quiet "$remote" "${refs[@]}"
 
 joined="$(git rev-parse refs/review/main)"
-echo "main   $(git log -1 --format='%h %s' "$joined")"
+list="main   $(git log -1 --format='%h %s' "$joined")"
+echo "$list"
 for pr in "$@"; do
   head="$(git rev-parse "refs/review/pr-$pr")"
   if ! merged="$(git merge-tree --write-tree --messages "$joined" "$head")"; then
@@ -37,7 +38,9 @@ for pr in "$@"; do
   fi
   # Only objects are written: no branch moves, and no file in your checkout changes.
   joined="$(git commit-tree "$(head -n 1 <<<"$merged")" -p "$joined" -p "$head" -m "Review #$pr")"
-  echo "#$pr  $(git log -1 --format='%h %s' "$head")"
+  line="#$pr  $(git log -1 --format='%h %s' "$head")"
+  echo "$line"
+  list+=$'\n'"$line"
 done
 
 # Files that are the same keep their time, so the next build only compiles what changed.
@@ -48,5 +51,8 @@ git archive "$joined" | tar -x -C "$fresh"
 for submodule in caste jwt-cpp; do
   cp -r "daemon/submodules/$submodule" "$fresh/daemon/submodules/"
 done
+# For test.sh, which says what it tests. Gone while the files change, so that it is never wrong.
+rm -f "$tree/../joined.txt"
 rsync --recursive --links --perms --checksum --delete --exclude '/build-*' "$fresh/" "$tree/"
+printf '%s\n' "$list" >"$tree/../joined.txt"
 echo "Ready in $tree"
