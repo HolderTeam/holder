@@ -2510,6 +2510,101 @@ TEST_CASE_METHOD(
   CHECK(git.head_oid() == head);
 }
 
+TEST_CASE_METHOD(
+    HolderCtlPeople,
+    "holderctl briefing names the others and copes with notes and names as they are",
+    "[holderctl][identities]"
+) {
+  const auto person = [&](const std::string& name) {
+    run("me choose", "new\n" + name + "\nyes\n");
+    return me().at("identity_id").get<std::string>();
+  };
+  const auto alice = person("Alice");
+  const auto bob = person("Bob");
+  const auto carol = person("Carol");
+  const auto milestone = [&](const Json& body) {
+    return api(Verb::post, "/cards/" + card + "/milestones", body, Status::created);
+  };
+  const auto promise = [&](const std::string& who, const std::string& to, const std::string& work) {
+    milestone(
+        {{"description", work},
+         {"dates", Json::array()},
+         {"people",
+          {{{"identity_id", who}, {"role", "responsible"}},
+           {{"identity_id", to}, {"role", "promised_to"}}}}}
+    );
+  };
+  promise(carol, alice, "Lend the book");
+  promise(alice, bob, "Return\n\n\tkeys");
+  milestone(
+      {{"kind", "meeting"},
+       {"people",
+        {{{"identity_id", alice}, {"role", "participant"}},
+         {{"identity_id", bob}, {"role", "participant"}}}},
+       {"dates",
+        {{{"role", "start"}, {"date", "2099-01-02"}},
+         {{"role", "start"}, {"datetime", "2099-01-02T15:00:00Z"}}}}}
+  );
+  const auto note = std::string("12345678-2222-4222-8222-222222222222");
+  holder::test::create_card_fixture(
+      cards,
+      note,
+      project,
+      "Talk",
+      "# Talk\n\n- Digitised\tphotographs\r\n- Send the list",
+      20
+  );
+  api(Verb::post,
+      "/cards/" + note + "/links",
+      {{"kind", "mentions"}, {"target_type", "identity"}, {"target_id", alice}});
+
+  // The excerpt is what people choose between two Alices by.
+  const auto hit = run("briefing --find photographs");
+  INFO(hit);
+  CHECK(hit.find("- Digitised [photographs] - Send the list") != std::string::npos);
+  CHECK(hit.find('?') == std::string::npos);
+
+  const auto window = std::string(" --since 1970-01-01T00:00:00Z --as-of 2099-01-01T00:00:00Z"
+                                  " --until 2099-01-03T00:00:00Z");
+  const auto briefing = "briefing --person " + alice + window;
+  const auto report = run(briefing);
+  INFO(report);
+  CHECK(
+      report.find("Promised to them  Lend the book  (undated)\n  from Carol  " + carol) !=
+      std::string::npos
+  );
+  CHECK(
+      report.find("They are responsible  Return keys  (undated)\n  to Bob  " + bob) !=
+      std::string::npos
+  );
+  // The meeting has a day and a time, so the daemon lists it twice.
+  const auto meeting = report.find("Upcoming meeting");
+  REQUIRE(meeting != std::string::npos);
+  CHECK(report.find("\n  with Bob  " + bob, meeting) != std::string::npos);
+  CHECK(report.find("Upcoming meeting", meeting + 1) == std::string::npos);
+
+  // Carol is the one chosen now.
+  const auto paired = run(briefing + " --as-me");
+  CHECK(paired.find("They owe me") == std::string::npos);
+  CHECK(paired.find("I owe them  Lend the book  (undated)\n  card ") != std::string::npos);
+  CHECK(
+      run("briefing --as-me --person " + carol, "", 2).find("That's you. Omit --as-me.") !=
+      std::string::npos
+  );
+  CHECK(
+      run("briefing --person " + alice +
+              " --since 2026-01-01 --as-of 2026-01-02 --until 2026-01-03",
+          "",
+          2)
+          .find("RFC 3339") != std::string::npos
+  );
+
+  // As after an incomplete repair: the person is there, and the record of the name isn't.
+  db.exec("DELETE FROM claims WHERE subject_id='" + alice + "';");
+  CHECK(run(briefing).find("Briefing for (unnamed)  " + alice) != std::string::npos);
+  CHECK(run("me choose", "\n").find("(unnamed)  " + alice) != std::string::npos);
+}
+
 TEST_CASE("holderctl history exposes project and card revision workflows", "[holderctl][history]") {
   const auto xdg_root = prepare_xdg_tree();
   holder::test::EnvGuard data_env("XDG_DATA_HOME", (xdg_root / "data").string());

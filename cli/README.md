@@ -77,10 +77,11 @@ If two people are called Alice, check the excerpts and roles before replacing
 `ALICE_ID` with the matching ID. Open a source with `holderctl card CARD_ID`.
 A meeting with a past start and no recorded occurrence appears as unconfirmed.
 
-By default, meetings and promises can involve anyone in the project. Add
-`--as-me` to see meetings with you, what you owe Alice and what she owes you.
-This requires an available person chosen with `holderctl me choose`. Both
-views show Alice's recent cards and correspondence with their source IDs.
+By default, meetings and promises can involve anyone in the project, and each
+one says who else is in it. Add `--as-me` to see meetings with you, what you owe
+Alice and what she owes you. This requires an available person chosen with
+`holderctl me choose`. Both views show Alice's recent cards and correspondence
+with their source IDs.
 
 The default window covers the previous 30 days and the next seven days.
 Open promises stay visible regardless of date. To set your own window,
