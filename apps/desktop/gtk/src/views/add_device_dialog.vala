@@ -15,11 +15,6 @@ public class AddDeviceText : Object {
     public const string SENDING = "Adding it…";
     public const string LOST = "Holder stopped while this was going on. Nothing more was sent. Start again for a new code.";
 
-    // Off until the fixes for the security review have been checked (#1014). The daemon has the same switch.
-    public static bool offered() {
-        return Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE") == "1";
-    }
-
     public static string name_or_default(string device_name) {
         return device_name != "" ? "“%s”".printf(device_name) : "Your phone";
     }
