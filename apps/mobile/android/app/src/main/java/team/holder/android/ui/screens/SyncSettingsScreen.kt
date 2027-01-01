@@ -300,6 +300,8 @@ fun SyncSettingsScreen(
                 }
                 GitHubBackfillDialog(
                     projects = candidates,
+                    // They've just connected GitHub, and there's only Home to sync.
+                    startNow = candidates.singleOrNull()?.isHome == true,
                     onFinished = {
                         backfillCandidates = null
                         scope.launch { GitHubBackfill.markOffered(context) }

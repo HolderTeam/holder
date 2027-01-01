@@ -219,6 +219,68 @@ private void test_every_encrypted_project_is_kept_safe() {
     f.expect("Work & Notes");
 }
 
+private void test_only_home_is_synced_without_asking() {
+    var f = only_home();
+    f.dialog.github_btn.clicked();
+    f.expect_page("run");
+    f.expect("GitHub can see their names, but not your cards.");
+    f.finish();
+    assert(f.work_done() == "set up home, sync home, sync home");
+    f.dialog.continue_btn.clicked();
+    f.expect_page("recovery");
+}
+
+private GuidedSetupFixture only_home() {
+    var f = new GuidedSetupFixture();
+    f.api.shelf.remove_at(3);
+    f.api.shelf.remove_at(2);
+    f.api.shelf.remove_at(0);
+    // Older libadwaita never says that a dialog closed which hadn't been drawn yet. A Mac may not
+    // draw a window in the background, and doesn't need to.
+    var frames = 0;
+    f.dialog.add_tick_callback(() => { return ++frames < 3; });
+    wait_for_condition(() => frames >= 3, 1000);
+    return f;
+}
+
+// Closes the dialog, and only then lets the answer come that it was waiting for.
+private void close_before_the_answer(GuidedSetupFixture f) {
+    var closed = false;
+    f.dialog.closed.connect(() => { closed = true; });
+    f.dialog.force_close();
+    assert(wait_for_condition(() => closed, 5000));
+    assert(f.api.late_answers == 0);
+    f.api.slow = false;
+    assert(wait_for_condition(() => f.api.late_answers > 0, 5000));
+    av_settle();
+    assert(f.work_done() == "");
+}
+
+private void test_nothing_is_sent_once_the_dialog_is_closed() {
+    // While Holder asks who is signed in.
+    var f = only_home();
+    f.api.slow = true;
+    f.dialog.github_btn.clicked();
+    assert(f.dialog.shown_page() == "start");
+    close_before_the_answer(f);
+
+    // While the server is being tried.
+    f = only_home();
+    var server = f.server("GitLab", "alice");
+    f.api.slow = true;
+    f.dialog.place_btn.clicked();
+    close_before_the_answer(f);
+    assert(server.full.size == 0);
+}
+
+private void test_another_place_chosen_meanwhile_counts() {
+    var f = only_home();
+    f.dialog.github_btn.clicked();
+    f.dialog.show_place(true);
+    av_settle();
+    assert(f.dialog.shown_page() == "gitlab" && f.work_done() == "");
+}
+
 private void test_ticks_decide_what_leaves_the_device() {
     var f = new GuidedSetupFixture();
     f.to_projects();
@@ -743,6 +805,9 @@ private void test_places_name_repositories() {
 public void register_keep_safe_dialog_tests() {
     var prefix = "/app-views/keep-safe/";
     av_add_test(prefix + "everything", test_every_encrypted_project_is_kept_safe);
+    av_add_test(prefix + "only-home", test_only_home_is_synced_without_asking);
+    av_add_test(prefix + "closed-meanwhile", test_nothing_is_sent_once_the_dialog_is_closed);
+    av_add_test(prefix + "other-place-meanwhile", test_another_place_chosen_meanwhile_counts);
     av_add_test(prefix + "ticks", test_ticks_decide_what_leaves_the_device);
     av_add_test(prefix + "sign-in", test_signing_in_comes_first_when_needed);
     av_add_test(prefix + "close-sign-in", test_closing_the_dialog_gives_up_the_code);
