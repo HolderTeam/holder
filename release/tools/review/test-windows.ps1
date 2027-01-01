@@ -19,7 +19,8 @@ if (-not $Parts) { $Parts = 'core', 'daemon', 'desktop' }
 if ($Parts -contains 'all') { $Parts = $known }
 if ($odd = $Parts | Where-Object { $_ -notin $known }) { Write-Output "Unknown part: $odd"; exit 2 }
 
-$base = if ($env:HOLDER_REVIEW_DIR) { $env:HOLDER_REVIEW_DIR } else { "$HOME\.cache\holder-review" }
+$cache = if ($env:XDG_CACHE_HOME) { $env:XDG_CACHE_HOME } else { "$HOME\.cache" }
+$base = if ($env:HOLDER_REVIEW_DIR) { $env:HOLDER_REVIEW_DIR } else { "$cache\holder-review" }
 $tree = "$base\tree"; $logs = "$base\logs"; $gtk = "$tree\apps\desktop\gtk"
 $msys = if ($env:HOLDER_REVIEW_MSYS2) { $env:HOLDER_REVIEW_MSYS2 } else { 'C:\msys64' }
 $jobs = if ($env:HOLDER_REVIEW_JOBS) { $env:HOLDER_REVIEW_JOBS } else { $env:NUMBER_OF_PROCESSORS }

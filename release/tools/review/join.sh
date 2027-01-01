@@ -63,7 +63,6 @@ done
 if [ -n "$windows" ]; then
   # Git for Windows has no rsync, but a worktree does the same.
   rm -f "$tree/../joined.txt"
-  git worktree prune
   [ -e "$tree/.git" ] || git worktree add --quiet --force --detach "$tree" "$joined"
   git -C "$tree" checkout --quiet --force --detach "$joined"
   # Git Bash would make C:/Program Files/Git/build-* of /build-*, and every build would go.
