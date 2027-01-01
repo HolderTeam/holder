@@ -6,9 +6,9 @@ namespace GtkCompat {
 }
 
 public class FlowboardPane : Object {
-    private const string DROP_BEFORE_CLASS = "flowboard-drop-before";
     private const string DROP_INTO_CLASS = "flowboard-drop-into";
-    private const string DROP_AFTER_CLASS = "flowboard-drop-after";
+    private const int DROP_LINE_WIDTH = 4;
+    private const int CARD_MARGIN = 9; // half the gap between two
     private const string DRAG_ACTIVE_CLASS = "flowboard-drag-active";
     private static bool drop_css_installed = false;
 
@@ -19,6 +19,11 @@ public class FlowboardPane : Object {
     private Gtk.Popover? background_menu_popover; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GLib.ListModel? model; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ulong model_items_handler_id = 0;
+    private Gtk.Overlay board; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // Where the card being dragged would go, in the gap between two others.
+    private Gtk.Box drop_line; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private bool beside_card = false;
+    private string? open_card_id = null;
 
     public Gtk.Widget widget { get; private set; }
 
@@ -27,6 +32,7 @@ public class FlowboardPane : Object {
     public signal void card_drop_requested(string source_card_id, string target_card_id, double target_x_fraction);
     public signal void background_drop_requested(string source_card_id);
     public signal void background_new_card_requested();
+    public signal void card_chosen(string card_id);
     public signal void card_open_requested(string card_id);
     public signal void card_create_child_requested(string card_id);
     public signal void card_move_to_trash_requested(string card_id);
@@ -50,9 +56,31 @@ public class FlowboardPane : Object {
         this.model = model;
         selection.set_model(model);
         model_items_handler_id = model.items_changed.connect((position, removed, added) => {
+            for (uint i = position; i < position + added; i++) select_if_open(i);
             update_state_visibility();
         });
+        select_open_card();
         update_state_visibility();
+    }
+
+    // While the board is pinned above the open card, that card is the one selected here, and a
+    // click on another opens it. Otherwise opening one would close the board, so a click only selects.
+    public void follow_open_card(bool beside_card, string? card_id) {
+        this.beside_card = beside_card;
+        if (open_card_id == (beside_card ? card_id : null)) return;
+        open_card_id = beside_card ? card_id : null;
+        select_open_card();
+    }
+
+    private void select_open_card() {
+        if (open_card_id == null) return;
+        selection.unselect_all();
+        for (uint i = 0; i < selection.get_n_items(); i++) select_if_open(i);
+    }
+
+    private void select_if_open(uint position) {
+        if (open_card_id == null) return;
+        if (visible_tiles_item(position)?.card_id == open_card_id) selection.select_item(position, true);
     }
 
     public void set_empty_message(string text) {
@@ -68,10 +96,10 @@ public class FlowboardPane : Object {
             var card = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
             card.add_css_class("card");
             card.add_css_class("flowboard-tile");
-            card.set_margin_top(6);
-            card.set_margin_bottom(6);
-            card.set_margin_start(6);
-            card.set_margin_end(6);
+            card.set_margin_top(CARD_MARGIN);
+            card.set_margin_bottom(CARD_MARGIN);
+            card.set_margin_start(CARD_MARGIN);
+            card.set_margin_end(CARD_MARGIN);
 
             var folder_tab = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
             folder_tab.add_css_class("flowboard-folder-tab");
@@ -111,13 +139,18 @@ public class FlowboardPane : Object {
             card.append(header);
             card.append(spacer);
             card.append(meta);
-            install_drag_and_drop(card);
-            list_item.set_child(card);
+            // The cells meet in the middle of the gaps, so that a card can be dropped there too.
+            var cell = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+            cell.add_css_class("flowboard-cell");
+            card.set_vexpand(true);
+            cell.append(card);
+            install_drag_and_drop(cell, card);
+            list_item.set_child(cell);
         });
         factory.bind.connect((item) => {
             var list_item = (Gtk.ListItem) item;
             var tile = list_item.get_item() as FlowboardTile;
-            var card = list_item.get_child() as Gtk.Box;
+            var card = list_item.get_child().get_first_child() as Gtk.Box;
             var folder_tab = card.get_data<Gtk.Widget>("flowboard-folder-tab");
             var header = card.get_data<Gtk.Widget>("flowboard-header-box");
             var title = card.get_data<Gtk.Label>("flowboard-title-label");
@@ -236,6 +269,15 @@ public class FlowboardPane : Object {
         scroll.set_hexpand(true);
         scroll.set_child(grid_view);
 
+        drop_line = new Gtk.Box(Gtk.Orientation.VERTICAL, 0) {
+            halign = Gtk.Align.START, valign = Gtk.Align.START, visible = false, can_target = false
+        };
+        drop_line.add_css_class("flowboard-drop-line");
+        board = new Gtk.Overlay() { child = scroll };
+        board.add_overlay(drop_line);
+        // The cards move on under it until the pointer does.
+        scroll.get_vadjustment().value_changed.connect(() => { drop_line.set_visible(false); });
+
         empty_label = new Gtk.Label("No cards yet.") { xalign = 0.0f };
         empty_label.add_css_class("dim-label");
         var empty_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
@@ -244,7 +286,7 @@ public class FlowboardPane : Object {
         state_stack = new Gtk.Stack();
         state_stack.set_vexpand(true);
         state_stack.set_hexpand(true);
-        state_stack.add_named(scroll, "grid");
+        state_stack.add_named(board, "grid");
         state_stack.add_named(empty_box, "empty");
         state_stack.set_visible_child_name("empty");
 
@@ -260,7 +302,7 @@ public class FlowboardPane : Object {
         state_stack.set_visible_child_name("grid");
     }
 
-    private void install_drag_and_drop(Gtk.Widget row_widget) {
+    private void install_drag_and_drop(Gtk.Widget cell, Gtk.Widget row_widget) {
         row_widget.add_css_class("flowboard-drop-target");
         var drag_source = new Gtk.DragSource();
         drag_source.set_actions(Gdk.DragAction.MOVE);
@@ -278,11 +320,11 @@ public class FlowboardPane : Object {
         var drop_target = new Gtk.DropTarget(typeof(string), Gdk.DragAction.MOVE);
         drop_target.enter.connect((x, y) => {
             grid_view.add_css_class(DRAG_ACTIVE_CLASS);
-            update_drop_hint(row_widget, x);
+            update_drop_hint(cell, row_widget, x);
             return Gdk.DragAction.MOVE;
         });
         drop_target.motion.connect((x, y) => {
-            update_drop_hint(row_widget, x);
+            update_drop_hint(cell, row_widget, x);
             return Gdk.DragAction.MOVE;
         });
         drop_target.leave.connect(() => {
@@ -302,13 +344,25 @@ public class FlowboardPane : Object {
                 grid_view.remove_css_class(DRAG_ACTIVE_CLASS);
                 return false;
             }
-            var x_fraction = FlowboardPresenter.drop_fraction(x, row_widget.get_width());
+            var x_fraction = FlowboardPresenter.drop_fraction(x, cell.get_width());
             clear_drop_hint(row_widget);
             grid_view.remove_css_class(DRAG_ACTIVE_CLASS);
             card_drop_requested(source_card_id, target_card_id, x_fraction);
             return true;
         });
-        row_widget.add_controller(drop_target);
+        cell.add_controller(drop_target);
+
+        // Released, as a card that is dragged isn't clicked.
+        var click = new Gtk.GestureClick();
+        click.set_button(Gdk.BUTTON_PRIMARY);
+        click.released.connect((n_press, x, y) => {
+            var card_id = row_widget.get_data<string>("flowboard-card-id");
+            var adds = (click.get_current_event_state() &
+                (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK | MainKey.mask())) != 0;
+            if (!beside_card || n_press != 1 || adds || card_id == null || card_id == open_card_id) return;
+            card_chosen(card_id);
+        });
+        cell.add_controller(click);
 
         var context_click = new Gtk.GestureClick();
         context_click.set_button(Gdk.BUTTON_SECONDARY);
@@ -335,10 +389,14 @@ public class FlowboardPane : Object {
         }
         var provider = new Gtk.CssProvider();
         provider.load_from_string("""
-            .flowboard-grid:drop(active) {
+            .flowboard-grid:drop(active),
+            .flowboard-cell:drop(active) {
                 outline: none;
                 box-shadow: none;
                 border-color: transparent;
+            }
+            .flowboard-grid > child {
+                padding: 0;
             }
             .flowboard-drop-target {
                 transition: 120ms ease;
@@ -367,21 +425,17 @@ public class FlowboardPane : Object {
             .flowboard-drag-active .flowboard-drop-target {
                 opacity: 0.45;
             }
-            .flowboard-drag-active .flowboard-drop-before,
-            .flowboard-drag-active .flowboard-drop-into,
-            .flowboard-drag-active .flowboard-drop-after {
+            .flowboard-drag-active .flowboard-drop-into {
                 opacity: 1.0;
             }
-            .flowboard-drop-before {
-                box-shadow: -6px 0 0 0 @accent_color;
+            .flowboard-drop-line {
+                background-color: @accent_color;
+                border-radius: 2px;
             }
             .flowboard-drop-into {
                 outline: 3px solid @accent_color;
                 outline-offset: -3px;
                 background-color: alpha(@accent_color, 0.16);
-            }
-            .flowboard-drop-after {
-                box-shadow: 6px 0 0 0 @accent_color;
             }
         """);
         GtkCompat.add_provider_for_display(
@@ -393,25 +447,29 @@ public class FlowboardPane : Object {
     }
 
     private void clear_drop_hint(Gtk.Widget row_widget) {
-        row_widget.remove_css_class(DROP_BEFORE_CLASS);
         row_widget.remove_css_class(DROP_INTO_CLASS);
-        row_widget.remove_css_class(DROP_AFTER_CLASS);
+        drop_line.set_visible(false);
     }
 
-    private void update_drop_hint(Gtk.Widget row_widget, double x) {
+    private void update_drop_hint(Gtk.Widget cell, Gtk.Widget row_widget, double x) {
         ensure_drop_css();
         clear_drop_hint(row_widget);
-        switch (FlowboardPresenter.drop_hint(x, row_widget.get_width())) {
-        case FlowboardDropHint.BEFORE:
-            row_widget.add_css_class(DROP_BEFORE_CLASS);
-            return;
-        case FlowboardDropHint.AFTER:
-            row_widget.add_css_class(DROP_AFTER_CLASS);
-            return;
-        case FlowboardDropHint.INTO:
+        var hint = FlowboardPresenter.drop_hint(x, cell.get_width());
+        if (hint == FlowboardDropHint.INTO) {
             row_widget.add_css_class(DROP_INTO_CLASS);
             return;
         }
+        Graphene.Rect gap;
+        Graphene.Rect card;
+        if (!cell.compute_bounds(board, out gap)) return;
+        if (!row_widget.compute_bounds(board, out card)) return;
+        // After one card is the same place as before the next.
+        var middle = gap.get_x() + (hint == FlowboardDropHint.AFTER ? gap.get_width() : 0);
+        var start = (int) (middle - DROP_LINE_WIDTH / 2 + 0.5f);
+        drop_line.set_margin_start(start.clamp(0, int.max(0, board.get_width() - DROP_LINE_WIDTH)));
+        drop_line.set_margin_top(int.max(0, (int) (card.get_y() + 0.5f)));
+        drop_line.set_size_request(DROP_LINE_WIDTH, (int) (card.get_height() + 0.5f));
+        drop_line.set_visible(true);
     }
 
     private void show_background_menu_at(double x, double y) {

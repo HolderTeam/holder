@@ -235,22 +235,136 @@ private void fpi_test_the_drop_hint_follows_the_pointer_across_a_tile() {
     h.add(fv_tile("c1"));
     var row = h.sized_row("c1");
     var target = fv_drop_target(row);
-    var width = (double) row.get_width();
+    var width = (double) fv_cell(row).get_width();
 
     assert(!h.grid().has_css_class("flowboard-drag-active"));
     assert(target.enter(width * 0.1, 5.0) == Gdk.DragAction.MOVE);
     assert(h.grid().has_css_class("flowboard-drag-active"));
-    assert(h.has_drop_hint(row, "before") && !h.has_drop_hint(row, "into") && !h.has_drop_hint(row, "after"));
+    assert(h.drop_line().get_visible() && !h.has_drop_hint(row, "into"));
 
     assert(target.motion(width * 0.5, 5.0) == Gdk.DragAction.MOVE);
-    assert(h.has_drop_hint(row, "into") && !h.has_drop_hint(row, "before") && !h.has_drop_hint(row, "after"));
+    assert(h.has_drop_hint(row, "into") && !h.drop_line().get_visible());
 
     assert(target.motion(width * 0.9, 5.0) == Gdk.DragAction.MOVE);
-    assert(h.has_drop_hint(row, "after") && !h.has_drop_hint(row, "into") && !h.has_drop_hint(row, "before"));
+    assert(h.drop_line().get_visible() && !h.has_drop_hint(row, "into"));
 
     target.leave();
-    assert(!h.has_drop_hint(row, "before") && !h.has_drop_hint(row, "into") && !h.has_drop_hint(row, "after"));
+    assert(!h.has_drop_hint(row, "into") && !h.drop_line().get_visible());
     assert(!h.grid().has_css_class("flowboard-drag-active"));
+}
+
+private Graphene.Rect fpi_bounds(FlowboardPaneHarness h, Gtk.Widget widget) {
+    Graphene.Rect bounds;
+    assert(widget.compute_bounds(h.pane.widget, out bounds));
+    return bounds;
+}
+
+// Once it has been laid out, in the next frame.
+private Graphene.Rect fpi_line(FlowboardPaneHarness h) {
+    for (int i = 0; i < 400 && fpi_bounds(h, h.drop_line()).get_width() == 0; i++) {
+        fv_settle();
+        Thread.usleep(5000);
+    }
+    return fpi_bounds(h, h.drop_line());
+}
+
+private void fpi_test_the_line_is_in_the_middle_of_the_gap() {
+    if (fv_skip_unless_linux()) {
+        return;
+    }
+    var h = new FlowboardPaneHarness();
+    h.add(fv_tile("c1"));
+    h.add(fv_tile("c2"));
+    h.present_and_centre_of("c1");
+    var left = h.row("c1");
+    var right = h.row("c2");
+    var gap_start = fpi_bounds(h, left).get_x() + fpi_bounds(h, left).get_width();
+    var gap_end = fpi_bounds(h, right).get_x();
+    assert(gap_end - gap_start == 18);
+
+    // No part of the gap is left out: it would count as the background, which means the end.
+    for (var x = gap_start + 1; x < gap_end; x++) {
+        var at = h.pane.widget.pick(x, fpi_bounds(h, left).get_y() + 5, Gtk.PickFlags.DEFAULT);
+        assert(at == fv_cell(left) || at == fv_cell(right));
+    }
+
+    // It's one place, from whichever side.
+    fv_drop_target(left).enter(fv_cell(left).get_width() - 1, 20);
+    var line = fpi_line(h);
+    assert(line.get_x() + line.get_width() / 2 == (gap_start + gap_end) / 2);
+    assert(line.get_y() == fpi_bounds(h, left).get_y() && line.get_height() == fpi_bounds(h, left).get_height());
+    fv_drop_target(left).leave();
+    fv_drop_target(right).enter(1, 20);
+    assert(fpi_line(h).get_x() == line.get_x());
+    assert(fv_drop_target(right).drop(fv_string_value("c9"), 0, 20));
+    assert(h.log() == "drop:c9>c2@0.00" && !h.drop_line().get_visible());
+
+    // It stays on the board at the very edge.
+    fv_drop_target(left).enter(1, 20);
+    assert(fpi_line(h).get_x() >= 0);
+    h.destroy_window();
+}
+
+private Bytes fpi_drawing(FlowboardPaneHarness h, Gtk.Widget widget) {
+    for (int i = 0; i < 20; i++) {
+        fv_settle();
+        Thread.usleep(5000);
+    }
+    var snapshot = new Gtk.Snapshot();
+    new Gtk.WidgetPaintable(widget).snapshot(snapshot, widget.get_width(), widget.get_height());
+    var area = Graphene.Rect.zero();
+    area.init(0, 0, widget.get_width(), widget.get_height());
+    return h.window.get_renderer().render_texture((!) snapshot.to_node(), area).save_to_png_bytes();
+}
+
+// GTK marks whatever takes a drop, which would point at one of the two cards.
+private void fpi_test_only_the_line_says_where_a_card_goes() {
+    if (fv_skip_unless_linux()) {
+        return;
+    }
+    var h = new FlowboardPaneHarness();
+    h.add(fv_tile("c1"));
+    h.present_and_centre_of("c1");
+    var cell = fv_cell(h.row("c1"));
+    var before = fpi_drawing(h, cell);
+    cell.set_state_flags(Gtk.StateFlags.DROP_ACTIVE, false);
+    assert(fpi_drawing(h, cell).compare(before) == 0);
+    h.destroy_window();
+}
+
+private void fpi_click(FlowboardPaneHarness h, string card_id, int n_press = 1) {
+    fv_click(fv_cell(h.row(card_id)), Gdk.BUTTON_PRIMARY).released(n_press, 50, 20);
+}
+
+private void fpi_test_a_click_opens_a_card_only_beside_the_open_one() {
+    var h = new FlowboardPaneHarness();
+    h.add(fv_tile("c1"));
+    h.add(fv_tile("c2", "", true));
+    fpi_click(h, "c2");
+    assert(h.events.size == 0);
+
+    h.pane.follow_open_card(true, "c1");
+    assert(h.selection().is_selected(0) && !h.selection().is_selected(1));
+    fpi_click(h, "c1");
+    fpi_click(h, "c2", 2);
+    assert(h.events.size == 0);
+    fpi_click(h, "c2");
+    assert(h.log() == "chosen:c2");
+
+    // The one that opens is the one selected, also once the cards have been loaded again.
+    h.pane.follow_open_card(true, "c2");
+    assert(!h.selection().is_selected(0) && h.selection().is_selected(1));
+    h.store.remove_all();
+    h.add(fv_tile("c2", "", true));
+    h.add(fv_tile("c1"));
+    assert(h.selection().is_selected(0) && !h.selection().is_selected(1));
+
+    // One that isn't on this level leaves none selected.
+    h.pane.follow_open_card(true, "c9");
+    assert(h.selection().get_selection().is_empty());
+    h.pane.follow_open_card(false, "c1");
+    fpi_click(h, "c1");
+    assert(h.selection().get_selection().is_empty() && h.log() == "chosen:c2");
 }
 
 private void fpi_test_dropping_a_card_on_a_tile_reports_where_it_landed() {
@@ -259,7 +373,7 @@ private void fpi_test_dropping_a_card_on_a_tile_reports_where_it_landed() {
     h.add(fv_tile("c2"));
     var row = h.sized_row("c1");
     var target = fv_drop_target(row);
-    var width = (double) row.get_width();
+    var width = (double) fv_cell(row).get_width();
 
     target.enter(width * 0.5, 5.0);
     assert(target.drop(fv_string_value("c2"), width * 0.5, 5.0));
@@ -267,7 +381,7 @@ private void fpi_test_dropping_a_card_on_a_tile_reports_where_it_landed() {
     assert(target.drop(fv_string_value("c2"), width * 0.9, 5.0));
 
     assert(h.log() == "drop:c2>c1@0.50|drop:c2>c1@0.10|drop:c2>c1@0.90");
-    assert(!h.has_drop_hint(row, "into") && !h.has_drop_hint(row, "before") && !h.has_drop_hint(row, "after"));
+    assert(!h.has_drop_hint(row, "into") && !h.drop_line().get_visible());
     assert(!h.grid().has_css_class("flowboard-drag-active"));
 }
 
@@ -294,7 +408,7 @@ private void fpi_test_dropping_onto_a_project_tile_is_refused() {
     var h = new FlowboardPaneHarness();
     h.add(fv_project_tile("p1", "Project One"));
     var row = h.row_without_card();
-    row.allocate(200, 80, -1, null);
+    fv_cell(row).allocate(200, 120, -1, null);
     var target = fv_drop_target(row);
 
     target.enter(50.0, 5.0);
@@ -509,6 +623,9 @@ public void register_flowboard_pane_interaction_tests() {
     Test.add_func(prefix + "drag/card", fpi_test_dragging_a_card_offers_its_id);
     Test.add_func(prefix + "drag/project", fpi_test_dragging_a_project_tile_offers_nothing);
     Test.add_func(prefix + "drop/hint", fpi_test_the_drop_hint_follows_the_pointer_across_a_tile);
+    Test.add_func(prefix + "drop/only-the-line", fpi_test_only_the_line_says_where_a_card_goes);
+    Test.add_func(prefix + "drop/gap", fpi_test_the_line_is_in_the_middle_of_the_gap);
+    Test.add_func(prefix + "pointer/opens-beside", fpi_test_a_click_opens_a_card_only_beside_the_open_one);
     Test.add_func(prefix + "drop/lands", fpi_test_dropping_a_card_on_a_tile_reports_where_it_landed);
     Test.add_func(prefix + "drop/refused", fpi_test_a_drop_that_cannot_move_anything_is_refused);
     Test.add_func(prefix + "drop/project-tile", fpi_test_dropping_onto_a_project_tile_is_refused);

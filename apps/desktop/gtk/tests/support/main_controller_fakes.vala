@@ -627,14 +627,20 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return cards;
     }
 
+    public string[] board_card_ids = {};
+
     public async HolderLinux.CardContextData get_card_context(string project_id,
                                                               string? parent_card_id = null) throws Error {
         var project = new HolderLinux.CardContextProject(project_id, "Project 1");
+        var cards = new Gee.ArrayList<HolderLinux.CardContextCard>();
+        foreach (var id in board_card_ids) {
+            cards.add(new HolderLinux.CardContextCard(id, project_id, id, id + ".md", 1024.0, null, 20, 20, 0));
+        }
         return new HolderLinux.CardContextData(
             project,
             parent_card_id,
             new Gee.ArrayList<HolderLinux.CardContextBreadcrumb>(),
-            new Gee.ArrayList<HolderLinux.CardContextCard>()
+            cards
         );
     }
 
