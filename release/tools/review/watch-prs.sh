@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Print a line for each open PR that is new, has new commits, or was closed or merged. Ctrl+C stops it.
+# Print a line for each PR that is new, has new commits, or was closed or merged. Ctrl+C stops it.
 set -uo pipefail
 
 if [ "${1:-}" = "--help" ]; then
@@ -35,7 +35,13 @@ while true; do
       done <<<"$now"
       while read -r number head title; do
         [ -n "$number" ] || continue
-        grep -q "^$number " <<<"$now" || echo "CLOSED OR MERGED #$number: $title"
+        grep -q "^$number " <<<"$now" && continue
+        # GitHub's list can be incomplete, so ask about this one, and again next time without an answer.
+        state="$(gh pr view "$number" -R "$repository" --json state --jq .state 2>/dev/null </dev/null)"
+        case "$state" in
+          MERGED | CLOSED) echo "$state #$number: $title" ;;
+          *) now+=$'\n'"$number $head $title" ;;
+        esac
       done <"$seen"
     fi
     printf '%s\n' "$now" >"$seen.new" && mv "$seen.new" "$seen"

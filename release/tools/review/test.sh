@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build and test what join.sh put together. Tests get an empty home folder, so they never see yours.
+# Build and test what join.sh put together, as you: read a PR from somebody you don't know first.
+# Core's and the daemon's tests get an empty home folder, and the desktop's get their own XDG folders.
 set -uo pipefail
 
 if [ "${1:-}" = "--help" ]; then
@@ -11,7 +12,8 @@ base="${HOLDER_REVIEW_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/holder-review}"
 tree="$base/tree"
 logs="$base/logs"
 jobs="${HOLDER_REVIEW_JOBS:-$(nproc)}"
-[ -d "$tree" ] || { echo "Run join.sh first." >&2; exit 1; }
+[ -f "$base/joined.txt" ] || { echo "Run join.sh first." >&2; exit 1; }
+cat "$base/joined.txt"
 mkdir -p "$logs"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -38,7 +40,8 @@ cmake_build() {
     cache=(-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
   # ccache can't store a file that was scanned for modules.
   cmake -S "$tree/$source" -B "$tree/$build" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-    -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DHOLDER_CATCH_DISCOVER_TESTS=OFF "${cache[@]}" "$@" &&
+    -DCMAKE_CXX_SCAN_FOR_MODULES=OFF -DHOLDER_CORE_CATCH_DISCOVER_TESTS=OFF \
+    -DHOLDER_CATCH_DISCOVER_TESTS=OFF "${cache[@]}" "$@" &&
     ninja -C "$tree/$build" -j "$jobs" "$target"
 }
 
@@ -50,7 +53,8 @@ shards() {
       home="$work/$name-$i"
       mkdir -p "$home/tmp"
       cd "$(dirname "$program")" &&
-        step "$name-$i" env HOME="$home" TMPDIR="$home/tmp" XDG_CACHE_HOME="$home/.cache" \
+        step "$name-$i" env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME \
+          HOME="$home" TMPDIR="$home/tmp" XDG_CACHE_HOME="$home/.cache" \
           "$program" --shard-count "$count" --shard-index "$i"
     ) &
     pids+=("$!")
