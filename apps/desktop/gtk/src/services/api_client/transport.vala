@@ -127,6 +127,9 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
             if (server_code == "keyring_unavailable") {
                 throw new ApiError.KEYRING_UNAVAILABLE(http_message(status, server_code, server_message));
             }
+            if (server_code == "recovery_token_invalid") {
+                throw new ApiError.RECOVERY_FILE_REFUSED(http_message(status, server_code, server_message));
+            }
             if (server_code == "conflict") {
                 throw new ApiError.CONFLICT(http_message(status, server_code, server_message));
             }

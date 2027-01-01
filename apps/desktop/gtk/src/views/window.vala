@@ -3373,6 +3373,13 @@ public class MainWindow : Adw.ApplicationWindow {
                                                           bool made_before = false) {
         var result = yield recovery_ui_controller.import_payload(pin, recovery_token);
         if (result == null) {
+            if (!recovery_ui_controller.password_refused) return;
+            recovery_dialog_adapter.request_pin(
+                "That Didn't Open It",
+                "The password may be mistyped, or this may be a different file. Nothing has been changed, so you can " +
+                "try again.",
+                (again) => { import_recovery_key_payload.begin(again, recovery_token, as_home, made_before); }
+            );
             return;
         }
         // Home's file has the keys of the other projects too.

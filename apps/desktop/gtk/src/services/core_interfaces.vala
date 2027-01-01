@@ -7,6 +7,7 @@ public errordomain ApiError {
     REPOSITORY_LOCKED,
     KEY_MISSING,
     KEYRING_UNAVAILABLE,
+    RECOVERY_FILE_REFUSED,
     PROTOCOL,
     PARSE
 }

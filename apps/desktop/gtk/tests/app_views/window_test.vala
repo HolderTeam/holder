@@ -3562,6 +3562,45 @@ private void test_a_project_without_its_key_says_so() {
     f.destroy();
 }
 
+private void test_a_mistyped_password_can_be_typed_again() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "mistyped.holder");
+    f.picker.chosen = File.new_for_path(path);
+    f.api.import_problem = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("invalid recovery token or password");
+    try {
+        FileUtils.set_contents(path, "{\"type\":\"recovery.key\",\"payload\":{}}");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    f.window.request_import_recovery_key();
+    var first = f.wait_for_dialog();
+    f.enter_pin("2468");
+    var again = f.wait_for_dialog(first);
+    assert(again.heading == "That Didn't Open It");
+    assert(!f.debug_contains("Couldn't open the file"));
+
+    // The same file, without choosing it again.
+    f.picker.chosen = null;
+    f.api.import_problem = null;
+    f.enter_pin("1357", first);
+    assert(wait_for_condition(() => f.api.last_import_pin == "1357"));
+    av_answer(f.wait_for_dialog(again), "ok");
+
+    // No password opens a file that isn't one of Holder's.
+    try {
+        FileUtils.set_contents(path, "a shopping list");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+    f.api.import_problem = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("that file isn't a recovery key");
+    f.window.request_import_recovery_key();
+    f.enter_pin("2468");
+    assert(wait_for_condition(() => f.reports_error("Couldn't open the file", "that file isn't a recovery key")));
+    f.destroy();
+}
+
 private void test_a_locked_password_store_can_be_unlocked() {
     var f = new WindowFixture();
     f.api.key_problem = new HolderLinux.ApiError.KEYRING_UNAVAILABLE("locked");
@@ -5225,6 +5264,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
     av_add_test("/app_views/window/key_gone", test_a_project_without_its_key_says_so);
+    av_add_test("/app_views/window/mistyped_password", test_a_mistyped_password_can_be_typed_again);
     av_add_test("/app_views/window/store_locked", test_a_locked_password_store_can_be_unlocked);
     av_add_test("/app_views/window/copy_makes_card", test_copying_from_the_terminal_makes_a_card_when_none_is_open);
     av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);

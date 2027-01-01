@@ -320,6 +320,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool fail_get_card = false;
     // As when this device has no key for the cards, or can't get at it.
     public Error? key_problem = null;
+    public Error? import_problem = null;
     public bool fail_get_card_once = false;
     public bool slow_get_card = false;
     public bool slow_health_once = false;
@@ -555,6 +556,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         string recovery_token
     ) throws Error {
         last_import_pin = pin;
+        if (import_problem != null) throw ((!) import_problem).copy();
         return new HolderLinux.RecoveryTokenImportResult(
             "p1",
             import_project_created,
