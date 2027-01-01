@@ -16,6 +16,14 @@ public class AiPanel : Object {
     private Gtk.StringList ai_model_options;
     private Gtk.Box ai_nudges_section;
     private Gtk.Box ai_nudges_box;
+    private Gtk.Box modes = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
+    private Gtk.ToggleButton ask = new Gtk.ToggleButton.with_label("Ask");
+    private Gtk.ToggleButton plan = new Gtk.ToggleButton.with_label("Plan");
+    private Gtk.ToggleButton delegate_task = new Gtk.ToggleButton.with_label("Delegate");
+    private Gtk.Label prompt_hint = new Gtk.Label("Ask something…");
+    private Gtk.Widget prompt;
+    private Gtk.MenuButton more = new Gtk.MenuButton() { label = "More" };
+    private Gtk.Label task_hint = new Gtk.Label("") { wrap = true, xalign = 0 };
     private Gtk.Button send_btn;
     private Gtk.Button draft_btn;
     private Gtk.Button edit_btn;
@@ -121,6 +129,7 @@ public class AiPanel : Object {
 
     public void set_access_project(string? project_id) {
         if (project_id == access_project) return;
+        ask.active = true;
         access_project = project_id;
         assignments.project_id = project_id;
         if (proposal != null && proposal.project_id != project_id) show_proposal(null);
@@ -342,10 +351,16 @@ public class AiPanel : Object {
 
         var assistant = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         ai_assistant_thread_label = new Gtk.Label("Thread: none selected") {
-            xalign = 0.0f, ellipsize = Pango.EllipsizeMode.END
+            xalign = 0.0f, ellipsize = Pango.EllipsizeMode.END, hexpand = true
         };
         ai_assistant_thread_label.add_css_class("dim-label");
-        assistant.append(ai_assistant_thread_label);
+        var thread_row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
+        thread_row.append(ai_assistant_thread_label);
+        var new_thread_btn = new Gtk.Button.with_label("New Thread");
+        new_thread_btn.add_css_class("flat");
+        new_thread_btn.clicked.connect(() => new_thread_requested());
+        thread_row.append(new_thread_btn);
+        assistant.append(thread_row);
 
         var run_target_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
         ai_runner_options = new Gtk.StringList(null);
@@ -368,6 +383,8 @@ public class AiPanel : Object {
             // Choosing a model also settles on the runner it belongs to.
             wanted_runner_id = get_selected_runner_id() ?? "";
             wanted_model_name = get_selected_model_name() ?? "";
+            // A subscription can delegate only while a named model is selected.
+            apply_render_state();
             run_target_chosen(wanted_runner_id, wanted_model_name);
         });
         run_target_box.append(ai_runner_dropdown);
@@ -387,70 +404,14 @@ public class AiPanel : Object {
         review_btn.toggled.connect(switch_review);
         assistant.append(review_btn);
         transcript_stack = new Gtk.Stack() { vexpand = true };
-        transcript_stack.add_named(with_hint(output_scroll, conversation.widget, "Replies appear here"), "conversation");
+        transcript_stack.add_named(with_hint(output_scroll, conversation.widget, new Gtk.Label("Replies appear here")),
+                                   "conversation");
         assistant.append(transcript_stack);
         // Room for a bubble around the first and last lines.
         conversation.widget.set_top_margin(12);
         conversation.widget.set_bottom_margin(12);
 
-        ai_prompt_view = new Gtk.TextView();
-        ai_prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
-        ai_prompt_view.set_vexpand(false);
-        ai_prompt_view.set_size_request(-1, 96);
-
-        var prompt_scroll = new Gtk.ScrolledWindow();
-        prompt_scroll.set_vexpand(false);
-        prompt_scroll.set_has_frame(true);
-        prompt_scroll.set_child(ai_prompt_view);
-        assistant.append(with_hint(prompt_scroll, ai_prompt_view, "Ask something…"));
-
-        cloud_notice = new Gtk.Label("") { wrap = true, xalign = 0.0f };
-        cloud_notice.add_css_class("dim-label");
-        assistant.append(cloud_notice);
-
-        send_btn = new Gtk.Button.with_label("Send");
-        send_btn.clicked.connect(() => {
-            if (!run_target_ready()) return;
-            if (AiRunTarget.is_cloud(wanted_runner_id) && get_prompt_text().strip() != "")
-                cloud_notice_seen = true;
-            send_requested();
-        });
-        var new_thread_btn = new Gtk.Button.with_label("New Thread");
-        new_thread_btn.clicked.connect(() => {
-            new_thread_requested();
-        });
-        draft_btn = new Gtk.Button.with_label("Draft cards");
-        draft_btn.clicked.connect(() => {
-            if (!run_target_ready() || proposal != null || access_project == null) return;
-            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
-            draft_requested();
-        });
-        edit_btn = new Gtk.Button.with_label("Suggest edit");
-        edit_btn.clicked.connect(() => {
-            if (!run_target_ready() || proposal != null || access_project == null) return;
-            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
-            edit_requested();
-        });
-        connections_btn = new Gtk.Button.with_label("Suggest tags and links");
-        connections_btn.clicked.connect(() => {
-            if (!run_target_ready() || proposal != null || access_project == null) return;
-            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
-            connections_requested();
-        });
-        plan_btn = new Gtk.Button.with_label("Plan changes");
-        plan_btn.clicked.connect(() => {
-            if (!run_target_ready() || proposal != null || access_project == null) return;
-            if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
-            plan_requested();
-        });
-        delegate_btn = new Gtk.Button.with_label("Delegate tags…");
-        delegate_links_btn = new Gtk.Button.with_label("Delegate links…");
-        summaries_btn = new Gtk.Button.with_label("Create summaries…");
-        delegate_btn.clicked.connect(() => { select_assignment(AssignmentKind.TAGS); });
-        delegate_links_btn.clicked.connect(() => { select_assignment(AssignmentKind.LINKS); });
-        summaries_btn.clicked.connect(() => { select_assignment(AssignmentKind.SUMMARIES); });
-        assistant.append(NarrowLayout.wrapping_row({ send_btn, draft_btn, edit_btn, connections_btn, plan_btn,
-                                                    delegate_btn, delegate_links_btn, summaries_btn, new_thread_btn }));
+        append_composer(assistant);
         assistant.append(assignments);
 
         stack.add_titled(assistant, "assistant", "Assistant");
@@ -464,17 +425,100 @@ public class AiPanel : Object {
         return box;
     }
 
+    private void append_composer(Gtk.Box assistant) {
+        modes.add_css_class("linked");
+        modes.halign = Gtk.Align.START;
+        ask.active = true;
+        plan.set_group(ask);
+        delegate_task.set_group(ask);
+        ask.tooltip_text = "Ask a question without changing cards.";
+        plan.tooltip_text = "Review the assistant’s suggestions before saving.";
+        delegate_task.tooltip_text = "Choose a task and review its limits before starting.";
+        foreach (var mode in new Gtk.ToggleButton[] { ask, plan, delegate_task }) {
+            mode.toggled.connect((button) => {
+                if (button.active) show_mode();
+            });
+            modes.append(mode);
+        }
+        assistant.append(modes);
+
+        ai_prompt_view = new Gtk.TextView();
+        ai_prompt_view.set_wrap_mode(Gtk.WrapMode.WORD_CHAR);
+        ai_prompt_view.set_vexpand(false);
+        ai_prompt_view.set_size_request(-1, 96);
+
+        var prompt_scroll = new Gtk.ScrolledWindow();
+        prompt_scroll.set_vexpand(false);
+        prompt_scroll.set_has_frame(true);
+        prompt_scroll.set_child(ai_prompt_view);
+        prompt = with_hint(prompt_scroll, ai_prompt_view, prompt_hint);
+        assistant.append(prompt);
+        assistant.append(task_hint);
+
+        cloud_notice = new Gtk.Label("") { wrap = true, xalign = 0.0f };
+        cloud_notice.add_css_class("dim-label");
+        assistant.append(cloud_notice);
+
+        send_btn = new Gtk.Button.with_label("Send");
+        send_btn.add_css_class("suggested-action");
+        send_btn.clicked.connect(() => {
+            if (!ask.active || !render_state.send_enabled || !run_target_ready()) return;
+            if (AiRunTarget.is_cloud(wanted_runner_id) && get_prompt_text().strip() != "")
+                cloud_notice_seen = true;
+            send_requested();
+        });
+        draft_btn = new Gtk.Button.with_label("Draft cards");
+        edit_btn = new Gtk.Button.with_label("Suggest edit");
+        connections_btn = new Gtk.Button.with_label("Suggest tags and links");
+        plan_btn = new Gtk.Button.with_label("Plan changes");
+        plan_btn.add_css_class("suggested-action");
+        var choices = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
+        foreach (var action in new Gtk.Button[] { draft_btn, edit_btn, connections_btn }) {
+            action.add_css_class("flat");
+            action.clicked.connect(request_proposal);
+            choices.append(action);
+        }
+        more.tooltip_text = "More ways to propose changes";
+        more.popover = new Gtk.Popover() { child = choices };
+        plan_btn.clicked.connect(request_proposal);
+        var actions = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6) { halign = Gtk.Align.END };
+        prompt.bind_property("visible", actions, "visible", BindingFlags.SYNC_CREATE);
+        actions.append(more);
+        actions.append(plan_btn);
+        actions.append(send_btn);
+        assistant.append(actions);
+
+        delegate_btn = new Gtk.Button.with_label("Add tags…");
+        delegate_links_btn = new Gtk.Button.with_label("Add links…");
+        summaries_btn = new Gtk.Button.with_label("Create summaries…");
+        delegate_btn.clicked.connect(() => { select_assignment(AssignmentKind.TAGS); });
+        delegate_links_btn.clicked.connect(() => { select_assignment(AssignmentKind.LINKS); });
+        summaries_btn.clicked.connect(() => { select_assignment(AssignmentKind.SUMMARIES); });
+        var tasks = NarrowLayout.wrapping_row({ delegate_btn, delegate_links_btn, summaries_btn });
+        task_hint.bind_property("visible", tasks, "visible", BindingFlags.SYNC_CREATE);
+        assistant.append(tasks);
+    }
+
+    private void request_proposal(Gtk.Button action) {
+        more.popdown();
+        if (!plan.active || !plan.visible || !render_state.send_enabled || !run_target_ready()) return;
+        if (AiRunTarget.is_cloud(wanted_runner_id)) cloud_notice_seen = true;
+        if (action == draft_btn) draft_requested();
+        else if (action == edit_btn) edit_requested();
+        else if (action == connections_btn) connections_requested();
+        else if (action == plan_btn) plan_requested();
+    }
+
     // GtkTextView has no placeholder of its own: show the hint over the view until it holds text.
     // Static so that the handler below does not keep the panel alive.
-    private static Gtk.Widget with_hint(Gtk.ScrolledWindow scroll, Gtk.TextView view, string text) {
+    private static Gtk.Widget with_hint(Gtk.ScrolledWindow scroll, Gtk.TextView view, Gtk.Label hint) {
         const int INSET = 8;
         view.set_left_margin(INSET);
         view.set_right_margin(INSET);
         view.set_top_margin(INSET);
         view.set_bottom_margin(INSET);
-        view.update_property(Gtk.AccessibleProperty.LABEL, text, -1);
+        view.update_property(Gtk.AccessibleProperty.LABEL, hint.label, -1);
 
-        var hint = new Gtk.Label(text);
         hint.add_css_class("dim-label");
         hint.set_halign(Gtk.Align.START);
         hint.set_valign(Gtk.Align.START);
@@ -492,10 +536,30 @@ public class AiPanel : Object {
     }
 
     private void select_assignment(AssignmentKind kind) {
+        if (!delegate_task.active || !delegate_task.visible || !delegate_btn.sensitive) return;
         var runner = get_selected_runner_id();
         if (api_client != null && runner != null && access_project != null && run_target_ready())
             assignments.select_notes.begin((!) api_client, (!) access_project, (!) runner,
                                            get_selected_model_name() ?? "", kind);
+    }
+
+    // Switching modes never submits a request. Delegate uses the selected notes,
+    // so keep any draft in the shared Ask/Plan editor out of the assignment.
+    private void show_mode() {
+        bool planning = plan.active && plan.visible;
+        bool delegating = delegate_task.active && delegate_task.visible;
+        prompt.visible = !delegating;
+        var hint = planning ? "Describe the changes you’d like…" : "Ask something…";
+        if (prompt_hint.label != hint) {
+            prompt_hint.label = hint;
+            ai_prompt_view.update_property(Gtk.AccessibleProperty.LABEL, hint, -1);
+        }
+        send_btn.visible = ask.active;
+        if (!planning && more.popover.visible) more.popdown();
+        more.visible = plan_btn.visible = planning;
+        draft_btn.visible = edit_btn.visible = connections_btn.visible = planning;
+        task_hint.visible = delegating;
+        delegate_btn.visible = delegate_links_btn.visible = summaries_btn.visible = delegating;
     }
 
     private void apply_render_state() {
@@ -517,33 +581,35 @@ public class AiPanel : Object {
                    + "Lookups can use extra requests. You can block cloud AI in Config.").printf(selected.name);
         }
         var ready = run_target_ready();
-        draft_btn.visible = api_client is IAiCardDecisionApi && access_project != null && proposal == null;
-        draft_btn.sensitive = render_state.send_enabled && ready;
-        delegate_btn.visible = api_client is IDelegationApi && access_project != null && proposal == null;
+        var choosing = access_project != null && proposal == null;
+        plan.visible = choosing && api_client is IAiCardDecisionApi;
+        delegate_task.visible = choosing && api_client is IDelegationApi;
+        modes.visible = plan.visible || delegate_task.visible;
+        if ((plan.active && !plan.visible) || (delegate_task.active && !delegate_task.visible)) ask.active = true;
+        show_mode();
+        more.sensitive = draft_btn.sensitive = render_state.send_enabled && ready;
         var supported = selected != null && (selected.runner_id == "auto-local" || cloud) &&
             (selected.runner_id != AiRunTarget.CHATGPT_PLAN || get_selected_model_name() != null);
         delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy();
         delegate_btn.tooltip_text = supported ? "Allow one assignment to add existing tags to selected notes."
             : "Choose an on-device model, an API key or a named ChatGPT subscription model.";
-        delegate_links_btn.visible = delegate_btn.visible;
+        task_hint.label = assignments.busy() ? "Finish or stop the current assignment before starting another."
+            : !supported ? delegate_btn.tooltip_text
+            : "Choose a task, then select notes and review the limits before starting.";
         delegate_links_btn.sensitive = delegate_btn.sensitive;
         delegate_links_btn.tooltip_text = supported ? "Allow matching notes to link to one destination you choose."
             : delegate_btn.tooltip_text;
-        summaries_btn.visible = delegate_btn.visible;
         summaries_btn.sensitive = delegate_btn.sensitive;
         summaries_btn.tooltip_text = supported ? "Create up to eight short summary cards under one parent you choose."
             : delegate_btn.tooltip_text;
-        plan_btn.visible = draft_btn.visible;
         plan_btn.sensitive = draft_btn.sensitive;
         plan_btn.tooltip_text = ready
             ? "Share the saved card and relevant titles and tags with the assistant. Review proposed changes together."
             : unavailable_reason();
-        connections_btn.visible = draft_btn.visible;
         connections_btn.sensitive = draft_btn.sensitive;
         connections_btn.tooltip_text = ready
             ? "Share this saved card and matching titles and tags with the assistant. Review additions before saving."
             : unavailable_reason();
-        edit_btn.visible = draft_btn.visible;
         edit_btn.sensitive = draft_btn.sensitive;
         edit_btn.tooltip_text = ready
             ? "Send this card’s saved text to the assistant for review. Leave the prompt empty for a clarity edit."

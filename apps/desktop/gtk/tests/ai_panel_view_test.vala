@@ -894,6 +894,23 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     }
 }
 
+private void choose_assignment(HolderLinux.AiPanel panel, TagAssignmentApi api, string task) {
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider("example", "Example", false, false, "", ""));
+    api.ai_provider_credentials.add(new HolderLinux.AiProviderCredentialState("example", true, "...1234", 1));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("example", true, 1));
+    panel.refresh_config("home");
+    panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
+    settle();
+    panel_dropdown(panel, 0).selected = 1;
+    assert(panel.get_selected_runner_id() == "key:example");
+    var action = (!) find_button_with_label(panel.widget, task);
+    assert(!action.visible);
+    ((!) find_button_with_label(panel.widget, "Delegate")).clicked();
+    assert(action.visible && action.sensitive);
+    assert(!panel.cloud_notice_seen && api.launches == 0);
+    action.clicked();
+}
+
 private void exercise_tag_picker(bool too_long, bool mixed) {
     var api = new TagAssignmentApi() { first_too_long = too_long, include_card2 = mixed };
     api.project_tags.add(new HolderLinux.TagCount("garden", 1));
@@ -902,7 +919,7 @@ private void exercise_tag_picker(bool too_long, bool mixed) {
     panel.set_access_project("home");
     var window = new Adw.Window() { default_width = 520, default_height = 680, content = panel.widget };
     window.present();
-    panel.assignments.select_notes.begin(api, "home", "key:example", "acorn");
+    choose_assignment(panel, api, "Add tags…");
     assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
     var picker = (Adw.AlertDialog) window.get_visible_dialog();
     assert(!picker.get_response_enabled("ok"));
@@ -963,9 +980,8 @@ private void exercise_destination_picker(bool allow, bool summaries, bool too_lo
     panel.set_access_project("home");
     var window = new Adw.Window() { default_width = 520, default_height = 680, content = panel.widget };
     window.present();
-    assert(find_button_with_label(panel.widget, summaries ? "Create summaries…" : "Delegate links…") != null);
     var kind = summaries ? HolderLinux.AssignmentKind.SUMMARIES : HolderLinux.AssignmentKind.LINKS;
-    panel.assignments.select_notes.begin(api, "home", "key:example", "acorn", kind);
+    choose_assignment(panel, api, summaries ? "Create summaries…" : "Add links…");
     assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
     var picker = (Adw.AlertDialog) window.get_visible_dialog();
     var dropdowns = new Gee.ArrayList<Gtk.DropDown>();
@@ -1044,7 +1060,7 @@ private void test_assignment_permission_survives_project_selection() {
     settle();
     assert(panel.assignments.busy());
     assert(((!) find_button_with_label(panel.widget, "Stop")).visible);
-    assert(!((!) find_button_with_label(panel.widget, "Delegate tags…")).sensitive);
+    assert(!((!) find_button_with_label(panel.widget, "Add tags…")).sensitive);
     var revoke = (!) find_button_with_label(group, "Revoke");
     assert(revoke.visible);
     revoke.clicked();
@@ -1072,7 +1088,7 @@ private void test_assignment_permission_survives_project_selection() {
     assert(inspections == 1);
 }
 
-private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
+private class FakePlanTargetApi : TagAssignmentApi, HolderLinux.IAiProviderSessionApi,
                                   HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
     public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
         assert_not_reached();
@@ -1176,16 +1192,30 @@ private void test_cloud_notice_and_project_block() {
     int edit_requests = 0;
     panel.edit_requested.connect(() => { edit_requests++; });
     var draft = (!) find_button_with_label(panel.widget, "Draft cards");
-    assert(draft.visible && draft.sensitive);
+    assert(!draft.visible && draft.sensitive);
     int draft_requests = 0;
     panel.draft_requested.connect(() => { draft_requests++; });
     assert(!panel.cloud_notice_seen && !block.active && send.sensitive);
     int sends = 0;
     panel.send_requested.connect(() => { sends++; });
     panel_prompt_view(panel).buffer.text = "Find my notes";
+    var planning = (!) find_button_with_label(panel.widget, "Plan");
+    var delegate_task = (!) find_button_with_label(panel.widget, "Delegate");
+    var links = (!) find_button_with_label(panel.widget, "Add links…");
+    planning.clicked();
+    delegate_task.clicked();
+    assert(!links.sensitive); // A subscription needs a named model.
+    panel_dropdown(panel, 1).selected = 1;
+    assert(links.sensitive && !panel.cloud_notice_seen && notice.visible);
+    panel_dropdown(panel, 1).selected = 0;
+    assert(!links.sensitive);
+    panel_dropdown(panel, 1).selected = 1;
+    ((!) find_button_with_label(panel.widget, "Ask")).clicked();
     send.clicked();
     assert(panel.cloud_notice_seen && !notice.visible && sends == 1);
 
+    planning.clicked();
+    assert(draft.visible && draft.sensitive && !send.visible);
     block.active = true;
     settle();
     assert(api.blocked_project == "work" && !send.sensitive && !draft.sensitive);
@@ -1198,6 +1228,9 @@ private void test_cloud_notice_and_project_block() {
     plan.clicked();
     assert(!plan.sensitive && plans == 0);
     assert(notice.visible && notice.label.contains("unavailable"));
+    delegate_task.clicked();
+    assert(links.visible && !links.sensitive);
+    ((!) find_button_with_label(panel.widget, "Ask")).clicked();
     send.clicked();
     assert(sends == 1);
     runner.set_selected(0);
@@ -1212,6 +1245,7 @@ private void test_cloud_notice_and_project_block() {
     block.active = false;
     settle();
     assert(api.blocked_project == null && send.sensitive && !notice.visible);
+    planning.clicked();
     draft.clicked();
     assert(draft_requests == 1 && sends == 1);
     edit.clicked();
@@ -1229,6 +1263,62 @@ private void test_cloud_notice_and_project_block() {
     panel.refresh_config("work");
     settle();
     assert(!block.inconsistent && !block.active && block.sensitive && send.sensitive);
+}
+
+private void test_composer_modes_keep_the_prompt_and_wait_for_an_action() {
+    var panel = new HolderLinux.AiPanel();
+    var api = new FakePlanTargetApi();
+    panel.set_api_client(api);
+    panel.set_access_project("home");
+    var runners = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    runners.add(runner("auto-local", "On this device", true, { "acorn" }));
+    panel.render_status(capabilities(), status(), runners);
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    window.present();
+    settle();
+    var ask = (Gtk.ToggleButton) find_button_with_label(panel.widget, "Ask");
+    var plan = (!) find_button_with_label(panel.widget, "Plan");
+    var delegate_task = (!) find_button_with_label(panel.widget, "Delegate");
+    var send = (!) find_button_with_label(panel.widget, "Send");
+    var propose = (!) find_button_with_label(panel.widget, "Plan changes");
+    var edit = (!) find_button_with_label(panel.widget, "Suggest edit");
+    var tasks = (!) find_button_with_label(panel.widget, "Add tags…");
+    var prompt = panel_prompt_view(panel);
+    int sends = 0, plans = 0, edits = 0;
+    panel.send_requested.connect(() => { sends++; });
+    panel.plan_requested.connect(() => { plans++; });
+    panel.edit_requested.connect(() => { edits++; });
+    assert(ask.active && send.visible && !propose.visible && !tasks.visible);
+    panel.set_prompt_text("Organise the garden notes");
+    plan.clicked();
+    assert(prompt.is_visible() && !send.visible && propose.visible && !tasks.visible);
+    send.clicked();
+    assert(sends == 0 && plans == 0);
+    var menu = (Gtk.MenuButton) edit.get_ancestor(typeof(Gtk.MenuButton));
+    menu.popup();
+    assert(menu.popover.visible && edit.is_visible());
+    edit.clicked();
+    assert(edits == 1 && !menu.popover.visible);
+    panel.set_send_enabled(false);
+    propose.clicked();
+    assert(!propose.sensitive && plans == 0);
+    panel.set_send_enabled(true);
+    propose.clicked();
+    assert(plans == 1);
+    delegate_task.clicked();
+    assert(!prompt.is_visible() && tasks.visible && tasks.sensitive && !propose.visible && !send.visible);
+    propose.clicked();
+    assert(window.get_visible_dialog() == null && api.launches == 0);
+    ask.clicked();
+    assert(prompt.is_visible() && panel.get_prompt_text() == "Organise the garden notes");
+    tasks.clicked();
+    assert(window.get_visible_dialog() == null && sends == 0 && plans == 1 && edits == 1);
+    plan.clicked();
+    panel.set_access_project("other");
+    assert(ask.active && !propose.visible && !tasks.visible);
+    panel.set_api_client(null);
+    assert(!plan.visible && !delegate_task.visible && send.visible);
+    window.destroy();
 }
 
 private void test_a_connected_chatgpt_plan_is_a_run_target() {
@@ -1462,6 +1552,11 @@ private void test_every_page_fits_the_narrowest_panel() {
         settle();
         check_pages_fit(panel.widget);
     }
+    foreach (var mode in new string[] { "Delegate", "Ask", "Plan" }) {
+        ((!) find_button_with_label(panel.widget, mode)).clicked();
+        settle();
+        check_pages_fit(panel.widget);
+    }
     report_wide_widgets(panel.widget);
     int minimum;
     panel.widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
@@ -1474,6 +1569,8 @@ private void test_every_page_fits_the_narrowest_panel() {
     panel.show_proposal(proposal);
     settle();
     assert(find_button_with_label(panel.widget, "Back to conversation") != null);
+    assert(!((!) find_button_with_label(panel.widget, "Plan")).visible);
+    assert(!((!) find_button_with_label(panel.widget, "Delegate")).visible);
     var editor = WeakRef(find_button_with_label(panel.widget, "Create 1 card"));
     assert(!((!) find_button_with_label(panel.widget, "Draft cards")).visible);
     check_pages_fit(panel.widget);
@@ -2144,6 +2241,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/summary-picker-cancel", () => { exercise_destination_picker(false, true); });
     Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
+    Test.add_func("/holder/ai-panel/composer", test_composer_modes_keep_the_prompt_and_wait_for_an_action);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);

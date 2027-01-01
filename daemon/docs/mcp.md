@@ -113,9 +113,25 @@ the assistant on the original save after you edit the card.
 Holder checks the text on your device. It sends nothing to an AI provider
 to do this and makes no guesses about cards saved before this feature.
 
+### Choose how to work with the desktop Assistant
+
+- **Ask** opens by default. Type a question and choose **Send**. The
+  assistant can look up information in this project without changing cards.
+- **Plan** lets you review suggestions before saving. Describe what you
+  want and choose **Plan changes** for the open card. Under **More** you
+  can also draft cards from a conversation, suggest an edit or suggest
+  tags and links.
+- **Delegate** lets you assign one task to the assistant. Choose **Add
+  tags…**, **Add links…** or **Create summaries…**, select the notes
+  and check the limits. Only **Allow once and start** begins the work.
+
+Switching modes sends nothing. Ask and Plan share your draft. Delegate
+sets it aside while you choose notes. Switch back to find your draft.
+Changing projects returns the composer to Ask.
+
 ### Draft cards in the desktop Assistant
 
-Choose a conversation and an assistant. Select **Draft cards** with an empty
+Choose a conversation and an assistant. Select **Plan → More → Draft cards** with an empty
 prompt to ask for three cards, or type a request such as “Make a card for
 each decision we reached” and select **Draft cards**. Holder includes up to
 eight recent messages from that conversation, with a combined limit of
@@ -145,7 +161,7 @@ check the project before requesting new drafts.
 ### Review an edit to the open card
 
 Open a saved card in the desktop app and choose an assistant. Enter a request
-such as “Shorten the introduction” and select **Suggest edit**. An empty
+such as “Shorten the introduction” and select **Plan → More → Suggest edit**. An empty
 prompt asks for a clarity edit. Save any pending editor changes first.
 
 This action shares the saved title and body with the selected assistant.
@@ -173,7 +189,7 @@ the window ends the review session.
 
 ### Plan changes
 
-Open a saved card, describe what you want, and choose **Plan changes**.
+Open a saved card, select **Plan**, describe what you want and choose **Plan changes**.
 For example, ask the Assistant to split research notes into two new cards,
 revise the original into a summary and link the three together. The assistant
 gets the same limited context as **Suggest tags and links** below. It has no
@@ -220,7 +236,7 @@ and undoing make no additional provider requests.
 
 **Plan changes** still asks you to review proposals. To let the Assistant
 save tags while you work elsewhere, select an assistant and choose
-**Delegate tags…**. Pick 1–16 saved plain notes from this project and
+**Delegate → Add tags…**. Pick 1–16 saved plain notes from this project and
 1–8 tags already in use here. Check the project, notes, tags, runner,
 model, account and deadline. Only **Allow once and start** authorizes work.
 No saved preference starts an assignment.
@@ -264,7 +280,7 @@ revoke. A duplicate confirmation cannot repeat a call or save.
 
 ### Delegate links to one destination
 
-Choose an assistant and select **Delegate links…**. Pick one destination
+Choose an assistant and select **Delegate → Add links…**. Pick one destination
 and 1–16 other saved plain notes in this project. The destination needs
 a title of up to 512 bytes. For example, choose **Allotment planting
 plan** as the destination and select notes about
@@ -303,7 +319,7 @@ a paused save resumes.
 
 ### Create summary cards under one parent
 
-Choose an assistant and **Create summaries…**. Pick a saved parent note
+Choose an assistant and **Delegate → Create summaries…**. Pick a saved parent note
 and 1–8 different saved plain notes in this project. For example, choose
 **Meeting briefs** as the parent and select the minutes from three meetings.
 Check the source titles, parent, provider, model, account and limits.
@@ -454,7 +470,7 @@ to MCP or an assistant.
 
 ### Suggest tags and links
 
-Open a saved card, choose an assistant and select **Suggest tags and links**.
+Open a saved card, choose an assistant and select **Plan → More → Suggest tags and links**.
 You can add a request such as “Link to the watering schedule and suggest
 missing garden tags.” The card is the source of every addition. Links point
 from this card to another live card in the same project.
