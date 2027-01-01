@@ -16,6 +16,8 @@
 
 namespace holder::llm {
 
+class OwnedProcess;
+
 class LocalModelRunner {
  public:
   using StreamGenerateOverride = std::function<
@@ -89,8 +91,9 @@ class LocalModelRunner {
   std::thread background_thread_;
   std::mutex pull_threads_mu_;
   std::vector<std::thread> pull_threads_;
-  struct RunnerProcess;
-  std::unique_ptr<RunnerProcess> process_;
+  std::mutex process_mu_;
+  bool stopped_ = false;
+  std::unique_ptr<OwnedProcess> process_;
 
   mutable std::mutex pulls_mu_;
   mutable std::unordered_map<std::string, PullJob> pulls_;

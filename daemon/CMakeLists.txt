@@ -469,6 +469,7 @@ add_executable(holderd
   src/ai/TitleText.cpp
   src/ai/AiLocalModelConfigRepo.cpp
   src/llm/LocalModelRunner.cpp
+  src/llm/OwnedProcess.cpp
   src/llm/LocalRunnerClient.cpp
   src/llm/ExecutorRunnerClient.cpp
   src/llm/RunnerModelRef.cpp
