@@ -2863,8 +2863,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
-        var devices_group = new DevicesGroup(controller.get_api_client() as IHomeDevicesApi, sync_overview,
-                                             AddDeviceText.offered());
+        var devices_group = new DevicesGroup(controller.get_api_client() as IHomeDevicesApi, sync_overview);
         devices_group.phone_requested.connect(show_add_device);
         // What follows ends in the window, with another Home in it.
         devices_group.import_requested.connect(() => { close_preferences(); show_use_my_home(); });

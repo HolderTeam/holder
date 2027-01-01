@@ -4514,18 +4514,6 @@ private void test_preferences_offer_to_add_a_phone() {
     };
     f.controller().reload_everything.begin();
     av_settle();
-    var before = Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
-    Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
-    f.window.handle_show_preferences_action();
-    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
-    assert(av_find_label((!) f.window.get_visible_dialog(), HolderLinux.AddDeviceText.ROW) == null);
-    assert(wait_for_condition(() => {
-        // libadwaita 1.5 ignores this while the dialog is still opening.
-        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
-        return f.window.get_visible_dialog() == null;
-    }));
-
-    Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", "1", true);
     f.window.handle_show_preferences_action();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
     var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
@@ -4540,9 +4528,6 @@ private void test_preferences_offer_to_add_a_phone() {
     // The search finds it.
     preferences.search.text = "phone";
     assert(wait_for_condition(() => av_find_label(preferences, "Sync · Your Devices") != null));
-
-    if (before == null) Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
-    else Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", (!) before, true);
     f.destroy();
 }
 

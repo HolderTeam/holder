@@ -14,10 +14,6 @@ SERVICE_UNAVAILABLE_OPERATIONS = {
     "start_translation_preview",
     "install_translation_pack",
     "install_ocr_pack",
-    "start_home_invitation",
-    "get_home_invitation",
-    "type_home_invitation_number",
-    "cancel_home_invitation",
 }
 
 
@@ -65,6 +61,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "The public key must be a complete OpenSSH key and the repository owner/repo."
     if path.startswith("/search/") and "q" in query:
         yield "The query must be valid SQLite FTS5 syntax."
+    if operation == "type_home_invitation_number" and "number" in body:
+        yield "The number must be six digits."
     if operation == "start_asset_import":
         yield "The source must be an existing readable regular file on the daemon's host."
     if operation in {"compare_conflict_copy", "resolve_conflict_copy", "trash_conflict_copy",

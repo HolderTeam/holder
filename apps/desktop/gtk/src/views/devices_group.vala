@@ -71,17 +71,15 @@ public class DevicesGroup : Adw.PreferencesGroup {
     public signal void import_requested();
     public signal void said(Adw.Toast toast);
 
-    public DevicesGroup(IHomeDevicesApi? api, SyncOverview overview, bool offers_phone) {
+    public DevicesGroup(IHomeDevicesApi? api, SyncOverview overview) {
         Object(title: "Your Devices");
         this.api = api;
         this.overview = overview;
         phone_btn = new Gtk.Button.with_label("Add…") { valign = Gtk.Align.CENTER, tooltip_text = "Add your phone" };
         phone_btn.clicked.connect(() => { phone_requested(); });
-        if (offers_phone) {
-            var phone = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
-            phone.add_suffix(phone_btn);
-            ways += phone;
-        }
+        var phone = new Adw.ActionRow() { title = AddDeviceText.ROW, subtitle = AddDeviceText.ROW_HELP };
+        phone.add_suffix(phone_btn);
+        ways += phone;
         import_btn = new Gtk.Button.with_label("Import…") {
             valign = Gtk.Align.CENTER, tooltip_text = "Import my existing data"
         };
