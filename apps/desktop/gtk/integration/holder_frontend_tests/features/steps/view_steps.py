@@ -156,18 +156,6 @@ def step_ai_panel_visible(context):
     )
 
 
-@when("I open the toolbox panel")
-def step_open_toolbox_panel(context):
-    context.driver.open_toolbox_panel()
-
-
-@then("I should see the toolbox shell")
-def step_toolbox_shell_visible(context):
-    assert context.driver.toolbox_shell_is_visible(), (
-        "Expected ToolboxPane, ToolShell, breadcrumbs, and tool switcher to be visible"
-    )
-
-
 @then('I should see flowboard card "{title}"')
 def step_flowboard_card_visible(context, title):
     assert context.driver.flowboard_has_card(title), (
@@ -221,11 +209,6 @@ def step_card_details_content_visible(context, text):
     )
 
 
-@when('I switch to toolbox tool "{tool_name}"')
-def step_switch_toolbox_tool(context, tool_name):
-    context.driver.switch_toolbox_tool(tool_name)
-
-
 @when('I open the project place "{name}"')
 def step_open_project_place(context, name):
     context.driver.open_project_place(name)
@@ -235,13 +218,6 @@ def step_open_project_place(context, name):
 def step_place_content_visible(context, text):
     assert context.driver.can_see_text(text), (
         f"Expected '{text}' to be visible in the project's place"
-    )
-
-
-@then('I should see toolbox content "{text}"')
-def step_toolbox_content_visible(context, text):
-    assert context.driver.can_see_text(text), (
-        f"Expected toolbox content '{text}' to be visible"
     )
 
 

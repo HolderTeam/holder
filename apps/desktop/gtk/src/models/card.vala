@@ -642,6 +642,7 @@ public class AssignmentPermission : Object {
     public string target_id = "";
     public string target_title = "";
     public string[] source_titles = {};
+    public string[] too_long_card_ids = {};
 
     public bool links() {
         return kind == AssignmentKind.LINKS;

@@ -8,12 +8,15 @@ internal class DelegationView : Gtk.Box {
     private Gtk.Label progress = caption("");
     private Gtk.Button stop = new Gtk.Button.with_label("Stop");
     private Gtk.Button resume = new Gtk.Button.with_label("Resume…");
+    private Gtk.Button inspect = new Gtk.Button.with_label("Inspect changes");
+    private Gtk.Label other_project = caption("");
     private uint poll;
     private uint serial;
     private bool launching;
     private bool unavailable;
     private Gee.Map<string, string> note_titles = new Gee.HashMap<string, string>();
-    public string? project_id;
+    public string? project_id { get; set; }
+    public signal void inspect_requested(string project_id, string assignment_id);
     public signal void failed(string message);
     public signal void cloud_confirmed();
     public signal void saved(string project_id);
@@ -28,7 +31,24 @@ internal class DelegationView : Gtk.Box {
         resume.clicked.connect(() => {
             if (current != null) confirm.begin((!) current);
         });
-        append(NarrowLayout.wrapping_row({stop, resume}));
+        inspect.tooltip_text = "Review this assignment and its undo options in project History";
+        inspect.clicked.connect(() => {
+            var grant = current;
+            if (grant != null && !grant.active() && grant.project_id == project_id)
+                inspect_requested(grant.project_id, grant.assignment_id);
+        });
+        append(NarrowLayout.wrapping_row({stop, resume, inspect}));
+        append(other_project);
+        notify["project-id"].connect(update_inspection);
+    }
+
+    private void update_inspection() {
+        var grant = current;
+        bool finished = grant != null && !grant.active();
+        inspect.visible = finished && grant.project_id == project_id;
+        other_project.visible = finished && !inspect.visible;
+        if (other_project.visible)
+            other_project.label = "Open “%s” to inspect this assignment.".printf(grant.project_name);
     }
 
     public void set_client(IHolderApi? client) {
@@ -76,14 +96,15 @@ internal class DelegationView : Gtk.Box {
         unavailable = false;
         var previous = current;
         current = grant;
+        update_inspection();
         visible = grant != null;
         if (grant != null) {
-            progress.label = "%s · %s · %d of %d checked · %d saved · %d calls".printf(
+            string calls = grant.calls == 1 ? "1 call" : "%d calls".printf(grant.calls);
+            progress.label = "%s · %s · %d of %d checked · %d saved · %s".printf(
                 grant.project_name, AssignmentPermission.outcome(grant.status, grant.kind), grant.processed,
-                grant.card_ids.length, grant.changed, grant.calls);
+                grant.card_ids.length, grant.changed, calls);
             if (grant.links()) progress.label += "\nLinks to “" + grant.target_title + "”";
             if (grant.summaries()) progress.label += "\nSummaries under “" + grant.target_title + "”";
-            if (!grant.active()) progress.label += "\nInspect changes and undo in History → Assistant assignments.";
             progress.tooltip_text = description(grant);
             stop.visible = grant.active();
             resume.visible = grant.status == "locked";
@@ -301,24 +322,39 @@ internal class DelegationView : Gtk.Box {
         string[] names = {};
         for (int i = 0; i < grant.card_ids.length; i++) {
             string id = grant.card_ids[i];
-            if (grant.kind != AssignmentKind.TAGS) names += "“%s” · %s".printf(grant.source_titles[i], id);
-            else if (note_titles.has_key(id)) names += note_titles[id];
-            else names += id;
+            string name = id;
+            if (grant.kind != AssignmentKind.TAGS)
+                name = "“%s” · %s".printf(grant.source_titles[i], id);
+            else if (note_titles.has_key(id)) name = note_titles[id];
+            names += id in grant.too_long_card_ids ? "Too long · " + name : name;
         }
         return names;
     }
+
+    private const string NOTE_LIMIT = "The limit is about 4,000 characters including the title, " +
+        "or fewer in some languages.";
 
     private async void confirm(AssignmentPermission grant) {
         var service = api;
         var retry = grant.status == "locked";
         if (service == null || launching) return;
         var contents = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+        int skipped = grant.too_long_card_ids.length;
+        if (grant.max_calls == 0) {
+            var notice = new Adw.AlertDialog("All selected notes are too long",
+                "Choose shorter notes. " + NOTE_LIMIT + " Nothing has been sent to the assistant.");
+            notice.add_response("close", "Close");
+            notice.set_close_response("close");
+            yield notice.choose(this.get_parent(), null);
+            return;
+        }
         contents.append(caption(description(grant)));
         var cloud = AiRunTarget.is_cloud(grant.runner_id);
         if (cloud) {
             string extra = grant.links() ? " with the destination title" : " with the permitted tags";
             if (grant.summaries()) extra = "";
-            contents.append(caption("The selected cloud provider will receive each saved source title and body" +
+            string sources = skipped > 0 ? "each eligible source title and body" : "each saved source title and body";
+            contents.append(caption("The selected cloud provider will receive " + sources +
                 extra + ", one note at a time. You can block cloud AI for this project in Config."));
         } else contents.append(caption("Small on-device models make more mistakes. Check the changes afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
@@ -328,9 +364,14 @@ internal class DelegationView : Gtk.Box {
                 "It skips titles already in use under this parent. Check summaries for mistakes."));
         if (grant.kind != AssignmentKind.TAGS) contents.append(caption("Source notes"));
         foreach (var name in source_names(grant)) contents.append(caption(name));
-        var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?",
-            grant.summaries() ? "Existing cards stay unchanged. Limits include all retries."
-                              : "Leave uncertain matches for review. Limits include all retries.", contents,
+        string details = grant.summaries() ? "Existing cards stay unchanged. Limits include all retries."
+                                           : "Leave uncertain matches for review. Limits include all retries.";
+        if (skipped > 0) {
+            string warning = skipped == 1 ? "One note is too long and will be skipped."
+                : "%d notes are too long and will be skipped.".printf(skipped);
+            details = warning + " " + NOTE_LIMIT + "\n\n" + details;
+        }
+        var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?", details, contents,
             retry ? "Resume" : "Allow once and start");
         if ((yield popup.choose(this.get_parent(), null)) != "ok" || service != api || launching) return;
         if (!retry && (project_id != grant.project_id || busy())) return;

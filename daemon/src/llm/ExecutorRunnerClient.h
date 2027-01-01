@@ -26,7 +26,7 @@ class ExecutorRunnerClient final : public RunnerClient {
       const std::atomic<bool>& stop,
       std::optional<std::string_view> preferred_model,
       std::chrono::milliseconds timeout,
-      std::string_view format = {}
+      const SuggestionOptions& suggestion = {}
   ) override;
   bool stream_generate(
       const std::string& model,

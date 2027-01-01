@@ -820,14 +820,20 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     public HolderLinux.AssignmentPermission grant = new HolderLinux.AssignmentPermission();
     public string revoked = "";
     public int launches = 0;
+    public bool first_too_long = false;
 
     public async HolderLinux.AssignmentPermission? assignment_permission() throws Error {
         return grant.status == null || grant.status == "preview" ? null : grant;
     }
 
+    private void set_limits() {
+        if (first_too_long) grant.too_long_card_ids = {"c1"};
+        grant.max_changes = grant.max_calls = grant.card_ids.length - grant.too_long_card_ids.length;
+    }
+
     public async HolderLinux.AssignmentPermission preview_tags(string project_id, string[] cards, string[] tags,
                                                         string runner_id, string model) throws Error {
-        assert(cards.length == 1 && cards[0] == "c1" && tags.length == 1 && tags[0] == "garden");
+        assert(cards.length == (include_card2 ? 2 : 1) && cards[0] == "c1" && tags.length == 1 && tags[0] == "garden");
         grant.project_id = project_id;
         grant.project_name = "Garden";
         grant.runner_id = runner_id;
@@ -838,12 +844,13 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
         grant.assignment_id = "once";
         grant.status = "preview";
         grant.confirmation = "token";
+        set_limits();
         return grant;
     }
 
     public async HolderLinux.AssignmentPermission preview_links(string project_id, string[] cards, string target_id,
                                                                 string runner_id, string model) throws Error {
-        assert(cards.length == 1 && cards[0] == "c1" && target_id == "c2");
+        assert(cards.length == (include_created_card ? 2 : 1) && cards[0] == "c1" && target_id == "c2");
         grant.project_id = project_id;
         grant.project_name = "Garden";
         grant.runner_id = runner_id;
@@ -851,12 +858,14 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
         grant.account = "API key 1234";
         grant.card_ids = cards;
         grant.source_titles = {"Peas"};
+        if (include_created_card) grant.source_titles = {"Peas", "Roses"};
         grant.target_id = target_id;
         grant.target_title = "Plants";
         grant.kind = HolderLinux.AssignmentKind.LINKS;
         grant.assignment_id = "links";
         grant.status = "preview";
         grant.confirmation = "token";
+        set_limits();
         return grant;
     }
 
@@ -865,7 +874,6 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
         var result = yield preview_links(project_id, cards, parent_id, runner_id, model);
         result.kind = HolderLinux.AssignmentKind.SUMMARIES;
         result.assignment_id = "summaries";
-        result.max_changes = result.max_calls = 1;
         return result;
     }
 
@@ -873,7 +881,8 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
         assert(grant.confirmation == "token");
         launches++;
         grant.status = "completed";
-        grant.changed = 1;
+        grant.processed = grant.card_ids.length;
+        grant.calls = grant.changed = 1;
         return grant;
     }
 
@@ -885,8 +894,8 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     }
 }
 
-private void test_tag_picker_requires_confirmation() {
-    var api = new TagAssignmentApi();
+private void exercise_tag_picker(bool too_long, bool mixed) {
+    var api = new TagAssignmentApi() { first_too_long = too_long, include_card2 = mixed };
     api.project_tags.add(new HolderLinux.TagCount("garden", 1));
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
@@ -902,17 +911,36 @@ private void test_tag_picker_requires_confirmation() {
     assert(!picker.get_response_enabled("ok"));
     var note = (!) find_label_with_prefix(picker, "Card 1");
     ((Gtk.CheckButton) note.get_parent()).active = true;
+    if (mixed) ((!) source_choice(picker, "Card 2")).active = true;
     assert(picker.get_response_enabled("ok"));
     picker.response("ok");
     assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
                                     window.get_visible_dialog() is Adw.AlertDialog));
     var confirm = (Adw.AlertDialog) window.get_visible_dialog();
+    if (too_long && !mixed) {
+        check_all_too_long(confirm, window, api, panel);
+        return;
+    }
+    if (mixed) {
+        assert(find_label_with_prefix(confirm, "Too long · Card 1") != null);
+        assert(find_label_with_prefix(confirm, "Card 2") != null);
+        assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("1 change and 1 model call"));
+    }
     assert(find_label_with_prefix(confirm, "The selected cloud provider") != null);
     assert(api.launches == 0 && !panel.cloud_notice_seen);
     confirm.response("ok");
     settle();
     assert(panel.cloud_notice_seen && api.launches == 1);
     assert(!panel.assignments.busy());
+    window.destroy();
+}
+
+private void check_all_too_long(Adw.AlertDialog confirm, Adw.Window window, TagAssignmentApi api, HolderLinux.AiPanel panel) {
+    assert(confirm.heading == "All selected notes are too long");
+    assert(!confirm.has_response("ok") && confirm.body.contains("about 4,000 characters"));
+    confirm.response("close");
+    settle();
+    assert(api.launches == 0 && !panel.cloud_notice_seen);
     window.destroy();
 }
 
@@ -926,8 +954,10 @@ private Gtk.CheckButton? source_choice(Gtk.Widget widget, string title) {
     return null;
 }
 
-private void exercise_destination_picker(bool allow, bool summaries) {
-    var api = new TagAssignmentApi() { include_card2 = true };
+private void exercise_destination_picker(bool allow, bool summaries, bool too_long = false) {
+    var api = new TagAssignmentApi() {
+        include_card2 = true, first_too_long = too_long, include_created_card = too_long && allow
+    };
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
     panel.set_access_project("home");
@@ -953,11 +983,16 @@ private void exercise_destination_picker(bool allow, bool summaries) {
     assert(!source.active && !source.sensitive);
     target.selected = 2;
     source.active = true;
+    if (api.include_created_card) ((!) source_choice(picker, "Untitled")).active = true;
     assert(picker.get_response_enabled("ok"));
     picker.response("ok");
     assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
                                     window.get_visible_dialog() is Adw.AlertDialog));
     var confirm = (Adw.AlertDialog) window.get_visible_dialog();
+    if (too_long && !allow) {
+        check_all_too_long(confirm, window, api, panel);
+        return;
+    }
     string disclosure = ((!) find_label_with_prefix(confirm, "The selected cloud provider")).label;
     assert(disclosure.contains("destination title") == !summaries);
     if (summaries) {
@@ -967,14 +1002,26 @@ private void exercise_destination_picker(bool allow, bool summaries) {
         assert(find_label_with_prefix(confirm, "Holder names each card") != null);
     }
     assert(((!) find_label_with_prefix(confirm, "key:example")).label.contains("“Plants” · c2"));
-    assert(find_label_with_prefix(confirm, "“Peas” · c1") != null);
+    if (too_long) {
+        assert(confirm.body.contains("One note is too long and will be skipped."));
+        assert(find_label_with_prefix(confirm, "Too long · “Peas” · c1") != null);
+        assert(find_label_with_prefix(confirm, "“Roses” · c-created") != null);
+    } else assert(find_label_with_prefix(confirm, "“Peas” · c1") != null);
     assert(api.launches == 0 && !panel.cloud_notice_seen);
     confirm.response(allow ? "ok" : "cancel");
     settle();
     assert(api.launches == (allow ? 1 : 0) && panel.cloud_notice_seen == allow);
     if (allow) {
         assert(api.grant.kind == kind && api.grant.target_id == "c2");
-        assert(api.grant.card_ids.length == 1 && api.grant.card_ids[0] == "c1");
+        var inspect = (!) find_button_with_label(panel.widget, "Inspect changes");
+        assert(inspect.visible);
+        assert(((!) find_label_with_prefix(panel.widget, "Garden · Completed")).label.contains("1 saved · 1 call"));
+        string inspected = "";
+        panel.assignments.inspect_requested.connect((project, id) => { inspected = project + "/" + id; });
+        inspect.clicked();
+        assert(inspected == (summaries ? "home/summaries" : "home/links"));
+        assert(api.launches == 1);
+        assert(api.grant.card_ids.length == (too_long ? 2 : 1) && api.grant.card_ids[0] == "c1");
     }
     window.destroy();
 }
@@ -1003,6 +1050,26 @@ private void test_assignment_permission_survives_project_selection() {
     revoke.clicked();
     settle();
     assert(api.revoked == "task" && !panel.assignments.busy() && !revoke.visible);
+    var inspect = (!) find_button_with_label(panel.widget, "Inspect changes");
+    assert(!inspect.visible);
+    assert(find_label_with_prefix(panel.widget, "Open “Garden”") != null);
+    int inspections = 0;
+    panel.assignments.inspect_requested.connect((project, assignment) => {
+        assert(project == "p" && assignment == "task");
+        inspections++;
+    });
+    inspect.clicked();
+    assert(inspections == 0);
+    panel.set_access_project("p");
+    assert(inspect.visible);
+    inspect.clicked();
+    assert(inspections == 1 && api.launches == 0 && !panel.cloud_notice_seen);
+    api.grant.status = "locked";
+    panel.assignments.refresh.begin();
+    settle();
+    assert(!inspect.visible);
+    inspect.clicked();
+    assert(inspections == 1);
 }
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,
@@ -2064,9 +2131,15 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/api-replaced-nudge-load", test_a_nudge_load_for_a_replaced_api_is_not_rendered);
     Test.add_func("/holder/ai-panel/dismiss-failure", test_a_failed_dismissal_is_reported_and_can_be_retried);
     Test.add_func("/holder/ai-panel/dismiss-disabled-in-flight", test_dismiss_is_disabled_while_its_request_is_running);
-    Test.add_func("/holder/ai-panel/tag-picker", test_tag_picker_requires_confirmation);
+    Test.add_func("/holder/ai-panel/tag-picker", () => { exercise_tag_picker(false, false); });
+    Test.add_func("/holder/ai-panel/tag-picker-mixed", () => { exercise_tag_picker(true, true); });
+    Test.add_func("/holder/ai-panel/tag-picker-all-long", () => { exercise_tag_picker(true, false); });
+    Test.add_func("/holder/ai-panel/link-picker-mixed", () => { exercise_destination_picker(true, false, true); });
+    Test.add_func("/holder/ai-panel/link-picker-all-long", () => { exercise_destination_picker(false, false, true); });
     Test.add_func("/holder/ai-panel/link-picker-confirm", () => { exercise_destination_picker(true, false); });
     Test.add_func("/holder/ai-panel/link-picker-cancel", () => { exercise_destination_picker(false, false); });
+    Test.add_func("/holder/ai-panel/summary-picker-all-long", () => { exercise_destination_picker(false, true, true); });
+    Test.add_func("/holder/ai-panel/summary-picker-mixed", () => { exercise_destination_picker(true, true, true); });
     Test.add_func("/holder/ai-panel/summary-picker-confirm", () => { exercise_destination_picker(true, true); });
     Test.add_func("/holder/ai-panel/summary-picker-cancel", () => { exercise_destination_picker(false, true); });
     Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);

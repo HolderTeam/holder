@@ -7,6 +7,11 @@ namespace holder::llm {
 
 struct ChatTurn;
 
+struct SuggestionOptions {
+  std::string format;
+  int max_tokens = 80;
+};
+
 struct LocalModel {
   std::string name;
   std::string digest;

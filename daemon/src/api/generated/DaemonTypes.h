@@ -767,6 +767,7 @@ struct AiTagPermission {
   long long processed{};
   std::string status{};
   std::string confirmation{};
+  std::vector<std::string> too_long_card_ids{};
 };
 
 struct AiTagPermissions {
@@ -809,6 +810,7 @@ struct AiLinkPermission {
   long long processed{};
   std::string status{};
   std::string confirmation{};
+  std::vector<std::string> too_long_card_ids{};
 };
 
 struct AiLinkPermissions {
@@ -843,6 +845,7 @@ struct AiSummaryPermission {
   long long processed{};
   std::string status{};
   std::string confirmation{};
+  std::vector<std::string> too_long_card_ids{};
 };
 
 struct AiSummaryPermissions {

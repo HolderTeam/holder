@@ -372,8 +372,8 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.handle_move_selected_card_to_trash_action();
     }
 
-    public void on_toggle_toolbox_requested() {
-        owner.handle_toggle_toolbox_action();
+    public void on_toggle_terminal_requested() {
+        owner.handle_toggle_terminal_action();
     }
 
     public void on_find_replace_requested() {
@@ -461,10 +461,6 @@ internal class WindowWorkspaceEventSink : Object, IWorkspaceEventSink {
         owner.on_workspace_ai_panel_toggled(visible);
     }
 
-    public void on_workspace_toolbox_toggled(bool visible) {
-        owner.on_workspace_toolbox_toggled(visible);
-    }
-
     public void on_workspace_troubleshooting_requested() {
         owner.on_workspace_troubleshooting_requested();
     }
@@ -525,9 +521,6 @@ internal class WindowWorkspaceEventSource : Object, IWorkspaceEventSource {
         });
         workspace.ai_panel_toggled.connect((visible) => {
             ai_panel_toggled(visible);
-        });
-        workspace.toolbox_toggled.connect((visible) => {
-            toolbox_toggled(visible);
         });
         workspace.troubleshooting_requested.connect(() => {
             troubleshooting_requested();
@@ -642,10 +635,6 @@ internal class WindowStateEventSink : Object, IWindowStateEventSink {
 
     public void on_app_state_changed() {
         owner.on_app_state_changed();
-    }
-
-    public void on_navigation_loading_changed(bool loading) {
-        owner.on_navigation_loading_changed(loading);
     }
 }
 

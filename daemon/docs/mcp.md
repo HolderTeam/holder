@@ -226,8 +226,12 @@ save tags while you work elsewhere, select an assistant and choose
 model, account and deadline. Only **Allow once and start** authorizes work.
 No saved preference starts an assignment.
 
-Holder can add one permitted tag per note, up to 12 saves and one model
-call per selected note. The ten minutes start at preview and include any
+The preview marks each note over 4,096 UTF-8 bytes for title and body
+together as **Too long**. Holder skips those notes without sending their
+text to the assistant. If all are too long, the dialog offers only **Close**.
+
+Holder can add one permitted tag per eligible note, up to 12 saves and one model
+call per eligible note. The ten minutes start at preview and include any
 pause. The assignment stays in its original project when you switch views
 or edit another project. Saves can sync to other devices.
 
@@ -239,8 +243,8 @@ or edit another project. Saves can sync to other devices.
   Small models still pick wrong ones more often. The first note gets up to
   three minutes, as a large model can take a while to load, and later ones 45
   seconds. Replacing the model under the same name ends the assignment.
-- Holder skips changed notes. A title and body over 4,096 bytes together,
-  a doubtful result or an answer outside the list is left for review.
+- Holder skips changed notes. A doubtful result or an answer outside the
+  list is left for review.
   Check the saved tags too. An assistant can still pick the wrong allowed tag.
 - **Stop** in the Assistant or **Revoke** under **Preferences → Privacy**
   ends permission. A request already sent can finish, but its answer is
@@ -286,9 +290,11 @@ a paused save resumes.
   A model can still miss useful links or link unrelated notes.
 - Holder allows one active assignment at a time. It can add
   up to 12 links in ten minutes including pauses, with one model call per
-  selected source. A source over 4,096 bytes for title and body together
-  is left for review without a model call. Use **Stop** or **Revoke**
-  to end permission. Already saved changes can sync.
+  eligible source. The preview marks sources over 4,096 UTF-8 bytes for
+  title and body together as **Too long**. They count towards neither
+  limit, and Holder sends none of their text. If all are too long, choose
+  shorter notes. Use **Stop** or **Revoke** to end permission. Already
+  saved changes can sync.
 - The authenticated daemon uses `POST /ai/link-assignments/preview`,
   `POST /ai/link-assignments/{assignment_id}/run`,
   `GET /ai/link-assignments` and
@@ -301,10 +307,14 @@ a paused save resumes.
 Choose an assistant and **Create summaries…**. Pick a saved parent note
 and 1–8 different saved plain notes in this project. For example, choose
 **Meeting briefs** as the parent and select the minutes from three meetings.
-Check the source titles, parent, provider, model, account and limits, then
-choose **Allow once and start**. The assistant can create one short summary
-per source without further approval. Existing cards stay unchanged. Check
-the results for mistakes before relying on them.
+Check the source titles, parent, provider, model, account and limits.
+The preview marks notes over 4,096 UTF-8 bytes for the title and body together
+as **Too long**. Holder excludes them from the call and card limits and
+sends none of their text to the assistant. If none fit, choose shorter notes.
+
+Choose **Allow once and start** to let the assistant create one short
+summary per eligible source without further approval. Existing cards stay
+unchanged. Check the results for mistakes before relying on them.
 
 - Holder names each child **Summary of** followed by the source title.
   It skips a title already in use by a live child of that parent, including
@@ -313,9 +323,12 @@ the results for mistakes before relying on them.
   The parent, card IDs, other notes and conversation stay out of the prompt.
   A cloud assistant sends that data to the selected provider. The project
   cloud block applies before and during the assignment.
-- Holder asks for a single sentence. It accepts one JSON field, `summary`,
-  with up to 512 bytes of single-line text. It rejects extra fields, tags
-  and Markdown links. The assistant cannot set the title, parent or metadata.
+- Holder asks for a single sentence. On this device the model gets up to
+  256 tokens to finish the reply, including its JSON punctuation.
+  Holder accepts one JSON field, `summary`,
+  with up to 512 Unicode characters of single-line text. It rejects extra
+  fields, tags and Markdown links. The assistant cannot set the title,
+  parent or metadata.
   Holder skips sources over 4,096 bytes including the title, empty titles,
   generated titles over 512 bytes and changes that would reorder other cards.
 - A changed source is skipped. A changed parent ends the run. The ten-minute
@@ -331,10 +344,16 @@ the results for mistakes before relying on them.
 
 ### Inspect an Assistant assignment
 
-Select the project without selecting an individual card. Open **History** and
-choose **Assistant assignments** from the filter. Each newly approved
-**Plan changes** selection or delegated assignment appears once, even
-after a retry or restart.
+When delegated work ends, choose **Inspect changes** in the Assistant to
+open that assignment in project **History**. If you are in another project,
+return to the one named in the Assistant first. The shortcut keeps your
+card selected. Opening the record reads local history and leaves the
+changes in place until you explicitly confirm an undo.
+
+Choose **Show all assignments** to see the other records. You can also
+open project **History** and choose **Assistant assignments** from the
+filter, including after a restart. Each approved **Plan changes** selection
+or delegated assignment appears once, even after a retry.
 The entry shows the assistant, the local profile that approved the work,
 when it was approved and how many changes and distinct cards were saved.
 

@@ -13761,11 +13761,19 @@ components:
             See History for individual cards.'}
         confirmation: {type: string, title: Confirmation, description: Single-use confirmation returned
             only for preview or a resumable lock.}
+        too_long_card_ids:
+          items: {type: string}
+          type: array
+          title: Too Long Card Ids
+          description: 'Selected notes over 4,096 UTF-8 bytes for title and body together, in selection
+            order.
+
+            They are skipped without a model call and excluded from both limits.'
       additionalProperties: false
       type: object
       required: [assignment_id, project_id, project_name, card_ids, source_titles, target_id, target_title,
         runner_id, model, account, expires_at, max_calls, max_changes, calls, changed, processed, status,
-        confirmation]
+        confirmation, too_long_card_ids]
       title: AiLinkPermission
       description: One temporary permission. The daemon fixes the selection and all limits before launch.
     AiLinkPermissions:
@@ -15245,11 +15253,19 @@ components:
             See History for individual cards.'}
         confirmation: {type: string, title: Confirmation, description: Single-use confirmation returned
             only for preview or a resumable lock.}
+        too_long_card_ids:
+          items: {type: string}
+          type: array
+          title: Too Long Card Ids
+          description: 'Selected notes over 4,096 UTF-8 bytes for title and body together, in selection
+            order.
+
+            They are skipped without a model call and excluded from both limits.'
       additionalProperties: false
       type: object
       required: [assignment_id, project_id, project_name, card_ids, source_titles, parent_id, parent_title,
         runner_id, model, account, expires_at, max_calls, max_changes, calls, changed, processed, status,
-        confirmation]
+        confirmation, too_long_card_ids]
       title: AiSummaryPermission
       description: One temporary permission. The daemon fixes the selection and all limits before launch.
     AiSummaryPermissions:
@@ -15329,10 +15345,18 @@ components:
             See History for individual cards.'}
         confirmation: {type: string, title: Confirmation, description: Single-use confirmation returned
             only for preview or a resumable lock.}
+        too_long_card_ids:
+          items: {type: string}
+          type: array
+          title: Too Long Card Ids
+          description: 'Selected notes over 4,096 UTF-8 bytes for title and body together, in selection
+            order.
+
+            They are skipped without a model call and excluded from both limits.'
       additionalProperties: false
       type: object
       required: [assignment_id, project_id, project_name, card_ids, tags, runner_id, model, account, expires_at,
-        max_calls, max_changes, calls, changed, processed, status, confirmation]
+        max_calls, max_changes, calls, changed, processed, status, confirmation, too_long_card_ids]
       title: AiTagPermission
       description: One temporary permission. The daemon fixes the selection and all limits before launch.
     AiTagPermissions:

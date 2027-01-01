@@ -10,7 +10,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton explorer_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton search_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.ToggleButton toolbox_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal GLib.Menu terminal_menu; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal CardBar card_bar { get; private set; }
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton card_details_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -90,7 +90,6 @@ public class WorkspacePane : Object {
     public signal void explorer_panel_toggled(bool visible);
     public signal void ai_panel_toggled(bool visible);
     public signal void asset_preview_toggled(bool visible);
-    public signal void toolbox_toggled(bool visible);
     public signal void troubleshooting_requested();
     public signal void search_activated();
     public signal void search_changed();
@@ -283,7 +282,7 @@ public class WorkspacePane : Object {
         toolbox.places.set_pinned(place_pinned, fits);
         toolbox.places.widget.set_visible(open_place != null);
         content_stack.set_visible(open_place == null ? editor_toggle_btn.get_active() : card_in_view);
-        // With neither, the toolbox gets all the room.
+        // With neither, the terminal gets all the room.
         place_area.set_visible(open_place != null || editor_toggle_btn.get_active());
         if (card_in_view) place_card();
 
@@ -319,11 +318,15 @@ public class WorkspacePane : Object {
         return content_stack.get_visible_child_name() == "version";
     }
 
-    public void toggle_toolbox() {
-        if (toolbox_toggle_btn == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui creates the toggle in the constructor
-        }
-        toolbox_toggle_btn.set_active(!toolbox_toggle_btn.get_active());
+    public void toggle_terminal() {
+        var focus = widget.get_root() != null ? ((!) widget.get_root()).get_focus() : null;
+        // Chosen in the menu, the cursor is in there.
+        var in_menu = focus != null && ((!) focus).get_ancestor(typeof(Gtk.Popover)) != null;
+        set_terminal_visible(!is_terminal_visible(), in_menu);
+    }
+
+    public bool is_terminal_visible() {
+        return toolbox.terminal_panel.widget.get_visible();
     }
 
     public void show_find_replace_bar(bool show_replace) {
@@ -358,16 +361,16 @@ public class WorkspacePane : Object {
         editor_spellcheck.set_enabled_preference(enabled);
     }
 
-    public void set_toolbox_visible(bool visible) {
-        if (visible) {
-            toolbox.widget.set_visible(true);
-            toolbox.set_reveal_child(true);
-            if (content_paned.get_position() <= 0) {
-                apply_initial_toolbox_position(true);
-            }
-        } else {
-            toolbox.set_reveal_child(false);
-            toolbox.widget.set_visible(false);
+    public void set_terminal_visible(bool visible, bool cursor_to_card = false) {
+        if (visible == is_terminal_visible()) return;
+        var had_cursor = cursor_to_card || toolbox.terminal_panel.has_cursor();
+        toolbox.terminal_panel.set_shown(visible);
+        terminal_menu.remove_all();
+        terminal_menu.append(visible ? "Hide Terminal" : "Terminal", "win.toggle-terminal");
+        if (!visible) {
+            if (had_cursor) editor_view.grab_focus();
+        } else if (content_paned.get_position() <= 0) {
+            apply_initial_terminal_position(true);
         }
     }
 
@@ -398,11 +401,6 @@ public class WorkspacePane : Object {
 
     public void show_graph() {
         show_place("connections", true);
-    }
-
-    public void show_tool(string tool_id) {
-        toolbox_toggle_btn.set_active(true);
-        toolbox.show_tool(tool_id);
     }
 
     public void show_tag(string tag) {
@@ -455,19 +453,19 @@ public class WorkspacePane : Object {
         return asset_preview_width.width_for_persist();
     }
 
-    private void apply_initial_toolbox_position(bool allow_defer) {
+    private void apply_initial_terminal_position(bool allow_defer) {
         var paned_height = content_paned.get_height();
         if (paned_height <= 0) {
             if (allow_defer) {
                 Idle.add(() => {
-                    apply_initial_toolbox_position(false);
+                    apply_initial_terminal_position(false);
                     return Source.REMOVE;
                 });
             }
             return;
         }
 
-        content_paned.set_position(WorkspaceLayout.initial_toolbox_position(
+        content_paned.set_position(WorkspaceLayout.initial_terminal_position(
             paned_height,
             content_paned.min_position,
             content_paned.max_position
@@ -698,13 +696,6 @@ public class WorkspacePane : Object {
             show_card_details((open_place == null || card_in_view) && card_details_toggle_btn.get_active());
         });
 
-        toolbox_toggle_btn = new Gtk.ToggleButton();
-        toolbox_toggle_btn.set_icon_name("applications-science-symbolic");
-        toolbox_toggle_btn.set_tooltip_text("Toggle project toolbox panel");
-        toolbox_toggle_btn.toggled.connect(() => {
-            toolbox_toggled(toolbox_toggle_btn.get_active());
-        });
-
         var card_menu = new GLib.Menu();
         var card_text_section = new GLib.Menu();
         card_text_section.append("Find and Replace", "win.find-replace");
@@ -724,10 +715,13 @@ public class WorkspacePane : Object {
         var main_menu = new GLib.Menu();
         var project_section = new GLib.Menu();
         project_section.append("Open Shared Project…", "win.open-shared-project");
+        terminal_menu = new GLib.Menu();
+        terminal_menu.append("Terminal", "win.toggle-terminal");
         var app_section = new GLib.Menu();
         app_section.append("Preferences", "win.show-preferences");
         app_section.append("About Holder", "win.show-about");
         main_menu.append_section(null, project_section);
+        main_menu.append_section(null, terminal_menu);
         main_menu.append_section(null, app_section);
 
         var main_menu_btn = new Gtk.MenuButton();
@@ -737,7 +731,6 @@ public class WorkspacePane : Object {
 
         header.pack_start(refresh_btn);
         header.pack_end(main_menu_btn);
-        header.pack_end(toolbox_toggle_btn);
         header.pack_end(ai_toggle_btn);
         header.pack_end(card_details_toggle_btn);
         header.pack_end(asset_preview_toggle_btn);
@@ -951,7 +944,7 @@ public class WorkspacePane : Object {
 
         content_paned = new Gtk.Paned(Gtk.Orientation.VERTICAL);
         content_paned.set_start_child(place_area);
-        content_paned.set_end_child(toolbox.widget);
+        content_paned.set_end_child(toolbox.terminal_panel.widget);
         content_paned.set_resize_start_child(true);
         content_paned.set_resize_end_child(false);
         content_paned.set_shrink_start_child(false);
@@ -959,7 +952,7 @@ public class WorkspacePane : Object {
         content_paned.set_wide_handle(true);
         content_paned.set_vexpand(true);
         content_paned.set_hexpand(true);
-        toolbox.widget.set_visible(false);
+        toolbox.terminal_panel.close_requested.connect((had_cursor) => { set_terminal_visible(false, had_cursor); });
 
         asset_preview = new AssetPreviewPane();
         asset_preview.close_requested.connect(() => {
@@ -994,6 +987,10 @@ public class WorkspacePane : Object {
         languages.offers_gpu = PLATFORM == "darwin";
         ai_panel = new AiPanel();
         ai_panel.follow_scheme_of(editor_buffer);
+        ai_panel.assignments.inspect_requested.connect((project, assignment) => {
+            if (toolbox.project_history_tool.prepare_assignment(project, assignment))
+                show_place("history");
+        });
         languages.translations_updated.connect(asset_preview.update_translation_languages);
         languages.automatic_translation_settings_changed.connect(() => {
             automatic_translation_settings_changed();

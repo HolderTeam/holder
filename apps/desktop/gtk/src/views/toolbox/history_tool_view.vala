@@ -212,6 +212,9 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private const uint ASSIGNMENT_FILTER = 7;
     private uint project_serial = 0;
     private string assignment_cursor = "";
+    private string? focused_assignment;
+    private string? assignment_project;
+    private Gtk.Stack project_filters;
     private bool tool_visible = false;
     private bool selecting_initial_row = false;
     private bool setting_comparison_mode = false;
@@ -245,6 +248,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     public Gtk.Widget? get_actions_widget() { return actions_bar; }
 
     public void set_api_client(IHolderApi? api) {
+        if (this.api != api) focused_assignment = null;
         this.api = api;
         queue_refresh();
     }
@@ -266,9 +270,22 @@ public class HistoryToolView : Object, IToolShellAdapter {
         queue_refresh();
     }
 
+    // The workspace opens History immediately after this. Keep the card selection intact.
+    internal bool prepare_assignment(string project_id, string assignment_id) {
+        if (part != HistoryPart.PROJECT || selected_project()?.project_id != project_id ||
+            assignment_id == "") return false;
+        assignment_project = project_id;
+        focused_assignment = assignment_id;
+        return true;
+    }
+
     public void set_tool_visible(bool visible) {
         tool_visible = visible;
         if (visible) queue_refresh();
+        else if (focused_assignment != null) {
+            focused_assignment = null;
+            controller.begin_refresh(); // Discard any pending lookup when leaving History.
+        }
     }
 
     public void refresh() { queue_refresh(); }
@@ -493,7 +510,16 @@ public class HistoryToolView : Object, IToolShellAdapter {
             }
         });
         filter_row.append(project_kind_filter);
-        page.append(filter_row);
+        var all = new Gtk.Button.with_label("Show all assignments") { halign = Gtk.Align.START };
+        all.clicked.connect(() => {
+            focused_assignment = null;
+            if (project_kind_filter.selected == ASSIGNMENT_FILTER) queue_refresh();
+            else project_kind_filter.selected = ASSIGNMENT_FILTER;
+        });
+        project_filters = new Gtk.Stack() { halign = Gtk.Align.START };
+        project_filters.add_named(filter_row, "filters");
+        project_filters.add_named(all, "assignment");
+        page.append(project_filters);
         project_timeline = new Gtk.ListBox();
         project_timeline.set_selection_mode(Gtk.SelectionMode.NONE);
         project_timeline.add_css_class("boxed-list");
@@ -539,6 +565,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
     }
 
     private void queue_refresh() {
+        if (focused_assignment != null && selected_project()?.project_id != assignment_project)
+            focused_assignment = null;
         var serial = controller.begin_refresh();
         if (!tool_visible) return;
         refresh_async.begin(serial);
@@ -582,7 +610,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
         content_stack.set_visible_child_name("loading");
         project_serial = serial;
         assignment_cursor = "";
-        if (project_kind_filter.get_selected() == ASSIGNMENT_FILTER) {
+        project_filters.visible_child_name = focused_assignment == null ? "filters" : "assignment";
+        if (focused_assignment != null || project_kind_filter.get_selected() == ASSIGNMENT_FILTER) {
             yield load_assignments(project.project_id, serial);
             return;
         }
@@ -911,20 +940,49 @@ public class HistoryToolView : Object, IToolShellAdapter {
         debug_log_requested(HistoryPresenter.copied_debug(text.length));
     }
 
+    // Reviewed plans can push the last delegated assignment onto an older page.
+    // Read only the local index until we find its exact ID, then inspect just that row.
+    private async AssistantAssignment? find_assignment(IAssignmentHistoryApi client, string project_id,
+                                                       string id, uint serial) throws Error {
+        string cursor = "";
+        var seen = new Gee.HashSet<string>();
+        do {
+            if (!seen.add(cursor)) throw new ApiError.PROTOCOL("Repeated assignment history cursor");
+            var page = yield client.list_assignments(project_id, cursor);
+            if (!controller.is_current(serial)) return null;
+            foreach (var entry in page.entries) {
+                if (entry.assignment_id == id) return entry;
+            }
+            cursor = page.next_cursor;
+        } while (cursor != "");
+        return null;
+    }
+
     private async void load_assignments(string project_id, uint serial, string cursor = "") {
         var client = api as IAssignmentHistoryApi;
         load_older_project_button.set_sensitive(false);
         try {
             if (client == null) throw new IOError.NOT_SUPPORTED("Assignment history is unavailable.");
-            var page = yield client.list_assignments(project_id, cursor);
-            if (!controller.is_current(serial)) return;
-            if (cursor == "") clear_project_rows();
-            foreach (var entry in page.entries) append_assignment(project_id, entry, serial);
-            if (project_timeline.get_first_child() == null)
-                project_timeline.append(new Gtk.Label("No Assistant assignments recorded on this device.") {
+            var focus = focused_assignment;
+            if (focus != null) {
+                var entry = yield find_assignment(client, project_id, focus, serial);
+                if (!controller.is_current(serial)) return;
+                clear_project_rows();
+                if (entry != null) append_assignment(project_id, entry, serial, true);
+            } else {
+                var page = yield client.list_assignments(project_id, cursor);
+                if (!controller.is_current(serial)) return;
+                if (cursor == "") clear_project_rows();
+                foreach (var entry in page.entries) append_assignment(project_id, entry, serial);
+                assignment_cursor = page.next_cursor;
+            }
+            if (project_timeline.get_first_child() == null) {
+                var message = focus != null ? "This assignment is unavailable on this device."
+                                            : "No Assistant assignments recorded on this device.";
+                project_timeline.append(new Gtk.Label(message) {
                     margin_top = 12, margin_bottom = 12, wrap = true
                 });
-            assignment_cursor = page.next_cursor;
+            }
             content_stack.set_visible_child_name("project");
         } catch (Error e) {
             if (!controller.is_current(serial)) return;
@@ -941,7 +999,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         load_older_project_button.set_sensitive(assignment_cursor != "");
     }
 
-    private void append_assignment(string project_id, AssistantAssignment entry, uint serial) {
+    private void append_assignment(string project_id, AssistantAssignment entry, uint serial, bool expand = false) {
         var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4) {
             margin_top = 10, margin_bottom = 10, margin_start = 12, margin_end = 12
         };
@@ -974,6 +1032,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         details.set_child(body);
         box.append(details);
         project_timeline.append(box);
+        if (expand) details.set_expanded(true);
     }
 
     // Each entry owns its selection until confirmation or cancellation. Keep

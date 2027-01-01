@@ -275,6 +275,55 @@ TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime"
     CHECK(prompts.size() == 1);
   }
 
+  SECTION("Preview and execution count title and body bytes together for every assignment") {
+    holder::test::create_card_fixture(cards, "edge", "garden", "é", std::string(4094, 'x'), 5);
+    holder::test::create_card_fixture(cards, "over", "garden", "ë", std::string(4095, 'z'), 6);
+    const bool all_long = GENERATE(false, true);
+    const std::vector<std::string> ids = all_long ? std::vector<std::string>{"over"}
+                                                  : std::vector<std::string>{"edge", "over"};
+    const auto check = [&](const auto& grant, const auto& launch) {
+      const int eligible = all_long ? 0 : 1;
+      CHECK(grant.too_long_card_ids == std::vector<std::string>{"over"});
+      CHECK(grant.max_calls == eligible);
+      CHECK(grant.max_changes == eligible);
+      CHECK(prompts.empty());
+      const auto result = launch(grant);
+      CHECK(result.too_long_card_ids == grant.too_long_card_ids);
+      CHECK(result.status == "completed");
+      CHECK(result.processed == static_cast<long long>(ids.size()));
+      CHECK(result.changed == eligible);
+      CHECK(result.calls == eligible);
+      REQUIRE(prompts.size() == static_cast<std::size_t>(eligible));
+      if (!all_long) CHECK(prompts.front().find("zzzz") == std::string::npos);
+      CHECK(history().changes.back().status == "review");
+    };
+    SECTION("Tags") {
+      selection.card_ids = ids;
+      check(preview(), run);
+    }
+    SECTION("Links") {
+      link_selection.card_ids = ids;
+      check(preview_links(), run_links);
+    }
+    SECTION("Summaries") {
+      summaries.card_ids = ids;
+      check(preview_summaries(), run_summaries);
+    }
+  }
+
+  SECTION("Summary length counts decoded Unicode characters, including JSON escapes") {
+    const bool escape = GENERATE(false, true);
+    std::string body;
+    for (int i = 0; i < 512; ++i)
+      body += "🌱";
+    summary_answer = nlohmann::json{{"summary", body + "ა"}}.dump(-1, ' ', escape);
+    CHECK(run_summaries(preview_summaries()).changed == 0);
+    summary_answer = nlohmann::json{{"summary", body}}.dump(-1, ' ', escape);
+    CHECK(run_summaries(preview_summaries()).changed == 1);
+    const auto created = history().changes.at(0).card_id;
+    CHECK(holder::contract::get_card(core, "garden", created).content == body);
+  }
+
   SECTION("The model can supply only a short summary body") {
     std::vector<std::string> invalid{
         "null",
@@ -683,17 +732,23 @@ TEST_CASE("A delegated assignment has one immutable scope and a finite lifetime"
   }
 
   SECTION("The change ceiling stops further calls including on redelivery") {
-    selection.card_ids.clear();
+    holder::test::create_card_fixture(cards, "long", "garden", "Rain", std::string(4096, 'a'), 5);
+    selection.card_ids = {"long"};
     for (int i = 0; i < 14; ++i) {
       const auto id = "note" + std::to_string(i);
       holder::test::create_card_fixture(cards, id, "garden", "Tree", "Garden", i + 10);
       selection.card_ids.push_back(id);
     }
     const auto grant = preview();
+    CHECK(grant.max_calls == 14);
+    CHECK(grant.max_changes == 12);
     REQUIRE(run(grant).status == "limit_reached");
     CHECK(run(grant).changed == 12);
     CHECK(prompts.size() == 12);
-    CHECK(history().changes.at(12).status == "not_attempted");
+    const auto changes = history().changes;
+    CHECK(changes.front().status == "review");
+    CHECK(changes.at(12).status == "added");
+    CHECK(changes.at(13).status == "not_attempted");
   }
 
   SECTION("A cloud block or credential replacement while waiting terminates authority") {

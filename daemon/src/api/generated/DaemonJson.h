@@ -5388,6 +5388,7 @@ inline json codec<holder::api::AiTagPermission>::encode(const holder::api::AiTag
   result["processed"] = codec<long long>::encode(value.processed);
   result["status"] = codec<std::string>::encode(value.status);
   result["confirmation"] = codec<std::string>::encode(value.confirmation);
+  result["too_long_card_ids"] = codec<std::vector<std::string>>::encode(value.too_long_card_ids);
   return result;
 }
 inline holder::api::AiTagPermission codec<holder::api::AiTagPermission>::decode(const json& value) {
@@ -5398,7 +5399,7 @@ inline holder::api::AiTagPermission codec<holder::api::AiTagPermission>::decode(
         it.key() != "model" && it.key() != "account" && it.key() != "expires_at" &&
         it.key() != "max_calls" && it.key() != "max_changes" && it.key() != "calls" &&
         it.key() != "changed" && it.key() != "processed" && it.key() != "status" &&
-        it.key() != "confirmation")
+        it.key() != "confirmation" && it.key() != "too_long_card_ids")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiTagPermission result{};
   if (!value.contains("assignment_id"))
@@ -5505,6 +5506,12 @@ inline holder::api::AiTagPermission codec<holder::api::AiTagPermission>::decode(
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  if (!value.contains("too_long_card_ids"))
+    throw std::invalid_argument("too_long_card_ids must be an array");
+  if (value.contains("too_long_card_ids")) {
+    result.too_long_card_ids =
+        decode_field<std::vector<std::string>>(value.at("too_long_card_ids"), "too_long_card_ids");
   }
   return result;
 }
@@ -5657,6 +5664,7 @@ inline json codec<holder::api::AiLinkPermission>::encode(const holder::api::AiLi
   result["processed"] = codec<long long>::encode(value.processed);
   result["status"] = codec<std::string>::encode(value.status);
   result["confirmation"] = codec<std::string>::encode(value.confirmation);
+  result["too_long_card_ids"] = codec<std::vector<std::string>>::encode(value.too_long_card_ids);
   return result;
 }
 inline holder::api::AiLinkPermission codec<holder::api::AiLinkPermission>::decode(const json& value
@@ -5668,7 +5676,8 @@ inline holder::api::AiLinkPermission codec<holder::api::AiLinkPermission>::decod
         it.key() != "target_title" && it.key() != "runner_id" && it.key() != "model" &&
         it.key() != "account" && it.key() != "expires_at" && it.key() != "max_calls" &&
         it.key() != "max_changes" && it.key() != "calls" && it.key() != "changed" &&
-        it.key() != "processed" && it.key() != "status" && it.key() != "confirmation")
+        it.key() != "processed" && it.key() != "status" && it.key() != "confirmation" &&
+        it.key() != "too_long_card_ids")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiLinkPermission result{};
   if (!value.contains("assignment_id"))
@@ -5796,6 +5805,12 @@ inline holder::api::AiLinkPermission codec<holder::api::AiLinkPermission>::decod
         std::numeric_limits<std::size_t>::max()
     );
   }
+  if (!value.contains("too_long_card_ids"))
+    throw std::invalid_argument("too_long_card_ids must be an array");
+  if (value.contains("too_long_card_ids")) {
+    result.too_long_card_ids =
+        decode_field<std::vector<std::string>>(value.at("too_long_card_ids"), "too_long_card_ids");
+  }
   return result;
 }
 
@@ -5912,6 +5927,7 @@ inline json codec<holder::api::AiSummaryPermission>::encode(
   result["processed"] = codec<long long>::encode(value.processed);
   result["status"] = codec<std::string>::encode(value.status);
   result["confirmation"] = codec<std::string>::encode(value.confirmation);
+  result["too_long_card_ids"] = codec<std::vector<std::string>>::encode(value.too_long_card_ids);
   return result;
 }
 inline holder::api::AiSummaryPermission codec<holder::api::AiSummaryPermission>::decode(
@@ -5924,7 +5940,8 @@ inline holder::api::AiSummaryPermission codec<holder::api::AiSummaryPermission>:
         it.key() != "parent_title" && it.key() != "runner_id" && it.key() != "model" &&
         it.key() != "account" && it.key() != "expires_at" && it.key() != "max_calls" &&
         it.key() != "max_changes" && it.key() != "calls" && it.key() != "changed" &&
-        it.key() != "processed" && it.key() != "status" && it.key() != "confirmation")
+        it.key() != "processed" && it.key() != "status" && it.key() != "confirmation" &&
+        it.key() != "too_long_card_ids")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::AiSummaryPermission result{};
   if (!value.contains("assignment_id"))
@@ -6051,6 +6068,12 @@ inline holder::api::AiSummaryPermission codec<holder::api::AiSummaryPermission>:
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  if (!value.contains("too_long_card_ids"))
+    throw std::invalid_argument("too_long_card_ids must be an array");
+  if (value.contains("too_long_card_ids")) {
+    result.too_long_card_ids =
+        decode_field<std::vector<std::string>>(value.at("too_long_card_ids"), "too_long_card_ids");
   }
   return result;
 }

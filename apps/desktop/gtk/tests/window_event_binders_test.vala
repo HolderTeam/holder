@@ -201,10 +201,6 @@ private class FakeWorkspaceEventSource : Object, IWorkspaceEventSource {
         ai_panel_toggled(visible);
     }
 
-    public void emit_toolbox_toggled(bool visible) {
-        toolbox_toggled(visible);
-    }
-
     public void emit_troubleshooting_requested() {
         troubleshooting_requested();
     }
@@ -248,7 +244,6 @@ private class RecordingWorkspaceEventSink : Object, IWorkspaceEventSink {
     public int new_card_calls = 0;
     public Gee.ArrayList<bool> explorer_toggle_values = new Gee.ArrayList<bool>();
     public Gee.ArrayList<bool> ai_toggle_values = new Gee.ArrayList<bool>();
-    public Gee.ArrayList<bool> toolbox_toggle_values = new Gee.ArrayList<bool>();
     public int troubleshooting_calls = 0;
     public int search_activated_calls = 0;
     public int search_changed_calls = 0;
@@ -277,10 +272,6 @@ private class RecordingWorkspaceEventSink : Object, IWorkspaceEventSink {
 
     public void on_workspace_ai_panel_toggled(bool visible) {
         ai_toggle_values.add(visible);
-    }
-
-    public void on_workspace_toolbox_toggled(bool visible) {
-        toolbox_toggle_values.add(visible);
     }
 
     public void on_workspace_troubleshooting_requested() {
@@ -374,7 +365,6 @@ private class RecordingWindowLifecycleEventSink : Object, IWindowLifecycleEventS
 private class RecordingWindowStateEventSink : Object, IWindowStateEventSink {
     public int last_position = -1;
     public int app_state_calls = 0;
-    public Gee.ArrayList<bool> loading_values = new Gee.ArrayList<bool>();
 
     public void on_root_paned_position_changed(int position) {
         last_position = position;
@@ -382,10 +372,6 @@ private class RecordingWindowStateEventSink : Object, IWindowStateEventSink {
 
     public void on_app_state_changed() {
         app_state_calls++;
-    }
-
-    public void on_navigation_loading_changed(bool loading) {
-        loading_values.add(loading);
     }
 }
 
@@ -621,7 +607,6 @@ private void test_workspace_binder_forwards_workspace_events() {
     source.emit_new_card_requested();
     source.emit_explorer_panel_toggled(true);
     source.emit_ai_panel_toggled(false);
-    source.emit_toolbox_toggled(true);
     source.emit_troubleshooting_requested();
     source.emit_search_activated();
     source.emit_search_changed();
@@ -639,8 +624,6 @@ private void test_workspace_binder_forwards_workspace_events() {
     assert(sink.explorer_toggle_values[0]);
     assert(sink.ai_toggle_values.size == 1);
     assert(!sink.ai_toggle_values[0]);
-    assert(sink.toolbox_toggle_values.size == 1);
-    assert(sink.toolbox_toggle_values[0]);
     assert(sink.troubleshooting_calls == 1);
     assert(sink.search_activated_calls == 1);
     assert(sink.search_changed_calls == 1);
@@ -714,17 +697,13 @@ private void test_lifecycle_binder_uses_the_real_gtk_close_request_source() {
     assert(sink.close_calls == 2);
 }
 
-private void test_state_binder_forwards_paned_app_state_and_navigation_loading() {
+private void test_state_binder_forwards_paned_and_app_state() {
     var root_paned = new HolderLinux.FakePanedPositionSource();
     var app_state_store = new AppStateStore();
-    var transition_controller = new SelectionTransitionController(
-        new AppTransitionController(app_state_store)
-    );
     var sink = new HolderLinux.RecordingWindowStateEventSink();
     var binder = new HolderLinux.WindowStateEventBinder(
         root_paned,
         app_state_store,
-        transition_controller,
         sink
     );
 
@@ -732,14 +711,9 @@ private void test_state_binder_forwards_paned_app_state_and_navigation_loading()
 
     root_paned.emit_position_changed(240);
     app_state_store.set_selected_project("proj-1");
-    uint sequence = transition_controller.begin_navigation("test-nav");
-    transition_controller.finish_navigation_if_current(sequence);
 
     assert(sink.last_position == 240);
     assert(sink.app_state_calls >= 1);
-    assert(sink.loading_values.size == 2);
-    assert(sink.loading_values[0]);
-    assert(!sink.loading_values[1]);
 }
 
 // The test above always passes a fake IPanedPositionSource, so it never touches the real, GTK-backed
@@ -748,14 +722,10 @@ private void test_state_binder_uses_the_real_gtk_paned_position_source() {
     var root_paned = new Gtk.Paned(Gtk.Orientation.HORIZONTAL);
     var source = new HolderLinux.GtkPanedPositionSource(root_paned);
     var app_state_store = new AppStateStore();
-    var transition_controller = new SelectionTransitionController(
-        new AppTransitionController(app_state_store)
-    );
     var sink = new HolderLinux.RecordingWindowStateEventSink();
     var binder = new HolderLinux.WindowStateEventBinder(
         source,
         app_state_store,
-        transition_controller,
         sink
     );
 
@@ -815,7 +785,7 @@ public static int main(string[] args) {
     );
     Test.add_func(
         "/holder/window-event-binders/state-binder-forwards-paned-app-state-and-navigation-loading",
-        test_state_binder_forwards_paned_app_state_and_navigation_loading
+        test_state_binder_forwards_paned_and_app_state
     );
     Test.add_func(
         "/holder/window-event-binders/state-binder-uses-the-real-gtk-paned-position-source",

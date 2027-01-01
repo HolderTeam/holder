@@ -72,6 +72,10 @@ public class MainWindow : Adw.ApplicationWindow {
     private PlaceVisit place_visit = new PlaceVisit();
     // Help or local info is in the editor, where a card or the project's overview would be.
     private bool page_shown = false;
+    private Gee.ArrayList<string> copied_texts = new Gee.ArrayList<string>();
+    private bool placing_copied_texts = false;
+    private ShellKeys shell_keys; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private const int COPY_WAIT_MS = 30;
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ProjectCreateController project_create_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private ExplorerSelectionController explorer_selection_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -458,15 +462,17 @@ public class MainWindow : Adw.ApplicationWindow {
         window_state_event_binder = new WindowStateEventBinder(
             new GtkPanedPositionSource(root_paned),
             app_state_store,
-            selection_transition_controller,
             new WindowStateEventSink(this)
         );
+        shell_keys = new ShellKeys(app);
+        notify["focus-widget"].connect(() => {
+            shell_keys.set_shell_has_cursor(toolbox.terminal_tool.is_shell(get_focus()));
+        });
         root_paned.set_start_child(sidebar.widget);
         root_paned.set_end_child(workspace.widget);
         root_paned.set_resize_start_child(true);
         root_paned.set_shrink_start_child(false);
         root_paned.set_position(last_sidebar_position);
-        install_window_shortcuts();
 
         main_controller_signal_binder = new MainControllerSignalBinder(
             new WindowMainControllerSignalSource(controller),
@@ -711,29 +717,6 @@ public class MainWindow : Adw.ApplicationWindow {
         });
     }
 
-    private void install_window_shortcuts() {
-        var shortcuts = new Gtk.EventControllerKey();
-        shortcuts.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
-        shortcuts.key_pressed.connect((keyval, keycode, state) => {
-            var modifiers = state & (
-                Gdk.ModifierType.CONTROL_MASK |
-                Gdk.ModifierType.SHIFT_MASK |
-                Gdk.ModifierType.ALT_MASK |
-                Gdk.ModifierType.SUPER_MASK |
-                MainKey.mask()
-            );
-            if (keyval != Gdk.Key.F9 || modifiers != 0) {
-                return false;
-            }
-            if (toolbox.terminal_captures_application_shortcuts(get_focus())) {
-                return false;
-            }
-            workspace.toggle_toolbox();
-            return true;
-        });
-        root_paned.add_controller(shortcuts);
-    }
-
     private async void run_update_check() {
         var candidate = yield update_check_service.check_if_due(settings, HolderLinux.VERSION);
         if (candidate == null) {
@@ -910,8 +893,8 @@ public class MainWindow : Adw.ApplicationWindow {
         confirm_move_card_to_trash(card_id);
     }
 
-    internal void handle_toggle_toolbox_action() {
-        workspace.toggle_toolbox();
+    internal void handle_toggle_terminal_action() {
+        workspace.toggle_terminal();
     }
 
     internal void handle_find_replace_action() {
@@ -987,15 +970,6 @@ public class MainWindow : Adw.ApplicationWindow {
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
-    }
-
-    internal void on_workspace_toolbox_toggled(bool visible) {
-        workspace.set_toolbox_visible(visible);
-        if (visible) {
-            toolbox.log_debug("Toolbox opened");
-            return;
-        }
-        toolbox.log_debug("Toolbox closed");
     }
 
     internal void on_workspace_troubleshooting_requested() {
@@ -1285,10 +1259,6 @@ public class MainWindow : Adw.ApplicationWindow {
             ai_panel.refresh_nudges(app_state_store.selection.project_id, app_state_store.selection.card_id);
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
-    }
-
-    internal void on_navigation_loading_changed(bool loading) {
-        toolbox.set_navigation_loading(loading);
     }
 
     private void refresh_current_card_attachments() {
@@ -3436,20 +3406,48 @@ public class MainWindow : Adw.ApplicationWindow {
         add_toast(note != "" ? note : "“%s” is ready.".printf(project.name));
     }
 
+    // From the terminal, where somebody is busy with something else: without an open card it makes one,
+    // and what is copied meanwhile ends up in that card too.
     internal void append_text_to_current_card(string text) {
-        Gtk.TextIter end_iter;
-        editor_buffer.get_end_iter(out end_iter);
+        // The empty lines below the prompt are part of "all".
+        copied_texts.add(text.chomp());
+        if (!placing_copied_texts) place_copied_texts.begin();
+    }
+
+    private async void place_copied_texts() {
+        placing_copied_texts = true;
+        while (copied_texts.size > 0) {
+            var selected_id = controller.selected_card_id();
+            if (is_showing_page() && selected_id != null) {
+                yield controller.load_card_by_id((!) selected_id);
+            }
+            // One that never comes doesn't keep the text waiting.
+            var patience = 5000 / COPY_WAIT_MS;
+            while (controller.create_card_in_flight || app_state_store.transition.in_flight
+                || (controller.is_card_awaited() && patience-- > 0)) {
+                Timeout.add(COPY_WAIT_MS, place_copied_texts.callback);
+                yield;
+            }
+            var text = string.joinv("\n\n", copied_texts.to_array());
+            copied_texts.clear();
+            if (controller.get_current_card() != null) {
+                append_to_open_card(text);
+                continue;
+            }
+            var title = "Terminal " + new DateTime.now_local().format("%Y-%m-%d %H:%M");
+            yield controller.create_card_with_content(
+                title, "# %s\n\n%s\n".printf(title, text), null, "Copied terminal output into a new card."
+            );
+        }
+        placing_copied_texts = false;
+    }
+
+    private void append_to_open_card(string text) {
         Gtk.TextIter start_iter;
-        editor_buffer.get_start_iter(out start_iter);
-        var existing = editor_buffer.get_text(
-            start_iter,
-            end_iter,
-            false
-        );
+        Gtk.TextIter end_iter;
+        editor_buffer.get_bounds(out start_iter, out end_iter);
         var insert_text = card_append_controller.build_append_suffix(
-            controller.get_current_card() != null,
-            existing,
-            text
+            editor_buffer.get_text(start_iter, end_iter, false), text
         );
         if (insert_text == null) {
             return;

@@ -795,12 +795,16 @@ TEST_CASE("A suggestion can be held to a form", "[llm][suggestions]") {
   holder::llm::LocalModelRunner runner("127.0.0.1", std::to_string(port), "", false);
   const std::atomic<bool> stop{false};
   using namespace std::chrono_literals;
-  CHECK(runner.generate_local_suggestion("x", stop, "chat", 5s, R"({"type":"null"})") == "null");
+  CHECK(
+      runner.generate_local_suggestion("x", stop, "chat", 5s, {R"({"type":"null"})", 256}) == "null"
+  );
   CHECK(runner.generate_local_suggestion("x", stop, "chat", 5s) == "a");
   const auto requests = server.requests();
   REQUIRE(requests.size() == 4);
   CHECK(nlohmann::json::parse(requests[1].second).at("format") == nlohmann::json{{"type", "null"}});
+  CHECK(nlohmann::json::parse(requests[1].second).at("options").at("num_predict") == 256);
   CHECK_FALSE(nlohmann::json::parse(requests[3].second).contains("format"));
+  CHECK(nlohmann::json::parse(requests[3].second).at("options").at("num_predict") == 80);
 }
 
 TEST_CASE("Invalid text falls back without sending a suggestion prompt", "[llm][suggestions]") {

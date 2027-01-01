@@ -51,6 +51,8 @@ public class App : Adw.Application {
         set_accels_for_action("win.print", {MainKey.accel("p")});
         set_accels_for_action("win.refresh", {MainKey.accel("r")});
         set_accels_for_action("win.save", {MainKey.accel("s")});
+        // Ctrl on a Mac too: there, ⌘` goes to the app's next window.
+        set_accels_for_action("win.toggle-terminal", {"<Control>grave"});
         set_accels_for_action("win.show-preferences", {MainKey.accel("comma")});
         set_accels_for_action("app.quit", {MainKey.accel("q")}); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: accelerator normalization branch artifact
     } // LCOV_EXCL_LINE GCOVR_EXCL_LINE: Vala constructor closing brace coverage artifact

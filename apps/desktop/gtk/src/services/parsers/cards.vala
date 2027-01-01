@@ -107,16 +107,34 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         string[] ids = {};
         for (uint i = 0; i < cards.get_length(); i++) ids += cards.get_string_element(i);
         grant.card_ids = ids;
+        bool summary = grant.summaries();
+        if (ids.length == 0 || ids.length > (summary ? 8 : 16))
+            throw new ApiError.PROTOCOL("Invalid assignment size");
+        string[] skipped = {};
+        var skipped_node = row.get_member("too_long_card_ids");
+        if (skipped_node == null || skipped_node.get_node_type() != Json.NodeType.ARRAY)
+            throw new ApiError.PROTOCOL("Invalid skipped assignment sources");
+        var long_ids = skipped_node.get_array();
+        for (uint i = 0; i < long_ids.get_length(); i++) {
+            var element = long_ids.get_element(i);
+            if (element.get_value_type() != typeof(string))
+                throw new ApiError.PROTOCOL("Invalid skipped assignment ID");
+            var id = element.get_string();
+            if (!(id in ids) || id in skipped)
+                throw new ApiError.PROTOCOL("Invalid skipped assignment source");
+            skipped += id;
+        }
+        int eligible = ids.length - skipped.length;
+        if (grant.max_calls != eligible || grant.max_changes != int.min(12, eligible))
+            throw new ApiError.PROTOCOL("Invalid assignment limits");
+        grant.too_long_card_ids = skipped;
         if (kind != AssignmentKind.TAGS) {
-            bool summary = grant.summaries();
             grant.target_id = ApiParsersCommon.string_member_or_empty(row, summary ? "parent_id" : "target_id");
             grant.target_title = ApiParsersCommon.string_member_or_empty(row, summary ? "parent_title" : "target_title");
             var titles = row.has_member("source_titles") ? row.get_array_member("source_titles") : null;
             if (grant.target_id == "" || grant.target_title.strip() == "" || titles == null ||
-                titles.get_length() != ids.length || ids.length == 0 || ids.length > (summary ? 8 : 16) ||
-                (summary && (grant.max_calls != ids.length || grant.max_changes != ids.length)) ||
-                grant.target_id in ids)
-                throw new ApiError.PROTOCOL("Invalid assignment destination or limits");
+                titles.get_length() != ids.length || grant.target_id in ids)
+                throw new ApiError.PROTOCOL("Invalid assignment destination");
             string[] sources = {};
             for (uint i = 0; i < titles.get_length(); i++) sources += titles.get_string_element(i);
             grant.source_titles = sources;

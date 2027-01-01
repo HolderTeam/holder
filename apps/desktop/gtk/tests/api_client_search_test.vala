@@ -184,7 +184,7 @@ private void test_slow_work_can_outlast_normal_requests() {
             body = """{"ok":true,"data":[{
                 "assignment_id":"task","project_id":"project-1","project_name":"Home","card_ids":["peas"],
                 "tags":["green"],"runner_id":"auto-local","model":"acorn","account":"me","expires_at":1234,
-                "max_calls":1,"max_changes":1,"calls":1,"changed":1,"processed":1,"status":"completed","confirmation":""
+                "max_calls":1,"max_changes":1,"too_long_card_ids":[],"calls":1,"changed":1,"processed":1,"status":"completed","confirmation":""
             }]}""";
         } else if (path.has_suffix("/preview")) {
             body = """{"ok":true,"data":{"preview_id":"review","base_revision":null,"result":%s}}""".printf(extraction);
