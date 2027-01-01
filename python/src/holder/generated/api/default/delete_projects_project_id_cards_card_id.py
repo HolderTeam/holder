@@ -111,7 +111,9 @@ def sync_detailed(
 
      The card and every card that changes with it are written as one change in the project's history. A
     card already
-    in the trash, or in another project, is not found. Returns the card as it is in the trash.
+    in the trash, or in another project, is not found. A conversation always takes its cards with it,
+    whatever
+    children says. Returns the card as it is in the trash.
 
     Args:
         project_id (str):
@@ -154,7 +156,9 @@ def sync(
 
      The card and every card that changes with it are written as one change in the project's history. A
     card already
-    in the trash, or in another project, is not found. Returns the card as it is in the trash.
+    in the trash, or in another project, is not found. A conversation always takes its cards with it,
+    whatever
+    children says. Returns the card as it is in the trash.
 
     Args:
         project_id (str):
@@ -192,7 +196,9 @@ async def asyncio_detailed(
 
      The card and every card that changes with it are written as one change in the project's history. A
     card already
-    in the trash, or in another project, is not found. Returns the card as it is in the trash.
+    in the trash, or in another project, is not found. A conversation always takes its cards with it,
+    whatever
+    children says. Returns the card as it is in the trash.
 
     Args:
         project_id (str):
@@ -233,7 +239,9 @@ async def asyncio(
 
      The card and every card that changes with it are written as one change in the project's history. A
     card already
-    in the trash, or in another project, is not found. Returns the card as it is in the trash.
+    in the trash, or in another project, is not found. A conversation always takes its cards with it,
+    whatever
+    children says. Returns the card as it is in the trash.
 
     Args:
         project_id (str):

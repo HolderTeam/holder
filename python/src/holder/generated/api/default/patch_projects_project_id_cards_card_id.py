@@ -112,7 +112,9 @@ def sync_detailed(
     history. A card
     in the trash or in another project is not found, and neither is a new parent that does not exist or
     is in the
-    trash; a parent under the card itself is an InvalidMove.
+    trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card,
+    is an
+    InvalidMove.
 
     A new title or content needs base_revision, the revision it was written from. When the card has
     changed since,
@@ -163,7 +165,9 @@ def sync(
     history. A card
     in the trash or in another project is not found, and neither is a new parent that does not exist or
     is in the
-    trash; a parent under the card itself is an InvalidMove.
+    trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card,
+    is an
+    InvalidMove.
 
     A new title or content needs base_revision, the revision it was written from. When the card has
     changed since,
@@ -209,7 +213,9 @@ async def asyncio_detailed(
     history. A card
     in the trash or in another project is not found, and neither is a new parent that does not exist or
     is in the
-    trash; a parent under the card itself is an InvalidMove.
+    trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card,
+    is an
+    InvalidMove.
 
     A new title or content needs base_revision, the revision it was written from. When the card has
     changed since,
@@ -258,7 +264,9 @@ async def asyncio(
     history. A card
     in the trash or in another project is not found, and neither is a new parent that does not exist or
     is in the
-    trash; a parent under the card itself is an InvalidMove.
+    trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card,
+    is an
+    InvalidMove.
 
     A new title or content needs base_revision, the revision it was written from. When the card has
     changed since,

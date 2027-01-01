@@ -746,7 +746,9 @@ class CardOperations(Protocol):
         """
         Create a card.
 
-        Fails with NotFound when the project or the parent does not exist.
+        Fails with NotFound when the project or the parent does not exist. A parent that
+        is a conversation or an AI card is an InvalidArgument: the main views don't show
+        those, so they wouldn't show the card either.
         """
         ...
 
@@ -763,7 +765,8 @@ class CardOperations(Protocol):
         changes nothing. The title and content are written first, then the parent and
         place, each as its own change in the project's history. A card in the trash or
         in another project is not found, and neither is a new parent that does not exist
-        or is in the trash; a parent under the card itself is an InvalidMove.
+        or is in the trash; a parent under the card itself, or a conversation or AI card
+        as the parent of a plain card, is an InvalidMove.
 
         A new title or content needs base_revision, the revision it was written from.
         When the card has changed since, both changes are merged as Git merges a file,
@@ -787,7 +790,9 @@ class CardOperations(Protocol):
         siblings are re-spaced in the same change, keeping their order; other cards'
         sort_key values a caller holds may then be out of date. A card in the trash or
         in another project is not found, and neither is a target or parent that does not
-        exist or is in the trash. A move that changes nothing writes nothing.
+        exist or is in the trash. A plain card can't go in a conversation or under an AI
+        card, which the main views don't show: that is an InvalidMove. A move that
+        changes nothing writes nothing.
         """
         ...
 
@@ -803,7 +808,8 @@ class CardOperations(Protocol):
 
         The card and every card that changes with it are written as one change in the
         project's history. A card already in the trash, or in another project, is not
-        found. Returns the card as it is in the trash.
+        found. A conversation always takes its cards with it, whatever children says.
+        Returns the card as it is in the trash.
         """
         ...
 
@@ -815,7 +821,8 @@ class CardOperations(Protocol):
         """
         Restore a card from the trash.
 
-        Restores this card only. It returns to its parent when that parent is live and
+        Restores this card only, except that a conversation brings back the cards
+        trashed with it. It returns to its parent when that parent is live and
         reachable, otherwise to its nearest live, reachable ancestor or the top level.
         Children promoted when it was trashed stay where they are; descendants trashed
         with it stay in the trash, and come back under it when restored. A card in

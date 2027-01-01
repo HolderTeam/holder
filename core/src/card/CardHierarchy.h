@@ -12,8 +12,13 @@ bool card_tree_less(const holder::model::Card& a, const holder::model::Card& b);
 // Assign the next usable key and return any siblings that must be re-spaced.
 std::vector<holder::model::Card> append_card_placement(CardRepo& repo, holder::model::Card& card);
 
-// Walk the entire chain, rejecting cycles. Skip unreachable/deleted ancestors when
-// restoring; strict validation is used by create/move under the project lock.
+// Whether `card` would be out of reach under `parent`: the main views show the card but not the
+// parent, as with a plain card in a conversation. A type this version doesn't know may be one that
+// other versions show, so it hides nothing.
+bool hides_card(const holder::model::Card& parent, const holder::model::Card& card);
+
+// Walk the entire chain, rejecting cycles. Skip deleted ancestors, ones that hide the card, and
+// unreachable ones when restoring; strict validation is used by create/move under the project lock.
 std::optional<std::string> reachable_card_parent(CardRepo& repo, const holder::model::Card& card);
 void validate_card_parent(CardRepo& repo, const holder::model::Card& card);
 
@@ -39,7 +44,8 @@ std::vector<holder::model::Card> placed_card_changes(
 struct HierarchyRepairPlan {
   // Every card whose placement changes: the moved cards and any re-spaced siblings.
   std::vector<holder::model::Card> placements;
-  // Hidden branch heads: live cards whose parent is missing or trashed. Each moves to its nearest
+  // Hidden branch heads: live cards whose parent is missing, trashed or hides them (hides_card), as
+  // an older version or another tool can leave them. Each moves to its nearest
   // live, reachable ancestor (or the roots), in the place the hidden branch held there; its live
   // descendants stay attached and become reachable with it.
   std::vector<std::string> moved_card_ids;

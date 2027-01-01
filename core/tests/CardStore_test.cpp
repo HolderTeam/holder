@@ -8,6 +8,7 @@
 
 #include "card/CardFrontMatter.h"
 #include "card/CardPaths.h"
+#include "card/CardPlacementError.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
 #include "card/LinkRepo.h"
@@ -3121,4 +3122,112 @@ TEST_CASE("CardStore keeps an AI card's type and prompt through every write", "[
   f.db.exec("DELETE FROM cards_fts;");
   holder::index::Reindexer(f.db).run();
   live();
+}
+
+TEST_CASE("A conversation keeps its cards together and hides no plain card", "[card][card-types]") {
+  TagFixture f("Body");
+  const auto make = [&](const std::string& id,
+                        const std::optional<std::string>& type,
+                        const std::optional<std::string>& parent) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = id;
+    card.created_at = card.updated_at = 1;
+    card.card_type = type;
+    card.parent_card_id = parent;
+    f.store.create(card, "text");
+  };
+  const std::string chat = "0c000000-0000-4000-8000-000000000001";
+  const std::string first = "0c000000-0000-4000-8000-000000000002";
+  const std::string second = "0c000000-0000-4000-8000-000000000003";
+  const std::string third = "0c000000-0000-4000-8000-000000000004";
+  const std::string plain = "0c000000-0000-4000-8000-000000000005";
+  make(chat, "thread", kTagged);
+  for (const auto& id : {first, second, third})
+    make(id, "ai", chat);
+  const auto live = [&](const std::string& id) {
+    return !f.store.get(id)->deleted_at;
+  };
+  const auto refused = [](const auto& change) {
+    try {
+      change();
+    } catch (const holder::card::CardPlacementError& error) {
+      return error.code() == holder::card::CardPlacementErrorCode::ParentHidesCard;
+    }
+    return false;
+  };
+
+  SECTION("trashing it takes its cards, and restoring it brings back only those") {
+    f.store.trash(first, 2);
+    // Promote, the default, would leave replies without their conversation.
+    f.store.trash(chat, 3);
+    CHECK_FALSE(live(chat));
+    CHECK_FALSE(live(second));
+    CHECK_FALSE(live(third));
+    f.store.restore(chat, 4);
+    CHECK(live(chat));
+    CHECK_FALSE(live(first));
+    CHECK(live(second));
+    CHECK(live(third));
+    CHECK(f.store.get(second)->parent_card_id == chat);
+    CHECK(f.store.get(second)->sort_key < f.store.get(third)->sort_key);
+    f.store.restore(first, 5);
+    CHECK(f.store.get(first)->sort_key < f.store.get(second)->sort_key);
+    // The files agree with the database.
+    holder::store::Rebuilder(f.db, &f.fts)
+        .rebuild_project(*holder::project::ProjectRepo(f.db).get("proj-1"));
+    for (const auto& id : {chat, first, second, third})
+      CHECK(live(id));
+  }
+
+  SECTION("the card above it can go with or without it") {
+    f.store.trash(kTagged, 2);
+    CHECK(live(chat));
+    CHECK_FALSE(f.store.get(chat)->parent_card_id);
+    CHECK(f.store.get(first)->parent_card_id == chat);
+    f.store.restore(kTagged, 3);
+    f.store.move(chat, true, kTagged, std::nullopt, 4);
+    f.store.trash(kTagged, 5, holder::card::TrashChildren::TrashSubtree);
+    CHECK_FALSE(live(chat));
+    f.store.restore(chat, 6);
+    CHECK(live(chat));
+    CHECK(live(third));
+    CHECK_FALSE(live(kTagged));
+  }
+
+  SECTION("a plain card can't go in it") {
+    CHECK(refused([&] {
+      make(plain, std::nullopt, chat);
+    }));
+    CHECK(refused([&] {
+      make(plain, std::nullopt, first);
+    }));
+    make(plain, std::nullopt, std::nullopt);
+    CHECK(refused([&] {
+      f.store.move(plain, true, chat, std::nullopt, 2);
+    }));
+    using Intent = holder::card::CardPlacementIntent;
+    CHECK(refused([&] {
+      f.store.move_to("proj-1", plain, {Intent::Into, first}, 2);
+    }));
+    CHECK(refused([&] {
+      f.store.move_to("proj-1", plain, {Intent::After, first}, 2);
+    }));
+    CHECK_FALSE(f.store.get(plain)->parent_card_id);
+  }
+
+  SECTION("a plain card that another version left in it is moved out") {
+    make(plain, std::nullopt, std::nullopt);
+    f.db.exec("UPDATE cards SET parent_card_id = '" + first + "' WHERE card_id = '" + plain + "';");
+    const auto plan = f.store.repair_hierarchy("proj-1", 2);
+    CHECK(plan.moved_card_ids == std::vector<std::string>{plain});
+    CHECK(f.store.get(plain)->parent_card_id == kTagged);
+    CHECK(f.store.plan_hierarchy_repair("proj-1").moved_card_ids.empty());
+    // Under a type from a newer version it stays: that version may show both.
+    f.db.exec(
+        "UPDATE cards SET card_type = 'hologram' WHERE card_id = '" + std::string(kTagged) + "';"
+    );
+    CHECK(f.store.plan_hierarchy_repair("proj-1").moved_card_ids.empty());
+  }
 }

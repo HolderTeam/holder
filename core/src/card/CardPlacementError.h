@@ -16,6 +16,7 @@ enum class CardPlacementErrorCode {
   InvalidMoveIntent,
   AlreadyAtProjectRoot,
   MissingTargetCardId,
+  ParentHidesCard,
 };
 
 inline const char* card_placement_error_name(CardPlacementErrorCode code) {
@@ -36,6 +37,8 @@ inline const char* card_placement_error_name(CardPlacementErrorCode code) {
     return "already_at_project_root";
   case CardPlacementErrorCode::MissingTargetCardId:
     return "missing_target_card_id";
+  case CardPlacementErrorCode::ParentHidesCard:
+    return "parent_hides_card";
   }
   return "invalid_move_intent"; // LCOV_EXCL_LINE
 }

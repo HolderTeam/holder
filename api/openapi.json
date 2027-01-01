@@ -10189,7 +10189,7 @@
       },
       "post": {
         "summary": "Create a card.",
-        "description": "Fails with NotFound when the project or the parent does not exist.",
+        "description": "Fails with NotFound when the project or the parent does not exist. A parent that is a conversation or an AI\ncard is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.",
         "parameters": [
           {
             "name": "project_id",
@@ -10381,7 +10381,7 @@
       },
       "patch": {
         "summary": "Change a card.",
-        "description": "Each field left out keeps its value, and an update that leaves every field out changes nothing. The title and\ncontent are written first, then the parent and place, each as its own change in the project's history. A card\nin the trash or in another project is not found, and neither is a new parent that does not exist or is in the\ntrash; a parent under the card itself is an InvalidMove.\n\nA new title or content needs base_revision, the revision it was written from. When the card has changed since,\nboth changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to\nthe same lines or lines next to each other, two different new titles, and a revision Holder can't find are a\nConflict, and nothing is saved: read the card again and redo the change.",
+        "description": "Each field left out keeps its value, and an update that leaves every field out changes nothing. The title and\ncontent are written first, then the parent and place, each as its own change in the project's history. A card\nin the trash or in another project is not found, and neither is a new parent that does not exist or is in the\ntrash; a parent under the card itself, or a conversation or AI card as the parent of a plain card, is an\nInvalidMove.\n\nA new title or content needs base_revision, the revision it was written from. When the card has changed since,\nboth changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to\nthe same lines or lines next to each other, two different new titles, and a revision Holder can't find are a\nConflict, and nothing is saved: read the card again and redo the change.",
         "parameters": [
           {
             "name": "project_id",
@@ -10495,7 +10495,7 @@
       },
       "delete": {
         "summary": "Move a card to the trash.",
-        "description": "The card and every card that changes with it are written as one change in the project's history. A card already\nin the trash, or in another project, is not found. Returns the card as it is in the trash.",
+        "description": "The card and every card that changes with it are written as one change in the project's history. A card already\nin the trash, or in another project, is not found. A conversation always takes its cards with it, whatever\nchildren says. Returns the card as it is in the trash.",
         "parameters": [
           {
             "name": "project_id",
@@ -11801,7 +11801,7 @@
     "/projects/{project_id}/cards/{card_id}/move": {
       "post": {
         "summary": "Move a card in its project's hierarchy.",
-        "description": "When the card's new neighbours leave no room between their places, nearby siblings are re-spaced in the same\nchange, keeping their order; other cards' sort_key values a caller holds may then be out of date. A card in the\ntrash or in another project is not found, and neither is a target or parent that does not exist or is in the\ntrash. A move that changes nothing writes nothing.",
+        "description": "When the card's new neighbours leave no room between their places, nearby siblings are re-spaced in the same\nchange, keeping their order; other cards' sort_key values a caller holds may then be out of date. A card in the\ntrash or in another project is not found, and neither is a target or parent that does not exist or is in the\ntrash. A plain card can't go in a conversation or under an AI card, which the main views don't show: that is an\nInvalidMove. A move that changes nothing writes nothing.",
         "parameters": [
           {
             "name": "project_id",
@@ -12391,7 +12391,7 @@
     "/projects/{project_id}/cards/{card_id}/restore": {
       "post": {
         "summary": "Restore a card from the trash.",
-        "description": "Restores this card only. It returns to its parent when that parent is live and reachable, otherwise to its\nnearest live, reachable ancestor or the top level. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
+        "description": "Restores this card only, except that a conversation brings back the cards trashed with it. It returns to its\nparent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top\nlevel. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
         "parameters": [
           {
             "name": "project_id",

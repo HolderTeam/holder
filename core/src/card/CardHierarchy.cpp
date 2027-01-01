@@ -1,5 +1,6 @@
 #include "card/CardHierarchy.h"
 #include "card/CardPlacementError.h"
+#include "card/CardTypes.h"
 
 #include <algorithm>
 #include <cctype>
@@ -26,7 +27,7 @@ ParentResolution find_reachable_parent(const Card& card, FindCard find) {
     if (!visited.insert(*next).second) return {.parent_id = std::nullopt, .cycle = true};
     const auto ancestor = find(*next);
     if (!ancestor || ancestor->project_id != card.project_id) return {};
-    if (ancestor->deleted_at) {
+    if (ancestor->deleted_at || hides_card(*ancestor, card)) {
       candidate.reset();
     } else if (!candidate) {
       candidate = ancestor->card_id;
@@ -135,6 +136,14 @@ std::vector<Card> insert_block(
 }
 } // namespace
 
+bool hides_card(const Card& parent, const Card& card) {
+  const auto known = std::ranges::any_of(kCardTypes, [&](const CardType& type) {
+    return type.name == parent.card_type.value_or("");
+  });
+  return known && !has_trait(parent.card_type, CardTrait::Listed) &&
+         has_trait(card.card_type, CardTrait::Listed);
+}
+
 bool card_tree_less(const Card& a, const Card& b) {
   if (a.sort_key != b.sort_key) return a.sort_key < b.sort_key;
   return a.card_id < b.card_id;
@@ -166,6 +175,10 @@ std::optional<std::string> reachable_card_parent(CardRepo& repo, const Card& car
 
 void validate_card_parent(CardRepo& repo, const Card& card) {
   if (reachable_card_parent(repo, card) != card.parent_card_id) {
+    const auto parent = repo.get(*card.parent_card_id);
+    if (parent && parent->project_id == card.project_id && !parent->deleted_at &&
+        hides_card(*parent, card))
+      throw CardPlacementError(CardPlacementErrorCode::ParentHidesCard);
     throw CardPlacementError(CardPlacementErrorCode::TargetNotFound);
   }
 }
@@ -241,7 +254,7 @@ HierarchyRepairPlan plan_hierarchy_repair(
     const auto& destination = resolution.parent_id;
     const auto* parent = find(*card.parent_card_id);
     // A card under a live parent moves, if at all, with that parent's branch.
-    if (parent && !parent->deleted_at) continue;
+    if (parent && !parent->deleted_at && !hides_card(*parent, card)) continue;
     if (fixed_card_ids.contains(id)) continue;
     // Anchor on the hidden ancestor that sits among the destination's children, so the branch
     // returns to the place it held there.

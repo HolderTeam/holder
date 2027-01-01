@@ -4553,9 +4553,11 @@ int holder_list_cards(
 );
 
 /* Create a card.
- * Fails with NotFound when the project or the parent does not exist.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * Fails with NotFound when the project or the parent does not exist. A parent that is a
+ * conversation or an AI card is an InvalidArgument: the main views don't show those, so they
+ * wouldn't show the card either. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_create_card(
     holder_context* context,
@@ -4570,7 +4572,8 @@ int holder_create_card(
  * Each field left out keeps its value, and an update that leaves every field out changes nothing.
  * The title and content are written first, then the parent and place, each as its own change in the
  * project's history. A card in the trash or in another project is not found, and neither is a new
- * parent that does not exist or is in the trash; a parent under the card itself is an InvalidMove.
+ * parent that does not exist or is in the trash; a parent under the card itself, or a conversation
+ * or AI card as the parent of a plain card, is an InvalidMove.
  *
  * A new title or content needs base_revision, the revision it was written from. When the card has
  * changed since, both changes are merged as Git merges a file, so the card returned may hold more
@@ -4623,11 +4626,12 @@ typedef enum holder_trash_card_children {
 
 /* Move a card to the trash.
  * The card and every card that changes with it are written as one change in the project's history.
- * A card already in the trash, or in another project, is not found. Returns the card as it is in
- * the trash. children: promote moves the card's live children into its place among its siblings,
- * keeping their own descendants; trash_subtree moves every live descendant to the trash with it.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
- * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * A card already in the trash, or in another project, is not found. A conversation always takes its
+ * cards with it, whatever children says. Returns the card as it is in the trash. children: promote
+ * moves the card's live children into its place among its siblings, keeping their own descendants;
+ * trash_subtree moves every live descendant to the trash with it. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_trash_card(
     holder_context* context,
@@ -4640,13 +4644,13 @@ int holder_trash_card(
 );
 
 /* Restore a card from the trash.
- * Restores this card only. It returns to its parent when that parent is live and reachable,
- * otherwise to its nearest live, reachable ancestor or the top level. Children promoted when it was
- * trashed stay where they are; descendants trashed with it stay in the trash, and come back under
- * it when restored. A card in another project is not found, and one that is not in the trash is a
- * Conflict. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
- * HOLDER_ERROR_REPOSITORY_LOCKED.
+ * Restores this card only, except that a conversation brings back the cards trashed with it. It
+ * returns to its parent when that parent is live and reachable, otherwise to its nearest live,
+ * reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
+ * descendants trashed with it stay in the trash, and come back under it when restored. A card in
+ * another project is not found, and one that is not in the trash is a Conflict. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,
+ * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_restore_card(
     holder_context* context,
@@ -4661,9 +4665,11 @@ int holder_restore_card(
  * When the card's new neighbours leave no room between their places, nearby siblings are re-spaced
  * in the same change, keeping their order; other cards' sort_key values a caller holds may then be
  * out of date. A card in the trash or in another project is not found, and neither is a target or
- * parent that does not exist or is in the trash. A move that changes nothing writes nothing.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * parent that does not exist or is in the trash. A plain card can't go in a conversation or under
+ * an AI card, which the main views don't show: that is an InvalidMove. A move that changes nothing
+ * writes nothing. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_INVALID_MOVE,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_move_card(
     holder_context* context,

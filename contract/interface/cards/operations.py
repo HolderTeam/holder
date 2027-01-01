@@ -234,7 +234,8 @@ def register(contract: Contract) -> None:
         mcp=McpTool(receipt_fields=("card_id",)),
         doc="""Create a card.
 
-        Fails with NotFound when the project or the parent does not exist.
+        Fails with NotFound when the project or the parent does not exist. A parent that is a conversation or an AI
+        card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
         """,
         errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="card",
@@ -250,7 +251,8 @@ def register(contract: Contract) -> None:
         Each field left out keeps its value, and an update that leaves every field out changes nothing. The title and
         content are written first, then the parent and place, each as its own change in the project's history. A card
         in the trash or in another project is not found, and neither is a new parent that does not exist or is in the
-        trash; a parent under the card itself is an InvalidMove.
+        trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card, is an
+        InvalidMove.
 
         A new title or content needs base_revision, the revision it was written from. When the card has changed since,
         both changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to
@@ -292,7 +294,8 @@ def register(contract: Contract) -> None:
         doc="""Move a card to the trash.
 
         The card and every card that changes with it are written as one change in the project's history. A card already
-        in the trash, or in another project, is not found. Returns the card as it is in the trash.
+        in the trash, or in another project, is not found. A conversation always takes its cards with it, whatever
+        children says. Returns the card as it is in the trash.
         """,
         errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         parameters=(
@@ -316,8 +319,9 @@ def register(contract: Contract) -> None:
         name="restore_card",
         doc="""Restore a card from the trash.
 
-        Restores this card only. It returns to its parent when that parent is live and reachable, otherwise to its
-        nearest live, reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
+        Restores this card only, except that a conversation brings back the cards trashed with it. It returns to its
+        parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top
+        level. Children promoted when it was trashed stay where they are;
         descendants trashed with it stay in the trash, and come back under it when restored. A card in another
         project is not found, and one that is not in the trash is a Conflict.
         """,
@@ -334,7 +338,8 @@ def register(contract: Contract) -> None:
         When the card's new neighbours leave no room between their places, nearby siblings are re-spaced in the same
         change, keeping their order; other cards' sort_key values a caller holds may then be out of date. A card in the
         trash or in another project is not found, and neither is a target or parent that does not exist or is in the
-        trash. A move that changes nothing writes nothing.
+        trash. A plain card can't go in a conversation or under an AI card, which the main views don't show: that is an
+        InvalidMove. A move that changes nothing writes nothing.
         """,
         errors=[NotFound, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
     )
