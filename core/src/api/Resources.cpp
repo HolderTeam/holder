@@ -14,9 +14,9 @@
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
 #include "resource/TranslationStore.h"
+#include "text/Ascii.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <mutex>
 #include <optional>
@@ -123,7 +123,7 @@ std::vector<Resource> list(holder_context& context, const std::string& project_i
 // An ID names the resource's file, so it holds nothing a path could read differently.
 void check_id(const std::string& resource_id) {
   const auto allowed = [](unsigned char c) {
-    return std::isalnum(c) || c == '-' || c == '_';
+    return holder::text::ascii::is_letter_or_digit(c) || c == '-' || c == '_';
   };
   if (!std::all_of(resource_id.begin(), resource_id.end(), allowed))
     throw InvalidArgument("a resource ID holds only ASCII letters, digits, - and _");

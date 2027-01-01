@@ -18,6 +18,7 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "sync/ProjectSyncOperation.h"
+#include "text/Ascii.h"
 #include "text/Unicode.h"
 
 #include <nlohmann/json.hpp>
@@ -25,7 +26,6 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
 #include <stdexcept>
 #include <utility>
 
@@ -175,7 +175,7 @@ std::optional<std::string> refusal(const std::string& message) {
   }
   std::string lower = message;
   std::ranges::transform(lower, lower.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
+    return static_cast<char>(holder::text::ascii::to_lower(c));
   });
   // So do Forgejo and Gitea, to somebody who could have made it.
   if (lower.find("push to create") != std::string::npos) return no_repository;

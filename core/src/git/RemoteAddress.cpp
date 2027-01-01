@@ -1,8 +1,9 @@
 #include "git/RemoteAddress.h"
 
+#include "text/Ascii.h"
+
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <charconv>
 #include <iterator>
 #include <string_view>
@@ -10,7 +11,9 @@
 namespace holder::git {
 namespace {
 
-char lower(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+char lower(char c) {
+  return static_cast<char>(holder::text::ascii::to_lower(static_cast<unsigned char>(c)));
+}
 
 struct Address {
   std::string scheme; // "ssh", "https" and so on; empty for anything not on a server.
@@ -136,7 +139,7 @@ std::string with_known_name(const std::string& url) {
 
 std::vector<std::string> other_spellings(const std::string& host) {
   const auto digit = [](char c) {
-    return std::isdigit(static_cast<unsigned char>(c)) != 0;
+    return holder::text::ascii::is_digit(static_cast<unsigned char>(c));
   };
   if (std::ranges::all_of(host, [&](char c) {
         return digit(c) || c == '.';
@@ -168,7 +171,8 @@ std::vector<std::string> other_spellings(const std::string& host) {
   const auto end = std::min(host.find('%'), host.size());
   auto capitals = host;
   for (std::size_t i = 0; i < end; ++i)
-    capitals[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(host[i])));
+    capitals[i] = static_cast<char>(holder::text::ascii::to_upper(static_cast<unsigned char>(host[i]
+    )));
   if (capitals != host) return {capitals};
   // An IPv6 address without letters: a part shorter than four digits can start with a zero.
   for (std::size_t i = 0; i < end; ++i) {

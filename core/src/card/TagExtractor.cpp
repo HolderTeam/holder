@@ -1,11 +1,11 @@
 #include "card/TagExtractor.h"
 
 #include "card/CardTypes.h"
+#include "text/Ascii.h"
 
 #include <md4c.h>
 
 #include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <optional>
 #include <set>
@@ -64,7 +64,7 @@ bool looks_like_hex_color(const std::string& candidate) {
 
 std::string to_lower(std::string value) {
   std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
+    return static_cast<char>(holder::text::ascii::to_lower(c));
   });
   return value;
 }
@@ -183,12 +183,12 @@ std::vector<TagOccurrence> extract_tag_occurrences(const std::string& markdown_b
 }
 
 bool is_valid_tag(const std::string& tag) {
-  if (tag.empty() || !std::isalpha(static_cast<unsigned char>(tag[0]))) {
+  if (tag.empty() || !holder::text::ascii::is_letter(static_cast<unsigned char>(tag[0]))) {
     return false;
   }
   for (char c : tag) {
     const auto uc = static_cast<unsigned char>(c);
-    if (!(std::isalnum(uc) || c == '_' || c == '/' || c == '-')) {
+    if (!(holder::text::ascii::is_letter_or_digit(uc) || c == '_' || c == '/' || c == '-')) {
       return false;
     }
   }

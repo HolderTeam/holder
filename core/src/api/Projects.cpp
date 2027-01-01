@@ -29,11 +29,11 @@
 #include "resource/LocationRepo.h"
 #include "sync/ProjectSyncOperation.h"
 #include "sync/UnreadProject.h"
+#include "text/Ascii.h"
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -78,7 +78,7 @@ holder::model::Project find(holder_context& context, const std::string& project_
 std::string lowered(std::string_view text) {
   std::string out;
   for (const char c : text)
-    out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    out.push_back(static_cast<char>(holder::text::ascii::to_lower(static_cast<unsigned char>(c))));
   return out;
 } // LCOV_EXCL_LINE - GCC unwind continuation only; body remains measured.
 

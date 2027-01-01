@@ -7,11 +7,11 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
+#include "text/Ascii.h"
 
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -109,7 +109,7 @@ bool waits_for_first_pull(const Project& project) {
 bool is_called_home(const std::string& name) {
   const std::string_view home = holder::contract::HOME_PROJECT_NAME;
   return std::ranges::equal(name, home, [](unsigned char a, unsigned char b) {
-    return std::tolower(a) == std::tolower(b);
+    return holder::text::ascii::to_lower(a) == holder::text::ascii::to_lower(b);
   });
 }
 

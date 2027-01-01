@@ -20,12 +20,12 @@
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
+#include "text/Ascii.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
-#include <cctype>
 #include <exception>
 #include <map>
 #include <memory>
@@ -199,7 +199,7 @@ const char* kind_name(HistoryAffectedObjectKind kind) {
 void check_cursor(const std::optional<std::string>& cursor) {
   if (!cursor || cursor->empty()) return;
   if (cursor->size() != 40 || !std::ranges::all_of(*cursor, [](unsigned char ch) {
-        return std::isxdigit(ch) != 0;
+        return holder::text::ascii::is_hex_digit(ch);
       }))
     throw InvalidArgument("cursor must be a full commit OID");
 }
@@ -362,7 +362,7 @@ std::string history_revision(
 ) {
   if (reference.size() < 8 || reference.size() > 40 ||
       !std::ranges::all_of(reference, [](unsigned char ch) {
-        return std::isxdigit(ch) != 0;
+        return holder::text::ascii::is_hex_digit(ch);
       }))
     throw InvalidArgument(parameter + " must be an 8-40 character hexadecimal revision reference");
   holder::git::GitRepo repo;

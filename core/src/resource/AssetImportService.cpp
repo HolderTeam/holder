@@ -15,9 +15,9 @@
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceRepo.h"
+#include "text/Ascii.h"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
@@ -40,7 +40,7 @@ std::string utf8_text(const std::filesystem::path& path) {
 std::string lower_extension(const std::filesystem::path& path) {
   auto extension = utf8_text(path.extension());
   std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) {
-    return static_cast<char>(std::tolower(ch));
+    return static_cast<char>(holder::text::ascii::to_lower(ch));
   });
   return extension;
 }

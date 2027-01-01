@@ -15,6 +15,7 @@
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceStore.h"
 #include "resource/TranslationStore.h"
+#include "text/Ascii.h"
 
 #include <nlohmann/json.hpp>
 
@@ -105,7 +106,7 @@ std::string automatic_id(
 ) {
   std::string tag = target;
   std::ranges::transform(tag, tag.begin(), [](unsigned char ch) {
-    return static_cast<char>(std::tolower(ch));
+    return static_cast<char>(holder::text::ascii::to_lower(ch));
   });
   const auto key = std::string(
                        suppressed ? "holder.translation.suppressed." : "holder.translation."
@@ -165,7 +166,9 @@ std::string canonical_language_tag(std::string tag) {
     for (auto i = start; i < end; ++i) {
       const auto ch = static_cast<unsigned char>(tag[i]);
       const bool upper = !first && !extension && (length == 2 || (length == 4 && i == start));
-      tag[i] = static_cast<char>(upper ? std::toupper(ch) : std::tolower(ch));
+      tag[i] = static_cast<char>(
+          upper ? holder::text::ascii::to_upper(ch) : holder::text::ascii::to_lower(ch)
+      );
     }
     if (length == 1) extension = true;
     first = false;

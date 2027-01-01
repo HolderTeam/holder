@@ -6,9 +6,9 @@
 #include "identity/Uuid.h"
 #include "message/DeviceRequestText.h"
 #include "message/SshPublicKey.h"
+#include "text/Ascii.h"
 
 #include <algorithm>
-#include <cctype>
 #include <iterator>
 #include <optional>
 #include <string>
@@ -60,7 +60,7 @@ DeviceRequestReadingStatus to_contract(DeviceRequestTextStatus status) {
 // Hosts' repository names ignore case.
 bool same_repository(const std::string& a, const std::string& b) {
   return std::ranges::equal(a, b, [](unsigned char x, unsigned char y) {
-    return std::tolower(x) == std::tolower(y);
+    return holder::text::ascii::to_lower(x) == holder::text::ascii::to_lower(y);
   });
 }
 

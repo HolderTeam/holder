@@ -1,11 +1,11 @@
 #include "resource/DocumentTitle.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceStore.h"
+#include "text/Ascii.h"
 #include "text/Segment.h"
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <regex>
 
 namespace holder::resource {
@@ -34,7 +34,7 @@ std::string filename_title(std::string_view name) {
   if (title.size() >= 4) {
     auto extension = title.substr(title.size() - 4);
     std::ranges::transform(extension, extension.begin(), [](unsigned char ch) {
-      return static_cast<char>(std::tolower(ch));
+      return static_cast<char>(holder::text::ascii::to_lower(ch));
     });
     if (extension == ".pdf") title.resize(title.size() - 4);
   }
@@ -55,7 +55,7 @@ bool meaningful(const std::string& title, bool from_user) {
   if (from_user ? std::ranges::none_of(
                       title,
                       [](unsigned char ch) {
-                        return ch >= 128 || std::isalpha(ch);
+                        return ch >= 128 || holder::text::ascii::is_letter(ch);
                       }
                   )
                 : holder::text::letter_count(title) == 0)
@@ -70,7 +70,7 @@ bool meaningful(const std::string& title, bool from_user) {
   );
   auto folded = title;
   std::ranges::transform(folded, folded.begin(), [](unsigned char ch) {
-    return static_cast<char>(std::tolower(ch));
+    return static_cast<char>(holder::text::ascii::to_lower(ch));
   });
   return !folded.ends_with(".pdf") && !folded.starts_with("microsoft word -") &&
          !folded.starts_with("microsoft powerpoint -") && !std::regex_match(title, placeholder) &&
