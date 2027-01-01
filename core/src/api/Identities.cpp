@@ -58,6 +58,15 @@ ClaimReference reference(const model::ClaimReference& ref) {
   return {Kind::Claim, ref.object_id};
 }
 
+std::optional<std::variant<model::ClaimFrom, model::ClaimUntil>> period(
+    const std::optional<ClaimValidity>& validity
+) {
+  if (!validity) return std::nullopt;
+  if (const auto* from = std::get_if<ClaimFrom>(&*validity))
+    return model::ClaimFrom{from->valid_from, from->duration_seconds};
+  return model::ClaimUntil{std::get<ClaimUntil>(*validity).valid_until};
+}
+
 model::Claim assertion(const std::string& project_id, const NewClaim& input) {
   model::Claim out;
   out.project_id = project_id;
@@ -77,12 +86,7 @@ model::Claim assertion(const std::string& project_id, const NewClaim& input) {
     const auto& target = std::get<ClaimRelationship>(input.value).target;
     out.value = model::ClaimRelationship{reference(target.object_type, target.object_id)};
   }
-  if (input.validity) {
-    if (const auto* from = std::get_if<ClaimFrom>(&*input.validity))
-      out.validity = model::ClaimFrom{from->valid_from, from->duration_seconds};
-    else
-      out.validity = model::ClaimUntil{std::get<ClaimUntil>(*input.validity).valid_until};
-  }
+  out.validity = period(input.validity);
   out.asserted_by = input.asserted_by;
   if (input.source) out.source = reference(input.source->object_type, input.source->object_id);
   out.corrects = input.corrects;
@@ -685,6 +689,39 @@ Claim confirm_git_author(
   claim.source = confirmation.source;
   claim.asserted_by = confirmation.asserted_by;
   return add_claim(context, std::move(project_id), claim);
+}
+
+GitAuthorReviewResult apply_git_author_review(
+    holder_context& context,
+    std::string project_id,
+    const GitAuthorReview& review
+) {
+  if ((review.action == GitAuthorReviewAction::Link) == review.previous_claim_id.has_value())
+    throw InvalidArgument("only corrections and withdrawals require a previous claim");
+  if (review.action == GitAuthorReviewAction::Withdraw) {
+    if (review.identity_id || review.new_name || review.validity || review.asserted_by ||
+        review.source)
+      throw InvalidArgument("a withdrawal cannot add any new assertions");
+  } else if (review.identity_id.has_value() == review.new_name.has_value()) {
+    throw InvalidArgument("choose one existing person or give one new name");
+  }
+  identity::AuthorReview change;
+  change.expected_head_oid = review.expected_head_oid;
+  for (const auto& pair : review.authors)
+    change.authors.push_back({pair.name, pair.email, pair.expected_claim_ids});
+  change.previous_claim_id = review.previous_claim_id;
+  change.identity_id = review.identity_id;
+  change.new_name = review.new_name;
+  change.validity = period(review.validity);
+  change.asserted_by = review.asserted_by;
+  if (review.source)
+    change.source = reference(review.source->object_type, review.source->object_id);
+  return with_people(context, [&](auto& store) {
+    GitAuthorReviewResult result;
+    for (const auto& record : store.apply_author_review(project_id, change, now_epoch_seconds()))
+      result.changes.push_back(claim_result(record));
+    return result;
+  });
 }
 
 Page<Claim> list_git_author_claims(

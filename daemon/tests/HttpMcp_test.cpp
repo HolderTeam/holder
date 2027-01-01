@@ -130,6 +130,7 @@ TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[ht
   CHECK(tool_named("add_claim") == tools.end());
   CHECK(tool_named("add_resource_attribution") == tools.end());
   CHECK(tool_named("confirm_git_author") == tools.end());
+  CHECK(tool_named("apply_git_author_review") == tools.end());
   CHECK(tool_named("propose_identity_match") == tools.end());
   CHECK(tool_named("decide_identity_match") == tools.end());
   CHECK(tool_named("withdraw_claim") == tools.end());

@@ -1886,6 +1886,28 @@ template <> struct codec<holder::contract::MyCommitAuthorChoiceMode> {
   }
 };
 
+template <> struct codec<holder::contract::GitAuthorReviewAction> {
+  static json encode(holder::contract::GitAuthorReviewAction value) {
+    switch (value) {
+    case holder::contract::GitAuthorReviewAction::Link:
+      return "link";
+    case holder::contract::GitAuthorReviewAction::Correct:
+      return "correct";
+    case holder::contract::GitAuthorReviewAction::Withdraw:
+      return "withdraw";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::GitAuthorReviewAction decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "link") return holder::contract::GitAuthorReviewAction::Link;
+    if (text == "correct") return holder::contract::GitAuthorReviewAction::Correct;
+    if (text == "withdraw") return holder::contract::GitAuthorReviewAction::Withdraw;
+    throw std::invalid_argument("must be one of link, correct, withdraw");
+  }
+};
+
 template <> struct codec<holder::contract::IdentityMatchReviewDecision> {
   static json encode(holder::contract::IdentityMatchReviewDecision value) {
     switch (value) {
@@ -2551,6 +2573,10 @@ template <> struct codec<holder::contract::GitContributorPage> {
   static json encode(const holder::contract::GitContributorPage& value);
   static holder::contract::GitContributorPage decode(const json& value);
 };
+template <> struct codec<holder::contract::GitAuthorReviewResult> {
+  static json encode(const holder::contract::GitAuthorReviewResult& value);
+  static holder::contract::GitAuthorReviewResult decode(const json& value);
+};
 template <> struct codec<holder::contract::GitAuthorResolution> {
   static json encode(const holder::contract::GitAuthorResolution& value);
   static holder::contract::GitAuthorResolution decode(const json& value);
@@ -2918,6 +2944,14 @@ template <> struct codec<holder::contract::NewClaim> {
 template <> struct codec<holder::contract::GitAuthorConfirmation> {
   static json encode(const holder::contract::GitAuthorConfirmation& value);
   static holder::contract::GitAuthorConfirmation decode(const json& value);
+};
+template <> struct codec<holder::contract::ReviewedGitAuthor> {
+  static json encode(const holder::contract::ReviewedGitAuthor& value);
+  static holder::contract::ReviewedGitAuthor decode(const json& value);
+};
+template <> struct codec<holder::contract::GitAuthorReview> {
+  static json encode(const holder::contract::GitAuthorReview& value);
+  static holder::contract::GitAuthorReview decode(const json& value);
 };
 template <> struct codec<holder::contract::IdentityMatchProposal> {
   static json encode(const holder::contract::IdentityMatchProposal& value);
@@ -13021,6 +13055,29 @@ inline holder::contract::GitContributorPage codec<holder::contract::GitContribut
   return out;
 }
 
+inline json codec<holder::contract::GitAuthorReviewResult>::encode(
+    const holder::contract::GitAuthorReviewResult& value
+) {
+  json result = json::object();
+  result["changes"] = codec<std::vector<holder::contract::Claim>>::encode(value.changes);
+  return result;
+}
+inline holder::contract::GitAuthorReviewResult codec<
+    holder::contract::GitAuthorReviewResult>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitAuthorReviewResult object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "changes")
+      throw std::invalid_argument("GitAuthorReviewResult has no field " + it.key());
+  holder::contract::GitAuthorReviewResult out;
+  if (value.contains("changes") && !value.at("changes").is_null()) {
+    const auto& item = value.at("changes");
+    out.changes = decode_field<std::vector<holder::contract::Claim>>(item, "changes");
+  } else {
+    throw std::invalid_argument("changes is required and must not be null");
+  }
+  return out;
+}
+
 inline json codec<holder::contract::GitAuthorResolution>::encode(
     const holder::contract::GitAuthorResolution& value
 ) {
@@ -18094,6 +18151,160 @@ inline holder::contract::GitAuthorConfirmation codec<
         1,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  return out;
+}
+
+inline json codec<holder::contract::ReviewedGitAuthor>::encode(
+    const holder::contract::ReviewedGitAuthor& value
+) {
+  json result = json::object();
+  result["name"] = codec<std::string>::encode(value.name);
+  result["email"] = codec<std::string>::encode(value.email);
+  result["expected_claim_ids"] = codec<std::vector<std::string>>::encode(value.expected_claim_ids);
+  return result;
+}
+inline holder::contract::ReviewedGitAuthor codec<holder::contract::ReviewedGitAuthor>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a ReviewedGitAuthor object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "name" && it.key() != "email" && it.key() != "expected_claim_ids")
+      throw std::invalid_argument("ReviewedGitAuthor has no field " + it.key());
+  holder::contract::ReviewedGitAuthor out;
+  if (value.contains("name") && !value.at("name").is_null()) {
+    const auto& item = value.at("name");
+    out.name = check_text(
+        decode_field<std::string>(item, "name"),
+        "name",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("name is required and must not be null");
+  }
+  if (value.contains("email") && !value.at("email").is_null()) {
+    const auto& item = value.at("email");
+    out.email = check_text(
+        decode_field<std::string>(item, "email"),
+        "email",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("email is required and must not be null");
+  }
+  if (value.contains("expected_claim_ids") && !value.at("expected_claim_ids").is_null()) {
+    const auto& item = value.at("expected_claim_ids");
+    out.expected_claim_ids = check_text_items(
+        decode_field<std::vector<std::string>>(item, "expected_claim_ids"),
+        "expected_claim_ids"
+    );
+  } else {
+    throw std::invalid_argument("expected_claim_ids is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::GitAuthorReview>::encode(
+    const holder::contract::GitAuthorReview& value
+) {
+  json result = json::object();
+  result["action"] = codec<holder::contract::GitAuthorReviewAction>::encode(value.action);
+  result["expected_head_oid"] = codec<std::string>::encode(value.expected_head_oid);
+  result["authors"] = codec<std::vector<holder::contract::ReviewedGitAuthor>>::encode(value.authors
+  );
+  result["previous_claim_id"] = value.previous_claim_id
+                                    ? codec<std::string>::encode(*value.previous_claim_id)
+                                    : json(nullptr);
+  result["identity_id"] = value.identity_id ? codec<std::string>::encode(*value.identity_id)
+                                            : json(nullptr);
+  result["new_name"] = value.new_name ? codec<std::string>::encode(*value.new_name) : json(nullptr);
+  result["validity"] = value.validity
+                           ? codec<holder::contract::ClaimValidity>::encode(*value.validity)
+                           : json(nullptr);
+  result["asserted_by"] = value.asserted_by ? codec<std::string>::encode(*value.asserted_by)
+                                            : json(nullptr);
+  result["source"] = value.source ? codec<holder::contract::ClaimReference>::encode(*value.source)
+                                  : json(nullptr);
+  return result;
+}
+inline holder::contract::GitAuthorReview codec<holder::contract::GitAuthorReview>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitAuthorReview object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "action" && it.key() != "expected_head_oid" && it.key() != "authors" &&
+        it.key() != "previous_claim_id" && it.key() != "identity_id" && it.key() != "new_name" &&
+        it.key() != "validity" && it.key() != "asserted_by" && it.key() != "source")
+      throw std::invalid_argument("GitAuthorReview has no field " + it.key());
+  holder::contract::GitAuthorReview out;
+  if (value.contains("action") && !value.at("action").is_null()) {
+    const auto& item = value.at("action");
+    out.action = decode_field<holder::contract::GitAuthorReviewAction>(item, "action");
+  } else {
+    throw std::invalid_argument("action is required and must not be null");
+  }
+  if (value.contains("expected_head_oid") && !value.at("expected_head_oid").is_null()) {
+    const auto& item = value.at("expected_head_oid");
+    out.expected_head_oid = check_text(
+        decode_field<std::string>(item, "expected_head_oid"),
+        "expected_head_oid",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("expected_head_oid is required and must not be null");
+  }
+  if (value.contains("authors") && !value.at("authors").is_null()) {
+    const auto& item = value.at("authors");
+    out.authors = decode_field<std::vector<holder::contract::ReviewedGitAuthor>>(item, "authors");
+  } else {
+    throw std::invalid_argument("authors is required and must not be null");
+  }
+  if (value.contains("previous_claim_id") && !value.at("previous_claim_id").is_null()) {
+    const auto& item = value.at("previous_claim_id");
+    out.previous_claim_id = check_text(
+        decode_field<std::string>(item, "previous_claim_id"),
+        "previous_claim_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("new_name") && !value.at("new_name").is_null()) {
+    const auto& item = value.at("new_name");
+    out.new_name = check_text(
+        decode_field<std::string>(item, "new_name"),
+        "new_name",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("validity") && !value.at("validity").is_null()) {
+    const auto& item = value.at("validity");
+    out.validity = decode_field<holder::contract::ClaimValidity>(item, "validity");
+  }
+  if (value.contains("asserted_by") && !value.at("asserted_by").is_null()) {
+    const auto& item = value.at("asserted_by");
+    out.asserted_by = check_text(
+        decode_field<std::string>(item, "asserted_by"),
+        "asserted_by",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (value.contains("source") && !value.at("source").is_null()) {
+    const auto& item = value.at("source");
+    out.source = codec<holder::contract::ClaimReference>::decode(item);
   }
   return out;
 }

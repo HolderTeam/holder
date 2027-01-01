@@ -978,19 +978,15 @@ ORDER BY c.claim_id
   return result;
 }
 
-struct IdentityStore::GitAuthorReader::Impl {
-  Db& db;
-  Access access;
-  platform::Tx snapshot;
+namespace {
+
+// Use exactly the same live evidence for History and the last check before a review write.
+struct AuthorEvidence {
   Statement rows;
   std::map<std::string, std::vector<Claim>> pairs;
-  std::map<std::string, std::optional<std::string>> names;
 
-  Impl(IdentityStore& store, const std::string& project_id)
-      : db(store.db_),
-        access(store, project_id),
-        snapshot(db, platform::Tx::Mode::Read),
-        rows(db, R"sql(
+  AuthorEvidence(Db& db, const std::string& project_id)
+      : rows(db, R"sql(
 SELECT c.record_json FROM claims c INDEXED BY idx_claims_git_author
 CROSS JOIN identities i ON i.project_id = c.project_id AND i.identity_id = c.subject_id
 WHERE c.project_id = ?1 AND c.subject_type = 'identity' AND c.property = 'git_author'
@@ -1014,6 +1010,101 @@ ORDER BY c.claim_id
     }
     return found->second;
   }
+};
+
+} // namespace
+
+std::vector<Claim> IdentityStore::apply_author_review(
+    const std::string& project_id,
+    const AuthorReview& review,
+    std::int64_t now
+) {
+  Access access(*this, project_id);
+  const auto& project = access.project;
+  if (review.authors.empty() || review.authors.size() > 200 ||
+      (review.previous_claim_id && review.authors.size() != 1))
+    throw std::invalid_argument("review one to 200 authors, or one association to change");
+  if (read_authors(project, {}, 1).head_oid != review.expected_head_oid)
+    throw ConflictError("project history changed. Review the commits again.");
+
+  AuthorEvidence live(db_, project_id);
+  std::set<std::string> seen;
+  std::vector<Claim> changes;
+  for (const auto& pair : review.authors) {
+    const auto key = pair.name + " <" + pair.email + ">";
+    if (!author_part(pair.name) || !author_part(pair.email) || fallback_address(pair.email) ||
+        !seen.insert(key).second)
+      throw std::invalid_argument("expected distinct, complete, non-fallback Git authors");
+    std::vector<std::string> ids;
+    for (const auto& claim : live.evidence(key)) {
+      ids.push_back(claim.claim_id);
+      if (claim.claim_id == review.previous_claim_id) {
+        changes.push_back(claim);
+        changes.back().withdrawn = true;
+      }
+    }
+    if (ids != pair.expected_claim_ids)
+      throw ConflictError("the Git author claims changed. Review the evidence again.");
+  }
+  // Corrections can change the person, but only for the original exact author pair.
+  if (review.previous_claim_id && changes.empty())
+    throw ConflictError("the selected claim is not live for this Git author");
+
+  std::vector<Identity> people;
+  auto person = review.identity_id;
+  if (review.new_name) {
+    if (person || text::trim_whitespace(*review.new_name).empty())
+      throw std::invalid_argument("choose one person or supply a nonblank new name");
+    person = generate_id(project.id_scheme);
+    Claim name;
+    name.project_id = project_id;
+    name.claim_id = generate_id(project.id_scheme);
+    name.subject = {"identity", *person};
+    name.property = "known_as";
+    name.value = ClaimText{*review.new_name};
+    name.recorded_at = now;
+    name.asserted_by = review.asserted_by;
+    people.push_back({project_id, *person, now, name.claim_id});
+    changes.push_back(std::move(name));
+  } else if (person) {
+    require_reference(db_, project_id, {"identity", *person});
+  } else if (!review.previous_claim_id) {
+    throw std::invalid_argument("an association needs a person");
+  }
+  if (review.asserted_by) require_reference(db_, project_id, {"identity", *review.asserted_by});
+  if (review.source) require_reference(db_, project_id, *review.source);
+  if (person) {
+    for (const auto& pair : review.authors) {
+      Claim claim;
+      claim.project_id = project_id;
+      claim.claim_id = generate_id(project.id_scheme);
+      claim.subject = {"identity", *person};
+      claim.property = "git_author";
+      claim.value = ClaimText{pair.name + " <" + pair.email + ">"};
+      claim.recorded_at = now;
+      claim.validity = review.validity;
+      claim.asserted_by = review.asserted_by;
+      claim.source = review.source;
+      claim.corrects = review.previous_claim_id;
+      changes.push_back(std::move(claim));
+    }
+  }
+  save_locked(access, people, changes);
+  return changes;
+}
+
+struct IdentityStore::GitAuthorReader::Impl {
+  Db& db;
+  Access access;
+  platform::Tx snapshot;
+  AuthorEvidence live;
+  std::map<std::string, std::optional<std::string>> names;
+
+  Impl(IdentityStore& store, const std::string& project_id)
+      : db(store.db_),
+        access(store, project_id),
+        snapshot(db, platform::Tx::Mode::Read),
+        live(db, project_id) {}
 };
 
 IdentityStore::GitAuthorReader::GitAuthorReader(IdentityStore& store, const std::string& project_id)
@@ -1056,7 +1147,7 @@ GitAuthorMatch IdentityStore::GitAuthorReader::resolve(
   if (fallback_address(email)) return {Reason::Fallback, {}, {}};
   if (!author_part(name) || !author_part(email)) return {Reason::Invalid, {}, {}};
   GitAuthorMatch result;
-  for (const auto& claim : impl_->evidence(name + " <" + email + ">")) {
+  for (const auto& claim : impl_->live.evidence(name + " <" + email + ">")) {
     if (!applies_at(claim, authored_at)) continue;
     result.claim_ids.push_back(claim.claim_id);
     if (result.reason == Reason::NoClaim) {

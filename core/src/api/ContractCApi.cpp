@@ -1161,6 +1161,8 @@ contract::ClaimFrom from_c(const holder_claim_from& value);
 contract::ClaimUntil from_c(const holder_claim_until& value);
 contract::NewClaim from_c(const holder_new_claim& value);
 contract::GitAuthorConfirmation from_c(const holder_git_author_confirmation& value);
+contract::ReviewedGitAuthor from_c(const holder_reviewed_git_author& value);
+contract::GitAuthorReview from_c(const holder_git_author_review& value);
 contract::IdentityMatchProposal from_c(const holder_identity_match_proposal& value);
 contract::IdentityMatchReview from_c(const holder_identity_match_review& value);
 contract::ResourceCredit from_c(const holder_resource_credit& value);
@@ -1677,6 +1679,10 @@ holder_git_contributor_list to_c_list(
     const std::vector<contract::GitContributor>& values
 );
 holder_git_contributor_page to_c(holder_arena* arena, const contract::GitContributorPage& value);
+holder_git_author_review_result to_c(
+    holder_arena* arena,
+    const contract::GitAuthorReviewResult& value
+);
 holder_git_author_resolution to_c(holder_arena* arena, const contract::GitAuthorResolution& value);
 holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value);
 holder_identity_match_list to_c_list(
@@ -4050,6 +4056,15 @@ holder_git_contributor_page to_c(holder_arena* arena, const contract::GitContrib
   return out;
 }
 
+holder_git_author_review_result to_c(
+    holder_arena* arena,
+    const contract::GitAuthorReviewResult& value
+) {
+  holder_git_author_review_result out{};
+  out.changes = to_c_list(arena, value.changes);
+  return out;
+}
+
 holder_git_author_resolution to_c(holder_arena* arena, const contract::GitAuthorResolution& value) {
   holder_git_author_resolution out{};
   out.state = to_c_enum(value.state);
@@ -6048,6 +6063,67 @@ contract::GitAuthorConfirmation from_c(const holder_git_author_confirmation& val
       );
   out.asserted_by =
       optional_text(value.asserted_by, "git_author_confirmation.asserted_by", 1, SIZE_MAX);
+  return out;
+}
+
+contract::ReviewedGitAuthor from_c(const holder_reviewed_git_author& value) {
+  contract::ReviewedGitAuthor out;
+  out.name = text(value.name, "reviewed_git_author.name", 1, SIZE_MAX);
+  out.email = text(value.email, "reviewed_git_author.email", 1, SIZE_MAX);
+  out.expected_claim_ids = strings(
+      value.expected_claim_ids,
+      "reviewed_git_author.expected_claim_ids",
+      SIZE_MAX,
+      0,
+      SIZE_MAX
+  );
+  return out;
+}
+
+std::vector<contract::ReviewedGitAuthor> from_c_list(
+    const holder_reviewed_git_author_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::ReviewedGitAuthor> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::GitAuthorReview from_c(const holder_git_author_review& value) {
+  contract::GitAuthorReview out;
+  switch (value.action) {
+  case HOLDER_GIT_AUTHOR_REVIEW_ACTION_LINK:
+    out.action = contract::GitAuthorReviewAction::Link;
+    break;
+  case HOLDER_GIT_AUTHOR_REVIEW_ACTION_CORRECT:
+    out.action = contract::GitAuthorReviewAction::Correct;
+    break;
+  case HOLDER_GIT_AUTHOR_REVIEW_ACTION_WITHDRAW:
+    out.action = contract::GitAuthorReviewAction::Withdraw;
+    break;
+  default:
+    throw ArgumentError("git_author_review.action is not a holder_git_author_review_action value");
+  }
+  out.expected_head_oid =
+      text(value.expected_head_oid, "git_author_review.expected_head_oid", 1, SIZE_MAX);
+  out.authors = from_c_list(value.authors, "git_author_review.authors");
+  out.previous_claim_id =
+      optional_text(value.previous_claim_id, "git_author_review.previous_claim_id", 1, SIZE_MAX);
+  out.identity_id = optional_text(value.identity_id, "git_author_review.identity_id", 1, SIZE_MAX);
+  out.new_name = optional_text(value.new_name, "git_author_review.new_name", 1, SIZE_MAX);
+  out.validity =
+      (value.validity ? std::optional<contract::ClaimValidity>(from_c(*value.validity))
+                      : std::nullopt);
+  out.asserted_by = optional_text(value.asserted_by, "git_author_review.asserted_by", 1, SIZE_MAX);
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
   return out;
 }
 
@@ -9880,6 +9956,30 @@ int holder_confirm_git_author(
     *out =
         to_c(arena, contract::confirm_git_author(*context, project_id_value, confirmation_value));
     *out_claim = out;
+  });
+}
+
+int holder_apply_git_author_review(
+    holder_context* context,
+    const char* project_id,
+    const holder_git_author_review* review,
+    holder_arena* arena,
+    const holder_git_author_review_result** out_git_author_review_result,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_git_author_review_result != nullptr,
+        "out_git_author_review_result must not be null"
+    );
+    *out_git_author_review_result = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(review != nullptr, "review must not be null");
+    const auto review_value = from_c(*review);
+    auto* out = make<holder_git_author_review_result>(arena);
+    *out = to_c(arena, contract::apply_git_author_review(*context, project_id_value, review_value));
+    *out_git_author_review_result = out;
   });
 }
 

@@ -318,6 +318,7 @@ def test_write_tools(port, env, rest, fetch):
         assert page == {"items": [claim], "next_cursor": None}
 
         assert tools["confirm_git_author"]["annotations"]["destructiveHint"] is True
+        assert tools["apply_git_author_review"]["annotations"]["destructiveHint"] is True
         author = {"name": "Bob", "email": "2+bob@users.noreply.github.com"}
         match = {"confirmation": {**author, "identity_id": person["identity_id"]}}
         send(process, "tools/call", "git-confirm", _meta=metadata, name="confirm_git_author", arguments=match)

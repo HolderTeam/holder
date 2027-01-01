@@ -46,6 +46,23 @@ struct GitAuthorMatch {
   std::vector<std::string> claim_ids;
 };
 
+struct ReviewedAuthor {
+  std::string name;
+  std::string email;
+  std::vector<std::string> expected_claim_ids;
+};
+
+struct AuthorReview {
+  std::string expected_head_oid;
+  std::vector<ReviewedAuthor> authors;
+  std::optional<std::string> previous_claim_id;
+  std::optional<std::string> identity_id;
+  std::optional<std::string> new_name;
+  std::optional<std::variant<model::ClaimFrom, model::ClaimUntil>> validity;
+  std::optional<std::string> asserted_by;
+  std::optional<model::ClaimReference> source;
+};
+
 struct ResourceCredit {
   std::string field;
   int index;
@@ -167,6 +184,12 @@ class IdentityStore {
       const std::string& project_id,
       const std::optional<std::string>& after,
       int limit
+  );
+  // Recheck all evidence before writing any part of a confirmed review.
+  std::vector<model::Claim> apply_author_review(
+      const std::string& project_id,
+      const AuthorReview& review,
+      std::int64_t now
   );
   std::vector<model::Claim> git_author_claims(
       const std::string& project_id,

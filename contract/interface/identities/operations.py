@@ -21,6 +21,8 @@ from .models import (
     GitAuthorConfirmation,
     GitAuthorObservation,
     GitAuthorResolution,
+    GitAuthorReview,
+    GitAuthorReviewResult,
     GitContributorPage,
     Identity,
     IdentityGroup,
@@ -267,6 +269,20 @@ def register(contract: Contract) -> None:
 
         Use the exact name and email from list_git_authors. Both must be nonblank with no angle brackets or
         line breaks. Never infer consent or account ownership from an address. Use withdraw_claim to undo.
+        """
+
+    @contract.route("POST", "/projects/{project_id}/git-authors/review",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable, Conflict])
+    def apply_git_author_review(
+        project_id: Annotated[ProjectId, Path()],
+        review: Annotated[GitAuthorReview, Body()],
+    ) -> GitAuthorReviewResult:
+        """Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+
+        Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+        On conflict preview again. A correction can change the person or dates for the same pair.
+        A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
         """
 
     @contract.route("GET", "/projects/{project_id}/git-authors/claims",

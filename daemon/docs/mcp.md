@@ -658,6 +658,10 @@ Use `withdraw_claim` on the decision or proposal to undo it. See the
 Use `confirm_git_author` only when the user has identified the exact
 author name, email and person. Include the period if the address was
 reused. Use `withdraw_claim` to retract a mistaken association.
+For several pairs or a correction, show the affected commits, dates and
+competing evidence before asking the user to confirm. Only then use
+[`apply_git_author_review`](../../contract/interface/identities/README.md#confirming-a-contributor-review).
+A conflict requires a fresh review and confirmation.
 See the [Git author example](../../core/docs/identities.md#who-wrote-a-git-commit).
 
 Only attribute a work to a person the user has

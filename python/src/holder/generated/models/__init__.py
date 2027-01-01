@@ -310,6 +310,10 @@ from .git_author_resolution import GitAuthorResolution
 from .git_author_resolution_reason import GitAuthorResolutionReason
 from .git_author_resolution_response import GitAuthorResolutionResponse
 from .git_author_resolution_state import GitAuthorResolutionState
+from .git_author_review import GitAuthorReview
+from .git_author_review_action import GitAuthorReviewAction
+from .git_author_review_result import GitAuthorReviewResult
+from .git_author_review_result_response import GitAuthorReviewResultResponse
 from .git_contributor import GitContributor
 from .git_contributor_author import GitContributorAuthor
 from .git_contributor_page import GitContributorPage
@@ -550,6 +554,7 @@ from .resource_metadata import ResourceMetadata
 from .resource_response import ResourceResponse
 from .resource_role import ResourceRole
 from .resource_update import ResourceUpdate
+from .reviewed_git_author import ReviewedGitAuthor
 from .runner_capabilities_data import RunnerCapabilitiesData
 from .runner_capabilities_response import RunnerCapabilitiesResponse
 from .runner_pull_job import RunnerPullJob
@@ -912,6 +917,10 @@ __all__ = (
     "GitAuthorResolutionReason",
     "GitAuthorResolutionResponse",
     "GitAuthorResolutionState",
+    "GitAuthorReview",
+    "GitAuthorReviewAction",
+    "GitAuthorReviewResult",
+    "GitAuthorReviewResultResponse",
     "GitContributor",
     "GitContributorAuthor",
     "GitContributorPage",
@@ -1142,6 +1151,7 @@ __all__ = (
     "ResourceResponse",
     "ResourceRole",
     "ResourceUpdate",
+    "ReviewedGitAuthor",
     "RunnerCapabilitiesData",
     "RunnerCapabilitiesResponse",
     "RunnerPullJob",

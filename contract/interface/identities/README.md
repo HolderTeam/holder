@@ -159,6 +159,27 @@ On conflict, read again and ask before applying a different result. A save
 updates only [the local preference](../../../core/docs/identities.md#who-will-git-credit-on-the-next-save).
 Never infer consent to `confirm_git_author` from the preference.
 
+## Confirming a contributor review
+
+Use `apply_git_author_review` after showing the user which records will be
+shared and which commits are affected. Include the `expected_head_oid` from
+`list_git_contributors`. For each exact pair, include every live
+`expected_claim_ids` entry in claim ID order from `list_git_author_claims`,
+including periods outside the proposed dates. On conflict, start over
+with current history and evidence.
+
+- `link` credits up to 200 pairs to one `identity_id` or creates a person
+  with `new_name` as the preferred name. The same period applies to each pair.
+- `correct` supplies a single pair and `previous_claim_id`. The server withdraws
+  that assertion and returns a new one citing it in `corrects`. Supply the
+  full replacement period, source and reviewer as appropriate.
+- `withdraw` supplies a single pair and `previous_claim_id` without creating
+  another assertion.
+
+The response includes the changed claims. The whole review is one project
+write. The operation never consults the owner's private person preference.
+See [review and correction semantics](../../../core/docs/identities.md#review-and-correct-git-credit).
+
 ## Git author evidence
 
 Use `list_git_contributors` for a [directory of recorded contributions](../../../core/docs/identities.md#who-contributed-to-this-project).

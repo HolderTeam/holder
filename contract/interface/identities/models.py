@@ -313,6 +313,47 @@ class GitAuthorConfirmation(Record):
     """Who confirmed this association, if known."""
 
 
+class ReviewedGitAuthor(Record):
+    """One recorded author pair and all live claims seen during review, including other periods."""
+
+    name: Annotated[str, Field(min_length=1)]
+    """Exact name from list_git_authors."""
+    email: Annotated[str, Field(min_length=1)]
+    """Exact address from the same commit."""
+    expected_claim_ids: list[str]
+    """All live git_author claim IDs for this pair in claim ID order, empty for an unlinked pair."""
+
+
+class GitAuthorReview(Record):
+    """One confirmed review. Apply all links, any new person and any withdrawal together."""
+
+    action: Literal["link", "correct", "withdraw"]
+    """Correct and withdraw operate on one pair and require previous_claim_id."""
+    expected_head_oid: Annotated[str, Field(min_length=1)]
+    """Project HEAD from list_git_contributors when the affected commits were reviewed."""
+    authors: Annotated[list[ReviewedGitAuthor], Field(min_length=1, max_length=200)]
+    """Distinct author pairs. A link can credit several pairs to the same person."""
+    previous_claim_id: ClaimId | None = None
+    """Withdraw this association. A replacement cites it in corrects and keeps the exact pair."""
+    identity_id: IdentityId | None = None
+    """Credit this existing project person. For a new person supply new_name instead."""
+    new_name: Annotated[str, Field(min_length=1)] | None = None
+    """Create a person with this preferred name as part of the confirmed change."""
+    validity: ClaimValidity | None = None
+    """Period for the new links, from an inclusive start to an exclusive end."""
+    asserted_by: IdentityId | None = None
+    """Reviewer to cite on the new assertions, only with explicit consent."""
+    source: ClaimReference | None = None
+    """Optional evidence to cite on the new Git author claims."""
+
+
+class GitAuthorReviewResult(Record):
+    """The project records changed in the single review commit."""
+
+    changes: list[Claim]
+    """Withdrawn original, new preferred name and new associations, as applicable."""
+
+
 class GitAuthorResolution(Record):
     """Which project person, if any, the evidence identifies at the given author time."""
 

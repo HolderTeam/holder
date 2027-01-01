@@ -1165,6 +1165,75 @@ def test_git_author_associations(call, transport):
         assert call("get_claim", claim_id=claim["claim_id"]) == claim
 
 
+def test_git_author_review(call, transport):
+    project = call("get_project")
+    alice = named(call, "Alice")["identity_id"]
+    carol = named(call, "Carol")["identity_id"]
+    me = call("set_my_identity", choice={"expected_identity_id": None, "identity_id": alice})
+    credit = call("get_my_commit_author")
+    other = transport.create_project("Unrelated")
+    stranger = transport.call("create_identity", project_id=other)["identity_id"]
+    source = {"object_type": "card", "object_id": call("create_card", card={"title": "Evidence"})["card_id"]}
+    pair = {"name": "Editor", "email": "desk@example.org"}
+    later = {"name": "Robert", "email": "bob@example.org", "expected_claim_ids": []}
+
+    def head():
+        return call("list_git_contributors")["head_oid"]
+
+    def action(kind, ids=(), **fields):
+        return {"action": kind, "expected_head_oid": head(),
+                "authors": [{**pair, "expected_claim_ids": list(ids)}], **fields}
+
+    def apply(review):
+        return call("apply_git_author_review", review=review)["changes"]
+
+    def resolve(when):
+        return call("resolve_git_author", **pair, authored_at=when)
+
+    before = head()
+    first = action("link", new_name="Bob", asserted_by=alice, source=source)
+    first["authors"].append(later)
+    for bad, kind in (({"identity_id": carol}, "InvalidArgument"), ({"new_name": " "}, "InvalidArgument"),
+                      ({"asserted_by": stranger}, "NotFound"), ({"expected_head_oid": "stale"}, "Conflict"),
+                      ({"authors": [later, later]}, "InvalidArgument"),
+                      ({"authors": [later, {**later, "email": "HoLder@localhost"}]}, "InvalidArgument"),
+                      ({"authors": [later, {**later, "name": " "}]}, "InvalidArgument")):
+        refused(kind, call, "apply_git_author_review", review={**first, **bad})
+        assert head() == before
+    assert len(call("list_identities")["items"]) == 2
+    name_claim, original, second = apply(first)
+    bob = name_claim["subject"]["object_id"]
+    assert original["subject"] == second["subject"] == name_claim["subject"]
+    assert original["source"] == second["source"] == source
+    assert name_claim["asserted_by"] == original["asserted_by"] == alice
+    assert call("get_identity", identity_id=bob)["preferred_name_claim_id"] == name_claim["claim_id"]
+    assert subprocess.check_output(["git", "-C", project["root_path"], "rev-parse", "HEAD^"], text=True).strip() == before
+    refused("Conflict", call, "apply_git_author_review", review=first)
+    old_id = original["claim_id"]
+    # The current HEAD is insufficient when the reviewer omitted even an unrelated period.
+    refused("Conflict", call, "apply_git_author_review", review=action("link", identity_id=carol))
+    refused("Conflict", call, "apply_git_author_review",
+            review=action("withdraw", [old_id], previous_claim_id=second["claim_id"]))
+    overlap, = apply(action("link", [old_id], identity_id=carol,
+                            validity={"kind": "from", "valid_from": 10, "duration_seconds": None}))
+    assert resolve(9)["identity_id"] == bob
+    assert resolve(10)["state"] == "ambiguous"
+    ids = sorted([old_id, overlap["claim_id"]])
+    replace = action("correct", ids, previous_claim_id=old_id, identity_id=bob,
+                     validity={"kind": "until", "valid_until": 10})
+    refused("NotFound", call, "apply_git_author_review", review={**replace, "identity_id": stranger})
+    assert call("get_claim", claim_id=old_id) == original
+    withdrawn, replacement = apply(replace)
+    assert withdrawn == {**original, "withdrawn": True}
+    assert call("get_claim", claim_id=replacement["corrects"]) == withdrawn
+    assert resolve(9)["identity_id"] == bob and resolve(10)["identity_id"] == carol
+    remaining = sorted([replacement["claim_id"], overlap["claim_id"]])
+    gone, = apply(action("withdraw", remaining, previous_claim_id=overlap["claim_id"]))
+    assert gone["withdrawn"] and resolve(10)["state"] == "unknown"
+    assert call("get_my_identity") == me and call("get_my_commit_author") == credit
+    assert transport.call("list_git_author_claims", project_id=other)["items"] == []
+
+
 def test_git_author_periods_and_disputes(call):
     a, b = (call("create_identity")["identity_id"] for _ in range(2))
     pair = {"name": "Editor", "email": "team@example.org"}
@@ -1570,6 +1639,10 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("list_git_authors", {}), ("list_git_contributors", {}), ("list_git_author_claims", {}),
                            ("confirm_git_author", {"confirmation": {"identity_id": alice["identity_id"],
                                                                     "name": "A", "email": "a@example.org"}}),
+                           ("apply_git_author_review", {"review": {"action": "link", "expected_head_oid": "head",
+                                                                   "authors": [{"name": "A", "email": "a@example.org",
+                                                                                "expected_claim_ids": []}],
+                                                                   "identity_id": alice["identity_id"]}}),
                            ("resolve_git_author", {"name": "Holder", "email": "holder@localhost", "authored_at": 0}),
                            ("get_identity_group", {"identity_id": alice["identity_id"]}),
                            ("propose_identity_match", {"identity_id": alice["identity_id"], "proposal": {"other_id": "b"}}),

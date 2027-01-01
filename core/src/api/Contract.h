@@ -1041,6 +1041,38 @@ struct GitAuthorConfirmation {
   std::optional<std::string> asserted_by; ///< Who confirmed this association, if known.
 };
 
+/// One recorded author pair and all live claims seen during review, including other periods.
+struct ReviewedGitAuthor {
+  std::string name; ///< Exact name from list_git_authors.
+  std::string email; ///< Exact address from the same commit.
+  std::vector<std::string> expected_claim_ids; ///< All live git_author claim IDs for this pair in
+                                               ///< claim ID order, empty for an unlinked pair.
+};
+
+/// Correct and withdraw operate on one pair and require previous_claim_id.
+enum class GitAuthorReviewAction { Link, Correct, Withdraw };
+
+/// One confirmed review. Apply all links, any new person and any withdrawal together.
+struct GitAuthorReview {
+  GitAuthorReviewAction
+      action; ///< Correct and withdraw operate on one pair and require previous_claim_id.
+  std::string expected_head_oid; ///< Project HEAD from list_git_contributors when the affected
+                                 ///< commits were reviewed.
+  std::vector<ReviewedGitAuthor>
+      authors; ///< Distinct author pairs. A link can credit several pairs to the same person.
+  std::optional<std::string> previous_claim_id; ///< Withdraw this association. A replacement cites
+                                                ///< it in corrects and keeps the exact pair.
+  std::optional<std::string> identity_id; ///< Credit this existing project person. For a new person
+                                          ///< supply new_name instead.
+  std::optional<std::string>
+      new_name; ///< Create a person with this preferred name as part of the confirmed change.
+  std::optional<ClaimValidity>
+      validity; ///< Period for the new links, from an inclusive start to an exclusive end.
+  std::optional<std::string>
+      asserted_by; ///< Reviewer to cite on the new assertions, only with explicit consent.
+  std::optional<ClaimReference> source; ///< Optional evidence to cite on the new Git author claims.
+};
+
 /// Ask whether two existing records in this project describe the same person.
 struct IdentityMatchProposal {
   std::string other_id; ///< The second Identity, distinct from the first.
@@ -2726,6 +2758,12 @@ struct GitContributorPage {
       items; ///< Groups in order of first appearance. A group may continue on another page.
   std::optional<std::string>
       next_cursor; ///< Resume at the same HEAD. Restart from the first page if the project changed.
+};
+
+/// The project records changed in the single review commit.
+struct GitAuthorReviewResult {
+  std::vector<Claim>
+      changes; ///< Withdrawn original, new preferred name and new associations, as applicable.
 };
 
 /// Resolved only for exactly one distinct Identity with applicable claims.
@@ -4790,6 +4828,18 @@ Claim confirm_git_author(
     holder_context& context,
     std::string project_id,
     const GitAuthorConfirmation& confirmation
+);
+
+/// Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+/// Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+/// On conflict preview again. A correction can change the person or dates for the same pair.
+/// A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable, Conflict
+GitAuthorReviewResult apply_git_author_review(
+    holder_context& context,
+    std::string project_id,
+    const GitAuthorReview& review
 );
 
 /// Inspect unwithdrawn Git author associations in claim ID order, including past and future

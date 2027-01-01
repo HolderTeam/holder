@@ -337,6 +337,86 @@ TEST_CASE(
   }
 }
 
+TEST_CASE(
+    "Reviewing several Git authors and correcting a person survives sync and rebuild",
+    "[sync][identities][history]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  using Choice = contract::MyCommitAuthorChoiceMode;
+  const auto pin =
+      [&](std::optional<std::string> revision, const std::string& name, const std::string& email) {
+        return contract::set_my_commit_author(here, id, {revision, Choice::Custom, name, email})
+            .revision;
+      };
+  auto revision = pin({}, "Bob", "bob@example.org");
+  const auto carol = laptop.people.create(id, 1);
+  const auto original = laptop.head();
+  revision = pin(revision, "Robert", "work@example.org");
+  laptop.record(carol, "known_as", "Carol");
+  revision = pin(revision, "Alice", "alice@example.org");
+  const auto alice = laptop.people.create(id, 2);
+  contract::set_my_identity(here, id, {{}, alice.identity_id});
+
+  using ActionKind = contract::GitAuthorReviewAction;
+  contract::GitAuthorReview review;
+  review.action = ActionKind::Link;
+  review.expected_head_oid = laptop.head();
+  review.authors = {{"Bob", "bob@example.org", {}}, {"Robert", "work@example.org", {}}};
+  review.new_name = "Bob";
+  review.asserted_by = alice.identity_id;
+  const auto saved = contract::apply_git_author_review(here, id, review);
+  REQUIRE(saved.changes.size() == 3);
+  const auto& bob = saved.changes[0].subject.object_id;
+  const auto& mistake = saved.changes[1];
+  devices.share();
+  CHECK(contract::resolve_git_author(there, id, "Bob", "bob@example.org", 1).identity_id == bob);
+  review.action = ActionKind::Correct;
+  review.expected_head_oid = laptop.head();
+  review.authors = {{"Bob", "bob@example.org", {mistake.claim_id}}};
+  review.new_name.reset();
+  review.identity_id = carol.identity_id;
+  review.previous_claim_id = mistake.claim_id;
+  const auto corrected = contract::apply_git_author_review(here, id, review);
+  REQUIRE(corrected.changes.size() == 2);
+  devices.converge();
+  for (auto* context : {&here, &there}) {
+    const auto revised = contract::get_claim(*context, id, corrected.changes.back().claim_id);
+    REQUIRE(revised.corrects == mistake.claim_id);
+    const auto prior = contract::get_claim(*context, id, *revised.corrects);
+    CHECK(prior.withdrawn);
+    CHECK(prior.subject.object_id == bob);
+    CHECK(prior.asserted_by == alice.identity_id);
+    const auto history = contract::list_project_history(*context, id, 50, {}, {});
+    const auto entry =
+        std::ranges::find(history.activities, original, &contract::ProjectActivity::oid);
+    REQUIRE(entry != history.activities.end());
+    REQUIRE(entry->author.attribution);
+    CHECK(entry->author.attribution->identity_id == carol.identity_id);
+    const auto directory = contract::list_git_contributors(*context, id, 50, {});
+    for (const auto& pair : review.authors) {
+      const auto group = std::ranges::find_if(directory.items, [&](const auto& item) {
+        return item.authors.front().email == pair.email;
+      });
+      REQUIRE(group != directory.items.end());
+      CHECK(group->identity_id == entry->author.attribution->identity_id);
+    }
+    CHECK(
+        contract::resolve_git_author(*context, id, "Robert", "work@example.org", 1).identity_id ==
+        bob
+    );
+  }
+  CHECK(contract::get_my_identity(here, id).identity_id == alice.identity_id);
+  CHECK(
+      contract::get_my_commit_author(here, id, contract::GetMyCommitAuthorPreview::Current)
+          .revision == revision
+  );
+}
+
 TEST_CASE("Git authorship and its withdrawal survive sync and rebuild", "[sync][identities]") {
   TwoDevices devices(GENERATE(false, true));
   auto& laptop = devices.laptop;

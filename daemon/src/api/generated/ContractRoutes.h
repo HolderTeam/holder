@@ -3198,6 +3198,46 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "confirm_git_author");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/git\\-authors/review$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    holder::contract::GitAuthorReview review{};
+    try {
+      check_query_names(decode_query(query_string), {});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      review = contract_json::decode<holder::contract::GitAuthorReview>(decode_body(body));
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "apply_git_author_review");
+    }
+    try {
+      auto result =
+          holder::contract::apply_git_author_review(context, std::move(project_id), review);
+      return success(200, contract_json::encode(result), "apply_git_author_review");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::HistoryUnavailable& error) {
+      return failure(503, "history_unavailable", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::Conflict& error) {
+      return failure(409, "conflict", error.what(), "apply_git_author_review");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "apply_git_author_review");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "apply_git_author_review");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/git\\-authors/claims$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -6731,6 +6771,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/projects/([^/]+)/git\\-authors/claims$");
       std::regex_match(route_path, route))
     return {"GET", "POST"};
+  if (static const std::regex route("^/projects/([^/]+)/git\\-authors/review$");
+      std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/projects/([^/]+)/git\\-authors/resolve$");
       std::regex_match(route_path, route))
     return {"GET"};

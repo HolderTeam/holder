@@ -481,8 +481,8 @@ them with Bob, even offline.
 4. Inspect the project with `list_git_author_claims`, optionally filtered
    by `identity_id`. This pages through unwithdrawn assertions in claim ID
    order, including periods outside today's date. To correct a mistake,
-   withdraw the old claim by ID and record the right association. Open
-   either claim with `get_claim` to see the evidence.
+   use `apply_git_author_review` to withdraw the old claim and record the
+   replacement together. Open either claim with `get_claim` to see the evidence.
 
 For example, suppose two people used the same editorial address and name.
 The first person's confirmation can end at the handover.
@@ -530,6 +530,31 @@ The cursor is tied to the project, listing and HEAD. Start again after a
 new commit, a sync that moved HEAD or a history rewrite. Each new listing
 uses the current claims and preferred names, including after rebuilding
 the index. A project with no commits has a null `head_oid` and no rows.
+
+### Review and correct Git credit
+
+[`holderctl contributors review`](../../cli/README.md#review-another-contributor)
+starts with example commits from the directory. The client walks local author
+observations and gathers live claims for just the selected pairs. For each
+pair, the applicable evidence can change only at a claim's start or end.
+The client asks Core to resolve an observed author time in each occupied
+interval. It previews the effect of removing or adding evidence at every
+matching commit's author time. Overlap warnings include periods without
+any current matching commits.
+
+A confirmed review goes to `POST /projects/{project_id}/git-authors/review`.
+Under the project lock, Core checks the reviewed HEAD and the complete list
+of live claim IDs for every pair using History's evidence lookup. A conflict
+requires a fresh review. Core saves the changes together through the normal
+project mutation path, including any new Identity and preferred name.
+
+A correction withdraws one live assertion and cites it in `corrects`.
+For this operation the original and replacement must concern the same exact
+Git pair, so a reviewer can correct the person as well as the period. The
+general `add_claim` rule requiring the same subject and property is unchanged.
+The original dates, reviewer and source remain inspectable on the withdrawn
+claim. Neither a withdrawal nor a new association changes any earlier Git
+object. Independent reviews made offline can still disagree after sync.
 
 ### How Holder resolves the evidence
 
@@ -817,6 +842,7 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `list_git_contributors` | GET /git-contributors | Group commits by person or unresolved author. |
 | `list_git_authors` | GET /git-authors | Review author fields, commit IDs and author times. |
 | `confirm_git_author` | POST /git-authors/claims | Associate one exact author pair with a person. |
+| `apply_git_author_review` | POST /git-authors/review | Apply reviewed links, a correction or a withdrawal in one commit. |
 | `list_git_author_claims` | GET /git-authors/claims | Inspect live assertions, optionally for one person. |
 | `resolve_git_author` | GET /git-authors/resolve | Check a name and address at an author time. |
 | `add_resource_attribution` | POST /resources/{resource_id}/attributions | Associate a person with a work or replace one match. |

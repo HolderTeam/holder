@@ -141,6 +141,13 @@ enum class MyCommitAuthorChoiceMode(val value: String) {
     PSEUDONYM("pseudonym"),
 }
 
+/** Correct and withdraw operate on one pair and require previous_claim_id. */
+enum class GitAuthorReviewAction(val value: String) {
+    LINK("link"),
+    CORRECT("correct"),
+    WITHDRAW("withdraw"),
+}
+
 /** Confirm or decline the proposed association. */
 enum class IdentityMatchReviewDecision(val value: String) {
     CONFIRM("confirm"),
@@ -433,6 +440,12 @@ data class GitContributorPage(
     val nextCursor: String? = null,
 )
 
+/** The project records changed in the single review commit. */
+data class GitAuthorReviewResult(
+    /** Withdrawn original, new preferred name and new associations, as applicable. */
+    val changes: List<Claim>,
+)
+
 /** Which project person, if any, the evidence identifies at the given author time. */
 data class GitAuthorResolution(
     /** Resolved only for exactly one distinct Identity with applicable claims. */
@@ -533,6 +546,38 @@ data class GitAuthorConfirmation(
     val source: ClaimReference? = null,
     /** Who confirmed this association, if known. */
     val assertedBy: String? = null,
+)
+
+/** One recorded author pair and all live claims seen during review, including other periods. */
+data class ReviewedGitAuthor(
+    /** Exact name from list_git_authors. */
+    val name: String,
+    /** Exact address from the same commit. */
+    val email: String,
+    /** All live git_author claim IDs for this pair in claim ID order, empty for an unlinked pair. */
+    val expectedClaimIds: List<String>,
+)
+
+/** One confirmed review. Apply all links, any new person and any withdrawal together. */
+data class GitAuthorReview(
+    /** Correct and withdraw operate on one pair and require previous_claim_id. */
+    val action: GitAuthorReviewAction,
+    /** Project HEAD from list_git_contributors when the affected commits were reviewed. */
+    val expectedHeadOid: String,
+    /** Distinct author pairs. A link can credit several pairs to the same person. */
+    val authors: List<ReviewedGitAuthor>,
+    /** Withdraw this association. A replacement cites it in corrects and keeps the exact pair. */
+    val previousClaimId: String? = null,
+    /** Credit this existing project person. For a new person supply new_name instead. */
+    val identityId: String? = null,
+    /** Create a person with this preferred name as part of the confirmed change. */
+    val newName: String? = null,
+    /** Period for the new links, from an inclusive start to an exclusive end. */
+    val validity: ClaimValidity? = null,
+    /** Reviewer to cite on the new assertions, only with explicit consent. */
+    val assertedBy: String? = null,
+    /** Optional evidence to cite on the new Git author claims. */
+    val source: ClaimReference? = null,
 )
 
 /** Ask whether two existing records in this project describe the same person. */
@@ -795,6 +840,18 @@ object Identities {
         projectId: String,
         confirmation: GitAuthorConfirmation,
     ): Claim
+
+    /**
+     * Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+     * Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+     * On conflict preview again. A correction can change the person or dates for the same pair.
+     * A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+     */
+    external fun applyGitAuthorReview(
+        contextHandle: Long,
+        projectId: String,
+        review: GitAuthorReview,
+    ): GitAuthorReviewResult
 
     /** Inspect unwithdrawn Git author associations in claim ID order, including past and future periods. */
     external fun listGitAuthorClaims(

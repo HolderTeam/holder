@@ -103,6 +103,10 @@ NATIVE = {
                "Keep contradictory match decisions on two devices through plain and encrypted sync and rebuild")
         for name in ("propose_identity_match", "decide_identity_match", "get_identity_group")
     },
+    "apply_git_author_review": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Credit multiple author pairs and retain both sides of a correction across sync and rebuild",
+    ),
     "get_identity_briefing": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Find an open promise in the recipient's briefing after plain and encrypted sync and rebuild",
@@ -635,6 +639,9 @@ SCENARIOS = (
     ("test_people", "test_git_author_associations[{transport}]",
      "Resolve only explicit project matches, inspect evidence and rebuild after withdrawal",
      ("C", "HTTP"), ("confirm_git_author", "resolve_git_author", "list_git_author_claims", "withdraw_claim")),
+    ("test_people", "test_git_author_review[{transport}]",
+     "Check the reviewed commits and exact live claim IDs in a single project write", ("C", "HTTP"),
+     ("apply_git_author_review", "list_git_contributors", "resolve_git_author", "get_claim")),
     ("test_people", "test_git_author_periods_and_disputes[{transport}]",
      "Separate address reuse from disputed and corroborated claims at exact boundaries",
      ("C", "HTTP"), ("confirm_git_author", "resolve_git_author")),
@@ -668,6 +675,7 @@ SCENARIOS = (
       "get_my_identity", "set_my_identity", "get_my_commit_author", "set_my_commit_author", "add_claim", "get_claim", "list_claims", "withdraw_claim",
       "propose_identity_match", "decide_identity_match", "get_identity_group",
       "list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
+      "apply_git_author_review",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),

@@ -1492,6 +1492,50 @@ typedef struct holder_git_author_confirmation {
   const char* asserted_by; /* Who confirmed this association, if known. May be NULL. */
 } holder_git_author_confirmation;
 
+/* One recorded author pair and all live claims seen during review, including other periods. */
+typedef struct holder_reviewed_git_author {
+  const char* name; /* Exact name from list_git_authors. */
+  const char* email; /* Exact address from the same commit. */
+  holder_string_list expected_claim_ids; /* All live git_author claim IDs for this pair in claim ID
+                                            order, empty for an unlinked pair. */
+} holder_reviewed_git_author;
+
+typedef struct holder_reviewed_git_author_list {
+  const holder_reviewed_git_author* items;
+  size_t count;
+} holder_reviewed_git_author_list;
+
+/* Correct and withdraw operate on one pair and require previous_claim_id. */
+typedef enum holder_git_author_review_action {
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_LINK = 1,
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_CORRECT = 2,
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_WITHDRAW = 3,
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_git_author_review_action;
+
+/* One confirmed review. Apply all links, any new person and any withdrawal together. */
+typedef struct holder_git_author_review {
+  holder_git_author_review_action
+      action; /* Correct and withdraw operate on one pair and require previous_claim_id. */
+  const char* expected_head_oid; /* Project HEAD from list_git_contributors when the affected
+                                    commits were reviewed. */
+  holder_reviewed_git_author_list
+      authors; /* Distinct author pairs. A link can credit several pairs to the same person. */
+  const char* previous_claim_id; /* Withdraw this association. A replacement cites it in corrects
+                                    and keeps the exact pair. May be NULL. */
+  const char* identity_id; /* Credit this existing project person. For a new person supply new_name
+                              instead. May be NULL. */
+  const char* new_name; /* Create a person with this preferred name as part of the confirmed change.
+                           May be NULL. */
+  const holder_claim_validity* validity; /* Period for the new links, from an inclusive start to an
+                                            exclusive end. May be NULL. */
+  const char* asserted_by; /* Reviewer to cite on the new assertions, only with explicit consent.
+                              May be NULL. */
+  const holder_claim_reference*
+      source; /* Optional evidence to cite on the new Git author claims. May be NULL. */
+} holder_git_author_review;
+
 /* Ask whether two existing records in this project describe the same person. */
 typedef struct holder_identity_match_proposal {
   const char* other_id; /* The second Identity, distinct from the first. */
@@ -3786,6 +3830,12 @@ typedef struct holder_git_contributor_page {
   const char* next_cursor; /* Resume at the same HEAD. Restart from the first page if the project
                               changed. May be NULL. */
 } holder_git_contributor_page;
+
+/* The project records changed in the single review commit. */
+typedef struct holder_git_author_review_result {
+  holder_claim_list
+      changes; /* Withdrawn original, new preferred name and new associations, as applicable. */
+} holder_git_author_review_result;
 
 /* Resolved only for exactly one distinct Identity with applicable claims. */
 typedef enum holder_git_author_resolution_state {
@@ -6756,6 +6806,23 @@ int holder_confirm_git_author(
     const holder_git_author_confirmation* confirmation,
     holder_arena* arena,
     const holder_claim** out_claim,
+    holder_error** out_error
+);
+
+/* Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+ * Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+ * On conflict preview again. A correction can change the person or dates for the same pair.
+ * A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_apply_git_author_review(
+    holder_context* context,
+    const char* project_id,
+    const holder_git_author_review* review,
+    holder_arena* arena,
+    const holder_git_author_review_result** out_git_author_review_result,
     holder_error** out_error
 );
 

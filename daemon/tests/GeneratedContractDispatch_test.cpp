@@ -711,6 +711,19 @@ list_git_authors(holder_context& context, std::string, std::int32_t limit, std::
   context.invoke("list_git_authors");
   return {};
 }
+GitAuthorReviewResult apply_git_author_review(
+    holder_context& context,
+    std::string,
+    const GitAuthorReview& review
+) {
+  REQUIRE(review.action == GitAuthorReviewAction::Correct);
+  REQUIRE(review.expected_head_oid == "head");
+  REQUIRE(review.authors.at(0).expected_claim_ids.at(0) == "old");
+  REQUIRE(review.identity_id == "i");
+  REQUIRE(review.previous_claim_id == "old");
+  context.invoke("apply_git_author_review");
+  return {};
+}
 Claim confirm_git_author(holder_context& context, std::string, const GitAuthorConfirmation& match) {
   REQUIRE(match.identity_id == "i");
   REQUIRE(match.name == "Bob");
@@ -923,6 +936,11 @@ TEST_CASE(
        "/projects/a/git-authors/claims",
        R"({"identity_id":"i","name":"Bob","email":"bob@example.org"})",
        identity_write},
+      {"apply_git_author_review",
+       "POST",
+       "/projects/a/git-authors/review",
+       R"({"action":"correct","expected_head_oid":"head","authors":[{"name":"Bob","email":"bob@example.org","expected_claim_ids":["old"]}],"identity_id":"i","previous_claim_id":"old"})",
+       author_write},
       {"list_git_author_claims",
        "GET",
        "/projects/a/git-authors/claims?identity_id=i",

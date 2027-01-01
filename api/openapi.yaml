@@ -8050,6 +8050,71 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /projects/{project_id}/git-authors/review:
+    post:
+      summary: Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+      description: 'Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+
+        On conflict preview again. A correction can change the person or dates for the same pair.
+
+        A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.'
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {$ref: '#/components/schemas/ProjectId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GitAuthorReview'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GitAuthorReviewResultResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The thing asked for does not exist, or is in the trash.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: 'An encrypted project''s key is not on this device; the project''s recovery token
+            restores it. Git''s lock files stop Holder changing the project: another program is using
+            its repository, or one stopped before it finished and left them behind. The change is not
+            saved. Trying again works once the other program is done; if none is running, clear_git_locks
+            removes them. The request conflicts with what exists: what would be created already exists,
+            such as a card with the same ID or file, or the thing to change is not in the state the request
+            needs, such as restoring a card that is not in the trash, or removing a tag that a card would
+            still carry in its prose.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: 'A project''s stored data is damaged or unsafe: an encrypted file does not decrypt
+            or holds
+
+            plaintext, or the YAML at the top of a card''s file cannot be read. Unexpected failure.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none. The project''s Git history cannot be read right now.'
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /projects/{project_id}/git-contributors:
     get:
       summary: Group a page of local commits by contributor, resolving every pair at its own author time.
@@ -18004,6 +18069,78 @@ components:
       type: object
       required: [ok, data]
       title: GitAuthorResolutionResponse
+    GitAuthorReview:
+      properties:
+        action:
+          type: string
+          enum: [link, correct, withdraw]
+          title: Action
+          description: Correct and withdraw operate on one pair and require previous_claim_id.
+        expected_head_oid: {type: string, minLength: 1, title: Expected Head Oid, description: Project
+            HEAD from list_git_contributors when the affected commits were reviewed.}
+        authors:
+          items: {$ref: '#/components/schemas/ReviewedGitAuthor'}
+          type: array
+          maxItems: 200
+          minItems: 1
+          title: Authors
+          description: Distinct author pairs. A link can credit several pairs to the same person.
+        previous_claim_id:
+          anyOf:
+          - {$ref: '#/components/schemas/ClaimId'}
+          - {type: 'null'}
+          description: Withdraw this association. A replacement cites it in corrects and keeps the exact
+            pair.
+        identity_id:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: Credit this existing project person. For a new person supply new_name instead.
+        new_name:
+          anyOf:
+          - {type: string, minLength: 1}
+          - {type: 'null'}
+          title: New Name
+          description: Create a person with this preferred name as part of the confirmed change.
+        validity:
+          anyOf:
+          - {$ref: '#/components/schemas/ClaimValidity'}
+          - {type: 'null'}
+          description: Period for the new links, from an inclusive start to an exclusive end.
+        asserted_by:
+          anyOf:
+          - {$ref: '#/components/schemas/IdentityId'}
+          - {type: 'null'}
+          description: Reviewer to cite on the new assertions, only with explicit consent.
+        source:
+          anyOf:
+          - {$ref: '#/components/schemas/ClaimReference'}
+          - {type: 'null'}
+          description: Optional evidence to cite on the new Git author claims.
+      additionalProperties: false
+      type: object
+      required: [action, expected_head_oid, authors]
+      title: GitAuthorReview
+      description: One confirmed review. Apply all links, any new person and any withdrawal together.
+    GitAuthorReviewResult:
+      properties:
+        changes:
+          items: {$ref: '#/components/schemas/Claim'}
+          type: array
+          title: Changes
+          description: Withdrawn original, new preferred name and new associations, as applicable.
+      additionalProperties: false
+      type: object
+      required: [changes]
+      title: GitAuthorReviewResult
+      description: The project records changed in the single review commit.
+    GitAuthorReviewResultResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/GitAuthorReviewResult'}
+      type: object
+      required: [ok, data]
+      title: GitAuthorReviewResultResponse
     GitContributor:
       properties:
         state:
@@ -21199,6 +21336,21 @@ components:
       type: object
       title: ResourceUpdate
       description: A change to a resource. Each field left out keeps its value.
+    ReviewedGitAuthor:
+      properties:
+        name: {type: string, minLength: 1, title: Name, description: Exact name from list_git_authors.}
+        email: {type: string, minLength: 1, title: Email, description: Exact address from the same commit.}
+        expected_claim_ids:
+          items: {type: string}
+          type: array
+          title: Expected Claim Ids
+          description: All live git_author claim IDs for this pair in claim ID order, empty for an unlinked
+            pair.
+      additionalProperties: false
+      type: object
+      required: [name, email, expected_claim_ids]
+      title: ReviewedGitAuthor
+      description: One recorded author pair and all live claims seen during review, including other periods.
     RevisionRef: {type: string, maxLength: 40, minLength: 8}
     RunnerCapabilitiesData:
       properties:
