@@ -3410,7 +3410,12 @@ public class MainWindow : Adw.ApplicationWindow {
     // and what is copied meanwhile ends up in that card too.
     internal void append_text_to_current_card(string text) {
         // The empty lines below the prompt are part of "all".
-        copied_texts.add(text.chomp());
+        var copied = text.chomp();
+        if (copied == "") {
+            add_toast("Nothing to copy.");
+            return;
+        }
+        copied_texts.add(CardAppendController.as_code_block(copied));
         if (!placing_copied_texts) place_copied_texts.begin();
     }
 
@@ -3428,7 +3433,7 @@ public class MainWindow : Adw.ApplicationWindow {
                 Timeout.add(COPY_WAIT_MS, place_copied_texts.callback);
                 yield;
             }
-            var text = string.joinv("\n\n", copied_texts.to_array());
+            var text = string.joinv("\n", copied_texts.to_array());
             copied_texts.clear();
             if (controller.get_current_card() != null) {
                 append_to_open_card(text);
@@ -3436,7 +3441,7 @@ public class MainWindow : Adw.ApplicationWindow {
             }
             var title = "Terminal " + new DateTime.now_local().format("%Y-%m-%d %H:%M");
             yield controller.create_card_with_content(
-                title, "# %s\n\n%s\n".printf(title, text), null, "Copied terminal output into a new card."
+                title, "# %s\n\n%s".printf(title, text), null, "Copied terminal output into a new card."
             );
         }
         placing_copied_texts = false;
