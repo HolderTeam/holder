@@ -318,6 +318,8 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool fail_delete_card = false;
     public bool fail_search = false;
     public bool fail_get_card = false;
+    // As when this device has no key for the cards, or can't get at it.
+    public Error? key_problem = null;
     public bool fail_get_card_once = false;
     public bool slow_get_card = false;
     public bool slow_health_once = false;
@@ -643,6 +645,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             }
         }
         get_card_calls++;
+        if (key_problem != null) throw ((!) key_problem).copy();
         if (fail_get_card_once) {
             fail_get_card_once = false;
             throw new IOError.FAILED(get_card_failure_message);

@@ -74,6 +74,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private bool page_shown = false;
     private Gee.ArrayList<string> copied_texts = new Gee.ArrayList<string>();
     private bool placing_copied_texts = false;
+    private ProjectLockWatch project_lock_watch = new ProjectLockWatch();
     private ShellKeys shell_keys; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private const int COPY_WAIT_MS = 30;
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -731,6 +732,16 @@ public class MainWindow : Adw.ApplicationWindow {
         notify["is-active"].connect(() => { if (is_active) came_back(); });
         project_store.items_changed.connect(() => update_use_my_home_offer());
         card_store.items_changed.connect(() => update_use_my_home_offer());
+        card_store.items_changed.connect(() => {
+            project_lock_watch.cards_listed(controller.get_api_client(), controller.get_current_project(), a_card_id());
+        });
+        controller.key_refused.connect((project_id, why) => {
+            project_lock_watch.card_refused(project_id, ProjectLock.from_error(why));
+        });
+        project_lock_watch.changed.connect(() => { show_project_lock(); });
+        workspace.locked_page.unlock_requested.connect(() => { unlock_project.begin(); });
+        workspace.locked_page.open_file_requested.connect(() => { request_import_recovery_key(); });
+        workspace.locked_page.no_file_requested.connect(() => { show_no_recovery_file(); });
         controller.bootstrap.begin();
         queue_update_check();
     }
@@ -3197,7 +3208,62 @@ public class MainWindow : Adw.ApplicationWindow {
     // With only Home, and in it only the welcome card or cards that haven't loaded, nothing was made yet.
     private void update_sync_quiet() {
         var nothing_made = project_store.get_n_items() <= 1 && card_store.get_n_items() <= 1;
-        sync_overview.quiet = nothing_made || guided_setup.running;
+        // Without its key, no recovery file can be saved either.
+        sync_overview.quiet = nothing_made || guided_setup.running || project_lock_watch.reason != ProjectLock.NONE;
+    }
+
+    private string? a_card_id() {
+        var first = card_store.get_item(0) as CardSummary;
+        return first != null ? ((!) first).card_id : null;
+    }
+
+    private void show_project_lock() {
+        var project = controller.get_current_project();
+        workspace.show_lock(project != null ? ((!) project).label : "", project_lock_watch.reason);
+        update_sync_quiet();
+    }
+
+    // Asks for a card again, which makes the system offer to unlock its password store.
+    private async void unlock_project() {
+        workspace.locked_page.set_busy(true);
+        var opened = yield is_unlocked_now();
+        workspace.locked_page.set_busy(false);
+        if (!opened && project_lock_watch.reason != ProjectLock.NONE) workspace.locked_page.say("It's still locked.");
+    }
+
+    private async bool is_unlocked_now() {
+        var api = controller.get_api_client();
+        var project = controller.get_current_project();
+        var card_id = a_card_id();
+        if (api == null || project == null || card_id == null) return false;
+        if (!(yield project_lock_watch.ask((!) api, (!) card_id))) return false;
+        if (controller.get_current_project() != project) return true;
+        add_toast("“%s” is open again.".printf(((!) project).label));
+        controller.reload_everything_with_selection.begin(((!) project).project_id, controller.selected_card_id());
+        return true;
+    }
+
+    private void show_no_recovery_file() {
+        var project = controller.get_current_project();
+        var is_home = project != null && ((!) project).is_home;
+        var dialog = new Adw.AlertDialog(
+            "Does Holder Still Work on Another Device?",
+            "Then you can get everything back. On that device, open Preferences, choose Sync and save a recovery " +
+            "file. Bring it to this computer and open it.\n\n" +
+            (is_home ? "" : "If somebody else has this project too, they can also send you its file again.\n\n") +
+            "No other device? Then leave everything as it is. Your cards stay on this computer, locked, and a " +
+            "recovery file opens them if one turns up."
+        );
+        dialog.add_response("close", "Close");
+        dialog.add_response("open", "Open Recovery File…");
+        dialog.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("close");
+        dialog.set_close_response("close");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response == "open") request_import_recovery_key();
+        }));
+        dialog.present(this);
     }
 
     private void new_project_sync_ended(Project project, string message, string problem) {
@@ -3309,6 +3375,8 @@ public class MainWindow : Adw.ApplicationWindow {
         if (result == null) {
             return;
         }
+        // Home's file has the keys of the other projects too.
+        if (!as_home && project_lock_watch.reason != ProjectLock.NONE && (yield is_unlocked_now())) return;
 
         var opened = imported_project(((!) result).project_id);
         var was_new = made_before || ((!) result).project_created;

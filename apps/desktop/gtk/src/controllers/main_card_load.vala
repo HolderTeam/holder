@@ -54,6 +54,11 @@ internal class MainCardLoadController : Object {
             }
             failed_card_id = requested_card_id;
             leave_previous_card(requested_card_id);
+            if (e is ApiError.KEY_MISSING || e is ApiError.KEYRING_UNAVAILABLE) {
+                owner.status_changed("This project is locked.");
+                owner.key_refused((!) project_id, e);
+                return;
+            }
             owner.status_changed("Failed to load card.");
             owner.error_reported("Failed to load card", e.message);
         }
