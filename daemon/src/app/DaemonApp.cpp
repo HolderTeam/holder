@@ -17,6 +17,7 @@
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "core/ConcurrencyProfilePolicy.h"
+#include "core/ShownProject.h"
 #include "git/CommitAuthor.h"
 #include "git/GitHelper.h"
 #include "git/GitOps.h"
@@ -588,6 +589,12 @@ int run_daemon(int argc, char* argv[]) {
       },
       [&paths, &secret_store](auto& home_db, auto& home_fts, auto& git, const auto& home) {
         holder::app::merge_into_home(home_db, home_fts, git, paths, *secret_store, home);
+      },
+      [&server] {
+        // A window left open all day is no reason to ask its server all day.
+        return server.open_stream_count() > 0
+                   ? holder::core::shown_project().within(std::chrono::minutes(10))
+                   : std::string();
       }
   );
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE

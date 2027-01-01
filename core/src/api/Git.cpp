@@ -358,6 +358,7 @@ DueSyncResult run_if_due(
                      // adjacent lines.
        .set_upstream = true,
        .now = now,
+       .may_keep_index = true,
        .finish_home = finish_home(context)}
   );
   return convert_due_result(result);

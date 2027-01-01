@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <functional>
@@ -928,6 +929,116 @@ TEST_CASE("Changes are sent soon after they're made", "[sync][worker]") {
       }
   );
   CHECK(holder::test::remote_has_local_head(fixture.local_dir, fixture.remote_dir));
+}
+
+TEST_CASE("Changes and the project in use don't wait for the next round", "[sync][worker]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto db_path = dir / "holder.db";
+  const auto remote_dir = dir / "remote.git";
+  const auto local_dir = dir / "local";
+  holder::test::init_bare_repo(remote_dir);
+  holder::git::GitRepo local;
+  local.open_or_init(local_dir);
+  seed_real_card(local_dir, "proj-used", "Seed", "hello");
+  {
+    auto db = holder::test::open_db_with_schema(db_path);
+    holder::project::ProjectRepo projects(db);
+    create_project(projects, "proj-used", local_dir, remote_dir.string(), "plain");
+    holder::project::ProjectSyncRepo(db)
+        .record_pull_result("proj-used", "succeeded", true, std::nullopt, now_epoch_seconds());
+  }
+  REQUIRE(worker_with_long_push_interval(db_path).run_final_push() == 1);
+  auto before = load_sync_state(db_path, "proj-used")->last_pull_at;
+  // The next round is an hour away, and so is a regular push.
+  holder::sync::ProjectSyncWorkerIntervals intervals{
+      .push_interval_seconds = 2000000000,
+      .pull_interval_seconds = 3600,
+      .poll_interval_seconds = 3600,
+      .changes_push_interval_seconds = 3600,
+      .shown_pull_interval_seconds = 1,
+      .quiet_seconds = 1
+  };
+  const auto run_until = [&](const std::string& shown,
+                             const std::function<bool()>& act,
+                             const std::function<bool()>& done) {
+    std::atomic<bool> acted{false};
+    holder::core::SignalHandler signals;
+    holder::sync::ProjectSyncWorker worker(db_path, intervals, {}, {}, {}, [&, shown] {
+      return shown != "another, then proj-used" ? shown : acted ? "proj-used" : "another";
+    });
+    std::thread thread([&] {
+      worker.run(signals);
+    });
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    acted = act();
+    bool is_done = false;
+    for (int i = 0; i < 200 && !is_done; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      is_done = done();
+    }
+    signals.request_stop();
+    thread.join();
+    return acted && is_done;
+  };
+  const auto pulled = [&] {
+    return load_sync_state(db_path, "proj-used")->last_pull_at != before;
+  };
+  SECTION("a change is sent once there are no more") {
+    CHECK(run_until(
+        "",
+        [&] {
+          local.write_file("notes.txt", "hello again");
+          local.stage_path("notes.txt");
+          local.commit("another");
+          return !holder::test::remote_has_local_head(local_dir, remote_dir);
+        },
+        [&] {
+          return holder::test::remote_has_local_head(local_dir, remote_dir);
+        }
+    ));
+  }
+  SECTION("the project in use is pulled") {
+    CHECK(run_until(
+        "proj-used",
+        [] {
+          return true;
+        },
+        pulled
+    ));
+  }
+  SECTION("one just opened is pulled at once") {
+    {
+      holder::platform::Db db;
+      db.open(db_path);
+      holder::project::ProjectSyncRepo(db).record_pull_result(
+          "proj-used",
+          "succeeded",
+          true,
+          std::nullopt,
+          now_epoch_seconds() - 600
+      );
+    }
+    before = load_sync_state(db_path, "proj-used")->last_pull_at;
+    intervals.shown_pull_interval_seconds = 300;
+    CHECK(run_until(
+        "another, then proj-used",
+        [&] {
+          return !pulled();
+        },
+        pulled
+    ));
+  }
+  SECTION("another isn't") {
+    CHECK(run_until(
+        "another",
+        [&] {
+          return !pulled();
+        },
+        [] {
+          return true;
+        }
+    ));
+  }
 }
 
 TEST_CASE("Somebody else's changes are fetched before ours are sent", "[sync][worker]") {

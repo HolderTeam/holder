@@ -1,4 +1,5 @@
 #include "sync/ProjectSyncOperation.h"
+#include "sync/IndexFreshness.h"
 
 #include "ai/AiMessageFile.h"
 #include "card/CardMutation.h"
@@ -284,6 +285,7 @@ ProjectSyncResult sync_once(
         // A card saved during the fetch leaves the branch ahead of what was fetched: that is
         // "local already ahead" or, if the remote moved too, the diverged merge below. Either
         // way the saved commit is kept.
+        const auto before = checked_out_commit(project);
         try {
           check_recovery_remote(git, project);
           if (!shared) {
@@ -318,8 +320,10 @@ ProjectSyncResult sync_once(
                 "This Home has the cards of the Home on this device. It opens once that one has "
                 "synced."
             );
-        } else {
+        } else if (!request.may_keep_index || !index_is_fresh(db, project, before, request.now)) {
+          forget_index_rebuilt(db, project);
           reconcile_index_after_pull(db, fts, project);
+          note_index_rebuilt(db, project, request.now);
         }
         complete_recovery_manifest(db, git, project, request.now);
         if (!taking_in) {

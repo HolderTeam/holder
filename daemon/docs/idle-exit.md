@@ -35,8 +35,9 @@ finishes starting, so the process that started it has `SECONDS` to connect.
 
 ## What does not keep it running
 
-- **Scheduled sync that is not running.** The sync worker pushes changes within about a
-  minute and pulls every 5 minutes, or every minute while a client holds an event stream open. A
+- **Scheduled sync that is not running.** The sync worker pushes changes about 5 seconds after
+  the last one and pulls every 5 minutes. While a client holds an event stream open, it pulls every
+  minute, and the project being worked in every 15 seconds. A
   short-lived daemon may still stop before its next push. That is
   covered by the final push below, rather than by keeping the daemon alive. A sync that is
   running when the quiet period would end finishes first.

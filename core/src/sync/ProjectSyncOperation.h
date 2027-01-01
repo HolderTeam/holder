@@ -53,6 +53,9 @@ struct ProjectSyncRequest {
   std::string branch;
   bool set_upstream = true;
   long long now = 0;
+  // For a sync that comes round by itself: a pull that brings nothing may leave the index as it
+  // is (sync/IndexFreshness.h). Somebody who asks for a sync gets it rebuilt.
+  bool may_keep_index = false;
   // Called with the project's ID once a Home that is taking in this device's own has been fetched
   // (home/FollowHome.h), without any lock held. It calls use_home, and the project then syncs
   // again. Without it, that waits for the next start.
@@ -68,10 +71,10 @@ struct ProjectSyncResult {
   bool succeeded() const;
 };
 
-// Runs one serialized project operation. A pull always reconciles the SQLite index before it is
-// considered successful. When both phases are requested, push is skipped unless pull succeeds.
-// Expected Git failures are returned and recorded rather than thrown; invalid projects and
-// database failures still throw.
+// Runs one serialized project operation. A pull reconciles the SQLite index before it is
+// considered successful, unless [may_keep_index] finds nothing to do. When both phases are
+// requested, push is skipped unless pull succeeds. Expected Git failures are returned and recorded
+// rather than thrown; invalid projects and database failures still throw.
 ProjectSyncResult run_project_sync(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
