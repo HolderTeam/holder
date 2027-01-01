@@ -1108,7 +1108,15 @@ TEST_CASE(
       CHECK_FALSE(request.contains("tools"));
     } else {
       CHECK(request.at("tools").at(0).at("type") == "namespace");
-      CHECK(request.at("tools").at(0).at("tools").size() == 5);
+      const auto& offered = request.at("tools").at(0).at("tools");
+      REQUIRE(offered.size() == 6);
+      const auto person = std::find_if(offered.begin(), offered.end(), [](const Json& tool) {
+        return tool.at("name") == "lookup_person";
+      });
+      REQUIRE(person != offered.end());
+      const auto& schema = person->at("parameters");
+      CHECK(schema.at("required") == Json::array({"name", "topic"}));
+      CHECK(schema.at("additionalProperties") == false);
     }
     CHECK(request.at("instructions").get<std::string>().find("32 KiB") != std::string::npos);
     CHECK((body->find("Recent conversation text") != std::string::npos) == draft);

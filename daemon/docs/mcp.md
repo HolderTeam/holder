@@ -34,10 +34,10 @@ more memory. Other local models can still answer using the supplied context.
 
 To use a cloud assistant, select the provider in Intelligence and send a
 prompt. On first use, Holder explains that the provider receives the prompt
-and the open card’s ID, and may receive relevant card contents from the
-current project. Lookups can use additional requests. There are no per-card
-prompts or project approvals. Holder does not run cloud lookups in the
-background.
+and the open card’s ID, and may receive relevant card contents, names,
+meeting details and promises from the current project. Lookups can use
+additional requests. There are no per-card prompts or project approvals.
+Holder does not run cloud lookups in the background.
 
 To keep cards away from cloud assistants, open **Preferences → Assistant** and
 turn on **Never use online services**. One project can have it differently, in
@@ -79,6 +79,26 @@ reference in a desktop reply or put the cursor in it and press Ctrl+Enter
 Holder looks for the card in the current project. If several cards match,
 choose one from the list. An incorrect or outdated reference cannot create
 a card or open a browser.
+
+### What did I promise Alice?
+
+Check the project with `holderctl current` and run `holderctl me choose`
+to [choose your identity](../../cli/README.md#your-name-in-history). The
+assistant uses that private choice to look up open promises in either
+direction or meetings where both people are listed as participants. A
+scheduled start alone does not establish that a meeting took place.
+
+The `lookup_person` tool matches a name or alias in this project. When
+several people match, it returns up to five names and stops lookups for
+that answer. Ask again with a more specific name. Without an available
+identity for you, it returns no records.
+
+For one match, the tool checks the five most recently created records for
+the requested topic, including undated and overdue promises. It flags
+omissions. Results include the matched name, short descriptions, outcomes,
+relevant dates and source card titles and IDs. The assistant can cite those
+sources as `[[card_id]]`. The lookup omits card bodies, identity IDs and
+the list of participants. Reading a card takes a separate lookup.
 
 ### If Git locks the project
 

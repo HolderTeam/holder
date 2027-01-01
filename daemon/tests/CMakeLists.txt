@@ -88,6 +88,7 @@ add_executable(holder_daemon_tests
   HttpAiRuns_test.cpp
   AiRunQueryRoutes_test.cpp
   HttpAiRunEvents_test.cpp
+  PersonLookups_test.cpp
   AiTagAssignments_test.cpp
   HttpAiRunnerPullEvents_test.cpp
   HttpAiRunnerPullRoutes_test.cpp

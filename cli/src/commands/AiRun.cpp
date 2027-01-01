@@ -157,8 +157,9 @@ int command_ai_run(const holder::core::Paths& paths, int argc, char* argv[]) {
   if (argc == 4 && std::string_view(argv[3]) == "--help") {
     std::cout << usage
               << "\nStream answer text to stdout. --json emits one JSON object per event.\n"
-                 "With --project the selected provider can receive relevant card contents from "
-                 "that project. Lookups are read-only and may use additional requests.\n";
+                 "With --project the selected provider can receive relevant card contents, "
+                 "names, meeting details and promises from that project. "
+                 "Lookups are read-only and may use additional requests.\n";
     return 0;
   }
   Json input = Json::object();
