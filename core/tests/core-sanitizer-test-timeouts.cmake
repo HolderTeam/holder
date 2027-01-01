@@ -16,6 +16,7 @@ foreach(
         "A card saved after a pull that stopped is kept"
         "A Home that syncs becomes part of another, and its other devices follow"
         "A card saved while Homes become one doesn't leave the other devices behind"
+        "A small message that is much work to unpack is refused"
 )
   list(FIND holder_core_tests_TESTS "${slow_test}" slow_test_index)
   if(NOT slow_test_index EQUAL -1)
