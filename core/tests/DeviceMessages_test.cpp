@@ -576,15 +576,20 @@ TEST_CASE("A small message that is much work to unpack is refused", "[home][add-
     }
   }
   SECTION("all of it together") {
-    std::vector<fs::path> names;
-    for (std::size_t i = 0; i <= holder::git::kMostObjects; ++i) {
-      const auto name = "many/" + std::to_string(i);
-      server.repo.write_file(name, std::to_string(i));
-      names.push_back(name);
+    // Git makes them at once. A file for each took most of the time a test may have.
+    const auto stream = server.root / "many";
+    {
+      std::ofstream out(stream, std::ios::binary);
+      out << "commit refs/holder/join/x/many\ncommitter A <a@example.org> 1 +0000\ndata 0\n";
+      for (std::size_t i = 0; i <= holder::git::kMostObjects; ++i) {
+        const auto text = std::to_string(i);
+        out << "M 100644 inline " << text << "\ndata " << text.size() << "\n" << text << "\n";
+      }
+      out << "done\n";
     }
-    server.repo.stage_paths(names);
-    server.repo.commit("Many small ones");
-    server.push({"HEAD:refs/holder/join/x/many"});
+    const auto import = "git -C '" + (server.root / "server").string() +
+                        "' fast-import --quiet --done < '" + stream.string() + "'";
+    REQUIRE(std::system(import.c_str()) == 0);
   }
   REQUIRE(std::system(repack.c_str()) == 0);
   CHECK_THROWS_AS(server.asked("x"), holder::git::TransferTooBigError);
