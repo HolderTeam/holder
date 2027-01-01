@@ -382,6 +382,7 @@ int ProjectSyncWorker::run_push_cycle(Cycle cycle, const std::string& only) {
          .branch = "", // LCOV_EXCL_LINE: aggregate-initializer cleanup duplicate.
          .set_upstream = true,
          .now = now,
+         .may_keep_index = !final_push,
          .finish_home = finish_home(db, fts, git)}
     );
 

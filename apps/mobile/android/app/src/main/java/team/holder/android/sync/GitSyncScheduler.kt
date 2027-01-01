@@ -167,13 +167,14 @@ object GitSyncScheduler {
     }
 
     /** One sync of [projectId] as soon as there's a network. Trying without one would fail, and
-     * make the project wait before the next try. */
+     * make the project wait before the next try. One is enough, however often somebody pauses
+     * meanwhile: it sends whatever is there, and [syncAfterChange] what comes while it runs. */
     internal fun enqueueShown(context: Context, projectId: String) {
         val request = OneTimeWorkRequestBuilder<GitSyncWorker>()
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .setInputData(workDataOf(SYNC_SOON_KEY to true, SYNC_PROJECT_KEY to projectId))
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(SHOWN_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        WorkManager.getInstance(context).enqueueUniqueWork(SHOWN_WORK_NAME, ExistingWorkPolicy.KEEP, request)
     }
 
     /** One sync as soon as there's a network. One already running isn't cancelled: this one runs
