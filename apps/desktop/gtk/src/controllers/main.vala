@@ -435,6 +435,12 @@ public class MainController : Object, IAiRunContext {
         yield main_card_load_controller.load_card_by_id(requested_card_id, allow_retry);
     }
 
+    // One is chosen, but not open yet.
+    internal bool is_card_awaited() {
+        return current_card == null && selected_card_id() != null
+            && main_card_load_controller.failed_card_id != selected_card_id();
+    }
+
     internal async void retry_failed_card() {
         yield main_card_load_controller.retry_failed_card();
     }

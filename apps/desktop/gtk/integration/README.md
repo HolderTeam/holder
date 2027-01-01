@@ -11,7 +11,7 @@ This package is intended to hold:
 
 Implemented first vertical slice:
 - Feature: create a card
-- Feature: toggle toolbox panel
+- Feature: show and hide the terminal
 - Driver: Linux dogtail adapter
 
 ## Quick start (Linux)

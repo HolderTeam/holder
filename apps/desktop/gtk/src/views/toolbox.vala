@@ -14,20 +14,16 @@ public class ToolboxPane : Object {
     internal ProjectPlacesPane places { get; private set; }
     // What Holder has been doing. About Holder → Troubleshooting shows it.
     internal DebugLog debug_log { get; private set; default = new DebugLog(); }
+    // Shown along the bottom by the workspace, not here.
+    internal TerminalPanel terminal_panel { get; private set; }
     internal TerminalToolView terminal_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal FlowboardToolView flowboard_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TrashToolView trash_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gee.HashMap<string, IToolShellAdapter> tool_adapters; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private ToolShell? tool_shell; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Stack? toolbox_stack; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private NavigationBreadcrumbs? header_breadcrumbs; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? project_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private GLib.ListStore? card_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.SingleSelection? card_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IHolderApi? api; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Settings? settings; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private bool navigation_loading = false;
-    public Gtk.Revealer widget { get; private set; }
 
     public signal void error_reported(string title, string details);
     public signal void toast_requested(string message);
@@ -70,11 +66,7 @@ public class ToolboxPane : Object {
                                                        string? card_id);
 
     public ToolboxPane() {
-        tool_adapters = new Gee.HashMap<string, IToolShellAdapter>();
-        widget = new Gtk.Revealer();
-        widget.set_transition_type(Gtk.RevealerTransitionType.SLIDE_UP);
-        widget.set_reveal_child(false);
-        widget.set_child(build_ui());
+        build_tools();
     }
 
     public void set_api_client(IHolderApi? api) {
@@ -135,16 +127,6 @@ public class ToolboxPane : Object {
             terminal_tool.bind_context(project_selection, card_selection);
         }
 
-        project_selection.notify["selected"].connect(() => {
-            apply_shell_state();
-        });
-        card_selection.notify["selected"].connect(() => {
-            apply_shell_state();
-        });
-        card_store.items_changed.connect((position, removed, added) => {
-            apply_shell_state();
-        });
-        apply_shell_state();
         if (resources_tool != null) {
             resources_tool.set_project_selection(project_selection);
         }
@@ -158,15 +140,6 @@ public class ToolboxPane : Object {
             return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the tools are created in the constructor, so this is never null
         }
         flowboard_tool.bind_controller(controller);
-    }
-
-    public void set_reveal_child(bool reveal) {
-        widget.set_reveal_child(reveal);
-    }
-
-    public bool terminal_captures_application_shortcuts(Gtk.Widget? focus) {
-        return terminal_tool != null &&
-            terminal_tool.captures_application_shortcuts(focus);
     }
 
     public void log_debug(string line) {
@@ -233,7 +206,7 @@ public class ToolboxPane : Object {
         var card = card_selection != null
             ? card_selection.get_selected_item() as CardSummary : null;
         if (history_tool != null &&
-            ToolboxHeaderBreadcrumbs.selection_matches(project, card, project_id, card_id)) {
+            selection_matches(project, card, project_id, card_id)) {
             history_tool.refresh();
         }
         if (project != null && ((!) project).project_id == project_id) {
@@ -241,36 +214,7 @@ public class ToolboxPane : Object {
         }
     }
 
-    public void set_navigation_loading(bool loading) {
-        navigation_loading = loading;
-        apply_shell_state();
-    }
-
-    private Gtk.Widget build_ui() {
-        var frame = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
-        frame.update_property(Gtk.AccessibleProperty.LABEL, "Toolbox", -1);
-        frame.set_margin_top(6);
-        frame.set_margin_bottom(6);
-        frame.set_margin_start(6);
-        frame.set_margin_end(6);
-        frame.add_css_class("toolbar");
-
-        var switcher = new Gtk.StackSwitcher();
-        switcher.update_property(Gtk.AccessibleProperty.LABEL, "Toolbox tool switcher", -1);
-        header_breadcrumbs = new NavigationBreadcrumbs();
-        header_breadcrumbs.segment_activated.connect((index) => {
-            on_header_breadcrumb_clicked(index);
-        });
-        tool_shell = new ToolShell((!) header_breadcrumbs, switcher);
-        frame.append((!) tool_shell.widget);
-
-        var stack = new Gtk.Stack();
-        toolbox_stack = stack;
-        stack.set_vexpand(true);
-        stack.set_hexpand(true);
-        switcher.set_stack(stack);
-        stack.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT);
-
+    private void build_tools() {
         places = new ProjectPlacesPane();
         places.help_requested.connect((place_id) => { place_help_requested(place_id); });
         places.open_card_requested.connect(() => { flowboard_tool.open_level_card(); });
@@ -396,7 +340,6 @@ public class ToolboxPane : Object {
         card_details = new CardDetailsPane(connections_tool, tags_tool, history_tool);
 
         terminal_tool = new TerminalToolView();
-        tool_adapters.set("terminals", terminal_tool);
         terminal_tool.debug_log_requested.connect((line) => {
             log_debug(line);
         });
@@ -409,8 +352,7 @@ public class ToolboxPane : Object {
         if (project_selection != null && card_selection != null) {
             terminal_tool.bind_context(project_selection, card_selection); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui runs from the constructor, before a context can be bound
         }
-        var terminals_page = stack.add_titled(terminal_tool.widget, "terminals", "Terminals");
-        terminals_page.set_icon_name("utilities-terminal-symbolic");
+        terminal_panel = new TerminalPanel(terminal_tool);
 
         trash_tool = new TrashToolView();
         trash_tool.error_reported.connect((title_text, details) => {
@@ -425,33 +367,12 @@ public class ToolboxPane : Object {
         trash_tool.set_api_client(api);
         trash_tool.set_project_selection(project_selection);
         places.add(trash_tool);
-
-        stack.notify["visible-child"].connect(() => { apply_shell_state(); });
-        apply_shell_state();
-
-        var scroller = new Gtk.ScrolledWindow();
-        scroller.set_vexpand(true);
-        scroller.set_min_content_height(180);
-        scroller.set_child(stack);
-        ((!) tool_shell).set_content_widget(scroller);
-        ((!) tool_shell).set_actions_widget(null);
-        ((!) tool_shell).set_loading(navigation_loading);
-
-        return frame;
     }
 
     public void set_connections_internal_links(Gee.ArrayList<string> link_targets) {
         if (connections_tool != null) {
             connections_tool.set_internal_links(link_targets);
         }
-    }
-
-    public void show_tool(string tool_id) {
-        if (toolbox_stack == null || tool_id.strip().length == 0) {
-            return;
-        }
-        ((!) toolbox_stack).set_visible_child_name(tool_id);
-        apply_shell_state();
     }
 
     // One of the project's places, or null when a card is on show again. The graph and the board can
@@ -496,10 +417,6 @@ public class ToolboxPane : Object {
         }
     }
 
-    public bool is_showing_tool(string tool_id) {
-        return current_tool_id() == tool_id;
-    }
-
     public void request_flowboard_child_or_current_level_card() {
         var selected_card = card_selection != null
             ? card_selection.get_selected_item() as CardSummary
@@ -513,121 +430,15 @@ public class ToolboxPane : Object {
         }
     }
 
-    private void refresh_tool_actions_row() {
-        if (tool_shell == null || toolbox_stack == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-        }
-        var child = toolbox_stack.get_visible_child();
-        if (child == null) {
-            ((!) tool_shell).set_actions_widget(null); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-        }
-        var page = toolbox_stack.get_page(child);
-        if (page == null || page.name == null) {
-            ((!) tool_shell).set_actions_widget(null); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-        }
-        var adapter = tool_adapters.get(page.name);
-        if (adapter != null) {
-            ((!) tool_shell).set_actions_widget(adapter.get_actions_widget());
-            return;
-        }
-        ((!) tool_shell).set_actions_widget(null); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: every page in the stack has an adapter
+    private static bool selection_matches(Project? selected_project,
+                                          CardSummary? selected_card,
+                                          string project_id,
+                                          string card_id) {
+        return selected_project != null
+            && selected_card != null
+            && selected_project.project_id == project_id
+            && selected_card.card_id == card_id;
     }
-
-    private void apply_shell_state() {
-        refresh_tool_actions_row();
-        refresh_header_breadcrumbs();
-        if (tool_shell != null) {
-            ((!) tool_shell).set_loading(navigation_loading);
-        }
-    }
-
-    private void refresh_header_breadcrumbs() {
-        if (header_breadcrumbs == null) {
-            return; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the breadcrumbs are created in the constructor
-        }
-
-        var selected_project = project_selection != null
-            ? project_selection.get_selected_item() as Project
-            : null;
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
-
-        var page_name = current_tool_id();
-        var adapter = tool_adapters.get(page_name);
-        if (adapter != null) {
-            var snapshot = adapter.get_scope_snapshot(selected_project, selected_card);
-            ((!) header_breadcrumbs).set_segments(ToolboxHeaderBreadcrumbs.from_snapshot(snapshot));
-            return;
-        }
-
-        // Every page in the stack has an adapter, so this fallback never runs.
-        // LCOV_EXCL_START
-        // GCOVR_EXCL_START
-        string? page_title = null;
-        if (toolbox_stack != null) {
-            var visible = toolbox_stack.get_visible_child();
-            if (visible != null) {
-                var page = toolbox_stack.get_page(visible);
-                if (page != null) {
-                    page_title = page.title;
-                }
-            }
-        }
-        ((!) header_breadcrumbs).set_segments(
-            ToolboxHeaderBreadcrumbs.from_selection(page_title, selected_project, selected_card)
-        );
-        // GCOVR_EXCL_STOP
-        // LCOV_EXCL_STOP
-    }
-
-    private void on_header_breadcrumb_clicked(int segment_index) {
-        var tool_id = current_tool_id();
-        var selected_project = project_selection != null
-            ? project_selection.get_selected_item() as Project
-            : null;
-        var selected_card = card_selection != null
-            ? card_selection.get_selected_item() as CardSummary
-            : null;
-        var adapter = tool_adapters.get(tool_id);
-        if (adapter != null) {
-            var snapshot = adapter.get_scope_snapshot(selected_project, selected_card);
-            breadcrumb_navigation_requested(
-                tool_id,
-                segment_index,
-                snapshot.project_id,
-                snapshot.card_id
-            );
-            return;
-        }
-
-        // Every page in the stack has an adapter, so this fallback never runs.
-        // LCOV_EXCL_START
-        // GCOVR_EXCL_START
-        breadcrumb_navigation_requested(
-            tool_id,
-            segment_index,
-            selected_project != null ? selected_project.project_id : null,
-            selected_card != null ? selected_card.card_id : null
-        );
-        // GCOVR_EXCL_STOP
-        // LCOV_EXCL_STOP
-    }
-
-    private string current_tool_id() {
-        if (toolbox_stack == null) {
-            return ToolboxHeaderBreadcrumbs.DEFAULT_TOOL_ID; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-        }
-        var child = toolbox_stack.get_visible_child();
-        if (child == null) {
-            return ToolboxHeaderBreadcrumbs.DEFAULT_TOOL_ID; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: the stack and shell are created in the constructor and the stack always shows a page
-        }
-        var page = toolbox_stack.get_page(child);
-        return ToolboxHeaderBreadcrumbs.tool_id_for_page(page != null ? page.name : null);
-    }
-
 }
 
 }

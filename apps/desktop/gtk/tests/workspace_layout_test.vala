@@ -48,14 +48,14 @@ private void test_every_open_panel_shows_however_narrow_the_window() {
     }
 }
 
-private void test_initial_toolbox_position_uses_default_fraction() {
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(800, 0, 800) == 400);
+private void test_initial_terminal_position_uses_default_fraction() {
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(800, 0, 800) == 480);
 }
 
-private void test_initial_toolbox_position_clamps_to_paned_bounds() {
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(800, 500, 900) == 500);
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(800, 0, 300) == 300);
-    assert(HolderLinux.WorkspaceLayout.initial_toolbox_position(800, 450, 200) == 450);
+private void test_initial_terminal_position_clamps_to_paned_bounds() {
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(800, 500, 900) == 500);
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(800, 0, 300) == 300);
+    assert(HolderLinux.WorkspaceLayout.initial_terminal_position(800, 450, 200) == 450);
 }
 
 private void test_card_details_width() {
@@ -90,8 +90,8 @@ public int main(string[] args) {
     Test.add_func("/holder/workspace-layout/side-panels-shrink", test_side_panels_shrink_before_they_share_a_column);
     Test.add_func("/holder/workspace-layout/side-panels-stacked", test_side_panels_share_a_column_when_there_is_no_room);
     Test.add_func("/holder/workspace-layout/side-panels-narrow", test_every_open_panel_shows_however_narrow_the_window);
-    Test.add_func("/holder/workspace-layout/initial-toolbox-position-default", test_initial_toolbox_position_uses_default_fraction);
-    Test.add_func("/holder/workspace-layout/initial-toolbox-position-clamps", test_initial_toolbox_position_clamps_to_paned_bounds);
+    Test.add_func("/holder/workspace-layout/initial-terminal-position-default", test_initial_terminal_position_uses_default_fraction);
+    Test.add_func("/holder/workspace-layout/initial-terminal-position-clamps", test_initial_terminal_position_clamps_to_paned_bounds);
     Test.add_func("/holder/workspace-layout/place-above-card", test_a_place_above_the_card);
     Test.add_func("/holder/workspace-layout/card-details-width", test_card_details_width);
     Test.add_func("/holder/workspace-layout/asset-preview-width", test_asset_preview_width);

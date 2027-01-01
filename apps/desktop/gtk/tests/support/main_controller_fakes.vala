@@ -1241,8 +1241,14 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             });
             loop.run();
         }
+        if (hold_create_card) {
+            release_create_card = create_card.callback;
+            yield;
+        }
         return "c-created";
     }
+    public bool hold_create_card = false;
+    public SourceFunc? release_create_card = null;
 
     // What update_card answers with instead of the text it was sent, as after a merge.
     public string? returned_content = null;

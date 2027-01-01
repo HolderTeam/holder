@@ -15,7 +15,7 @@ internal interface IWindowActionSink : Object {
     public abstract void on_flowboard_new_child_card_requested();
     public abstract void on_move_card_to_project_requested();
     public abstract void on_move_selected_card_to_trash_requested();
-    public abstract void on_toggle_toolbox_requested();
+    public abstract void on_toggle_terminal_requested();
     public abstract void on_find_replace_requested();
     public abstract void on_print_requested();
     public abstract void on_email_card_requested();
@@ -69,8 +69,8 @@ internal class WindowActionBinder : Object {
         bind_action("move-selected-card-to-trash", () => {
             sink.on_move_selected_card_to_trash_requested();
         });
-        bind_action("toggle-toolbox", () => {
-            sink.on_toggle_toolbox_requested();
+        bind_action("toggle-terminal", () => {
+            sink.on_toggle_terminal_requested();
         });
         bind_action("find-replace", () => {
             sink.on_find_replace_requested();

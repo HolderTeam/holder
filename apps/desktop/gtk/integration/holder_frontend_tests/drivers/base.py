@@ -129,15 +129,7 @@ class FrontendDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def toggle_toolbox_panel(self) -> None:
-        raise NotImplementedError
-
-    @abstractmethod
-    def open_toolbox_panel(self) -> None:
-        raise NotImplementedError
-
-    @abstractmethod
-    def toolbox_shell_is_visible(self) -> bool:
+    def toggle_terminal(self) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -169,10 +161,6 @@ class FrontendDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def switch_toolbox_tool(self, tool_name: str) -> None:
-        raise NotImplementedError
-
-    @abstractmethod
     def open_project_place(self, name: str) -> None:
         raise NotImplementedError
 
@@ -201,9 +189,9 @@ class FrontendDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def toolbox_panel_is_visible(self) -> bool:
+    def terminal_is_visible(self) -> bool:
         raise NotImplementedError
 
     @abstractmethod
-    def toolbox_panel_is_hidden(self) -> bool:
+    def terminal_is_hidden(self) -> bool:
         raise NotImplementedError

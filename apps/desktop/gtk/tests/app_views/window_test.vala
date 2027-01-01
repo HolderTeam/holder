@@ -661,8 +661,10 @@ private void test_the_window_menu_opens_its_pages_and_dialogs() {
     var w = f.window;
     var workspace = w.workspace_for_tests;
 
-    w.handle_toggle_toolbox_action();
-    assert(workspace.toolbox.widget.get_visible());
+    w.handle_toggle_terminal_action();
+    assert(workspace.is_terminal_visible());
+    w.handle_toggle_terminal_action();
+    assert(!workspace.is_terminal_visible());
     w.handle_find_replace_action();
     assert(workspace.get_find_text() == "");
 
@@ -894,17 +896,11 @@ private void test_the_workspace_panels_follow_their_toggles() {
     assert(!workspace.is_ai_panel_visible());
     w.refresh_ai_status();
 
-    w.on_workspace_toolbox_toggled(true);
-    assert(workspace.toolbox.widget.get_visible());
-    w.on_workspace_toolbox_toggled(false);
-    assert(!workspace.toolbox.widget.get_visible());
     w.on_workspace_troubleshooting_requested();
     assert(wait_for_condition(() => w.get_visible_dialog() is HolderLinux.AboutDialog));
     assert(((HolderLinux.AboutDialog) w.get_visible_dialog()).shown_category() == "troubleshooting");
     ((!) w.get_visible_dialog()).force_close();
 
-    w.on_navigation_loading_changed(true);
-    w.on_navigation_loading_changed(false);
 
     assert(!w.on_window_close_requested());
     assert(f.settings.get_int(HolderLinux.AppSettings.KEY_SIDEBAR_WIDTH) == 300);
@@ -3442,36 +3438,201 @@ private void test_holderctl_is_found_or_its_absence_logged() {
     }
 }
 
-private void test_f9_toggles_the_toolbox_unless_a_terminal_has_focus() {
+private void test_copying_from_the_terminal_makes_a_card_when_none_is_open() {
     var f = new WindowFixture();
     f.open_loaded();
-    var workspace = f.window.workspace_for_tests;
-    var root = (!) ((Adw.ToastOverlay) f.window.get_content()).get_child();
+    var w = f.window;
+    w.request_card_selection(null);
+    assert(wait_for_condition(() => f.controller().get_current_card() == null
+        && f.controller().selected_card_id() == null));
+    f.api.include_created_card = true;
+    f.api.hold_create_card = true;
+    var made = f.api.create_card_calls;
 
-    assert(av_press(root, Gdk.Key.F9));
-    assert(workspace.toolbox.widget.get_visible());
-    assert(!av_press(root, Gdk.Key.F9, Gdk.ModifierType.CONTROL_MASK));
-    assert(!av_press(root, Gdk.Key.F8));
-#if HOLDER_TERMINAL_VTE
-    workspace.toolbox.show_tool("terminals");
-    Gtk.Widget? terminal = null;
-    assert(wait_for_condition(() => {
-        foreach (var widget in av_descendants(workspace.toolbox.widget)) {
-            if (widget is Vte.Terminal && widget.get_mapped()) {
-                terminal = widget;
-                return true;
-            }
-        }
-        return false;
-    }));
-    ((!) terminal).grab_focus();
-    assert(wait_for_condition(() => f.window.get_focus() == terminal));
-    // The terminal keeps F9 for the program running in it.
-    assert(!av_press(root, Gdk.Key.F9));
-    assert(workspace.toolbox.widget.get_visible());
-#endif
+    // More can come before the card is there. It goes into the same one.
+    w.append_text_to_current_card("$ make");
+    w.append_text_to_current_card("$ make test");
+    w.append_text_to_current_card("all passed\n\n\n");
+    assert(f.api.create_card_calls == made + 1 && f.controller().get_current_card() == null);
+    f.api.hold_create_card = false;
+    var release = (owned) f.api.release_create_card;
+    release();
+    assert(wait_for_condition(() => f.editor_text().has_suffix("$ make test\n\nall passed")));
+    assert(f.api.create_card_calls == made + 1);
+    assert(f.api.last_created_title.has_prefix("Terminal 20"));
+    assert(f.api.last_created_content == "# %s\n\n$ make\n".printf(f.api.last_created_title));
+
+    // It is open now, so the next goes there as well.
+    w.append_text_to_current_card("$ exit");
+    assert(f.editor_text().has_suffix("$ exit"));
+    assert(f.api.create_card_calls == made + 1);
     f.destroy();
 }
+
+private void test_copying_from_the_terminal_goes_to_the_card_behind_help() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var made = f.api.create_card_calls;
+    f.window.show_tool_help_page("connections");
+    assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
+    f.window.append_text_to_current_card("$ make");
+    assert(wait_for_condition(() => f.editor_text().has_suffix("$ make")));
+    assert(!f.editor_text().contains("Connect your ideas"));
+
+    // One that can't be loaded doesn't stop it.
+    f.window.show_tool_help_page("connections");
+    assert(wait_for_condition(() => f.editor_text().contains("Connect your ideas")));
+    f.api.fail_get_card = true;
+    f.window.append_text_to_current_card("$ ls");
+    assert(wait_for_condition(() => f.api.create_card_calls == made + 1));
+    assert(f.api.last_created_content.has_suffix("$ ls\n"));
+    f.destroy();
+}
+
+private string wt_terminal_entry(HolderLinux.WorkspacePane workspace) {
+    var label = workspace.terminal_menu.get_item_attribute_value(0, GLib.Menu.ATTRIBUTE_LABEL, VariantType.STRING);
+    return label.get_string();
+}
+
+private void test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    assert(wt_terminal_entry(workspace) == "Terminal");
+#if HOLDER_TERMINAL_VTE
+    // No shell runs before somebody asks for one.
+    assert(!f.debug_contains("Terminal spawned"));
+#endif
+
+    ((GLib.ActionGroup) f.window).activate_action("toggle-terminal", null);
+    assert(workspace.is_terminal_visible());
+    assert(wt_terminal_entry(workspace) == "Hide Terminal");
+#if HOLDER_TERMINAL_VTE
+    assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
+    assert(wait_for_condition(() => f.debug_contains("Terminal spawned")));
+#endif
+
+    av_button_with_tooltip(workspace.toolbox.terminal_panel.widget, "Hide the terminal").clicked();
+    assert(!workspace.is_terminal_visible());
+    assert(wt_terminal_entry(workspace) == "Terminal");
+    assert(wait_for_condition(() => f.window.get_focus() == workspace.editor_view));
+    f.destroy();
+}
+
+#if HOLDER_TERMINAL_VTE
+private void test_the_shell_gets_its_own_keys() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var app = WindowFixture.app();
+    // Their own keys here: on a Mac they are other ones.
+    var actions = new string[] {"app.quit", "win.refresh", "win.save", "win.new-card", "win.find-replace"};
+    var before = new Gee.HashMap<string, string>();
+    foreach (var action in actions) {
+        before[action] = string.joinv(" ", app.get_accels_for_action(action));
+        app.set_accels_for_action(action, {"<Control>j", "<Control>k"});
+    }
+    var print_before = app.get_accels_for_action("win.print");
+    var terminal_before = app.get_accels_for_action("win.toggle-terminal");
+    app.set_accels_for_action("win.print", {"<Meta>p", "<Control>p"});
+    app.set_accels_for_action("win.toggle-terminal", {"<Control>grave"});
+
+    f.window.workspace_for_tests.toggle_terminal();
+    assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
+    foreach (var action in actions) {
+        assert(app.get_accels_for_action(action).length == 0);
+    }
+    // The keys of a Mac stay, and the way out.
+    assert(app.get_accels_for_action("win.print").length == 1);
+    assert(app.get_accels_for_action("win.toggle-terminal").length == 1);
+
+    f.window.workspace_for_tests.toggle_terminal();
+    foreach (var action in actions) {
+        assert(app.get_accels_for_action(action).length == 2);
+        string[] old = {};
+        if (before[action] != "") old = before[action].split(" ");
+        app.set_accels_for_action(action, old);
+    }
+    assert(app.get_accels_for_action("win.print").length == 2);
+    app.set_accels_for_action("win.print", print_before);
+    app.set_accels_for_action("win.toggle-terminal", terminal_before);
+    f.destroy();
+}
+
+private void test_a_shell_that_ends_leaves_the_cursor_where_it_is() {
+    foreach (var hidden in new bool[] {false, true}) {
+        var f = new WindowFixture();
+        f.open_loaded();
+        f.open_card("c1");
+        var workspace = f.window.workspace_for_tests;
+        var panel = workspace.toolbox.terminal_panel;
+        workspace.toggle_terminal();
+        av_button_with_tooltip(panel.widget, "New Terminal").clicked();
+        Vte.Terminal[] shells = {};
+        foreach (var widget in av_descendants(panel.widget)) {
+            if (widget is Vte.Terminal) shells += (Vte.Terminal) widget;
+        }
+        assert(shells.length == 2);
+        assert(wait_for_condition(() => f.window.get_focus() == shells[1]));
+        if (hidden) workspace.toggle_terminal();
+        workspace.search_entry.grab_focus();
+        var writing = f.window.get_focus();
+        assert(writing != null && !panel.has_cursor());
+
+        shells[0].child_exited(0);
+        av_settle();
+        assert(f.window.get_focus() == writing);
+        shells[1].child_exited(0);
+        av_settle();
+        assert(!workspace.is_terminal_visible() && f.window.get_focus() == writing);
+
+        // Hiding it doesn't take the cursor either, when it is somewhere else.
+        workspace.toggle_terminal();
+        assert(wait_for_condition(() => panel.has_cursor()));
+        workspace.search_entry.grab_focus();
+        writing = f.window.get_focus();
+        workspace.toggle_terminal();
+        assert(f.window.get_focus() == writing);
+
+        // Typing "exit" in the last one does lead back to the card.
+        workspace.toggle_terminal();
+        assert(wait_for_condition(() => f.window.get_focus() is Vte.Terminal));
+        ((Vte.Terminal) f.window.get_focus()).child_exited(0);
+        assert(wait_for_condition(() => f.window.get_focus() == workspace.editor_view));
+        f.destroy();
+    }
+}
+#endif
+
+#if HOLDER_TERMINAL_VTE
+private void test_a_shell_that_ends_leaves_the_tab_on_show() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    var panel = workspace.toolbox.terminal_panel;
+    workspace.toggle_terminal();
+    av_button_with_tooltip(panel.widget, "New Terminal").clicked();
+    av_button_with_tooltip(panel.widget, "New Terminal").clicked();
+    Vte.Terminal[] shells = {};
+    foreach (var widget in av_descendants(panel.widget)) {
+        if (widget is Vte.Terminal) shells += (Vte.Terminal) widget;
+    }
+    assert(shells.length == 3);
+    assert(wait_for_condition(() => f.window.get_focus() == shells[2] && shells[2].get_mapped()));
+
+    // One in the background: the third stays on show, with the cursor in it.
+    shells[0].child_exited(0);
+    av_settle();
+    assert(shells[2].get_mapped() && f.window.get_focus() == shells[2]);
+    // The one on show hands both on.
+    shells[2].child_exited(0);
+    assert(wait_for_condition(() => shells[1].get_mapped() && f.window.get_focus() == shells[1]));
+    f.destroy();
+}
+#endif
 
 private void test_an_app_without_an_id_uses_holders_icon() {
     var app = new Adw.Application(null, ApplicationFlags.NON_UNIQUE);
@@ -4063,10 +4224,7 @@ private void test_window_edge_cases_change_nothing() {
     var w = f.window;
     var workspace = w.workspace_for_tests;
 
-    // Nothing to append to, and no card id to trash.
-    var before = f.editor_text();
-    w.append_text_to_current_card("$ make");
-    assert(f.editor_text() == before);
+    // No card id to trash.
     w.confirm_move_card_to_trash("");
     av_settle();
     assert(w.get_visible_dialog() == null);
@@ -4924,7 +5082,14 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
-    av_add_test("/app_views/window/f9", test_f9_toggles_the_toolbox_unless_a_terminal_has_focus);
+    av_add_test("/app_views/window/copy_makes_card", test_copying_from_the_terminal_makes_a_card_when_none_is_open);
+    av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);
+#if HOLDER_TERMINAL_VTE
+    av_add_test("/app_views/window/shell_keys", test_the_shell_gets_its_own_keys);
+    av_add_test("/app_views/window/shell_tab", test_a_shell_that_ends_leaves_the_tab_on_show);
+    av_add_test("/app_views/window/shell_ends", test_a_shell_that_ends_leaves_the_cursor_where_it_is);
+#endif
+    av_add_test("/app_views/window/terminal", test_the_terminal_opens_from_the_menu_and_gives_the_cursor_back);
     av_add_test("/app_views/window/icon_without_id", test_an_app_without_an_id_uses_holders_icon);
     av_add_test("/app_views/window/selection_and_edits", test_selection_and_editor_changes_reach_the_controller);
     av_add_test("/app_views/window/edits_without_card", test_editor_changes_without_a_card_are_ignored);

@@ -4,7 +4,7 @@ internal class MainCardLoadController : Object {
     private MainController owner; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field declaration-only coverage artifact
 
     // The card whose last load failed, until another load starts.
-    private string? failed_card_id = null;
+    internal string? failed_card_id { get; private set; default = null; }
 
     public MainCardLoadController(MainController owner) {
         this.owner = owner;

@@ -33,7 +33,7 @@ private class TerminalSessionListRow : Gtk.ListBoxRow {
     }
 }
 
-public class TerminalToolView : Object, IToolShellAdapter {
+public class TerminalToolView : Object {
     private Gtk.Box actions_bar;
     private Gtk.Button new_terminal_button;
     private Gtk.Stack content_stack;
@@ -70,16 +70,11 @@ public class TerminalToolView : Object, IToolShellAdapter {
     private bool discovery_in_progress = false;
 
     public Gtk.Widget widget { get; private set; }
-    public string tool_id {
-        owned get { return "terminals"; }
-    }
-    public string tool_label {
-        owned get { return "Terminals"; }
-    }
-
     public signal void debug_log_requested(string line);
     public signal void toast_requested(string message);
     public signal void copy_to_card_requested(string text);
+    // The last tab was closed, or its program ended.
+    public signal void last_closed(bool had_cursor);
 
     public TerminalToolView(PowerShellDiscoveryService? discovery = null,
                             TerminalSessionStore? session_store = null,
@@ -102,32 +97,11 @@ public class TerminalToolView : Object, IToolShellAdapter {
         return actions_bar;
     }
 
-    public Gtk.Widget get_content_widget() {
-        return widget;
+    public void open() {
     }
 
-    public bool captures_application_shortcuts(Gtk.Widget? focus) {
-        // The actual PowerShell session runs in an independent Windows Terminal window.
+    public bool is_shell(Gtk.Widget? widget) {
         return false;
-    }
-
-    public ToolScopeSnapshot get_scope_snapshot(Project? selected_project,
-                                                 CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot(
-            tool_id, tool_label, selected_project, selected_card, discovery_in_progress
-        );
-    }
-
-    public async bool navigate_to_projects_root(string? selected_project_id) {
-        return true;
-    }
-
-    public async bool navigate_to_project_root(string project_id) {
-        return true;
-    }
-
-    public async bool navigate_to_card(string card_id) {
-        return true;
     }
 
     public void bind_context(Gtk.SingleSelection project_selection,
@@ -142,7 +116,6 @@ public class TerminalToolView : Object, IToolShellAdapter {
 
     private Gtk.Widget build_ui() {
         actions_bar = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-        actions_bar.set_hexpand(true);
         new_terminal_button = new Gtk.Button.from_icon_name("list-add-symbolic");
         new_terminal_button.set_tooltip_text("Open a new Holder terminal");
         new_terminal_button.add_css_class("flat");

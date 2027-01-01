@@ -18,7 +18,7 @@ private class ToolboxFixture : Object {
         previous_shell = Environment.get_variable("SHELL");
         Environment.set_variable("SHELL", "cat", true);
         toolbox = new HolderLinux.ToolboxPane();
-        window.set_content(toolbox.widget);
+        window.set_content(toolbox.terminal_panel.widget);
         project_selection = new Gtk.SingleSelection(project_store);
         project_selection.set_autoselect(false);
         project_selection.set_can_unselect(true);
@@ -94,29 +94,6 @@ private class ToolboxFixture : Object {
 
     public string debug_log() {
         return toolbox.debug_log.text();
-    }
-
-    // The breadcrumb buttons the toolbox shows for the current tool and selection.
-    public Gtk.Button? breadcrumb(string label) {
-        foreach (var widget in av_descendants(toolbox.widget)) {
-            var button = widget as Gtk.Button;
-            if (button != null && !(button is Gtk.ToggleButton) && ((!) button).get_label() == label) {
-                return button;
-            }
-        }
-        return null;
-    }
-
-    // The spinners showing now. Tools can show their own (the Windows terminal tool does while it
-    // checks for PowerShell), so tests compare against the ones showing before.
-    public Gee.ArrayList<Gtk.Widget> visible_spinners() {
-        var spinners = new Gee.ArrayList<Gtk.Widget>();
-        foreach (var widget in av_descendants(toolbox.widget)) {
-            if (widget is Gtk.Spinner && widget.get_visible()) {
-                spinners.add(widget);
-            }
-        }
-        return spinners;
     }
 
     public void destroy() {
@@ -264,27 +241,6 @@ private void test_the_api_and_context_reach_the_tools() {
     f.destroy();
 }
 
-private void test_the_breadcrumbs_follow_the_selection_and_lead_back() {
-    var f = new ToolboxFixture();
-    f.bind_context();
-    f.toolbox.show_tool("terminals");
-
-    assert(f.breadcrumb("Project 1") == null);
-
-    f.project_selection.set_selected(0);
-    f.card_selection.set_selected(1);
-    var project = f.breadcrumb("Project 1");
-    assert(project != null);
-    ((!) project).clicked();
-    assert(f.saw("breadcrumb_navigation_requested|terminals|1|p1|c2"));
-
-    // A change to the card list rebuilds them too.
-    f.card_store.append(new HolderLinux.CardSummary("c3", "p1", "Card 3", "c3.md", 4096.0, null, 22, 22));
-    var rebuilt = f.breadcrumb("Project 1");
-    assert(rebuilt != null && rebuilt != project);
-    f.destroy();
-}
-
 private void test_new_card_goes_under_the_selected_card_or_to_the_flowboard() {
     var f = new ToolboxFixture();
     f.bind_context();
@@ -306,14 +262,12 @@ private void test_new_card_goes_under_the_selected_card_or_to_the_flowboard() {
     f.destroy();
 }
 
-private void test_showing_tools_and_places() {
+private void test_showing_places_and_tags() {
     var f = new ToolboxFixture();
     f.bind_context();
     var flowboard = new HolderLinux.FlowboardController(f.project_selection, f.card_store);
     f.toolbox.bind_flowboard_controller(flowboard);
 
-    f.toolbox.show_tool("");
-    assert(f.toolbox.is_showing_tool("terminals"));
     f.toolbox.show_tag("boiler");
     assert(f.toolbox.card_details.page_name() == "tags");
     f.toolbox.show_place("milestones");
@@ -327,45 +281,12 @@ private void test_showing_tools_and_places() {
     f.destroy();
 }
 
-private void test_loading_and_reveal_and_terminal_focus() {
-    var f = new ToolboxFixture();
-
-    var before = f.visible_spinners();
-    f.toolbox.set_navigation_loading(true);
-    var loading = f.visible_spinners();
-    assert(loading.size == before.size + 1);
-    f.toolbox.set_navigation_loading(false);
-    var after = f.visible_spinners();
-    assert(after.size == before.size && after.contains_all(before));
-
-    f.toolbox.set_reveal_child(true);
-    assert(f.toolbox.widget.get_reveal_child());
-
-    assert(!f.toolbox.terminal_captures_application_shortcuts(null));
-#if HOLDER_TERMINAL_VTE
-    Vte.Terminal? terminal = null;
-    foreach (var widget in av_descendants(f.toolbox.widget)) {
-        if (widget is Vte.Terminal) {
-            terminal = (Vte.Terminal) widget;
-        }
-    }
-    assert(terminal != null);
-    assert(f.toolbox.terminal_captures_application_shortcuts(terminal));
-#endif
-    f.destroy();
-}
-
 private void test_an_unbound_toolbox_asks_with_no_selection() {
     var f = new ToolboxFixture();
 
     // Before the window binds a selection, new cards go to the flowboard, which has no project yet.
     f.toolbox.request_flowboard_child_or_current_level_card();
     assert(f.events.size == 0);
-
-    var crumb = f.breadcrumb("Terminals");
-    assert(crumb != null);
-    ((!) crumb).clicked();
-    assert(f.saw("breadcrumb_navigation_requested|terminals|0|-|-"));
     f.destroy();
 }
 
@@ -375,10 +296,8 @@ internal void register_toolbox_tests() {
     av_add_test("/app_views/toolbox/debug_lines", test_tool_debug_lines_reach_the_debug_tool);
     av_add_test("/app_views/toolbox/history_resource", test_a_history_resource_opens_the_projects_resources);
     av_add_test("/app_views/toolbox/api_and_context", test_the_api_and_context_reach_the_tools);
-    av_add_test("/app_views/toolbox/breadcrumbs", test_the_breadcrumbs_follow_the_selection_and_lead_back);
     av_add_test("/app_views/toolbox/new_card", test_new_card_goes_under_the_selected_card_or_to_the_flowboard);
-    av_add_test("/app_views/toolbox/tools_and_roots", test_showing_tools_and_places);
-    av_add_test("/app_views/toolbox/loading_reveal_terminal", test_loading_and_reveal_and_terminal_focus);
+    av_add_test("/app_views/toolbox/places_and_tags", test_showing_places_and_tags);
 }
 
 }

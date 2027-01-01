@@ -1,17 +1,12 @@
 namespace HolderLinux {
 
-public class TerminalToolView : Object, IToolShellAdapter {
+public class TerminalToolView : Object {
     public Gtk.Widget widget { get; private set; }
-    public string tool_id {
-        owned get { return "terminals"; }
-    }
-    public string tool_label {
-        owned get { return "Terminals"; }
-    }
-
     public signal void debug_log_requested(string line);
     public signal void toast_requested(string message);
     public signal void copy_to_card_requested(string text);
+    // The last tab was closed, or its program ended.
+    public signal void last_closed(bool had_cursor);
 
     public TerminalToolView() {
         widget = build_disabled_view();
@@ -21,28 +16,11 @@ public class TerminalToolView : Object, IToolShellAdapter {
         return null;
     }
 
-    public Gtk.Widget get_content_widget() {
-        return widget;
+    public void open() {
     }
 
-    public bool captures_application_shortcuts(Gtk.Widget? focus) {
+    public bool is_shell(Gtk.Widget? widget) {
         return false;
-    }
-
-    public ToolScopeSnapshot get_scope_snapshot(Project? selected_project, CardSummary? selected_card) {
-        return ToolScopePresenter.snapshot(tool_id, tool_label, selected_project, selected_card);
-    }
-
-    public async bool navigate_to_projects_root(string? selected_project_id) {
-        return true;
-    }
-
-    public async bool navigate_to_project_root(string project_id) {
-        return true;
-    }
-
-    public async bool navigate_to_card(string card_id) {
-        return true;
     }
 
     public void bind_context(Gtk.SingleSelection project_selection,

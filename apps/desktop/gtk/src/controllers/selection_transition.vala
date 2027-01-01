@@ -4,8 +4,6 @@ internal class SelectionTransitionController : Object {
     private AppTransitionController transitions;
     private const string FLOWBOARD_CARD_OPEN_REASON = "toolbox-flowboard-card-open";
 
-    public signal void navigation_loading_changed(bool loading);
-
     public SelectionTransitionController(AppTransitionController transitions) {
         this.transitions = transitions;
     }
@@ -14,7 +12,6 @@ internal class SelectionTransitionController : Object {
                                  string? pending_project_id = null,
                                  string? pending_card_id = null,
                                  string? pending_ai_thread_id = null) {
-        navigation_loading_changed(true);
         return transitions.begin(
             reason,
             pending_project_id,
@@ -38,7 +35,6 @@ internal class SelectionTransitionController : Object {
         if (!is_current(sequence)) {
             return;
         }
-        navigation_loading_changed(false);
         transitions.finish(sequence);
     }
 

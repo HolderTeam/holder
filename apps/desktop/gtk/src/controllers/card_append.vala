@@ -3,11 +3,7 @@ namespace HolderLinux {
 internal class CardAppendController : Object {
     public signal void toast_requested(string message);
 
-    public string? build_append_suffix(bool has_selected_card, string existing_text, string? extra_text) {
-        if (!has_selected_card) {
-            toast_requested("Select a card first.");
-            return null;
-        }
+    public string? build_append_suffix(string existing_text, string? extra_text) {
         if (extra_text == null || extra_text.length == 0) {
             toast_requested("Nothing to copy.");
             return null;

@@ -63,8 +63,8 @@ private int run_navigate(HolderLinux.ToolboxBreadcrumbController controller,
                          int segment_index, string? project_id) {
     bool done = false;
     int help_calls = 0;
-    controller.navigate.begin("terminals", segment_index, project_id, (tool_id) => {
-        assert(tool_id == "terminals");
+    controller.navigate.begin("connections", segment_index, project_id, (tool_id) => {
+        assert(tool_id == "connections");
         help_calls++;
     }, (obj, res) => {
         controller.navigate.end(res);

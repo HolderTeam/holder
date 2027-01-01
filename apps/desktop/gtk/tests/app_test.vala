@@ -74,8 +74,13 @@ private void test_constructor_registers_expected_accels() {
     assert(save.length == 1);
     assert(has_accel(save, "s"));
 
-    var toolbox = app.get_accels_for_action("win.toggle-toolbox");
-    assert(toolbox.length == 0);
+    var terminal = app.get_accels_for_action("win.toggle-terminal");
+    assert(terminal.length == 1);
+    // Ctrl on a Mac too.
+    uint terminal_key;
+    Gdk.ModifierType terminal_modifiers;
+    assert(Gtk.accelerator_parse(terminal[0], out terminal_key, out terminal_modifiers));
+    assert(terminal_key == Gdk.Key.grave && terminal_modifiers == Gdk.ModifierType.CONTROL_MASK);
 
     var flowboard_child = app.get_accels_for_action("win.flowboard-new-child-card");
     assert(flowboard_child.length == 1);

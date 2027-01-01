@@ -415,6 +415,18 @@ class LinuxDogtailDriver(FrontendDriver):
         )
         return all(self._find_named(dialog, name) is not None for name in expected)
 
+    def toggle_terminal(self) -> None:
+        self._activate_window_action("toggle-terminal")
+
+    def terminal_is_visible(self) -> bool:
+        return self._has_visible_named("New Terminal", timeout=10.0)
+
+    def terminal_is_hidden(self) -> bool:
+        return self._wait_for(
+            lambda: self._find_visible_named(self._current_window(), "New Terminal") is None or None,
+            timeout=10.0,
+        )
+
     def open_troubleshooting(self) -> None:
         self._activate_window_action("show-about")
         dialog = self._wait_for(lambda: self._find_dialog("About Holder"), timeout=10.0)
@@ -491,23 +503,6 @@ class LinuxDogtailDriver(FrontendDriver):
             "Clear search",
         )
         return all(self._has_visible_named(name, timeout=10.0) for name in expected)
-
-    def toggle_toolbox_panel(self) -> None:
-        self._click_toolbox_toggle(self._current_window())
-
-    def open_toolbox_panel(self) -> None:
-        if not self._has_toolbox_label(self._current_window()):
-            self.toggle_toolbox_panel()
-        self._wait_for(
-            lambda: self._current_window() if self._has_toolbox_label(self._current_window()) else None,
-            timeout=10.0,
-            interval=0.2,
-        )
-
-    def toolbox_shell_is_visible(self) -> bool:
-        self.open_toolbox_panel()
-        window = self._current_window()
-        return self._find_named_with_role(window, "Terminals", "page tab") is not None
 
     def flowboard_has_card(self, title: str) -> bool:
         self.open_project_place("Flowboard")
@@ -627,16 +622,6 @@ class LinuxDogtailDriver(FrontendDriver):
     def go_back_to_the_card(self) -> None:
         self._click_named_control("Back to the Card")
         self._wait_for(lambda: self._find_editor_text_node(), timeout=10.0)
-
-    def switch_toolbox_tool(self, tool_name: str) -> None:
-        self.open_toolbox_panel()
-        window = self._current_window()
-        tab = self._wait_for(
-            lambda: self._find_named_with_role(window, tool_name, "page tab"),
-            timeout=20.0,
-            interval=0.2,
-        )
-        self._click_node(tab)
 
     # One of the open project's places, listed under it on the left.
     def open_project_place(self, name: str) -> None:
@@ -764,24 +749,6 @@ class LinuxDogtailDriver(FrontendDriver):
     def ai_panel_is_visible(self) -> bool:
         expected = ("Intelligence", "Assistant", "Config", "Send", "New Thread")
         return all(self._has_visible_named(name, timeout=10.0) for name in expected)
-
-    def toolbox_panel_is_visible(self) -> bool:
-        window = self._current_window()
-        visible = self._wait_for(
-            lambda: window if self._has_toolbox_label(window) else None,
-            timeout=10.0,
-            interval=0.2,
-        )
-        return visible is not None
-
-    def toolbox_panel_is_hidden(self) -> bool:
-        window = self._current_window()
-        hidden = self._wait_for(
-            lambda: window if not self._has_toolbox_label(window) else None,
-            timeout=10.0,
-            interval=0.2,
-        )
-        return hidden is not None
 
     def _current_app(self):
         if self._app is not None:
@@ -1228,44 +1195,6 @@ class LinuxDogtailDriver(FrontendDriver):
         except Exception:
             pass
         raise RuntimeError(f"Cannot click node: {getattr(node, 'name', '<unnamed>')}")
-
-    def _click_toolbox_toggle(self, window) -> None:
-        buttons = window.findChildren(
-            lambda node: "button" in getattr(node, "roleName", "").lower()
-        )
-
-        for button in buttons:
-            name = (getattr(button, "name", "") or "").lower()
-            if "toolbox" in name:
-                self._click_node(button)
-                return
-
-        toggle_buttons = [
-            button for button in buttons
-            if getattr(button, "roleName", "").lower() == "toggle button"
-        ]
-        if len(toggle_buttons) >= 2:
-            self._click_node(toggle_buttons[-1])
-            return
-        if toggle_buttons:
-            self._click_node(toggle_buttons[0])
-            return
-        raise RuntimeError("Could not find toolbox toggle button in accessibility tree")
-
-    @staticmethod
-    def _has_toolbox_label(window) -> bool:
-        expected_names = (
-            "Toolbox",
-            "AI Catalog",
-            "New Terminal",
-            "Refresh Catalog",
-        )
-        for child in window.findChildren(
-            lambda node: getattr(node, "name", "") in expected_names
-        ):
-            if child is not None:
-                return True
-        return False
 
     @staticmethod
     def _wait_for(fn: Callable[[], object], timeout: float = 20.0, interval: float = 0.2):

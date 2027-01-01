@@ -6,7 +6,6 @@ internal interface IWorkspaceEventSource : Object {
     public abstract signal void new_card_requested();
     public abstract signal void explorer_panel_toggled(bool visible);
     public abstract signal void ai_panel_toggled(bool visible);
-    public abstract signal void toolbox_toggled(bool visible);
     public abstract signal void troubleshooting_requested();
     public abstract signal void search_activated();
     public abstract signal void search_changed();
@@ -25,7 +24,6 @@ internal interface IWorkspaceEventSink : Object {
     public abstract void on_workspace_new_card_requested();
     public abstract void on_workspace_explorer_panel_toggled(bool visible);
     public abstract void on_workspace_ai_panel_toggled(bool visible);
-    public abstract void on_workspace_toolbox_toggled(bool visible);
     public abstract void on_workspace_troubleshooting_requested();
     public abstract void on_workspace_search_activated();
     public abstract void on_workspace_search_changed();
@@ -62,9 +60,6 @@ internal class WindowWorkspaceEventBinder : Object {
         });
         workspace.ai_panel_toggled.connect((visible) => {
             sink.on_workspace_ai_panel_toggled(visible);
-        });
-        workspace.toolbox_toggled.connect((visible) => {
-            sink.on_workspace_toolbox_toggled(visible);
         });
         workspace.troubleshooting_requested.connect(() => {
             sink.on_workspace_troubleshooting_requested();
