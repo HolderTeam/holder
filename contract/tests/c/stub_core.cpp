@@ -514,7 +514,9 @@ std::vector<HomeDevice> restore_home_device(holder_context&, std::string) { retu
 
 void name_this_device(holder_context&, std::string, std::optional<std::string>) {}
 
-HomeToJoin read_home_code(holder_context&, std::string code) { return HomeToJoin{code, code}; }
+HomeToJoin read_home_code(holder_context&, std::string code) {
+  return HomeToJoin{code, code, "alice", "laptop", "73de d337 47e5"};
+}
 
 void ask_to_join_home(holder_context&, std::string, std::string) {}
 

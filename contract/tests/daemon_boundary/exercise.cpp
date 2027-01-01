@@ -59,7 +59,8 @@ HomeInvitation type_home_invitation_number(DeviceInvitations*, std::string, Home
   throw HomeInvitationConflict("not_waiting", "Not waiting.");
 }
 HomeInvitation cancel_home_invitation(DeviceInvitations*, std::string invitation_id) {
-  return {invitation_id, "cancelled", std::nullopt, "Pixel", false, 5, std::nullopt};
+  const HomeToJoin home{"https://github.com/alice/home.git", "github.com", "alice", "laptop", "73de d337 47e5"};
+  return {invitation_id, "cancelled", std::nullopt, home, "Pixel", false, 5, std::nullopt};
 }
 
 using github::GitHubSharing;
