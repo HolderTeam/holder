@@ -91,7 +91,7 @@ NATIVE = {
     **{
         name: ("C", "core/tests/IdentitySync_test.cpp",
                "Resolve then withdraw explicit Git authorship through plain and encrypted sync and rebuild")
-        for name in ("list_git_authors", "confirm_git_author", "resolve_git_author", "list_git_author_claims")
+        for name in ("list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims")
     },
     **{
         name: ("C", "core/tests/IdentitySync_test.cpp",
@@ -612,6 +612,9 @@ SCENARIOS = (
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),
+    ("test_people", "test_git_contributors[{transport}]",
+     "Group Git authors at commit time across names, disputes and paginated reads",
+     ("C", "HTTP"), ("list_git_contributors",)),
     ("test_people", "test_git_author_history[{transport}]",
      "Refresh exact Git authorship on all history views through rename, disagreement and withdrawal",
      ("C", "HTTP"), ("list_project_history", "list_card_history", "list_resource_history")),
@@ -656,7 +659,7 @@ SCENARIOS = (
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
       "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim",
       "propose_identity_match", "decide_identity_match", "get_identity_group",
-      "list_git_authors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
+      "list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),

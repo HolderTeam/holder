@@ -145,6 +145,8 @@ a proposal. Both original IDs remain usable throughout. See the
 
 ## Git author evidence
 
+Use `list_git_contributors` for a [directory of recorded contributions](../../../core/docs/identities.md#who-contributed-to-this-project).
+Its limit counts commits before grouping. Each page has its own totals.
 Review commit IDs and original author fields with `list_git_authors`.
 Use `confirm_git_author` for an explicit association, `list_git_author_claims`
 to inspect them and `withdraw_claim` to retract one. Pass the exact name,

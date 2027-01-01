@@ -3669,6 +3669,61 @@ typedef struct holder_git_author_observation_page {
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_git_author_observation_page;
 
+/* One exact Git author pair in a contributor's share of this page. */
+typedef struct holder_git_contributor_author {
+  const char* name; /* Recorded Git name. */
+  const char* email; /* Recorded Git address. */
+  int64_t commit_count; /* Commits attributed to this group under this pair on this page. */
+  const char* example_oid; /* First commit seen for the pair in this group, in Git walk order. */
+  int64_t
+      example_authored_at; /* Use this author time with resolve_git_author to check the example. */
+} holder_git_contributor_author;
+
+typedef struct holder_git_contributor_author_list {
+  const holder_git_contributor_author* items;
+  size_t count;
+} holder_git_contributor_author_list;
+
+/* Fallback and invalid authors are never assigned to people. Ambiguous means competing claims. */
+typedef enum holder_git_contributor_state {
+  HOLDER_GIT_CONTRIBUTOR_STATE_RESOLVED = 1,
+  HOLDER_GIT_CONTRIBUTOR_STATE_AMBIGUOUS = 2,
+  HOLDER_GIT_CONTRIBUTOR_STATE_UNKNOWN = 3,
+  HOLDER_GIT_CONTRIBUTOR_STATE_FALLBACK = 4,
+  HOLDER_GIT_CONTRIBUTOR_STATE_INVALID = 5,
+  HOLDER_GIT_CONTRIBUTOR_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_git_contributor_state;
+
+/* One project person or one unresolved pair with a particular attribution state. */
+typedef struct holder_git_contributor {
+  holder_git_contributor_state state; /* Fallback and invalid authors are never assigned to people.
+                                         Ambiguous means competing claims. */
+  const char* identity_id; /* The project person for a resolved group. All other groups have no
+                              person. May be NULL. */
+  const char* display_name; /* Current preferred name, if available. Names are never grouping keys.
+                               May be NULL. */
+  int64_t commit_count; /* Number of commits in this group on this page, including merges. */
+  int64_t first_authored_at; /* Earliest author time in this group on this page. */
+  int64_t last_authored_at; /* Latest author time in this group on this page. */
+  holder_git_contributor_author_list
+      authors; /* Exact author pairs in order of first appearance in this group. */
+} holder_git_contributor;
+
+typedef struct holder_git_contributor_list {
+  const holder_git_contributor* items;
+  size_t count;
+} holder_git_contributor_list;
+
+/* A bounded portion of the contributor directory, grouped after resolving individual commits. */
+typedef struct holder_git_contributor_page {
+  const char* head_oid; /* Project HEAD for this walk, null for an empty repository. May be NULL. */
+  holder_git_contributor_list
+      items; /* Groups in order of first appearance. A group may continue on another page. */
+  const char* next_cursor; /* Resume at the same HEAD. Restart from the first page if the project
+                              changed. May be NULL. */
+} holder_git_contributor_page;
+
 /* Resolved only for exactly one distinct Identity with applicable claims. */
 typedef enum holder_git_author_resolution_state {
   HOLDER_GIT_AUTHOR_RESOLUTION_STATE_RESOLVED = 1,
@@ -6561,6 +6616,24 @@ int holder_list_git_authors(
     const char* cursor,
     holder_arena* arena,
     const holder_git_author_observation_page** out_page,
+    holder_error** out_error
+);
+
+/* Group a page of local commits by contributor, resolving every pair at its own author time.
+ * Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+ * people and by state, name and email otherwise. Counts and date ranges cover this page only.
+ * limit: Commits to examine before grouping. NULL for 200.
+ * cursor: Resume this project's contributor walk. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_list_git_contributors(
+    holder_context* context,
+    const char* project_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_git_contributor_page** out_git_contributor_page,
     holder_error** out_error
 );
 

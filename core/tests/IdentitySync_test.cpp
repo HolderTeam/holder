@@ -249,6 +249,17 @@ TEST_CASE(
     CHECK(row->author.email == observed.email);
     CHECK(row->author.name == observed.name);
     REQUIRE(row->author.attribution);
+    const auto directory = contract::list_git_contributors(there, id, 50, {});
+    CHECK(directory.head_oid == phone.head());
+    REQUIRE_FALSE(directory.next_cursor);
+    const auto group = std::ranges::find_if(directory.items, [&](const auto& item) {
+      return std::ranges::any_of(item.authors, [&](const auto& author) {
+        return author.name == observed.name && author.email == observed.email;
+      });
+    });
+    REQUIRE(group != directory.items.end());
+    CHECK(group->identity_id == row->author.attribution->identity_id);
+    CHECK(group->display_name == row->author.attribution->display_name);
     return *row->author.attribution;
   };
   devices.converge();

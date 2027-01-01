@@ -181,6 +181,12 @@ class IdentityStore {
         std::int64_t authored_at
     );
     std::optional<std::string> preferred_name(const std::string& identity_id);
+    // Use the same project lock as resolve() while walking the commits it describes.
+    struct Observations {
+      std::optional<std::string> head_oid;
+      git::GitHistoryPage history;
+    };
+    Observations observations(const std::optional<std::string>& after, int limit) const;
 
    private:
     struct Impl;

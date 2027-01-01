@@ -901,22 +901,34 @@ Claim IdentityStore::add_claim(Claim claim) {
   return claim;
 }
 
+static IdentityStore::GitAuthorReader::Observations read_authors(
+    const Project& project,
+    const std::optional<std::string>& after,
+    int limit
+) {
+  try {
+    git::GitRepo repo;
+    repo.open_existing(project.root_path);
+    const auto count = static_cast<std::size_t>(limit);
+    auto head = repo.head_oid();
+    auto page = repo.history_all(count, after, count + 1, git::HistoryDetail::AuthorOnly);
+    if (head != repo.head_oid())
+      throw std::invalid_argument("Git history changed. Restart the listing.");
+    return {std::move(head), std::move(page)};
+  } catch (const std::invalid_argument&) {
+    throw;
+  } catch (const std::exception&) {
+    throw HistoryError("could not read project Git authors");
+  }
+}
+
 git::GitHistoryPage IdentityStore::git_authors(
     const std::string& project_id,
     const std::optional<std::string>& after,
     int limit
 ) {
   Access access(*this, project_id);
-  try {
-    git::GitRepo repo;
-    repo.open_existing(access.project.root_path);
-    const auto count = static_cast<std::size_t>(limit);
-    return repo.history_all(count, after, count + 1, git::HistoryDetail::AuthorOnly);
-  } catch (const std::invalid_argument&) {
-    throw;
-  } catch (const std::exception&) {
-    throw HistoryError("could not read project Git authors");
-  }
+  return read_authors(access.project, after, limit).history;
 }
 
 std::vector<Claim> IdentityStore::git_author_claims(
@@ -988,6 +1000,13 @@ IdentityStore::GitAuthorReader::GitAuthorReader(IdentityStore& store, const std:
     : impl_(std::make_unique<Impl>(store, project_id)) {}
 
 IdentityStore::GitAuthorReader::~GitAuthorReader() = default;
+
+IdentityStore::GitAuthorReader::Observations IdentityStore::GitAuthorReader::observations(
+    const std::optional<std::string>& after,
+    int limit
+) const {
+  return read_authors(impl_->access.project, after, limit);
+}
 
 std::optional<std::string> IdentityStore::GitAuthorReader::preferred_name(
     const std::string& identity_id

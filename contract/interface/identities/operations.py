@@ -21,6 +21,7 @@ from .models import (
     GitAuthorConfirmation,
     GitAuthorObservation,
     GitAuthorResolution,
+    GitContributorPage,
     Identity,
     IdentityGroup,
     IdentityId,
@@ -213,6 +214,20 @@ def register(contract: Contract) -> None:
         """Review recorded Git authors, one observation per commit, newest first in project history order.
 
         Repeated authors retain their individual commit IDs and author times. No host lookup is made.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/git-contributors",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable])
+    def list_git_contributors(
+        project_id: Annotated[ProjectId, Path()],
+        limit: Annotated[Int32, Query(ge=1, le=200, description="Commits to examine before grouping.")] = 200,
+        cursor: Annotated[str | None, Query(min_length=1, description="Resume this project's contributor walk.")] = None,
+    ) -> GitContributorPage:
+        """Group a page of local commits by contributor, resolving every pair at its own author time.
+
+        Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+        people and by state, name and email otherwise. Counts and date ranges cover this page only.
         """
 
     @contract.route("POST", "/projects/{project_id}/git-authors/claims",

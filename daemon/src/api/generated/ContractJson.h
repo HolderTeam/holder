@@ -1164,6 +1164,34 @@ template <> struct codec<holder::contract::ClaimUntilKind> {
   }
 };
 
+template <> struct codec<holder::contract::GitContributorState> {
+  static json encode(holder::contract::GitContributorState value) {
+    switch (value) {
+    case holder::contract::GitContributorState::Resolved:
+      return "resolved";
+    case holder::contract::GitContributorState::Ambiguous:
+      return "ambiguous";
+    case holder::contract::GitContributorState::Unknown:
+      return "unknown";
+    case holder::contract::GitContributorState::Fallback:
+      return "fallback";
+    case holder::contract::GitContributorState::Invalid:
+      return "invalid";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::GitContributorState decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "resolved") return holder::contract::GitContributorState::Resolved;
+    if (text == "ambiguous") return holder::contract::GitContributorState::Ambiguous;
+    if (text == "unknown") return holder::contract::GitContributorState::Unknown;
+    if (text == "fallback") return holder::contract::GitContributorState::Fallback;
+    if (text == "invalid") return holder::contract::GitContributorState::Invalid;
+    throw std::invalid_argument("must be one of resolved, ambiguous, unknown, fallback, invalid");
+  }
+};
+
 template <> struct codec<holder::contract::GitAuthorResolutionState> {
   static json encode(holder::contract::GitAuthorResolutionState value) {
     switch (value) {
@@ -2401,6 +2429,18 @@ template <> struct codec<holder::contract::GitAuthorObservation> {
 template <> struct codec<holder::contract::Page<holder::contract::GitAuthorObservation>> {
   static json encode(const holder::contract::Page<holder::contract::GitAuthorObservation>& value);
   static holder::contract::Page<holder::contract::GitAuthorObservation> decode(const json& value);
+};
+template <> struct codec<holder::contract::GitContributorAuthor> {
+  static json encode(const holder::contract::GitContributorAuthor& value);
+  static holder::contract::GitContributorAuthor decode(const json& value);
+};
+template <> struct codec<holder::contract::GitContributor> {
+  static json encode(const holder::contract::GitContributor& value);
+  static holder::contract::GitContributor decode(const json& value);
+};
+template <> struct codec<holder::contract::GitContributorPage> {
+  static json encode(const holder::contract::GitContributorPage& value);
+  static holder::contract::GitContributorPage decode(const json& value);
 };
 template <> struct codec<holder::contract::GitAuthorResolution> {
   static json encode(const holder::contract::GitAuthorResolution& value);
@@ -12571,6 +12611,206 @@ inline holder::contract::Page<holder::contract::GitAuthorObservation> codec<
   if (value.contains("items") && !value.at("items").is_null()) {
     const auto& item = value.at("items");
     out.items = decode_field<std::vector<holder::contract::GitAuthorObservation>>(item, "items");
+  } else {
+    throw std::invalid_argument("items is required and must not be null");
+  }
+  if (value.contains("next_cursor") && !value.at("next_cursor").is_null()) {
+    const auto& item = value.at("next_cursor");
+    out.next_cursor = check_text(
+        decode_field<std::string>(item, "next_cursor"),
+        "next_cursor",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("next_cursor")) {
+    throw std::invalid_argument("next_cursor is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::GitContributorAuthor>::encode(
+    const holder::contract::GitContributorAuthor& value
+) {
+  json result = json::object();
+  result["name"] = codec<std::string>::encode(value.name);
+  result["email"] = codec<std::string>::encode(value.email);
+  result["commit_count"] = codec<long long>::encode(value.commit_count);
+  result["example_oid"] = codec<std::string>::encode(value.example_oid);
+  result["example_authored_at"] = codec<long long>::encode(value.example_authored_at);
+  return result;
+}
+inline holder::contract::GitContributorAuthor codec<holder::contract::GitContributorAuthor>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitContributorAuthor object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "name" && it.key() != "email" && it.key() != "commit_count" &&
+        it.key() != "example_oid" && it.key() != "example_authored_at")
+      throw std::invalid_argument("GitContributorAuthor has no field " + it.key());
+  holder::contract::GitContributorAuthor out;
+  if (value.contains("name") && !value.at("name").is_null()) {
+    const auto& item = value.at("name");
+    out.name = check_text(
+        decode_field<std::string>(item, "name"),
+        "name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("name is required and must not be null");
+  }
+  if (value.contains("email") && !value.at("email").is_null()) {
+    const auto& item = value.at("email");
+    out.email = check_text(
+        decode_field<std::string>(item, "email"),
+        "email",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("email is required and must not be null");
+  }
+  if (value.contains("commit_count") && !value.at("commit_count").is_null()) {
+    const auto& item = value.at("commit_count");
+    out.commit_count = decode_field<long long>(item, "commit_count");
+  } else {
+    throw std::invalid_argument("commit_count is required and must not be null");
+  }
+  if (value.contains("example_oid") && !value.at("example_oid").is_null()) {
+    const auto& item = value.at("example_oid");
+    out.example_oid = check_text(
+        decode_field<std::string>(item, "example_oid"),
+        "example_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("example_oid is required and must not be null");
+  }
+  if (value.contains("example_authored_at") && !value.at("example_authored_at").is_null()) {
+    const auto& item = value.at("example_authored_at");
+    out.example_authored_at = decode_field<long long>(item, "example_authored_at");
+  } else {
+    throw std::invalid_argument("example_authored_at is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::GitContributor>::encode(
+    const holder::contract::GitContributor& value
+) {
+  json result = json::object();
+  result["state"] = codec<holder::contract::GitContributorState>::encode(value.state);
+  result["identity_id"] = value.identity_id ? codec<std::string>::encode(*value.identity_id)
+                                            : json(nullptr);
+  result["display_name"] = value.display_name ? codec<std::string>::encode(*value.display_name)
+                                              : json(nullptr);
+  result["commit_count"] = codec<long long>::encode(value.commit_count);
+  result["first_authored_at"] = codec<long long>::encode(value.first_authored_at);
+  result["last_authored_at"] = codec<long long>::encode(value.last_authored_at);
+  result["authors"] = codec<std::vector<holder::contract::GitContributorAuthor>>::encode(
+      value.authors
+  );
+  return result;
+}
+inline holder::contract::GitContributor codec<holder::contract::GitContributor>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitContributor object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "state" && it.key() != "identity_id" && it.key() != "display_name" &&
+        it.key() != "commit_count" && it.key() != "first_authored_at" &&
+        it.key() != "last_authored_at" && it.key() != "authors")
+      throw std::invalid_argument("GitContributor has no field " + it.key());
+  holder::contract::GitContributor out;
+  if (value.contains("state") && !value.at("state").is_null()) {
+    const auto& item = value.at("state");
+    out.state = decode_field<holder::contract::GitContributorState>(item, "state");
+  } else {
+    throw std::invalid_argument("state is required and must not be null");
+  }
+  if (value.contains("identity_id") && !value.at("identity_id").is_null()) {
+    const auto& item = value.at("identity_id");
+    out.identity_id = check_text(
+        decode_field<std::string>(item, "identity_id"),
+        "identity_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("identity_id")) {
+    throw std::invalid_argument("identity_id is required");
+  }
+  if (value.contains("display_name") && !value.at("display_name").is_null()) {
+    const auto& item = value.at("display_name");
+    out.display_name = check_text(
+        decode_field<std::string>(item, "display_name"),
+        "display_name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("display_name")) {
+    throw std::invalid_argument("display_name is required");
+  }
+  if (value.contains("commit_count") && !value.at("commit_count").is_null()) {
+    const auto& item = value.at("commit_count");
+    out.commit_count = decode_field<long long>(item, "commit_count");
+  } else {
+    throw std::invalid_argument("commit_count is required and must not be null");
+  }
+  if (value.contains("first_authored_at") && !value.at("first_authored_at").is_null()) {
+    const auto& item = value.at("first_authored_at");
+    out.first_authored_at = decode_field<long long>(item, "first_authored_at");
+  } else {
+    throw std::invalid_argument("first_authored_at is required and must not be null");
+  }
+  if (value.contains("last_authored_at") && !value.at("last_authored_at").is_null()) {
+    const auto& item = value.at("last_authored_at");
+    out.last_authored_at = decode_field<long long>(item, "last_authored_at");
+  } else {
+    throw std::invalid_argument("last_authored_at is required and must not be null");
+  }
+  if (value.contains("authors") && !value.at("authors").is_null()) {
+    const auto& item = value.at("authors");
+    out.authors =
+        decode_field<std::vector<holder::contract::GitContributorAuthor>>(item, "authors");
+  } else {
+    throw std::invalid_argument("authors is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::GitContributorPage>::encode(
+    const holder::contract::GitContributorPage& value
+) {
+  json result = json::object();
+  result["head_oid"] = value.head_oid ? codec<std::string>::encode(*value.head_oid) : json(nullptr);
+  result["items"] = codec<std::vector<holder::contract::GitContributor>>::encode(value.items);
+  result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
+                                            : json(nullptr);
+  return result;
+}
+inline holder::contract::GitContributorPage codec<holder::contract::GitContributorPage>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a GitContributorPage object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "head_oid" && it.key() != "items" && it.key() != "next_cursor")
+      throw std::invalid_argument("GitContributorPage has no field " + it.key());
+  holder::contract::GitContributorPage out;
+  if (value.contains("head_oid") && !value.at("head_oid").is_null()) {
+    const auto& item = value.at("head_oid");
+    out.head_oid = check_text(
+        decode_field<std::string>(item, "head_oid"),
+        "head_oid",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("head_oid")) {
+    throw std::invalid_argument("head_oid is required");
+  }
+  if (value.contains("items") && !value.at("items").is_null()) {
+    const auto& item = value.at("items");
+    out.items = decode_field<std::vector<holder::contract::GitContributor>>(item, "items");
   } else {
     throw std::invalid_argument("items is required and must not be null");
   }

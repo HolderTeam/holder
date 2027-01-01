@@ -673,6 +673,17 @@ Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
   return {};
 }
+GitContributorPage list_git_contributors(
+    holder_context& context,
+    std::string,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  REQUIRE(limit == 3);
+  REQUIRE(cursor == "next");
+  context.invoke("list_git_contributors");
+  return {};
+}
 Page<GitAuthorObservation>
 list_git_authors(holder_context& context, std::string, std::int32_t limit, std::optional<std::string>) {
   REQUIRE(limit == 2);
@@ -868,6 +879,11 @@ TEST_CASE(
        "/projects/a/claims?object_type=identity&object_id=i",
        "",
        identity_read},
+      {"list_git_contributors",
+       "GET",
+       "/projects/a/git-contributors?limit=3&cursor=next",
+       "",
+       author_read},
       {"list_git_authors", "GET", "/projects/a/git-authors?limit=2", "", author_read},
       {"confirm_git_author",
        "POST",

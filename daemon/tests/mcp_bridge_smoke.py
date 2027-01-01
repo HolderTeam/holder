@@ -75,7 +75,7 @@ def test_available_daemon(port, env, card, rest):
         "extract_keyphrases", "find_similar_cards", "get_card_history_snapshot", "get_card_keyphrases", "get_card_metadata", "get_card_neighbours", "get_resource", "get_resource_history_snapshot", "get_term_statistics",
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
         "get_identity", "get_identity_group", "get_identity_briefing", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
-        "list_git_authors", "list_git_author_claims", "resolve_git_author",
+        "list_git_authors", "list_git_contributors", "list_git_author_claims", "resolve_git_author",
         "list_resource_attributions", "list_identity_attributions",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",
@@ -329,6 +329,10 @@ def test_write_tools(port, env, rest, fetch):
         assert resolved["claim_ids"] == [saved["claim_id"]]
         send(process, "tools/call", "git-observe", _meta=metadata, name="list_git_authors", arguments={"limit": 1})
         assert len(result(process, "git-observe")["structuredContent"]["data"]["items"]) == 1
+        send(process, "tools/call", "directory", _meta=metadata, name="list_git_contributors", arguments={"limit": 1})
+        directory = result(process, "directory")["structuredContent"]["data"]
+        assert directory["items"][0]["commit_count"] == 1
+        assert directory["items"][0]["authors"][0]["example_oid"] == directory["head_oid"]
 
         assert tools["decide_identity_match"]["annotations"]["destructiveHint"] is True
         other = rest(f"/projects/{PROJECT}/identities", {})["identity_id"]

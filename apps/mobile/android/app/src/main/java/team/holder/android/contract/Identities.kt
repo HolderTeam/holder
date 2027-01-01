@@ -67,6 +67,15 @@ enum class ClaimUntilKind(val value: String) {
     UNTIL("until"),
 }
 
+/** Fallback and invalid authors are never assigned to people. Ambiguous means competing claims. */
+enum class GitContributorState(val value: String) {
+    RESOLVED("resolved"),
+    AMBIGUOUS("ambiguous"),
+    UNKNOWN("unknown"),
+    FALLBACK("fallback"),
+    INVALID("invalid"),
+}
+
 /** Resolved only for exactly one distinct Identity with applicable claims. */
 enum class GitAuthorResolutionState(val value: String) {
     RESOLVED("resolved"),
@@ -323,6 +332,48 @@ data class GitAuthorObservation(
     val email: String,
     /** Author time in Unix seconds. Use this time when resolving this observation. */
     val authoredAt: Long,
+)
+
+/** One exact Git author pair in a contributor's share of this page. */
+data class GitContributorAuthor(
+    /** Recorded Git name. */
+    val name: String,
+    /** Recorded Git address. */
+    val email: String,
+    /** Commits attributed to this group under this pair on this page. */
+    val commitCount: Long,
+    /** First commit seen for the pair in this group, in Git walk order. */
+    val exampleOid: String,
+    /** Use this author time with resolve_git_author to check the example. */
+    val exampleAuthoredAt: Long,
+)
+
+/** One project person or one unresolved pair with a particular attribution state. */
+data class GitContributor(
+    /** Fallback and invalid authors are never assigned to people. Ambiguous means competing claims. */
+    val state: GitContributorState,
+    /** The project person for a resolved group. All other groups have no person. */
+    val identityId: String? = null,
+    /** Current preferred name, if available. Names are never grouping keys. */
+    val displayName: String? = null,
+    /** Number of commits in this group on this page, including merges. */
+    val commitCount: Long,
+    /** Earliest author time in this group on this page. */
+    val firstAuthoredAt: Long,
+    /** Latest author time in this group on this page. */
+    val lastAuthoredAt: Long,
+    /** Exact author pairs in order of first appearance in this group. */
+    val authors: List<GitContributorAuthor>,
+)
+
+/** A bounded portion of the contributor directory, grouped after resolving individual commits. */
+data class GitContributorPage(
+    /** Project HEAD for this walk, null for an empty repository. */
+    val headOid: String? = null,
+    /** Groups in order of first appearance. A group may continue on another page. */
+    val items: List<GitContributor>,
+    /** Resume at the same HEAD. Restart from the first page if the project changed. */
+    val nextCursor: String? = null,
 )
 
 /** Which project person, if any, the evidence identifies at the given author time. */
@@ -630,6 +681,18 @@ object Identities {
         limit: Int = 50,
         cursor: String? = null,
     ): Page<GitAuthorObservation>
+
+    /**
+     * Group a page of local commits by contributor, resolving every pair at its own author time.
+     * Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+     * people and by state, name and email otherwise. Counts and date ranges cover this page only.
+     */
+    external fun listGitContributors(
+        contextHandle: Long,
+        projectId: String,
+        limit: Int = 200,
+        cursor: String? = null,
+    ): GitContributorPage
 
     /**
      * Record the user's explicit Git author association. This creates a git_author text claim on the person.

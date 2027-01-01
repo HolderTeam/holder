@@ -2647,6 +2647,44 @@ struct GitAuthorObservation {
   }; ///< Author time in Unix seconds. Use this time when resolving this observation.
 };
 
+/// One exact Git author pair in a contributor's share of this page.
+struct GitContributorAuthor {
+  std::string name; ///< Recorded Git name.
+  std::string email; ///< Recorded Git address.
+  long long commit_count{}; ///< Commits attributed to this group under this pair on this page.
+  std::string example_oid; ///< First commit seen for the pair in this group, in Git walk order.
+  long long example_authored_at{
+  }; ///< Use this author time with resolve_git_author to check the example.
+};
+
+/// Fallback and invalid authors are never assigned to people. Ambiguous means competing claims.
+enum class GitContributorState { Resolved, Ambiguous, Unknown, Fallback, Invalid };
+
+/// One project person or one unresolved pair with a particular attribution state.
+struct GitContributor {
+  GitContributorState state; ///< Fallback and invalid authors are never assigned to people.
+                             ///< Ambiguous means competing claims.
+  std::optional<std::string>
+      identity_id; ///< The project person for a resolved group. All other groups have no person.
+  std::optional<std::string>
+      display_name; ///< Current preferred name, if available. Names are never grouping keys.
+  long long commit_count{}; ///< Number of commits in this group on this page, including merges.
+  long long first_authored_at{}; ///< Earliest author time in this group on this page.
+  long long last_authored_at{}; ///< Latest author time in this group on this page.
+  std::vector<GitContributorAuthor>
+      authors; ///< Exact author pairs in order of first appearance in this group.
+};
+
+/// A bounded portion of the contributor directory, grouped after resolving individual commits.
+struct GitContributorPage {
+  std::optional<std::string>
+      head_oid; ///< Project HEAD for this walk, null for an empty repository.
+  std::vector<GitContributor>
+      items; ///< Groups in order of first appearance. A group may continue on another page.
+  std::optional<std::string>
+      next_cursor; ///< Resume at the same HEAD. Restart from the first page if the project changed.
+};
+
 /// Resolved only for exactly one distinct Identity with applicable claims.
 enum class GitAuthorResolutionState { Resolved, Ambiguous, Unknown };
 
@@ -4656,6 +4694,20 @@ Page<Claim> list_claims(
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
 /// HistoryUnavailable
 Page<GitAuthorObservation> list_git_authors(
+    holder_context& context,
+    std::string project_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// Group a page of local commits by contributor, resolving every pair at its own author time.
+/// Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+/// people and by state, name and email otherwise. Counts and date ranges cover this page only.
+/// @param limit Commits to examine before grouping.
+/// @param cursor Resume this project's contributor walk.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable
+GitContributorPage list_git_contributors(
     holder_context& context,
     std::string project_id,
     std::int32_t limit,

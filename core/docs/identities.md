@@ -462,6 +462,36 @@ Give the second person a period of
 At exactly that second the second person's claim applies. A duration
 sets an exclusive end. Without a period, the claim applies at all times.
 
+### Who contributed to this project?
+
+Use [`holderctl contributors`](../../cli/README.md#who-contributed-to-this-project)
+or `GET /projects/{project_id}/git-contributors`. The directory is a read of
+the local checkout. It requires the same project key and access as
+`list_git_authors`. It does not consult Home, a Git host or its membership list.
+
+Each call to `list_git_contributors` examines up to `limit` commits (1–200,
+default 200) in the same walk from HEAD as `list_git_authors`. Each reachable
+commit, including a merge, counts once. Core checks every pair at the
+individual commit's author time using a single project snapshot for the page.
+The author details are read without loading file diffs.
+
+Groups and the author pairs within them follow their first appearance in
+the walk. For each pair, `example_oid` and `example_authored_at` identify
+that first observation. The earliest and latest dates are the minimum and
+maximum author times, which can be in a different order from the walk.
+
+To combine pages, add the counts and take the earliest and latest times.
+Group resolved rows by `identity_id`, even when two people have the same
+name. For other rows, group by `state` and the exact name and address.
+A single anonymous group can contain saves by many people.
+Keep counts for each pair **within** its group. If an editor's address
+changed hands, it can appear under several different people.
+
+The cursor is tied to the project, listing and HEAD. Start again after a
+new commit, a sync that moved HEAD or a history rewrite. Each new listing
+uses the current claims and preferred names, including after rebuilding
+the index. A project with no commits has a null `head_oid` and no rows.
+
 ### How Holder resolves the evidence
 
 A confirmation is a `git_author` text claim on an Identity. Its value is
@@ -743,6 +773,7 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `propose_identity_match` | POST /identities/{identity_id}/matches | Suggest a second record for this person. |
 | `decide_identity_match` | POST /claims/{claim_id}/decision | Confirm or decline the proposal. |
 | `get_identity_group` | GET /identities/{identity_id}/group | Find the connected records and the evidence for each link. |
+| `list_git_contributors` | GET /git-contributors | Group commits by person or unresolved author. |
 | `list_git_authors` | GET /git-authors | Review author fields, commit IDs and author times. |
 | `confirm_git_author` | POST /git-authors/claims | Associate one exact author pair with a person. |
 | `list_git_author_claims` | GET /git-authors/claims | Inspect live assertions, optionally for one person. |

@@ -307,6 +307,11 @@ from .git_author_resolution import GitAuthorResolution
 from .git_author_resolution_reason import GitAuthorResolutionReason
 from .git_author_resolution_response import GitAuthorResolutionResponse
 from .git_author_resolution_state import GitAuthorResolutionState
+from .git_contributor import GitContributor
+from .git_contributor_author import GitContributorAuthor
+from .git_contributor_page import GitContributorPage
+from .git_contributor_page_response import GitContributorPageResponse
+from .git_contributor_state import GitContributorState
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
@@ -897,6 +902,11 @@ __all__ = (
     "GitAuthorResolutionReason",
     "GitAuthorResolutionResponse",
     "GitAuthorResolutionState",
+    "GitContributor",
+    "GitContributorAuthor",
+    "GitContributorPage",
+    "GitContributorPageResponse",
+    "GitContributorState",
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",

@@ -928,6 +928,24 @@ holder_claim_until_kind to_c_enum(contract::ClaimUntilKind value) {
   // LCOV_EXCL_STOP
 }
 
+holder_git_contributor_state to_c_enum(contract::GitContributorState value) {
+  switch (value) {
+  case contract::GitContributorState::Resolved:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_RESOLVED;
+  case contract::GitContributorState::Ambiguous:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_AMBIGUOUS;
+  case contract::GitContributorState::Unknown:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_UNKNOWN;
+  case contract::GitContributorState::Fallback:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_FALLBACK;
+  case contract::GitContributorState::Invalid:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_INVALID;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::GitContributorState value");
+  // LCOV_EXCL_STOP
+}
+
 holder_git_author_resolution_state to_c_enum(contract::GitAuthorResolutionState value) {
   switch (value) {
   case contract::GitAuthorResolutionState::Resolved:
@@ -1599,6 +1617,20 @@ holder_git_author_observation_page to_c(
     holder_arena* arena,
     const contract::Page<contract::GitAuthorObservation>& value
 );
+holder_git_contributor_author to_c(
+    holder_arena* arena,
+    const contract::GitContributorAuthor& value
+);
+holder_git_contributor_author_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributorAuthor>& values
+);
+holder_git_contributor to_c(holder_arena* arena, const contract::GitContributor& value);
+holder_git_contributor_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributor>& values
+);
+holder_git_contributor_page to_c(holder_arena* arena, const contract::GitContributorPage& value);
 holder_git_author_resolution to_c(holder_arena* arena, const contract::GitAuthorResolution& value);
 holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value);
 holder_identity_match_list to_c_list(
@@ -3903,6 +3935,59 @@ holder_git_author_observation_page to_c(
     const contract::Page<contract::GitAuthorObservation>& value
 ) {
   holder_git_author_observation_page out{};
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_git_contributor_author to_c(
+    holder_arena* arena,
+    const contract::GitContributorAuthor& value
+) {
+  holder_git_contributor_author out{};
+  out.name = copy(arena, value.name);
+  out.email = copy(arena, value.email);
+  out.commit_count = value.commit_count;
+  out.example_oid = copy(arena, value.example_oid);
+  out.example_authored_at = value.example_authored_at;
+  return out;
+}
+
+holder_git_contributor_author_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributorAuthor>& values
+) {
+  auto* items = make<holder_git_contributor_author>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_git_contributor to_c(holder_arena* arena, const contract::GitContributor& value) {
+  holder_git_contributor out{};
+  out.state = to_c_enum(value.state);
+  out.identity_id = copy_text(arena, value.identity_id);
+  out.display_name = copy_text(arena, value.display_name);
+  out.commit_count = value.commit_count;
+  out.first_authored_at = value.first_authored_at;
+  out.last_authored_at = value.last_authored_at;
+  out.authors = to_c_list(arena, value.authors);
+  return out;
+}
+
+holder_git_contributor_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributor>& values
+) {
+  auto* items = make<holder_git_contributor>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_git_contributor_page to_c(holder_arena* arena, const contract::GitContributorPage& value) {
+  holder_git_contributor_page out{};
+  out.head_oid = copy_text(arena, value.head_oid);
   out.items = to_c_list(arena, value.items);
   out.next_cursor = copy_text(arena, value.next_cursor);
   return out;
@@ -9587,6 +9672,32 @@ int holder_list_git_authors(
         contract::list_git_authors(*context, project_id_value, limit_value, cursor_value)
     );
     *out_page = out;
+  });
+}
+
+int holder_list_git_contributors(
+    holder_context* context,
+    const char* project_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_git_contributor_page** out_git_contributor_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_git_contributor_page != nullptr, "out_git_contributor_page must not be null");
+    *out_git_contributor_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 200) : std::int32_t{200});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_git_contributor_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_git_contributors(*context, project_id_value, limit_value, cursor_value)
+    );
+    *out_git_contributor_page = out;
   });
 }
 

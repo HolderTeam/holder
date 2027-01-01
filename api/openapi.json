@@ -14353,6 +14353,128 @@
         }
       }
     },
+    "/projects/{project_id}/git-contributors": {
+      "get": {
+        "summary": "Group a page of local commits by contributor, resolving every pair at its own author time.",
+        "description": "Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved\npeople and by state, name and email otherwise. Counts and date ranges cover this page only.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Commits to examine before grouping.",
+              "format": "int32",
+              "default": 200,
+              "title": "Limit"
+            },
+            "description": "Commits to examine before grouping."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resume this project's contributor walk.",
+              "title": "Cursor"
+            },
+            "description": "Resume this project's contributor walk."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitContributorPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none. The project's Git history cannot be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/git/clear-locks": {
       "post": {
         "summary": "Remove the lock files Git left in a project's repository, for RepositoryLocked.",
@@ -33069,6 +33191,199 @@
           "data"
         ],
         "title": "GitAuthorResolutionResponse"
+      },
+      "GitContributor": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "ambiguous",
+              "unknown",
+              "fallback",
+              "invalid"
+            ],
+            "title": "State",
+            "description": "Fallback and invalid authors are never assigned to people. Ambiguous means competing claims."
+          },
+          "identity_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project person for a resolved group. All other groups have no person."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "Current preferred name, if available. Names are never grouping keys."
+          },
+          "commit_count": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Commit Count",
+            "description": "Number of commits in this group on this page, including merges."
+          },
+          "first_authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "First Authored At",
+            "description": "Earliest author time in this group on this page."
+          },
+          "last_authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Last Authored At",
+            "description": "Latest author time in this group on this page."
+          },
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/GitContributorAuthor"
+            },
+            "type": "array",
+            "title": "Authors",
+            "description": "Exact author pairs in order of first appearance in this group."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "identity_id",
+          "display_name",
+          "commit_count",
+          "first_authored_at",
+          "last_authored_at",
+          "authors"
+        ],
+        "title": "GitContributor",
+        "description": "One project person or one unresolved pair with a particular attribution state."
+      },
+      "GitContributorAuthor": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Recorded Git name."
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "Recorded Git address."
+          },
+          "commit_count": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Commit Count",
+            "description": "Commits attributed to this group under this pair on this page."
+          },
+          "example_oid": {
+            "type": "string",
+            "title": "Example Oid",
+            "description": "First commit seen for the pair in this group, in Git walk order."
+          },
+          "example_authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Example Authored At",
+            "description": "Use this author time with resolve_git_author to check the example."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "commit_count",
+          "example_oid",
+          "example_authored_at"
+        ],
+        "title": "GitContributorAuthor",
+        "description": "One exact Git author pair in a contributor's share of this page."
+      },
+      "GitContributorPage": {
+        "properties": {
+          "head_oid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head Oid",
+            "description": "Project HEAD for this walk, null for an empty repository."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GitContributor"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Groups in order of first appearance. A group may continue on another page."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Resume at the same HEAD. Restart from the first page if the project changed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "head_oid",
+          "items",
+          "next_cursor"
+        ],
+        "title": "GitContributorPage",
+        "description": "A bounded portion of the contributor directory, grouped after resolving individual commits."
+      },
+      "GitContributorPageResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitContributorPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitContributorPageResponse"
       },
       "GitHubAccount": {
         "properties": {

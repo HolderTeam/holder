@@ -13439,6 +13439,248 @@
       }
     },
     {
+      "name": "list_git_contributors",
+      "description": "Group a page of local commits by contributor, resolving every pair at its own author time.\n\nWalk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved\npeople and by state, name and email otherwise. Counts and date ranges cover this page only.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 200,
+            "minimum": 1,
+            "description": "Commits to examine before grouping.",
+            "format": "int32",
+            "default": 200,
+            "title": "Limit"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Resume this project's contributor walk.",
+            "title": "Cursor"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/GitContributorPage"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "GitContributorPage": {
+            "properties": {
+              "head_oid": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Head Oid",
+                "description": "Project HEAD for this walk, null for an empty repository."
+              },
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/GitContributor"
+                },
+                "type": "array",
+                "title": "Items",
+                "description": "Groups in order of first appearance. A group may continue on another page."
+              },
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Next Cursor",
+                "description": "Resume at the same HEAD. Restart from the first page if the project changed."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "head_oid",
+              "items",
+              "next_cursor"
+            ],
+            "title": "GitContributorPage",
+            "description": "A bounded portion of the contributor directory, grouped after resolving individual commits."
+          },
+          "GitContributor": {
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "resolved",
+                  "ambiguous",
+                  "unknown",
+                  "fallback",
+                  "invalid"
+                ],
+                "title": "State",
+                "description": "Fallback and invalid authors are never assigned to people. Ambiguous means competing claims."
+              },
+              "identity_id": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/IdentityId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The project person for a resolved group. All other groups have no person."
+              },
+              "display_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Display Name",
+                "description": "Current preferred name, if available. Names are never grouping keys."
+              },
+              "commit_count": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Commit Count",
+                "description": "Number of commits in this group on this page, including merges."
+              },
+              "first_authored_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "First Authored At",
+                "description": "Earliest author time in this group on this page."
+              },
+              "last_authored_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Last Authored At",
+                "description": "Latest author time in this group on this page."
+              },
+              "authors": {
+                "items": {
+                  "$ref": "#/$defs/GitContributorAuthor"
+                },
+                "type": "array",
+                "title": "Authors",
+                "description": "Exact author pairs in order of first appearance in this group."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "state",
+              "identity_id",
+              "display_name",
+              "commit_count",
+              "first_authored_at",
+              "last_authored_at",
+              "authors"
+            ],
+            "title": "GitContributor",
+            "description": "One project person or one unresolved pair with a particular attribution state."
+          },
+          "IdentityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "GitContributorAuthor": {
+            "properties": {
+              "name": {
+                "type": "string",
+                "title": "Name",
+                "description": "Recorded Git name."
+              },
+              "email": {
+                "type": "string",
+                "title": "Email",
+                "description": "Recorded Git address."
+              },
+              "commit_count": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Commit Count",
+                "description": "Commits attributed to this group under this pair on this page."
+              },
+              "example_oid": {
+                "type": "string",
+                "title": "Example Oid",
+                "description": "First commit seen for the pair in this group, in Git walk order."
+              },
+              "example_authored_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Example Authored At",
+                "description": "Use this author time with resolve_git_author to check the example."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "name",
+              "email",
+              "commit_count",
+              "example_oid",
+              "example_authored_at"
+            ],
+            "title": "GitContributorAuthor",
+            "description": "One exact Git author pair in a contributor's share of this page."
+          }
+        }
+      }
+    },
+    {
       "name": "list_identities",
       "description": "List people by ID, optionally matching a whole name.\n\nEach person appears once. Omit the filter to include unnamed people. A blank filter is invalid.",
       "annotations": {

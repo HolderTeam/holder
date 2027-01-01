@@ -221,6 +221,51 @@ class GitAuthorObservation(Record):
     """Author time in Unix seconds. Use this time when resolving this observation."""
 
 
+class GitContributorAuthor(Record):
+    """One exact Git author pair in a contributor's share of this page."""
+
+    name: str
+    """Recorded Git name."""
+    email: str
+    """Recorded Git address."""
+    commit_count: Int64
+    """Commits attributed to this group under this pair on this page."""
+    example_oid: str
+    """First commit seen for the pair in this group, in Git walk order."""
+    example_authored_at: Timestamp
+    """Use this author time with resolve_git_author to check the example."""
+
+
+class GitContributor(Record):
+    """One project person or one unresolved pair with a particular attribution state."""
+
+    state: Literal["resolved", "ambiguous", "unknown", "fallback", "invalid"]
+    """Fallback and invalid authors are never assigned to people. Ambiguous means competing claims."""
+    identity_id: IdentityId | None
+    """The project person for a resolved group. All other groups have no person."""
+    display_name: str | None
+    """Current preferred name, if available. Names are never grouping keys."""
+    commit_count: Int64
+    """Number of commits in this group on this page, including merges."""
+    first_authored_at: Timestamp
+    """Earliest author time in this group on this page."""
+    last_authored_at: Timestamp
+    """Latest author time in this group on this page."""
+    authors: list[GitContributorAuthor]
+    """Exact author pairs in order of first appearance in this group."""
+
+
+class GitContributorPage(Record):
+    """A bounded portion of the contributor directory, grouped after resolving individual commits."""
+
+    head_oid: str | None
+    """Project HEAD for this walk, null for an empty repository."""
+    items: list[GitContributor]
+    """Groups in order of first appearance. A group may continue on another page."""
+    next_cursor: str | None
+    """Resume at the same HEAD. Restart from the first page if the project changed."""
+
+
 class GitAuthorConfirmation(Record):
     """One explicit association for an exact Git author name and address in this project."""
 

@@ -561,6 +561,11 @@ recorded name and email when citing a save. For a `mixed` card entry
 inspect each save's own attribution and author time. If attribution is
 absent, leave the contributor undecided.
 
+Use `list_git_contributors` to find who has contributed to this project's
+Git history. Each page groups commits by person or unresolved author.
+Follow `next_cursor` before reporting project totals. Keep anonymous saves
+separate and check current project access independently.
+
 Use `list_git_authors` to review the recorded author on each commit. Pass
 the original `name`, `email` and `authored_at` to `resolve_git_author`.
 Cite the commit ID and inspect the returned claim IDs with `get_claim`.

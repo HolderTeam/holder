@@ -899,6 +899,86 @@ def test_git_author_autosave_handover(call):
     assert page(cursor=before["next_cursor"])["entries"][0]["last_oid"] == older
 
 
+def test_git_contributors(transport, call):
+    root = call("get_project")["root_path"]
+    other = transport.create_project("Another history")
+    bob, namesake = (named(call, "Bob")["identity_id"] for _ in range(2))
+    boundary = 1700000000
+    shared = ("Editor", "desk@example.org")
+    personal = ("B Jones", "2+bob@users.noreply.github.com")
+
+    def git(*args, **env):
+        return subprocess.run(["git", "-C", root, *args], env={**os.environ, **env},
+                              text=True, check=True, capture_output=True).stdout.strip()
+
+    def commit(pair, when):
+        git("commit", "--allow-empty", "--no-gpg-sign", "-m", "Contribution",
+            GIT_AUTHOR_NAME=pair[0], GIT_AUTHOR_EMAIL=pair[1], GIT_AUTHOR_DATE=f"{when} +0000",
+            GIT_COMMITTER_NAME="Importer", GIT_COMMITTER_EMAIL="service@example.org")
+        return git("rev-parse", "HEAD")
+
+    def link(person, pair, validity=None):
+        return call("confirm_git_author", confirmation={
+            "identity_id": person, "name": pair[0], "email": pair[1], "validity": validity,
+        })["claim_id"]
+
+    mine = link(bob, personal)
+    link(bob, shared, {"kind": "until", "valid_until": boundary})
+    link(namesake, shared, {"kind": "from", "valid_from": boundary, "duration_seconds": None})
+    dispute = link(bob, shared, {"kind": "from", "valid_from": boundary + 1, "duration_seconds": 1})
+    commit(personal, boundary + 4)
+    commit(("Holder", "holder@localhost"), boundary - 5)
+    commit(("Visitor", "visitor@example.org"), boundary)
+    commit(shared, boundary + 1)
+    later = commit(shared, boundary)
+    earlier = commit(shared, boundary - 1)
+    head = commit(personal, boundary - 3)
+
+    page = call("list_git_contributors", limit=7)
+    assert page["head_oid"] == head and page["next_cursor"]
+    first, second, ambiguous, visitor, anonymous = page["items"]
+    assert first == {
+        "state": "resolved", "identity_id": bob, "display_name": "Bob",
+        "commit_count": 3, "first_authored_at": boundary - 3, "last_authored_at": boundary + 4,
+        "authors": [
+            {"name": personal[0], "email": personal[1], "commit_count": 2,
+             "example_oid": head, "example_authored_at": boundary - 3},
+            {"name": shared[0], "email": shared[1], "commit_count": 1,
+             "example_oid": earlier, "example_authored_at": boundary - 1},
+        ],
+    }
+    assert second["identity_id"] == namesake and second["display_name"] == "Bob"
+    assert second["authors"][0]["example_oid"] == later
+    assert [row["state"] for row in (ambiguous, visitor, anonymous)] == ["ambiguous", "unknown", "fallback"]
+    assert all(row["identity_id"] is None for row in (ambiguous, visitor, anonymous))
+    assert sum(row["commit_count"] for row in page["items"]) == 7
+
+    cursor = None
+    total = 0
+    while True:
+        part = call("list_git_contributors", limit=2, **({"cursor": cursor} if cursor else {}))
+        assert part["head_oid"] == head
+        total += sum(row["commit_count"] for row in part["items"])
+        cursor = part["next_cursor"]
+        if cursor is None:
+            break
+    assert total == int(git("rev-list", "--count", "HEAD"))
+    assert git("rev-parse", "HEAD") == head
+    cursor = page["next_cursor"]
+    refused("InvalidArgument", transport.call, "list_git_contributors", project_id=other, cursor=cursor)
+    refused("InvalidArgument", call, "list_git_contributors", cursor=call("list_git_authors", limit=1)["next_cursor"])
+    refused("InvalidArgument", call, "list_git_contributors", cursor="broken")
+    refused("InvalidArgument", call, "list_git_contributors", limit=201)
+    call("withdraw_claim", claim_id=dispute)
+    refused("InvalidArgument", call, "list_git_contributors", cursor=cursor)
+    call("withdraw_claim", claim_id=mine)
+    call("rebuild_project", request={"project_id": call("get_project")["project_id"]})
+    rows = call("list_git_contributors")["items"]
+    counts = {row["identity_id"]: row["commit_count"] for row in rows if row["identity_id"]}
+    assert counts == {bob: 1, namesake: 2}
+    assert all(row["state"] != "ambiguous" for row in rows)
+
+
 def test_git_author_observations(transport, call):
     project = call("get_project")
     other = transport.create_project("Another history")
@@ -1423,7 +1503,7 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
-                           ("list_git_authors", {}), ("list_git_author_claims", {}),
+                           ("list_git_authors", {}), ("list_git_contributors", {}), ("list_git_author_claims", {}),
                            ("confirm_git_author", {"confirmation": {"identity_id": alice["identity_id"],
                                                                     "name": "A", "email": "a@example.org"}}),
                            ("resolve_git_author", {"name": "Holder", "email": "holder@localhost", "authored_at": 0}),

@@ -875,6 +875,7 @@ Identity set_preferred_name(holder_context&, std::string, std::string, const Pre
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+GitContributorPage list_git_contributors(holder_context&, std::string, std::int32_t, std::optional<std::string>) { return {}; }
 Page<GitAuthorObservation> list_git_authors(holder_context&, std::string, std::int32_t, std::optional<std::string>) { return {}; }
 Claim confirm_git_author(holder_context&, std::string, const GitAuthorConfirmation&) { return {}; }
 Page<Claim> list_git_author_claims(holder_context&, std::string, std::optional<std::string>, std::int32_t, std::optional<std::string>) { return {}; }

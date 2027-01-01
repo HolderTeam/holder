@@ -11,6 +11,9 @@
 #include "project/ProjectRepo.h"
 #include "text/Segment.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace holder::contract {
 namespace {
 
@@ -460,6 +463,95 @@ Page<GitAuthorObservation> list_git_authors(
       );
     if (observed.has_more)
       page.next_cursor = encode_cursor({{"query", query}, {"oid", page.items.back().oid}});
+    return page;
+  });
+}
+
+namespace {
+
+GitContributorState contributor_state(identity::GitAuthorMatch::Reason reason) {
+  using Reason = identity::GitAuthorMatch::Reason;
+  switch (reason) {
+  case Reason::Exact:
+    return GitContributorState::Resolved;
+  case Reason::Competing:
+    return GitContributorState::Ambiguous;
+  case Reason::NoClaim:
+    return GitContributorState::Unknown;
+  case Reason::Fallback:
+    return GitContributorState::Fallback;
+  case Reason::Invalid:
+    return GitContributorState::Invalid;
+  }
+  throw DataCorrupted("invalid Git author resolution");
+}
+
+void count_commit(
+    GitContributorPage& page,
+    identity::IdentityStore::GitAuthorReader& reader,
+    const git::GitHistoryCommit& commit
+) {
+  // An address can change hands in the middle of this page. Resolve each commit
+  // first, even when we have already seen the same name and address.
+  const auto& name = commit.author_name;
+  const auto& email = commit.author_email;
+  const auto when = commit.authored_at;
+  const auto match = reader.resolve(name, email, when);
+  const auto state = contributor_state(match.reason);
+  const auto same_pair = [&](const GitContributorAuthor& pair) {
+    return pair.name == name && pair.email == email;
+  };
+  // The page holds at most 200 observations. Preserve encounter order for
+  // both people and their spellings, including unresolved pairs.
+  auto group = std::ranges::find_if(page.items, [&](const auto& item) {
+    if (match.identity_id) return item.identity_id == match.identity_id;
+    return item.state == state && same_pair(item.authors.front());
+  });
+  if (group == page.items.end()) {
+    auto display = match.identity_id ? reader.preferred_name(*match.identity_id) : std::nullopt;
+    page.items.push_back({state, match.identity_id, std::move(display), 0, when, when, {}});
+    group = std::prev(page.items.end());
+  }
+  ++group->commit_count;
+  group->first_authored_at = std::min(group->first_authored_at, when);
+  group->last_authored_at = std::max(group->last_authored_at, when);
+  const auto pair = std::ranges::find_if(group->authors, same_pair);
+  if (pair == group->authors.end())
+    group->authors.push_back({name, email, 1, commit.oid, when});
+  else
+    ++pair->commit_count;
+}
+
+} // namespace
+
+GitContributorPage list_git_contributors(
+    holder_context& context,
+    std::string project_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {{"project_id", project_id}, {"listing", "git_contributors"}};
+  std::optional<std::string> after;
+  std::string expected_head;
+  if (cursor) {
+    const auto decoded = decode_page(*cursor, query, "oid");
+    after = decoded.at("oid").get<std::string>();
+    if (!decoded.contains("head") || !decoded.at("head").is_string())
+      throw InvalidArgument("invalid contributor cursor");
+    expected_head = decoded.at("head").get<std::string>();
+  }
+  return with_people(context, [&](auto& store) {
+    identity::IdentityStore::GitAuthorReader reader(store, project_id);
+    const auto observed = reader.observations(after, limit);
+    if (cursor && expected_head != observed.head_oid)
+      throw InvalidArgument("Git history changed. Restart the contributor listing.");
+    GitContributorPage page{observed.head_oid, {}, {}};
+    for (const auto& commit : observed.history.commits)
+      count_commit(page, reader, commit);
+    if (observed.history.has_more)
+      page.next_cursor = encode_cursor(
+          {{"query", query}, {"head", *page.head_oid}, {"oid", observed.history.commits.back().oid}}
+      );
     return page;
   });
 }
