@@ -14,6 +14,10 @@ BASE = Path(
 )
 
 
+if os.name == "nt":  # Otherwise a name such as Zoë stops the script when its output goes to a file.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+
 class NoAnswer(Exception):
     """GitHub didn't answer, or not with what was asked for."""
 
@@ -21,7 +25,7 @@ class NoAnswer(Exception):
 def gh(*arguments: str) -> str:
     try:
         run = subprocess.run(
-            ["gh", *arguments], capture_output=True, text=True, errors="replace", timeout=120,
+            ["gh", *arguments], capture_output=True, encoding="utf-8", errors="replace", timeout=120,
             check=False,
         )
     except subprocess.TimeoutExpired as error:
@@ -58,7 +62,7 @@ def latest_checks(rollup: list[dict] | None) -> list[dict]:
 
 
 CAUSE = re.compile(
-    r"##\[error\](?!Process completed)|: (fatal )?error:|FAILED:|^FAILED |\*\*\*(Failed|Timeout)|^not ok|Bail out!"
+    r"##\[error\](?!Process completed)|: (fatal )?error( [A-Z]+\d+)?\s*:|FAILED:|^FAILED |\*\*\*(Failed|Timeout)|^not ok|Bail out!"
     r"|^E   |Sanitizer|runtime error:|No space left|lost communication|^error:|^\s*Failing scenarios"
 )
 # What Holder itself logs: tests cause errors on purpose.
@@ -83,5 +87,5 @@ def reasons(log: str, most: int = 12) -> list[str]:
 
 
 if __name__ == "__main__":
-    for reason in reasons(Path(sys.argv[1]).read_text(errors="replace")):
+    for reason in reasons(Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")):
         print(f"  | {reason[:300]}")

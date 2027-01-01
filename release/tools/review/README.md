@@ -1,6 +1,6 @@
 # Review tools
 
-For reviewing open PRs on Linux or a Mac, one by one or several together. You run these by hand; no workflow uses them. New here? Start with [how to review](REVIEWING.md).
+For reviewing open PRs on Linux or a Mac, one by one or several together. You run these by hand; no workflow uses them. New here? Start with [how to review](REVIEWING.md). **On Windows,** go on with [reviewing on Windows](WINDOWS.md), which has its own way to build and test.
 
 **These scripts run the PR's code on your computer, as you.** It can read your files, your keys and your GitHub sign-in, and building it is enough for that. Read a PR from somebody you don't know first, all of it, or use a virtual machine without any of those. The empty home folders below only guard against accidents.
 
