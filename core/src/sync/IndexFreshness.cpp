@@ -15,7 +15,7 @@ namespace holder::sync {
 namespace {
 
 constexpr long long kSameCommitSeconds = 600;
-constexpr long long kOtherCommitSeconds = 60;
+constexpr long long kChangedSeconds = 60;
 
 using Key = std::tuple<std::filesystem::path, std::string, std::string>;
 
@@ -63,18 +63,23 @@ bool index_is_fresh(
 ) {
   const auto commit = checked_out_commit(project);
   if (!commit || commit != before) return false;
+  long long age = 0;
+  bool same = false;
   {
     const std::lock_guard lock(rebuilt_mutex());
     const auto known = rebuilt().find(key_of(db, project));
     if (known == rebuilt().end()) return false;
-    const auto age = now - known->second.at;
-    const auto limit = known->second.commit == commit ? kSameCommitSeconds : kOtherCommitSeconds;
-    // A clock that was put back says nothing.
-    if (age < 0 || age >= limit) return false;
+    age = now - known->second.at;
+    same = known->second.commit == commit;
   }
+  // A clock that was put back says nothing.
+  if (age < 0 || age >= (same ? kSameCommitSeconds : kChangedSeconds)) return false;
   const std::filesystem::path root(project.root_path);
-  return !std::filesystem::exists(root / holder::project::kPendingRecoveryPath) &&
-         !holder::project::is_unread(project.root_path) &&
+  if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath) ||
+      holder::project::is_unread(project.root_path)) {
+    return false;
+  }
+  return age < kChangedSeconds ||
          holder::git::inspect_repo_sync_metrics(root, "origin").uncommitted_changes_count == 0;
 }
 

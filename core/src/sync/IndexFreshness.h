@@ -13,10 +13,10 @@ namespace holder::sync {
 // first pull after a start always rebuilds. Under the project's lock.
 
 // [before]: the project's commit before the pull.
-// True when the pull brought nothing, no file waits to be committed, and the index was rebuilt
-// for this very commit in the last 10 minutes, or for an earlier one in the last minute: that one
-// this device's own changes have usually moved, and they update the index themselves. Another
-// program may have, so it isn't left for longer.
+// True when the pull brought nothing and the index was rebuilt in the last 10 minutes, or in the
+// last minute if there has been a commit since or a file waits to be committed. Those are usually
+// this device's own changes, which update the index themselves, or a file that isn't a card. But
+// another program may have changed a card, so it isn't left for longer.
 bool index_is_fresh(
     const holder::platform::Db& db,
     const holder::model::Project& project,

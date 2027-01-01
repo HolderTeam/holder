@@ -604,10 +604,18 @@ TEST_CASE("A pull that brings nothing leaves a fresh index alone", "[sync][opera
     CHECK(rebuilds(560));
     CHECK_FALSE(rebuilds(700));
   }
-  SECTION("a file was changed by hand") {
+  SECTION("a card changed by hand waits a minute too, and again each minute") {
     by_hand("\nby hand\n");
-    CHECK(rebuilds(501));
-    CHECK(rebuilds(502));
+    CHECK_FALSE(rebuilds(559));
+    CHECK(rebuilds(560));
+    CHECK_FALSE(rebuilds(619));
+    CHECK(rebuilds(620));
+  }
+  SECTION("so does a file that isn't a card") {
+    std::ofstream(dir / "local" / "shopping.txt") << "milk\n";
+    CHECK_FALSE(rebuilds(515));
+    CHECK(rebuilds(560));
+    CHECK_FALSE(rebuilds(575));
   }
   SECTION("a rebuild that failed is tried again") {
     add(remote_db, remote_fts, remote_git, "22222222-2222-4222-8222-222222222222");
