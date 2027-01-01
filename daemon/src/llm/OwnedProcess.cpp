@@ -10,6 +10,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
+
+#include <boost/process/v2/windows/creation_flags.hpp>
 #else
 #include <csignal>
 #include <unistd.h>
@@ -47,7 +49,13 @@ class Family {
       const bp::filesystem::path& program,
       const std::vector<std::string>& arguments
   ) {
-    bp::process process(context, program, arguments);
+    // Holder has no console, so Ollama would open a window for one.
+    bp::process process(
+        context,
+        program,
+        arguments,
+        bp::windows::process_creation_flags<CREATE_NO_WINDOW>{}
+    );
     if (!job_ || !AssignProcessToJobObject(job_, process.native_handle())) {
       spdlog::warn("What {} starts may outlive Holder: {}", program.string(), GetLastError());
     }
