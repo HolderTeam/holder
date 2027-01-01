@@ -99,6 +99,34 @@ has more. Both commands are read-only. Use `--json` for the daemon response,
 including `data.next_cursor` for searches or `data.more` for briefings.
 See [how Holder chooses the evidence](../core/docs/identities.md#before-i-see-alice).
 
+## Who contributed to this project?
+
+```sh
+holderctl contributors
+holderctl contributors --all --json
+holderctl history --person PERSON_ID
+```
+
+The first command looks at up to 200 commits in the current checkout, including
+merges. It shows each recognised person, how many commits they made, the range
+of author dates, and an example commit for each recorded name and address.
+From the project's Git checkout, run `git show --stat COMMIT_ID` with
+an example ID to see what changed. A single person can have several addresses.
+Unidentified authors, disputed matches and anonymous saves appear separately.
+The directory works offline and says nothing about who currently has access.
+
+Use `--limit N` (1–200) to read a smaller page, or `--cursor TOKEN` to
+continue. Counts and dates on a single page only describe that page.
+`--all` walks the history from the first page and combines the
+totals. Restart the listing if a new save or sync changes the project during
+the walk.
+
+Use the Identity ID beside a name as `PERSON_ID` to inspect that person's
+commits. This filters each page of project history, so follow
+the History cursor even if a page has no matches. Add `--kind card` for
+changes to cards or `--json` for the full details. The filter needs a daemon
+that supplies attribution.
+
 ## Your name in History
 
 Run `holderctl current` to check the project first. Use `holderctl use PROJECT` to switch projects.

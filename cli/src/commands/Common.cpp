@@ -68,6 +68,7 @@ void print_usage(std::ostream& out) {
       << "  card       Print a card by UUID, UUID prefix, or exact title\n"
       << "  briefing   Find a person and catch up on meetings, promises and sources\n"
       << "  me         Choose who you are in this project and review your Git author details\n"
+      << "  contributors  Group project commits by person or unresolved author\n"
       << "  history    Inspect project or card history, compare, show, and restore revisions\n"
       << "  milestones List milestones attached to a live card\n"
       << "  milestone  Add, edit, or remove a milestone from a live card\n"

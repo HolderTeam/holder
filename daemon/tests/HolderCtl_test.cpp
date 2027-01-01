@@ -2384,6 +2384,82 @@ TEST_CASE_METHOD(
 
 TEST_CASE_METHOD(
     HolderCtlPeople,
+    "holderctl contributors combines history pages and filters by project identity",
+    "[holderctl][history][identities]"
+) {
+  CHECK(run("contributors --help").find("--all") != std::string::npos);
+  CHECK(Json::parse(run("contributors --json --all --limit 1", "", 2)).at("ok") == false);
+  CHECK(run("contributors").find("Unidentified author") != std::string::npos);
+  const auto first = git.head_oid().value();
+  run("me choose", "new\nRobert Jones\nyes\n");
+  const auto bob = me().at("identity_id").get<std::string>();
+  run("me link", "1\nyes\n");
+  {
+    holder::git::CommitAuthorScope later([](const std::string&) {
+      return holder::git::CommitAuthor{"Robert", "work@example.org"};
+    });
+    git.commit("New address");
+    run("me link", "1\nyes\n");
+    // The new pair spans the page boundary. The original pair is only on the last page.
+    for (int i = 0; i < 201; ++i)
+      git.commit("Another save");
+  }
+  {
+    holder::git::CommitAuthorScope anonymous([](const std::string&) {
+      return holder::git::CommitAuthor{"Holder", "holder@localhost"};
+    });
+    git.commit("Anonymous save");
+  }
+  const auto head = git.head_oid();
+  const auto partial = run("contributors --limit 1");
+  CHECK(partial.find("this page only") != std::string::npos);
+  CHECK(partial.find("Anonymous saves") != std::string::npos);
+  const auto page = Json::parse(run("contributors --json")).at("data");
+  REQUIRE(page.at("next_cursor").is_string());
+  const auto more = Json::parse(run("contributors --json --cursor " +
+                                    page.at("next_cursor").get<std::string>()))
+                        .at("data");
+  CHECK(more.at("next_cursor").is_null());
+
+  const auto full = Json::parse(run("contributors --all --json")).at("data");
+  CHECK(full.at("next_cursor").is_null());
+  const auto& groups = full.at("items");
+  REQUIRE(groups.size() == 2);
+  CHECK(groups[0].at("state") == "fallback");
+  CHECK(groups[0].at("commit_count") == 1);
+  const auto& person = groups[1];
+  CHECK(person.at("identity_id") == bob);
+  CHECK(person.at("display_name") == "Robert Jones");
+  CHECK(
+      person.at("commit_count") == page.at("items")[1].at("commit_count").get<int>() +
+                                       more.at("items")[0].at("commit_count").get<int>()
+  );
+  const auto& pairs = person.at("authors");
+  REQUIRE(pairs.size() == 2);
+  CHECK(pairs[0].at("email") == "work@example.org");
+  CHECK(pairs[0].at("commit_count") == 203);
+  CHECK(pairs[1].at("email") == "2+bob@users.noreply.github.com");
+  const auto printed = run("contributors --all");
+  CHECK(printed.find("Robert Jones  " + bob) != std::string::npos);
+  CHECK(printed.find("this page only") == std::string::npos);
+  CHECK(printed.find("work@example.org") != std::string::npos);
+
+  const auto query = "history --person " + bob;
+  const auto skipped = Json::parse(run(query + " --limit 1 --json")).at("data");
+  CHECK(skipped.at("activities").empty());
+  REQUIRE(skipped.at("next_cursor").is_string());
+  const auto next = run(
+      query + " --limit 1 --cursor " + skipped.at("next_cursor").get<std::string>()
+  );
+  CHECK(next.find("Robert Jones") != std::string::npos);
+  const auto cards_page = Json::parse(run(query + " --kind card --json")).at("data");
+  REQUIRE(cards_page.at("activities").size() == 1);
+  CHECK(cards_page.at("activities")[0].at("oid") == first);
+  CHECK(git.head_oid() == head);
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
     "holderctl briefing finds the right person and keeps both sides of a promise distinct",
     "[holderctl][identities]"
 ) {

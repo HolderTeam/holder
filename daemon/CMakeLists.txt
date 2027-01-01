@@ -792,6 +792,7 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/ai.cpp
   ${HOLDER_CLI_DIR}/src/commands/AiRun.cpp
   ${HOLDER_CLI_DIR}/src/commands/briefing.cpp
+  ${HOLDER_CLI_DIR}/src/commands/contributors.cpp
   ${HOLDER_CLI_DIR}/src/commands/github.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp
