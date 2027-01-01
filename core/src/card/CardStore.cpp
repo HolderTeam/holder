@@ -5,6 +5,7 @@
 #include "card/CardHierarchy.h"
 #include "card/CardMutation.h"
 #include "card/CardPaths.h"
+#include "card/CardTypes.h"
 #include "card/ConflictCopy.h"
 #include "card/LinkRepo.h"
 #include "card/TagExtractor.h"
@@ -1455,7 +1456,7 @@ void CardStore::trash(const std::string& card_id, long long deleted_at, TrashChi
     change.target.card.updated_at = deleted_at;
     return change;
   };
-  if (children == TrashChildren::Promote) {
+  if (children == TrashChildren::Promote && card->card_type != kThreadCardType) {
     auto change = trashed(*card);
     const auto placements = promoted_card_children(card_repo_, *card, deleted_at);
     apply_card_changes(
@@ -1557,22 +1558,28 @@ void CardStore::restore(const std::string& card_id, long long updated_at) {
   if (card->rel_path != holder::core::card_rel_path(card_id) &&
       card->rel_path != holder::core::card_trash_rel_path(card_id))
     throw std::runtime_error("card rel_path does not match card_id");
-  const auto source = git_->repo_dir() / holder::core::card_trash_rel_path(card_id);
-  if (!fs_->exists(source)) throw std::runtime_error("card content missing");
-  auto parsed =
-      holder::core::parse_card_for_change(decode_card_blob(project, fs_->read_file(source)), *card);
-  parsed.card = *card;
-  parsed.card.deleted_at.reset();
-  parsed.card.updated_at = updated_at;
-  parsed.links = link_repo_.list_outgoing(card->project_id, card_id);
-  const auto placements = restored_card_placement(card_repo_, parsed.card, updated_at);
-  apply_card_changes(
-      project,
-      *card,
-      std::move(parsed),
-      placements,
-      "Restore card " + called(project, *card)
-  );
+  const auto restored = [&](const holder::model::Card& trashed) -> CardChange {
+    const auto source = git_->repo_dir() / holder::core::card_trash_rel_path(trashed.card_id);
+    if (!fs_->exists(source)) throw std::runtime_error("card content missing");
+    auto parsed = holder::core::parse_card_for_change(
+        decode_card_blob(project, fs_->read_file(source)),
+        trashed
+    );
+    parsed.card = trashed;
+    parsed.card.deleted_at.reset();
+    parsed.card.updated_at = updated_at;
+    parsed.links = link_repo_.list_outgoing(trashed.project_id, trashed.card_id);
+    return {trashed, std::move(parsed)};
+  };
+  std::vector<CardChange> changes{restored(*card)};
+  for (const auto& placed :
+       restored_card_placement(card_repo_, changes.front().target.card, updated_at))
+    changes.push_back(placement_change(project, placed));
+  if (card->card_type == kThreadCardType) {
+    for (const auto& child : card_repo_.list_children(card->project_id, card_id))
+      if (child.deleted_at == card->deleted_at) changes.push_back(restored(child));
+  }
+  apply_card_changes(project, std::move(changes), "Restore card " + called(project, *card));
 }
 
 void CardStore::restore_version(

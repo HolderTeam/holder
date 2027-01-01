@@ -97,7 +97,9 @@ def sync_detailed(
 ) -> Response[CardResponse | ErrorResponse]:
     """Create a card.
 
-     Fails with NotFound when the project or the parent does not exist.
+     Fails with NotFound when the project or the parent does not exist. A parent that is a conversation
+    or an AI
+    card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
 
     Args:
         project_id (str):
@@ -131,7 +133,9 @@ def sync(
 ) -> CardResponse | ErrorResponse | None:
     """Create a card.
 
-     Fails with NotFound when the project or the parent does not exist.
+     Fails with NotFound when the project or the parent does not exist. A parent that is a conversation
+    or an AI
+    card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
 
     Args:
         project_id (str):
@@ -160,7 +164,9 @@ async def asyncio_detailed(
 ) -> Response[CardResponse | ErrorResponse]:
     """Create a card.
 
-     Fails with NotFound when the project or the parent does not exist.
+     Fails with NotFound when the project or the parent does not exist. A parent that is a conversation
+    or an AI
+    card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
 
     Args:
         project_id (str):
@@ -192,7 +198,9 @@ async def asyncio(
 ) -> CardResponse | ErrorResponse | None:
     """Create a card.
 
-     Fails with NotFound when the project or the parent does not exist.
+     Fails with NotFound when the project or the parent does not exist. A parent that is a conversation
+    or an AI
+    card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
 
     Args:
         project_id (str):

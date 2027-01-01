@@ -53,12 +53,14 @@ TEST_CASE("The main views show only the types that are Listed", "[contract][list
     contract::NewCard card;
     card.title = title;
     card.content = "sourdough";
-    card.parent_card_id = std::move(parent);
+    // Types are given afterwards, so a parent may already have one that refuses a plain card.
     const auto id = contract::create_card(context, project, card).card_id;
     if (type)
       db.exec(
           "UPDATE cards SET card_type = '" + std::string(type) + "' WHERE card_id = '" + id + "';"
       );
+    if (parent)
+      db.exec("UPDATE cards SET parent_card_id = '" + *parent + "' WHERE card_id = '" + id + "';");
     return id;
   };
   const auto bread = make("Bread");
@@ -170,4 +172,34 @@ TEST_CASE("The main views show only the types that are Listed", "[contract][list
       if (card.title == "From the future") CHECK(card.card_type == "hologram");
     }
   }
+}
+
+TEST_CASE("A plain card can't be put in a conversation", "[contract][listed-cards]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts{db};
+  holder::git::RealGitOps git;
+  holder_context context{db, fts, &git};
+  context.projects_root = dir / "projects";
+  contract::NewProject request;
+  request.name = "Baking";
+  request.privacy_mode = contract::NewProjectPrivacyMode::Plain;
+  const auto project = contract::create_project(context, request).project_id;
+  contract::NewCard card;
+  card.title = "Conversation";
+  const auto thread = contract::create_card(context, project, card).card_id;
+  card.title = "Bread";
+  const auto bread = contract::create_card(context, project, card).card_id;
+  db.exec("UPDATE cards SET card_type = 'thread' WHERE card_id = '" + thread + "';");
+
+  card.parent_card_id = thread;
+  CHECK_THROWS_AS(contract::create_card(context, project, card), contract::InvalidArgument);
+  contract::CardUpdate update;
+  update.parent_card_id.emplace(thread);
+  CHECK_THROWS_AS(contract::update_card(context, project, bread, update), contract::InvalidMove);
+  contract::CardMove move;
+  move.intent = contract::CardMoveIntent::Into;
+  move.target_card_id = thread;
+  CHECK_THROWS_AS(contract::move_card(context, project, bread, move), contract::InvalidMove);
+  CHECK_FALSE(contract::get_card(context, project, bread).parent_card_id);
 }

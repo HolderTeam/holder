@@ -299,6 +299,7 @@ class CardStore {
   // their descendants. TrashSubtree: every live descendant is trashed with the card, keeping its
   // parent inside Trash; already-trashed descendants keep their own trash time, and live cards
   // beneath them are found and trashed too. Either way, one durable operation and Git commit.
+  // A conversation always takes its cards with it, as they mean little without it.
   void trash(
       const std::string& card_id,
       long long deleted_at,
@@ -313,7 +314,8 @@ class CardStore {
   // in parent cycles are reported, not moved. A card whose file is damaged stays hidden, with the
   // cards under it, until the file is fixed; if that leaves nothing to move, throws CardFileError.
   HierarchyRepairPlan repair_hierarchy(const std::string& project_id, long long updated_at);
-  // Restore only this card, with a reachable parent; promoted children stay put.
+  // Restore only this card, with a reachable parent; promoted children stay put. A conversation
+  // brings back the cards that were trashed with it, but not those trashed before.
   void restore(const std::string& card_id, long long updated_at);
   // Restores the card snapshot at historical_oid through the ordinary CardStore write path.
   // It never checks out or rewrites Git history; the result is a new Restore card commit.

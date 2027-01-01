@@ -111,7 +111,9 @@ def sync_detailed(
     card in the
     trash or in another project is not found, and neither is a target or parent that does not exist or
     is in the
-    trash. A move that changes nothing writes nothing.
+    trash. A plain card can't go in a conversation or under an AI card, which the main views don't show:
+    that is an
+    InvalidMove. A move that changes nothing writes nothing.
 
     Args:
         project_id (str):
@@ -154,7 +156,9 @@ def sync(
     card in the
     trash or in another project is not found, and neither is a target or parent that does not exist or
     is in the
-    trash. A move that changes nothing writes nothing.
+    trash. A plain card can't go in a conversation or under an AI card, which the main views don't show:
+    that is an
+    InvalidMove. A move that changes nothing writes nothing.
 
     Args:
         project_id (str):
@@ -192,7 +196,9 @@ async def asyncio_detailed(
     card in the
     trash or in another project is not found, and neither is a target or parent that does not exist or
     is in the
-    trash. A move that changes nothing writes nothing.
+    trash. A plain card can't go in a conversation or under an AI card, which the main views don't show:
+    that is an
+    InvalidMove. A move that changes nothing writes nothing.
 
     Args:
         project_id (str):
@@ -233,7 +239,9 @@ async def asyncio(
     card in the
     trash or in another project is not found, and neither is a target or parent that does not exist or
     is in the
-    trash. A move that changes nothing writes nothing.
+    trash. A plain card can't go in a conversation or under an AI card, which the main views don't show:
+    that is an
+    InvalidMove. A move that changes nothing writes nothing.
 
     Args:
         project_id (str):

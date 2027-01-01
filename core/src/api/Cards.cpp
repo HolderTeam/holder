@@ -7,6 +7,7 @@
 #include "api/CoreErrors.h"
 
 #include "capi/Context.h"
+#include "card/CardHierarchy.h"
 #include "card/CardPaths.h"
 #include "card/CardPlacementError.h"
 #include "card/CardPlacementResolver.h"
@@ -36,6 +37,8 @@ namespace {
 
 // A content page reads every body under one project lock, so it is kept smaller.
 constexpr int MAX_CONTENT_PAGE = 1000;
+constexpr const char* kParentHidesCard =
+    "a card can't go in a conversation or under an AI card, where it wouldn't be shown";
 
 Card full_card(holder::card::CardStore& store, const holder::model::Card& card) {
   auto text = store.get_text(card);
@@ -214,6 +217,8 @@ Card create(holder_context& context, const std::string& project_id, const NewCar
   } catch (const holder::card::CardPlacementError& error) {
     if (error.code() == holder::card::CardPlacementErrorCode::TargetNotFound)
       throw NotFound("parent card not found: " + request.parent_card_id.value_or(""));
+    if (error.code() == holder::card::CardPlacementErrorCode::ParentHidesCard)
+      throw InvalidArgument(kParentHidesCard);
     throw InvalidArgument(error.what());
   }
   const auto created = store.get(card.card_id);
@@ -247,6 +252,7 @@ void check_parent(
   const auto found = store.get(*parent);
   if (!found || found->deleted_at || found->project_id != card.project_id)
     throw NotFound("parent card not found: " + *parent);
+  if (holder::card::hides_card(*found, card)) throw InvalidMove(kParentHidesCard);
   if (under_itself(store, card.card_id, parent))
     throw InvalidMove("a card cannot go under itself or one of its descendants");
 }
@@ -292,6 +298,8 @@ class ProjectHold {
     throw InvalidMove("the card is already at the top level");
   case Code::MissingTargetCardId:
     throw InvalidArgument("target_card_id is required for into, before and after");
+  case Code::ParentHidesCard:
+    throw InvalidMove(kParentHidesCard);
   // LCOV_EXCL_START - private translator; placement_intent rejects invalid intents before core
   // resolution.
   case Code::InvalidMoveIntent:
