@@ -48,17 +48,6 @@ struct Project {
     return card_api_request(paths, method, base + path, body).at("data");
   }
 
-  std::string label(const Json& person) const {
-    const auto claim_id = json_string(person, "preferred_name_claim_id");
-    std::string name;
-    if (!claim_id.empty()) {
-      const auto claim = request(Verb::get, "/claims/" + url_encode_component(claim_id));
-      if (!claim.at("withdrawn").get<bool>()) name = json_string(claim.at("value"), "text");
-    }
-    return (name.empty() ? "(unnamed)" : printable(name)) + "  " +
-           printable(json_string(person, "identity_id"));
-  }
-
   std::optional<Json> create_person() const {
     const auto name = ask("Name to share with this project (Return to cancel): ");
     if (name.empty() || !confirm("Create a shared person named " + printable(name) + "?"))
@@ -96,7 +85,7 @@ struct Project {
       for (const auto& item : page.at("items")) {
         std::string text;
         if (list == List::People) {
-          text = label(item);
+          text = identity_label(paths, base, item);
         } else if (list == List::Authors) {
           const auto pair = pair_text(item);
           if (!shown.insert(pair).second) continue;
@@ -255,7 +244,10 @@ int command_me(const holder::core::Paths& paths, int argc, char* argv[]) {
     std::cout << "Waiting for person " << printable(id) << " to sync.\n";
   else
     std::cout << "You are "
-              << project.label(project.request(Verb::get, "/identities/" + url_encode_component(id))
+              << identity_label(
+                     paths,
+                     project.base,
+                     project.request(Verb::get, "/identities/" + url_encode_component(id))
                  )
               << '\n';
 

@@ -617,6 +617,11 @@ Resource, people, source and correction IDs together.
 
 ## Before I see Alice
 
+From a terminal, [find the person and check the sources](../../cli/README.md#before-meeting-someone)
+with `holderctl briefing --find manuscripts`, then run
+`holderctl briefing --person ALICE_ID`. Add `--as-me` to use your own saved
+project identity for the meetings and promises.
+
 Use `get_identity_briefing` or
 `GET /projects/{project_id}/identities/{identity_id}/briefing`. Start with a
 confirmed ID from `search_identities`. If Bob is preparing to see Alice,
