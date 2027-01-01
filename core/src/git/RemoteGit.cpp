@@ -4,6 +4,7 @@
 #include "git/GitHubHostTrust.h"
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
+#include "text/Ascii.h"
 
 #include <git2.h>
 #include <git2/sys/alloc.h>
@@ -13,7 +14,6 @@
 #endif // Older libgit2 releases have git_error_set_str in the public error header.
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -30,10 +30,10 @@ bool contains_icase(const std::string& haystack, const std::string& needle) {
   std::string h = haystack;
   std::string n = needle;
   std::transform(h.begin(), h.end(), h.begin(), [](unsigned char c) {
-    return std::tolower(c);
+    return holder::text::ascii::to_lower(c);
   });
   std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) {
-    return std::tolower(c);
+    return holder::text::ascii::to_lower(c);
   });
   return h.find(n) != std::string::npos;
 }

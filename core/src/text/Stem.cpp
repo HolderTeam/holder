@@ -1,8 +1,9 @@
 #include "text/Stem.h"
 
+#include "text/Ascii.h"
+
 #include <libstemmer.h>
 
-#include <cctype>
 #include <memory>
 #include <new>
 
@@ -20,8 +21,8 @@ std::string primary_subtag(std::string_view language) {
   if (subtag.size() < 2 || subtag.size() > 3) return {};
   std::string out;
   for (const char c : subtag) {
-    if (!std::isalpha(static_cast<unsigned char>(c))) return {};
-    out.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    if (!holder::text::ascii::is_letter(static_cast<unsigned char>(c))) return {};
+    out.push_back(static_cast<char>(holder::text::ascii::to_lower(static_cast<unsigned char>(c))));
   }
   return out;
 }

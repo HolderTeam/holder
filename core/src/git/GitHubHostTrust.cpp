@@ -1,4 +1,6 @@
 #include "git/GitHubHostTrust.h"
+
+#include "text/Ascii.h"
 #if __has_include(<git2/sys/errors.h>)
 #include <git2/sys/errors.h>
 #else
@@ -10,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <string_view>
 
 namespace holder::git {
@@ -25,7 +26,7 @@ int check_github_host_certificate(git_cert* certificate, int, const char* host, 
   const bool is_github =
       hostname.size() == github.size() &&
       std::equal(hostname.begin(), hostname.end(), github.begin(), [](unsigned char a, char b) {
-        return std::tolower(a) == b;
+        return holder::text::ascii::to_lower(a) == b;
       });
   if (!is_github) return GIT_PASSTHROUGH;
 

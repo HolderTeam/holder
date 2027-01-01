@@ -3,12 +3,12 @@
 #include "platform/Fs.h"
 #include "privacy/CryptoService.h"
 #include "privacy/PlatformKeyring.h"
+#include "text/Ascii.h"
 
 #include <nlohmann/json.hpp>
 
 #include <array>
 #include <atomic>
-#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -63,7 +63,7 @@ std::string make_key(const std::string& service, const std::string& account) {
 std::string sanitize_component(std::string value) {
   for (char& ch : value) {
     const unsigned char uch = static_cast<unsigned char>(ch);
-    if (!std::isalnum(uch) && ch != '-' && ch != '_' && ch != '.') {
+    if (!holder::text::ascii::is_letter_or_digit(uch) && ch != '-' && ch != '_' && ch != '.') {
       ch = '_';
     }
   }

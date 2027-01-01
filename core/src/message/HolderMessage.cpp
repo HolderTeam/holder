@@ -2,9 +2,9 @@
 
 #include "identity/Uuid.h"
 #include "message/SshPublicKey.h"
+#include "text/Ascii.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <sstream>
 #include <string_view>
@@ -138,7 +138,8 @@ bool is_repository(const std::string& text) {
   if (text.find('/', slash + 1) != std::string::npos) return false;
   for (const char ch : text) {
     const auto c = static_cast<unsigned char>(ch);
-    if (!std::isalnum(c) && c != '-' && c != '_' && c != '.' && c != '/') return false;
+    if (!holder::text::ascii::is_letter_or_digit(c) && c != '-' && c != '_' && c != '.' && c != '/')
+      return false;
   }
   // It goes into paths on the host, so neither part may be one that moves around in them.
   const auto moves = [](std::string_view part) {
@@ -180,7 +181,7 @@ std::string file_name(std::initializer_list<std::optional<std::string>> parts) {
     std::string safe;
     for (const char ch : *part) {
       const auto c = static_cast<unsigned char>(ch);
-      safe.push_back(std::isalnum(c) || c == '-' || c == '_' ? ch : '-');
+      safe.push_back(holder::text::ascii::is_letter_or_digit(c) || c == '-' || c == '_' ? ch : '-');
     }
     if (!name.empty()) name += "-";
     name += safe.substr(0, 60);

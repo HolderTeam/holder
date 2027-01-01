@@ -9,9 +9,9 @@
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
+#include "text/Ascii.h"
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -110,14 +110,14 @@ std::string first_meaningful_line(const std::string& text) {
     const auto end = text.find('\n', start);
     auto line = text.substr(start, end == std::string::npos ? std::string::npos : end - start);
     line.erase(line.begin(), std::find_if(line.begin(), line.end(), [](unsigned char ch) {
-                 return std::isspace(ch) == 0;
+                 return !holder::text::ascii::is_space(ch);
                }));
     line.erase(
         std::find_if(
             line.rbegin(),
             line.rend(),
             [](unsigned char ch) {
-              return std::isspace(ch) == 0;
+              return !holder::text::ascii::is_space(ch);
             }
         ).base(),
         line.end()
