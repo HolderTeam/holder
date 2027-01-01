@@ -1017,7 +1017,12 @@ private fun HolderNavHost(
             )
         }
         composable("settings/sync") {
-            SyncSettingsScreen(onBack = { navController.popBackStack() }, browserLauncher = githubBrowserLauncher)
+            SyncSettingsScreen(
+                onBack = { navController.popBackStack() },
+                onUseMyHome = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onRecoveryFile = { navController.navigate("use-my-home") },
+                browserLauncher = githubBrowserLauncher,
+            )
         }
         composable("settings/storage") {
             StorageSettingsScreen(onBack = { navController.popBackStack() })
@@ -1102,6 +1107,8 @@ private fun HolderNavHost(
                 browserLauncher = githubBrowserLauncher,
                 onBack = { navController.popBackStack() },
                 onAdvanced = { navController.navigate("projects/$projectId/settings/remote") },
+                onUseMyHome = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onRecoveryFile = { navController.navigate("use-my-home") },
                 // Back to sharing it, if that's what this was for; otherwise into the project,
                 // leaving this page and the one that opened it behind.
                 doneLabel = "Share it".takeIf { navController.previousBackStackEntry?.destination?.route == "projects/{projectId}/share" },
