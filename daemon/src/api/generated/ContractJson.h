@@ -3779,13 +3779,14 @@ inline json codec<holder::contract::CardPrompt>::encode(const holder::contract::
   result["model"] = value.model ? codec<std::string>::encode(*value.model) : json(nullptr);
   result["outcome"] = value.outcome ? codec<std::string>::encode(*value.outcome) : json(nullptr);
   result["failure"] = value.failure ? codec<std::string>::encode(*value.failure) : json(nullptr);
+  result["proposal"] = value.proposal ? codec<std::string>::encode(*value.proposal) : json(nullptr);
   return result;
 }
 inline holder::contract::CardPrompt codec<holder::contract::CardPrompt>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a CardPrompt object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "prompt" && it.key() != "provider" && it.key() != "model" &&
-        it.key() != "outcome" && it.key() != "failure")
+        it.key() != "outcome" && it.key() != "failure" && it.key() != "proposal")
       throw std::invalid_argument("CardPrompt has no field " + it.key());
   holder::contract::CardPrompt out;
   if (value.contains("prompt") && !value.at("prompt").is_null()) {
@@ -3842,6 +3843,17 @@ inline holder::contract::CardPrompt codec<holder::contract::CardPrompt>::decode(
     );
   } else if (!value.contains("failure")) {
     throw std::invalid_argument("failure is required");
+  }
+  if (value.contains("proposal") && !value.at("proposal").is_null()) {
+    const auto& item = value.at("proposal");
+    out.proposal = check_text(
+        decode_field<std::string>(item, "proposal"),
+        "proposal",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("proposal")) {
+    throw std::invalid_argument("proposal is required");
   }
   return out;
 }
@@ -4463,6 +4475,8 @@ inline json codec<holder::contract::CardListItem>::encode(
   if (value.child_count) result["child_count"] = codec<std::int32_t>::encode(*value.child_count);
   if (value.content) result["content"] = codec<std::string>::encode(*value.content);
   if (value.revision) result["revision"] = codec<std::string>::encode(*value.revision);
+  if (value.prompted)
+    result["prompted"] = codec<holder::contract::CardPrompt>::encode(*value.prompted);
   return result;
 }
 inline holder::contract::CardListItem codec<holder::contract::CardListItem>::decode(
@@ -4474,7 +4488,7 @@ inline holder::contract::CardListItem codec<holder::contract::CardListItem>::dec
         it.key() != "rel_path" && it.key() != "parent_card_id" && it.key() != "sort_key" &&
         it.key() != "created_at" && it.key() != "updated_at" && it.key() != "deleted_at" &&
         it.key() != "card_type" && it.key() != "child_count" && it.key() != "content" &&
-        it.key() != "revision")
+        it.key() != "revision" && it.key() != "prompted")
       throw std::invalid_argument("CardListItem has no field " + it.key());
   holder::contract::CardListItem out;
   if (value.contains("card_id") && !value.at("card_id").is_null()) {
@@ -4589,6 +4603,12 @@ inline holder::contract::CardListItem codec<holder::contract::CardListItem>::dec
     out.revision = check_text(decode_field<std::string>(item, "revision"), "revision", 40, 40);
   } else if (value.contains("revision")) {
     throw std::invalid_argument("revision must not be null");
+  }
+  if (value.contains("prompted") && !value.at("prompted").is_null()) {
+    const auto& item = value.at("prompted");
+    out.prompted = codec<holder::contract::CardPrompt>::decode(item);
+  } else if (value.contains("prompted")) {
+    throw std::invalid_argument("prompted must not be null");
   }
   return out;
 }

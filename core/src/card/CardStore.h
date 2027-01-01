@@ -46,6 +46,8 @@ struct CardTextChange {
   std::optional<std::string> base_revision;
   long long updated_at = 0;
   holder::core::AiCredit credit = holder::core::AiCredit::None;
+  // How an AI card's run went, saved with the reply; unset keeps the card's.
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
 };
 
 /// [card]'s text from its file under [project]'s root, decrypted for an encrypted project, or

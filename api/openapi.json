@@ -10072,11 +10072,11 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "Include each card's body.",
+              "description": "Include each card's body, and an AI card's prompt.",
               "default": false,
               "title": "Include Content"
             },
-            "description": "Include each card's body."
+            "description": "Include each card's body, and an AI card's prompt."
           },
           {
             "name": "include_child_count",
@@ -30262,6 +30262,10 @@
           "revision": {
             "$ref": "#/components/schemas/CardRevision",
             "description": "The revision the content came from; present with it."
+          },
+          "prompted": {
+            "$ref": "#/components/schemas/CardPrompt",
+            "description": "What an AI card was asked and how that ended; present with the content, for AI cards only."
           }
         },
         "additionalProperties": false,
@@ -30638,6 +30642,18 @@
             ],
             "title": "Failure",
             "description": "Why a failed run failed, in Holder's words."
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal",
+            "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
           }
         },
         "additionalProperties": false,
@@ -30647,7 +30663,8 @@
           "provider",
           "model",
           "outcome",
-          "failure"
+          "failure",
+          "proposal"
         ],
         "title": "CardPrompt",
         "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."

@@ -199,7 +199,7 @@ def register(contract: Contract) -> None:
                 default=None,
             ),
             Parameter(
-                "include_content", Annotated[bool, Query(description="Include each card's body.")], default=False
+                "include_content", Annotated[bool, Query(description="Include each card's body, and an AI card's prompt.")], default=False
             ),
             Parameter(
                 "include_child_count",

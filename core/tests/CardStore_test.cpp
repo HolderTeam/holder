@@ -3065,7 +3065,7 @@ TEST_CASE("CardStore keeps an AI card's type and prompt through every write", "[
       {},
       {},
       {},
-      holder::contract::CardPrompt{"Why is it flat?", "openai", "gpt", "answered", std::nullopt}
+      holder::contract::CardPrompt{"Why is it flat?", "openai", "gpt", "answered", {}, {}}
   );
   const auto check = [&] {
     const auto saved = f.store.get(kOther);
@@ -3230,4 +3230,48 @@ TEST_CASE("A conversation keeps its cards together and hides no plain card", "[c
     );
     CHECK(f.store.plan_hierarchy_repair("proj-1").moved_card_ids.empty());
   }
+}
+
+TEST_CASE("An AI card is saved with its prompt and gets its reply later", "[card][card-types]") {
+  TagFixture f("Body");
+  holder::model::Card card;
+  card.card_id = "0c000000-0000-4000-8000-000000000001";
+  card.project_id = "proj-1";
+  card.title = "Why is it flat?";
+  card.created_at = card.updated_at = 1;
+  card.card_type = "ai";
+  holder::contract::CardPrompt prompt{"Why is it flat?", "openai", {}, {}, {}, {}};
+  f.store.create(card, "", std::nullopt, {}, {}, {}, {}, prompt);
+
+  const auto finish = [&](const std::string& reply, long long at) {
+    holder::card::CardTextChange change;
+    change.content = reply;
+    change.updated_at = at;
+    change.prompted = prompt;
+    return f.store.save_text("proj-1", card.card_id, change);
+  };
+  const auto check = [&](const std::string& reply) {
+    const auto text = f.store.get_text(*f.store.get(card.card_id));
+    REQUIRE(text);
+    CHECK(text->content == reply);
+    CHECK(holder::core::same_prompt(text->prompted, prompt));
+  };
+  // A failed run has no reply, so only its details change.
+  prompt.outcome = "failed";
+  prompt.failure = "The service did not answer.";
+  REQUIRE(finish("", 2));
+  check("");
+
+  prompt.model = "gpt";
+  prompt.outcome = "answered";
+  prompt.failure.reset();
+  prompt.proposal = R"({"kind":"cards"})";
+  REQUIRE(finish("Try a warmer room.", 3));
+  check("Try a warmer room.");
+  CHECK(f.found("warmer"));
+  CHECK(f.found("flat"));
+
+  // An ordinary change leaves the details alone.
+  f.store.update_content(card.card_id, "Try a cooler room.", std::nullopt, 4);
+  check("Try a cooler room.");
 }

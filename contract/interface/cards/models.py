@@ -142,6 +142,9 @@ class CardPrompt(Record):
     or if Holder stopped before it ended."""
     failure: str | None
     """Why a failed run failed, in Holder's words."""
+    proposal: str | None
+    """Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes
+    none."""
 
 
 class CardListItem(CardMetadata):
@@ -153,6 +156,8 @@ class CardListItem(CardMetadata):
     """The card's body; present when asked for."""
     revision: CardRevision | MISSING = MISSING
     """The revision the content came from; present with it."""
+    prompted: CardPrompt | MISSING = MISSING
+    """What an AI card was asked and how that ended; present with the content, for AI cards only."""
 
 
 class TagOccurrence(Record):

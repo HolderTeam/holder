@@ -184,6 +184,7 @@ Page<CardListItem> list_page(
       if (!text.title.empty()) item.title = std::move(text.title);
       item.content = std::move(text.content);
       item.revision = std::move(text.revision);
+      item.prompted = std::move(text.prompted);
     }
     out.items.push_back(std::move(item));
   }

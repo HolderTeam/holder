@@ -89,6 +89,8 @@ data class CardPrompt(
     val outcome: String? = null,
     /** Why a failed run failed, in Holder's words. */
     val failure: String? = null,
+    /** Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes none. */
+    val proposal: String? = null,
 )
 
 /** A card, with its content and tags. */
@@ -243,6 +245,8 @@ data class CardListItem(
     val content: String? = null,
     /** The revision the content came from; present with it. */
     val revision: String? = null,
+    /** What an AI card was asked and how that ended; present with the content, for AI cards only. */
+    val prompted: CardPrompt? = null,
 )
 
 /** A card's two versions, each now a card. */

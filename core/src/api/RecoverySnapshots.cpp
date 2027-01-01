@@ -434,7 +434,8 @@ json to_json(const RecoverySnapshotCard& card, int version) {
           {"provider", optional(card.prompted->provider)},
           {"model", optional(card.prompted->model)},
           {"outcome", optional(card.prompted->outcome)},
-          {"failure", optional(card.prompted->failure)}
+          {"failure", optional(card.prompted->failure)},
+          {"proposal", optional(card.prompted->proposal)}
       };
   }
   return result;
@@ -678,7 +679,8 @@ RecoverySnapshotCard card_from_json(const json& body, int version) {
           nullable_text(prompted, "provider"),
           nullable_text(prompted, "model"),
           nullable_text(prompted, "outcome"),
-          nullable_text(prompted, "failure")
+          nullable_text(prompted, "failure"),
+          nullable_text(prompted, "proposal")
       };
   } else if (body.contains("card_type") || body.contains("prompted")) {
     throw InvalidArgument("card types require recovery snapshot version 5");

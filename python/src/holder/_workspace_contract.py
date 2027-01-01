@@ -72,6 +72,7 @@ class CardPrompt(TypedDict):
     model: str | None
     outcome: str | None
     failure: str | None
+    proposal: str | None
 
 
 class CardListItem(CardMetadata):
@@ -80,6 +81,7 @@ class CardListItem(CardMetadata):
     child_count: NotRequired[int]
     content: NotRequired[str]
     revision: NotRequired[CardRevision]
+    prompted: NotRequired[CardPrompt]
 
 
 class Card(CardMetadata):

@@ -634,7 +634,10 @@ bool CardStore::save_text(
       body = std::move(*merged);
     }
   }
-  if (title == card->title && title == current_title && body == target.body) return true;
+  const bool same_run = !change.prompted ||
+                        holder::core::same_prompt(change.prompted, target.prompted);
+  if (title == card->title && title == current_title && body == target.body && same_run)
+    return true;
 
   // Git has it already, unless the file was edited outside Holder: a client that read that edit
   // can still name it as its base after this save.
@@ -643,6 +646,7 @@ bool CardStore::save_text(
   target.card.title = title;
   target.card.updated_at = change.updated_at;
   target.body = std::move(body);
+  if (change.prompted) target.prompted = change.prompted;
   holder::core::set_ai_credit(target, change.credit);
   apply_card_changes(
       project,

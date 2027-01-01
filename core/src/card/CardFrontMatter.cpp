@@ -236,7 +236,8 @@ std::optional<holder::contract::CardPrompt> read_prompted(const YAML::Node& node
       optional_text(node["provider"]),
       optional_text(node["model"]),
       optional_text(node["outcome"]),
-      optional_text(node["failure"])
+      optional_text(node["failure"]),
+      optional_text(node["proposal"])
   };
 }
 
@@ -253,6 +254,7 @@ void write_prompted(YAML::Emitter& out, const holder::contract::CardPrompt& prom
   write("model", prompted.model);
   write("outcome", prompted.outcome);
   write("failure", prompted.failure);
+  write("proposal", prompted.proposal);
   out << YAML::EndMap;
 }
 
@@ -322,8 +324,8 @@ bool same_prompt(
     const std::optional<holder::contract::CardPrompt>& b
 ) {
   if (!a || !b) return a.has_value() == b.has_value();
-  return std::tie(a->prompt, a->provider, a->model, a->outcome, a->failure) ==
-         std::tie(b->prompt, b->provider, b->model, b->outcome, b->failure);
+  return std::tie(a->prompt, a->provider, a->model, a->outcome, a->failure, a->proposal) ==
+         std::tie(b->prompt, b->provider, b->model, b->outcome, b->failure, b->proposal);
 }
 
 std::string render_card_front_matter(
