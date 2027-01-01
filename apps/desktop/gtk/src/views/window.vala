@@ -420,6 +420,7 @@ public class MainWindow : Adw.ApplicationWindow {
         sidebar.card_clicked.connect(back_to_card);
         workspace.place_changed.connect(() => {
             sidebar.set_open_place(workspace.open_place, workspace.card_in_view);
+            show_open_card_on_flowboard();
             if (workspace.open_place != null) {
                 place_visit.begin(controller.selected_project_id(), controller.selected_card_id());
             }
@@ -2061,10 +2062,15 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
+    private void show_open_card_on_flowboard() {
+        toolbox.flowboard_tool.follow_open_card(workspace.card_in_view, controller.get_current_card()?.card_id);
+    }
+
     internal void set_editor_state(string text, bool editable) {
         editor_renderer.set_editor_state(text, editable);
         var card = controller.get_current_card();
         workspace.set_card_open(card != null);
+        show_open_card_on_flowboard();
         workspace.show_ai_credit(editable && card != null && card.written_by_ai && card.content == text);
         if (card != null && card.content == text) {
             workspace.set_validated_tag_occurrences(card.tag_occurrences);

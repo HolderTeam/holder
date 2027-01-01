@@ -67,6 +67,9 @@ public class FlowboardToolView : Object, IToolShellAdapter {
         pane_handlers.add(flowboard.background_new_card_requested.connect(() => {
             controller.request_create_card_here();
         }));
+        pane_handlers.add(flowboard.card_chosen.connect((card_id) => {
+            card_open_requested(card_id);
+        }));
         pane_handlers.add(flowboard.card_open_requested.connect((card_id) => {
             controller.open_card_from_context_menu(card_id);
         }));
@@ -135,6 +138,10 @@ public class FlowboardToolView : Object, IToolShellAdapter {
 
     public void show_level_with(string? card_id) {
         if (flowboard_controller != null) ((!) flowboard_controller).show_level_with(card_id);
+    }
+
+    public void follow_open_card(bool beside_card, string? card_id) {
+        flowboard.follow_open_card(beside_card, card_id);
     }
 
     public void open_level_card() {

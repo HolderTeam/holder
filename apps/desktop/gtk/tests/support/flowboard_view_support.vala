@@ -87,6 +87,15 @@ public Gtk.Widget? fv_find_type(Gtk.Widget root, Type type) {
     return null;
 }
 
+public Gtk.Widget? fv_find_class(Gtk.Widget root, string name) {
+    if (root.has_css_class(name)) return root;
+    for (var child = root.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        var found = fv_find_class((!) child, name);
+        if (found != null) return found;
+    }
+    return null;
+}
+
 public void fv_collect_rows(Gtk.Widget root, Gee.ArrayList<Gtk.Widget> rows) {
     if (root.has_css_class("flowboard-tile")) {
         rows.add(root);
@@ -124,8 +133,14 @@ public Gtk.Label fv_meta_label(Gtk.Widget row) {
     return (!) label;
 }
 
+// A tile's share of the board, up to the middle of the gaps around it.
+public Gtk.Widget fv_cell(Gtk.Widget row) {
+    return (!) row.get_parent();
+}
+
+// For a tile, that is its cell's.
 public Gtk.DropTarget fv_drop_target(Gtk.Widget widget) {
-    var controllers = widget.observe_controllers();
+    var controllers = (widget.has_css_class("flowboard-tile") ? fv_cell(widget) : widget).observe_controllers();
     for (uint i = 0; i < controllers.get_n_items(); i++) {
         var target = controllers.get_item(i) as Gtk.DropTarget;
         if (target != null) {
@@ -253,6 +268,7 @@ public class FlowboardPaneHarness : Object {
         });
         pane.background_drop_requested.connect((source) => { events.add("background-drop:%s".printf(source)); });
         pane.background_new_card_requested.connect(() => { events.add("background-new"); });
+        pane.card_chosen.connect((id) => { events.add("chosen:%s".printf(id)); });
         pane.card_open_requested.connect((id) => { events.add("open:%s".printf(id)); });
         pane.card_create_child_requested.connect((id) => { events.add("child:%s".printf(id)); });
         pane.card_move_to_trash_requested.connect((id) => { events.add("trash:%s".printf(id)); });
@@ -331,13 +347,19 @@ public class FlowboardPaneHarness : Object {
     // Unpresented tiles have no width, so give one an allocation the drop hints can measure.
     public Gtk.Widget sized_row(string card_id, int width = 200) {
         var found = row(card_id);
-        found.allocate(width, 80, -1, null);
+        fv_cell(found).allocate(width, 120, -1, null);
         assert(found.get_width() > 0);
         return found;
     }
 
     public bool has_drop_hint(Gtk.Widget row, string kind) {
         return row.has_css_class("flowboard-drop-%s".printf(kind));
+    }
+
+    public Gtk.Widget drop_line() {
+        var found = fv_find_class(pane.widget, "flowboard-drop-line");
+        assert(found != null);
+        return (!) found;
     }
 }
 

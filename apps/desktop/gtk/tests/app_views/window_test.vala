@@ -3104,6 +3104,53 @@ private void test_reordering_a_card_keeps_the_flowboard_open() {
     f.destroy();
 }
 
+private Gtk.GridView? wt_grid_in(Gtk.Widget root) {
+    if (root is Gtk.GridView) return (Gtk.GridView) root;
+    for (var child = root.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        var found = wt_grid_in((!) child);
+        if (found != null) return found;
+    }
+    return null;
+}
+
+// Where a pinned board says which card is open, it's the one below it.
+private void test_a_pinned_flowboard_and_the_card_below_it_agree() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.api.board_card_ids = { "c1", "c2" };
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    workspace.place_pinned = true;
+    workspace.show_place("flowboard");
+    assert(wait_for_condition(() => workspace.card_in_view));
+    var board = workspace.toolbox.flowboard_tool;
+    var grid = (Gtk.GridView) (!) wt_grid_in(board.widget);
+    var cards = (Gtk.SelectionModel) grid.get_model();
+    var selected = "";
+    SourceFunc says = () => {
+        selected = "";
+        for (uint i = 0; i < cards.get_n_items(); i++) {
+            if (cards.is_selected(i)) selected += ((HolderLinux.FlowboardTile) cards.get_item(i)).card_id + " ";
+        }
+        return true;
+    };
+    assert(wait_for_condition(() => { says(); return selected == "c1 "; }));
+
+    board.card_open_requested("c2");
+    assert(wait_for_condition(() => { says(); return selected == "c2 "; }));
+    assert(f.controller().get_current_card().card_id == "c2");
+    assert(workspace.open_place == "flowboard" && workspace.card_in_view);
+
+    // Moving another card changes neither.
+    var loads = f.api.list_cards_calls;
+    board.move_intent_requested("c1", "p1", "after", "c2", null);
+    assert(wait_for_condition(() => f.api.list_cards_calls > loads));
+    assert(wait_for_condition(() => { says(); return selected == "c2 "; }));
+    assert(f.controller().get_current_card().card_id == "c2" && workspace.card_in_view);
+    f.destroy();
+}
+
 private void test_a_card_moves_to_another_project() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -5159,6 +5206,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/card_menu_loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
     av_add_test("/app_views/window/flowboard_move", test_reordering_a_card_keeps_the_flowboard_open);
+    av_add_test("/app_views/window/flowboard_pinned", test_a_pinned_flowboard_and_the_card_below_it_agree);
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);

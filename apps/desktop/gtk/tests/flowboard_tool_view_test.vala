@@ -17,8 +17,8 @@ private HolderLinux.CardSummary ftv_card_at(FlowboardToolViewHarness h, uint pos
 // Drops `source` onto the tile for `target_card`, `fraction` of the way across it.
 private bool ftv_drop(FlowboardToolViewHarness h, string source, string target_card, double fraction) {
     var row = h.row(target_card);
-    row.allocate(200, 80, -1, null);
-    var width = (double) row.get_width();
+    fv_cell(row).allocate(200, 120, -1, null);
+    var width = (double) fv_cell(row).get_width();
     assert(width > 0.0);
     return fv_drop_target(row).drop(fv_string_value(source), width * fraction, 5.0);
 }
