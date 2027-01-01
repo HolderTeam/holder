@@ -33,12 +33,17 @@ class JoinHomeFlowTest {
     private var access: HomeAccess = HomeAccess.Ready()
     private var address = "https://github.com/alice/home.git"
 
+    private fun found() = HomeToJoin(
+        address, address.substringAfter("//").substringBefore("/"),
+        account = "alice".takeIf { "github.com" in address }, computer = "laptop", homeCode = "73de d337 47e5",
+    )
+
     private fun CoroutineScope.flow() = JoinHomeFlow(
         this,
         read = { code ->
             reads++
             when (code) {
-                "good" -> HomeToJoin(address, address.substringAfter("//").substringBefore("/"))
+                "good" -> found()
                 "mine" -> throw ConflictException("conflict: this device's Home syncs somewhere of its own")
                 else -> throw InvalidArgumentException("not one")
             }
@@ -68,7 +73,7 @@ class JoinHomeFlowTest {
         val flow = flow()
         flow.scan()
         flow.scanned("good")
-        assertEquals(JoinHomeStep.IsItYours("github.com", address, "alice", 3), flow.reach<JoinHomeStep.IsItYours>())
+        assertEquals(JoinHomeStep.IsItYours(found(), 3), flow.reach<JoinHomeStep.IsItYours>())
         assertNull(kept)
         assertTrue(asked.isEmpty() && joins.isEmpty())
         flow.itsMine()
@@ -302,7 +307,7 @@ class JoinHomeFlowTest {
         address = "https://git.example.com/home.git"
         val flow = flow()
         flow.open("good", 0)
-        assertNull(flow.reach<JoinHomeStep.IsItYours>().owner)
+        assertNull(flow.reach<JoinHomeStep.IsItYours>().home.account)
         flow.itsMine()
         assertTrue("git.example.com" in flow.reach<JoinHomeStep.Stopped>().reason)
         assertTrue(asked.isEmpty())
@@ -360,7 +365,7 @@ class JoinHomeFlowTest {
         val flow = flow()
         flow.keyIsThere() // Nothing to add yet.
         flow.open("good", 0)
-        flow.reach<JoinHomeStep.IsItYours> { it.owner == null }
+        flow.reach<JoinHomeStep.IsItYours> { it.home.account == null }
         assertTrue(joins.isEmpty())
         flow.itsMine()
         val first = JoinHomeStep.AddKey("git@git.example.com", "a key", "The Git server doesn't know this device yet.", tried = false)

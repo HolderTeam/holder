@@ -59,7 +59,21 @@ struct HomeToJoin {
   // Its SSH server's keys, as "ssh-ed25519 AAAA...". For a device that has never had a key for that
   // server. Whole ones, as libgit2 has to know a kind of key before it asks a server for it.
   std::vector<std::string> server_keys;
+  // For the person to compare on both screens. That helps against a mistake, not against somebody
+  // else's code, which can say anything.
+  std::string computer = {}; // What the device that has Home calls itself, to show on one line.
+  std::string home_code = {}; // The last 12 digits of Home's ID.
 };
+
+// What both sides show of it, so that it's the same on both.
+struct HomeToCompare {
+  std::string address;
+  std::string server; // with any port
+  std::optional<std::string> account; // whose it is on GitHub; nothing for another server
+  std::optional<std::string> computer;
+  std::optional<std::string> home_code; // in groups of four
+};
+HomeToCompare to_compare(const HomeToJoin& home);
 
 // The side that has Home. One for each code; it does nothing more once the code has ended.
 class DeviceInvitation {
@@ -71,6 +85,7 @@ class DeviceInvitation {
 
   // For a QR code. Empty once the code has ended. Whoever has it can ask to join.
   const std::string& code() const { return code_; }
+  const HomeToJoin& home() const { return home_; }
   // Names the exchange on the Git server. It isn't secret.
   const std::string& id() const { return id_; }
 
@@ -116,6 +131,7 @@ class DeviceInvitation {
  private:
   void end(Reason reason);
 
+  HomeToJoin home_;
   std::string code_;
   std::string id_;
   long long made_at_;

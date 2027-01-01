@@ -4060,11 +4060,18 @@ typedef struct holder_home_device_list {
   size_t count;
 } holder_home_device_list;
 
-/* Where a scanned code would have this device join a Home. */
+/* Where a code would have a device join a Home. Show it on both devices, for the person to compare.
+ * That helps against a mistake, not against somebody else's code, which can say anything.
+ */
 typedef struct holder_home_to_join {
   const char* address; /* Home's Git address. */
   const char* server; /* The server in that address, with any port. Show it by itself: the rest can
                          be made to look like another's. */
+  const char* account; /* Whose it is on GitHub; null for another server. May be NULL. */
+  const char* computer; /* What the device that shows the code calls itself; null when it hasn't
+                           said. May be NULL. */
+  const char* home_code; /* The end of Home's ID, in groups of four; null when the code doesn't say.
+                            May be NULL. */
 } holder_home_to_join;
 
 /* How joining a Home stands. Without a number, the other device hasn't answered yet. */

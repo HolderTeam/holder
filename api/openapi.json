@@ -34544,6 +34544,17 @@
             "title": "Code",
             "description": "What the QR code says; null before there is one, and once it can't be used. Whoever has it can ask to join."
           },
+          "home": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HomeToJoin"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the code says of Home; null before there is a code."
+          },
           "device_name": {
             "anyOf": [
               {
@@ -34595,6 +34606,7 @@
           "invitation_id",
           "status",
           "code",
+          "home",
           "device_name",
           "wrong_number",
           "expires_at",
@@ -34651,6 +34663,67 @@
           "two_devices",
           "failed"
         ]
+      },
+      "HomeToJoin": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address",
+            "description": "Home's Git address."
+          },
+          "server": {
+            "type": "string",
+            "title": "Server",
+            "description": "The server in that address, with any port. Show it by itself: the rest can be made to look like another's."
+          },
+          "account": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account",
+            "description": "Whose it is on GitHub; null for another server."
+          },
+          "computer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computer",
+            "description": "What the device that shows the code calls itself; null when it hasn't said."
+          },
+          "home_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Home Code",
+            "description": "The end of Home's ID, in groups of four; null when the code doesn't say."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "address",
+          "server",
+          "account",
+          "computer",
+          "home_code"
+        ],
+        "title": "HomeToJoin",
+        "description": "Where a code would have a device join a Home. Show it on both devices, for the person to compare. That helps\nagainst a mistake, not against somebody else's code, which can say anything."
       },
       "Identity": {
         "properties": {

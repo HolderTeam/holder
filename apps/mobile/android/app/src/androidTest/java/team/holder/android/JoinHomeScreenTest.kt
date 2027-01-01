@@ -16,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import team.holder.android.contract.HomeToJoin
 import team.holder.android.sync.JoinState
 import team.holder.android.ui.screens.JoinHomeContent
 import team.holder.android.ui.screens.JoinHomeStep
@@ -53,11 +54,15 @@ class JoinHomeScreenTest {
         step = JoinHomeStep.Scanning("That isn't a code from Holder.")
         sees("a picture")
         sees("That isn't a code")
-        step = JoinHomeStep.IsItYours("github.com", "https://github.com/alice/home.git", "alice", 12)
+        step = JoinHomeStep.IsItYours(
+            HomeToJoin("https://github.com/alice/home.git", "github.com", "alice", "Alice's laptop", "73de d337 47e5"), 12,
+        )
         sees("The 12 cards in Home on this phone")
-        sees("It's alice/home on GitHub.")
-        sees("https://github.com/alice/home.git")
-        tap("Yes, It's Mine")
+        sees("Alice's laptop")
+        sees("GitHub account")
+        sees("73de d337 47e5")
+        compose.onNodeWithText("Server").assertDoesNotExist()
+        tap("Yes, It's the Same")
         step = JoinHomeStep.SignIn("alice")
         sees("so sign in as alice")
         compose.onNodeWithText("Cancel").assertIsDisplayed()
@@ -92,11 +97,12 @@ class JoinHomeScreenTest {
 
     @Test
     fun aServerOfYourOwnNeedsThePhonesKey() {
-        step = JoinHomeStep.IsItYours("git.example.com", "git@git.example.com:alice/home.git", null, 1)
+        step = JoinHomeStep.IsItYours(HomeToJoin("git@git.example.com:alice/home.git", "git.example.com"), 1)
         show()
-        sees("It's on git.example.com.")
-        sees("Holder can't tell whose it is there")
-        tap("Yes, It's From My Computer")
+        sees("git.example.com")
+        sees("somebody else's computer")
+        compose.onNodeWithText("Computer").assertDoesNotExist()
+        tap("Yes, It's the Same")
         step = JoinHomeStep.AddKey("git.example.com", "ecdsa-sha2-nistp256 AAAA holder-android", "The Git server doesn't know this device yet.", tried = false)
         sees("Add this phone's key to your account on git.example.com")
         sees("doesn't know this device yet")

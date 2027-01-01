@@ -248,7 +248,7 @@ fun JoinHomeScreen(
             )
         },
         onItsMine = {
-            val address = (step as? JoinHomeStep.IsItYours)?.address
+            val address = (step as? JoinHomeStep.IsItYours)?.home?.address
             scope.launch {
                 // A server at home, which Android may keep apps away from.
                 val blocked = address?.takeIf { parseGitHubOwnerRepo(it) == null }
@@ -336,17 +336,13 @@ internal fun JoinHomeContent(
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
                 is JoinHomeStep.IsItYours -> {
-                    Title("Is this your Home?")
-                    Text(
-                        parseGitHubOwnerRepo(step.address)?.let { (owner, repo) -> "It's $owner/$repo on GitHub." } ?: "It's on ${step.server}.",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(step.address, style = MaterialTheme.typography.bodySmall)
-                    if (step.owner == null) {
-                        Text("Holder can't tell whose it is there. If somebody else gave you the code, stop here.")
-                    }
-                    Text(onlyIfYours(step.cards))
-                    Button(onClick = onItsMine) { Text(if (step.owner == null) "Yes, It's From My Computer" else "Yes, It's Mine") }
+                    Title("Does your computer show the same?")
+                    step.home.computer?.let { Fact("Computer", it) }
+                    step.home.account?.let { Fact("GitHub account", it) } ?: Fact("Server", step.home.server)
+                    step.home.homeCode?.let { Fact("Home", it) }
+                    Text("Look under the code on your computer. If it's somebody else's computer, or they sent you the code, stop here.")
+                    Text(whatYouShare(step.cards))
+                    Button(onClick = onItsMine) { Text("Yes, It's the Same") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
                 is JoinHomeStep.SignIn -> {
@@ -468,14 +464,21 @@ internal fun named(people: List<String>): String {
 }
 
 /** The welcome card is one that Holder made. */
-internal fun onlyIfYours(cards: Int?): String {
+internal fun whatYouShare(cards: Int?): String {
     val what = when {
-        cards == null -> "The cards in Home on this phone move into it"
-        cards <= 1 -> "Anything in Home on this phone moves into it"
-        else -> "The $cards cards in Home on this phone move into it"
+        cards == null -> "The cards in Home on this phone move to the Home on your computer"
+        cards <= 1 -> "Anything in Home on this phone moves to the Home on your computer"
+        else -> "The $cards cards in Home on this phone move to the Home on your computer"
     }
-    return "Only go on if it's your own. $what, and it gets the keys of all your projects here."
+    return "$what, and your computer gets the keys of all your projects here."
 }
+
+@Composable
+private fun Fact(name: String, value: String) =
+    Column(Modifier.semantics(mergeDescendants = true) {}) {
+        Text(name, style = MaterialTheme.typography.labelMedium)
+        Text(value, style = MaterialTheme.typography.titleMedium)
+    }
 
 @Composable
 private fun Title(text: String) =

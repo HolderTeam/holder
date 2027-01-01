@@ -322,6 +322,10 @@ template <> struct codec<holder::api::ErrorResponse> {
   static json encode(const holder::api::ErrorResponse& value);
   static holder::api::ErrorResponse decode(const json& value);
 };
+template <> struct codec<holder::api::HomeToJoin> {
+  static json encode(const holder::api::HomeToJoin& value);
+  static holder::api::HomeToJoin decode(const json& value);
+};
 template <> struct codec<holder::api::HomeInvitation> {
   static json encode(const holder::api::HomeInvitation& value);
   static holder::api::HomeInvitation decode(const json& value);
@@ -1103,11 +1107,89 @@ inline holder::api::ErrorResponse codec<holder::api::ErrorResponse>::decode(cons
   return result;
 }
 
+inline json codec<holder::api::HomeToJoin>::encode(const holder::api::HomeToJoin& value) {
+  json result = json::object();
+  result["address"] = codec<std::string>::encode(value.address);
+  result["server"] = codec<std::string>::encode(value.server);
+  result["account"] = value.account ? codec<std::string>::encode(*value.account) : json(nullptr);
+  result["computer"] = value.computer ? codec<std::string>::encode(*value.computer) : json(nullptr);
+  result["home_code"] = value.home_code ? codec<std::string>::encode(*value.home_code)
+                                        : json(nullptr);
+  return result;
+}
+inline holder::api::HomeToJoin codec<holder::api::HomeToJoin>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "address" && it.key() != "server" && it.key() != "account" &&
+        it.key() != "computer" && it.key() != "home_code")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::HomeToJoin result{};
+  if (!value.contains("address")) throw std::invalid_argument("address must be a string");
+  if (value.contains("address")) {
+    result.address = check_text(
+        decode_field<std::string>(value.at("address"), "address"),
+        "address",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("server")) throw std::invalid_argument("server must be a string");
+  if (value.contains("server")) {
+    result.server = check_text(
+        decode_field<std::string>(value.at("server"), "server"),
+        "server",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("account")) throw std::invalid_argument("account must be a string");
+  if (value.contains("account")) {
+    if (value.at("account").is_null()) {
+      result.account.reset();
+    } else {
+      result.account = check_text(
+          decode_field<std::string>(value.at("account"), "account"),
+          "account",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("computer")) throw std::invalid_argument("computer must be a string");
+  if (value.contains("computer")) {
+    if (value.at("computer").is_null()) {
+      result.computer.reset();
+    } else {
+      result.computer = check_text(
+          decode_field<std::string>(value.at("computer"), "computer"),
+          "computer",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("home_code")) throw std::invalid_argument("home_code must be a string");
+  if (value.contains("home_code")) {
+    if (value.at("home_code").is_null()) {
+      result.home_code.reset();
+    } else {
+      result.home_code = check_text(
+          decode_field<std::string>(value.at("home_code"), "home_code"),
+          "home_code",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
 inline json codec<holder::api::HomeInvitation>::encode(const holder::api::HomeInvitation& value) {
   json result = json::object();
   result["invitation_id"] = codec<std::string>::encode(value.invitation_id);
   result["status"] = codec<std::string>::encode(value.status);
   result["code"] = value.code ? codec<std::string>::encode(*value.code) : json(nullptr);
+  result["home"] = value.home ? codec<holder::api::HomeToJoin>::encode(*value.home) : json(nullptr);
   result["device_name"] = value.device_name ? codec<std::string>::encode(*value.device_name)
                                             : json(nullptr);
   result["wrong_number"] = codec<bool>::encode(value.wrong_number);
@@ -1120,8 +1202,8 @@ inline holder::api::HomeInvitation codec<holder::api::HomeInvitation>::decode(co
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "invitation_id" && it.key() != "status" && it.key() != "code" &&
-        it.key() != "device_name" && it.key() != "wrong_number" && it.key() != "expires_at" &&
-        it.key() != "message")
+        it.key() != "home" && it.key() != "device_name" && it.key() != "wrong_number" &&
+        it.key() != "expires_at" && it.key() != "message")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::HomeInvitation result{};
   if (!value.contains("invitation_id"))
@@ -1162,6 +1244,14 @@ inline holder::api::HomeInvitation codec<holder::api::HomeInvitation>::decode(co
           0,
           std::numeric_limits<std::size_t>::max()
       );
+    }
+  }
+  if (!value.contains("home")) throw std::invalid_argument("home must be an object");
+  if (value.contains("home")) {
+    if (value.at("home").is_null()) {
+      result.home.reset();
+    } else {
+      result.home = decode_field<holder::api::HomeToJoin>(value.at("home"), "home");
     }
   }
   if (!value.contains("device_name")) throw std::invalid_argument("device_name must be a string");

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <thread>
 
 namespace contract = holder::contract;
@@ -96,6 +97,7 @@ struct Fixture {
                   {.pull = false, .push = true, .branch = "", .now = 5}
       )
                   .succeeded());
+    home::name_this_device(dir, {"laptop", ""});
     invitations.emplace(home::DeviceInvitationOptions{
         .db_path = dir / "holder.db",
         .folder = dir / "add-device",
@@ -163,6 +165,7 @@ struct Fixture {
     const auto started = call(http::verb::post, "/home/invitations");
     CHECK(started["status"] == "starting");
     CHECK(started["code"].is_null());
+    CHECK(started["home"].is_null());
     return "/home/invitations/" + started["invitation_id"].get<std::string>();
   }
 
@@ -216,6 +219,13 @@ TEST_CASE("A device is added to Home over HTTP by the number it shows", "[http][
   );
 
   home::HomeJoining joining(found["code"].get<std::string>());
+  CHECK(found["home"]["server"] == joining.server());
+  CHECK(found["home"]["account"].is_null());
+  CHECK(found["home"]["computer"] == "laptop");
+  CHECK(joining.home().home_code == f.home_id.substr(f.home_id.size() - 12));
+  CHECK(
+      home::to_compare(joining.home()).home_code == found["home"]["home_code"].get<std::string>()
+  );
   f.ask(joining, "Pixel");
   const auto number = f.number(joining);
   found = f.after(attempt, "waiting_for_device");
@@ -236,8 +246,11 @@ TEST_CASE("A device is added to Home over HTTP by the number it shows", "[http][
     found = f.after(attempt, "sending");
     CHECK(found["status"] == "sent");
     CHECK(found["code"].is_null());
-    REQUIRE(f.devices().size() == 1);
-    CHECK(f.devices()[0].name == "Pixel");
+    // The computer lists itself when Home syncs.
+    std::set<std::string> names;
+    for (const auto& device : f.devices())
+      names.insert(device.name);
+    CHECK(names == std::set<std::string>{"laptop", "Pixel"});
     // Stopping it now changes nothing.
     CHECK(f.call(http::verb::delete_, attempt)["status"] == "sent");
   }

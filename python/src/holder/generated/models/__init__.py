@@ -371,6 +371,7 @@ from .home_invitation import HomeInvitation
 from .home_invitation_number import HomeInvitationNumber
 from .home_invitation_response import HomeInvitationResponse
 from .home_invitation_status import HomeInvitationStatus
+from .home_to_join import HomeToJoin
 from .identity import Identity
 from .identity_briefing import IdentityBriefing
 from .identity_briefing_response import IdentityBriefingResponse
@@ -960,6 +961,7 @@ __all__ = (
     "HomeInvitationNumber",
     "HomeInvitationResponse",
     "HomeInvitationStatus",
+    "HomeToJoin",
     "Identity",
     "IdentityBriefing",
     "IdentityBriefingResponse",

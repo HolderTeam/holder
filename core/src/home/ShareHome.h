@@ -35,6 +35,8 @@ class HomeInvitation {
 
   // For a QR code. Empty once it has ended.
   const std::string& code() const { return invitation_.code(); }
+  // What the code says of Home, to show next to it.
+  HomeToCompare home() const { return to_compare(invitation_.home()); }
   // What the device that asked calls itself. It can be empty.
   const std::string& device_name() const { return invitation_.device_name(); }
 

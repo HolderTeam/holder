@@ -27,9 +27,9 @@ sealed interface JoinHomeStep {
     data object Start : JoinHomeStep
     /** [hint] is about what the camera saw last. */
     data class Scanning(val hint: String? = null) : JoinHomeStep
-    /** Where the code leads. [owner] is the GitHub account, or null for another server. [cards] are in this
-     * phone's Home, and would move; null when they can't be counted. */
-    data class IsItYours(val server: String, val address: String, val owner: String?, val cards: Int?) : JoinHomeStep
+    /** Where the code leads, to compare with what the computer shows. [cards] are in this phone's
+     * own Home, and would move; null when they can't be counted. */
+    data class IsItYours(val home: HomeToJoin, val cards: Int?) : JoinHomeStep
     data class SignIn(val owner: String, val error: String? = null) : JoinHomeStep
     data class Checking(val what: String) : JoinHomeStep
     /** GitHub has to be changed first, at [url] if that's known. */
@@ -144,8 +144,7 @@ class JoinHomeFlow(
             scannedAt = at
             saidKeyIsThere = false
             val cards = withContext(Dispatchers.IO) { runCatching { homeCards() }.getOrNull() }
-            steps.value =
-                JoinHomeStep.IsItYours(found.server, found.address, parseGitHubOwnerRepo(found.address)?.first, cards)
+            steps.value = JoinHomeStep.IsItYours(found, cards)
         } catch (_: InvalidArgumentException) {
             notOne = text
             steps.value = JoinHomeStep.Scanning("That isn't a code from Holder. On your computer, choose Add your phone.")

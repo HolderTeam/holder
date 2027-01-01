@@ -49,6 +49,8 @@ struct ThisDevice {
   bool operator==(const ThisDevice&) const = default;
 };
 void name_this_device(const std::filesystem::path& data_folder, const ThisDevice& device);
+// Empty for one that was never named.
+std::string name_of_this_device(const std::filesystem::path& data_folder);
 
 // Lists this device in a Home that syncs, by the name in [data_folder], and notes that it has
 // joined. Nothing for one that was taken off the list, or that is listed as it is. One that was

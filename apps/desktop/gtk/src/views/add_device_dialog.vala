@@ -29,6 +29,16 @@ public class AddDeviceText : Object {
             device_name != "" ? name_or_default(device_name) : "A device");
     }
 
+    // The phone shows the same lines.
+    public static string to_compare(HomeToCompare home) {
+        var lines = new StringBuilder("Your phone will ask whether it shows the same:");
+        if (home.computer != "") lines.append("\nComputer: %s".printf(home.computer));
+        lines.append(home.account != "" ? "\nGitHub account: %s".printf(home.account)
+                                        : "\nServer: %s".printf(home.server));
+        if (home.home_code != "") lines.append("\nHome: %s".printf(home.home_code));
+        return lines.str;
+    }
+
     public const string MAY_BE_LEFT = "A project that is only on this computer won't arrive until you sync it.";
 
     // The projects that no server has, which another device can't get. Empty when there are none.
@@ -95,6 +105,9 @@ internal class AddDeviceDialog : Adw.Dialog {
     private Gtk.Label note = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
     };
+    private Gtk.Label compare = new Gtk.Label("") {
+        xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, visible = false
+    };
     private Gtk.Label left_behind = new Gtk.Label("") {
         xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR, visible = false
     };
@@ -112,6 +125,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     internal Gtk.Button done_btn = new Gtk.Button.with_label("Done");
 
     public string note_text { get { return note.label; } }
+    public string compare_text { get { return compare.visible ? compare.label : ""; } }
     public string left_behind_text { get { return left_behind.visible ? left_behind.label : ""; } }
     public string trouble_text { get { return trouble.visible ? trouble.label : ""; } }
 
@@ -153,6 +167,7 @@ internal class AddDeviceDialog : Adw.Dialog {
         };
         box.append(note);
         box.append(qr);
+        box.append(compare);
         box.append(number);
         box.append(trouble);
         box.append(add_btn);
@@ -273,6 +288,9 @@ internal class AddDeviceDialog : Adw.Dialog {
         var asked = status == "waiting_for_number" && !checking;
         qr.show_text(state != null && status == "waiting_for_device" ? ((!) state).code : "");
         qr.visible = status == "waiting_for_device" && qr.has_code;
+        var home = state != null ? ((!) state).home : null;
+        compare.visible = qr.visible && home != null;
+        compare.label = home != null ? AddDeviceText.to_compare((!) home) : "";
         number.visible = asked;
         add_btn.visible = asked;
         again_btn.visible = ended != "" && status != "sent";

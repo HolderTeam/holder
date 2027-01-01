@@ -14220,12 +14220,17 @@ inline json codec<holder::contract::HomeToJoin>::encode(const holder::contract::
   json result = json::object();
   result["address"] = codec<std::string>::encode(value.address);
   result["server"] = codec<std::string>::encode(value.server);
+  result["account"] = value.account ? codec<std::string>::encode(*value.account) : json(nullptr);
+  result["computer"] = value.computer ? codec<std::string>::encode(*value.computer) : json(nullptr);
+  result["home_code"] = value.home_code ? codec<std::string>::encode(*value.home_code)
+                                        : json(nullptr);
   return result;
 }
 inline holder::contract::HomeToJoin codec<holder::contract::HomeToJoin>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("expected a HomeToJoin object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "address" && it.key() != "server")
+    if (it.key() != "address" && it.key() != "server" && it.key() != "account" &&
+        it.key() != "computer" && it.key() != "home_code")
       throw std::invalid_argument("HomeToJoin has no field " + it.key());
   holder::contract::HomeToJoin out;
   if (value.contains("address") && !value.at("address").is_null()) {
@@ -14249,6 +14254,39 @@ inline holder::contract::HomeToJoin codec<holder::contract::HomeToJoin>::decode(
     );
   } else {
     throw std::invalid_argument("server is required and must not be null");
+  }
+  if (value.contains("account") && !value.at("account").is_null()) {
+    const auto& item = value.at("account");
+    out.account = check_text(
+        decode_field<std::string>(item, "account"),
+        "account",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("account")) {
+    throw std::invalid_argument("account is required");
+  }
+  if (value.contains("computer") && !value.at("computer").is_null()) {
+    const auto& item = value.at("computer");
+    out.computer = check_text(
+        decode_field<std::string>(item, "computer"),
+        "computer",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("computer")) {
+    throw std::invalid_argument("computer is required");
+  }
+  if (value.contains("home_code") && !value.at("home_code").is_null()) {
+    const auto& item = value.at("home_code");
+    out.home_code = check_text(
+        decode_field<std::string>(item, "home_code"),
+        "home_code",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("home_code")) {
+    throw std::invalid_argument("home_code is required");
   }
   return out;
 }

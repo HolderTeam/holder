@@ -5,6 +5,7 @@ namespace HolderLinuxTests {
 // Answers with whatever [now] is, as the daemon would.
 internal class FakeHomeInvitationApi : MainControllerFakeApi, HolderLinux.IHomeInvitationApi {
     public HolderLinux.HomeInvitationState now = new HolderLinux.HomeInvitationState("i1", "starting");
+    public HolderLinux.HomeToCompare? home = null;
     public string? failure = null;
     public string? typing_failure = null;
     public int reads = 0;
@@ -15,7 +16,7 @@ internal class FakeHomeInvitationApi : MainControllerFakeApi, HolderLinux.IHomeI
 
     public void becomes(string status, string device_name = "", bool wrong_number = false, string message = "") {
         now = new HolderLinux.HomeInvitationState("i1", status, status == "waiting_for_device" ? "HTTPS://CODE" : "",
-                                                  device_name, wrong_number, message);
+                                                  device_name, wrong_number, message, home);
     }
 
     public override async Gee.ArrayList<HolderLinux.Project> list_projects() throws Error {
@@ -102,6 +103,14 @@ private void test_a_phone_is_added_by_its_number() {
     f.hears("waiting_for_device");
     assert(f.dialog.note_text == HolderLinux.AddDeviceText.SCAN);
     assert(f.dialog.qr.visible && f.dialog.qr.has_code);
+    assert(f.dialog.compare_text == "");
+    f.api.home = new HolderLinux.HomeToCompare("github.com", "alice", "Alice's <laptop>", "73de d337 47e5");
+    f.hears("waiting_for_device");
+    assert(f.dialog.compare_text == "Your phone will ask whether it shows the same:\n" +
+           "Computer: Alice's <laptop>\nGitHub account: alice\nHome: 73de d337 47e5");
+    f.api.home = new HolderLinux.HomeToCompare("git.example.com:8443", "", "", "");
+    f.hears("waiting_for_device");
+    assert(f.dialog.compare_text.has_suffix("same:\nServer: git.example.com:8443"));
     assert(wait_for_condition(() => f.fits()));
     f.hears("waiting_for_device", "", false, "no network");
     assert(f.dialog.trouble_text == "Still trying: no network.");
@@ -113,6 +122,7 @@ private void test_a_phone_is_added_by_its_number() {
     assert(f.dialog.note_text == "“Pixel <3” asks to join. Type the number it shows.");
     assert(f.dialog.trouble_text == HolderLinux.AddDeviceText.NO_NUMBER);
     assert(!f.dialog.qr.visible && !f.dialog.qr.has_code && f.dialog.number.visible);
+    assert(f.dialog.compare_text == "");
 
     f.dialog.number.text = "12";
     f.dialog.add_btn.clicked();

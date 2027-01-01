@@ -4530,13 +4530,19 @@ jobject to_java_holder_home_device(JNIEnv* env, const holder_home_device& value)
 jobject to_java_holder_home_to_join(JNIEnv* env, const holder_home_to_join& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/HomeToJoin");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[2] = {};
+  jvalue args[5] = {};
   args[0].l = locals.add(string(env, value.address));
   if (env->ExceptionCheck()) return nullptr;
   args[1].l = locals.add(string(env, value.server));
+  if (env->ExceptionCheck()) return nullptr;
+  args[2].l = locals.add(string(env, value.account));
+  if (env->ExceptionCheck()) return nullptr;
+  args[3].l = locals.add(string(env, value.computer));
+  if (env->ExceptionCheck()) return nullptr;
+  args[4].l = locals.add(string(env, value.home_code));
   if (env->ExceptionCheck()) return nullptr;
   return env->NewObjectA(type, constructor, args);
 }

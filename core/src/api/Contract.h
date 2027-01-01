@@ -2946,11 +2946,17 @@ struct HomeDevice {
   bool this_device{}; ///< Whether it's the one asked.
 };
 
-/// Where a scanned code would have this device join a Home.
+/// Where a code would have a device join a Home. Show it on both devices, for the person to
+/// compare. That helps against a mistake, not against somebody else's code, which can say anything.
 struct HomeToJoin {
   std::string address; ///< Home's Git address.
   std::string server; ///< The server in that address, with any port. Show it by itself: the rest
                       ///< can be made to look like another's.
+  std::optional<std::string> account; ///< Whose it is on GitHub; null for another server.
+  std::optional<std::string>
+      computer; ///< What the device that shows the code calls itself; null when it hasn't said.
+  std::optional<std::string>
+      home_code; ///< The end of Home's ID, in groups of four; null when the code doesn't say.
 };
 
 /// How joining a Home stands. Without a number, the other device hasn't answered yet.

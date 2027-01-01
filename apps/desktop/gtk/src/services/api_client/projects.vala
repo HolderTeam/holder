@@ -185,13 +185,25 @@ public class ApiClientHomeInvitationEndpoints : Object {
             throw new ApiError.PROTOCOL("Missing data for adding a device");
         }
         var data = ((!) member).get_object();
+        HomeToCompare? home = null;
+        var said = data.get_member("home");
+        if (said != null && ((!) said).get_node_type() == Json.NodeType.OBJECT) {
+            var about = ((!) said).get_object();
+            home = new HomeToCompare(
+                ApiParsersCommon.string_member_or_empty(about, "server"),
+                ApiParsersCommon.string_member_or_empty(about, "account"),
+                ApiParsersCommon.string_member_or_empty(about, "computer"),
+                ApiParsersCommon.string_member_or_empty(about, "home_code")
+            );
+        }
         return new HomeInvitationState(
             ApiParsersCommon.string_member_or_empty(data, "invitation_id"),
             ApiParsersCommon.string_member_or_empty(data, "status"),
             ApiParsersCommon.string_member_or_empty(data, "code"),
             ApiParsersCommon.string_member_or_empty(data, "device_name"),
             data.get_boolean_member_with_default("wrong_number", false),
-            ApiParsersCommon.string_member_or_empty(data, "message")
+            ApiParsersCommon.string_member_or_empty(data, "message"),
+            home
         );
     }
 }
