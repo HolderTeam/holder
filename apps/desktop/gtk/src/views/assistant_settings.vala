@@ -239,6 +239,8 @@ public class AssistantSettings : Object {
     internal signal void overrides_requested(string project_id);
     // For a person looking at the page, or at the window when it isn't open.
     public signal void said(string message);
+    // Loading also happens when nobody has asked for it, such as when Holder connects.
+    internal signal void load_failed(string message);
     public signal void debug_log_requested(string line);
     public signal void pull_model_requested(string model_tag);
     // There are other rows than before, so a search has to look again.
@@ -364,8 +366,7 @@ public class AssistantSettings : Object {
             if (services_known()) services_checked();
         } catch (Error e) {
             if (serial != refresh_serial) return;
-            said("Couldn't load the Assistant's settings: %s".printf(e.message));
-            debug_log_requested("Assistant settings load failed: %s".printf(e.message));
+            load_failed("Couldn't load the Assistant's settings: %s".printf(e.message));
         }
         if (serial == refresh_serial) yield load_access((!) api, serial);
     }
@@ -615,7 +616,7 @@ public class AssistantSettings : Object {
             if (serial != refresh_serial) return;
             // Showing it as off could promise that something is sent, or that nothing is.
             access = null;
-            said("Couldn't check whether online services may be used: %s".printf(e.message));
+            load_failed("Couldn't check whether online services may be used: %s".printf(e.message));
         }
         if (serial == refresh_serial) show_access();
     }

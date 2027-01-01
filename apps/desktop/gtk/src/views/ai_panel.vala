@@ -94,6 +94,10 @@ public class AiPanel : Object {
         settings = new AssistantSettings();
         settings.show_permissions(assignments.permissions());
         settings.said.connect((message) => said(message));
+        settings.load_failed.connect((message) => {
+            if (settings.page.get_mapped()) said(message);
+            else say_if_open(message);
+        });
         settings.page.map.connect(() => settings_shown(true));
         settings.page.unmap.connect(() => settings_shown(false));
         settings.debug_log_requested.connect((line) => debug_log_requested(line));
@@ -155,6 +159,12 @@ public class AiPanel : Object {
         apply_render_state();
     }
 
+    // Opening the panel checks and loads again, so nothing is missed by staying quiet until then.
+    private void say_if_open(string message) {
+        debug_log_requested(message);
+        if (widget.get_mapped()) said(message);
+    }
+
     private async void load_access(IAiCloudAccessApi api, uint serial) {
         try {
             var access = yield api.get_ai_cloud_access();
@@ -162,8 +172,7 @@ public class AiPanel : Object {
             cloud_allowed = access.allows(access_project);
         } catch (Error e) {
             if (serial != access_serial) return;
-            error_reported("Couldn't check whether online services may be used",
-                           e.message + " Reopen Intelligence to check again.");
+            say_if_open("Couldn't check whether online services may be used: %s Reopen Intelligence to check again.".printf(e.message));
         }
         apply_render_state();
     }

@@ -747,8 +747,14 @@ private void test_the_settings_are_loaded_and_their_events_passed_on() {
     panel.settings_requested.connect(() => { opened++; });
 
     panel.refresh_settings("p1");
+    settle();
+    // Nobody is looking, so it is only in the log until the panel is opened.
+    assert(said == null && debug_lines.size == 1);
+    var window = new Gtk.Window() { child = panel.widget };
+    window.present();
+    panel.refresh_settings("p1");
     assert(wait_for_condition(() => said != null));
-    assert(((!) said).contains("list AI runners failed") && debug_lines.size == 1);
+    assert(((!) said).contains("list AI runners failed"));
 
     var caps = new HolderLinux.AiCapabilitiesInfo(
         true, "", 1, "1.0", "user", new Gee.ArrayList<string>(), strings({"llama3.2:3b"})
@@ -758,6 +764,7 @@ private void test_the_settings_are_loaded_and_their_events_passed_on() {
     assert(pulled == "llama3.2:3b");
     ((!) find_button_with_label(panel.widget, "Set Up the Assistant…")).clicked();
     assert(opened == 1);
+    window.destroy();
 }
 
 private void test_it_asks_to_be_set_up_only_when_nobody_can_answer() {
@@ -1452,9 +1459,17 @@ private void test_cloud_notice_and_project_block() {
     assert(plans == 1);
 
     api.fail_access = true;
+    string? said = null;
+    panel.said.connect((message) => { said = message; });
     panel.check_access();
     settle();
-    assert(!send.sensitive);
+    assert(!send.sensitive && said == null);
+    var window = new Gtk.Window() { child = panel.widget };
+    window.present();
+    panel.check_access();
+    settle();
+    assert(!send.sensitive && ((!) said).contains("Couldn't check whether online services may be used"));
+    window.destroy();
     api.fail_access = false;
     panel.refresh_settings("work");
     settle();

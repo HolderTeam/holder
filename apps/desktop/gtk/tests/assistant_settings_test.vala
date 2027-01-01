@@ -133,6 +133,7 @@ private class Shown : Object {
     public Shown(HolderLinux.IHolderApi? api) {
         view = new HolderLinux.AssistantSettings(browser, scheduler);
         view.said.connect((message) => { said.add(message); });
+        view.load_failed.connect((message) => { said.add(message); });
         window = new Adw.Window() { content = view.page, default_width = 700, default_height = 800 };
         window.present();
         view.set_api_client(api);

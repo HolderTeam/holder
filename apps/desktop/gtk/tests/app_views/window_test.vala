@@ -2662,7 +2662,8 @@ private void test_removing_a_lock_with_nothing_waiting_asks_to_try_again() {
     f.open_loaded();
     connect_lockable_client(f).repository_locked("p1");
     f.wait_for_dialog().response("remove");
-    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
+    // Soon, so nothing that nobody asked about may be shown in front of it.
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again."), 4000));
     assert(api.cleared == "p1");
     f.destroy();
 }
