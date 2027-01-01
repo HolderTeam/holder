@@ -144,7 +144,8 @@ private void test_a_phone_is_added_by_its_number() {
     assert(f.dialog.number.text == "");
 
     f.dialog.number.text = "482914";
-    f.dialog.add_btn.clicked();
+    f.dialog.number.activate(); // Enter
+    assert(wait_for_condition(() => f.api.typed.size == 2));
     f.api.becomes("sent", "Pixel <3");
     assert(wait_for_condition(() => f.dialog.done_btn.visible));
     assert(f.dialog.note_text.has_prefix("“Pixel <3” can open your Home now."));

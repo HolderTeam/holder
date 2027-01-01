@@ -105,6 +105,7 @@ class DeviceInvitations::Attempt {
     access.credentials = options_.credentials
                              ? options_.credentials()
                              : std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();
+    git.set_credential_provider(access.credentials); // Home syncs before its key is sent.
     const auto expires_at = options_.now() + kCodeLastsSeconds;
     HomeInvitation invitation(
         db,

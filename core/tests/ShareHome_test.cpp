@@ -407,7 +407,7 @@ TEST_CASE("A new device joins Home and gets the person's projects", "[home][shar
   CHECK(laptop.devices()[0].added_at == kNow);
   CHECK_FALSE(laptop.devices()[0].joined_at);
   CHECK_THROWS(world.check(*invitation));
-  CHECK(invitation->is_sending());
+  CHECK_FALSE(invitation->is_sending());
   world.network->off = false;
   CHECK_FALSE(world.receive(joining));
   CHECK(world.check(*invitation) == Step::Sent);
@@ -664,6 +664,38 @@ TEST_CASE("A right number is good until the device can be noted", "[home][share-
   CHECK(world.check(*invitation) == Step::Sent);
   CHECK(world.laptop.devices().size() == 1);
   CHECK(world.receive(joining));
+}
+
+TEST_CASE("A device that never got Home's key doesn't stay on the list", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  const auto number = world.meet(*invitation, joining);
+  const auto stop = [&] {
+    world.laptop.use([&] {
+      invitation->cancel();
+    });
+  };
+
+  SECTION("Home couldn't sync first") {
+    world.network->cant_push = true;
+    CHECK_THROWS(world.confirm(*invitation, number));
+    REQUIRE(world.laptop.devices().size() == 1);
+    CHECK_FALSE(invitation->is_sending());
+    world.network->cant_push = false;
+    stop();
+    CHECK(world.laptop.devices().empty());
+    CHECK_FALSE(world.receive(joining));
+  }
+  SECTION("the key may have got there") {
+    world.network->cant_send_home = true;
+    CHECK_THROWS(world.confirm(*invitation, number));
+    CHECK(invitation->is_sending());
+    world.network->cant_send_home = false;
+    stop();
+    CHECK(world.laptop.devices().size() == 1);
+  }
 }
 
 TEST_CASE("Two devices with the same code both get nothing", "[home][share-home]") {

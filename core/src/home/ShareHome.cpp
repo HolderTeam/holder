@@ -231,10 +231,14 @@ HomeInvitation::Step HomeInvitation::check(long long now) {
   if (sent_) return Step::Sent;
   if (!opens_home_.empty()) {
     // First, so that no device can have the key and not be in the list.
-    if (!device_id_.empty()) note_device_being_added(git_, home_, device_id_, device_name(), now);
-    device_id_.clear();
+    if (!device_id_.empty()) {
+      note_device_being_added(git_, home_, device_id_, device_name(), now);
+      noted_at_ = now;
+      without_key_ = std::exchange(device_id_, {});
+    }
     if (!listed_) sync_home(db_, git_, home_.project_id, now);
     listed_ = true;
+    without_key_.clear();
     messages_.send(asked_, DeviceMessages::Kind::Home, opens_home_, now);
     opens_home_.clear();
     sent_ = true;
@@ -289,6 +293,14 @@ DeviceInvitation::Typed HomeInvitation::confirm(const std::string& typed, long l
 void HomeInvitation::cancel() {
   invitation_.end();
   opens_home_.clear();
+  if (!without_key_.empty()) {
+    try {
+      remove_home_device(git_, home_, without_key_, noted_at_);
+      without_key_.clear();
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't take a device that wasn't added off the list: {}", error.what());
+    }
+  }
   if (!sent_) messages_.remove();
 }
 

@@ -103,7 +103,7 @@ internal class AddDeviceDialog : Adw.Dialog {
     };
     internal QrCode qr = new QrCode("QR code to scan with your phone") { halign = Gtk.Align.CENTER };
     internal Gtk.Entry number = new Gtk.Entry() {
-        input_purpose = Gtk.InputPurpose.DIGITS, max_length = 12, halign = Gtk.Align.CENTER, activates_default = true
+        input_purpose = Gtk.InputPurpose.DIGITS, max_length = 12, halign = Gtk.Align.CENTER
     };
     internal Gtk.ScrolledWindow scroll;
     internal Gtk.Button add_btn = new Gtk.Button.with_label("Add");
@@ -131,6 +131,8 @@ internal class AddDeviceDialog : Adw.Dialog {
         }
         add_btn.add_css_class("suggested-action");
         add_btn.clicked.connect(() => { send_number.begin(); });
+        // The default button would be simpler, but Enter in the entry doesn't reach it here.
+        number.activate.connect(() => { send_number.begin(); });
         again_btn.clicked.connect(() => { start.begin(); });
         sync_btn.clicked.connect(() => {
             close();
@@ -165,7 +167,6 @@ internal class AddDeviceDialog : Adw.Dialog {
         var view = new Adw.ToolbarView() { content = scroll };
         view.add_top_bar(new Adw.HeaderBar());
         child = view;
-        default_widget = add_btn;
         render();
     }
 

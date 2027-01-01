@@ -1,5 +1,6 @@
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "git/SshAgentAndFileCredentialProvider.h"
 #include "home/DeviceInvitations.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
@@ -30,8 +31,11 @@ class Servers {
   explicit Servers(const fs::path& servers) {
     git_libgit2_init(); // Which would forget the path if it came later.
     fs::create_directories(servers);
-    std::ofstream(servers / ".gitconfig") << "[url \"" << servers.generic_string() << "/\"]\n"
-                                          << "\tinsteadOf = https://git.example.com/\n";
+    std::ofstream(servers / ".gitconfig")
+        << "[url \"" << servers.generic_string() << "/\"]\n"
+        << "\tinsteadOf = https://git.example.com/\n"
+        << "[url \"file://" << servers.generic_string() << "/refused/\"]\n" // Never there.
+        << "\tinsteadOf = https://private.example.com/\n";
     set(servers.generic_string().c_str());
     git_repository* made = nullptr;
     REQUIRE(git_repository_init(&made, (servers / "home.git").generic_string().c_str(), 1) == 0);
@@ -50,8 +54,20 @@ class Servers {
   }
 };
 
+// As somebody's GitHub sign-in: their Home's own address refuses everybody else.
+class SignedIn : public holder::git::GitCredentialProvider {
+ public:
+  explicit SignedIn(const fs::path& servers)
+      : home_((servers / "home.git").generic_string()) {}
+  std::optional<std::string> signed_in_url(const std::string& /*url*/) override { return home_; }
+  bool acquire(git_credential**, const char*, const char*, unsigned int) override { return false; }
+
+ private:
+  std::string home_;
+};
+
 struct Fixture {
-  explicit Fixture(bool synced = true, bool on = true)
+  explicit Fixture(bool synced = true, bool on = true, bool needs_sign_in = false)
       : data_env("XDG_DATA_HOME", (dir / "data").string()),
         config_env("XDG_CONFIG_HOME", (dir / "config").string()),
         cache_env("XDG_CACHE_HOME", (dir / "cache").string()),
@@ -59,11 +75,18 @@ struct Fixture {
     fs::create_directories(dir / "keys");
     holder::index::FtsIndexer fts(db);
     holder::git::RealGitOps git;
+    if (needs_sign_in) {
+      credentials = std::make_shared<SignedIn>(dir / "servers");
+      git.set_credential_provider(credentials);
+    }
     holder_context context(db, fts, &git);
     context.projects_root = dir / "projects";
     home_id = contract::ensure_home_project(context).project->project_id;
-    holder::project::ProjectRepo(db)
-        .update_git_remote(home_id, "https://git.example.com/home.git", 5);
+    holder::project::ProjectRepo(db).update_git_remote(
+        home_id,
+        needs_sign_in ? "https://private.example.com/home.git" : "https://git.example.com/home.git",
+        5
+    );
     if (synced)
       REQUIRE(holder::sync::run_project_sync(
                   db,
@@ -76,6 +99,10 @@ struct Fixture {
     invitations.emplace(home::DeviceInvitationOptions{
         .db_path = dir / "holder.db",
         .folder = dir / "add-device",
+        .credentials =
+            [this] {
+              return credentials;
+            },
         .now =
             [this] {
               return now.load();
@@ -140,7 +167,7 @@ struct Fixture {
   }
 
   void ask(home::HomeJoining& joining, const std::string& name) {
-    joining.ask({}, dir / name, name, 5);
+    joining.ask({.credentials = credentials}, dir / name, name, 5);
   }
 
   std::string number(home::HomeJoining& joining) {
@@ -160,6 +187,8 @@ struct Fixture {
   holder::test::EnvGuard data_env, config_env, cache_env, keystore_env;
   Servers servers{dir / "servers"};
   std::atomic<long long> now = 1'000'000;
+  std::shared_ptr<holder::git::GitCredentialProvider> credentials =
+      std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();
   std::string home_id;
   holder::platform::Db db = holder::test::open_db_with_schema(dir / "holder.db");
   std::optional<home::DeviceInvitations> invitations;
@@ -231,6 +260,20 @@ TEST_CASE("A device is added to Home over HTTP by the number it shows", "[http][
         "not_found"
     );
   }
+}
+
+TEST_CASE("A device is added to a Home that needs the person's sign-in", "[http][share-home]") {
+  Fixture f(true, true, true);
+  const auto attempt = f.start();
+  auto found = f.after(attempt, "starting");
+  REQUIRE(found["status"] == "waiting_for_device");
+  home::HomeJoining joining(found["code"].get<std::string>());
+  f.ask(joining, "Pixel");
+  const auto number = f.number(joining);
+  CHECK(f.after(attempt, "waiting_for_device")["status"] == "waiting_for_number");
+  f.call(http::verb::post, attempt + "/number", {{"number", number}});
+  CHECK(f.after(attempt, "sending")["status"] == "sent");
+  CHECK(f.devices().size() == 1);
 }
 
 TEST_CASE("Adding a device says why it ended", "[http][share-home]") {

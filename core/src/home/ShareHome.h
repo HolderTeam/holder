@@ -45,8 +45,8 @@ class HomeInvitation {
     Ended, // See reason().
   };
   DeviceInvitation::Reason reason() const { return invitation_.reason(); }
-  // The number was right, and the device may have what opens Home already, or soon.
-  bool is_sending() const { return !opens_home_.empty(); }
+  // The device may have what opens Home already.
+  bool is_sending() const { return listed_ && !opens_home_.empty(); }
   // Looks for a device, and finishes what confirm() couldn't. Waits for the network. Call it every
   // few seconds.
   Step check(long long now);
@@ -70,6 +70,8 @@ class HomeInvitation {
   std::string answer_; // For it, until that has been sent.
   std::string opens_home_; // The same for the last message.
   std::string device_id_; // Until the device is noted, which is before that is sent.
+  std::string without_key_; // The device that is noted, until Home's key may have gone to it.
+  long long noted_at_ = 0;
   bool listed_ = false; // The server has that note.
   bool sent_ = false;
 };
