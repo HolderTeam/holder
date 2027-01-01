@@ -1034,11 +1034,17 @@ TEST_CASE("LocalModelRunner stop terminates spawned runner handle", "[llm]") {
   REQUIRE_NOTHROW(runner.stop());
 }
 
+// A program called ollama that ends at once. Windows only finds real programs, so there it is a
+// copy of one.
+void install_runner(const std::filesystem::path& dir) {
 #ifdef _WIN32
-constexpr auto OLLAMA = "ollama.exe";
+  const char* system_root = std::getenv("SystemRoot");
+  const std::filesystem::path root = system_root != nullptr ? system_root : "C:\\Windows";
+  std::filesystem::copy_file(root / "System32" / "where.exe", dir / "ollama.exe");
 #else
-constexpr auto OLLAMA = "ollama";
+  std::filesystem::copy_file(make_runner_script("exit 0\n"), dir / "ollama");
 #endif
+}
 
 TEST_CASE("A model runner installed later is started by a retry", "[llm]") {
   const auto dir = std::filesystem::path(make_runner_script("")).replace_extension("later");
@@ -1052,7 +1058,7 @@ TEST_CASE("A model runner installed later is started by a retry", "[llm]") {
   holder::llm::LocalModelRunner runner;
   REQUIRE_FALSE(runner.retry().spawn_attempted);
 
-  std::filesystem::copy_file(make_runner_script("exit 0\n"), dir / OLLAMA);
+  install_runner(dir);
   REQUIRE(runner.retry().spawn_attempted);
   runner.stop();
 }
