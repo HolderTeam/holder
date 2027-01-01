@@ -92,6 +92,7 @@ internal class MainCardLoadController : Object {
 
     private void open_loaded_card(CardDetail card) {
         owner.current_card = card;
+        owner.card_opened(card.project_id);
         owner.set_loaded_card_editor_state(card);
         owner.inspect_recovery_draft(card);
         owner.window_title_changed(card.title);

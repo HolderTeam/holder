@@ -74,6 +74,7 @@ public class MainController : Object, IAiRunContext {
     public signal void error_reported(string title_text, string details);
     // A card couldn't be opened because this device has no key for it, or can't get at it.
     public signal void key_refused(string project_id, Error why);
+    public signal void card_opened(string project_id);
     public signal void show_editor_requested();
     public signal void show_search_requested();
     public signal void search_summary_changed(string text);

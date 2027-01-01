@@ -647,7 +647,12 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             }
         }
         get_card_calls++;
-        if (key_problem != null) throw ((!) key_problem).copy();
+        if (key_problem != null) {
+            // As the real one, it doesn't answer at once.
+            Idle.add(get_card.callback);
+            yield;
+            if (key_problem != null) throw ((!) key_problem).copy();
+        }
         if (fail_get_card_once) {
             fail_get_card_once = false;
             throw new IOError.FAILED(get_card_failure_message);

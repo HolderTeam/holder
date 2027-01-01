@@ -738,6 +738,7 @@ public class MainWindow : Adw.ApplicationWindow {
         controller.key_refused.connect((project_id, why) => {
             project_lock_watch.card_refused(project_id, ProjectLock.from_error(why));
         });
+        controller.card_opened.connect((project_id) => { project_lock_watch.card_opened(project_id); });
         project_lock_watch.changed.connect(() => { show_project_lock(); });
         workspace.locked_page.unlock_requested.connect(() => { unlock_project.begin(); });
         workspace.locked_page.open_file_requested.connect(() => { request_import_recovery_key(); });

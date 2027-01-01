@@ -22,6 +22,7 @@ internal class ProjectLockWatch : Object {
 
     private string? project_id = null;
     private uint asked = 0;
+    private bool asking = false;
 
     // Each time the open project's cards are listed. Asking can make the system ask for a password,
     // so it's done once for each time a project is opened, and again only while its key is gone.
@@ -31,6 +32,7 @@ internal class ProjectLockWatch : Object {
         if (another) {
             project_id = id;
             asked++;
+            asking = false;
             found(ProjectLock.NONE);
         }
         if (api == null || project == null || a_card_id == null || ((!) project).privacy_mode != "encrypted_git") {
@@ -38,7 +40,8 @@ internal class ProjectLockWatch : Object {
             if (another) project_id = null;
             return;
         }
-        if (another || reason == ProjectLock.KEY_GONE) ask.begin((!) api, (!) a_card_id);
+        // The list is filled card by card.
+        if (another || (reason == ProjectLock.KEY_GONE && !asking)) ask.begin((!) api, (!) a_card_id);
     }
 
     // True when the cards can be read.
@@ -46,16 +49,28 @@ internal class ProjectLockWatch : Object {
         if (project_id == null) return false;
         var number = ++asked;
         var result = ProjectLock.NONE;
+        asking = true;
+        Error? problem = null;
         try {
             yield api.get_card((!) project_id, a_card_id);
         } catch (Error e) {
+            problem = e;
             result = ProjectLock.from_error(e);
-            // Something else went wrong, which says nothing about the key.
-            if (result == ProjectLock.NONE) return false;
         }
         if (number != asked) return false;
+        asking = false;
+        // Something else went wrong, which says nothing about the key.
+        if (problem != null && result == ProjectLock.NONE) return false;
         found(result);
         return result == ProjectLock.NONE;
+    }
+
+    // One opened, whatever was found before.
+    public void card_opened(string id) {
+        if (project_id != id) return;
+        asked++;
+        asking = false;
+        found(ProjectLock.NONE);
     }
 
     // Opening a card showed it.
@@ -63,6 +78,7 @@ internal class ProjectLockWatch : Object {
         if (project_id != null && project_id != id) return;
         project_id = id;
         asked++;
+        asking = false;
         found(why);
     }
 
