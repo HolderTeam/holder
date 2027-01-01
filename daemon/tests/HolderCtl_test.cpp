@@ -2239,6 +2239,66 @@ struct HolderCtlPeople {
 
 TEST_CASE_METHOD(
     HolderCtlPeople,
+    "holderctl me author previews and saves future credit before a separate shared link",
+    "[holderctl][history][identities]"
+) {
+  const auto credit = [&] {
+    return Json::parse(run("me author --json")).at("data");
+  };
+  const auto initial = credit();
+  CHECK(initial.at("mode") == "automatic");
+  CHECK(initial.at("email") == "2+bob@users.noreply.github.com");
+  CHECK(run("me author").find("even in an encrypted project") != std::string::npos);
+  CHECK(run("me author --help").find("me author choose") != std::string::npos);
+  CHECK(Json::parse(run("me author choose --json", "", 2)).at("ok") == false);
+  const auto original = git.head_oid();
+  run("me author choose", "pseudonym\n\n");
+  CHECK(credit() == initial);
+  run("me author choose", "pseudonym\nyes\n");
+  const auto alias = credit();
+  CHECK(alias.at("mode") == "pseudonym");
+  const auto email = alias.at("email").get<std::string>();
+  CHECK(email.ends_with("@holder.invalid"));
+  CHECK(git.head_oid() == original);
+  CHECK(me().at("identity_id").is_null());
+  run("me author link", "yes\n", 1);
+
+  // Before saving any card with this address, choose and confirm a person.
+  run("me choose", "new\nAlice Smith\nyes\n");
+  const auto alice = me();
+  const auto head = git.head_oid();
+  CHECK(credit() == alias);
+  const auto cancelled = run("me author link", "\n");
+  CHECK(cancelled.find("Alice Smith") != std::string::npos);
+  CHECK(
+      cancelled.find("past and future commits by Contributor <" + email + ">") != std::string::npos
+  );
+  CHECK(git.head_oid() == head);
+  CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
+  run("me author link", "yes\n");
+  const auto linked = git.head_oid();
+  REQUIRE(linked != head);
+  const auto group = api(Verb::get, "/git-contributors", Json::object()).at("items").at(0);
+  CHECK(group.at("identity_id") == alice.at("identity_id"));
+  CHECK(group.at("authors").at(0).at("email") == email);
+  CHECK(run("me author link", "yes\n").find("already linked") != std::string::npos);
+
+  run("me author choose", "custom\nA. Smith\nalice@example.org\nyes\n");
+  CHECK(credit().at("email") == "alice@example.org");
+  run("me author choose", "anonymous\nyes\n");
+  CHECK(credit().at("email") == "holder@localhost");
+  CHECK(run("me author link", "yes\n", 1).find("cannot be linked") != std::string::npos);
+  run("me author choose", "reuse\n1\nyes\n");
+  CHECK(credit().at("email") == email);
+  run("me author choose", "github\nyes\n");
+  CHECK(credit().at("source") == "github");
+  CHECK(git.head_oid() == linked);
+  CHECK(me() == alice);
+  CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").size() == 1);
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
     "holderctl me keeps the private choice separate from a shared Git link",
     "[holderctl][history][identities]"
 ) {

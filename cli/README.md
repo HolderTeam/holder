@@ -163,6 +163,41 @@ to check each save. Git commits and author settings are unchanged.
 - `holderctl me clear` forgets your private choice. Shared claims stay in place.
   Use `holderctl me choose` again to correct your choice.
 
+### Credit for future saves
+
+Run `holderctl me author` to see the next Git name and address in the
+current project and why Holder picked them. Add `--json` for the exact
+fields. **Anyone with Git history can read them, even in an encrypted
+project.** Saving never waits for setup.
+
+```sh
+holderctl me author
+holderctl me author choose
+holderctl me author link
+```
+
+For example, enter `pseudonym` and check the proposed random address
+before typing `yes`. It stays the same in this local repository. Other
+projects generate their own addresses. Enter `anonymous` to use the
+shared `Holder <holder@localhost>` instead. That address cannot be claimed.
+
+You can also enter `custom` for a fixed pair, `git` for your configured
+pair, or `github` for your login and no-reply address. GitHub's address
+can still identify you. With `git` or `github`, if the pair changes or
+becomes unavailable, Holder saves anonymously. The default `automatic`
+choice follows account, remote and Git settings and may expose a different
+address if they change.
+
+The choice stays in local Git configuration. It leaves your normal Git
+settings, your chosen person and earlier commits alone. A new clone
+starts in automatic mode. Anyone using the same checkout shares its choice.
+
+`holderctl me author link` asks separately before sharing a claim for your
+previewed pair, including past and future commits. First choose a person
+with `holderctl me choose`. On another device, after the claim syncs,
+choose the same person and enter `reuse` in `holderctl me author choose`
+to pick your published pseudonym as a fixed pair.
+
 ## Sharing over GitHub
 
 Manage who can work on a project whose Git remote is on GitHub:
