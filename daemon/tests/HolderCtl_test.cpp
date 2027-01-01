@@ -2603,6 +2603,11 @@ TEST_CASE_METHOD(
   db.exec("DELETE FROM claims WHERE subject_id='" + alice + "';");
   CHECK(run(briefing).find("Briefing for (unnamed)  " + alice) != std::string::npos);
   CHECK(run("me choose", "\n").find("(unnamed)  " + alice) != std::string::npos);
+  // As when a card has synced before the people it names.
+  db.exec("DELETE FROM identities WHERE identity_id='" + bob + "';");
+  const auto missing = run(briefing);
+  CHECK(missing.find("\n  to (unnamed)  " + bob) != std::string::npos);
+  CHECK(missing.find("\n  from Carol  " + carol) != std::string::npos);
 }
 
 TEST_CASE("holderctl history exposes project and card revision workflows", "[holderctl][history]") {

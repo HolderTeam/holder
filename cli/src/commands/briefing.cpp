@@ -180,11 +180,11 @@ void print_briefing(std::ostream& out, const Json& report, const PersonLabel& la
       // One milestone can carry several dates. Keep their roles and precision intact.
       for (const auto& date : item.at("dates"))
         out << "  " << text(date, "role") << ' '
-                  << text(date, date.contains("date") ? "date" : "datetime");
+            << text(date, date.contains("date") ? "date" : "datetime");
       out << '\n';
       print_others(out, report, item, section, label);
-      out << "  card " << text(item, "card_id") << "  milestone "
-                << text(item, "milestone_id") << '\n';
+      out << "  card " << text(item, "card_id") << "  milestone " << text(item, "milestone_id")
+          << '\n';
     }
   };
   milestones("promised_to", paired ? "I owe them" : "Promised to them", false);
@@ -199,12 +199,12 @@ void print_briefing(std::ostream& out, const Json& report, const PersonLabel& la
   for (const auto& card : report.at("recent_cards")) {
     empty = false;
     out << "Card  " << text(card, "role") << "  " << text(card, "title") << "  "
-              << text(card, "card_id") << '\n';
+        << text(card, "card_id") << '\n';
   }
   for (const auto& resource : report.at("recent_resources")) {
     empty = false;
     out << "Resource  " << text(resource, "role") << "  " << text(resource, "label") << "  "
-              << text(resource, "resource_id") << "  claim " << text(resource, "claim_id") << '\n';
+        << text(resource, "resource_id") << "  claim " << text(resource, "claim_id") << '\n';
   }
   if (empty) out << "No matching sources or open commitments.\n";
   if (!report.at("more").empty()) {
@@ -263,9 +263,15 @@ int command_briefing(const holder::core::Paths& paths, int argc, char* argv[]) {
     const auto label = [&](const std::string& id) {
       const auto known = labels.find(id);
       if (known != labels.end()) return known->second;
-      const auto other =
-          card_api_request(paths, Verb::get, base + "/identities/" + url_encode_component(id));
-      return labels[id] = identity_label(paths, base, other.at("data"));
+      try {
+        const auto other =
+            card_api_request(paths, Verb::get, base + "/identities/" + url_encode_component(id));
+        return labels[id] = identity_label(paths, base, other.at("data"));
+      } catch (const CliError& error) {
+        // A card can sync before the people it names.
+        if (error.code() != "not_found") throw;
+        return labels[id] = "(unnamed)  " + printable(id);
+      }
     };
     // Looking up names can fail, so nothing is printed before all of them are there.
     std::ostringstream out;
