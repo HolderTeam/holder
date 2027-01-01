@@ -887,9 +887,8 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     }
 
     public async HolderLinux.AssignmentPermission stop_assignment(HolderLinux.AssignmentPermission permission, bool revoke) throws Error {
-        assert(revoke);
-        revoked = permission.assignment_id;
-        grant.status = "revoked";
+        if (revoke) revoked = permission.assignment_id;
+        grant.status = revoke ? "revoked" : "stopped";
         return grant;
     }
 }
@@ -1086,6 +1085,174 @@ private void test_assignment_permission_survives_project_selection() {
     assert(!inspect.visible);
     inspect.clicked();
     assert(inspections == 1);
+}
+
+private class AssignmentListApi : TagAssignmentApi, HolderLinux.IAssignmentHistoryApi {
+    public int reads;
+    public bool hold;
+    public bool fail;
+    public bool repeat;
+    public bool undone;
+    private SourceFunc? resume;
+
+    public async HolderLinux.AssignmentUndo undo_assignment(string project_id, string assignment_id,
+            string[] saves, string preview, string[] trash) throws Error {
+        assert_not_reached();
+    }
+
+    public void finish_page() {
+        assert(resume != null);
+        resume();
+    }
+
+    public async HolderLinux.AssignmentPage list_assignments(string project_id, string cursor = "") throws Error {
+        reads++;
+        if (hold) {
+            hold = false;
+            resume = list_assignments.callback;
+            yield;
+        }
+        if (fail) throw new IOError.FAILED("offline");
+        if (project_id == "other") return new HolderLinux.AssignmentPage({}, "");
+        assert(project_id == "garden");
+        if (cursor == "older") {
+            var links = new HolderLinux.AssistantAssignment("link-id", "Local model", "sam", 21, {
+                new HolderLinux.AssignmentChange("link", "a", "b", "review", "", "", "")
+            });
+            links.delegation_status = "stopped";
+            if (repeat) return new HolderLinux.AssignmentPage({ links, links }, "older");
+            return new HolderLinux.AssignmentPage({ links }, "");
+        }
+        assert(cursor == "");
+        var tags = new HolderLinux.AssistantAssignment("job", "On device / acorn", "sam", 24, {
+            new HolderLinux.AssignmentChange("tag", "a", "", "added", "tag-commit",
+                undone ? "undone" : "", undone ? "undo-commit" : "")
+        });
+        tags.delegation_status = grant.status ?? "completed";
+        var plan = new HolderLinux.AssistantAssignment("plan-id", "Model <two>", "sam", 22, {
+            new HolderLinux.AssignmentChange("edit", "b", "", "updated", "edit-commit", "", "")
+        });
+        return new HolderLinux.AssignmentPage({ tags, plan }, "older");
+    }
+}
+
+private void test_assignments_without_a_conversation() {
+    var panel = new HolderLinux.AiPanel();
+    var api = new AssignmentListApi();
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    panel.set_api_client(api);
+    panel.set_access_project("garden");
+    window.present();
+    settle();
+    assert(api.reads == 0);
+    var stack = (!) find_pages_stack(panel.widget);
+    var list = (!) stack.get_child_by_name("assignments");
+    stack.visible_child = list;
+    assert(wait_for_condition(() => find_label_with_prefix(list, "Add tags ·") != null));
+    assert(api.reads == 1 && collect_widget_text(list).contains("Model <two>"));
+    assert(collect_widget_text(list).contains("Completed · 1 of 1 saved"));
+    check_pages_fit(panel.widget);
+    panel.status_refresh_requested.connect(() => assert_not_reached());
+    var refresh = (!) find_button_with_tooltip(panel.widget, "Refresh Intelligence status");
+    refresh.clicked();
+    assert(wait_for_condition(() => api.reads == 2 && find_label_with_prefix(list, "Add tags ·") != null));
+    var older = (!) find_button_with_label(list, "Load older assignments");
+    assert(older.visible);
+    api.fail = true;
+    older.clicked();
+    assert(wait_for_condition(() => older.sensitive));
+    assert(collect_widget_text(list).contains("Couldn’t load older"));
+    assert(find_label_with_prefix(list, "Reviewed plan ·") != null);
+    api.fail = false;
+    api.repeat = true;
+    older.clicked();
+    assert(wait_for_condition(() => !older.visible));
+    assert(collect_widget_text(list).contains("1 left for review"));
+    assert(collect_widget_text(list).contains("Couldn’t load more"));
+    assert(collect_widget_text(list).split("Add links ·").length == 2);
+    var title = (!) find_label_with_prefix(list, "Add links ·");
+    var previous = (Adw.ActionRow) title.get_ancestor(typeof(Adw.ActionRow));
+    var inspected = "";
+    panel.assignments.inspect_requested.connect((project, id) => { inspected = project + "/" + id; });
+    previous.activated();
+    assert(inspected == "garden/link-id");
+    inspected = "";
+    api.undone = true;
+    panel.assignment_undone("garden");
+    assert(wait_for_condition(() => collect_widget_text(list).contains("1 undone")));
+    previous.activated();
+    assert(inspected == "");
+    api.hold = true;
+    older.clicked();
+    panel.set_access_project("other");
+    api.finish_page();
+    assert(wait_for_condition(() => collect_widget_text(list).contains("No assignments recorded")));
+    assert(find_label_with_prefix(list, "Add links ·") == null);
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+
+    api.hold = true;
+    panel.set_access_project("garden");
+    stack.visible_child_name = "assistant";
+    api.finish_page();
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+    stack.visible_child = list;
+    assert(wait_for_condition(() => find_label_with_prefix(list, "Add tags ·") != null));
+    panel.set_api_client(null);
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+    assert(api.launches == 0 && !panel.cloud_notice_seen);
+    window.destroy();
+}
+
+private void test_live_assignment_uses_one_set_of_controls() {
+    var api = new AssignmentListApi();
+    api.grant.project_id = "garden";
+    api.grant.project_name = "Garden";
+    api.grant.runner_id = "auto-local";
+    api.grant.model = "acorn";
+    api.grant.account = "local";
+    api.grant.card_ids = {"peas", "rose"};
+    api.grant.tags = {"garden"};
+    api.grant.assignment_id = "job";
+    api.grant.status = "running";
+    api.grant.max_calls = api.grant.max_changes = 2;
+    api.grant.confirmation = "token";
+    api.grant.expires_at = new DateTime.now_utc().to_unix() + 600;
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("garden");
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    window.present();
+    var stack = (!) find_pages_stack(panel.widget);
+    var list = (!) stack.get_child_by_name("assignments");
+    stack.visible_child = list;
+    var stop = (!) find_button_with_label(panel.widget, "Stop");
+    var resume = (!) find_button_with_label(panel.widget, "Resume…");
+    assert(wait_for_condition(() => stop.get_mapped() && find_label_with_prefix(list, "Reviewed plan ·") != null));
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+    assert(!resume.is_visible());
+    var reads = api.reads;
+    api.grant.processed = 1;
+    api.grant.status = "locked";
+    panel.assignments.refresh.begin();
+    assert(wait_for_condition(() => resume.is_visible()));
+    assert(api.reads == reads && api.launches == 0);
+    assert(collect_widget_text(panel.widget).contains("Paused by a Git lock · 1 of 2 checked"));
+    panel.set_access_project("other");
+    assert(!stop.is_visible() && !resume.is_visible());
+    panel.set_access_project("garden");
+    assert(wait_for_condition(() => resume.get_mapped()));
+    resume.clicked();
+    assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+    var dialog = (Adw.AlertDialog) window.get_visible_dialog();
+    assert(dialog.heading == "Resume this assignment?" && api.launches == 0);
+    dialog.response("cancel");
+    settle();
+    assert(api.launches == 0 && resume.is_visible());
+    stop.clicked();
+    assert(wait_for_condition(() => find_label_with_prefix(list, "Add tags ·") != null));
+    assert(collect_widget_text(list).contains("Stopped · 1 of 1 saved"));
+    assert(!stop.is_visible() && !resume.is_visible() && api.launches == 0);
+    window.destroy();
 }
 
 private class FakePlanTargetApi : TagAssignmentApi, HolderLinux.IAiProviderSessionApi,
@@ -2240,6 +2407,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/summary-picker-confirm", () => { exercise_destination_picker(true, true); });
     Test.add_func("/holder/ai-panel/summary-picker-cancel", () => { exercise_destination_picker(false, true); });
     Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);
+    Test.add_func("/holder/ai-panel/assignments", test_assignments_without_a_conversation);
+    Test.add_func("/holder/ai-panel/active-assignment", test_live_assignment_uses_one_set_of_controls);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/composer", test_composer_modes_keep_the_prompt_and_wait_for_an_action);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);

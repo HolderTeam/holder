@@ -360,6 +360,17 @@ unchanged. Check the results for mistakes before relying on them.
 
 ### Inspect an Assistant assignment
 
+Open **Intelligence → Assignments** to find reviewed plans and delegated
+work for the current project on this device. Choose a row to open that
+assignment in **History**, even after a restart or after deleting the
+conversation. Choose **Load older assignments** to go further back.
+Opening or refreshing the list never calls a model or restarts work.
+
+While a task is running, you can check its progress or choose **Stop**.
+If a Git lock pauses it, clear the lock and choose **Resume…** to review
+and confirm the remaining work. Restarting the daemon ends the permission.
+You can still inspect the changes it saved.
+
 When delegated work ends, choose **Inspect changes** in the Assistant to
 open that assignment in project **History**. If you are in another project,
 return to the one named in the Assistant first. The shortcut keeps your
