@@ -28,6 +28,8 @@ import team.holder.android.ui.screens.SettingsScreen
 import team.holder.android.ui.screens.StorageSettingsScreen
 import team.holder.android.ui.screens.SyncSettingsScreen
 
+// Never actually invoked by these render-only tests (nothing here taps "Connect GitHub") --
+// just enough to satisfy SyncSettingsScreen/RecoverProjectScreen's real signature.
 internal val noOpGitHubBrowserLauncher = object : GitHubConnectionCoordinator.GitHubBrowserLauncher {
     override fun resolveBrowser(
         context: android.content.Context,
@@ -51,8 +53,6 @@ class ComposeUiTest {
     // fast emulators but flaked on the slower API 36 image under CI's software renderer.
     private val backgroundWorkTimeoutMs = 15_000L
 
-    // Never actually invoked by these render-only tests (nothing here taps "Connect GitHub") --
-    // just enough to satisfy SyncSettingsScreen/RecoverProjectScreen's real signature.
     @Test
     fun markdownViewer_rendersHeadingsListsAndWikilinkLabels() {
         composeRule.setContent {
