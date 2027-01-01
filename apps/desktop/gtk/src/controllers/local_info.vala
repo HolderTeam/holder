@@ -103,7 +103,6 @@ public class LocalInfoController : Object {
         }
 
         return
-            "# Local info\n\n" +
             "## Health\n" +
             "- db_ok: `%s`\n".printf(health.db_ok ? "true" : "false") +
             "- uptime_ms: `%lld`\n".printf(health.uptime_ms) +

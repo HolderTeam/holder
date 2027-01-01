@@ -9,7 +9,6 @@
     <file alias="toolbox/terminals.md">help/toolbox/terminals.md</file>
     <file alias="toolbox/sync.md">help/toolbox/sync.md</file>
     <file alias="toolbox/trash.md">help/toolbox/trash.md</file>
-    <file alias="toolbox/debug.md">help/toolbox/debug.md</file>
   </gresource>
   <gresource prefix="/team/holder/Holder/assets">
     <file alias="holder.jpg">img/holder.jpg</file>

@@ -28,7 +28,7 @@ private void test_local_info_builds_markdown_and_orders_home_first() {
     });
 
     assert(wait_for_condition(() => done));
-    assert(text.contains("# Local info"));
+    assert(text.contains("## Health"));
     assert(text.contains("## Health"));
     assert(text.contains("## Content"));
     assert(text.contains("## Local Models"));

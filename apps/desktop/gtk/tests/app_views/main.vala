@@ -58,6 +58,7 @@ public static int main(string[] args) {
     register_project_places_tests();
     register_project_sync_tests();
     register_window_tests();
+    register_about_dialog_tests();
     register_lifetime_tests();
 #if HOLDER_TERMINAL_VTE
     register_terminal_tool_view_tests();

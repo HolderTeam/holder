@@ -12,7 +12,8 @@ public class ToolboxPane : Object {
     internal CardDetailsPane card_details { get; private set; }
     // Shown instead of the card by the workspace, not here.
     internal ProjectPlacesPane places { get; private set; }
-    internal DebugToolView debug_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    // What Holder has been doing. About Holder → Troubleshooting shows it.
+    internal DebugLog debug_log { get; private set; default = new DebugLog(); }
     internal TerminalToolView terminal_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal FlowboardToolView flowboard_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TrashToolView trash_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -25,7 +26,6 @@ public class ToolboxPane : Object {
     private Gtk.SingleSelection? card_selection; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IHolderApi? api; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Settings? settings; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private ActivityLogStore? activity_log_store; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private bool navigation_loading = false;
     public Gtk.Revealer widget { get; private set; }
 
@@ -108,10 +108,7 @@ public class ToolboxPane : Object {
     }
 
     public void set_activity_log_store(ActivityLogStore store) {
-        activity_log_store = store;
-        if (debug_tool != null) {
-            debug_tool.bind_activity_log(store);
-        }
+        debug_log.bind_activity_log(store);
     }
 
     public void bind_connections_context(Gtk.SingleSelection project_selection,
@@ -173,9 +170,7 @@ public class ToolboxPane : Object {
     }
 
     public void log_debug(string line) {
-        if (debug_tool != null) {
-            debug_tool.append_log_line(line);
-        }
+        debug_log.append(line);
     }
 
     private void bind_flowboard_listener_signals() {
@@ -430,14 +425,6 @@ public class ToolboxPane : Object {
         trash_tool.set_api_client(api);
         trash_tool.set_project_selection(project_selection);
         places.add(trash_tool);
-
-        debug_tool = new DebugToolView();
-        if (activity_log_store != null) {
-            debug_tool.bind_activity_log((!) activity_log_store); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: build_ui runs from the constructor, before a context can be bound
-        }
-        tool_adapters.set("debug", debug_tool);
-        var debug_page = stack.add_titled(debug_tool.widget, "debug", "Debug");
-        debug_page.set_icon_name("view-reveal-symbolic");
 
         stack.notify["visible-child"].connect(() => { apply_shell_state(); });
         apply_shell_state();

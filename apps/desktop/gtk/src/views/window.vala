@@ -101,9 +101,6 @@ public class MainWindow : Adw.ApplicationWindow {
     private WindowInternalLinkNavigator internal_link_navigator; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private LocalInfoController local_info_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private LocalInfoFlowController local_info_flow_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private LocalInfoPresenter local_info_presenter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private LocalInfoViewAdapter local_info_view_adapter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private LocalInfoUiController local_info_ui_controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private WindowEditorRenderer editor_renderer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private WindowActivityFeedback activity_feedback; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private WindowActionsAdapter window_actions_adapter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -258,7 +255,6 @@ public class MainWindow : Adw.ApplicationWindow {
         });
         editor_renderer.apply();
         local_info_controller = new LocalInfoController(new WindowLocalInfoLogger(toolbox));
-        local_info_presenter = new LocalInfoPresenter();
         app_state_store = new AppStateStore();
         activity_log_store = new ActivityLogStore();
         activity_reducer = new SessionActivityReducer();
@@ -327,14 +323,6 @@ public class MainWindow : Adw.ApplicationWindow {
         local_info_flow_controller = new LocalInfoFlowController(
             new WindowLocalInfoFlowContext(controller),
             local_info_controller
-        );
-        local_info_view_adapter = new LocalInfoViewAdapter(
-            new WindowLocalInfoViewSink(this),
-            local_info_presenter
-        );
-        local_info_ui_controller = new LocalInfoUiController(
-            local_info_flow_controller,
-            local_info_view_adapter
         );
         window_actions_adapter = new WindowActionsAdapter(this);
         update_dialog_adapter = new UpdateDialogAdapter(this);
@@ -934,15 +922,6 @@ public class MainWindow : Adw.ApplicationWindow {
         print_current_card.begin();
     }
 
-    private async void show_local_info() {
-        yield controller.save_before_navigation();
-        yield local_info_ui_controller.show_page();
-    }
-
-    internal void handle_show_local_info_action() {
-        show_local_info.begin();
-    }
-
     internal void handle_show_preferences_action() {
         show_preferences_dialog();
     }
@@ -1019,10 +998,8 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.log_debug("Toolbox closed");
     }
 
-    internal void on_workspace_open_debug_panel_requested() {
-        workspace.set_toolbox_visible(true);
-        toolbox.show_tool("debug");
-        toolbox.log_debug("Toolbox opened");
+    internal void on_workspace_troubleshooting_requested() {
+        show_about_dialog(AboutDialog.TROUBLESHOOTING);
     }
 
     internal void on_workspace_search_activated() {
@@ -3489,8 +3466,10 @@ public class MainWindow : Adw.ApplicationWindow {
         yield print_ui_controller.print_text(this, text);
     }
 
-    private void show_about_dialog() {
-        window_actions_adapter.show_about();
+    private void show_about_dialog(string? page = null) {
+        var dialog = new AboutDialog(toolbox.debug_log, local_info_flow_controller, new GtkTextClipboard());
+        if (page != null) dialog.show_category((!) page);
+        dialog.present(this);
     }
 
     private void refresh_connections_internal_links_from_editor() {

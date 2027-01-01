@@ -93,17 +93,7 @@ private class ToolboxFixture : Object {
     }
 
     public string debug_log() {
-        var text = new StringBuilder();
-        foreach (var widget in av_descendants(toolbox.widget)) {
-            var view = widget as Gtk.TextView;
-            if (view != null) {
-                Gtk.TextIter start;
-                Gtk.TextIter end;
-                ((!) view).buffer.get_bounds(out start, out end);
-                text.append(((!) view).buffer.get_text(start, end, false));
-            }
-        }
-        return text.str;
+        return toolbox.debug_log.text();
     }
 
     // The breadcrumb buttons the toolbox shows for the current tool and selection.

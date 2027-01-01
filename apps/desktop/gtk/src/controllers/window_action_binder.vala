@@ -19,7 +19,6 @@ internal interface IWindowActionSink : Object {
     public abstract void on_find_replace_requested();
     public abstract void on_print_requested();
     public abstract void on_email_card_requested();
-    public abstract void on_show_local_info_requested();
     public abstract void on_show_preferences_requested();
     public abstract void on_show_about_requested();
 }
@@ -81,9 +80,6 @@ internal class WindowActionBinder : Object {
         });
         bind_action("email-card", () => {
             sink.on_email_card_requested();
-        });
-        bind_action("show-local-info", () => {
-            sink.on_show_local_info_requested();
         });
         bind_action("show-preferences", () => {
             sink.on_show_preferences_requested();

@@ -161,6 +161,14 @@ class FrontendDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def open_troubleshooting(self) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
+    def close_about(self) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
     def switch_toolbox_tool(self, tool_name: str) -> None:
         raise NotImplementedError
 

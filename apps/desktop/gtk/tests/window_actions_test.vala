@@ -22,20 +22,6 @@ private void test_show_preferences_presents_the_dialog_and_returns_it() {
     assert(host.window.get_visible_dialog() == dialog);
 }
 
-private void test_show_about_presents_the_version_and_body() {
-    var host = new ActionsDialogHost();
-    var adapter = new HolderLinux.WindowActionsAdapter(host.window);
-
-    adapter.show_about();
-
-    var shown = host.window.get_visible_dialog();
-    assert(shown != null);
-    assert(shown is Adw.AlertDialog);
-    var about = (Adw.AlertDialog) shown;
-    assert(about.get_heading() == "Holder " + HolderLinux.VERSION);
-    assert(about.get_body() == "Holder desktop frontend");
-}
-
 public static int main(string[] args) {
     Test.init(ref args);
     if (!Gtk.init_check()) {
@@ -47,8 +33,6 @@ public static int main(string[] args) {
     var prefix = "/holder/window-actions/";
     Test.add_func(prefix + "show-preferences-presents-the-dialog-and-returns-it",
                   test_show_preferences_presents_the_dialog_and_returns_it);
-    Test.add_func(prefix + "show-about-presents-the-version-and-body",
-                  test_show_about_presents_the_version_and_body);
 
     return Test.run();
 }

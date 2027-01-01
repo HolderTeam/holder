@@ -205,8 +205,8 @@ private class FakeWorkspaceEventSource : Object, IWorkspaceEventSource {
         toolbox_toggled(visible);
     }
 
-    public void emit_open_debug_panel_requested() {
-        open_debug_panel_requested();
+    public void emit_troubleshooting_requested() {
+        troubleshooting_requested();
     }
 
     public void emit_search_activated() {
@@ -249,7 +249,7 @@ private class RecordingWorkspaceEventSink : Object, IWorkspaceEventSink {
     public Gee.ArrayList<bool> explorer_toggle_values = new Gee.ArrayList<bool>();
     public Gee.ArrayList<bool> ai_toggle_values = new Gee.ArrayList<bool>();
     public Gee.ArrayList<bool> toolbox_toggle_values = new Gee.ArrayList<bool>();
-    public int open_debug_calls = 0;
+    public int troubleshooting_calls = 0;
     public int search_activated_calls = 0;
     public int search_changed_calls = 0;
     public int search_cleared_calls = 0;
@@ -283,8 +283,8 @@ private class RecordingWorkspaceEventSink : Object, IWorkspaceEventSink {
         toolbox_toggle_values.add(visible);
     }
 
-    public void on_workspace_open_debug_panel_requested() {
-        open_debug_calls++;
+    public void on_workspace_troubleshooting_requested() {
+        troubleshooting_calls++;
     }
 
     public void on_workspace_search_activated() {
@@ -622,7 +622,7 @@ private void test_workspace_binder_forwards_workspace_events() {
     source.emit_explorer_panel_toggled(true);
     source.emit_ai_panel_toggled(false);
     source.emit_toolbox_toggled(true);
-    source.emit_open_debug_panel_requested();
+    source.emit_troubleshooting_requested();
     source.emit_search_activated();
     source.emit_search_changed();
     source.emit_search_cleared();
@@ -641,7 +641,7 @@ private void test_workspace_binder_forwards_workspace_events() {
     assert(!sink.ai_toggle_values[0]);
     assert(sink.toolbox_toggle_values.size == 1);
     assert(sink.toolbox_toggle_values[0]);
-    assert(sink.open_debug_calls == 1);
+    assert(sink.troubleshooting_calls == 1);
     assert(sink.search_activated_calls == 1);
     assert(sink.search_changed_calls == 1);
     assert(sink.search_cleared_calls == 1);

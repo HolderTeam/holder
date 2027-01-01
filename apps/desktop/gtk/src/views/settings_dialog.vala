@@ -36,7 +36,7 @@ public class SettingsDialog : Adw.Dialog {
     }
 
     private Adw.ToastOverlay toasts = new Adw.ToastOverlay();
-    private Adw.NavigationSplitView split = new Adw.NavigationSplitView();
+    internal Adw.NavigationSplitView split = new Adw.NavigationSplitView();
     private Adw.NavigationPage content_page;
     private Gtk.Stack pages = new Gtk.Stack();
     private Gtk.Stack sidebar = new Gtk.Stack();
@@ -156,8 +156,9 @@ public class SettingsDialog : Adw.Dialog {
     }
 
     // Static, as the shortcut would otherwise keep the dialog that keeps it.
-    private static bool start_search(Gtk.Widget widget, Variant? args) {
+    internal static bool start_search(Gtk.Widget widget, Variant? args) {
         var dialog = (SettingsDialog) widget;
+        if (!dialog.search.visible) return false;
         dialog.split.show_content = false;
         return dialog.search.grab_focus();
     }

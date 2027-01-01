@@ -20,7 +20,7 @@ public class WorkspacePane : Object {
     // Below everything else, for one quiet line.
     public Gtk.Box footer { get; private set; }
     private Gtk.Label message_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    private Gtk.Button message_debug_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Button troubleshooting_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box search_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal Gtk.Revealer find_revealer; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Box replace_row; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -91,7 +91,7 @@ public class WorkspacePane : Object {
     public signal void ai_panel_toggled(bool visible);
     public signal void asset_preview_toggled(bool visible);
     public signal void toolbox_toggled(bool visible);
-    public signal void open_debug_panel_requested();
+    public signal void troubleshooting_requested();
     public signal void search_activated();
     public signal void search_changed();
     public signal void search_cleared();
@@ -125,12 +125,12 @@ public class WorkspacePane : Object {
     public void set_app_message(string? text) {
         if (text == null || text.strip().length == 0) {
             message_label.set_text("");
-            message_debug_button.set_visible(false);
+            troubleshooting_btn.set_visible(false);
             message_revealer.set_reveal_child(false);
             return;
         }
         message_label.set_text(text);
-        message_debug_button.set_visible(true);
+        troubleshooting_btn.set_visible(true);
         message_revealer.set_reveal_child(true);
     }
 
@@ -724,13 +724,10 @@ public class WorkspacePane : Object {
         var main_menu = new GLib.Menu();
         var project_section = new GLib.Menu();
         project_section.append("Open Shared Project…", "win.open-shared-project");
-        var local_section = new GLib.Menu();
-        local_section.append("Local info", "win.show-local-info");
         var app_section = new GLib.Menu();
         app_section.append("Preferences", "win.show-preferences");
-        app_section.append("About", "win.show-about");
+        app_section.append("About Holder", "win.show-about");
         main_menu.append_section(null, project_section);
-        main_menu.append_section(null, local_section);
         main_menu.append_section(null, app_section);
 
         var main_menu_btn = new Gtk.MenuButton();
@@ -772,17 +769,17 @@ public class WorkspacePane : Object {
         message_label.set_margin_end(12);
         message_box.append(message_label);
 
-        message_debug_button = new Gtk.Button.with_label("Open Debug Panel");
-        message_debug_button.set_halign(Gtk.Align.END);
-        message_debug_button.set_valign(Gtk.Align.CENTER);
-        message_debug_button.set_margin_top(8);
-        message_debug_button.set_margin_bottom(8);
-        message_debug_button.set_margin_end(8);
-        message_debug_button.set_visible(false);
-        message_debug_button.clicked.connect(() => {
-            open_debug_panel_requested();
+        troubleshooting_btn = new Gtk.Button.with_label("Troubleshooting");
+        troubleshooting_btn.set_halign(Gtk.Align.END);
+        troubleshooting_btn.set_valign(Gtk.Align.CENTER);
+        troubleshooting_btn.set_margin_top(8);
+        troubleshooting_btn.set_margin_bottom(8);
+        troubleshooting_btn.set_margin_end(8);
+        troubleshooting_btn.set_visible(false);
+        troubleshooting_btn.clicked.connect(() => {
+            troubleshooting_requested();
         });
-        message_box.append(message_debug_button);
+        message_box.append(troubleshooting_btn);
 
         message_revealer.set_child(message_box);
         outer.append(message_revealer);

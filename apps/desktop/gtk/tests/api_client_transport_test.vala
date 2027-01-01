@@ -244,7 +244,7 @@ private void test_request_json_unwrapped_non_2xx_with_error_object_missing_messa
                 HolderLinux.ApiClientTransport.request_json_unwrapped.end(res);
             } catch (Error e) {
                 got_http = (e is HolderLinux.ApiError.HTTP);
-                has_default_message = e.message.contains("Check the Debug tool for details.");
+                has_default_message = e.message.contains("Open Troubleshooting for details.");
             }
             done = true;
         }

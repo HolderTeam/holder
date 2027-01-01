@@ -87,6 +87,13 @@ Feature: Core app run book
     When I close preferences
     Then I should not see preferences
 
+  Scenario: Open Troubleshooting
+    Given the Holder frontend is running
+    When I open Troubleshooting
+    Then Troubleshooting should show "Its service is running."
+    And Troubleshooting should show "What Holder has been doing"
+    When I close About Holder
+
   Scenario: Use search and AI side panels
     Given the Holder frontend is running
     Then I should see the search panel
@@ -141,8 +148,6 @@ Feature: Core app run book
     When I open the toolbox panel
     And I switch to toolbox tool "Terminals"
     Then I should see toolbox content "New Terminal"
-    When I switch to toolbox tool "Debug"
-    Then I should see toolbox content "Clear"
     When I toggle the toolbox panel
     Then I should not see the toolbox panel
 

@@ -195,119 +195,53 @@ private void test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class
     HolderLinux.WindowsMonospace.css_installed = false;
 }
 
-private void test_debug_view_appends_and_clears_log_text() {
-    var view = new HolderLinux.DebugToolView();
-    view.append_log_line("first line");
+private void test_the_debug_log_fills_and_clears() {
+    var log = new HolderLinux.DebugLog();
+    log.append("first line");
+    log.append("second line");
+    assert(log.text().contains("] first line\n["));
+    assert(log.text().has_suffix("] second line\n"));
+    log.clear();
+    assert(log.text() == "");
 
-    var text_view = find_text_view(view.widget);
-    assert(text_view != null);
-    var text = text_buffer_contents(((!) text_view).get_buffer());
-    assert(text.contains("first line"));
-
-    var clear_btn = find_button_with_label((!) view.get_actions_widget(), "Clear");
-    assert(clear_btn != null);
-    ((!) clear_btn).clicked();
-    assert(text_buffer_contents(((!) text_view).get_buffer()) == "");
-
-    view.append_log_line("second line");
-    var store = new HolderLinux.ActivityLogStore();
-    view.bind_activity_log(store);
-    store.clear();
-    assert(text_buffer_contents(((!) text_view).get_buffer()) == "");
-
-    assert_project_root_scope(view, "debug", "Debug");
-    assert_card_scope(view, "debug", "Debug");
-    assert_projects_root_scope(view, "debug", "Debug");
-}
-
-// ---- release-quality pass: shell surface, scrolling and activity-log binding ----
-
-// Runs a tool view's three async navigations and reports whether each answered "handled".
-private bool small_navigation_is_handled(HolderLinux.IToolShellAdapter view) {
-    bool root_ok = false;
-    bool project_ok = false;
-    bool card_ok = false;
-    bool done = false;
-    int finished = 0;
-    view.navigate_to_projects_root.begin(null, (obj, res) => { root_ok = view.navigate_to_projects_root.end(res); finished++; });
-    view.navigate_to_project_root.begin("p1", (obj, res) => { project_ok = view.navigate_to_project_root.end(res); finished++; });
-    view.navigate_to_card.begin("c1", (obj, res) => { card_ok = view.navigate_to_card.end(res); finished++; });
-    while (finished < 3) {
-        MainContext.default().iteration(true);
-    }
-    done = true;
-    return done && root_ok && project_ok && card_ok;
-}
-
-private void test_small_views_expose_their_widgets_and_answer_every_navigation() {
-    var debug = new HolderLinux.DebugToolView();
-    assert(debug.tool_id == "debug" && debug.tool_label == "Debug");
-    assert(debug.get_content_widget() == debug.widget);
-    assert(debug.get_actions_widget() != null);
-    assert(small_navigation_is_handled(debug));
-}
-
-private void test_debug_view_scrolls_the_cursor_to_the_newest_line() {
-    var view = new HolderLinux.DebugToolView();
-    var text_view = find_text_view(view.widget);
-    assert(text_view != null);
-    var buffer = ((!) text_view).get_buffer();
-    view.append_log_line("first");
-    while (MainContext.default().iteration(false)) {}
-
-    // Park the cursor at the start so the move to the end is something the view had to do.
-    Gtk.TextIter start;
-    buffer.get_start_iter(out start);
-    buffer.place_cursor(start);
-    view.append_log_line("second");
-    Gtk.TextIter cursor;
-    buffer.get_iter_at_mark(out cursor, buffer.get_insert());
-    assert(cursor.get_offset() == 0);
-
-    while (MainContext.default().iteration(false)) {}
-
-    buffer.get_iter_at_mark(out cursor, buffer.get_insert());
-    assert(cursor.get_offset() == buffer.get_char_count());
-    assert(text_buffer_contents(buffer).contains("second"));
-}
-
-private void test_debug_clear_goes_through_the_bound_activity_log() {
-    var view = new HolderLinux.DebugToolView();
+    // Clearing it clears the activity log as well, and the other way round.
     var store = new HolderLinux.ActivityLogStore();
     store.append("test.kind", "something happened");
-    assert(store.snapshot().size == 1);
-    view.bind_activity_log(store);
-    view.append_log_line("visible line");
-    var text_view = find_text_view(view.widget);
-    assert(text_view != null);
-    assert(text_buffer_contents(((!) text_view).get_buffer()).contains("visible line"));
-
-    var clear_btn = find_button_with_label((!) view.get_actions_widget(), "Clear");
-    assert(clear_btn != null);
-    ((!) clear_btn).clicked();
-
-    // The store is cleared, and its cleared signal is what empties the view.
-    assert(store.snapshot().size == 0);
-    assert(text_buffer_contents(((!) text_view).get_buffer()) == "");
+    log.bind_activity_log(store);
+    log.append("third line");
+    log.clear();
+    assert(store.snapshot().size == 0 && log.text() == "");
+    log.append("fourth line");
+    store.clear();
+    assert(log.text() == "");
 }
 
-private void test_debug_view_only_listens_to_the_activity_log_bound_last() {
-    var view = new HolderLinux.DebugToolView();
+private void test_the_debug_log_folds_repeats() {
+    var log = new HolderLinux.DebugLog();
+    log.append("again");
+    log.append("again");
+    log.append("again");
+    log.append("other");
+    log.append("again");
+    var lines = log.text().split("\n");
+    assert(lines.length == 4);
+    assert(Regex.match_simple("\\] again \\(×3, last \\d\\d:\\d\\d:\\d\\d\\)$", lines[0]) && lines[1].has_suffix("] other") && lines[2].has_suffix("] again"));
+    log.clear();
+    log.append("again");
+    assert(log.text().has_suffix("] again\n"));
+}
+
+private void test_the_debug_log_only_listens_to_the_activity_log_bound_last() {
+    var log = new HolderLinux.DebugLog();
     var first = new HolderLinux.ActivityLogStore();
     var second = new HolderLinux.ActivityLogStore();
-    view.bind_activity_log(first);
-    view.bind_activity_log(second);
-    view.append_log_line("still here");
-    var text_view = find_text_view(view.widget);
-    assert(text_view != null);
-
-    // The replaced store no longer has a say ...
+    log.bind_activity_log(first);
+    log.bind_activity_log(second);
+    log.append("still here");
     first.clear();
-    assert(text_buffer_contents(((!) text_view).get_buffer()).contains("still here"));
-
-    // ... and the current one still does.
+    assert(log.text().contains("still here"));
     second.clear();
-    assert(text_buffer_contents(((!) text_view).get_buffer()) == "");
+    assert(log.text() == "");
 }
 
 public static int main(string[] args) {
@@ -323,11 +257,9 @@ public static int main(string[] args) {
     Test.add_func("/holder/navigation-breadcrumbs/segment-styles", test_navigation_breadcrumbs_style_each_segment_kind);
     Test.add_func("/holder/search-entry-text-provider/reads-live-text", test_search_entry_text_provider_reads_the_live_entry_text);
     Test.add_func("/holder/windows-monospace/platform-branches", test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class_on_it);
-    Test.add_func("/holder/debug-view/appends-and-clears", test_debug_view_appends_and_clears_log_text);
-    Test.add_func("/holder/small-views/shell-surface", test_small_views_expose_their_widgets_and_answer_every_navigation);
-    Test.add_func("/holder/debug-view/scrolls-to-newest", test_debug_view_scrolls_the_cursor_to_the_newest_line);
-    Test.add_func("/holder/debug-view/clear-through-activity-log", test_debug_clear_goes_through_the_bound_activity_log);
-    Test.add_func("/holder/debug-view/rebinding-activity-log", test_debug_view_only_listens_to_the_activity_log_bound_last);
+    Test.add_func("/holder/debug-log/fills-and-clears", test_the_debug_log_fills_and_clears);
+    Test.add_func("/holder/debug-log/repeats", test_the_debug_log_folds_repeats);
+    Test.add_func("/holder/debug-log/bound-last", test_the_debug_log_only_listens_to_the_activity_log_bound_last);
     return Test.run();
 }
 

@@ -415,6 +415,21 @@ class LinuxDogtailDriver(FrontendDriver):
         )
         return all(self._find_named(dialog, name) is not None for name in expected)
 
+    def open_troubleshooting(self) -> None:
+        self._activate_window_action("show-about")
+        dialog = self._wait_for(lambda: self._find_dialog("About Holder"), timeout=10.0)
+        row = self._wait_for(lambda: self._find_visible_named(dialog, "Troubleshooting"), timeout=10.0)
+        self._click_node(row)
+
+    def close_about(self) -> None:
+        dialog = self._wait_for(lambda: self._find_dialog("About Holder"), timeout=10.0)
+        self._click_node(self._wait_for(lambda: self._find_sensitive_named(dialog, "Close"), timeout=10.0))
+        self._wait_for(
+            lambda: True if self._find_dialog("About Holder") is None else None,
+            timeout=10.0,
+            interval=0.2,
+        )
+
     def close_preferences(self) -> None:
         dialog = self._wait_for(lambda: self._find_dialog("Preferences"), timeout=10.0)
         close = self._find_sensitive_named(dialog, "Close")
@@ -492,10 +507,7 @@ class LinuxDogtailDriver(FrontendDriver):
     def toolbox_shell_is_visible(self) -> bool:
         self.open_toolbox_panel()
         window = self._current_window()
-        return all(
-            self._find_named_with_role(window, tab, "page tab") is not None
-            for tab in ("Terminals", "Debug")
-        )
+        return self._find_named_with_role(window, "Terminals", "page tab") is not None
 
     def flowboard_has_card(self, title: str) -> bool:
         self.open_project_place("Flowboard")
@@ -1244,7 +1256,6 @@ class LinuxDogtailDriver(FrontendDriver):
     def _has_toolbox_label(window) -> bool:
         expected_names = (
             "Toolbox",
-            "Debug",
             "AI Catalog",
             "New Terminal",
             "Refresh Catalog",

@@ -128,6 +128,21 @@ def step_preferences_closed(context):
     )
 
 
+@when("I open Troubleshooting")
+def step_open_troubleshooting(context):
+    context.driver.open_troubleshooting()
+
+
+@then('Troubleshooting should show "{text}"')
+def step_troubleshooting_shows(context, text):
+    assert context.driver.can_see_text(text), f"Expected Troubleshooting to show '{text}'"
+
+
+@when("I close About Holder")
+def step_close_about(context):
+    context.driver.close_about()
+
+
 @when("I toggle the AI panel")
 @step("I toggle the AI panel")
 def step_toggle_ai_panel(context):

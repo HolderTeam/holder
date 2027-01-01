@@ -270,7 +270,6 @@ sources = [
   'src/views/flowboard_pane.vala',
   'src/views/components/navigation_breadcrumbs.vala',
   'src/views/components/tool_action_bar.vala',
-  'src/views/adapters/local_info.vala',
   'src/views/adapters/windows_monospace.vala',
   'src/views/adapters/window_close_host.vala',
   'src/views/adapters/window_inline_image_sink.vala',
@@ -313,7 +312,8 @@ sources = [
   'src/views/ai_panel/narrow_layout.vala',
   'src/views/ai_panel/provider_plan.vala',
   'src/views/languages_settings.vala',
-  'src/views/toolbox/debug_tool_view.vala',
+  'src/controllers/debug_log.vala',
+  'src/views/about_dialog.vala',
   'src/views/toolbox/flowboard_tool_view.vala',
   'src/services/server_identity.vala',
   'src/controllers/keep_safe_text.vala',
@@ -447,8 +447,6 @@ sources = [
   'src/controllers/main_signal_binder.vala',
   'src/controllers/local_info.vala',
   'src/controllers/local_info_flow.vala',
-  'src/controllers/local_info_ui.vala',
-  'src/controllers/local_info_presenter.vala',
   'src/controllers/recovery.vala',
   'src/controllers/recovery_dialog_ops.vala',
   'src/controllers/recovery_ui.vala',
@@ -1761,45 +1759,6 @@ local_info_flow_controller_test_exe = executable(
 )
 
 test('holder-gtk-local-info-flow-controller-tests', local_info_flow_controller_test_exe)
-
-local_info_presenter_test_exe = executable(
-  'holder-gtk-local-info-presenter-tests',
-  [
-    'src/controllers/local_info_presenter.vala',
-    'tests/local_info_presenter_test.vala',
-  ],
-  dependencies: [
-    dependency('gio-2.0'),
-  ],
-  vala_args: [
-    '--target-glib=2.70',
-    '--internal-header=holder-gtk-local-info-presenter-tests.p/internal.h',
-  ],
-  c_args: vala_generated_c_args,
-  install: false,
-)
-
-test('holder-gtk-local-info-presenter-tests', local_info_presenter_test_exe)
-
-local_info_view_adapter_test_exe = executable(
-  'holder-gtk-local-info-view-adapter-tests',
-  [
-    'src/controllers/local_info_presenter.vala',
-    'src/views/adapters/local_info.vala',
-    'tests/local_info_view_adapter_test.vala',
-  ],
-  dependencies: [
-    dependency('gio-2.0'),
-  ],
-  vala_args: [
-    '--target-glib=2.70',
-    '--internal-header=holder-gtk-local-info-view-adapter-tests.p/internal.h',
-  ],
-  c_args: vala_generated_c_args,
-  install: false,
-)
-
-test('holder-gtk-local-info-view-adapter-tests', local_info_view_adapter_test_exe)
 
 api_client_test_exe = executable(
   'holder-gtk-api-client-tests',
@@ -4000,26 +3959,6 @@ project_create_test_exe = executable(
 
 test('holder-gtk-project-create-tests', project_create_test_exe)
 
-local_info_ui_test_exe = executable(
-  'holder-gtk-local-info-ui-tests',
-  [
-    'src/controllers/local_info_flow.vala',
-    'src/controllers/local_info_ui.vala',
-    'tests/local_info_ui_test.vala',
-  ],
-  dependencies: [
-    dependency('gio-2.0'),
-  ],
-  vala_args: [
-    '--target-glib=2.70',
-    '--internal-header=holder-gtk-local-info-ui-tests.p/internal.h',
-  ],
-  c_args: vala_generated_c_args,
-  install: false,
-)
-
-test('holder-gtk-local-info-ui-tests', local_info_ui_test_exe)
-
 window_feedback_orchestrator_test_exe = executable(
   'holder-gtk-window-feedback-orchestrator-tests',
   [
@@ -4412,6 +4351,7 @@ app_views_test_sources = [
   'tests/app_views/card_titles_test.vala',
   'tests/app_views/overrides_settings_test.vala',
   'tests/app_views/workspace_pane_test.vala',
+  'tests/app_views/about_dialog_test.vala',
   'tests/app_views/project_places_test.vala',
   'tests/app_views/project_sync_test.vala',
   'tests/app_views/window_test.vala',
@@ -4461,6 +4401,7 @@ app_views_test_groups = {
   'card-titles': '/app_views/card_titles',
   'keep-project-safe': '/app_views/keep_safe',
   'workspace': '/app_views/workspace',
+  'about': '/app_views/about',
   'project-places': '/app_views/project_places',
   'project-sync': '/app_views/project_sync',
   'window': '/app_views/window',
@@ -5387,7 +5328,7 @@ toolbox_small_views_test_exe = executable(
     'src/views/toolbox/tool_adapter.vala',
     'src/views/adapters/windows_monospace.vala',
     'src/controllers/tool_scope_presenter.vala',
-    'src/views/toolbox/debug_tool_view.vala',
+    'src/controllers/debug_log.vala',
     'src/services/github_sharing.vala',
     'src/services/missing_projects.vala',
     'src/services/project_settings.vala',
