@@ -4163,7 +4163,8 @@ private void test_opening_a_project_somebody_shared() {
     assert(wait_for_condition(() => api.joined_with == shared &&
         av_shows_button((!) f.window.get_visible_dialog(), "Look for the invitation on GitHub")));
     ((!) f.window.get_visible_dialog()).close();
-    assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish.")));
+    // It's shown once the one before it has gone, which takes 5 seconds.
+    assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish."), 15000));
 
     // Its cards came with it, and nobody was invited: there is nothing left to do.
     try {
