@@ -3,14 +3,33 @@
 # Core's and the daemon's tests get an empty home folder, and the desktop's get their own XDG folders.
 set -uo pipefail
 
-if [ "${1:-}" = "--help" ]; then
-  echo "Usage: $0 [contract] [core] [daemon] [desktop] [api]   without a name: all of them"
-  exit 0
-fi
+usage() {
+  cat <<END
+Usage: $0 [PART...]   without a part: contract core daemon desktop api
+
+  contract        the generated files fit the contract
+  core            Core's tests
+  daemon          the daemon's and holderctl's tests
+  desktop         the desktop app's tests, with this computer's GTK
+  api             what the contract promises, through C and through a real daemon
+
+Slower, or with more to install (the README says what):
+  contract-tests  the contract tooling's own tests
+  python          the Python client is up to date, and its tests
+  sanitizers      Core's tests with AddressSanitizer and UndefinedBehaviorSanitizer
+  clicks          the desktop app's click-through scenarios, in a screen you don't see
+  ubuntu          the desktop app's tests on Ubuntu 24.04, as GitHub runs them, in a container
+  android         the Android app's unit tests, and whether its phone tests compile
+  all             all of the above, for Linux
+END
+}
+
+if [ "${1:-}" = "--help" ]; then usage; exit 0; fi
 
 base="${HOLDER_REVIEW_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/holder-review}"
 tree="$base/tree"
 logs="$base/logs"
+here="$(cd "$(dirname "$0")" && pwd)"
 mac="" # Not empty on a Mac.
 [ "$(uname)" = Darwin ] && mac=1
 jobs="${HOLDER_REVIEW_JOBS:-$(getconf _NPROCESSORS_ONLN)}"
@@ -21,15 +40,30 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=0
 [ "$#" -gt 0 ] || set -- contract core daemon desktop api
+[ "$*" != all ] ||
+  set -- contract core daemon desktop api contract-tests python sanitizers clicks ubuntu android
+
+# outcome LOG: how many tests ran and were skipped, and how often the compiler warned, as far as a log says.
+outcome() {
+  {
+    grep -aoE '^(All tests passed \(.*|test cases: .*)' "$1" | tail -n 1
+    grep -aE '^(Ok|Skipped|Fail|Timeout): +[1-9]' "$1" | tr -s ' \n' ' '
+    grep -aoE '^[0-9]+ tests, [0-9]+ failures' "$1" | tail -n 1
+    grep -aoE '[0-9]+ (passed|failed|scenarios? passed).* in [0-9.]+s|^[0-9]+ scenarios? passed.*' "$1" | tail -n 1
+    grep -acE '[0-9]: warning: ' "$1" | sed '/^0$/d; s/$/ compiler warnings/'
+  } | paste -sd ';' - | sed 's/;/; /g'
+}
 
 # step NAME COMMAND...: one line for each step, and everything else in its log.
 step() {
   local name="$1" start=$SECONDS
   shift
   if "$@" >"$logs/$name.log" 2>&1; then
-    echo "ok      $name  $((SECONDS - start))s"
+    echo "ok      $name  $((SECONDS - start))s  $(outcome "$logs/$name.log")"
   else
-    echo "FAILED  $name  $((SECONDS - start))s  see $logs/$name.log"
+    # In one go, as others may be running.
+    printf '%s\n' "FAILED  $name  $((SECONDS - start))s  $(outcome "$logs/$name.log")" \
+      "$(python3 "$here/review.py" "$logs/$name.log")" "  Whole log: $logs/$name.log"
     return 1
   fi
 }
@@ -79,7 +113,8 @@ shards() {
       home="$work/$name-$i"
       mkdir -p "$home/tmp"
       cd "$(dirname "$program")" &&
-        step "$name-$i" env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME \
+        ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+          step "$name-$i" env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME \
           HOME="$home" TMPDIR="$home/tmp" XDG_CACHE_HOME="$home/.cache" \
           "$program" --shard-count "$count" --shard-index "$i"
     ) &
@@ -99,9 +134,10 @@ desktop_tests() {
     HOLDER_DESKTOP_TEST_ACCESSIBLE_RUNTIME="$accessible" GSK_RENDERER=cairo \
       meson test -C "$tree/build-desktop" --no-rebuild --timeout-multiplier 2 --print-errorlogs
   else
+    # Fedora's xvfb-run has a screen of 640x480, which is too small for some tests.
     env -u GTK_IM_MODULE -u QT_IM_MODULE -u XMODIFIERS ADW_DISABLE_PORTAL=1 GIO_USE_VFS=local \
       GDK_BACKEND=x11 GTK_A11Y=atspi NO_AT_BRIDGE=0 GSK_RENDERER=cairo GSETTINGS_BACKEND=memory \
-      xvfb-run -a dbus-run-session -- python3 integration/run.py --headless-child \
+      xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- python3 integration/run.py --headless-child \
       meson test -C "$tree/build-desktop" --no-rebuild --num-processes 8 --timeout-multiplier 2 \
       --print-errorlogs
   fi
@@ -111,11 +147,13 @@ desktop_tests() {
 conformance() {
   local home="$work/$1"
   mkdir -p "$home/tmp" "$home/keys"
-  # Port 9 answers nothing, so a model runner on your computer isn't used.
+  # The daemon finds its schema from where it starts. Port 9 answers nothing, so that a model runner
+  # on your computer isn't used.
   cd "$tree/contract" &&
     env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_CACHE_HOME -u XDG_STATE_HOME HOME="$home" \
       TMPDIR="$home/tmp" HOLDER_TEST_KEYSTORE_DIR="$home/keys" HYPOTHESIS_STORAGE_DIRECTORY="$home/hypothesis" \
       HOLDER_MODEL_RUNNER_PORT=9 HOLDER_CONFORMANCE_EXAMPLES=100 "$2=$3" \
+      HOLDER_DAEMON_CWD="$tree/daemon" PYTHONUSERBASE="$(python3 -m site --user-base)" \
       python3 -m pytest tests/conformance -q -p no:cacheprovider
 }
 
@@ -130,11 +168,56 @@ api_tests() {
   return "$result"
 }
 
+sanitizers_build() {
+  step sanitizers-build cmake_build core build-sanitizers holder_core_tests -DBUILD_TESTING=ON \
+    -DCMAKE_CXX_FLAGS='-O1 -g' -DHOLDER_CORE_SANITIZE=address,undefined
+}
+
 contract_check() { cd "$tree/contract" && PYTHONDONTWRITEBYTECODE=1 python3 -m compiler check; }
+
+# The contract tooling's own tests, in four runs at the same time.
+contract_tests() {
+  local count=4 pids=() result=0 i
+  for ((i = 0; i < count; i++)); do
+    local mine=() n=0 file
+    for file in "$tree"/contract/tests/test_*.py; do
+      [ $((n++ % count)) -ne "$i" ] || mine+=("$file")
+    done
+    [ "${#mine[@]}" -eq 0 ] ||
+      (cd "$tree/contract" && step "contract-tests-$i" python3 -m pytest -q -p no:cacheprovider "${mine[@]}") &
+    pids+=("$!")
+  done
+  for pid in "${pids[@]}"; do wait "$pid" || result=1; done
+  return "$result"
+}
+
+python_tests() {
+  cd "$tree/python" && python3 scripts/generate.py --check && PYTHONPATH=src python3 -m pytest -q -p no:cacheprovider
+}
 
 desktop_build() {
   [ -d "$tree/build-desktop" ] || (cd "$tree/apps/desktop/gtk" && meson setup "$tree/build-desktop") || return 1
   meson compile -C "$tree/build-desktop" -j "$jobs"
+}
+
+clicks() {
+  cd "$tree/apps/desktop/gtk" && GSK_RENDERER=cairo GSETTINGS_SCHEMA_DIR="$tree/build-desktop/data" \
+    HOLDER_BACKEND_BIN="$tree/build-daemon/holderd" HOLDER_DIR="$tree/daemon" \
+    HOLDER_FRONTEND_APP_PATH="$tree/build-desktop/holder-desktop" python3 integration/run.py
+}
+
+ubuntu_tests() {
+  podman build --quiet --tag holder-review-ubuntu "$here/ubuntu" &&
+    mkdir -p "$base/ubuntu/tree" &&
+    rsync --archive --checksum --delete --exclude '/build-*' "$tree/" "$base/ubuntu/tree/" &&
+    podman run --rm --security-opt label=disable --volume "$base/ubuntu:/review" \
+      --env "JOBS=$jobs" holder-review-ubuntu
+}
+
+android_tests() {
+  cd "$tree/apps/mobile/android" &&
+    ./gradlew --no-daemon :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin -Pholder.android.abis=arm64-v8a &&
+    python3 "$here/read-report.py" app/build/test-results/testDebugUnitTest
 }
 
 for part in "$@"; do
@@ -152,6 +235,16 @@ for part in "$@"; do
       { shared_build && step desktop-build desktop_build && step desktop desktop_tests; } || failed=1
       ;;
     api) { shared_build && daemon_build && api_tests; } || failed=1 ;;
+    contract-tests) contract_tests || failed=1 ;;
+    python) step python python_tests || failed=1 ;;
+    sanitizers)
+      { sanitizers_build && shards sanitizers "$tree/build-sanitizers/tests/holder_core_tests" 6; } || failed=1
+      ;;
+    clicks)
+      { shared_build && daemon_build && step desktop-build desktop_build && step clicks clicks; } || failed=1
+      ;;
+    ubuntu) step ubuntu ubuntu_tests || failed=1 ;;
+    android) step android android_tests || failed=1 ;;
     *) echo "Unknown part: $part" >&2; exit 2 ;;
   esac
 done

@@ -10,7 +10,8 @@ fi
 
 base="${HOLDER_REVIEW_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/holder-review}"
 export test_path="$1" build="$base/tree/build-desktop"
-logs="$base/logs/repeat"
+# A folder for each test, so that two of them can run at the same time.
+logs="$base/logs/repeat${test_path//\//-}"
 export logs
 work="$(mktemp -d)"
 export work

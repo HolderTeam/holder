@@ -1,0 +1,10 @@
+# Ubuntu 24.04 has the oldest GTK and libadwaita that Holder supports, so some tests only fail there.
+# The packages are those of the linux job in .github/workflows/desktop-ci.yml.
+FROM docker.io/library/ubuntu:24.04
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+    appstream at-spi2-core ca-certificates dbus-x11 desktop-file-utils gcc gettext git \
+    libadwaita-1-dev libc6-dev libgee-0.8-dev libglib2.0-bin libgtk-4-dev libgtksourceview-5-dev \
+    libjson-glib-dev libpoppler-glib-dev libsoup-3.0-dev libspelling-1-dev libvte-2.91-gtk4-dev \
+    meson ninja-build pkg-config python3 python3-gi valac xauth xvfb && rm -rf /var/lib/apt/lists/*
+COPY test-desktop.sh /
+ENTRYPOINT ["/test-desktop.sh"]
