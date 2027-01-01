@@ -63,6 +63,41 @@ holderctl repair                       # make them reachable again
 Cards are named by ID, an unambiguous ID prefix or an exact title. Placement, trash and repair rules live in
 Holder Core; holderctl sends the request and reports the result.
 
+## Before meeting someone
+
+Search the current project by name, alias or words you remember from a linked card.
+
+```sh
+holderctl briefing --find "digitised manuscripts"
+holderctl briefing --person ALICE_ID
+holderctl briefing --person ALICE_ID --as-me
+```
+
+If two people are called Alice, check the excerpts and roles before replacing
+`ALICE_ID` with the matching ID. Open a source with `holderctl card CARD_ID`.
+A meeting with a past start and no recorded occurrence appears as unconfirmed.
+
+By default, meetings and promises can involve anyone in the project. Add
+`--as-me` to see meetings with you, what you owe Alice and what she owes you.
+This requires an available person chosen with `holderctl me choose`. Both
+views show Alice's recent cards and correspondence with their source IDs.
+
+The default window covers the previous 30 days and the next seven days.
+Open promises stay visible regardless of date. To set your own window,
+supply all three times with seconds and a time zone.
+
+```sh
+holderctl briefing --person ALICE_ID --since 2026-05-01T00:00:00+01:00 \
+  --as-of 2026-06-01T09:00:00+01:00 --until 2026-06-08T09:00:00+01:00 --json
+```
+
+Search returns 20 people by default. Use `--limit` (1–100) and repeat the
+search with `--cursor TOKEN` for another page. A briefing returns up to five
+items per section by default. Increase `--limit` to at most 20 if a section
+has more. Both commands are read-only. Use `--json` for the daemon response,
+including `data.next_cursor` for searches or `data.more` for briefings.
+See [how Holder chooses the evidence](../core/docs/identities.md#before-i-see-alice).
+
 ## Your name in History
 
 Run `holderctl current` to check the project first. Use `holderctl use PROJECT` to switch projects.

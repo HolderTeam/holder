@@ -223,6 +223,26 @@ std::string printable(const std::string& text) {
   return out;
 }
 
+std::string identity_label(
+    const holder::core::Paths& paths,
+    const std::string& project_path,
+    const nlohmann::json& person
+) {
+  const auto claim_id = json_string(person, "preferred_name_claim_id");
+  std::string name;
+  if (!claim_id.empty()) {
+    const auto claim = card_api_request(
+                           paths,
+                           boost::beast::http::verb::get,
+                           project_path + "/claims/" + url_encode_component(claim_id)
+    )
+                           .at("data");
+    if (!claim.at("withdrawn").get<bool>()) name = json_string(claim.at("value"), "text");
+  }
+  return (name.empty() ? "(unnamed)" : printable(name)) + "  " +
+         printable(json_string(person, "identity_id"));
+}
+
 std::string url_encode_component(const std::string& value) {
   std::ostringstream out;
   out << std::uppercase << std::hex;

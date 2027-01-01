@@ -66,6 +66,7 @@ void print_usage(std::ostream& out) {
       << "  tag        Add or remove a tag from a live card\n"
       << "  search     Search cards in the current project\n"
       << "  card       Print a card by UUID, UUID prefix, or exact title\n"
+      << "  briefing   Find a person and catch up on meetings, promises and sources\n"
       << "  me         Choose who you are in this project and review your Git author details\n"
       << "  history    Inspect project or card history, compare, show, and restore revisions\n"
       << "  milestones List milestones attached to a live card\n"

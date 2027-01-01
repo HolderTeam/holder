@@ -2149,51 +2149,61 @@ TEST_CASE(
   server_thread.join();
 }
 
-TEST_CASE(
-    "holderctl me keeps the private choice separate from a shared Git link",
-    "[holderctl][history][identities]"
-) {
+namespace {
+
+struct HolderCtlPeople {
   using Json = nlohmann::json;
   using Verb = boost::beast::http::verb;
-  const auto root = prepare_xdg_tree();
-  holder::test::EnvGuard data_env("XDG_DATA_HOME", (root / "data").string());
-  holder::test::EnvGuard config_env("XDG_CONFIG_HOME", (root / "config").string());
-  holder::test::EnvGuard cache_env("XDG_CACHE_HOME", (root / "cache").string());
-  holder::test::EnvGuard keys("HOLDER_TEST_KEYSTORE_DIR", (root / "keys").string());
-  auto db = holder::test::open_db_with_schema(root / "holder.db");
+  using Status = boost::beast::http::status;
+  const std::filesystem::path root = prepare_xdg_tree();
+  holder::test::EnvGuard data_env{"XDG_DATA_HOME", (root / "data").string()};
+  holder::test::EnvGuard config_env{"XDG_CONFIG_HOME", (root / "config").string()};
+  holder::test::EnvGuard cache_env{"XDG_CACHE_HOME", (root / "cache").string()};
+  holder::test::EnvGuard keys{"HOLDER_TEST_KEYSTORE_DIR", (root / "keys").string()};
+  holder::platform::Db db = holder::test::open_db_with_schema(root / "holder.db");
   const std::string project = "12345678-1234-4234-8234-123456789abc";
-  const auto repo = root / "project";
-  std::filesystem::create_directories(repo);
-  holder::test::create_project(db, project, repo.string());
-  holder::index::FtsIndexer fts(db);
-  holder::card::CardStore cards(db, &fts);
-  // Git's configured name takes precedence over the host name. Pin it in
-  // the fixture's repository without touching the process-wide search path.
+  const std::filesystem::path repo = root / "project";
+  holder::index::FtsIndexer fts{db};
+  holder::card::CardStore cards{db, &fts};
   holder::git::GitRepo git;
-  git.open_or_init(repo);
-  std::ofstream(repo / ".git" / "config", std::ios::app) << "\n[user]\n\tname = B. Jones\n";
-  holder::git::CommitAuthorScope author([](const std::string&) {
+  holder::git::CommitAuthorScope author{[](const std::string&) {
     return holder::git::CommitAuthor{"B. Jones", "2+bob@users.noreply.github.com"};
-  });
+  }};
   const std::string card = "12345678-1111-4111-8111-111111111111";
-  holder::test::create_card_fixture(cards, card, project, "Meeting", "First save", 10);
-  const auto original = git.head_oid().value();
-
   const std::string token = "people-token";
-  holder::api::HttpServer server("127.0.0.1", 0, db, token, &cards, &fts);
-  const auto bound = server.start();
+  holder::api::HttpServer server{"127.0.0.1", 0, db, token, &cards, &fts};
+  holder::api::HttpServer::BoundInfo bound;
   holder::core::SignalHandler signals;
-  holder::test::HttpServerThreadGuard thread(server, signals);
-  REQUIRE(holder::test::wait_for_http_health_ready(bound.bind, bound.port, token));
-  const auto info = root / "data" / "holder" / "server" / "holder.json";
-  write_server_info(info, 12345, static_cast<int>(bound.port), token);
-#ifndef _WIN32
-  ::chmod(info.parent_path().c_str(), S_IRWXU);
-  ::chmod(info.c_str(), S_IRUSR | S_IWUSR);
-#endif
+  std::optional<holder::test::HttpServerThreadGuard> thread;
 
-  const auto run = [&](const std::string& command, const std::string& answers = "", int expected = 0
-                   ) {
+  HolderCtlPeople() {
+    std::filesystem::create_directories(repo);
+    holder::test::create_project(db, project, repo.string());
+    // Pin the Git name in this project without changing the process-wide search path.
+    git.open_or_init(repo);
+    std::ofstream(repo / ".git" / "config", std::ios::app) << "\n[user]\n\tname = B. Jones\n";
+    holder::test::create_card_fixture(
+        cards,
+        card,
+        project,
+        "Birmingham",
+        "Digitised manuscripts",
+        10
+    );
+    bound = server.start();
+    thread.emplace(server, signals);
+    REQUIRE(holder::test::wait_for_http_health_ready(bound.bind, bound.port, token));
+    const auto info = root / "data" / "holder" / "server" / "holder.json";
+    write_server_info(info, 12345, static_cast<int>(bound.port), token);
+#ifndef _WIN32
+    ::chmod(info.parent_path().c_str(), S_IRWXU);
+    ::chmod(info.c_str(), S_IRUSR | S_IWUSR);
+#endif
+    run("use " + project);
+  }
+
+  std::string run(const std::string& command, const std::string& answers = "", int expected = 0)
+      const {
     const auto input = root / "answers";
     const auto output = root / "out";
     std::ofstream(input) << answers;
@@ -2206,8 +2216,10 @@ TEST_CASE(
     INFO(text);
     REQUIRE(code == expected);
     return text;
-  };
-  const auto api = [&](Verb method, const std::string& path, const Json& body) {
+  }
+
+  Json api(Verb method, const std::string& path, const Json& body, Status expected = Status::ok)
+      const {
     return holder::test::http_json_request(
                bound.bind,
                bound.port,
@@ -2215,13 +2227,22 @@ TEST_CASE(
                method,
                "/projects/" + project + path,
                body,
-               boost::beast::http::status::ok
+               expected
     )
         .at("data");
-  };
-  const auto me = [&] {
-    return Json::parse(run("me --json")).at("data");
-  };
+  }
+
+  Json me() const { return Json::parse(run("me --json")).at("data"); }
+};
+
+} // namespace
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
+    "holderctl me keeps the private choice separate from a shared Git link",
+    "[holderctl][history][identities]"
+) {
+  const auto original = git.head_oid().value();
   const auto credit = [&] {
     const auto page = Json::parse(run("history --kind card --json")).at("data");
     const auto& row = page.at("activities").at(0);
@@ -2229,7 +2250,6 @@ TEST_CASE(
     CHECK(row.at("author").at("email") == "2+bob@users.noreply.github.com");
     return row.at("author").at("attribution");
   };
-  run("use " + project);
   CHECK(run("me --help").find("me choose") != std::string::npos);
   CHECK(Json::parse(run("me choose --json", "", 2)).at("ok") == false);
   CHECK(me().at("identity_id").is_null());
@@ -2360,6 +2380,134 @@ TEST_CASE(
     CHECK(run("me link", "1\nyes\n", 1).find("fallback") != std::string::npos);
     CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
   }
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
+    "holderctl briefing finds the right person and keeps both sides of a promise distinct",
+    "[holderctl][identities]"
+) {
+  CHECK(run("briefing --help").find("--find") != std::string::npos);
+  for (const auto* args :
+       {"--find Alice --person a",
+        "--find Alice --as-me",
+        "--person a --cursor b",
+        "--person a --since 2026-01-01T00:00:00Z"})
+    CHECK(
+        Json::parse(run(std::string("briefing --json ") + args, "", 2)).at("error").at("code") ==
+        "invalid_usage"
+    );
+
+  run("me choose", "new\nAlice\nyes\n");
+  const auto alice = me().at("identity_id").get<std::string>();
+  run("me choose", "new\nAlice\nyes\n");
+  const auto other = me().at("identity_id").get<std::string>();
+  run("me choose", "new\nBob\nyes\n");
+  const auto bob = me().at("identity_id").get<std::string>();
+  api(Verb::post,
+      "/cards/" + card + "/links",
+      {{"kind", "mentions"}, {"target_type", "identity"}, {"target_id", alice}});
+
+  const auto milestone = [&](const Json& body) {
+    return api(Verb::post, "/cards/" + card + "/milestones", body, Status::created);
+  };
+  const auto promise = [&](const std::string& who, const std::string& to, const std::string& work) {
+    return milestone(
+        {{"description", work},
+         {"dates", Json::array()},
+         {"people",
+          {{{"identity_id", who}, {"role", "responsible"}},
+           {{"identity_id", to}, {"role", "promised_to"}}}}}
+    );
+  };
+  const auto mine = promise(bob, alice, "Send the catalogue");
+  promise(alice, bob, "Return the book");
+  promise(alice, other, "For someone else");
+  const Json people = {
+      {{"identity_id", alice}, {"role", "participant"}},
+      {{"identity_id", bob}, {"role", "participant"}}
+  };
+  milestone(
+      {{"kind", "meeting"},
+       {"people", people},
+       {"dates", {{{"role", "start"}, {"date", "2099-01-02"}}}}}
+  );
+  milestone(
+      {{"kind", "meeting"},
+       {"people", people},
+       {"dates", {{{"role", "start"}, {"datetime", "2098-12-31T15:00:00Z"}}}}}
+  );
+  const auto letter = api(Verb::post,
+                          "/resources",
+                          {{"type", "letter"}, {"label", "Cover letter"}},
+                          Status::created)
+                          .at("resource_id")
+                          .get<std::string>();
+  const auto claim = api(
+      Verb::post,
+      "/claims",
+      {{"subject", {{"object_type", "resource"}, {"object_id", letter}}},
+       {"property", "sender"},
+       {"value",
+        {{"kind", "reference"}, {"target", {{"object_type", "identity"}, {"object_id", alice}}}}}}
+  );
+  const auto head = git.head_oid();
+  const std::string search = "briefing --find Alice --limit 1 --json";
+  const auto page = Json::parse(run(search)).at("data");
+  REQUIRE(page.at("items").size() == 1);
+  const auto next = Json::parse(run(search + " --cursor " +
+                                    page.at("next_cursor").get<std::string>()))
+                        .at("data");
+  REQUIRE(next.at("items").size() == 1);
+  CHECK(page.at("items")[0].at("identity_id") != next.at("items")[0].at("identity_id"));
+  CHECK(run("briefing --find Alice").find("Matched Alice  claim") != std::string::npos);
+  CHECK(run("briefing --find absent").find("No matching people") != std::string::npos);
+  const auto hit = run("briefing --find manuscripts");
+  CHECK(hit.find(alice) != std::string::npos);
+  CHECK(hit.find(other) == std::string::npos);
+  CHECK(hit.find("Birmingham") != std::string::npos);
+  CHECK(hit.find("mentions") != std::string::npos);
+  CHECK(hit.find(card) != std::string::npos);
+
+  const auto person = "briefing --person " + alice;
+  const auto report = run(person);
+  CHECK(report.find("I owe them") == std::string::npos);
+  CHECK(report.find("They are responsible  For someone else") != std::string::npos);
+  CHECK(run(person + " --limit 1").find("More results in  responsible") != std::string::npos);
+  const auto paired = person + " --as-me --since 1970-01-01T00:00:00Z"
+                               " --as-of 2099-01-01T00:00:00+01:00 --until 2099-01-03T00:00:00Z";
+  const auto brief = run(paired);
+  CHECK(brief.find("Briefing for Alice  " + alice) != std::string::npos);
+  CHECK(brief.find("I owe them  Send the catalogue  (undated)") != std::string::npos);
+  CHECK(brief.find("They owe me  Return the book") != std::string::npos);
+  CHECK(brief.find("For someone else") == std::string::npos);
+  CHECK(
+      brief.find("card " + card + "  milestone " + mine.at("milestone_id").get<std::string>()) !=
+      std::string::npos
+  );
+  CHECK(brief.find("Upcoming meeting  start 2099-01-02") != std::string::npos);
+  CHECK(brief.find("Unconfirmed meeting  start 2098-12-31T15:00:00Z") != std::string::npos);
+  CHECK(brief.find("Recorded meeting") == std::string::npos);
+  CHECK(brief.find("Card  mentions  Birmingham  " + card) != std::string::npos);
+  CHECK(
+      brief.find(
+          "sender  Cover letter  " + letter + "  claim " + claim.at("claim_id").get<std::string>()
+      ) != std::string::npos
+  );
+  const auto direct = api(
+      Verb::get,
+      "/identities/" + alice +
+          "/briefing?since=1970-01-01T00:00:00Z&as_of=2099-01-01T00:00:00%2B01:00"
+          "&until=2099-01-03T00:00:00Z&viewer_id=" +
+          bob,
+      Json::object()
+  );
+  CHECK(Json::parse(run(paired + " --json")).at("data") == direct);
+  run("me clear", "yes\n");
+  CHECK(
+      Json::parse(run(paired + " --json", "", 1)).at("error").at("code") == "identity_unavailable"
+  );
+  CHECK(git.head_oid() == head);
 }
 
 TEST_CASE("holderctl history exposes project and card revision workflows", "[holderctl][history]") {
