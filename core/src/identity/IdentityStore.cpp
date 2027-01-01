@@ -946,33 +946,79 @@ ORDER BY c.claim_id
   return result;
 }
 
-GitAuthorMatch IdentityStore::resolve_git_author(
-    const std::string& project_id,
-    const std::string& name,
-    const std::string& email,
-    std::int64_t authored_at
-) {
-  Access access(*this, project_id);
-  using Reason = GitAuthorMatch::Reason;
-  if (fallback_address(email)) return {Reason::Fallback, {}, {}};
-  if (!author_part(name) || !author_part(email)) return {Reason::Invalid, {}, {}};
-  const auto key = name + " <" + email + ">";
-  Statement rows(db_, R"sql(
+struct IdentityStore::GitAuthorReader::Impl {
+  Db& db;
+  Access access;
+  platform::Tx snapshot;
+  Statement rows;
+  std::map<std::string, std::vector<Claim>> pairs;
+  std::map<std::string, std::optional<std::string>> names;
+
+  Impl(IdentityStore& store, const std::string& project_id)
+      : db(store.db_),
+        access(store, project_id),
+        snapshot(db, platform::Tx::Mode::Read),
+        rows(db, R"sql(
 SELECT c.record_json FROM claims c INDEXED BY idx_claims_git_author
 CROSS JOIN identities i ON i.project_id = c.project_id AND i.identity_id = c.subject_id
 WHERE c.project_id = ?1 AND c.subject_type = 'identity' AND c.property = 'git_author'
   AND json_extract(c.record_json, '$.value.text') = ?2
 ORDER BY c.claim_id
-)sql");
-  rows.bind(1, project_id);
-  rows.bind(2, key);
+)sql") {
+    rows.bind(1, project_id);
+  }
+
+  const std::vector<Claim>& evidence(const std::string& key) {
+    auto [found, inserted] = pairs.try_emplace(key);
+    if (!inserted) return found->second;
+    rows.reset();
+    rows.bind(2, key);
+    while (rows.next()) {
+      auto claim = stored_record(parse_claim, rows.record(), "Git author index");
+      // Some SQLite versions truncate JSON strings at a NUL. Recheck the original bytes.
+      const auto* value = std::get_if<ClaimText>(&claim.value);
+      if (!claim.withdrawn && value && value->text == key)
+        found->second.push_back(std::move(claim));
+    }
+    return found->second;
+  }
+};
+
+IdentityStore::GitAuthorReader::GitAuthorReader(IdentityStore& store, const std::string& project_id)
+    : impl_(std::make_unique<Impl>(store, project_id)) {}
+
+IdentityStore::GitAuthorReader::~GitAuthorReader() = default;
+
+std::optional<std::string> IdentityStore::GitAuthorReader::preferred_name(
+    const std::string& identity_id
+) {
+  auto [found, inserted] = impl_->names.try_emplace(identity_id);
+  if (!inserted) return found->second;
+  const auto& project = impl_->access.project.project_id;
+  const auto person = person_row(impl_->db, project, identity_id);
+  if (person && person->preferred_name_claim_id) {
+    const auto display = claim_row(impl_->db, project, *person->preferred_name_claim_id);
+    if (display && !display->withdrawn &&
+        display->subject == ClaimReference{"identity", identity_id} &&
+        display->property == "known_as") {
+      const auto* name = std::get_if<ClaimText>(&display->value);
+      if (name && !text::trim_whitespace(name->text).empty()) found->second = name->text;
+    }
+  }
+  return found->second;
+}
+
+GitAuthorMatch IdentityStore::GitAuthorReader::resolve(
+    const std::string& name,
+    const std::string& email,
+    std::int64_t authored_at
+) {
+  using Reason = GitAuthorMatch::Reason;
+  if (fallback_address(email)) return {Reason::Fallback, {}, {}};
+  if (!author_part(name) || !author_part(email)) return {Reason::Invalid, {}, {}};
   GitAuthorMatch result;
-  while (rows.next()) {
-    const auto claim = stored_record(parse_claim, rows.record(), "Git author index");
-    // Check the original bytes too. Some SQLite versions truncate JSON strings at a NUL.
-    const auto* value = std::get_if<ClaimText>(&claim.value);
-    if (claim.withdrawn || !value || value->text != key || !applies_at(claim, authored_at))
-      continue;
+  for (const auto& claim : impl_->evidence(name + " <" + email + ">")) {
+    if (!applies_at(claim, authored_at)) continue;
     result.claim_ids.push_back(claim.claim_id);
     if (result.reason == Reason::NoClaim) {
       result.identity_id = claim.subject.object_id;
@@ -983,6 +1029,15 @@ ORDER BY c.claim_id
     }
   }
   return result;
+}
+
+GitAuthorMatch IdentityStore::resolve_git_author(
+    const std::string& project_id,
+    const std::string& name,
+    const std::string& email,
+    std::int64_t authored_at
+) {
+  return GitAuthorReader(*this, project_id).resolve(name, email, authored_at);
 }
 
 PersonGroup IdentityStore::group(const std::string& project_id, const std::string& identity_id) {

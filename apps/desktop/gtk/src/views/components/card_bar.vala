@@ -9,7 +9,7 @@ internal class CardBar : Gtk.Box {
 
         public FormatButton(string name, Gtk.Widget face, uint keyval, bool shift = false) {
             this.keyval = keyval;
-            modifiers = Gdk.ModifierType.CONTROL_MASK;
+            modifiers = MainKey.mask();
             if (shift) modifiers |= Gdk.ModifierType.SHIFT_MASK;
             child = face;
             // The text keeps its cursor and what is selected.

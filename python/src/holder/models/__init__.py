@@ -11,6 +11,7 @@ from .history import (
     CardSave,
     CardVersion,
     DiffLine,
+    HistoryAttribution,
     ProjectActivity,
 )
 from .import_job import ImportJob
@@ -75,6 +76,7 @@ __all__ = [
     "DiffLine",
     "EncryptionCheck",
     "HierarchyRepair",
+    "HistoryAttribution",
     "HolderIntelligence",
     "ImportJob",
     "IntelligenceStatus",

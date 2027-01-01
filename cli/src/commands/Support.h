@@ -33,6 +33,8 @@ std::string read_current_project_id(const holder::core::Paths& paths);
 nlohmann::json find_project_by_id(const nlohmann::json& projects, const std::string& project_id);
 nlohmann::json resolve_project(const nlohmann::json& projects, const std::string& query);
 
+// Project text with terminal control characters replaced for display.
+std::string printable(const std::string& text);
 std::string url_encode_component(const std::string& value);
 std::string join_args(int start, int argc, char* argv[]);
 std::string read_stdin_all();

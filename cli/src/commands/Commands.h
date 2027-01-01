@@ -27,6 +27,7 @@ int command_sync(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_cards(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_search(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_card(const holder::core::Paths& paths, int argc, char* argv[]);
+int command_me(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_history(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_milestones(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_milestone(const holder::core::Paths& paths, int argc, char* argv[]);

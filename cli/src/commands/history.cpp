@@ -160,13 +160,19 @@ void print_continuation(const nlohmann::json& data) {
   }
 }
 
-// The name, and the username when it says something more.
+// Keep the recorded name visible when a project's preferred name differs.
 std::string author_label(const nlohmann::json& author) {
-  const auto name = json_string(author, "name");
-  const auto found = author.find("username");
-  if (found == author.end() || !found->is_string() || found->get<std::string>() == name)
-    return name;
-  return name + " (@" + found->get<std::string>() + ")";
+  const auto name = printable(json_string(author, "name"));
+  const auto username = printable(json_string(author, "username"));
+  const auto recorded = username.empty() || username == name ? name : name + " (@" + username + ")";
+  const auto found = author.find("attribution");
+  if (found == author.end()) return recorded;
+  const auto state = json_string(*found, "state");
+  if (state == "mixed") return recorded + " [mixed]";
+  if (state == "ambiguous") return recorded + " [ambiguous]";
+  const auto display = printable(json_string(*found, "display_name"));
+  if (state != "resolved" || display.empty() || display == name) return recorded;
+  return display + " [Git " + recorded + "]";
 }
 
 void print_project_history(const nlohmann::json& data) {
@@ -205,12 +211,12 @@ void print_card_history(const nlohmann::json& data) {
     return;
   }
 
-  std::cout << "REVISION\tSAVES\tKIND\tUPDATED\tSUMMARY\n";
+  std::cout << "REVISION\tSAVES\tKIND\tUPDATED\tAUTHOR\tSUMMARY\n";
   for (const auto& entry : entries) {
     std::cout << short_revision(json_string(entry, "last_oid")) << "\t"
               << entry.value("commit_count", 0) << "\t" << json_string(entry, "kind") << "\t"
-              << entry.value("ended_at", 0LL) << "\t" << table_text(json_string(entry, "summary"))
-              << "\n";
+              << entry.value("ended_at", 0LL) << "\t" << author_label(entry.at("author")) << "\t"
+              << table_text(json_string(entry, "summary")) << "\n";
   }
   print_continuation(data);
 }

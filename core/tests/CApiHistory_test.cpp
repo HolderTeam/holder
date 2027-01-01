@@ -474,6 +474,12 @@ TEST_CASE(
   REQUIRE(std::string(entry.saves.items[0].oid) == original);
   REQUIRE(entry.author.name != nullptr);
   REQUIRE(entry.author.email != nullptr);
+  REQUIRE(entry.author.attribution != nullptr);
+  CHECK(entry.author.attribution->state == HOLDER_HISTORY_ATTRIBUTION_STATE_UNKNOWN);
+  CHECK(entry.author.attribution->identity_id == nullptr);
+  CHECK(entry.author.attribution->display_name == nullptr);
+  REQUIRE(entry.saves.items[0].attribution != nullptr);
+  CHECK(entry.saves.items[0].attribution->state == entry.author.attribution->state);
   REQUIRE(entry.summary != nullptr);
   REQUIRE(entry.saves.items[0].message != nullptr);
 

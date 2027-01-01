@@ -80,6 +80,7 @@ import team.holder.android.contract.NewLinkTargetType
 import team.holder.android.contract.NotFoundException
 import team.holder.android.contract.RemoveCardLinkTargetType
 import team.holder.android.contract.History
+import team.holder.android.contract.HistoryAttribution
 import team.holder.android.contract.ListProjectsOrder
 import team.holder.android.contract.Locations
 import team.holder.android.contract.Maintenance
@@ -316,6 +317,7 @@ data class HolderCardHistorySave(
     val authoredAt: Long,
     val committedAt: Long,
     val message: String,
+    val attribution: HistoryAttribution? = null,
 )
 
 /** Who to show as an author: the name, and the username when it says something more. */
@@ -342,6 +344,7 @@ data class HolderCardHistoryEntry(
     val commitCount: Int,
     val isMerge: Boolean,
     val saves: List<HolderCardHistorySave>,
+    val attribution: HistoryAttribution? = null,
 )
 
 /** One page of [HolderNative.listCardHistory], most-recent entry first. */
@@ -1343,6 +1346,7 @@ object HolderNative {
                     visibleParentOids = entry.visibleParentOids,
                     authorName = authorLabel(entry.author.name, entry.author.username),
                     authorEmail = entry.author.email,
+                    attribution = entry.author.attribution,
                     startedAt = entry.startedAt,
                     endedAt = entry.endedAt,
                     kind = entry.kind,
@@ -1355,6 +1359,7 @@ object HolderNative {
                         authoredAt = save.authoredAt,
                         committedAt = save.committedAt,
                         message = save.message,
+                        attribution = save.attribution,
                     ) },
                 )
             },

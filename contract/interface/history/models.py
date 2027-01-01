@@ -5,12 +5,24 @@ from typing import Annotated, Literal
 from authoring import MISSING, Field, Int32, Int64, Record, Timestamp
 
 from ..cards.models import CardId
+from ..identities.models import IdentityId
 from ..resources.models import ResourceId, ResourceMetadata, ResourceType
 
 type HistoryObjectKind = Literal["card", "resource", "location", "ai_data", "project_settings", "unknown"]
 
 type RevisionRef = Annotated[str, Field(min_length=8, max_length=40)]
 """A full commit ID or a unique leading prefix. Core checks that every character is hexadecimal."""
+
+
+class HistoryAttribution(Record):
+    """The project's current interpretation of a Git author. It confers no access or proof of authorship."""
+
+    state: Literal["resolved", "ambiguous", "unknown", "mixed"]
+    """One matching person, competing people, no match, or different answers among grouped card saves."""
+    identity_id: IdentityId | None
+    """The project Identity for a resolved author, otherwise null."""
+    display_name: str | None
+    """The resolved person's current live preferred name, or null if none is selected."""
 
 
 class HistoryAuthor(Record):
@@ -21,8 +33,10 @@ class HistoryAuthor(Record):
     email: str
     """The author's email address."""
     username: str | None
-    """Their username on the service the project syncs with, when the address is one it gives accounts to stand for
-    them, as GitHub and GitLab do; null otherwise."""
+    """A username suggested by a recognised no-reply address, or null. This does not establish account ownership."""
+    attribution: HistoryAttribution | MISSING = MISSING
+    """Explicit project matches for the original name and email at author time. Absent on older servers and when
+    the evidence is unavailable. For mixed autosaves inspect each save's attribution."""
 
 
 class HistoryAffectedPath(Record):
@@ -94,6 +108,8 @@ class CardHistorySave(Record):
     """When the commit was committed."""
     message: str
     """The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."""
+    attribution: HistoryAttribution | MISSING = MISSING
+    """The entry's recorded author resolved at this save's own authored_at, when evidence is available."""
 
 
 class CardHistoryEntry(Record):
@@ -231,6 +247,8 @@ class ResourceHistoryRevision(Record):
     """When the revision was committed."""
     message: str
     """The commit message. Where Git's history has only the ID of a card, file or storage location, this has its name."""
+    authored_at: Timestamp | MISSING = MISSING
+    """Git author time used for attribution. Older servers return committed_at only."""
 
 
 class ResourceHistoryPage(Record):

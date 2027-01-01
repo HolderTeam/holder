@@ -18,17 +18,19 @@ public class MainWindow : Gtk.ApplicationWindow {
 
 namespace HolderLinuxTests {
 
-private bool contains_strv(string[] values, string wanted) {
+// With ⌘ on a Mac, and Ctrl elsewhere.
+private bool has_accel(string[] values, string key) {
+    var main_key = HolderLinux.PLATFORM == "darwin" ? "<Meta>" : "<Control>";
     foreach (unowned string value in values) {
-        if (value == wanted) {
-            return true;
-        }
+        uint value_key;
+        uint wanted_key;
+        Gdk.ModifierType value_modifiers;
+        Gdk.ModifierType wanted_modifiers;
+        assert(Gtk.accelerator_parse(value, out value_key, out value_modifiers));
+        assert(Gtk.accelerator_parse(main_key + key, out wanted_key, out wanted_modifiers));
+        if (value_key == wanted_key && value_modifiers == wanted_modifiers) return true;
     }
     return false;
-}
-
-private bool has_primary_or_control_q(string[] values) {
-    return contains_strv(values, "<Primary>q") || contains_strv(values, "<Control>q");
 }
 
 private void test_constructor_registers_quit_action() {
@@ -62,32 +64,36 @@ private void test_constructor_registers_expected_accels() {
 
     var quit = app.get_accels_for_action("app.quit");
     assert(quit.length == 1);
-    assert(has_primary_or_control_q(quit));
+    assert(has_accel(quit, "q"));
 
     var new_card = app.get_accels_for_action("win.new-card");
     assert(new_card.length == 1);
-    assert(contains_strv(new_card, "<Primary>n") || contains_strv(new_card, "<Control>n"));
+    assert(has_accel(new_card, "n"));
 
     var save = app.get_accels_for_action("win.save");
     assert(save.length == 1);
-    assert(contains_strv(save, "<Primary>s") || contains_strv(save, "<Control>s"));
+    assert(has_accel(save, "s"));
 
     var terminal = app.get_accels_for_action("win.toggle-terminal");
     assert(terminal.length == 1);
-    assert(contains_strv(terminal, "<Primary>grave") || contains_strv(terminal, "<Control>grave"));
+    // Ctrl on a Mac too.
+    uint terminal_key;
+    Gdk.ModifierType terminal_modifiers;
+    assert(Gtk.accelerator_parse(terminal[0], out terminal_key, out terminal_modifiers));
+    assert(terminal_key == Gdk.Key.grave && terminal_modifiers == Gdk.ModifierType.CONTROL_MASK);
 
     var flowboard_child = app.get_accels_for_action("win.flowboard-new-child-card");
     assert(flowboard_child.length == 1);
-    assert(contains_strv(flowboard_child, "<Primary><Alt>n") || contains_strv(flowboard_child, "<Control><Alt>n"));
+    assert(has_accel(flowboard_child, "<Alt>n"));
 
     var find_replace = app.get_accels_for_action("win.find-replace");
-    assert(find_replace.length == 2);
-    assert(contains_strv(find_replace, "<Primary>f") || contains_strv(find_replace, "<Control>f"));
-    assert(contains_strv(find_replace, "<Primary>h") || contains_strv(find_replace, "<Control>h"));
+    assert(has_accel(find_replace, "f"));
+    // On a Mac, ⌘H hides the app.
+    assert(has_accel(find_replace, "h") == (HolderLinux.PLATFORM != "darwin"));
 
     var preferences = app.get_accels_for_action("win.show-preferences");
     assert(preferences.length == 1);
-    assert(contains_strv(preferences, "<Primary>comma") || contains_strv(preferences, "<Control>comma"));
+    assert(has_accel(preferences, "comma"));
 }
 
 private void test_activate_creates_main_window_once() {

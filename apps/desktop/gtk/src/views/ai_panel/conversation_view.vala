@@ -110,7 +110,7 @@ internal class AiConversationTextView : GtkSource.View {
 
     internal bool open_with_key(uint key, Gdk.ModifierType state) {
         if (key != Gdk.Key.Return && key != Gdk.Key.KP_Enter) return false;
-        if ((state & Gdk.ModifierType.CONTROL_MASK) == 0 || buffer.has_selection) return false;
+        if (!MainKey.held(state) || buffer.has_selection) return false;
         Gtk.TextIter at;
         buffer.get_iter_at_mark(out at, buffer.get_insert());
         if (at.ends_tag(card_link)) at.backward_char();

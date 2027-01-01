@@ -1,6 +1,7 @@
 #include "TestCommand.h"
 #include "api/Contract.h"
 #include "capi/Context.h"
+#include "git/CommitAuthor.h"
 #include "github/GitHubSharing.h"
 #include "home/Home.h"
 #include "http_test_helpers.h"
@@ -473,6 +474,46 @@ TEST_CASE("Home isn't shared over GitHub", "[github][http][home]") {
   }
   CHECK(f.get(github + "/contributors")["invitations"].empty());
   CHECK(f.get("/projects/shared")["can_be_shared"] == false);
+}
+
+TEST_CASE(
+    "Removing a contributor leaves their earlier work attributed",
+    "[github][http][history]"
+) {
+  Fixture f;
+  f.signed_in();
+  const std::string project = "/projects/shared";
+  const auto bob = [&] {
+    holder::git::CommitAuthorScope author([](const std::string&) {
+      return holder::git::CommitAuthor{"Bob", "2+bob@users.noreply.github.com"};
+    });
+    return f.call(http::verb::post, project + "/identities");
+  }();
+  const auto original = f.get(project + "/history").at("activities").at(0);
+  const auto& author = original.at("author");
+  REQUIRE(author.at("email") == "2+bob@users.noreply.github.com");
+  f.call(
+      http::verb::post,
+      project + "/git-authors/claims",
+      {{"identity_id", bob.at("identity_id")},
+       {"name", author.at("name")},
+       {"email", author.at("email")}}
+  );
+  const auto check_credit = [&] {
+    const auto page = f.get(project + "/history");
+    const auto& rows = page.at("activities");
+    const auto found = std::find_if(rows.begin(), rows.end(), [&](const auto& row) {
+      return row.at("oid") == original.at("oid");
+    });
+    REQUIRE(found != rows.end());
+    CHECK(found->at("author").at("attribution").at("identity_id") == bob.at("identity_id"));
+  };
+  f.add_device();
+  check_credit();
+  const auto removal = f.call(http::verb::delete_, project + "/github/contributors/2");
+  REQUIRE(removal.at("outcome") == "removed");
+  REQUIRE(f.devices().empty());
+  check_credit();
 }
 
 TEST_CASE("People are invited and removed with their devices", "[github][http]") {

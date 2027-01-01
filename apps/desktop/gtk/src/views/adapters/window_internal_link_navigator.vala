@@ -65,18 +65,18 @@ internal class WindowInternalLinkNavigator : Object {
         }
         // GTK 4 cannot synthesize a pointer event, so only a real click reaches the lines below;
         // navigate_at_point, which does the work, is tested directly.
-        var ctrl_held = (event.get_modifier_state() & Gdk.ModifierType.CONTROL_MASK) != 0; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
-        if (!navigate_at_point(n_press, ctrl_held, x, y)) { // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
+        var main_key_held = MainKey.held(event.get_modifier_state()); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
+        if (!navigate_at_point(n_press, main_key_held, x, y)) { // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
             return false; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
         }
         gesture.set_state(Gtk.EventSequenceState.CLAIMED); // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
         return true; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: needs a real pointer event
     }
 
-    // A click at (x, y) in the editor view's coordinates: navigates when it is a Ctrl+click on
+    // A click at (x, y) in the editor view's coordinates: navigates when it is a Ctrl+click (⌘ on a Mac) on
     // something that leads somewhere.
-    internal bool navigate_at_point(int n_press, bool ctrl_held, double x, double y) {
-        if (!EditorNavigationResolver.is_navigation_click(n_press, ctrl_held)) {
+    internal bool navigate_at_point(int n_press, bool main_key_held, double x, double y) {
+        if (!EditorNavigationResolver.is_navigation_click(n_press, main_key_held)) {
             return false;
         }
 
@@ -97,8 +97,8 @@ internal class WindowInternalLinkNavigator : Object {
     }
 
     public bool handle_key(uint keyval, uint keycode, Gdk.ModifierType state) {
-        var ctrl_held = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-        if (!EditorNavigationResolver.is_navigation_key(keyval, ctrl_held)) {
+        var main_key_held = MainKey.held(state);
+        if (!EditorNavigationResolver.is_navigation_key(keyval, main_key_held)) {
             return false;
         }
         Gtk.TextIter cursor;

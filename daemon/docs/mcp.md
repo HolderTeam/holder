@@ -71,7 +71,8 @@ Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
 
 The assistant is asked to cite cards as `[[Card title]]`. Click an underlined
-reference in a desktop reply or put the cursor in it and press Ctrl+Enter.
+reference in a desktop reply or put the cursor in it and press Ctrl+Enter
+(⌘Return on a Mac).
 Holder looks for the card in the current project. If several cards match,
 choose one from the list. An incorrect or outdated reference cannot create
 a card or open a browser.
@@ -517,6 +518,13 @@ Open proposal and decision IDs with `get_claim` before reporting why
 records were linked. Keep the original ID when citing each source.
 The group read returns all links together. For an unusually large group
 that exceeds the MCP result limit, use the project HTTP endpoint.
+
+For `list_project_history`, `list_card_history` and `list_resource_history`,
+check `author.attribution`. Use the project Identity ID only when the
+state is `resolved`. A display name can change. Keep the commit ID and
+recorded name and email when citing a save. For a `mixed` card entry
+inspect each save's own attribution and author time. If attribution is
+absent, leave the contributor undecided.
 
 Use `list_git_authors` to review the recorded author on each commit. Pass
 the original `name`, `email` and `authored_at` to `resolve_git_author`.

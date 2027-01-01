@@ -48,6 +48,8 @@ struct ProjectHistoryActivity {
   std::string message;
   std::vector<ProjectHistoryAffectedObject> affected_objects;
   bool is_merge = false;
+  // The legacy display fallback "Holder" must never be used as evidence.
+  bool missing_author_name = false;
 };
 
 struct ProjectHistoryPage {

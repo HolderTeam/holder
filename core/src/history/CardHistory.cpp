@@ -674,7 +674,8 @@ CardHistoryPage CardHistoryService::list(
              .parent_oids = commit.parent_oids,
              .authored_at = commit.authored_at,
              .committed_at = commit.committed_at,
-             .message = commit.message}
+             .message = commit.message,
+             .missing_author_name = commit.author_name.empty()}
         );
         ++entry.commit_count;
         last_consumed_oid = commit.oid;
@@ -718,7 +719,8 @@ CardHistoryPage CardHistoryService::list(
            .parent_oids = commit.parent_oids,
            .authored_at = commit.authored_at,
            .committed_at = commit.committed_at,
-           .message = commit.message}
+           .message = commit.message,
+           .missing_author_name = commit.author_name.empty()}
       );
       // Nothing older can concern a card that didn't exist yet.
       const bool creation = entry.kind == "created" && !entry.is_merge &&

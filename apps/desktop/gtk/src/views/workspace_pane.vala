@@ -1058,7 +1058,7 @@ public class WorkspacePane : Object {
     }
 
     private static MarkdownKeyModifiers markdown_key_modifiers_from(Gdk.ModifierType state) {
-        var relevant = state & (
+        var relevant = MainKey.as_ctrl(state) & (
             Gdk.ModifierType.SHIFT_MASK |
             Gdk.ModifierType.CONTROL_MASK |
             Gdk.ModifierType.ALT_MASK |

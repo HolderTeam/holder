@@ -290,7 +290,10 @@ void holder::capi::settle_project_list(const holder_context& context) {
 std::shared_ptr<holder::git::GitCredentialProvider> holder::capi::git_credentials(
     const holder_context& context
 ) {
-  auto credentials = context.credential_provider;
+  std::shared_ptr<holder::git::GitCredentialProvider> credentials;
+  // A copy, as projects can sync at the same time, and each has to offer the key for itself.
+  if (const auto& key = context.credential_provider)
+    credentials = std::make_shared<holder::git::EcdsaDerSigningCredentialProvider>(*key);
   if (auto account = holder::contract::git_sign_in()) {
     if (!credentials)
       credentials = std::make_shared<holder::git::SshAgentAndFileCredentialProvider>();

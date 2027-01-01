@@ -2310,13 +2310,30 @@ struct RemoteTestResult {
                                       ///< unknown_server and server_changed; null otherwise.
 };
 
+/// One matching person, competing people, no match, or different answers among grouped card saves.
+enum class HistoryAttributionState { Resolved, Ambiguous, Unknown, Mixed };
+
+/// The project's current interpretation of a Git author. It confers no access or proof of
+/// authorship.
+struct HistoryAttribution {
+  HistoryAttributionState state; ///< One matching person, competing people, no match, or different
+                                 ///< answers among grouped card saves.
+  std::optional<std::string>
+      identity_id; ///< The project Identity for a resolved author, otherwise null.
+  std::optional<std::string> display_name; ///< The resolved person's current live preferred name,
+                                           ///< or null if none is selected.
+};
+
 /// The author recorded on a Git commit.
 struct HistoryAuthor {
   std::string name; ///< The author's name.
   std::string email; ///< The author's email address.
-  std::optional<std::string>
-      username; ///< Their username on the service the project syncs with, when the address is one
-                ///< it gives accounts to stand for them, as GitHub and GitLab do; null otherwise.
+  std::optional<std::string> username; ///< A username suggested by a recognised no-reply address,
+                                       ///< or null. This does not establish account ownership.
+  std::optional<HistoryAttribution>
+      attribution; ///< Explicit project matches for the original name and email at author time.
+                   ///< Absent on older servers and when the evidence is unavailable. For mixed
+                   ///< autosaves inspect each save's attribution.
 };
 
 /// A changed path with any display details found in its historical version.
@@ -2367,6 +2384,9 @@ struct CardHistorySave {
   long long committed_at{}; ///< When the commit was committed.
   std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
                        ///< or storage location, this has its name.
+  std::optional<HistoryAttribution>
+      attribution; ///< The entry's recorded author resolved at this save's own authored_at, when
+                   ///< evidence is available.
 };
 
 /// One displayed card change, possibly grouping adjacent autosaves.
@@ -2456,6 +2476,8 @@ struct ResourceHistoryRevision {
   long long committed_at{}; ///< When the revision was committed.
   std::string message; ///< The commit message. Where Git's history has only the ID of a card, file
                        ///< or storage location, this has its name.
+  std::optional<long long> authored_at; ///< Git author time used for attribution. Older servers
+                                        ///< return committed_at only.
 };
 
 /// A page of resource metadata revisions, newest first.

@@ -175,9 +175,7 @@ public class TerminalToolView : Object {
 
         var key_controller = new Gtk.EventControllerKey();
         key_controller.key_pressed.connect((keyval, keycode, state) => {
-            var ctrl_shift = (state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK))
-                == (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK);
-            if (!ctrl_shift) {
+            if (!MainKey.held_in_terminal(state)) {
                 return false;
             }
 

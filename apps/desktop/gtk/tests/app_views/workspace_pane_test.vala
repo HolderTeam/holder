@@ -2,7 +2,6 @@ using GLib;
 
 namespace HolderLinuxTests {
 
-private const Gdk.ModifierType WS_CTRL = Gdk.ModifierType.CONTROL_MASK;
 
 // A workspace recording every signal it raises.
 private class RecordingWorkspace : WorkspaceFixture {
@@ -814,7 +813,7 @@ private void test_enter_continues_and_ends_lists() {
     // A read-only editor leaves every key alone.
     f.workspace.editor_view.set_editable(false);
     assert(!f.key(Gdk.Key.Return));
-    assert(!f.key(Gdk.Key.b, WS_CTRL));
+    assert(!f.key(Gdk.Key.b, HolderLinux.MainKey.mask()));
     f.destroy();
 }
 
@@ -823,34 +822,36 @@ private void test_formatting_shortcuts_wrap_and_unwrap_text() {
     f.workspace.editor_view.set_editable(true);
 
     f.set_text_and_select("make word bold", 5, 9);
-    assert(f.key(Gdk.Key.b, WS_CTRL));
+    assert(f.key(Gdk.Key.b, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "make **word** bold");
     assert(f.selection() == "word");
 
     // The same shortcut on the marked word takes the markers away again.
-    assert(f.key(Gdk.Key.b, WS_CTRL));
+    assert(f.key(Gdk.Key.b, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "make word bold");
 
     // With no selection the markers go around the cursor.
     f.set_text_with_cursor("ab", 1);
-    assert(f.key(Gdk.Key.i, WS_CTRL));
+    assert(f.key(Gdk.Key.i, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "a**b");
     assert(f.cursor_offset() == 2);
 
     // A selection across lines is wrapped as it is.
     f.set_text_and_select("**one\ntwo**", 2, 9);
-    assert(f.key(Gdk.Key.b, WS_CTRL));
+    assert(f.key(Gdk.Key.b, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "****one\ntwo****");
 
     // A selection that is already a link is left as it is.
     f.set_text_and_select("see [[Card 1]] here", 4, 14);
-    assert(f.key(Gdk.Key.l, WS_CTRL));
+    assert(f.key(Gdk.Key.l, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "see [[Card 1]] here");
 
     // Keys that are not shortcuts are the editor's.
     f.set_text_with_cursor("ab", 1);
-    assert(!f.key(Gdk.Key.q, WS_CTRL));
-    assert(!f.key(Gdk.Key.b, WS_CTRL | Gdk.ModifierType.ALT_MASK));
+    assert(!f.key(Gdk.Key.q, HolderLinux.MainKey.mask()));
+    assert(!f.key(Gdk.Key.b, HolderLinux.MainKey.mask() | Gdk.ModifierType.ALT_MASK));
+    // Ctrl is not the main key on a Mac, nor ⌘ elsewhere.
+    assert(!f.key(Gdk.Key.b, HolderLinux.MainKey.mask(HolderLinux.PLATFORM != "darwin")));
     f.destroy();
 }
 
@@ -859,18 +860,18 @@ private void test_line_shortcuts_change_whole_lines() {
     f.workspace.editor_view.set_editable(true);
 
     f.set_text_with_cursor("Title", 2);
-    assert(f.key(Gdk.Key.slash, WS_CTRL));
+    assert(f.key(Gdk.Key.slash, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "# Title");
 
     f.set_text_and_select("- one\n- two", 0, 11);
-    assert(f.key(Gdk.Key.bracketright, WS_CTRL));
+    assert(f.key(Gdk.Key.bracketright, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "    - one\n    - two");
     // The selection still covers both lines.
     assert(f.selection() == "    - one\n    - two");
 
     // Outdenting leaves a line that has nothing to take away as it is.
     f.set_text_and_select("    - one\n- two", 0, 15);
-    assert(f.key(Gdk.Key.bracketleft, WS_CTRL));
+    assert(f.key(Gdk.Key.bracketleft, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "- one\n- two");
     f.destroy();
 }
@@ -880,17 +881,17 @@ private void test_clearing_formatting_handles_selections_and_lines() {
     f.workspace.editor_view.set_editable(true);
 
     f.set_text_and_select("a **b** c", 2, 7);
-    assert(f.key(Gdk.Key.backslash, WS_CTRL));
+    assert(f.key(Gdk.Key.backslash, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "a b c");
 
     // Plain selected text has nothing to clear.
     f.set_text_and_select("plain", 0, 5);
-    assert(f.key(Gdk.Key.backslash, WS_CTRL));
+    assert(f.key(Gdk.Key.backslash, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "plain");
 
     // Without a selection, the line's structure goes.
     f.set_text_with_cursor("# Title", 3);
-    assert(f.key(Gdk.Key.backslash, WS_CTRL));
+    assert(f.key(Gdk.Key.backslash, HolderLinux.MainKey.mask()));
     assert(f.editor_text() == "Title");
     f.destroy();
 }

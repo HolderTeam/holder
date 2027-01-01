@@ -365,7 +365,7 @@ private void test_only_complete_reply_links_request_cards() {
     var buffer = view.get_buffer();
     var requests = new Gee.ArrayList<string>();
     panel.card_requested.connect((target) => requests.add(target));
-    var ctrl = Gdk.ModifierType.CONTROL_MASK;
+    var ctrl = HolderLinux.MainKey.mask();
     var transcript = new HolderLinux.AiTranscript();
     transcript.add(HolderLinux.AiMessageKind.PROMPT, "", "See [[Prompt]]");
     transcript.add(HolderLinux.AiMessageKind.NOTE, "", "Read [[Note]]");
@@ -432,13 +432,13 @@ private void test_shell_examples_are_not_card_links() {
         assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
         assert(!found.has_tag(view.card_link));
         buffer.place_cursor(found);
-        assert(!view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+        assert(!view.open_with_key(Gdk.Key.Return, HolderLinux.MainKey.mask()));
     }
     assert(request == null);
     foreach (var text in new string[] { "Result", "Next" }) {
         assert(start.forward_search(text, Gtk.TextSearchFlags.TEXT_ONLY, out found, null, null));
         buffer.place_cursor(found);
-        assert(view.open_with_key(Gdk.Key.Return, Gdk.ModifierType.CONTROL_MASK));
+        assert(view.open_with_key(Gdk.Key.Return, HolderLinux.MainKey.mask()));
         assert(request == text);
     }
 }

@@ -2132,6 +2132,29 @@ history_affected_object_record(const holder_history_affected_object *object)
     return record;
 }
 
+static int
+put_history_attribution(PyObject *record, const holder_history_attribution *match)
+{
+    if (match == NULL) return 0;
+    if (record == NULL) return -1;
+    const char *state;
+    switch (match->state) {
+        case HOLDER_HISTORY_ATTRIBUTION_STATE_RESOLVED: state = "resolved"; break;
+        case HOLDER_HISTORY_ATTRIBUTION_STATE_AMBIGUOUS: state = "ambiguous"; break;
+        case HOLDER_HISTORY_ATTRIBUTION_STATE_UNKNOWN: state = "unknown"; break;
+        case HOLDER_HISTORY_ATTRIBUTION_STATE_MIXED: state = "mixed"; break;
+        default:
+            PyErr_SetString(PyExc_ValueError, "invalid history attribution state");
+            return -1;
+    }
+    PyObject *value = Py_BuildValue("{s:s,s:z,s:z}", "state", state,
+        "identity_id", match->identity_id, "display_name", match->display_name);
+    if (value == NULL) return -1;
+    int result = PyDict_SetItemString(record, "attribution", value);
+    Py_DECREF(value);
+    return result;
+}
+
 static PyObject *
 project_activity_record(const holder_project_activity *activity)
 {
@@ -2150,7 +2173,8 @@ project_activity_record(const holder_project_activity *activity)
         "message", activity->message, "affected_objects", objects,
         "is_merge", activity->is_merge ? Py_True : Py_False);
     Py_DECREF(objects);
-    if (record != NULL && put_string_list(record, "parent_oids", activity->parent_oids) < 0) {
+    if (record != NULL && (put_string_list(record, "parent_oids", activity->parent_oids) < 0 ||
+                           put_history_attribution(PyDict_GetItemString(record, "author"), activity->author.attribution) < 0)) {
         Py_CLEAR(record);
     }
     return record;
@@ -2226,6 +2250,11 @@ resource_history_page_record(const holder_resource_history_page *page)
             "oid", item->oid, "author", "name", item->author.name, "email", item->author.email,
             "username", item->author.username,
             "committed_at", (long long)item->committed_at, "message", item->message);
+        if (record != NULL &&
+            (put_history_attribution(PyDict_GetItemString(record, "author"), item->author.attribution) < 0 ||
+             (item->authored_at != NULL && put_int64(record, "authored_at", *item->authored_at) < 0))) {
+            Py_CLEAR(record);
+        }
         if (append_record(revisions, record) < 0) {
             Py_DECREF(revisions);
             return NULL;
@@ -2346,7 +2375,8 @@ history_save_record(const holder_card_history_save *save)
     PyObject *record = Py_BuildValue("{s:s,s:L,s:L,s:s}",
         "oid", save->oid, "authored_at", (long long)save->authored_at,
         "committed_at", (long long)save->committed_at, "message", save->message);
-    if (record != NULL && put_string_list(record, "parent_oids", save->parent_oids) < 0) {
+    if (record != NULL && (put_string_list(record, "parent_oids", save->parent_oids) < 0 ||
+                           put_history_attribution(record, save->attribution) < 0)) {
         Py_CLEAR(record);
     }
     return record;
@@ -2372,7 +2402,8 @@ history_entry_record(const holder_card_history_entry *entry)
         "is_merge", entry->is_merge ? Py_True : Py_False, "saves", saves);
     Py_DECREF(saves);
     if (record != NULL && (put_string_list(record, "parent_oids", entry->parent_oids) < 0 ||
-                           put_string_list(record, "visible_parent_oids", entry->visible_parent_oids) < 0)) {
+                           put_string_list(record, "visible_parent_oids", entry->visible_parent_oids) < 0 ||
+                           put_history_attribution(PyDict_GetItemString(record, "author"), entry->author.attribution) < 0)) {
         Py_CLEAR(record);
     }
     return record;

@@ -44,16 +44,17 @@ public class App : Adw.Application {
         });
         add_action(quit_action);
 
-        set_accels_for_action("win.new-card", {"<Primary>n"});
-        set_accels_for_action("win.new-project", {"<Primary><Shift>n"});
-        set_accels_for_action("win.flowboard-new-child-card", {"<Primary><Alt>n"});
-        set_accels_for_action("win.find-replace", {"<Primary>f", "<Primary>h"});
-        set_accels_for_action("win.print", {"<Primary>p"});
-        set_accels_for_action("win.refresh", {"<Primary>r"});
-        set_accels_for_action("win.save", {"<Primary>s"});
-        set_accels_for_action("win.toggle-terminal", {"<Primary>grave"});
-        set_accels_for_action("win.show-preferences", {"<Primary>comma"});
-        set_accels_for_action("app.quit", {"<Primary>q"}); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: accelerator normalization branch artifact
+        set_accels_for_action("win.new-card", {MainKey.accel("n")});
+        set_accels_for_action("win.new-project", {MainKey.accel("<Shift>n")});
+        set_accels_for_action("win.flowboard-new-child-card", {MainKey.accel("<Alt>n")});
+        set_accels_for_action("win.find-replace", MainKey.find_replace_accels());
+        set_accels_for_action("win.print", {MainKey.accel("p")});
+        set_accels_for_action("win.refresh", {MainKey.accel("r")});
+        set_accels_for_action("win.save", {MainKey.accel("s")});
+        // Ctrl on a Mac too: there, ⌘` goes to the app's next window.
+        set_accels_for_action("win.toggle-terminal", {"<Control>grave"});
+        set_accels_for_action("win.show-preferences", {MainKey.accel("comma")});
+        set_accels_for_action("app.quit", {MainKey.accel("q")}); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: accelerator normalization branch artifact
     } // LCOV_EXCL_LINE GCOVR_EXCL_LINE: Vala constructor closing brace coverage artifact
 
     protected override void activate() { // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment

@@ -1006,19 +1006,21 @@ TEST_CASE(
   Fixture f;
   const auto id = f.add_card();
   const holder_card_history_page* history = nullptr;
-  REQUIRE(
-      holder_list_card_history(
-          f.source,
-          f.project_id.c_str(),
-          id.c_str(),
-          nullptr,
-          nullptr,
-          f.arena,
-          &history,
-          &f.error
-      ) == HOLDER_OK
+  const auto status = holder_list_card_history(
+      f.source,
+      f.project_id.c_str(),
+      id.c_str(),
+      nullptr,
+      nullptr,
+      f.arena,
+      &history,
+      &f.error
   );
+  INFO((f.error ? holder_error_message(f.error) : "no error"));
+  REQUIRE(status == HOLDER_OK);
   REQUIRE(history->entries.count > 0);
+  // This old encrypted project has no manifest for authenticating the Identity cache.
+  CHECK(history->entries.items[0].author.attribution == nullptr);
   const std::string revision = history->entries.items[0].last_oid;
   {
     holder::test::EnvGuard missing_key(
