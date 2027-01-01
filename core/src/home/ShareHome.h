@@ -70,6 +70,8 @@ class HomeInvitation {
   std::string answer_; // For it, until that has been sent.
   std::string opens_home_; // The same for the last message.
   std::string device_id_; // Until the device is noted, which is before that is sent.
+  std::string without_key_; // The device that is noted, until Home's key may have gone to it.
+  long long noted_at_ = 0;
   bool listed_ = false; // The server has that note.
   bool sent_ = false;
 };

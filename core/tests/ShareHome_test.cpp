@@ -666,6 +666,36 @@ TEST_CASE("A right number is good until the device can be noted", "[home][share-
   CHECK(world.receive(joining));
 }
 
+TEST_CASE("A device that never got Home's key doesn't stay on the list", "[home][share-home]") {
+  World world;
+  world.sync_laptop();
+  const auto invitation = world.invite();
+  HomeJoining joining(invitation->code());
+  const auto number = world.meet(*invitation, joining);
+  const auto stop = [&] {
+    world.laptop.use([&] {
+      invitation->cancel();
+    });
+  };
+
+  SECTION("Home couldn't sync first") {
+    world.network->cant_push = true;
+    CHECK_THROWS(world.confirm(*invitation, number));
+    REQUIRE(world.laptop.devices().size() == 1);
+    world.network->cant_push = false;
+    stop();
+    CHECK(world.laptop.devices().empty());
+    CHECK_FALSE(world.receive(joining));
+  }
+  SECTION("the key may have got there") {
+    world.network->cant_send_home = true;
+    CHECK_THROWS(world.confirm(*invitation, number));
+    world.network->cant_send_home = false;
+    stop();
+    CHECK(world.laptop.devices().size() == 1);
+  }
+}
+
 TEST_CASE("Two devices with the same code both get nothing", "[home][share-home]") {
   World world;
   world.sync_laptop();
