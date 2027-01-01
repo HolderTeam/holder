@@ -407,7 +407,7 @@ TEST_CASE("A new device joins Home and gets the person's projects", "[home][shar
   CHECK(laptop.devices()[0].added_at == kNow);
   CHECK_FALSE(laptop.devices()[0].joined_at);
   CHECK_THROWS(world.check(*invitation));
-  CHECK(invitation->is_sending());
+  CHECK_FALSE(invitation->is_sending());
   world.network->off = false;
   CHECK_FALSE(world.receive(joining));
   CHECK(world.check(*invitation) == Step::Sent);
@@ -682,6 +682,7 @@ TEST_CASE("A device that never got Home's key doesn't stay on the list", "[home]
     world.network->cant_push = true;
     CHECK_THROWS(world.confirm(*invitation, number));
     REQUIRE(world.laptop.devices().size() == 1);
+    CHECK_FALSE(invitation->is_sending());
     world.network->cant_push = false;
     stop();
     CHECK(world.laptop.devices().empty());
@@ -690,6 +691,7 @@ TEST_CASE("A device that never got Home's key doesn't stay on the list", "[home]
   SECTION("the key may have got there") {
     world.network->cant_send_home = true;
     CHECK_THROWS(world.confirm(*invitation, number));
+    CHECK(invitation->is_sending());
     world.network->cant_send_home = false;
     stop();
     CHECK(world.laptop.devices().size() == 1);
