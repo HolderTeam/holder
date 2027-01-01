@@ -4,6 +4,8 @@ namespace HolderLinuxTests {
 
 // Warnings GTK logs on some platforms through no fault of the app. They never fail a test.
 private const string[] AV_KNOWN_PLATFORM_WARNINGS = {
+    // GTK 4.24 on X11 sometimes reports timings twice for a frame.
+    "gdk_frame_timings_submitted() called on submitted frame",
     // GTK's macOS backend reports timings for a frame it skipped when a window is first shown.
     "gdk_frame_timings_presented() called on skipped frame",
 };
