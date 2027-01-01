@@ -5,6 +5,9 @@ public errordomain ApiError {
     HTTP,
     CONFLICT,
     REPOSITORY_LOCKED,
+    KEY_MISSING,
+    KEYRING_UNAVAILABLE,
+    RECOVERY_FILE_REFUSED,
     PROTOCOL,
     PARSE
 }

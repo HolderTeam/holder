@@ -59,6 +59,8 @@ public class WorkspacePane : Object {
     public EditorSpellcheckController editor_spellcheck { get; private set; }
     public Gtk.SearchEntry search_entry { get; private set; }
     public Gtk.Stack content_stack { get; private set; }
+    internal LockedPage locked_page { get; private set; default = new LockedPage(); }
+    private ProjectLock project_lock = ProjectLock.NONE;
     public Gtk.Label search_summary_label { get; private set; }
     public Gtk.SingleSelection search_selection { get; private set; }
     public Gtk.ListView search_list { get; private set; }
@@ -208,7 +210,7 @@ public class WorkspacePane : Object {
     public void show_place(string place_id, bool about_card = false) {
         waiting_place = null;
         var again = open_place == place_id;
-        if (open_place == null) content_stack.set_visible_child_name("editor");
+        if (open_place == null) content_stack.set_visible_child_name(card_page());
         open_place = place_id;
         hide_find_replace_bar();
         editor_toggle_btn.set_active(true);
@@ -300,7 +302,21 @@ public class WorkspacePane : Object {
     // The card, and only the card unless both are in view.
     public void show_editor_mode() {
         if (open_place != null && !card_in_view) leave_place();
-        content_stack.set_visible_child_name("editor");
+        content_stack.set_visible_child_name(card_page());
+    }
+
+    // Instead of the card, for as long as the project's cards can't be read.
+    internal void show_lock(string project, ProjectLock why) {
+        var was_locked = project_lock != ProjectLock.NONE;
+        project_lock = why;
+        if (why != ProjectLock.NONE) locked_page.show_lock(project, why);
+        // Search results or a saved version stay until they are left.
+        var shown = content_stack.get_visible_child_name();
+        if (shown == "editor" || (was_locked && shown == "locked")) content_stack.set_visible_child_name(card_page());
+    }
+
+    private string card_page() {
+        return project_lock == ProjectLock.NONE ? "editor" : "locked";
     }
 
     public void show_search_mode() {
@@ -912,6 +928,7 @@ public class WorkspacePane : Object {
         editor_page.append(editor_scroll);
         content_stack.add_named(editor_page, "editor");
         content_stack.add_named(search_page, "search");
+        content_stack.add_named(locked_page.widget, "locked");
         content_stack.set_visible_child_name("editor");
 
         toolbox = new ToolboxPane();

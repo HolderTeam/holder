@@ -5,6 +5,8 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
 
     public signal void toast_requested(string message);
     public signal void error_reported(string title, string details);
+    // Of the last file: most likely the password was wrong, so it can be typed again.
+    public bool password_refused { get; private set; default = false; }
 
     public RecoveryUiController(RecoveryController recovery_controller) {
         this.recovery_controller = recovery_controller;
@@ -43,9 +45,15 @@ internal class RecoveryUiController : Object, IRecoveryDialogOps {
     }
 
     public async RecoveryTokenImportResult? import_payload(string pin, string recovery_token) {
+        password_refused = false;
         try {
             return yield recovery_controller.import_recovery_token(pin, recovery_token);
         } catch (Error e) {
+            if (e is ApiError.RECOVERY_FILE_REFUSED && ProjectFile.is_one(recovery_token) &&
+                ProjectFile.needs_password(recovery_token)) {
+                password_refused = true;
+                return null;
+            }
             error_reported("Couldn't open the file", e.message);
             return null;
         }

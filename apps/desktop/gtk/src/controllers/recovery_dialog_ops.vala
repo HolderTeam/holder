@@ -24,6 +24,19 @@ namespace ProjectFile {
         }
     }
 
+    // Another kind of file won't open with any password.
+    internal bool is_one(string text) {
+        try {
+            var parser = new Json.Parser();
+            parser.load_from_data(text);
+            var root = parser.get_root();
+            return root != null && ((!) root).get_node_type() == Json.NodeType.OBJECT &&
+                ((!) root).get_object().get_string_member_with_default("type", "") == "recovery.key";
+        } catch (Error e) {
+            return false;
+        }
+    }
+
     // An unencrypted project's file holds nothing secret.
     internal bool needs_password(string text) {
         var payload = payload_of(text);

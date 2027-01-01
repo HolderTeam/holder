@@ -2,6 +2,10 @@ using GLib;
 
 namespace HolderLinux {
 
+public errordomain ApiError {
+    RECOVERY_FILE_REFUSED
+}
+
 internal errordomain TestRecoveryError {
     FAILED
 }
@@ -184,6 +188,24 @@ private void test_load_import_and_summary_behaviour() {
     wait_for_bool(import_fail_done);
     assert(import_result == null);
     assert(error_details == "import failed");
+
+    assert(!controller.password_refused);
+
+    // Only for a file that a password can open.
+    foreach (var file in new string[] {"token", "{\"type\":\"recovery.key\",\"payload\":{\"plain_project\":{}}}",
+                                       "{\"type\":\"recovery.key\",\"payload\":{}}"}) {
+        error_details = "";
+        recovery.import_error = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("refused");
+        var refused_done = new BoolFlag();
+        controller.import_payload.begin("1234", file, (obj, res) => {
+            import_result = controller.import_payload.end(res);
+            refused_done.value = true;
+        });
+        wait_for_bool(refused_done);
+        var can_retry = file.has_suffix("{}}") && !file.contains("plain_project");
+        assert(controller.password_refused == can_retry);
+        assert(error_details == (can_retry ? "" : "refused"));
+    }
 
     recovery.import_error = null;
     recovery.import_result = new HolderLinux.RecoveryTokenImportResult(

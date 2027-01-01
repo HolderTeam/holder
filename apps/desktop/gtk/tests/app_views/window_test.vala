@@ -3551,6 +3551,142 @@ private void test_copying_from_the_terminal_goes_to_the_card_behind_help() {
     f.destroy();
 }
 
+private bool wt_locked_page_is_shown(WindowFixture f) {
+    return f.window.workspace_for_tests.content_stack.get_visible_child_name() == "locked";
+}
+
+private void test_a_project_without_its_key_says_so() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEY_MISSING("no key");
+    f.open_loaded();
+    var page = f.window.workspace_for_tests.locked_page;
+    // Nobody had to open a card first.
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    assert(f.shows_text("Is Locked", page.widget) && f.shows_text("can't find the key", page.widget));
+    assert(av_button_with_label(page.widget, "_Unlock…").visible == false);
+
+    // Opening one says nothing else, and search still leads back here.
+    f.window.request_card_selection("c1");
+    av_settle();
+    assert(wt_locked_page_is_shown(f) && !f.reports_error("Failed to load card", "no key"));
+    f.window.show_editor_mode();
+    assert(wt_locked_page_is_shown(f));
+
+    av_button_with_label(page.widget, "I Have _No Recovery File").clicked();
+    var help = f.wait_for_dialog();
+    assert(help.heading == "Does Holder Still Work on Another Device?");
+    av_answer(help, "close");
+
+    // Its recovery file puts the key back.
+    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "key.holder"));
+    try {
+        FileUtils.set_contents(((!) f.picker.chosen).get_path(), "{}");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    av_button_with_label(page.widget, "_Open Recovery File…").clicked();
+    f.api.key_problem = null;
+    f.enter_pin("2468");
+    assert(wait_for_condition(() => !wt_locked_page_is_shown(f)));
+    assert(wait_for_condition(() => f.controller().get_current_card() != null));
+    f.destroy();
+}
+
+private void test_a_card_that_opens_after_all_is_shown() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEYRING_UNAVAILABLE("locked");
+    f.open_loaded();
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    // Unlocked somewhere else.
+    f.api.key_problem = null;
+    f.window.request_card_selection("c1");
+    assert(wait_for_condition(() => f.controller().get_current_card() != null));
+    assert(wait_for_condition(() => !wt_locked_page_is_shown(f)));
+    f.destroy();
+}
+
+private void test_a_missing_key_is_asked_for_once_per_list() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEY_MISSING("no key");
+    f.open_loaded();
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    av_settle();
+    var asked = f.api.get_card_calls;
+    // The window leaves a list alone that is the same as before.
+    f.api.include_card2 = true;
+    f.api.include_created_card = true;
+    f.controller().reload_cards_for_selected_project.begin();
+    assert(wait_for_condition(() => f.api.get_card_calls > asked));
+    av_settle();
+    assert(f.api.get_card_calls == asked + 1);
+    f.destroy();
+}
+
+private void test_a_mistyped_password_can_be_typed_again() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "mistyped.holder");
+    f.picker.chosen = File.new_for_path(path);
+    f.api.import_problem = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("invalid recovery token or password");
+    try {
+        FileUtils.set_contents(path, "{\"type\":\"recovery.key\",\"payload\":{}}");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    f.window.request_import_recovery_key();
+    var first = f.wait_for_dialog();
+    f.enter_pin("2468");
+    var again = f.wait_for_dialog(first);
+    assert(again.heading == "That Didn't Open It");
+    assert(!f.debug_contains("Couldn't open the file"));
+
+    // The same file, without choosing it again.
+    f.picker.chosen = null;
+    f.api.import_problem = null;
+    f.enter_pin("1357", first);
+    assert(wait_for_condition(() => f.api.last_import_pin == "1357"));
+    av_answer(f.wait_for_dialog(again), "ok");
+
+    // No password opens a file that isn't one of Holder's.
+    try {
+        FileUtils.set_contents(path, "a shopping list");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+    f.api.import_problem = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("that file isn't a recovery key");
+    f.window.request_import_recovery_key();
+    f.enter_pin("2468");
+    assert(wait_for_condition(() => f.reports_error("Couldn't open the file", "that file isn't a recovery key")));
+    f.destroy();
+}
+
+private void test_a_locked_password_store_can_be_unlocked() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEYRING_UNAVAILABLE("locked");
+    f.open_loaded();
+    var page = f.window.workspace_for_tests.locked_page;
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    assert(f.shows_text("try the old one", page.widget));
+    assert(!av_button_with_label(page.widget, "I Have _No Recovery File").visible);
+
+    // Asking makes the system ask for a password, so a pull that lists the cards again doesn't.
+    var asked = f.api.get_card_calls;
+    f.api.include_card2 = true;
+    f.controller().reload_cards_for_selected_project.begin();
+    assert(wait_for_condition(() => f.shows_label("Card 2")));
+    av_settle();
+    assert(f.api.get_card_calls == asked);
+
+    av_button_with_label(page.widget, "_Unlock…").clicked();
+    assert(wait_for_condition(() => f.shows_text("It's still locked.", page.widget)));
+    assert(wt_locked_page_is_shown(f));
+    f.api.key_problem = null;
+    av_button_with_label(page.widget, "_Unlock…").clicked();
+    assert(wait_for_condition(() => !wt_locked_page_is_shown(f)));
+    f.destroy();
+}
+
 private string wt_terminal_entry(HolderLinux.WorkspacePane workspace) {
     var label = workspace.terminal_menu.get_item_attribute_value(0, GLib.Menu.ATTRIBUTE_LABEL, VariantType.STRING);
     return label.get_string();
@@ -5175,6 +5311,11 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
+    av_add_test("/app_views/window/key_gone", test_a_project_without_its_key_says_so);
+    av_add_test("/app_views/window/opens_after_all", test_a_card_that_opens_after_all_is_shown);
+    av_add_test("/app_views/window/key_asked_once", test_a_missing_key_is_asked_for_once_per_list);
+    av_add_test("/app_views/window/mistyped_password", test_a_mistyped_password_can_be_typed_again);
+    av_add_test("/app_views/window/store_locked", test_a_locked_password_store_can_be_unlocked);
     av_add_test("/app_views/window/copy_makes_card", test_copying_from_the_terminal_makes_a_card_when_none_is_open);
     av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);
 #if HOLDER_TERMINAL_VTE
