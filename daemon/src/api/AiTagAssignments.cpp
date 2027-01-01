@@ -29,7 +29,6 @@
 #include <chrono>
 #include <set>
 #include <thread>
-#include <type_traits>
 #include <variant>
 
 namespace holder::api {
@@ -51,14 +50,13 @@ struct Destination {
 struct AssignmentScope : AiTagPermission {
   AssignmentKind kind = AssignmentKind::Tags;
   std::optional<Destination> destination;
-  std::vector<std::string> too_long_card_ids;
 
   bool summaries() const { return kind == AssignmentKind::Summaries; }
   bool links() const { return kind == AssignmentKind::Links; }
 
   template <class Permissions> Permissions permissions() const {
     const auto& to = destination.value();
-    Permissions result{
+    return {
         true,
         {{assignment_id,
           project_id,
@@ -77,11 +75,9 @@ struct AssignmentScope : AiTagPermission {
           changed,
           processed,
           status,
-          confirmation}}
+          confirmation,
+          too_long_card_ids}}
     };
-    if constexpr (std::is_same_v<Permissions, AiSummaryPermissions>)
-      result.data.front().too_long_card_ids = too_long_card_ids;
-    return result;
   }
 };
 
@@ -502,9 +498,9 @@ void advance(TagJob& job, json& item, const std::string& status) {
   ++scope.processed;
   if (status == "added" || status == "created") ++scope.changed;
   if (scope.processed == static_cast<long long>(scope.card_ids.size())) job.finish("completed");
-  // A summary can exhaust its budget with oversized notes still to record.
-  else if (!scope.summaries() &&
-           (scope.changed >= scope.max_changes || scope.calls >= scope.max_calls))
+  // Only the separate 12-save ceiling can stop us early. After the last
+  // eligible note there can still be oversized sources to record in History.
+  else if (scope.max_changes < scope.max_calls && scope.changed >= scope.max_changes)
     job.finish("limit_reached");
   else
     job.ledger->checkpoint(job.receipt);
@@ -640,13 +636,12 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
       }
     }
     if (job.expired()) return job.finish("expired");
-    if (scope.changed >= scope.max_changes) return job.finish("limit_reached");
     if (job.pending) {
+      if (scope.changed >= scope.max_changes) return job.finish("limit_reached");
       write_pending(core, job, item, *note, std::move(summary));
       if (scope.status == "locked") return;
       continue;
     }
-    if (scope.calls >= scope.max_calls) return job.finish("limit_reached");
     if (scope.links()) {
       const auto skip = review::check_addition(
           core,
@@ -667,6 +662,8 @@ void execute(holder_context& core, const Runtime& runtime, TagAssignments& jobs,
       advance(job, item, "review");
       continue;
     }
+    if (scope.calls >= scope.max_calls || scope.changed >= scope.max_changes)
+      return job.finish("limit_reached");
     const auto prompt = assignment_question(scope, *note, target.local != nullptr);
     ++scope.calls;
     item["status"] = "awaiting_model";
@@ -761,8 +758,6 @@ AssignmentScope preview_assignment(
   scope.tags = std::move(request.tags);
   scope.runner_id = request.runner_id;
   scope.model = request.model;
-  scope.max_calls = static_cast<long long>(scope.card_ids.size());
-  scope.max_changes = std::min(12LL, scope.max_calls);
   scope.status = "preview";
   scope.confirmation = holder::identity::uuid_v4();
   const Runtime runtime{db, registry, secrets, sessions};
@@ -802,20 +797,16 @@ AssignmentScope preview_assignment(
          {"before_revision", note->revision},
          {"status", "not_attempted"}}
     );
+    if (source_too_long(*note)) scope.too_long_card_ids.push_back(id);
     if (scope.destination) {
-      if (scope.summaries()) {
-        items.back()["source_id"] = id;
-        if (source_too_long(*note)) {
-          scope.too_long_card_ids.push_back(id);
-          --scope.max_calls;
-          --scope.max_changes;
-        }
-      }
+      if (scope.summaries()) items.back()["source_id"] = id;
       scope.destination->source_titles.push_back(note->title);
       items.back()["target_id"] = scope.destination->id;
     }
   }
 
+  scope.max_calls = static_cast<long long>(scope.card_ids.size() - scope.too_long_card_ids.size());
+  scope.max_changes = std::min(12LL, scope.max_calls);
   const std::lock_guard lock(jobs.mutex);
   expire(jobs);
   if (jobs.stopping || (jobs.current && jobs.current->live()))

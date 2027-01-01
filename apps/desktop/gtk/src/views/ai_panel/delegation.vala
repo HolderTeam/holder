@@ -301,16 +301,16 @@ internal class DelegationView : Gtk.Box {
         string[] names = {};
         for (int i = 0; i < grant.card_ids.length; i++) {
             string id = grant.card_ids[i];
-            if (grant.kind != AssignmentKind.TAGS) {
-                string name = "“%s” · %s".printf(grant.source_titles[i], id);
-                names += id in grant.too_long_card_ids ? "Too long · " + name : name;
-            } else if (note_titles.has_key(id)) names += note_titles[id];
-            else names += id;
+            string name = id;
+            if (grant.kind != AssignmentKind.TAGS)
+                name = "“%s” · %s".printf(grant.source_titles[i], id);
+            else if (note_titles.has_key(id)) name = note_titles[id];
+            names += id in grant.too_long_card_ids ? "Too long · " + name : name;
         }
         return names;
     }
 
-    private const string SUMMARY_LIMIT = "The limit is about 4,000 characters including the title, " +
+    private const string NOTE_LIMIT = "The limit is about 4,000 characters including the title, " +
         "or fewer in some languages.";
 
     private async void confirm(AssignmentPermission grant) {
@@ -319,9 +319,9 @@ internal class DelegationView : Gtk.Box {
         if (service == null || launching) return;
         var contents = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
         int skipped = grant.too_long_card_ids.length;
-        if (grant.summaries() && grant.max_calls == 0) {
-            var notice = new Adw.AlertDialog("No notes fit the summary limit",
-                "Choose shorter notes. " + SUMMARY_LIMIT + " Nothing has been sent to the assistant.");
+        if (grant.max_calls == 0) {
+            var notice = new Adw.AlertDialog("All selected notes are too long",
+                "Choose shorter notes. " + NOTE_LIMIT + " Nothing has been sent to the assistant.");
             notice.add_response("close", "Close");
             notice.set_close_response("close");
             yield notice.choose(this.get_parent(), null);
@@ -348,7 +348,7 @@ internal class DelegationView : Gtk.Box {
         if (skipped > 0) {
             string warning = skipped == 1 ? "One note is too long and will be skipped."
                 : "%d notes are too long and will be skipped.".printf(skipped);
-            details = warning + " " + SUMMARY_LIMIT + "\n\n" + details;
+            details = warning + " " + NOTE_LIMIT + "\n\n" + details;
         }
         var popup = dialog(retry ? "Resume this assignment?" : "Allow this assignment once?", details, contents,
             retry ? "Resume" : "Allow once and start");
