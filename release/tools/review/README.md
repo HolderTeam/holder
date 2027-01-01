@@ -1,33 +1,70 @@
 # Review tools
 
-For trying open PRs on Linux or a Mac, one by one or several together. You run these by hand; no workflow uses them.
+For reviewing open PRs on Linux or a Mac, one by one or several together. You run these by hand; no workflow uses them. New here? Start with [how to review](REVIEWING.md).
 
 **These scripts run the PR's code on your computer, as you.** It can read your files, your keys and your GitHub sign-in, and building it is enough for that. Read a PR from somebody you don't know first, all of it, or use a virtual machine without any of those. The empty home folders below only guard against accidents.
 
 ```sh
 cd release/tools/review
-./join.sh 1240 1246          # main with these PRs on top, in a folder of its own
-./test.sh                    # build it, and run all the tests
-./test.sh contract daemon    # or only some: contract, core, daemon, desktop, api
-./repeat.sh /app_views/window/add_device_preferences 60 20
-./watch-prs.sh               # a line for each new PR, new commits, or merge
+
+# Read
+./watch-prs.py                  # a line for each new PR, commit, comment, failed check or merge
+./show.sh 1246                  # what it says, its commits and files, and what it clashes with
+./show.sh 1246 diff             # everything it changes
+./show.sh 1246 new              # later: only what changed since you last read it
+./checks.py 1246                # GitHub's checks, and why the red ones failed
+./read-report.py report.zip     # every failed test in one of GitHub's test reports
+./check-merges.sh 8002ab93e     # is each merge since this commit just main and the PR?
+
+# Test
+./join.sh 1240 1246             # main with these PRs on top, in a folder of its own
+./join.sh all                   # every open PR, without those that clash
+./test.sh                       # build it, and run the usual tests
+./test.sh --help                # the other parts, such as Ubuntu 24.04, sanitizers and Android
+./repeat.sh /app_views/window/add_device_preferences 60 20    # one desktop test, 60 times, 20 at once
+
+# Try
+./trial.py                      # a shell with a real Holder of its own, for holderctl
+./trial.py --desktop            # the same with the desktop app
+./example-two-devices.py        # two devices that share a project: copy it for your own trial
 ```
 
-- **`join.sh`** never touches your branch or your files. It stops when a PR clashes with `main` or with one before it. Without a number you get `main` by itself. Run it again for newer commits: the next build then only compiles what changed.
-- **`test.sh`** first says which commits it tests, then prints one line for each step, and ends with an error if one failed. Core's and the daemon's tests run in several parts at once, each with an empty home folder, so they don't see your own data or Git settings. `api` checks what the contract promises, through the C library and through a real daemon.
-- **`repeat.sh`** (only on Linux) runs one test of the desktop's window program many times: here 60 times, 20 at once. Build with `./test.sh desktop` first. Some tests only fail when the computer is busy, so try more at once too.
-- **`watch-prs.sh`** remembers what it has reported, so after a break it starts with what you missed.
+- **`watch-prs.py`** remembers what it has reported, so after a break it starts with what you missed. `--name Jane` leaves out comments that start with "AI Review Jane" or "Jane here". `--until-news` ends after the first news, for an agent that is told when a program in the background ends.
+- **`show.sh`** leaves out generated files and names them: read what they're made from. Of a merge from `main` it shows only what was changed by hand. Your own branch and files stay as they are.
+- **`checks.py`** counts only the newest run of each workflow. It starts nothing again, but tells you how.
+- **`read-report.py --help`** shows how to get a report from GitHub. It also reads a folder, such as the results of Android tests you ran yourself.
+- **`check-merges.sh`** joins each merged PR with `main` again and compares. `DIFFERS` means that somebody changed something while merging, such as solving a clash, which nobody may have reviewed.
+- **`join.sh`** never touches your branch or your files. It stops when a PR clashes with `main` or with one before it. Run it again for newer commits: the next build then only compiles what changed.
+- **`test.sh`** first says which commits it tests, then prints one line for each step, with the reason when one fails. Core's and the daemon's tests get an empty home folder, so they don't see your own data or Git settings. `api` checks what the contract promises, through the C library and through a real daemon. After a failed build it runs no tests, as those would be the old ones.
+- **`repeat.sh`** (only on Linux) is for a desktop test that only sometimes fails. Build with `./test.sh desktop` first. Some only fail when the computer is busy, so try more at once too.
+- **`trial.py`** uses what `test.sh` built. Projects, settings and keys go in a new folder, which is deleted at the end unless you say `--keep`.
+
+To run only some tests of Core or the daemon, start the program yourself, with part of a test's name or its tag:
+
+```sh
+~/.cache/holder-review/tree/build-core/tests/holder_core_tests "[card]"
+```
 
 ## What you need
 
-What [Holder's parts](../../../README.md) need to build, and also `rsync`, `xvfb-run` and, for `watch-prs.sh`, the [GitHub CLI](https://cli.github.com/). `ccache` is used when it's there. Once:
+What [Holder's parts](../../../README.md) need to build, Git 2.38 or later, `rsync`, `xvfb-run` and the [GitHub CLI](https://cli.github.com/). `ccache` is used when it's there. Once:
 
 ```sh
 git submodule update --init daemon/submodules/caste daemon/submodules/jwt-cpp
-python3 -m pip install -r contract/requirements.txt    # for contract and api
+python3 -m pip install -r contract/requirements.txt    # for contract and api, in a virtual environment
 ```
 
-On a Mac, `xvfb-run` isn't needed: the desktop tests open their windows on your screen, so leave it alone for a few minutes. The first time, `test.sh daemon` downloads the CTranslate2 that Holder's own builds use, as Homebrew has none.
+On a Mac, `xvfb-run` isn't needed: the desktop tests open their windows on your screen, so leave it alone for a few minutes. The first time, `test.sh daemon` downloads the CTranslate2 that Holder's own builds use, as Homebrew has none. `clicks`, `ubuntu` and `trial.py --desktop` are for Linux.
+
+Some parts of `test.sh` need more:
+
+| Part | |
+|---|---|
+| `contract`, `contract-tests` | `clang-format-18`, exactly that version |
+| `python` | `python3 -m pip install -e 'python[dev,pandas,graph]' -r python/requirements-generator.txt`, in another virtual environment |
+| `clicks` | `behave`, `dogtail` and `python3-xlib`, from your distribution |
+| `ubuntu` | `podman` |
+| `android` | `ANDROID_HOME` with the SDK, and `VCPKG_ROOT` |
 
 ## Settings
 
@@ -40,45 +77,12 @@ On a Mac, `xvfb-run` isn't needed: the desktop tests open their windows on your 
 
 To work on two joined versions at once, give each its own `HOLDER_REVIEW_DIR`.
 
-`join.sh` also keeps the commits it fetched under `refs/review/` in your repository. To remove those:
+The scripts also keep the commits they fetched under `refs/review/` in your repository. To remove those:
 
 ```sh
 git for-each-ref --format='delete %(refname)' refs/review | git update-ref --stdin
 ```
 
-## When something failed, or was merged
+The container for `ubuntu` goes with `podman rmi holder-review-ubuntu`.
 
-```sh
-./read-report.py report.zip     # what failed in GitHub's test reports, and why
-./check-merges.sh 8002ab93e     # is each merge since this commit just main and the PR?
-```
-
-- **`read-report.py --help`** shows how to get a report from GitHub. It also reads a folder, such as the results of Android tests you ran yourself.
-- **`check-merges.sh`** joins each merged PR with `main` again and compares. `DIFFERS` means that somebody changed something while merging, such as solving a clash, which nobody may have reviewed.
-
-## Before you blame a PR
-
-- Run a failing test by itself, and then on `main`, several times each. Say how many of how many failed.
-- Look at which commit you tested, in the first lines of `test.sh`. A PR may have moved while you were building.
-- A clean run on Linux says nothing about a Mac, Windows or Android.
-
-## Worth knowing
-
-**What tends to go wrong in a PR:**
-
-- When one changes a function that others call, join it with the other open PRs and build the tests too. Git may see no clash where the compiler does.
-- When one adds an answer or a field to the API, GitHub's `API / Contract` compares it with `main`. `test.sh contract` doesn't.
-- Something extra that a command looks up, such as a name, shouldn't make the whole command fail when it's missing. Try it with the record gone, as when it hasn't synced yet.
-- After a menu entry or a tool was renamed, search the help pages and the README for its old name.
-- Try what people really have: line breaks, other languages, a very long note, and an encrypted project as well as a plain one.
-
-**Tests that sometimes fail on GitHub without the PR being at fault.** Look at the issue before you believe it:
-
-| | |
-|---|---|
-| Android, full-screen PDF: "The viewer never got the focus" | #1111 |
-| Android, French PDF translation: the model's download takes too long | #912 |
-| Android 14 (API 34), PDF viewer: a crash that mentions Scudo | #901 |
-| Windows, terminal tool: timeout | #438 |
-
-**Comments on GitHub:** several reviewers may share one account, so start each comment with your name, and say what you tested, at which commit, and what you didn't. Look whether the PR has moved before you post.
+The scripts have tests of their own: `python3 -m unittest discover -s release/tests -p test_review_tools.py`.

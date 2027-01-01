@@ -4,6 +4,7 @@ set -euo pipefail
 
 if [ "${1:-}" = "--help" ]; then
   echo "Usage: $0 [PR_NUMBER...]   without a number: main by itself"
+  echo "       $0 all              every open PR but drafts, without those that clash"
   exit 0
 fi
 
@@ -18,6 +19,15 @@ for submodule in caste jwt-cpp; do
     exit 1
   fi
 done
+
+all=
+if [ "${1:-}" = all ]; then
+  all=1
+  numbers="$(gh pr list -R "${HOLDER_REVIEW_REPOSITORY:-HolderTeam/holder}" --state open --limit 200 \
+    --json number,isDraft --jq 'map(select(.isDraft | not).number) | sort | .[]')"
+  # shellcheck disable=SC2086  # one number to a line
+  set -- $numbers
+fi
 
 refs=("+refs/heads/main:refs/review/main")
 for pr in "$@"; do
@@ -34,6 +44,10 @@ for pr in "$@"; do
   if ! merged="$(git merge-tree --write-tree --messages "$joined" "$head")"; then
     echo "#$pr does not join with what comes before it:" >&2
     grep '^CONFLICT' <<<"$merged" >&2 || true
+    if [ -n "$all" ]; then
+      echo "#$pr  left out" >&2
+      continue
+    fi
     exit 1
   fi
   # Only objects are written: no branch moves, and no file in your checkout changes.
@@ -49,10 +63,12 @@ fresh="$(mktemp -d "$(dirname "$tree")/fresh.XXXXXX")"
 trap 'rm -rf "$fresh"' EXIT
 git archive "$joined" | tar -x -C "$fresh"
 for submodule in caste jwt-cpp; do
-  cp -r "daemon/submodules/$submodule" "$fresh/daemon/submodules/"
+  cp -R "daemon/submodules/$submodule" "$fresh/daemon/submodules/"
 done
 # For test.sh, which says what it tests. Gone while the files change, so that it is never wrong.
 rm -f "$tree/../joined.txt"
-rsync --recursive --links --perms --checksum --delete --exclude '/build-*' "$fresh/" "$tree/"
+# The daemon's build puts a copy of the schema in daemon/schema, and holderd needs it there to start.
+rsync --recursive --links --perms --checksum --delete --exclude '/build-*' --exclude /daemon/schema \
+  "$fresh/" "$tree/"
 printf '%s\n' "$list" >"$tree/../joined.txt"
 echo "Ready in $tree"

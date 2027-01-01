@@ -13,7 +13,7 @@ The workflows are in `.github/workflows/` (`sign-*` and `promote-*`), as GitHub 
 - `staging/` - assembles and checks platform release candidates, including their pinned manifests and shared GTK accessibility build recipe. See its [README](staging/README.md).
 - `keys/` - the public signing key that releases are checked against.
 - `scripts/` - the helpers the workflows call to verify and sign artifacts.
-- `tools/review/` - scripts for trying open PRs on Linux by hand. See its [README](tools/review/README.md).
+- `tools/review/` - scripts for reviewing open PRs by hand, and [how to review](tools/review/REVIEWING.md). See its [README](tools/review/README.md).
 - `website/` - the website, [www.holder.team](https://www.holder.team/): downloads, guides and the desktop update feed. See its README.
 
 ## macOS delivery
