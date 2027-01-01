@@ -33,10 +33,14 @@ public class OverridesSettings : Object {
     private const string LANGUAGE = "language";
     private const string LANGUAGE_TITLE = "Primary language";
 
+    private const string ONLINE = "online-services";
+    private const string ONLINE_TITLE = "Never use online services";
+
     private Settings settings;
     // What the daemon keeps. Null until it has answered, or when it can't do this yet.
     private Object? api;
     private PrimaryTranslationSettings? languages = null;
+    private AiCloudAccess? access = null;
     private Project project;
     private Adw.PreferencesGroup? shown;
     // What trims whitespace, which does nothing while it is preserved in this project.
@@ -48,6 +52,7 @@ public class OverridesSettings : Object {
     // The page lists other settings than before.
     public signal void changed();
     public signal void language_changed();
+    public signal void cloud_access_changed();
     public signal void failed(string message);
 
     public OverridesSettings(Settings settings, Project project, Object? api = null) {
@@ -61,6 +66,38 @@ public class OverridesSettings : Object {
         };
         render(null);
         load_language.begin();
+        load_access.begin();
+    }
+
+    private async void load_access() {
+        var service = api as IAiCloudAccessApi;
+        if (service == null) return;
+        try {
+            access = yield ((!) service).get_ai_cloud_access();
+            if (!has_own_access()) return;
+            render(null);
+            changed();
+        } catch (Error e) {
+            debug("Could not load whether the project may use online services: %s", e.message);
+        }
+    }
+
+    private bool has_own_access() {
+        return access != null && ((!) access).projects.has_key(project.project_id);
+    }
+
+    // Null for [allowed] is as everywhere else.
+    private async void save_access(bool? allowed, string focus_key) {
+        var service = api as IAiCloudAccessApi;
+        if (service == null) return;
+        try {
+            access = yield ((!) service).set_ai_cloud_access(project.project_id, allowed);
+        } catch (Error e) {
+            failed("Couldn't change whether online services may be used: %s".printf(e.message));
+        }
+        cloud_access_changed();
+        render(focus_key);
+        changed();
     }
 
     private async void load_language() {
@@ -98,6 +135,7 @@ public class OverridesSettings : Object {
 
     public string summary() {
         var count = own_language() == null ? 0 : 1;
+        if (has_own_access()) count++;
         foreach (var choice in choices()) {
             if (ProjectOverrides.has(settings, project.project_id, choice.key)) count++;
         }
@@ -114,11 +152,16 @@ public class OverridesSettings : Object {
         trims.clear();
         var group = new Adw.PreferencesGroup();
         Gtk.Widget? focus = null;
-        var any = own_language() != null;
-        if (any) {
+        var any = own_language() != null || has_own_access();
+        if (own_language() != null) {
             var choice = new Gtk.DropDown.from_strings({}) { valign = Gtk.Align.CENTER };
             group.add(build_language_row(choice));
             if (focus_key == LANGUAGE) focus = choice;
+        }
+        if (has_own_access()) {
+            var toggle = new Gtk.Switch() { valign = Gtk.Align.CENTER };
+            group.add(build_access_row(toggle));
+            if (focus_key == ONLINE) focus = toggle;
         }
         foreach (var choice in choices()) {
             if (!ProjectOverrides.has(settings, project.project_id, choice.key)) continue;
@@ -180,6 +223,28 @@ public class OverridesSettings : Object {
 
     private void on_language_reset() {
         save_language.begin(null, "");
+    }
+
+    private Adw.ActionRow build_access_row(Gtk.Switch toggle) {
+        toggle.active = !((!) access).allows(project.project_id);
+        toggle.notify["active"].connect(on_access_toggled);
+        var reset = new_reset_button(ONLINE, ONLINE_TITLE);
+        reset.clicked.connect(on_access_reset);
+        var row = new Adw.ActionRow() {
+            title = ONLINE_TITLE, subtitle = "Everywhere else: " + value_text(!((!) access).allowed),
+            activatable_widget = toggle
+        };
+        row.add_suffix(toggle);
+        row.add_suffix(reset);
+        return row;
+    }
+
+    private void on_access_toggled(Object toggle, ParamSpec pspec) {
+        save_access.begin(!((Gtk.Switch) toggle).active, ONLINE);
+    }
+
+    private void on_access_reset() {
+        save_access.begin(null, "");
     }
 
     private static Gtk.Button new_reset_button(string key, string title) {
@@ -246,6 +311,11 @@ public class OverridesSettings : Object {
             group_of_language.add(build_language_choice());
             list.add(group_of_language);
         }
+        if (access != null) {
+            var group_of_assistant = new Adw.PreferencesGroup() { title = "Assistant" };
+            group_of_assistant.add(build_access_choice());
+            list.add(group_of_assistant);
+        }
         foreach (var choice in choices()) {
             if (group == null || ((!) group).title != choice.group) {
                 group = new Adw.PreferencesGroup() { title = choice.group };
@@ -279,6 +349,21 @@ public class OverridesSettings : Object {
             save_language.begin(language, LANGUAGE);
             return;
         }
+    }
+
+    private Adw.ActionRow build_access_choice() {
+        var taken = has_own_access();
+        var row = new Adw.ActionRow() { title = ONLINE_TITLE, activatable = !taken, sensitive = !taken };
+        if (taken) row.subtitle = "Already changed here";
+        else row.subtitle = "Now: " + value_text(!((!) access).allowed);
+        row.activated.connect(on_access_chosen);
+        return row;
+    }
+
+    // Like a switch, it starts the other way round.
+    private void on_access_chosen() {
+        close_choosing();
+        save_access.begin(!((!) access).allowed, ONLINE);
     }
 
     private void close_choosing() {

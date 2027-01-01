@@ -7,9 +7,10 @@ This document describes Holder's privacy model for card content.
 Using local MCP does not send cards to a cloud provider. When you select a
 cloud assistant and send a prompt, the provider receives the prompt and
 the open card’s ID and may request relevant cards from this project.
-To prevent this, select **Block cloud AI for this project on this device**
-in **Intelligence → Config**. This choice stays on the device and applies
-to Holder's cloud runs. It cannot control what an external MCP client does
+To prevent this, turn on **Never use online services** in
+**Preferences → Assistant**. To choose differently for one project, use
+**Project Settings → Overrides**. These choices stay on the device and apply
+to Holder's cloud runs. They cannot control what an external MCP client does
 with data you give it. See [local MCP and assistants](mcp.md) for details.
 
 ## Automatic suggestions

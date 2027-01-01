@@ -1400,12 +1400,31 @@ class AiThreadPatchResponse(OpenRecord):
 
 
 class AiProjectAccessUpdate(Record):
-    """Set cloud AI access for a project on this device."""
+    """Allow or prohibit cloud AI on this device, for every project or only for one."""
+
+    project_id: str | None
+    """The project to change, or null for every project that has no choice of its own."""
+    cloud_allowed: bool | None
+    """False blocks all cloud assistant runs. Local access is unchanged. Null removes a project's own choice, so that it
+    follows the device again, and is refused without a project."""
+
+
+class AiProjectCloudAccess(Record):
+    """A project's own choice about cloud AI on this device."""
 
     project_id: str
-    """The project to protect or unblock."""
+    """The project."""
     cloud_allowed: bool
-    """False blocks all cloud assistant runs in the project. Local access is unchanged."""
+    """Whether it allows explicit cloud runs, whatever the device's choice is."""
+
+
+class AiCloudAccess(Record):
+    """Where cloud AI may be used on this device."""
+
+    cloud_allowed: bool
+    """Whether projects without a choice of their own, and runs outside any project, allow explicit cloud runs."""
+    projects: list[AiProjectCloudAccess]
+    """The projects with a choice of their own."""
 
 
 class AiProjectAccessResponse(Record):
@@ -1413,8 +1432,8 @@ class AiProjectAccessResponse(Record):
 
     ok: bool
     """Whether the request succeeded."""
-    data: list[str]
-    """Project IDs where cloud AI is prohibited. Other projects allow explicit cloud runs."""
+    data: AiCloudAccess
+    """Where cloud AI may be used."""
 
 
 class AiProviderSettingResponse(OpenRecord):

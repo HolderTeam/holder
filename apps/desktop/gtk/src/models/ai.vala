@@ -295,8 +295,28 @@ public class AiTranscript : Object {
     }
 }
 
+// Where online services may be used on this device. A project's own choice wins.
+public class AiCloudAccess : Object {
+    public bool allowed { get; private set; }
+    // By project, for those with a choice of their own.
+    public Gee.Map<string, bool> projects { get; private set; }
+
+    public AiCloudAccess(bool allowed, Gee.Map<string, bool>? projects = null) {
+        this.allowed = allowed;
+        this.projects = projects ?? new Gee.HashMap<string, bool>();
+    }
+
+    // Null is outside any project.
+    public bool allows(string? project_id) {
+        if (project_id != null && projects.has_key((!) project_id)) return projects[(!) project_id];
+        return allowed;
+    }
+}
+
 // Run targets that are not runners: the request builder turns them into cloud requests.
 namespace AiRunTarget {
+    // Ollama on this computer.
+    public const string AUTO_LOCAL = "auto-local";
     public const string CHATGPT_PLAN = "plan:chadjeopardy";
     private const string API_KEY_PREFIX = "key:";
 

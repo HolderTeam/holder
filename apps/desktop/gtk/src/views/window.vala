@@ -604,6 +604,9 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
         asset_preview.translation_languages_requested.connect(show_language_preferences);
+        ai_panel.settings.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
+        ai_panel.settings_requested.connect(() => { show_preferences_dialog().show_category(ai_panel.settings.page.name); });
+        ai_panel.said.connect(say_in_front);
         workspace.languages.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
@@ -1005,7 +1008,7 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.set_ai_panel_visible(visible);
         ai_run_controller.set_panel_visible(visible);
         if (visible) {
-            ai_panel.refresh_config(controller.selected_project_id());
+            ai_panel.refresh_settings(controller.selected_project_id());
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
@@ -2177,7 +2180,7 @@ public class MainWindow : Adw.ApplicationWindow {
         guided_setup_account.set_api_client(api_client as IGitHubSharingApi);
         refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
-            ai_panel.refresh_config(controller.selected_project_id());
+            ai_panel.refresh_settings(controller.selected_project_id());
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
@@ -2897,10 +2900,10 @@ public class MainWindow : Adw.ApplicationWindow {
             editor_font_style,
             workspace.languages.page,
             { safe_group, devices_group, projects_group },
-            listed_projects()
+            listed_projects(),
+            ai_panel.settings.page
         );
         devices_group.said.connect(dialog.show_toast);
-        dialog.privacy_page.add(ai_panel.assignments.permissions());
         dialog.inline_image_previews_changed.connect((enabled) => {
             // Otherwise the changed setting is applied, unless the project shown has its own.
             if (settings == null) set_inline_image_previews_enabled(enabled);
@@ -2914,6 +2917,10 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.languages.rows_changed.connect(dialog.search_again);
         workspace.languages.show_projects(listed_projects());
         workspace.languages.load();
+        ai_panel.settings.rows_changed.connect(dialog.search_again);
+        ai_panel.settings.show_projects(listed_projects());
+        ai_panel.settings.refresh.begin();
+        ai_panel.assignments.refresh.begin();
         return dialog;
     }
 
@@ -3065,6 +3072,7 @@ public class MainWindow : Adw.ApplicationWindow {
             ((!) dialog.overrides).language_changed.connect(() => {
                 workspace.automatic_translation_settings_changed();
             });
+            ((!) dialog.overrides).cloud_access_changed.connect(ai_panel.project_access_changed);
         }
         dialog.show_category(category);
         // The guided setup opens on top, and can give the project its server.
@@ -3281,6 +3289,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void came_back() {
+        ai_run_controller.came_back();
         sync_overview.refresh.begin();
         if (!guided_setup.running) new_project_sync.try_again.begin();
     }

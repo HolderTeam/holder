@@ -1,8 +1,8 @@
 namespace HolderLinux {
 
-// Validated input for creating or updating a manual model runner.
+// Validated input for adding or changing another computer that runs models.
 public class AiRunnerDraft : Object {
-    public const string REQUIRED_MESSAGE = "Runner name and base URL are required.";
+    public const string REQUIRED_MESSAGE = "Give it a name and an address.";
 
     public string name { get; construct; }
     public string base_url { get; construct; }
@@ -22,7 +22,7 @@ public class AiRunnerDraft : Object {
 
 // Validated input for saving a cloud provider's API key.
 public class AiProviderKeyDraft : Object {
-    public const string EMPTY_MESSAGE = "API key cannot be empty.";
+    public const string EMPTY_MESSAGE = "Paste the key first.";
 
     public string key { get; construct; }
 

@@ -12,6 +12,7 @@ public class AiPanel : Object {
     internal signal void drafts_dismissed(AiCardProposal proposal);
     internal signal void copy_to_card_requested(AiTranscriptMessage reply);
     internal void show_proposal(AiCardProposal? proposal) {}
+    internal signal void settings_shown(bool shown);
     public signal void new_thread_requested();
     public signal void status_refresh_requested();
     public signal void pull_model_requested(string model_tag);
@@ -125,13 +126,18 @@ public class AiRunController : Object {
     public signal void restore_prompt_requested(string prompt);
     public signal void set_send_enabled_requested(bool enabled);
 
+    public string settings_visible = "";
+    internal void set_settings_visible(bool visible) {
+        settings_visible += visible ? "shown " : "hidden ";
+    }
+
     public int on_send_clicked_calls = 0;
     public string last_prompt = "";
     public string? last_runner_id = null;
     public string? last_model_name = null;
 
     public int create_thread_from_prompt_calls = 0;
-    public int refresh_status_calls = 0;
+    public int look_again_calls = 0;
     public int start_model_pull_calls = 0;
     public string last_pull_model_tag = "";
 
@@ -154,8 +160,8 @@ public class AiRunController : Object {
         create_thread_from_prompt_calls++;
     }
 
-    public async void refresh_status() {
-        refresh_status_calls++;
+    public async void look_again() {
+        look_again_calls++;
     }
 
     public async void start_model_pull(string model_tag) {
@@ -323,9 +329,13 @@ private void test_ai_panel_signals_forward_to_controller_and_sink() {
     assert(controller.last_model_name == "tiny");
 
     assert(wait_for_condition(() => controller.create_thread_from_prompt_calls == 1));
-    assert(wait_for_condition(() => controller.refresh_status_calls == 1));
+    assert(wait_for_condition(() => controller.look_again_calls == 1));
     assert(wait_for_condition(() => controller.start_model_pull_calls == 1));
     assert(controller.last_pull_model_tag == "model-a");
+
+    panel.settings_shown(true);
+    panel.settings_shown(false);
+    assert(controller.settings_visible == "shown hidden ");
 
     assert(sink.show_error_calls == 1);
     assert(sink.last_error_title == "Boom");

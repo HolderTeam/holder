@@ -61,7 +61,7 @@ internal class AiPanelEventOrchestrator : Object {
             ai_run_controller.create_thread_from_prompt.begin();
         });
         ai_panel.status_refresh_requested.connect(() => {
-            ai_run_controller.refresh_status.begin();
+            ai_run_controller.look_again.begin();
         });
         ai_panel.error_reported.connect((title_text, details) => {
             sink.show_error(title_text, details);
@@ -71,6 +71,11 @@ internal class AiPanelEventOrchestrator : Object {
         });
         ai_panel.pull_model_requested.connect((model_tag) => {
             ai_run_controller.start_model_pull.begin(model_tag);
+        });
+
+        // A download is followed while its progress can be seen.
+        ai_panel.settings_shown.connect((shown) => {
+            ai_run_controller.set_settings_visible(shown);
         });
 
         ai_run_controller.status_changed.connect((text) => {
