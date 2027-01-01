@@ -3564,7 +3564,7 @@ private void test_ctrl_enter_on_an_image_without_resources_says_so() {
     buffer.get_iter_at_offset(out at, 3);
     buffer.place_cursor(at);
 
-    assert(f.window.on_internal_link_key_pressed(Gdk.Key.Return, 0, Gdk.ModifierType.CONTROL_MASK));
+    assert(f.window.on_internal_link_key_pressed(Gdk.Key.Return, 0, HolderLinux.MainKey.mask()));
 
     assert(f.has_toast(HolderLinux.AttachmentSelection.NO_IMAGE_MESSAGE));
     f.destroy();
@@ -3849,7 +3849,7 @@ private void test_a_cards_attachments_fill_the_preview() {
     Gtk.TextIter at;
     buffer.get_iter_at_offset(out at, 3);
     buffer.place_cursor(at);
-    assert(f.window.on_internal_link_key_pressed(Gdk.Key.Return, 0, Gdk.ModifierType.CONTROL_MASK));
+    assert(f.window.on_internal_link_key_pressed(Gdk.Key.Return, 0, HolderLinux.MainKey.mask()));
     assert(wait_for_condition(() => f.preview_state() == "image"));
     f.destroy();
 }
