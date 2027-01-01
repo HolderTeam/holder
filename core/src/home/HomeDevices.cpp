@@ -104,6 +104,11 @@ void name_this_device(const fs::path& data_folder, const ThisDevice& device) {
   write_named(data_folder / kNamePath, device);
 }
 
+std::string name_of_this_device(const fs::path& data_folder) {
+  const auto device = read_named(data_folder / kNamePath);
+  return device ? device->name : "";
+}
+
 void list_this_device(
     holder::git::GitOps& git,
     const holder::model::Project& home,

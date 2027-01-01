@@ -54,11 +54,23 @@ std::optional<std::string> unless_empty(std::string text) {
   return text;
 }
 
+std::optional<HomeToJoin> result(std::optional<home::HomeToCompare> home) {
+  if (!home) return std::nullopt;
+  return HomeToJoin{
+      std::move(home->address),
+      std::move(home->server),
+      std::move(home->account),
+      std::move(home->computer),
+      std::move(home->home_code),
+  };
+}
+
 HomeInvitation result(home::InvitationProgress progress) {
   return {
       std::move(progress.id),
       name_of(progress.status),
       unless_empty(std::move(progress.code)),
+      result(std::move(progress.home)),
       unless_empty(std::move(progress.device_name)),
       progress.wrong_number,
       progress.expires_at,

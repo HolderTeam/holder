@@ -119,6 +119,7 @@ class DeviceInvitations::Attempt {
       if (progress_.status == InvitationStatus::Starting) {
         progress_.status = InvitationStatus::WaitingForDevice;
         progress_.code = invitation.code();
+        progress_.home = invitation.home();
         progress_.expires_at = expires_at;
       }
     }

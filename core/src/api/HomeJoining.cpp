@@ -56,7 +56,14 @@ HomeToJoin read_home_code(holder_context& context, std::string code) {
   return with_contract_errors([&] {
     const auto joining = read(code);
     check_home_can_go(context, joining->home().address);
-    return HomeToJoin{joining->home().address, joining->server()};
+    auto home = holder::home::to_compare(joining->home());
+    return HomeToJoin{
+        std::move(home.address),
+        std::move(home.server),
+        std::move(home.account),
+        std::move(home.computer),
+        std::move(home.home_code),
+    };
   });
 }
 

@@ -17,12 +17,21 @@ data class HomeDevice(
     val thisDevice: Boolean,
 )
 
-/** Where a scanned code would have this device join a Home. */
+/**
+ * Where a code would have a device join a Home. Show it on both devices, for the person to compare. That helps
+ * against a mistake, not against somebody else's code, which can say anything.
+ */
 data class HomeToJoin(
     /** Home's Git address. */
     val address: String,
     /** The server in that address, with any port. Show it by itself: the rest can be made to look like another's. */
     val server: String,
+    /** Whose it is on GitHub; null for another server. */
+    val account: String? = null,
+    /** What the device that shows the code calls itself; null when it hasn't said. */
+    val computer: String? = null,
+    /** The end of Home's ID, in groups of four; null when the code doesn't say. */
+    val homeCode: String? = null,
 )
 
 /** How joining a Home stands. Without a number, the other device hasn't answered yet. */

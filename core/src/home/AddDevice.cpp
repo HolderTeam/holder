@@ -1,5 +1,6 @@
 #include "home/AddDevice.h"
 
+#include "git/GitHubAccount.h"
 #include "git/RemoteAddress.h"
 #include "message/SshPublicKey.h"
 #include "text/Unicode.h"
@@ -211,6 +212,13 @@ std::string require_server(const HomeToJoin& home) {
       !std::ranges::all_of(home.server_keys, is_server_key))
     throw std::invalid_argument("not a Home another device can reach");
   return *server;
+}
+
+constexpr std::size_t kHomeCodeDigits = 12;
+
+bool is_home_code(const std::string& text) {
+  return text.size() == kHomeCodeDigits &&
+         text.find_first_not_of("0123456789abcdef") == std::string::npos;
 }
 
 // A name to show on one line. The device chose it, so anything that could hide or reorder the text
@@ -446,12 +454,24 @@ const unsigned char* SecretBytes::data() const {
   return bytes_.data();
 }
 
+HomeToCompare to_compare(const HomeToJoin& home) {
+  HomeToCompare out{home.address, require_server(home), {}, {}, {}};
+  if (const auto repository = holder::git::github_repository(home.address))
+    out.account = repository->substr(0, repository->find('/'));
+  if (!home.computer.empty()) out.computer = home.computer;
+  if (const auto& code = home.home_code; !code.empty())
+    out.home_code = code.substr(0, 4) + " " + code.substr(4, 4) + " " + code.substr(8);
+  return out;
+}
+
 DeviceInvitation::DeviceInvitation(HomeToJoin home, long long now)
     : made_at_(now),
       latest_(now) {
   require_sodium();
   home.address = holder::git::remote_for_sharing(home.address).value_or("");
   require_server(home);
+  home.computer = plain_name(home.computer);
+  if (!is_home_code(home.home_code)) home.home_code.clear();
   crypto_kx_keypair(public_key_.data(), private_key_.fill());
   randombytes_buf(secret_.fill(), SecretBytes::size());
   std::array<unsigned char, kIdBytes> id{};
@@ -465,9 +485,12 @@ DeviceInvitation::DeviceInvitation(HomeToJoin home, long long now)
       {"home", home.address},
   };
   if (!home.server_keys.empty()) code["server"] = home.server_keys;
+  if (!home.computer.empty()) code["computer"] = home.computer;
+  if (!home.home_code.empty()) code["home_code"] = home.home_code;
   code_ = code.dump();
   code_hash_ = hash(code_);
   erase(code["secret"].get_ref<std::string&>());
+  home_ = std::move(home);
 }
 
 DeviceInvitation::Request DeviceInvitation::receive_request(
@@ -604,9 +627,12 @@ DeviceJoining::DeviceJoining(const std::string& code) {
     erase(parsed.at("secret").get_ref<std::string&>());
     home_.address = parsed.at("home").get<std::string>();
     home_.server_keys = parsed.value("server", std::vector<std::string>{});
+    home_.computer = plain_name(parsed.value("computer", ""));
+    home_.home_code = parsed.value("home_code", "");
   } catch (const json::exception&) {
     throw std::invalid_argument("not a whole code");
   }
+  if (!is_home_code(home_.home_code)) home_.home_code.clear();
   server_ = require_server(home_);
   code_hash_ = hash(code);
 }

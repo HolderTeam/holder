@@ -52,10 +52,19 @@ struct RequestSocket;
 namespace holder::api {
 class TranslationPreviewJobs;
 class TagAssignments;
+struct HomeToJoin {
+  std::string address{};
+  std::string server{};
+  std::optional<std::string> account{};
+  std::optional<std::string> computer{};
+  std::optional<std::string> home_code{};
+};
+
 struct HomeInvitation {
   std::string invitation_id{};
   std::string status{};
   std::optional<std::string> code{};
+  std::optional<holder::api::HomeToJoin> home{};
   std::optional<std::string> device_name{};
   bool wrong_number{};
   std::optional<long long> expires_at{};

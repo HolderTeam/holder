@@ -99,9 +99,11 @@ Project home_to_share(holder::platform::Db& db) {
   return *home;
 }
 
-HomeToJoin described(const Project& home) {
+HomeToJoin described(const Project& home, const fs::path& data_folder) {
   HomeToJoin out;
   out.address = holder::git::remote_for_sharing(home.git_remote_url).value_or("");
+  out.computer = name_of_this_device(data_folder);
+  out.home_code = home.project_id.substr(home.project_id.rfind('-') + 1);
   if (const auto server = holder::git::ssh_server(out.address);
       server && !is_github(server->first)) {
     out.server_keys =
@@ -221,7 +223,7 @@ HomeInvitation::HomeInvitation(
       invitation_(
           [&] {
             DeviceMessages::remove_old(folder, *home_.git_remote_url, access, now);
-            return described(home_);
+            return described(home_, db_.path().parent_path());
           }(),
           now
       ),

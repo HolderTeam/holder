@@ -6,6 +6,7 @@
 #pragma once
 
 #include "git/GitCredentialProvider.h"
+#include "home/AddDevice.h"
 
 #include <chrono>
 #include <filesystem>
@@ -36,6 +37,7 @@ struct InvitationProgress {
   std::string id;
   InvitationStatus status = InvitationStatus::Starting;
   std::string code; // empty before there is one, and once it's over
+  std::optional<HomeToCompare> home; // none before there is a code
   std::string device_name;
   bool wrong_number = false;
   std::optional<long long> expires_at;

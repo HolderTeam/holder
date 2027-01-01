@@ -574,6 +574,44 @@ TEST_CASE("A device's name can't disturb the question it appears in", "[home][ad
   }
 }
 
+TEST_CASE("Both devices show the same things to compare", "[home][add-device]") {
+  const auto both = [](const HomeToJoin& home) {
+    const DeviceInvitation laptop(home, kNow);
+    const DeviceJoining phone(laptop.code());
+    const auto here = holder::home::to_compare(laptop.home());
+    const auto there = holder::home::to_compare(phone.home());
+    CHECK(here.address == there.address);
+    CHECK(here.server == there.server);
+    CHECK(here.account == there.account);
+    CHECK(here.computer == there.computer);
+    CHECK(here.home_code == there.home_code);
+    return there;
+  };
+  const auto github = both(
+      {"https://github.com/alice/home.git", {}, "Alice's\n\xE2\x80\xAElaptop", "73ded33747e5"}
+  );
+  CHECK(github.server == "github.com");
+  CHECK(github.account == "alice");
+  CHECK(github.computer == "Alice'slaptop"); // On one line, and not turned round.
+  CHECK(github.home_code == "73de d337 47e5");
+
+  const auto own = both({"https://git.example.com:8443/alice/home.git", {}, "", "not one"});
+  CHECK(own.server == "git.example.com:8443");
+  CHECK_FALSE(own.account);
+  CHECK_FALSE(own.computer);
+  CHECK_FALSE(own.home_code);
+
+  // A code can be made by anybody.
+  auto made = nlohmann::json::parse(DeviceInvitation(kHome, kNow).code());
+  made["computer"] = "a\nb";
+  made["home_code"] = "73ded33747e5\nYours";
+  const DeviceJoining phone(made.dump());
+  CHECK(phone.home().computer == "ab");
+  CHECK(phone.home().home_code.empty());
+  made["computer"] = 5;
+  CHECK_THROWS_AS(DeviceJoining(made.dump()), std::invalid_argument);
+}
+
 TEST_CASE("What a code may say", "[home][add-device]") {
   const auto code = DeviceInvitation(kHome, kNow).code();
   CHECK(code.size() < 500); // Small enough for a camera to read easily.

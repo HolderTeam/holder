@@ -34,6 +34,19 @@ public interface IMissingProjectsApi : Object {
     public abstract async void remove_project_from_device(string project_id) throws Error;
 }
 
+// What the code says of Home, for the person to compare on both screens.
+public class HomeToCompare : Object {
+    public string server { get; construct; }
+    // Whose it is on GitHub; empty for another server.
+    public string account { get; construct; }
+    public string computer { get; construct; }
+    public string home_code { get; construct; }
+
+    public HomeToCompare(string server, string account, string computer, string home_code) {
+        Object(server: server, account: account, computer: computer, home_code: home_code);
+    }
+}
+
 // How adding a device to this one's Home stands. The statuses keep the contract's names.
 public class HomeInvitationState : Object {
     public string invitation_id { get; construct; }
@@ -44,11 +57,13 @@ public class HomeInvitationState : Object {
     public string device_name { get; construct; }
     public bool wrong_number { get; construct; }
     public string message { get; construct; }
+    // Null before there is a code.
+    public HomeToCompare? home { get; construct; }
 
     public HomeInvitationState(string invitation_id, string status, string code = "", string device_name = "",
-                               bool wrong_number = false, string message = "") {
+                               bool wrong_number = false, string message = "", HomeToCompare? home = null) {
         Object(invitation_id: invitation_id, status: status, code: code, device_name: device_name,
-               wrong_number: wrong_number, message: message);
+               wrong_number: wrong_number, message: message, home: home);
     }
 }
 

@@ -4276,6 +4276,9 @@ holder_home_to_join to_c(holder_arena* arena, const contract::HomeToJoin& value)
   holder_home_to_join out{};
   out.address = copy(arena, value.address);
   out.server = copy(arena, value.server);
+  out.account = copy_text(arena, value.account);
+  out.computer = copy_text(arena, value.computer);
+  out.home_code = copy_text(arena, value.home_code);
   return out;
 }
 
