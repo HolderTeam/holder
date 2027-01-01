@@ -142,6 +142,12 @@ public class AiPanel : Object {
     }
 
     // Until it's known, nothing is sent to an online service.
+    // In the project's settings, so the page in Preferences doesn't know yet.
+    internal void project_access_changed() {
+        check_access();
+        settings.refresh_access.begin();
+    }
+
     internal void check_access() {
         access_serial++;
         cloud_allowed = !(api_client is IAiCloudAccessApi);

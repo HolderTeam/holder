@@ -369,7 +369,7 @@ internal class DelegationView : Gtk.Box {
                 extra + ", one note at a time. You can turn off online services for this project in its settings."));
         } else contents.append(caption("Small on-device models make more mistakes. Check the changes afterwards."));
         contents.append(caption("Changes save without further approval and may sync to other devices. " +
-            "Stop in the Assistant or revoke in Preferences → Privacy. Review or undo in History."));
+            "Stop in the Assistant or revoke in Preferences → Assistant. Review or undo in History."));
         if (grant.summaries())
             contents.append(caption("Holder names each card “Summary of” followed by the source title. " +
                 "It skips titles already in use under this parent. Check summaries for mistakes."));

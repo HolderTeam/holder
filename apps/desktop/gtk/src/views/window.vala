@@ -3072,7 +3072,7 @@ public class MainWindow : Adw.ApplicationWindow {
             ((!) dialog.overrides).language_changed.connect(() => {
                 workspace.automatic_translation_settings_changed();
             });
-            ((!) dialog.overrides).cloud_access_changed.connect(ai_panel.check_access);
+            ((!) dialog.overrides).cloud_access_changed.connect(ai_panel.project_access_changed);
         }
         dialog.show_category(category);
         // The guided setup opens on top, and can give the project its server.
@@ -3289,6 +3289,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void came_back() {
+        ai_run_controller.came_back();
         sync_overview.refresh.begin();
         if (!guided_setup.running) new_project_sync.try_again.begin();
     }

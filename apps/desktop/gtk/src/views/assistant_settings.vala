@@ -164,6 +164,7 @@ public class AssistantSettings : Object {
     private bool plan_enabled = false;
     private bool plan_usable = false;
     private bool plan_checked = false;
+    private bool plan_models_asked = false;
     private uint plan_models_serial = 0;
     private string? plan_account = null;
     private Gee.ArrayList<string> plan_models = new Gee.ArrayList<string>();
@@ -589,6 +590,17 @@ public class AssistantSettings : Object {
 
     // ---- Online services ----
 
+    internal async void refresh_access() {
+        if (api_client != null) yield load_access((!) api_client, refresh_serial);
+    }
+
+    // Whether any project may use online services. Until that is known, none may.
+    private bool may_go_online() {
+        if (!(api_client is IAiCloudAccessApi)) return true;
+        if (access == null) return false;
+        return ((!) access).allowed || ((!) access).projects.values.contains(true);
+    }
+
     private async void load_access(IHolderApi api, uint serial) {
         var service = api as IAiCloudAccessApi;
         if (service == null) return;
@@ -610,6 +622,7 @@ public class AssistantSettings : Object {
         never_row.active = access != null && !((!) access).allowed;
         showing_access = false;
         show_own_choices();
+        if (!plan_models_asked && plan_usable && plan_enabled && may_go_online()) load_plan_models.begin(plan_account);
     }
 
     internal void show_projects(Project[] projects) {
@@ -918,6 +931,12 @@ public class AssistantSettings : Object {
                 return;
             }
             if (had_models) plan_models_changed(plan_models);
+        }
+        // Asking for the list contacts the company.
+        plan_models_asked = may_go_online();
+        if (!plan_models_asked) {
+            plan_models_changed(plan_models);
+            return;
         }
         try {
             var listed = yield ((!) api).list_provider_plan_models(AiProviderPlanView.PROVIDER_ID);

@@ -580,7 +580,10 @@ private class FakePlanApi : AccessApi, HolderLinux.IAiProviderSessionApi {
         return new HolderLinux.AiProviderDisconnect(yield list_provider_accounts(provider), false);
     }
 
+    public int model_listings = 0;
+
     public async Gee.ArrayList<string> list_provider_plan_models(string provider) throws Error {
+        model_listings++;
         if (fail_models) throw new IOError.FAILED("Models are unavailable.");
         var models = new Gee.ArrayList<string>();
         models.add("gpt-example");
@@ -627,6 +630,26 @@ private void test_the_plan_and_the_key_rest_separately() {
     plan_switch(shown).active = true;
     assert(wait_for_condition(() => offered == null));
     assert(api.last_provider_id == "chadjeopardy-plan" && !api.last_provider_enabled);
+}
+
+private void test_never_means_the_company_is_not_even_asked_for_its_models() {
+    var api = connected_plan();
+    api.access = new HolderLinux.AiCloudAccess(false);
+    Gee.ArrayList<string>? offered = null;
+    var shown = new Shown(null);
+    shown.view.plan_models_changed.connect((models) => { offered = models; });
+    shown.view.set_api_client(api);
+    shown.refresh();
+    shown.refresh();
+    assert(offered != null && ((!) offered).is_empty && api.model_listings == 0);
+
+    // One project may use it, chosen in that project's settings.
+    var own = new Gee.HashMap<string, bool>();
+    own["a"] = true;
+    api.access = new HolderLinux.AiCloudAccess(false, own);
+    shown.view.refresh_access.begin();
+    assert(wait_for_condition(() => ((!) offered).size == 1));
+    assert(api.model_listings == 1);
 }
 
 private void test_plan_models_belong_to_the_active_account() {
@@ -795,6 +818,7 @@ public static int main(string[] args) {
     Test.add_func("/assistant_settings/failed-load", test_a_failed_load_says_so_and_keeps_the_page);
     Test.add_func("/assistant_settings/replaced-service", test_an_answer_for_another_service_is_ignored);
     Test.add_func("/assistant_settings/plan-rests", test_the_plan_and_the_key_rest_separately);
+    Test.add_func("/assistant_settings/plan-never", test_never_means_the_company_is_not_even_asked_for_its_models);
     Test.add_func("/assistant_settings/plan-models", test_plan_models_belong_to_the_active_account);
     Test.add_func("/assistant_settings/plan-accounts", test_provider_plan_sign_in_and_account_actions);
     Test.add_func("/assistant_settings/plan-sign-in", test_provider_plan_sign_in_enables_the_provider);

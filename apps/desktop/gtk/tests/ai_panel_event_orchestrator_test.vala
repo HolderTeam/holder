@@ -137,7 +137,7 @@ public class AiRunController : Object {
     public string? last_model_name = null;
 
     public int create_thread_from_prompt_calls = 0;
-    public int refresh_status_calls = 0;
+    public int look_again_calls = 0;
     public int start_model_pull_calls = 0;
     public string last_pull_model_tag = "";
 
@@ -160,8 +160,8 @@ public class AiRunController : Object {
         create_thread_from_prompt_calls++;
     }
 
-    public async void refresh_status() {
-        refresh_status_calls++;
+    public async void look_again() {
+        look_again_calls++;
     }
 
     public async void start_model_pull(string model_tag) {
@@ -329,7 +329,7 @@ private void test_ai_panel_signals_forward_to_controller_and_sink() {
     assert(controller.last_model_name == "tiny");
 
     assert(wait_for_condition(() => controller.create_thread_from_prompt_calls == 1));
-    assert(wait_for_condition(() => controller.refresh_status_calls == 1));
+    assert(wait_for_condition(() => controller.look_again_calls == 1));
     assert(wait_for_condition(() => controller.start_model_pull_calls == 1));
     assert(controller.last_pull_model_tag == "model-a");
 

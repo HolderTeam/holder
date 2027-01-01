@@ -32,6 +32,7 @@ public class AiRunController : Object {
     private bool transcript_loading = false;
     private string failed_run_prompt = "";
     private AiTranscript? failed_run_output = null;
+    private bool looking_again = false;
     private Gee.ArrayList<AiRunnerInfo> last_rendered_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public signal void status_changed(string text);
@@ -73,12 +74,39 @@ public class AiRunController : Object {
     }
 
     private void on_visibility_changed(bool visible) {
-        if (visible) refresh_status.begin();
+        if (visible) look_again.begin();
         else if (!somebody_looks()) stop_ai_polling();
     }
 
     private bool somebody_looks() {
         return panel_visible || settings_visible;
+    }
+
+    // Somebody may have installed or switched on what couldn't be reached before, so it is tried again.
+    public async void look_again() {
+        yield refresh_status();
+        var api = main_controller.get_api_client();
+        var retry = api as IAiRunnerRetryApi;
+        if (retry == null || looking_again) return;
+        looking_again = true;
+        var found = false;
+        foreach (var runner in last_rendered_runners) {
+            if (!runner.enabled || runner.runtime.available) continue;
+            try {
+                yield ((!) retry).retry_ai_runner(runner.runner_id);
+                found = true;
+            } catch (Error e) {
+                // It stays as it was shown.
+                debug("Runner %s could not be tried again: %s", runner.runner_id, e.message);
+            }
+        }
+        looking_again = false;
+        if (found && api == main_controller.get_api_client()) yield refresh_status();
+    }
+
+    // The window is looked at again, perhaps after installing something.
+    public void came_back() {
+        if (somebody_looks()) look_again.begin();
     }
 
     public async void refresh_status() {

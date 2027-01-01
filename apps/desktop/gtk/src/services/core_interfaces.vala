@@ -523,6 +523,11 @@ public interface IAiCardDecisionApi : Object {
     public abstract async Json.Array decide_ai_edit(string run_id, string body) throws Error;
 }
 
+// Looks for a model runner again. Otherwise the daemon only does so when it starts.
+public interface IAiRunnerRetryApi : Object {
+    public abstract async void retry_ai_runner(string runner_id) throws Error;
+}
+
 public interface IAiCloudAccessApi : Object {
     public abstract async AiCloudAccess get_ai_cloud_access() throws Error;
     // For every project without a choice of its own, or only for one. Null for [allowed] removes that one's choice.

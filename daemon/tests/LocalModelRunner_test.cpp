@@ -1034,6 +1034,29 @@ TEST_CASE("LocalModelRunner stop terminates spawned runner handle", "[llm]") {
   REQUIRE_NOTHROW(runner.stop());
 }
 
+#ifdef _WIN32
+constexpr auto OLLAMA = "ollama.exe";
+#else
+constexpr auto OLLAMA = "ollama";
+#endif
+
+TEST_CASE("A model runner installed later is started by a retry", "[llm]") {
+  const auto dir = std::filesystem::path(make_runner_script("")).replace_extension("later");
+  std::filesystem::create_directories(dir);
+  EnvGuard fake_env("HOLDER_MODEL_RUNNER_FAKE", "0");
+  EnvGuard host_env("HOLDER_MODEL_RUNNER_HOST", "127.0.0.1");
+  EnvGuard port_env("HOLDER_MODEL_RUNNER_PORT", "9");
+  EnvGuard bin_env("HOLDER_MODEL_RUNNER_BIN", "");
+  EnvGuard path_env("PATH", dir.string());
+
+  holder::llm::LocalModelRunner runner;
+  REQUIRE_FALSE(runner.retry().spawn_attempted);
+
+  std::filesystem::copy_file(make_runner_script("exit 0\n"), dir / OLLAMA);
+  REQUIRE(runner.retry().spawn_attempted);
+  runner.stop();
+}
+
 TEST_CASE("LocalModelRunner stop tolerates already-exited spawned process", "[llm]") {
   const std::string script = make_runner_script("exit 0\n");
 
@@ -1213,7 +1236,7 @@ TEST_CASE(
 
   holder::llm::LocalModelRunner runner;
   const auto first = runner.retry();
-  REQUIRE(first.spawn_attempted == true);
+  REQUIRE(first.spawn_attempted == false);
   REQUIRE_FALSE(first.error.empty());
   REQUIRE(first.error.find("model runner executable not found") != std::string::npos);
 

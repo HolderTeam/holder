@@ -265,7 +265,7 @@ or edit another project. Saves can sync to other devices.
 - Holder skips changed notes. A doubtful result or an answer outside the
   list is left for review.
   Check the saved tags too. An assistant can still pick the wrong allowed tag.
-- **Stop** in the Assistant or **Revoke** under **Preferences → Privacy**
+- **Stop** in the Assistant or **Revoke** under **Preferences → Assistant**
   ends permission. A request already sent can finish, but its answer is
   discarded. Blocking cloud AI for the project ends cloud delegation.
   Local MCP access is independent and exposes no delegation operations.

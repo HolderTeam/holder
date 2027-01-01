@@ -627,6 +627,18 @@ private void test_create_update_delete_ai_runner_requests() {
     assert(transport.last_method == "PATCH");
     assert(transport.last_uri.contains("/ai/runners/manual-a"));
 
+    transport.enqueue_read(200, "{\"ok\":true,\"data\":{}}");
+    bool done_retry = false;
+    client.retry_ai_runner.begin("manual-a", (obj, res) => {
+        try {
+            client.retry_ai_runner.end(res);
+            done_retry = true;
+        } catch (Error e) {
+        }
+    });
+    assert(wait_for_condition(() => done_retry));
+    assert(transport.last_method == "POST" && transport.last_uri.has_suffix("/ai/runners/manual-a/retry"));
+
     bool done_delete = false;
     client.delete_ai_runner.begin("manual-a", (obj, res) => {
         try {

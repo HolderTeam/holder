@@ -61,7 +61,7 @@ internal class AiPanelEventOrchestrator : Object {
             ai_run_controller.create_thread_from_prompt.begin();
         });
         ai_panel.status_refresh_requested.connect(() => {
-            ai_run_controller.refresh_status.begin();
+            ai_run_controller.look_again.begin();
         });
         ai_panel.error_reported.connect((title_text, details) => {
             sink.show_error(title_text, details);
