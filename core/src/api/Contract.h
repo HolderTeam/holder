@@ -4028,8 +4028,9 @@ MissingProject remove_missing_project(holder_context& context, std::string proje
 /// Home is InvalidArgument.
 ///
 /// If the Home this device made syncs, the person's other devices have it too. Both Homes sync
-/// first, which uses the network, and it is a Conflict if they can't. The other devices then follow
-/// at their next sync, and bring what they hadn't sent. That Home's repository stays on its server.
+/// first, which uses the network. If they can't, it fails without being a Conflict, and can be
+/// tried again. The other devices then follow at their next sync, and bring what they hadn't sent.
+/// That Home's repository stays on its server.
 ///
 /// If the key of the Home this device made is gone, what this device's database can still tell
 /// moves: cards, conversations, people, and what is known about attachments. The attachments
@@ -4972,8 +4973,9 @@ void name_this_device(
 
 /// Read where a code scanned from another device leads, without the network.
 /// Ask the person whether that is their own Home before joining it: what is on this device would
-/// move into it. A Conflict if this device already has this Home, or its own syncs somewhere, as
-/// that can't become part of another. What isn't one of these codes is InvalidArgument.
+/// move into it. A Conflict if this device already has this Home. Its own may sync somewhere else:
+/// use_project_as_home says what happens to it then. What isn't one of these codes is
+/// InvalidArgument.
 /// @throws Conflict, KeyringUnavailable
 HomeToJoin read_home_code(holder_context& context, std::string code);
 

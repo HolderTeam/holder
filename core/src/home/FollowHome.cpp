@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <optional>
+#include <stdexcept>
 
 namespace holder::home {
 namespace {
@@ -98,7 +99,8 @@ bool tell_other_devices(
     if (result.succeeded()) return;
     const auto why = result.pull.error_message ? result.pull.error_message
                                                : result.push.error_message;
-    throw ConflictError(
+    // Not a conflict: it can work the next time.
+    throw std::runtime_error(
         "both Homes have to sync before they can become one: " + why.value_or("try again")
     );
   };

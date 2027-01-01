@@ -3372,7 +3372,7 @@ public class MainWindow : Adw.ApplicationWindow {
             if (was_new) yield take_off_again(project);
             show_error("Your Home wasn't imported", UseMyHomeText.not_merged(e.message));
         } catch (Error e) {
-            show_error("Couldn't switch to your Home", e.message);
+            show_error("Couldn't switch to your Home yet", UseMyHomeText.not_yet(e.message));
         }
     }
 

@@ -16,11 +16,11 @@ namespace holder::home {
 // syncs both, so that nothing on the server is missed, then leaves the record for the other devices
 // and sends it. Uses the network; not while holding a lock. Does nothing if use_home has begun.
 //
-// Throws ConflictError, having moved nothing, when the server can't be reached, or when this
-// device's Home can't be moved or has gone to a third one. Once the record has left, the merge
-// happens in any case: if use_home fails now, this device follows like the others.
-// Returns whether it told them. Then the chosen Home has to be sent as soon as it has taken this
-// one in: a device that hears of it before that does all of the merging itself.
+// Throws ConflictError, having moved nothing, when this device's Home can't be moved or has gone to
+// a third one. Any other failure to sync is a std::runtime_error, and can be tried again. Once the
+// record has left, the merge happens in any case: if use_home fails now, this device follows like
+// the others. Returns whether it told them. Then the chosen Home has to be sent as soon as it has
+// taken this one in: a device that hears of it before that does all of the merging itself.
 bool tell_other_devices(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,

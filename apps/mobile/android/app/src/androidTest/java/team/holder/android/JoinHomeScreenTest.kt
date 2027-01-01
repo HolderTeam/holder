@@ -76,7 +76,7 @@ class JoinHomeScreenTest {
         step = JoinHomeStep.Joining(JoinState.WasItAdded)
         sees("Does your computer say")
         tap("Yes, It Does")
-        step = JoinHomeStep.Joining(JoinState.Switching)
+        step = JoinHomeStep.Joining(JoinState.Switching())
         sees("Finishing")
         compose.onNodeWithText("Cancel").assertDoesNotExist()
         step = JoinHomeStep.Joining(JoinState.Stopping)

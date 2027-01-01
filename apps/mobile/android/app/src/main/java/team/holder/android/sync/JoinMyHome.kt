@@ -27,8 +27,9 @@ sealed interface JoinState {
     data object WasItAdded : JoinState
     /** Home is here without its cards. From now on, it's finished even if the app is closed. */
     data class Fetching(val trouble: String? = null) : JoinState
-    /** The cards are here, and it becomes this phone's Home. That can't be stopped halfway. */
-    data object Switching : JoinState
+    /** The cards are here, and it becomes this phone's Home. That can't be stopped halfway, only between tries: if
+     * this phone's own Home syncs, its other devices are told first, which needs the network. */
+    data class Switching(val trouble: String? = null) : JoinState
     /** The person cancelled, and Home and its key are being removed again. */
     data object Stopping : JoinState
     data object Joined : JoinState
@@ -162,13 +163,25 @@ suspend fun joinMyHome(
             }
             pause(LOOK_EVERY_MS)
         }
-        report(JoinState.Switching)
-        try {
-            withContext(Dispatchers.IO) { steps.useAsHome(home) }
-        } catch (error: ConflictException) {
-            // Left as it was found: a second Home among the projects would only confuse.
-            if (home !in before) removeAgain()
-            throw error
+        report(JoinState.Switching())
+        var switched = false
+        while (!switched) {
+            try {
+                withContext(Dispatchers.IO) {
+                    steps.useAsHome(home)
+                    switched = true
+                }
+            } catch (error: ConflictException) {
+                // Left as it was found: a second Home among the projects would only confuse.
+                if (home !in before) removeAgain()
+                throw error
+            } catch (error: Exception) {
+                if (switched) break // A cancel meanwhile came too late: it's this phone's Home now.
+                currentCoroutineContext().ensureActive()
+                if (!canPass(error)) throw error
+                report(JoinState.Switching(reasonOf(error)))
+                pause(LOOK_EVERY_MS)
+            }
         }
         report(JoinState.Joined)
     } catch (error: Exception) {

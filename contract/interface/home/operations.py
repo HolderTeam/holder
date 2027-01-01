@@ -88,8 +88,8 @@ def register(contract: Contract) -> None:
         """Read where a code scanned from another device leads, without the network.
 
         Ask the person whether that is their own Home before joining it: what is on this device would move into it. A
-        Conflict if this device already has this Home, or its own syncs somewhere, as that can't become part of
-        another. What isn't one of these codes is InvalidArgument.
+        Conflict if this device already has this Home. Its own may sync somewhere else: use_project_as_home says what
+        happens to it then. What isn't one of these codes is InvalidArgument.
         """
 
     @contract.core_operation(errors=[AccessDenied, Conflict, KeyringUnavailable])

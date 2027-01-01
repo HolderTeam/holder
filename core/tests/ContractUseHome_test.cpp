@@ -571,7 +571,7 @@ TEST_CASE("A Home that can't be moved is left alone", "[contract][projects][home
     });
   }
   phone.open(world.laptop.file_of(home));
-  CHECK_THROWS_AS(phone.use_as_home(home), contract::Conflict);
+  CHECK_THROWS(phone.use_as_home(home));
   CHECK(phone.is_home(phone.first_home));
   CHECK_FALSE(phone.is_home(home));
   CHECK(fs::exists(own.root_path));
@@ -1930,7 +1930,7 @@ TEST_CASE(
     holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7);
   });
   fs::rename(world.dir / "server/phone-home.git", world.dir / "server/away.git");
-  CHECK_THROWS_AS(laptop.use_as_home(world.other), contract::Conflict);
+  CHECK_THROWS(laptop.use_as_home(world.other));
   CHECK(laptop.is_home(world.kept));
   fs::rename(world.dir / "server/away.git", world.dir / "server/phone-home.git");
   CHECK_THROWS_AS(laptop.use_as_home(world.other), contract::Conflict);

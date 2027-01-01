@@ -23,13 +23,16 @@ import team.holder.android.sync.sinceBoot
 import team.holder.android.ui.githubErrorMessage
 
 /** What the screen for joining Home from another device shows. */
+/** This phone's Home before it joins another, and how many cards it has, if that's known. */
+data class OwnHome(val cards: Int?, val syncs: Boolean)
+
 sealed interface JoinHomeStep {
     data object Start : JoinHomeStep
     /** [hint] is about what the camera saw last. */
     data class Scanning(val hint: String? = null) : JoinHomeStep
     /** Where the code leads, to compare with what the computer shows. [cards] are in this phone's
      * own Home, and would move; null when they can't be counted. */
-    data class IsItYours(val home: HomeToJoin, val cards: Int?) : JoinHomeStep
+    data class IsItYours(val home: HomeToJoin, val cards: Int?, val ownSyncs: Boolean = false) : JoinHomeStep
     data class SignIn(val owner: String, val error: String? = null) : JoinHomeStep
     data class Checking(val what: String) : JoinHomeStep
     /** GitHub has to be changed first, at [url] if that's known. */
@@ -107,7 +110,7 @@ class JoinHomeFlow(
     private val read: (code: String) -> HomeToJoin,
     private val access: suspend (owner: String, repo: String, signIn: Boolean) -> HomeAccess,
     private val join: suspend (code: String, scannedAt: Long, wasAdded: suspend () -> Unit, report: (JoinState) -> Unit) -> Unit,
-    private val homeCards: () -> Int?,
+    private val ownHome: () -> OwnHome?,
     /** This phone's public key, as a line to paste. */
     private val key: () -> String,
     /** Keeps the code while Android may close the app: during the sign-in in a browser, or while the person adds the key. */
@@ -143,8 +146,8 @@ class JoinHomeFlow(
             code = text
             scannedAt = at
             saidKeyIsThere = false
-            val cards = withContext(Dispatchers.IO) { runCatching { homeCards() }.getOrNull() }
-            steps.value = JoinHomeStep.IsItYours(found, cards)
+            val own = withContext(Dispatchers.IO) { runCatching { ownHome() }.getOrNull() }
+            steps.value = JoinHomeStep.IsItYours(found, own?.cards, own?.syncs == true)
         } catch (_: InvalidArgumentException) {
             notOne = text
             steps.value = JoinHomeStep.Scanning("That isn't a code from Holder. On your computer, choose Add your phone.")
@@ -233,7 +236,9 @@ class JoinHomeFlow(
     /** Home is here, but its cards don't come. What came of it goes again, which waits for a fetch to end. */
     fun giveUp() {
         val joining = work
-        if ((steps.value as? JoinHomeStep.Joining)?.state !is JoinState.Fetching || joining == null) return
+        val state = (steps.value as? JoinHomeStep.Joining)?.state
+        val waits = state is JoinState.Fetching || (state is JoinState.Switching && state.trouble != null)
+        if (!waits || joining == null) return
         steps.value = JoinHomeStep.Joining(JoinState.Stopping)
         joining.cancel(JoiningGivenUp())
         work = scope.launch {
