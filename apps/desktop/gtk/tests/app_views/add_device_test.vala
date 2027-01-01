@@ -181,7 +181,13 @@ private void test_why_a_phone_was_not_added_is_said() {
     foreach (var status in new string[] { "expired", "wrong_numbers", "two_devices", "cancelled", "failed" }) {
         f.api.becomes(status, "", false, "Home is locked");
         assert(wait_for_condition(() => f.dialog.again_btn.visible));
-        assert(wait_for_condition(() => f.dialog.again_btn.has_focus));
+        if (status == "two_devices") {
+            // An Enter meant for the number would hide the warning.
+            av_settle();
+            assert(!f.dialog.again_btn.has_focus);
+        } else {
+            assert(wait_for_condition(() => f.dialog.again_btn.has_focus));
+        }
         assert(f.dialog.note_text == HolderLinux.AddDeviceText.ended(f.api.now));
         assert(!f.dialog.qr.visible && !f.dialog.number.visible && !f.dialog.done_btn.visible);
         f.api.becomes("waiting_for_device");

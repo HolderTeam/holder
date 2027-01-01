@@ -43,8 +43,21 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
     public HolderLinux.GitHubRemovalResult removal = new HolderLinux.GitHubRemovalResult("removed", false, 2);
     public HolderLinux.GitHubContributorList people = new HolderLinux.GitHubContributorList();
 
+    // Holds every answer until it's false again, and leaves the main loop free to animate.
+    public bool slow = false;
+    public int late_answers = 0;
+    private async void late() {
+        if (!slow) return;
+        while (slow) {
+            Timeout.add(10, late.callback);
+            yield;
+        }
+        late_answers++;
+    }
+
     private async void answer(string call) throws Error {
         calls.add(call);
+        yield late();
         do {
             Idle.add(answer.callback);
             yield;
@@ -53,6 +66,7 @@ internal class FakeGitHubApi : MainControllerFakeApi, HolderLinux.IGitHubSharing
     }
 
     public async HolderLinux.GitHubAccountState get_github_account() throws Error {
+        yield late();
         return new HolderLinux.GitHubAccountState(login);
     }
     public async void sign_out_of_github() throws Error {

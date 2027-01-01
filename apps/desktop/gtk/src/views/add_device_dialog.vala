@@ -285,7 +285,8 @@ internal class AddDeviceDialog : Adw.Dialog {
         }
         // So that Enter presses it.
         if (before != latest.status && done_btn.visible) done_btn.grab_focus();
-        else if (before != latest.status && again_btn.visible) again_btn.grab_focus();
+        // Not over a warning: they may still be typing the number, and wouldn't read it.
+        else if (before != latest.status && again_btn.visible && latest.status != "two_devices") again_btn.grab_focus();
     }
 
     private void show_to_compare(string[] facts) {
