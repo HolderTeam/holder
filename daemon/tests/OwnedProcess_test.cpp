@@ -94,6 +94,20 @@ TEST_CASE("A program that won't end is made to, with what it started", "[llm]") 
   CHECK(ends(child));
 }
 
+TEST_CASE("What a program leaves behind is ended too", "[llm]") {
+  const Program program;
+  auto owned = std::make_unique<OwnedProcess>("/bin/sh", program.arguments("exit 0"), 30s);
+  const auto [it, child] = program.pids();
+  SECTION("when it's asked to end") {}
+  SECTION("when it had crashed") {
+    REQUIRE(::kill(it, SIGKILL) == 0);
+    CHECK(runs(child));
+  }
+  owned.reset();
+  CHECK(ends(it));
+  CHECK(ends(child));
+}
+
 TEST_CASE("A program outlives the thread that had it started", "[llm]") {
   const Program program;
   std::unique_ptr<OwnedProcess> owned;

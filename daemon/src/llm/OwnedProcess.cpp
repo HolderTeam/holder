@@ -58,6 +58,7 @@ class Family {
   void ask(bp::process&) {
     if (job_) TerminateJobObject(job_, 1);
   }
+  void end_the_rest(bp::process&) {} // Closing the job does.
   void make(bp::process& process) {
     boost::system::error_code ignored;
     process.terminate(ignored);
@@ -96,6 +97,8 @@ class Family {
   }
 
   void ask(bp::process& process) { (void)::kill(process.id(), SIGTERM); }
+  // What the program left behind is still in its group.
+  void end_the_rest(bp::process& process) { (void)::kill(-process.id(), SIGKILL); }
   void make(bp::process& process) {
     (void)::kill(-process.id(), SIGKILL);
     boost::system::error_code ignored;
@@ -133,17 +136,17 @@ OwnedProcess::OwnedProcess(
     lock.unlock();
 
     boost::system::error_code ignored;
-    if (!process->running(ignored)) return;
-    family.ask(*process);
+    if (process->running(ignored)) family.ask(*process);
     const auto until = std::chrono::steady_clock::now() + patience;
     while (process->running(ignored)) {
       if (std::chrono::steady_clock::now() >= until) {
         spdlog::warn("{} didn't end when asked, so it was made to.", program.string());
         family.make(*process);
-        return;
+        break;
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    family.end_the_rest(*process);
   });
   try {
     outcome.get();
