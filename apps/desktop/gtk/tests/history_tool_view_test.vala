@@ -287,6 +287,8 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
     }
     public int assignment_calls = 0;
     public bool hold_assignments = false;
+    public bool newer_plan = false;
+    public bool repeat_page = false;
     private SourceFunc? resume = null;
 
     public void finish_assignments() {
@@ -301,6 +303,13 @@ private class FakeProjectHistoryApi : FakeHistoryApi, HolderLinux.IProjectHistor
         if (hold_assignments) {
             resume = list_assignments.callback;
             yield;
+        }
+        if (newer_plan && (cursor == "" || repeat_page)) {
+            return new HolderLinux.AssignmentPage({
+                new HolderLinux.AssistantAssignment("newer", "Another model", "alex", 11, {
+                    new HolderLinux.AssignmentChange("tag", "c", "", "added", "other-save", "", "")
+                })
+            }, "before-newer");
         }
         if (cursor == "older") {
             return new HolderLinux.AssignmentPage({
@@ -954,6 +963,63 @@ private void test_delegated_tags_group_original_saves() {
     assert(wait_for_condition(() => api.preview_calls == 1));
     assert(history_has_label_containing(view.widget, "Invoice · Remove #garden"));
     assert(api.undo_calls == 0);
+}
+
+private void test_open_one_delegated_assignment() {
+    var api = new FakeProjectHistoryApi() { delegated = true, newer_plan = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    var selection = new Gtk.SingleSelection(projects);
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    view.set_api_client(api);
+    view.bind_context(selection, new Gtk.SingleSelection(cards));
+    assert(!view.prepare_assignment("other", "example"));
+    assert(view.prepare_assignment("p1", "example"));
+    view.set_tool_visible(true);
+    assert(wait_for_condition(() => history_find_label(view.widget, "#garden") != null));
+    assert(api.assignment_calls == 2 && api.project_history_calls == 0);
+    assert(!history_has_label_containing(view.widget, "Another model"));
+    assert(((!) history_find_expander(view.widget, "Inspect changes")).expanded);
+    assert(!((!) history_find_button(view.widget, "Load older activity")).visible);
+    assert(history_find_button(view.widget, "Undo selected…") != null);
+    assert(api.preview_calls == 0 && api.undo_calls == 0);
+    ((!) history_find_button(view.widget, "Show all assignments")).clicked();
+    assert(wait_for_condition(() => history_has_label_containing(view.widget, "Another model")));
+    assert(((!) history_find_dropdown(view.widget)).selected == 7);
+    assert(api.assignment_calls == 3 && api.compare_history_calls == 4);
+    assert(!history_has_label_containing(view.widget, "#garden"));
+
+    // A missing ID must never open another entry or offer to undo it.
+    assert(view.prepare_assignment("p1", "gone"));
+    view.set_tool_visible(true);
+    assert(wait_for_condition(() => history_has_label_containing(view.widget, "This assignment is unavailable")));
+    assert(history_find_button(view.widget, "Undo assignment…") == null);
+    assert(api.compare_history_calls == 4);
+    api.repeat_page = true;
+    view.refresh();
+    assert(wait_for_condition(() => history_has_label_containing(view.widget, "Assignment history unavailable")));
+    assert(api.assignment_calls == 7);
+}
+
+private void test_leave_while_finding_assignment() {
+    var api = new FakeProjectHistoryApi() { delegated = true, newer_plan = true, hold_assignments = true };
+    var projects = new GLib.ListStore(typeof(HolderLinux.Project));
+    projects.append(new HolderLinux.Project("p1", "Home", "plain_git", "/tmp/p1", 1, 1));
+    projects.append(new HolderLinux.Project("p2", "Work", "plain_git", "/tmp/p2", 1, 1));
+    var selection = new Gtk.SingleSelection(projects);
+    var cards = new GLib.ListStore(typeof(HolderLinux.CardSummary));
+    var view = new HolderLinux.HistoryToolView(HolderLinux.HistoryPart.PROJECT);
+    view.set_api_client(api);
+    view.bind_context(selection, new Gtk.SingleSelection(cards));
+    assert(view.prepare_assignment("p1", "example"));
+    view.set_tool_visible(true);
+    assert(wait_for_condition(() => api.assignment_calls == 1));
+    selection.selected = 1;
+    api.finish_assignments();
+    assert(wait_for_condition(() => api.project_history_calls == 1));
+    assert(api.assignment_calls == 1 && api.compare_history_calls == 0);
+    assert(history_find_expander(view.widget, "Inspect changes") == null);
 }
 
 private void test_project_assignments_inspect_only_recorded_saves() {
@@ -2042,6 +2108,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/history-tool/delegated-summaries", test_summary_creation_undo_requires_trash_selection);
     Test.add_func("/holder/history-tool/delegated-links", test_delegated_links_show_both_ends);
     Test.add_func("/holder/history-tool/delegated-tags", test_delegated_tags_group_original_saves);
+    Test.add_func("/holder/history-tool/inspect-assignment", test_open_one_delegated_assignment);
+    Test.add_func("/holder/history-tool/leave-assignment", test_leave_while_finding_assignment);
     Test.add_func("/holder/history-tool/assignments", test_project_assignments_inspect_only_recorded_saves);
     Test.add_func("/holder/history-tool/restore-refresh", test_history_restores_selected_version_and_refreshes);
     Test.add_func("/holder/history-tool/load-older-page", test_history_loads_older_page);

@@ -344,10 +344,16 @@ unchanged. Check the results for mistakes before relying on them.
 
 ### Inspect an Assistant assignment
 
-Select the project without selecting an individual card. Open **History** and
-choose **Assistant assignments** from the filter. Each newly approved
-**Plan changes** selection or delegated assignment appears once, even
-after a retry or restart.
+When delegated work ends, choose **Inspect changes** in the Assistant to
+open that assignment in project **History**. If you are in another project,
+return to the one named in the Assistant first. The shortcut keeps your
+card selected. Opening the record reads local history and leaves the
+changes in place until you explicitly confirm an undo.
+
+Choose **Show all assignments** to see the other records. You can also
+open project **History** and choose **Assistant assignments** from the
+filter, including after a restart. Each approved **Plan changes** selection
+or delegated assignment appears once, even after a retry.
 The entry shows the assistant, the local profile that approved the work,
 when it was approved and how many changes and distinct cards were saved.
 

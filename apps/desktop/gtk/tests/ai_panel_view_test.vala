@@ -881,7 +881,8 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
         assert(grant.confirmation == "token");
         launches++;
         grant.status = "completed";
-        grant.changed = 1;
+        grant.processed = grant.card_ids.length;
+        grant.calls = grant.changed = 1;
         return grant;
     }
 
@@ -1012,6 +1013,14 @@ private void exercise_destination_picker(bool allow, bool summaries, bool too_lo
     assert(api.launches == (allow ? 1 : 0) && panel.cloud_notice_seen == allow);
     if (allow) {
         assert(api.grant.kind == kind && api.grant.target_id == "c2");
+        var inspect = (!) find_button_with_label(panel.widget, "Inspect changes");
+        assert(inspect.visible);
+        assert(((!) find_label_with_prefix(panel.widget, "Garden · Completed")).label.contains("1 saved · 1 call"));
+        string inspected = "";
+        panel.assignments.inspect_requested.connect((project, id) => { inspected = project + "/" + id; });
+        inspect.clicked();
+        assert(inspected == (summaries ? "home/summaries" : "home/links"));
+        assert(api.launches == 1);
         assert(api.grant.card_ids.length == (too_long ? 2 : 1) && api.grant.card_ids[0] == "c1");
     }
     window.destroy();
@@ -1041,6 +1050,26 @@ private void test_assignment_permission_survives_project_selection() {
     revoke.clicked();
     settle();
     assert(api.revoked == "task" && !panel.assignments.busy() && !revoke.visible);
+    var inspect = (!) find_button_with_label(panel.widget, "Inspect changes");
+    assert(!inspect.visible);
+    assert(find_label_with_prefix(panel.widget, "Open “Garden”") != null);
+    int inspections = 0;
+    panel.assignments.inspect_requested.connect((project, assignment) => {
+        assert(project == "p" && assignment == "task");
+        inspections++;
+    });
+    inspect.clicked();
+    assert(inspections == 0);
+    panel.set_access_project("p");
+    assert(inspect.visible);
+    inspect.clicked();
+    assert(inspections == 1 && api.launches == 0 && !panel.cloud_notice_seen);
+    api.grant.status = "locked";
+    panel.assignments.refresh.begin();
+    settle();
+    assert(!inspect.visible);
+    inspect.clicked();
+    assert(inspections == 1);
 }
 
 private class FakePlanTargetApi : MainControllerFakeApi, HolderLinux.IAiProviderSessionApi,

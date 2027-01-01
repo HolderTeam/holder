@@ -8,12 +8,15 @@ internal class DelegationView : Gtk.Box {
     private Gtk.Label progress = caption("");
     private Gtk.Button stop = new Gtk.Button.with_label("Stop");
     private Gtk.Button resume = new Gtk.Button.with_label("Resume…");
+    private Gtk.Button inspect = new Gtk.Button.with_label("Inspect changes");
+    private Gtk.Label other_project = caption("");
     private uint poll;
     private uint serial;
     private bool launching;
     private bool unavailable;
     private Gee.Map<string, string> note_titles = new Gee.HashMap<string, string>();
-    public string? project_id;
+    public string? project_id { get; set; }
+    public signal void inspect_requested(string project_id, string assignment_id);
     public signal void failed(string message);
     public signal void cloud_confirmed();
     public signal void saved(string project_id);
@@ -28,7 +31,24 @@ internal class DelegationView : Gtk.Box {
         resume.clicked.connect(() => {
             if (current != null) confirm.begin((!) current);
         });
-        append(NarrowLayout.wrapping_row({stop, resume}));
+        inspect.tooltip_text = "Review this assignment and its undo options in project History";
+        inspect.clicked.connect(() => {
+            var grant = current;
+            if (grant != null && !grant.active() && grant.project_id == project_id)
+                inspect_requested(grant.project_id, grant.assignment_id);
+        });
+        append(NarrowLayout.wrapping_row({stop, resume, inspect}));
+        append(other_project);
+        notify["project-id"].connect(update_inspection);
+    }
+
+    private void update_inspection() {
+        var grant = current;
+        bool finished = grant != null && !grant.active();
+        inspect.visible = finished && grant.project_id == project_id;
+        other_project.visible = finished && !inspect.visible;
+        if (other_project.visible)
+            other_project.label = "Open “%s” to inspect this assignment.".printf(grant.project_name);
     }
 
     public void set_client(IHolderApi? client) {
@@ -76,14 +96,15 @@ internal class DelegationView : Gtk.Box {
         unavailable = false;
         var previous = current;
         current = grant;
+        update_inspection();
         visible = grant != null;
         if (grant != null) {
-            progress.label = "%s · %s · %d of %d checked · %d saved · %d calls".printf(
+            string calls = grant.calls == 1 ? "1 call" : "%d calls".printf(grant.calls);
+            progress.label = "%s · %s · %d of %d checked · %d saved · %s".printf(
                 grant.project_name, AssignmentPermission.outcome(grant.status, grant.kind), grant.processed,
-                grant.card_ids.length, grant.changed, grant.calls);
+                grant.card_ids.length, grant.changed, calls);
             if (grant.links()) progress.label += "\nLinks to “" + grant.target_title + "”";
             if (grant.summaries()) progress.label += "\nSummaries under “" + grant.target_title + "”";
-            if (!grant.active()) progress.label += "\nInspect changes and undo in History → Assistant assignments.";
             progress.tooltip_text = description(grant);
             stop.visible = grant.active();
             resume.visible = grant.status == "locked";

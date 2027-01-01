@@ -987,6 +987,10 @@ public class WorkspacePane : Object {
         languages.offers_gpu = PLATFORM == "darwin";
         ai_panel = new AiPanel();
         ai_panel.follow_scheme_of(editor_buffer);
+        ai_panel.assignments.inspect_requested.connect((project, assignment) => {
+            if (toolbox.project_history_tool.prepare_assignment(project, assignment))
+                show_place("history");
+        });
         languages.translations_updated.connect(asset_preview.update_translation_languages);
         languages.automatic_translation_settings_changed.connect(() => {
             automatic_translation_settings_changed();

@@ -320,6 +320,19 @@ private void test_the_window_keeps_both_in_view() {
     f.destroy();
 }
 
+private void test_an_assignment_opens_its_projects_history() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    workspace.ai_panel.assignments.inspect_requested("p-other", "example");
+    assert(workspace.open_place == null);
+    workspace.ai_panel.assignments.inspect_requested("p1", "example");
+    assert(workspace.open_place == "history");
+    assert(f.controller().selected_card_id() == "c1");
+    f.destroy();
+}
+
 private void test_a_place_stays_until_something_is_chosen() {
     var f = new WindowFixture();
     f.open_loaded();
@@ -389,6 +402,7 @@ internal void register_project_places_tests() {
     av_add_test("/app_views/project_places/pinned", test_a_pinned_place_stays_above_the_card);
     av_add_test("/app_views/project_places/low_window", test_a_low_window_shows_the_place_alone);
     av_add_test("/app_views/project_places/window_pinned", test_the_window_keeps_both_in_view);
+    av_add_test("/app_views/project_places/inspect_assignment", test_an_assignment_opens_its_projects_history);
     av_add_test("/app_views/project_places/stays", test_a_place_stays_until_something_is_chosen);
 }
 
