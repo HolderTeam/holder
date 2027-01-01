@@ -121,6 +121,7 @@ add_executable(holder_daemon_tests
   StaticRoutes_test.cpp
   HttpRunner_test.cpp
   LocalModelRunner_test.cpp
+  OwnedProcess_test.cpp
   PathDiscovery_test.cpp
   Session_test.cpp
   CloudQuota_test.cpp
@@ -199,6 +200,7 @@ add_executable(holder_daemon_tests
   ../src/ai/TitleText.cpp
   ../src/ai/AiLocalModelConfigRepo.cpp
   ../src/llm/LocalModelRunner.cpp
+  ../src/llm/OwnedProcess.cpp
   ../src/llm/LocalRunnerClient.cpp
   ../src/llm/ExecutorRunnerClient.cpp
   ../src/llm/RunnerModelRef.cpp

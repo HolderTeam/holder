@@ -2,6 +2,7 @@
 #include "ai/AssistantTools.h"
 #include "core/ActivityTracker.h"
 #include "llm/ChatTurn.h"
+#include "llm/OwnedProcess.h"
 
 #include <curl/curl.h>
 #include <spdlog/spdlog.h>
@@ -10,7 +11,6 @@
 #include <boost/beast/core.hpp>
 #include <boost/beast/http.hpp>
 #include <boost/process/v2/environment.hpp>
-#include <boost/process/v2/process.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -144,12 +144,6 @@ std::vector<LocalModel> parse_models(const std::string& body) {
 }
 
 } // namespace
-
-struct LocalModelRunner::RunnerProcess {
-  std::mutex mu;
-  boost::asio::io_context ioc;
-  std::optional<boost::process::v2::process::handle_type> handle;
-};
 
 LocalModelRunner::LocalModelRunner()
     : host_(getenv_or("HOLDER_MODEL_RUNNER_HOST", "127.0.0.1")),
@@ -811,15 +805,12 @@ bool LocalModelRunner::try_spawn(std::string* error) {
   }
 
   try {
-    if (!process_) {
-      process_ = std::make_unique<RunnerProcess>();
-    }
-    boost::process::v2::process proc(process_->ioc.get_executor(), exe_path, {"serve"});
-    auto handle = proc.detach();
-    {
-      std::lock_guard<std::mutex> lock(process_->mu);
-      process_->handle = std::move(handle);
-    }
+    std::lock_guard<std::mutex> lock(process_mu_);
+    if (stopped_) return false;
+    process_ = std::make_unique<OwnedProcess>(
+        std::filesystem::path(exe_path.native()),
+        std::vector<std::string>{"serve"}
+    );
     spdlog::info("Spawned model runner: {}", exe_path.string());
     return true;
   } catch (const std::exception& ex) {
@@ -917,30 +908,14 @@ void LocalModelRunner::probe(bool allow_spawn) {
 }
 
 void LocalModelRunner::stop() {
-  if (!process_) {
-    return;
-  }
-
-  std::optional<boost::process::v2::process::handle_type> handle;
+  std::unique_ptr<OwnedProcess> process;
   {
-    std::lock_guard<std::mutex> lock(process_->mu);
-    handle = std::move(process_->handle);
+    std::lock_guard<std::mutex> lock(process_mu_);
+    stopped_ = true;
+    process = std::move(process_);
   }
-  if (!handle.has_value()) {
-    return; // LCOV_EXCL_LINE
-  }
-
-  boost::system::error_code ec;
-  auto& proc = handle.value();
-  boost::process::v2::native_exit_code_type exit_status{};
-  proc.terminate(exit_status, ec);
-  // OS/process-specific termination error path is non-deterministic in unit tests.
-  // LCOV_EXCL_START
-  if (ec) {
-    spdlog::warn("Failed to terminate local model runner: {}", ec.message());
-    return;
-  }
-  // LCOV_EXCL_STOP
+  if (!process) return;
+  process.reset();
   spdlog::info("Local model runner terminated.");
 }
 
