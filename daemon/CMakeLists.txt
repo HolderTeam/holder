@@ -544,6 +544,7 @@ add_executable(holderd
   src/git/ExecutorGitOps.cpp
   src/git/GitHelper.cpp
   src/git/HelperRemoteGit.cpp
+  src/sync/NewCommits.cpp
   src/sync/ProjectSyncWorker.cpp
   src/storage/S3SigV4.cpp
   src/storage/S3CompatibleProvider.cpp

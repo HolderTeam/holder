@@ -152,6 +152,8 @@ add_executable(holder_daemon_tests
   HolderCtlExport_test.cpp
   HolderCtlEnsure_test.cpp
   ActivityTracker_test.cpp
+  ShownProject_test.cpp
+  NewCommits_test.cpp
   DaemonIdleExit_test.cpp
   DetachedProcess_test.cpp
   MilestoneDateTime_test.cpp
@@ -272,6 +274,7 @@ add_executable(holder_daemon_tests
   ../src/api/Session.cpp
   ../src/git/ExecutorGitOps.cpp
   ../src/git/HelperRemoteGit.cpp
+  ../src/sync/NewCommits.cpp
   ../src/sync/ProjectSyncWorker.cpp
   ../src/storage/S3SigV4.cpp
   ../src/storage/S3CompatibleProvider.cpp
