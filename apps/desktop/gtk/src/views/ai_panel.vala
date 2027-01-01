@@ -635,7 +635,8 @@ public class AiPanel : Object {
             cloud_notice.label = !cloud_allowed
                 ? "Online services are turned off for this project. Change that in its settings or in Preferences, or choose a model on this computer."
                 : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
-                   + "The assistant may search this project and send relevant card contents, names, meeting details and promises to the provider. "
+                   + "The assistant may search this project and send the provider relevant card contents, names, "
+                   + "meetings, promises, milestones and attachment names. This can include the dates and types of changes to a card. "
                    + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
                    + "Suggest edit sends the open card’s saved title and body to this provider. "
                    + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "

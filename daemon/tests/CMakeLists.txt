@@ -89,6 +89,7 @@ add_executable(holder_daemon_tests
   AiRunQueryRoutes_test.cpp
   HttpAiRunEvents_test.cpp
   PersonLookups_test.cpp
+  CardCatchUp_test.cpp
   AiTagAssignments_test.cpp
   HttpAiRunnerPullEvents_test.cpp
   HttpAiRunnerPullRoutes_test.cpp
@@ -211,6 +212,7 @@ add_executable(holder_daemon_tests
   ../src/api/McpCreation.cpp
   ../src/api/McpEndpoint.cpp
   ../src/api/ProjectLookups.cpp
+  ../src/api/CardCatchUp.cpp
   ../src/api/GeneratedRoutes.cpp
   ../src/api/Health.cpp
   ../src/api/LocationRead.cpp

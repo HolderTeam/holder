@@ -1109,7 +1109,11 @@ TEST_CASE(
     } else {
       CHECK(request.at("tools").at(0).at("type") == "namespace");
       const auto& offered = request.at("tools").at(0).at("tools");
-      REQUIRE(offered.size() == 6);
+      REQUIRE(offered.size() == 7);
+      CHECK(std::any_of(offered.begin(), offered.end(), [](const Json& tool) {
+        return tool.at("name") == "catch_up_card" &&
+               tool.at("parameters").at("required") == Json::array({"card_id"});
+      }));
       const auto person = std::find_if(offered.begin(), offered.end(), [](const Json& tool) {
         return tool.at("name") == "lookup_person";
       });

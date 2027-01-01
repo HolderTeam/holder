@@ -34,10 +34,11 @@ more memory. Other local models can still answer using the supplied context.
 
 To use a cloud assistant, select the provider in Intelligence and send a
 prompt. On first use, Holder explains that the provider receives the prompt
-and the open card’s ID, and may receive relevant card contents, names,
-meeting details and promises from the current project. Lookups can use
-additional requests. There are no per-card prompts or project approvals.
-Holder does not run cloud lookups in the background.
+and the open card’s ID. It may also receive relevant card contents, names,
+meetings, promises, milestones, attachment names and the dates and types
+of card changes from the current project. Lookups can use additional
+requests. There are no per-card prompts or project approvals. Holder does
+not run cloud lookups in the background.
 
 To keep cards away from cloud assistants, open **Preferences → Assistant** and
 turn on **Never use online services**. One project can have it differently, in
@@ -67,8 +68,8 @@ During a run, the assistant can search cards, list recent cards, read a
 card and follow links or backlinks. Card and link lookups accept an ID
 or a unique exact title among live cards in this project. IDs take
 precedence. If several cards share a title, the assistant can search
-for their IDs. The daemon fixes the project and rejects writes. Each
-lookup returns at most five matches or one card with up to 8 KiB of
+for their IDs. The daemon fixes the project and rejects writes. Searches
+and lists return up to five matches. A card read returns up to 8 KiB of
 text. The run allows six lookups and up to 32 KiB of results.
 Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
@@ -104,6 +105,36 @@ omissions. Results include the matched name, short descriptions, outcomes,
 relevant dates and source card titles and IDs. The assistant can cite those
 sources as `[[card_id]]`. The lookup omits card bodies, identity IDs and
 the list of participants. Reading a card takes a separate lookup.
+
+### Where was I with the renovation?
+
+Open the starting card or give its exact title in **Ask**. Try “Where
+was I with the renovation? What did I decide and what is still open?
+Show me the sources.” The assistant can use `catch_up_card` for one live
+card, then read the current text or check relevant neighbours separately.
+Each follow-up uses another lookup. Sources open as `[[card_id]]` links.
+
+The lookup returns up to five items in each section.
+
+- **Milestones** show outstanding work first, including undated tasks,
+  followed by other outcomes. Each group lists recent updates first.
+  Short descriptions and up to five dates distinguish starts, ends,
+  due dates, recorded occurrences and resolutions. A booking alone or a
+  file name cannot establish completion or the next due date.
+- **History** gives the type and time of recent changes to this card.
+  A merge records activity without identifying who did the work. The
+  tool omits Git authors, commit messages and text from old versions.
+- **Attachments** show the names and types of recently updated resources
+  on this card. File contents and extracted text stay out of the lookup.
+- **Related cards** include titles, IDs and how each card is connected.
+  Holder considers the parent, the five most recently updated children
+  and up to five direct links in each direction, newest links first.
+  It removes duplicates and shows the most recently updated cards first.
+  It stops there, even if a linked card has further links.
+
+`more` lists sections with additional results or a limited history scan.
+`unavailable` lists sections Holder could not read. `truncated` flags
+shortened fields or omitted dates. The assistant is asked to explain gaps.
 
 ### If Git locks the project
 

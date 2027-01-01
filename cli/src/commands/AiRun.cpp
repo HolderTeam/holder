@@ -158,7 +158,8 @@ int command_ai_run(const holder::core::Paths& paths, int argc, char* argv[]) {
     std::cout << usage
               << "\nStream answer text to stdout. --json emits one JSON object per event.\n"
                  "With --project the selected provider can receive relevant card contents, "
-                 "names, meeting details and promises from that project. "
+                 "names, meetings, promises, milestones, attachment names and the dates and "
+                 "types of card changes from that project. "
                  "Lookups are read-only and may use additional requests.\n";
     return 0;
   }

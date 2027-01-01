@@ -479,6 +479,7 @@ add_executable(holderd
   src/api/McpCreation.cpp
   src/api/McpEndpoint.cpp
   src/api/ProjectLookups.cpp
+  src/api/CardCatchUp.cpp
   src/api/GeneratedRoutes.cpp
   src/api/Health.cpp
   src/api/LocationRead.cpp
