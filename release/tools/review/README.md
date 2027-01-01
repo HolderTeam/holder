@@ -44,8 +44,39 @@ To work on two joined versions at once, give each its own `HOLDER_REVIEW_DIR`.
 git for-each-ref --format='delete %(refname)' refs/review | git update-ref --stdin
 ```
 
+## When something failed, or was merged
+
+```sh
+./read-report.py report.zip     # what failed in GitHub's test reports, and why
+./check-merges.sh 8002ab93e     # is each merge since this commit just main and the PR?
+```
+
+- **`read-report.py --help`** shows how to get a report from GitHub. It also reads a folder, such as the results of Android tests you ran yourself.
+- **`check-merges.sh`** joins each merged PR with `main` again and compares. `DIFFERS` means that somebody changed something while merging, such as solving a clash, which nobody may have reviewed.
+
 ## Before you blame a PR
 
 - Run a failing test by itself, and then on `main`, several times each. Say how many of how many failed.
 - Look at which commit you tested, in the first lines of `test.sh`. A PR may have moved while you were building.
 - A clean run on Linux says nothing about a Mac, Windows or Android.
+
+## Worth knowing
+
+**What tends to go wrong in a PR:**
+
+- When one changes a function that others call, join it with the other open PRs and build the tests too. Git may see no clash where the compiler does.
+- When one adds an answer or a field to the API, GitHub's `API / Contract` compares it with `main`. `test.sh contract` doesn't.
+- Something extra that a command looks up, such as a name, shouldn't make the whole command fail when it's missing. Try it with the record gone, as when it hasn't synced yet.
+- After a menu entry or a tool was renamed, search the help pages and the README for its old name.
+- Try what people really have: line breaks, other languages, a very long note, and an encrypted project as well as a plain one.
+
+**Tests that sometimes fail on GitHub without the PR being at fault.** Look at the issue before you believe it:
+
+| | |
+|---|---|
+| Android, full-screen PDF: "The viewer never got the focus" | #1111 |
+| Android, French PDF translation: the model's download takes too long | #912 |
+| Android 14 (API 34), PDF viewer: a crash that mentions Scudo | #901 |
+| Windows, terminal tool: timeout | #438 |
+
+**Comments on GitHub:** several reviewers may share one account, so start each comment with your name, and say what you tested, at which commit, and what you didn't. Look whether the PR has moved before you post.
