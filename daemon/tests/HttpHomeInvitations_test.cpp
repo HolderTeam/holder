@@ -186,6 +186,14 @@ struct Fixture {
     return home::list_home_devices(*holder::project::ProjectRepo(db).get(home_id));
   }
 
+  // The computer lists itself when Home syncs.
+  std::set<std::string> device_names() {
+    std::set<std::string> names;
+    for (const auto& device : devices())
+      names.insert(device.name);
+    return names;
+  }
+
   const fs::path dir = holder::test::make_temp_dir();
   holder::test::EnvGuard data_env, config_env, cache_env, keystore_env;
   Servers servers{dir / "servers"};
@@ -246,11 +254,7 @@ TEST_CASE("A device is added to Home over HTTP by the number it shows", "[http][
     found = f.after(attempt, "sending");
     CHECK(found["status"] == "sent");
     CHECK(found["code"].is_null());
-    // The computer lists itself when Home syncs.
-    std::set<std::string> names;
-    for (const auto& device : f.devices())
-      names.insert(device.name);
-    CHECK(names == std::set<std::string>{"laptop", "Pixel"});
+    CHECK(f.device_names() == std::set<std::string>{"laptop", "Pixel"});
     // Stopping it now changes nothing.
     CHECK(f.call(http::verb::delete_, attempt)["status"] == "sent");
   }
@@ -286,7 +290,7 @@ TEST_CASE("A device is added to a Home that needs the person's sign-in", "[http]
   CHECK(f.after(attempt, "waiting_for_device")["status"] == "waiting_for_number");
   f.call(http::verb::post, attempt + "/number", {{"number", number}});
   CHECK(f.after(attempt, "sending")["status"] == "sent");
-  CHECK(f.devices().size() == 1);
+  CHECK(f.device_names() == std::set<std::string>{"laptop", "Pixel"});
 }
 
 TEST_CASE("Adding a device says why it ended", "[http][share-home]") {
