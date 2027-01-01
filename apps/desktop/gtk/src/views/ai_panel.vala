@@ -33,6 +33,8 @@ public class AiPanel : Object {
     private Gtk.Button delegate_links_btn;
     private Gtk.Button summaries_btn;
     internal DelegationView assignments = new DelegationView();
+    private AssignmentList assignment_list;
+    private Gtk.Box assignment_bar = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
     private Gtk.ToggleButton review_btn;
     private Gtk.Stack transcript_stack;
     private AiCardReview? review;
@@ -120,10 +122,11 @@ public class AiPanel : Object {
         }
         ai_config_panel.set_api_client(api);
         if (changed) {
+            set_access_project(null);
+            assignment_list.set_client(api as IAssignmentHistoryApi);
             assignments.set_client(api);
             local_runners = null;
             key_targets.clear();
-            set_access_project(null);
         }
     }
 
@@ -179,6 +182,10 @@ public class AiPanel : Object {
 
     internal void show_assistant() {
         page_stack.set_visible_child_name("assistant");
+    }
+
+    internal void assignment_undone(string project_id) {
+        if (project_id == access_project) assignment_list.reload();
     }
 
     public void restore_run_target(string runner_id, string model_name) {
@@ -333,7 +340,8 @@ public class AiPanel : Object {
         var refresh = new Gtk.Button.from_icon_name("view-refresh-symbolic");
         refresh.set_tooltip_text("Refresh Intelligence status");
         refresh.clicked.connect(() => {
-            status_refresh_requested();
+            if (page_stack.visible_child == assignment_list) assignment_list.refresh();
+            else status_refresh_requested();
         });
         header.append(title);
         header.append(refresh);
@@ -412,17 +420,28 @@ public class AiPanel : Object {
         conversation.widget.set_bottom_margin(12);
 
         append_composer(assistant);
-        assistant.append(assignments);
 
+        assignment_list = new AssignmentList(assignments);
         stack.add_titled(assistant, "assistant", "Assistant");
+        stack.add_titled(assignment_list, "assignments", "Assignments");
         stack.add_titled(ai_config_panel.widget, "config", "Config");
         stack.set_visible_child_name("assistant");
+        stack.notify["visible-child"].connect(update_assignment_bar);
 
         var scroll = new Gtk.ScrolledWindow();
         scroll.set_vexpand(true);
         scroll.set_child(stack);
         box.append(scroll);
+        // Share the live controls. There's only one permission and one progress poll.
+        assignment_bar.append(new Gtk.Separator(Gtk.Orientation.HORIZONTAL));
+        assignment_bar.append(assignments);
+        box.append(assignment_bar);
         return box;
+    }
+
+    private void update_assignment_bar() {
+        assignment_bar.visible = assignments.visible && (page_stack.visible_child_name == "assistant" ||
+            (page_stack.visible_child == assignment_list && assignments.active_id_here() != null));
     }
 
     private void append_composer(Gtk.Box assistant) {
@@ -563,6 +582,7 @@ public class AiPanel : Object {
     }
 
     private void apply_render_state() {
+        update_assignment_bar();
         ai_assistant_thread_label.set_text(render_state.thread_title);
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
         var selected = selected_run_target_runner();

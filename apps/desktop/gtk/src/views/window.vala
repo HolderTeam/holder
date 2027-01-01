@@ -564,6 +564,7 @@ public class MainWindow : Adw.ApplicationWindow {
             controller.refresh_ai_cards.begin(project_id);
         });
         toolbox.project_history_tool.assignment_undone.connect((project_id) => {
+            ai_panel.assignment_undone(project_id);
             controller.refresh_ai_cards.begin(project_id);
         });
         toolbox.storage_requested.connect((project_id) => { show_project_settings(project_id, "storage"); });

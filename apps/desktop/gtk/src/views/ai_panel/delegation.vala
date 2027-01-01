@@ -24,6 +24,9 @@ internal class DelegationView : Gtk.Box {
 
     public DelegationView() {
         Object(orientation: Gtk.Orientation.VERTICAL, spacing: 4, visible: false);
+        // Long destination titles must leave room for Stop in the pinned footer.
+        progress.ellipsize = Pango.EllipsizeMode.END;
+        progress.lines = 4;
         append(progress);
         stop.clicked.connect(() => {
             if (current != null) end_permission.begin(current.assignment_id, false);
@@ -61,6 +64,11 @@ internal class DelegationView : Gtk.Box {
 
     public bool busy() {
         return launching || (current != null && current.active());
+    }
+
+    public string? active_id_here() {
+        if (current == null || !current.active() || current.project_id != project_id) return null;
+        return current.assignment_id;
     }
 
     private static Gtk.Label caption(string text) {
@@ -103,8 +111,11 @@ internal class DelegationView : Gtk.Box {
             progress.label = "%s · %s · %d of %d checked · %d saved · %s".printf(
                 grant.project_name, AssignmentPermission.outcome(grant.status, grant.kind), grant.processed,
                 grant.card_ids.length, grant.changed, calls);
+            if (grant.active()) progress.label += "\n" + grant.model;
             if (grant.links()) progress.label += "\nLinks to “" + grant.target_title + "”";
             if (grant.summaries()) progress.label += "\nSummaries under “" + grant.target_title + "”";
+            if (grant.status == "locked" && grant.kind == AssignmentKind.TAGS)
+                progress.label += "\nAdding tags";
             progress.tooltip_text = description(grant);
             stop.visible = grant.active();
             resume.visible = grant.status == "locked";
