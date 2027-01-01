@@ -26,16 +26,20 @@ import team.holder.android.network.LocalNetworkAccess
 private const val UNIQUE_WORK_NAME = "git-sync"
 private const val SOON_WORK_NAME = "git-sync-soon"
 private const val OPEN_WORK_NAME = "git-sync-open"
+internal const val SHOWN_WORK_NAME = "git-sync-shown"
 
 /** Input to [GitSyncWorker]: sync now, not when the user's interval says it's due. */
 internal const val SYNC_SOON_KEY = "soon"
+
+/** Input to [GitSyncWorker]: the only project to sync. */
+internal const val SYNC_PROJECT_KEY = "project"
 
 /** How long after the last change a sync starts: typing a card makes one sync, not one per
  * autosave. */
 internal const val SYNC_AFTER_CHANGE_SECONDS = 30L
 
-/** The project on screen doesn't wait for that, so that what was written is soon on the person's other
- * devices. */
+/** The project on screen doesn't wait for that, so that what was written is soon on the
+ * person's other devices. */
 internal const val SEND_SHOWN_AFTER_CHANGE_SECONDS = 5L
 
 /** Opening Holder syncs at most this often, so returning to it again and again doesn't. While
@@ -73,16 +77,17 @@ object GitSyncScheduler {
     @Volatile
     var shownProjectId: String? = null
 
-    /** Syncs [SYNC_AFTER_CHANGE_SECONDS] after the last of a run of local changes, and the project on
-     * screen after [SEND_SHOWN_AFTER_CHANGE_SECONDS]. Each change restarts the wait. The sync waits for a network, so changes made offline go out once the
-     * phone is back online. GitSyncWorker skips it when background sync is off. */
+    /** Syncs [SYNC_AFTER_CHANGE_SECONDS] after the last of a run of local changes, and the
+     * project on screen after [SEND_SHOWN_AFTER_CHANGE_SECONDS]. Each change restarts the wait.
+     * The sync waits for a network, so changes made offline go out once the phone is back
+     * online. GitSyncWorker skips it when background sync is off. */
     @Synchronized
     fun syncAfterChange(context: Context) {
         val appContext = context.applicationContext
         pending?.cancel()
         pending = scope.launch {
             delay(SEND_SHOWN_AFTER_CHANGE_SECONDS * 1000)
-            shownProjectId?.let { syncShown(appContext, it, send = true) }
+            shownProjectId?.let { enqueueShown(appContext, it) }
             delay((SYNC_AFTER_CHANGE_SECONDS - SEND_SHOWN_AFTER_CHANGE_SECONDS) * 1000)
             enqueueSoon(appContext)
         }
@@ -126,29 +131,25 @@ object GitSyncScheduler {
                     sinceSync = 0
                     syncOnOpen(appContext)
                 } else {
-                    shownProjectId?.let { syncShown(appContext, it, send = false) }
+                    shownProjectId?.let { pullShown(appContext, it) }
                 }
             }
         }
     }
 
-    /** Only the project on screen: what others sent, and this phone's changes with [send]. The usual
-     * sync sends them too, and reports problems. */
-    private suspend fun syncShown(context: Context, projectId: String, send: Boolean) {
+    /** Only the project on screen, and only what others sent: the usual sync sends this phone's
+     * changes, and reports problems. */
+    private suspend fun pullShown(context: Context, projectId: String) {
         try {
             if (!HolderSettings.gitBackgroundSyncEnabled(context).first()) return
             val remote = HolderNative.getProject(projectId).gitRemoteUrl
             if (remote.isNullOrEmpty()) return
             if (LocalNetworkAccess.isBlocked(context, LocalNetworkAccess.hostOfGitRemote(remote))) return
-            if (send) {
-                HolderNative.gitSyncIfDue(projectId, pushIntervalSeconds = 1, pullIntervalSeconds = 1)
-            } else {
-                HolderNative.gitSyncIfDue(projectId, pushIntervalSeconds = Int.MAX_VALUE, pullIntervalSeconds = 10)
-            }
+            HolderNative.gitSyncIfDue(projectId, pushIntervalSeconds = Int.MAX_VALUE, pullIntervalSeconds = 10)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (e: Exception) {
-            Log.w("GitSyncScheduler", "Couldn't sync the project on screen", e)
+            Log.w("GitSyncScheduler", "Couldn't pull the project on screen", e)
         }
     }
 
@@ -163,6 +164,16 @@ object GitSyncScheduler {
             pending = null
             enqueueSoon(context.applicationContext)
         }
+    }
+
+    /** One sync of [projectId] as soon as there's a network. Trying without one would fail, and
+     * make the project wait before the next try. */
+    internal fun enqueueShown(context: Context, projectId: String) {
+        val request = OneTimeWorkRequestBuilder<GitSyncWorker>()
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .setInputData(workDataOf(SYNC_SOON_KEY to true, SYNC_PROJECT_KEY to projectId))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(SHOWN_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
     }
 
     /** One sync as soon as there's a network. One already running isn't cancelled: this one runs

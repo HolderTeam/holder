@@ -54,6 +54,7 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
 
     private suspend fun work(): Result = withContext(Dispatchers.IO) {
         val logFile = diagnosticsLogFile(applicationContext)
+        val only = inputData.getString(SYNC_PROJECT_KEY)
 
         // Overall signal for this run's consecutive-failure counter (see the reliability-count
         // block below) -- deliberately NOT derived from `result`'s own success/failure below.
@@ -90,6 +91,7 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             }
 
             for (project in HolderNative.listProjects()) {
+                if (only != null && project.projectId != only) continue
                 val remoteHost = project.gitRemoteUrl?.let(LocalNetworkAccess::hostOfGitRemote)
                 if (!project.gitRemoteUrl.isNullOrEmpty() && LocalNetworkAccess.isBlocked(applicationContext, remoteHost)) {
                     // Android 17 would drop the connection and the attempt would only fail
@@ -141,6 +143,8 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                 }
             }
 
+            if (only != null) return@runCatching
+
             // Its cards may have just come. Nothing is lost if this fails: the next run tries again.
             runCatching { HolderNative.finishJoiningHome() }
 
@@ -168,7 +172,8 @@ class GitSyncWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
         // ReliabilityFailureTracking.kt for the pure, unit-tested logic itself.
         val newFailureCount = nextConsecutiveFailureCount(
             currentCount = HolderSettings.gitSyncConsecutiveFailures(applicationContext).first(),
-            attempted = anyAttempted,
+            // One project that works says nothing about the others.
+            attempted = anyAttempted && (only == null || anyFailed),
             succeeded = !anyFailed,
         )
         if (newFailureCount != null) {
