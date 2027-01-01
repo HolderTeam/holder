@@ -12,6 +12,8 @@ repo="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 tree="${HOLDER_REVIEW_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/holder-review}/tree"
 remote="${HOLDER_REVIEW_REMOTE:-origin}"
 cd "$repo"
+windows="" # Not empty in Git Bash on Windows.
+case "$(uname)" in MINGW* | MSYS*) windows=1 ;; esac
 
 for submodule in caste jwt-cpp; do
   if [ -z "$(ls -A "daemon/submodules/$submodule" 2>/dev/null)" ]; then
@@ -58,6 +60,24 @@ for pr in "$@"; do
 done
 
 # Files that are the same keep their time, so the next build only compiles what changed.
+if [ -n "$windows" ]; then
+  # Git for Windows has no rsync, but a worktree does the same.
+  rm -f "$tree/../joined.txt"
+  git worktree prune
+  [ -e "$tree/.git" ] || git worktree add --quiet --force --detach "$tree" "$joined"
+  git -C "$tree" checkout --quiet --force --detach "$joined"
+  # Git Bash would make C:/Program Files/Git/build-* of /build-*, and every build would go.
+  MSYS2_ARG_CONV_EXCL='--exclude=' git -C "$tree" clean --quiet -d --force -x \
+    --exclude='/build-*' --exclude='/.vcpkg-*' --exclude=/daemon/schema --exclude=/apps/desktop/gtk/build-win
+  for submodule in caste jwt-cpp; do
+    mkdir -p "$tree/daemon/submodules/$submodule"
+    cp -Rp "daemon/submodules/$submodule/." "$tree/daemon/submodules/$submodule/"
+    rm -rf "$tree/daemon/submodules/$submodule/.git"
+  done
+  printf '%s\n' "$list" >"$tree/../joined.txt"
+  echo "Ready in $tree"
+  exit 0
+fi
 mkdir -p "$tree"
 fresh="$(mktemp -d "$(dirname "$tree")/fresh.XXXXXX")"
 trap 'rm -rf "$fresh"' EXIT

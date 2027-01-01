@@ -13,9 +13,12 @@ project, use Device below, as example-two-devices.py does.
 """
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -28,6 +31,7 @@ from review import BASE
 
 TREE = BASE / "tree"
 DAEMON = Path(os.environ.get("HOLDER_TRIAL_BUILD", TREE / "build-daemon"))
+WINDOWS = os.name == "nt"
 KEEP = bool(os.environ.get("HOLDER_TRIAL_KEEP"))
 
 
@@ -48,8 +52,8 @@ class Device:
         self.url = self.token = ""
 
     def __enter__(self) -> "Device":
-        if not (DAEMON / "holderd").exists():
-            sys.exit(f"No daemon in {DAEMON}. Build it with test.sh daemon first.")
+        if not shutil.which("holderd", path=str(DAEMON)):
+            sys.exit(f"No daemon in {DAEMON}. Build it with test.sh or test-windows.ps1 first.")
         self.folder = Path(tempfile.mkdtemp(prefix=f"holder-trial-{self.name}-"))
         # A setting of yours, such as where your projects are, must not reach this one.
         self.environment = {
@@ -63,6 +67,9 @@ class Device:
         }.items():
             (self.folder / place).mkdir(mode=0o700)
             self.environment[variable] = str(self.folder / place)
+        if WINDOWS:  # Git looks in all of these for your settings.
+            home = self.folder / "home"
+            self.environment |= {"USERPROFILE": str(home), "HOMEDRIVE": home.drive, "HOMEPATH": str(home)[2:]}
         # Your screen is found by its full name, as it isn't in this device's runtime folder.
         if (screen := os.environ.get("WAYLAND_DISPLAY")) and "XDG_RUNTIME_DIR" in os.environ:
             self.environment["WAYLAND_DISPLAY"] = str(Path(os.environ["XDG_RUNTIME_DIR"]) / screen)
@@ -80,6 +87,10 @@ class Device:
         if KEEP:
             print(f"Kept {self.name}: {self.folder}", file=sys.stderr)
         else:
+            if WINDOWS:  # It doesn't delete files that are read-only, as Git's are.
+                for file in self.folder.rglob("*"):
+                    with contextlib.suppress(OSError):
+                        file.chmod(stat.S_IWRITE)
             shutil.rmtree(self.folder, ignore_errors=True)
 
     @property
@@ -94,6 +105,7 @@ class Device:
                 [DAEMON / "holderd", "--bind", "127.0.0.1", "--port", "0"],
                 env=self.environment, cwd=TREE / "daemon" if (TREE / "daemon").exists() else DAEMON,
                 stdout=log, stderr=log, start_new_session=True,
+                creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if WINDOWS else 0,
             )
         until = time.monotonic() + 30
         while time.monotonic() < until and self.process.poll() is None:
@@ -111,7 +123,10 @@ class Device:
 
     def stop(self) -> None:
         if self.process and self.process.poll() is None:
-            self.process.terminate()
+            if WINDOWS:  # There, terminate() would kill it.
+                self.process.send_signal(signal.CTRL_BREAK_EVENT)
+            else:
+                self.process.terminate()
             try:
                 self.process.wait(timeout=30)
             except subprocess.TimeoutExpired:
@@ -143,9 +158,14 @@ class Device:
     def run(self, *command: str, answers: str = "") -> subprocess.CompletedProcess:
         """Run a command on this device, such as holderctl. `answers` is what you would type."""
         return subprocess.run(
-            command, env=self.environment, input=answers, capture_output=True, text=True, timeout=300,
-            check=False,
+            self.found(command), env=self.environment, input=answers, capture_output=True, encoding="utf-8",
+            timeout=300, check=False,
         )
+
+    def found(self, command) -> list[str]:
+        """The command with its program's full name: Windows would look for it on your own PATH."""
+        program, *rest = command
+        return [shutil.which(program, path=self.environment["PATH"]) or program, *rest]
 
     def project_folder(self, project_id: str) -> Path:
         """Where the project's files are, for looking at them or damaging one."""
@@ -172,18 +192,28 @@ def main() -> int:
     with Device("trial") as device:
         command = chosen.command
         if chosen.desktop:
-            app = TREE / "build-desktop/holder-desktop"
+            app = TREE / ("apps/desktop/gtk/build-win/holder-desktop.exe" if WINDOWS else "build-desktop/holder-desktop")
             if not app.exists():
-                print("Build it with test.sh desktop first.", file=sys.stderr)
+                print("Build it with test.sh or test-windows.ps1 first.", file=sys.stderr)
                 return 1
             # A session bus of its own: otherwise your own running Holder would come to the front.
             command = ["dbus-run-session", "--", str(app), *command]
+            if WINDOWS:
+                command = command[2:]
+                msys = os.environ.get("HOLDER_REVIEW_MSYS2", "C:/msys64")
+                # First, as the daemon's folder has other libraries with the same names.
+                path = f"{Path(msys) / 'ucrt64/bin'}{os.pathsep}{device.environment['PATH']}"
+                device.environment |= {
+                    "HOLDER_DESKTOP_APPLICATION_ID": "team.holder.Holder.Trial",
+                    "DBUS_SESSION_BUS_ADDRESS": "disabled:", "HOLDER_CTL": str(DAEMON / "holderctl.exe"),
+                    "PATH": path,
+                }
             device.environment["GSETTINGS_SCHEMA_DIR"] = str(app.parent / "data")
         elif not command:
-            command = [os.environ.get("SHELL", "/bin/sh")]
+            command = ["powershell", "-NoProfile"] if WINDOWS else [os.environ.get("SHELL", "/bin/sh")]
             print(f"holderctl works here, and has its own Holder. Its files: {device.folder}\n"
                   "Leave with exit.")
-        return subprocess.run(command, env=device.environment, check=False).returncode
+        return subprocess.run(device.found(command), env=device.environment, check=False).returncode
 
 
 if __name__ == "__main__":
