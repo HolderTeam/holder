@@ -22,6 +22,10 @@ internal class MainControllerCloseHost : Object, IWindowCloseHost {
     public async bool save_now() {
         return yield controller.save_now();
     }
+
+    public bool has_waiting_card_changes() {
+        return controller.has_waiting_card_changes();
+    }
 }
 
 }

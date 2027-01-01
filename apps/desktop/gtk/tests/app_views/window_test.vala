@@ -4164,6 +4164,50 @@ private void test_closing_waits_for_the_save_and_then_closes() {
     f.destroy();
 }
 
+private void test_closing_waits_for_moves_on_the_board() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.api.hold_next_move = true;
+    f.window.controller_for_tests.move_card_by_intent.begin("c1", "right");
+    f.window.controller_for_tests.move_card_by_intent.begin("c1", "to_start");
+    assert(wait_for_condition(() => f.api.finish_held_move != null));
+
+    f.window.close();
+    assert(!f.window.get_visible());
+    assert(f.presence.leaves == 0);
+    // Starting Holder again brings it back, and then it stays.
+    f.window.present();
+    f.api.hold_next_move = true;
+    f.api.finish_held_move();
+    assert(wait_for_condition(() => f.api.saved_changes == "right " && f.api.finish_held_move != null));
+
+    f.window.close();
+    assert(!f.window.get_visible());
+    f.api.finish_held_move();
+    assert(wait_for_condition(() => f.presence.leaves == 1));
+    assert(f.api.saved_changes == "right to_start ");
+    f.destroy();
+}
+
+private void test_a_move_that_fails_while_closing_brings_the_window_back() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.api.hold_next_move = true;
+    f.api.fail_update_card_position = true;
+    f.window.controller_for_tests.move_card_by_intent.begin("c1", "right");
+    assert(wait_for_condition(() => f.api.finish_held_move != null));
+
+    f.window.close();
+    assert(!f.window.get_visible());
+    f.api.finish_held_move();
+    assert(wait_for_condition(() => f.window.get_visible()));
+    av_settle();
+    assert(f.window.get_visible());
+    assert(f.presence.leaves == 0);
+    f.destroy();
+}
+
 private void test_inline_image_previews_appear_when_turned_on() {
     var f = new WindowFixture();
     var api = new WindowStorageApi();
@@ -5106,6 +5150,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/recovery_key", test_a_recovery_file_can_be_saved_and_opened);
     av_add_test("/app_views/window/open-shared-project", test_opening_a_project_somebody_shared);
     av_add_test("/app_views/window/close_after_save", test_closing_waits_for_the_save_and_then_closes);
+    av_add_test("/app_views/window/close_after_moves", test_closing_waits_for_moves_on_the_board);
+    av_add_test("/app_views/window/failed_move_while_closing", test_a_move_that_fails_while_closing_brings_the_window_back);
     av_add_test("/app_views/window/inline_previews", test_inline_image_previews_appear_when_turned_on);
     av_add_test("/app_views/window/intelligence", test_the_intelligence_panel_follows_the_card);
     av_add_test("/app_views/window/maximized", test_a_window_saved_maximized_starts_maximized);

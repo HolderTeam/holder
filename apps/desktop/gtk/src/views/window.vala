@@ -350,6 +350,8 @@ public class MainWindow : Adw.ApplicationWindow {
         );
         flowboard_controller = new FlowboardController(project_selection, card_store);
         flowboard_context_controller = new FlowboardContextController();
+        controller.card_change_started.connect(flowboard_controller.show_change);
+        controller.card_change_finished.connect(flowboard_controller.finish_change);
         selection_intent_orchestrator = new SelectionIntentOrchestrator(
             selection_intent_controller,
             selection_transition_controller,
@@ -494,6 +496,29 @@ public class MainWindow : Adw.ApplicationWindow {
         });
         close_guard.unsafe_close_detected.connect((details) => {
             show_unsafe_close_dialog(details);
+        });
+        close_guard.hide_requested.connect(() => {
+            set_visible(false);
+        });
+        close_guard.show_requested.connect(() => {
+            present();
+        });
+        close_guard.changes_late.connect(() => {
+            show_error(WindowCloseGuard.CHANGES_LATE_TITLE, WindowCloseGuard.CHANGES_LATE_DETAILS);
+        });
+        notify["visible"].connect(() => {
+            if (get_visible()) close_guard.on_window_shown();
+        });
+        controller.card_changes_settled.connect((saved) => {
+            if (!saved) {
+                // Before the error, so that the window is there to show it.
+                close_guard.on_card_changes_settled(false);
+                return;
+            }
+            Idle.add(() => {
+                close_guard.on_card_changes_settled(true);
+                return Source.REMOVE;
+            });
         });
         asset_import_flow = new AssetImportFlow(
             new MainLoopScheduler(),
@@ -1174,7 +1199,8 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     internal bool on_window_close_requested() {
-        persist_window_state();
+        // A hidden window has no size to remember.
+        if (get_visible()) persist_window_state();
         var decision = close_guard.request_close();
         if (decision != WindowCloseDecision.BLOCK) {
             asset_preview.close_ocr_review();

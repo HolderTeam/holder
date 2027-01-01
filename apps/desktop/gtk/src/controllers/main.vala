@@ -83,6 +83,15 @@ public class MainController : Object, IAiRunContext {
     public signal void ai_thread_selection_requested(string? thread_id);
     public signal void api_client_ready(IHolderApi api);
     public signal void card_trashed(string card_id);
+    // A move or a trip to the Trash was asked for; the board shows it before it is saved. [intent] is
+    // the move's, or "trash". Each one is followed by card_change_finished.
+    public signal void card_change_started(string project_id,
+                                           string card_id,
+                                           string intent,
+                                           string? target_card_id);
+    public signal void card_change_finished(string project_id, bool saved);
+    // A change to the cards couldn't be saved, or the last one that was waiting is saved.
+    public signal void card_changes_settled(bool saved);
     public signal void recovery_draft_available(EditorRecoveryDraft draft);
     // Replaces the text of the card being edited with a version that has other changes in it.
     public signal void editor_text_merged(string text);
@@ -328,6 +337,10 @@ public class MainController : Object, IAiRunContext {
 
     public bool is_editor_save_in_flight() {
         return editor_save_controller.is_save_in_flight();
+    }
+
+    public bool has_waiting_card_changes() {
+        return cards_controller.has_waiting_changes();
     }
 
     public bool has_unsaved_editor_changes() {
