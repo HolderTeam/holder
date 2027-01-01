@@ -141,6 +141,7 @@ public class FlowboardPane : Object {
             card.append(meta);
             // The cells meet in the middle of the gaps, so that a card can be dropped there too.
             var cell = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+            cell.add_css_class("flowboard-cell");
             card.set_vexpand(true);
             cell.append(card);
             install_drag_and_drop(cell, card);
@@ -388,7 +389,8 @@ public class FlowboardPane : Object {
         }
         var provider = new Gtk.CssProvider();
         provider.load_from_string("""
-            .flowboard-grid:drop(active) {
+            .flowboard-grid:drop(active),
+            .flowboard-cell:drop(active) {
                 outline: none;
                 box-shadow: none;
                 border-color: transparent;

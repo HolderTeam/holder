@@ -305,6 +305,33 @@ private void fpi_test_the_line_is_in_the_middle_of_the_gap() {
     h.destroy_window();
 }
 
+private Bytes fpi_drawing(FlowboardPaneHarness h, Gtk.Widget widget) {
+    for (int i = 0; i < 20; i++) {
+        fv_settle();
+        Thread.usleep(5000);
+    }
+    var snapshot = new Gtk.Snapshot();
+    new Gtk.WidgetPaintable(widget).snapshot(snapshot, widget.get_width(), widget.get_height());
+    var area = Graphene.Rect.zero();
+    area.init(0, 0, widget.get_width(), widget.get_height());
+    return h.window.get_renderer().render_texture((!) snapshot.to_node(), area).save_to_png_bytes();
+}
+
+// GTK marks whatever takes a drop, which would point at one of the two cards.
+private void fpi_test_only_the_line_says_where_a_card_goes() {
+    if (fv_skip_unless_linux()) {
+        return;
+    }
+    var h = new FlowboardPaneHarness();
+    h.add(fv_tile("c1"));
+    h.present_and_centre_of("c1");
+    var cell = fv_cell(h.row("c1"));
+    var before = fpi_drawing(h, cell);
+    cell.set_state_flags(Gtk.StateFlags.DROP_ACTIVE, false);
+    assert(fpi_drawing(h, cell).compare(before) == 0);
+    h.destroy_window();
+}
+
 private void fpi_click(FlowboardPaneHarness h, string card_id, int n_press = 1) {
     fv_click(fv_cell(h.row(card_id)), Gdk.BUTTON_PRIMARY).released(n_press, 50, 20);
 }
@@ -596,6 +623,7 @@ public void register_flowboard_pane_interaction_tests() {
     Test.add_func(prefix + "drag/card", fpi_test_dragging_a_card_offers_its_id);
     Test.add_func(prefix + "drag/project", fpi_test_dragging_a_project_tile_offers_nothing);
     Test.add_func(prefix + "drop/hint", fpi_test_the_drop_hint_follows_the_pointer_across_a_tile);
+    Test.add_func(prefix + "drop/only-the-line", fpi_test_only_the_line_says_where_a_card_goes);
     Test.add_func(prefix + "drop/gap", fpi_test_the_line_is_in_the_middle_of_the_gap);
     Test.add_func(prefix + "pointer/opens-beside", fpi_test_a_click_opens_a_card_only_beside_the_open_one);
     Test.add_func(prefix + "drop/lands", fpi_test_dropping_a_card_on_a_tile_reports_where_it_landed);
