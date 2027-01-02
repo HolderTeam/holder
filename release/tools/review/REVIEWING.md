@@ -30,6 +30,7 @@ The author fixes, rejects or answers each point. A good reason is a fine answer 
 - When one adds an answer or a field to the API, GitHub's `API / Contract` compares it with `main`. `test.sh contract` doesn't.
 - Something extra that a command looks up, such as a name, shouldn't make the whole command fail when it's missing. Try it with the record gone, as when it hasn't synced yet.
 - After a menu entry or a tool was renamed, the help pages and the README may still have its old name.
+- Two threads share one database connection, perhaps only in a test. That can crash on a Mac, now and then, as Apple's SQLite doesn't protect it; others usually do. Each thread needs its own.
 - It was only tried with tidy text. Use what people really have: line breaks, other languages, a very long note, and an encrypted project as well as a plain one.
 
 ## Writing it
@@ -66,6 +67,7 @@ Post it with `gh pr comment 1246 --body-file review.md`.
 - **Is it the newest commit?** Old runs stay visible for a while, and a new commit or label cancels the ones before.
 - **No checks at all?** GitHub starts none for a PR that clashes with `main`.
 - **A green result can mean nothing ran.** Look at the numbers: tests skip themselves when something they need is missing, and a wrong test name may run nothing.
+- **A part that ends without a total has crashed,** and the last lines of a log may belong to another part. So look at each part's result. On a Mac, `~/Library/Logs/DiagnosticReports` says where it crashed.
 - **A clean run on Linux says nothing about a Mac, Windows or Android.** Say which one you ran. [What tends to break only on Windows](WINDOWS.md#what-tends-to-break-only-on-windows) is worth a look from anywhere.
 
 Tests that sometimes fail without the PR being at fault. Look at the issue before you believe it:

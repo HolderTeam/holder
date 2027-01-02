@@ -21,12 +21,17 @@ from .models import (
     GitAuthorConfirmation,
     GitAuthorObservation,
     GitAuthorResolution,
+    GitAuthorReview,
+    GitAuthorReviewResult,
+    GitContributorPage,
     Identity,
     IdentityGroup,
     IdentityId,
     IdentityMatchProposal,
     IdentityMatchReview,
     IdentitySearchHit,
+    MyCommitAuthor,
+    MyCommitAuthorChoice,
     MyIdentity,
     MyIdentityChoice,
     NewClaim,
@@ -55,6 +60,30 @@ def register(contract: Contract) -> None:
         """Remember who I am in this project privately in Home, or on this device until Home is ready.
 
         A stale choice is a conflict. This never changes the person, any claims or Git author details.
+        """
+
+    @contract.route("GET", "/projects/{project_id}/my-commit-author",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable])
+    def get_my_commit_author(
+        project_id: Annotated[ProjectId, Path()],
+        preview: Annotated[Literal["current", "automatic", "anonymous", "git", "github", "pseudonym"], Query()] = "current",
+    ) -> MyCommitAuthor:
+        """Show the next save's public Git fields privately, without changing any settings.
+
+        Preview a different policy before choosing it. A pseudonym preview proposes a random
+        address if this checkout has none. A custom choice supplies both fields directly.
+        """
+
+    @contract.route("PUT", "/projects/{project_id}/my-commit-author",
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable, Conflict])
+    def set_my_commit_author(
+        project_id: Annotated[ProjectId, Path()],
+        choice: Annotated[MyCommitAuthorChoice, Body()],
+    ) -> MyCommitAuthor:
+        """Choose future Git credit in this checkout only. No commit, shared claim or access change.
+
+        A stale revision or changed preview is a conflict. Automatic may disclose a different
+        name or address as accounts, remotes or Git configuration change.
         """
 
     @contract.route("POST", "/projects/{project_id}/identities", authority=ProjectAuthority("write"),
@@ -215,6 +244,20 @@ def register(contract: Contract) -> None:
         Repeated authors retain their individual commit IDs and author times. No host lookup is made.
         """
 
+    @contract.route("GET", "/projects/{project_id}/git-contributors",
+                    authority=ProjectAuthority("read"),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable])
+    def list_git_contributors(
+        project_id: Annotated[ProjectId, Path()],
+        limit: Annotated[Int32, Query(ge=1, le=200, description="Commits to examine before grouping.")] = 200,
+        cursor: Annotated[str | None, Query(min_length=1, description="Resume this project's contributor walk.")] = None,
+    ) -> GitContributorPage:
+        """Group a page of local commits by contributor, resolving every pair at its own author time.
+
+        Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+        people and by state, name and email otherwise. Counts and date ranges cover this page only.
+        """
+
     @contract.route("POST", "/projects/{project_id}/git-authors/claims",
                     authority=ProjectAuthority("write"), mcp=McpTool(destructive=True, receipt_fields=("claim_id",)),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict])
@@ -228,6 +271,20 @@ def register(contract: Contract) -> None:
         line breaks. Never infer consent or account ownership from an address. Use withdraw_claim to undo.
         """
 
+    @contract.route("POST", "/projects/{project_id}/git-authors/review",
+                    authority=ProjectAuthority("write"), mcp=McpTool(destructive=True),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, HistoryUnavailable, Conflict])
+    def apply_git_author_review(
+        project_id: Annotated[ProjectId, Path()],
+        review: Annotated[GitAuthorReview, Body()],
+    ) -> GitAuthorReviewResult:
+        """Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+
+        Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+        On conflict preview again. A correction can change the person or dates for the same pair.
+        A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+        """
+
     @contract.route("GET", "/projects/{project_id}/git-authors/claims",
                     authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
@@ -238,6 +295,21 @@ def register(contract: Contract) -> None:
         cursor: Annotated[str | None, Query(min_length=1, description="Continue the same listing.")] = None,
     ) -> Page[Claim]:
         """Inspect unwithdrawn Git author associations in claim ID order, including past and future periods."""
+
+    @contract.route("GET", "/projects/{project_id}/contributor-accounts",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_contributor_accounts(
+        project_id: Annotated[ProjectId, Path()],
+        as_of: Annotated[Timestamp, Query(description="When the association must apply, in Unix seconds.")],
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue the same project and time.")] = None,
+    ) -> Page[Claim]:
+        """List explicit account claims about people in this project, in claim ID order.
+
+        Only unwithdrawn account values applicable at as_of. These associations confer no access and
+        establish no authorship. Compare account IDs only within their service and host.
+        """
 
     @contract.route("GET", "/projects/{project_id}/git-authors/resolve",
                     authority=ProjectAuthority("read"),

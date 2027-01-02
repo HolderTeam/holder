@@ -1358,6 +1358,29 @@ typedef struct holder_my_identity_choice {
                               be NULL. */
 } holder_my_identity_choice;
 
+/* Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+typedef enum holder_my_commit_author_choice_mode {
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_AUTOMATIC = 1,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_ANONYMOUS = 2,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_GIT = 3,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_GITHUB = 4,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_CUSTOM = 5,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_PSEUDONYM = 6,
+  HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_my_commit_author_choice_mode;
+
+/* Confirm an exact preview or provide a custom pair. This never publishes an attribution claim. */
+typedef struct holder_my_commit_author_choice {
+  const char* expected_revision; /* Revision read before choosing. Null if no preference was saved.
+                                    May be NULL. */
+  holder_my_commit_author_choice_mode
+      mode; /* Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+  const char* name; /* Exact Git name to accept. */
+  const char* email; /* Exact address to accept. Holder's fallback is reserved for anonymous or
+                        automatic credit. */
+} holder_my_commit_author_choice;
+
 /* Select a display name only if the previous choice is still current. */
 typedef struct holder_preferred_name {
   const char* expected_claim_id; /* The preferred claim ID last read, or null if none was chosen.
@@ -1488,6 +1511,50 @@ typedef struct holder_git_author_confirmation {
                                            independently verified account claim. May be NULL. */
   const char* asserted_by; /* Who confirmed this association, if known. May be NULL. */
 } holder_git_author_confirmation;
+
+/* One recorded author pair and all live claims seen during review, including other periods. */
+typedef struct holder_reviewed_git_author {
+  const char* name; /* Exact name from list_git_authors. */
+  const char* email; /* Exact address from the same commit. */
+  holder_string_list expected_claim_ids; /* All live git_author claim IDs for this pair in claim ID
+                                            order, empty for an unlinked pair. */
+} holder_reviewed_git_author;
+
+typedef struct holder_reviewed_git_author_list {
+  const holder_reviewed_git_author* items;
+  size_t count;
+} holder_reviewed_git_author_list;
+
+/* Correct and withdraw operate on one pair and require previous_claim_id. */
+typedef enum holder_git_author_review_action {
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_LINK = 1,
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_CORRECT = 2,
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_WITHDRAW = 3,
+  HOLDER_GIT_AUTHOR_REVIEW_ACTION_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_git_author_review_action;
+
+/* One confirmed review. Apply all links, any new person and any withdrawal together. */
+typedef struct holder_git_author_review {
+  holder_git_author_review_action
+      action; /* Correct and withdraw operate on one pair and require previous_claim_id. */
+  const char* expected_head_oid; /* Project HEAD from list_git_contributors when the affected
+                                    commits were reviewed. */
+  holder_reviewed_git_author_list
+      authors; /* Distinct author pairs. A link can credit several pairs to the same person. */
+  const char* previous_claim_id; /* Withdraw this association. A replacement cites it in corrects
+                                    and keeps the exact pair. May be NULL. */
+  const char* identity_id; /* Credit this existing project person. For a new person supply new_name
+                              instead. May be NULL. */
+  const char* new_name; /* Create a person with this preferred name as part of the confirmed change.
+                           May be NULL. */
+  const holder_claim_validity* validity; /* Period for the new links, from an inclusive start to an
+                                            exclusive end. May be NULL. */
+  const char* asserted_by; /* Reviewer to cite on the new assertions, only with explicit consent.
+                              May be NULL. */
+  const holder_claim_reference*
+      source; /* Optional evidence to cite on the new Git author claims. May be NULL. */
+} holder_git_author_review;
 
 /* Ask whether two existing records in this project describe the same person. */
 typedef struct holder_identity_match_proposal {
@@ -3521,6 +3588,46 @@ typedef struct holder_my_identity {
   bool available; /* True when the chosen person is present here and can be cited in a claim. */
 } holder_my_identity;
 
+/* The selected or previewed policy. Automatic follows the host account then Git settings. */
+typedef enum holder_my_commit_author_mode {
+  HOLDER_MY_COMMIT_AUTHOR_MODE_AUTOMATIC = 1,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_ANONYMOUS = 2,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_GIT = 3,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_GITHUB = 4,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_CUSTOM = 5,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_PSEUDONYM = 6,
+  HOLDER_MY_COMMIT_AUTHOR_MODE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_my_commit_author_mode;
+
+/* Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback. */
+typedef enum holder_my_commit_author_source {
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_HOST = 1,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_GIT = 2,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_GITHUB = 3,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_CUSTOM = 4,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_PSEUDONYM = 5,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_ANONYMOUS = 6,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_UNAVAILABLE = 7,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_INVALID = 8,
+  HOLDER_MY_COMMIT_AUTHOR_SOURCE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_my_commit_author_source;
+
+/* The Git author and committer for the next Holder save on this device, or a preview. */
+typedef struct holder_my_commit_author {
+  const char* project_id; /* The project whose local Git checkout supplied the settings. */
+  const char* revision; /* Current private preference revision. Null until the first choice, even
+                           for previews. May be NULL. */
+  holder_my_commit_author_mode mode; /* The selected or previewed policy. Automatic follows the host
+                                        account then Git settings. */
+  holder_my_commit_author_source source; /* Why this pair was selected. Unavailable and invalid use
+                                            Holder's anonymous fallback. */
+  const char* name; /* Name visible to everyone with Git history, even for encrypted projects. */
+  const char*
+      email; /* Address visible alongside the name. A no-reply address can identify an account. */
+} holder_my_commit_author;
+
 /* A person a project refers to, whether or not they use Holder. */
 typedef struct holder_identity {
   const char* project_id; /* The project that owns this Identity and scopes its references. */
@@ -3703,6 +3810,67 @@ typedef struct holder_git_author_observation_page {
   holder_git_author_observation_list items; /* The page's items. */
   const char* next_cursor; /* Pass back to get the next page; null on the last page. May be NULL. */
 } holder_git_author_observation_page;
+
+/* One exact Git author pair in a contributor's share of this page. */
+typedef struct holder_git_contributor_author {
+  const char* name; /* Recorded Git name. */
+  const char* email; /* Recorded Git address. */
+  int64_t commit_count; /* Commits attributed to this group under this pair on this page. */
+  const char* example_oid; /* First commit seen for the pair in this group, in Git walk order. */
+  int64_t
+      example_authored_at; /* Use this author time with resolve_git_author to check the example. */
+} holder_git_contributor_author;
+
+typedef struct holder_git_contributor_author_list {
+  const holder_git_contributor_author* items;
+  size_t count;
+} holder_git_contributor_author_list;
+
+/* Fallback and invalid authors are never assigned to people. Ambiguous means competing claims. */
+typedef enum holder_git_contributor_state {
+  HOLDER_GIT_CONTRIBUTOR_STATE_RESOLVED = 1,
+  HOLDER_GIT_CONTRIBUTOR_STATE_AMBIGUOUS = 2,
+  HOLDER_GIT_CONTRIBUTOR_STATE_UNKNOWN = 3,
+  HOLDER_GIT_CONTRIBUTOR_STATE_FALLBACK = 4,
+  HOLDER_GIT_CONTRIBUTOR_STATE_INVALID = 5,
+  HOLDER_GIT_CONTRIBUTOR_STATE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_git_contributor_state;
+
+/* One project person or one unresolved pair with a particular attribution state. */
+typedef struct holder_git_contributor {
+  holder_git_contributor_state state; /* Fallback and invalid authors are never assigned to people.
+                                         Ambiguous means competing claims. */
+  const char* identity_id; /* The project person for a resolved group. All other groups have no
+                              person. May be NULL. */
+  const char* display_name; /* Current preferred name, if available. Names are never grouping keys.
+                               May be NULL. */
+  int64_t commit_count; /* Number of commits in this group on this page, including merges. */
+  int64_t first_authored_at; /* Earliest author time in this group on this page. */
+  int64_t last_authored_at; /* Latest author time in this group on this page. */
+  holder_git_contributor_author_list
+      authors; /* Exact author pairs in order of first appearance in this group. */
+} holder_git_contributor;
+
+typedef struct holder_git_contributor_list {
+  const holder_git_contributor* items;
+  size_t count;
+} holder_git_contributor_list;
+
+/* A bounded portion of the contributor directory, grouped after resolving individual commits. */
+typedef struct holder_git_contributor_page {
+  const char* head_oid; /* Project HEAD for this walk, null for an empty repository. May be NULL. */
+  holder_git_contributor_list
+      items; /* Groups in order of first appearance. A group may continue on another page. */
+  const char* next_cursor; /* Resume at the same HEAD. Restart from the first page if the project
+                              changed. May be NULL. */
+} holder_git_contributor_page;
+
+/* The project records changed in the single review commit. */
+typedef struct holder_git_author_review_result {
+  holder_claim_list
+      changes; /* Withdrawn original, new preferred name and new associations, as applicable. */
+} holder_git_author_review_result;
 
 /* Resolved only for exactly one distinct Identity with applicable claims. */
 typedef enum holder_git_author_resolution_state {
@@ -6399,6 +6567,49 @@ int holder_set_my_identity(
     holder_error** out_error
 );
 
+typedef enum holder_get_my_commit_author_preview {
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_DEFAULT = 0, /* current */
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_CURRENT = 1,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_AUTOMATIC = 2,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_ANONYMOUS = 3,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_GIT = 4,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_GITHUB = 5,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_PSEUDONYM = 6,
+  HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_get_my_commit_author_preview;
+
+/* Show the next save's public Git fields privately, without changing any settings.
+ * Preview a different policy before choosing it. A pseudonym preview proposes a random
+ * address if this checkout has none. A custom choice supplies both fields directly.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_get_my_commit_author(
+    holder_context* context,
+    const char* project_id,
+    holder_get_my_commit_author_preview preview,
+    holder_arena* arena,
+    const holder_my_commit_author** out_my_commit_author,
+    holder_error** out_error
+);
+
+/* Choose future Git credit in this checkout only. No commit, shared claim or access change.
+ * A stale revision or changed preview is a conflict. Automatic may disclose a different
+ * name or address as accounts, remotes or Git configuration change.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_set_my_commit_author(
+    holder_context* context,
+    const char* project_id,
+    const holder_my_commit_author_choice* choice,
+    holder_arena* arena,
+    const holder_my_commit_author** out_my_commit_author,
+    holder_error** out_error
+);
+
 /* Create an unnamed person in this project.
  * Record names as known_as claims. People can share names and need no account.
  * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
@@ -6625,6 +6836,24 @@ int holder_list_git_authors(
     holder_error** out_error
 );
 
+/* Group a page of local commits by contributor, resolving every pair at its own author time.
+ * Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+ * people and by state, name and email otherwise. Counts and date ranges cover this page only.
+ * limit: Commits to examine before grouping. NULL for 200.
+ * cursor: Resume this project's contributor walk. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE.
+ */
+int holder_list_git_contributors(
+    holder_context* context,
+    const char* project_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_git_contributor_page** out_git_contributor_page,
+    holder_error** out_error
+);
+
 /* Record the user's explicit Git author association. This creates a git_author text claim on the
  * person. Use the exact name and email from list_git_authors. Both must be nonblank with no angle
  * brackets or line breaks. Never infer consent or account ownership from an address. Use
@@ -6641,6 +6870,23 @@ int holder_confirm_git_author(
     holder_error** out_error
 );
 
+/* Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+ * Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+ * On conflict preview again. A correction can change the person or dates for the same pair.
+ * A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED, HOLDER_ERROR_HISTORY_UNAVAILABLE,
+ * HOLDER_ERROR_CONFLICT.
+ */
+int holder_apply_git_author_review(
+    holder_context* context,
+    const char* project_id,
+    const holder_git_author_review* review,
+    holder_arena* arena,
+    const holder_git_author_review_result** out_git_author_review_result,
+    holder_error** out_error
+);
+
 /* Inspect unwithdrawn Git author associations in claim ID order, including past and future periods.
  * identity_id: Only this person's associations. May be NULL.
  * limit: NULL for 100.
@@ -6652,6 +6898,26 @@ int holder_list_git_author_claims(
     holder_context* context,
     const char* project_id,
     const char* identity_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
+/* List explicit account claims about people in this project, in claim ID order.
+ * Only unwithdrawn account values applicable at as_of. These associations confer no access and
+ * establish no authorship. Compare account IDs only within their service and host.
+ * as_of: When the association must apply, in Unix seconds.
+ * limit: NULL for 100.
+ * cursor: Continue the same project and time. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_contributor_accounts(
+    holder_context* context,
+    const char* project_id,
+    int64_t as_of,
     const int32_t* limit,
     const char* cursor,
     holder_arena* arena,

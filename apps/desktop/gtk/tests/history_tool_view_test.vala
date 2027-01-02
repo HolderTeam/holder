@@ -1239,7 +1239,27 @@ private void test_creation_change_compares_from_missing_card() {
 
 // ---- release-quality pass: shell surface, states, clipboard seam and bug regressions ----
 
-private class HvsApi : MainControllerFakeApi, HolderLinux.IHistoryApi, HolderLinux.IProjectHistoryApi {
+private class HvsApi : MainControllerFakeApi, HolderLinux.IHistoryApi,
+        HolderLinux.IProjectHistoryApi, HolderLinux.IHistoryEvidenceApi {
+    public bool namesakes = false;
+    public int evidence_calls = 0;
+
+    public async HolderLinux.HistoryAuthorEvidence history_author_evidence(
+        string project_id, string name, string email, int64 authored_at
+    ) throws Error {
+        assert(name == "Ezra" && email == "ezra@example.test" && authored_at == 17);
+        evidence_calls++;
+        var result = new HolderLinux.HistoryAuthorEvidence();
+        result.state = "resolved";
+        result.identity_id = "person-12345678";
+        var claim = new HolderLinux.HistoryAuthorClaim();
+        claim.identity_id = result.identity_id;
+        claim.claim_id = "claim-1";
+        claim.display_name = "Ezra Stone";
+        result.claims = { claim };
+        return result;
+    }
+
     public bool fail_card { get; set; default = false; }
     public bool fail_project { get; set; default = false; }
     public bool shared_oids { get; set; default = false; }
@@ -1310,6 +1330,12 @@ private class HvsApi : MainControllerFakeApi, HolderLinux.IHistoryApi, HolderLin
                 { new HolderLinux.CardHistorySave(oldest, no_parents, 10) }
             )
         };
+        if (namesakes) {
+            entries[0].saves[0] = new HolderLinux.CardHistorySave(newest, newest_parents, 20, 17);
+            entries[0].attribution = new HolderLinux.HistoryAttribution("resolved", "person-12345678", "Ezra Stone");
+            entries[1].attribution = new HolderLinux.HistoryAttribution("resolved", "person-87654321", "Ezra Stone");
+            foreach (var entry in entries) entry.saves[0].attribution = entry.attribution;
+        }
         return new HolderLinux.CardHistoryPage(newest, entries, paginate ? "older-cursor" : null);
     }
 
@@ -1493,6 +1519,57 @@ private Gtk.ListBox? hvs_find_timeline(Gtk.Widget root) {
 
 private void hvs_settle() {
     while (MainContext.default().iteration(false)) {}
+}
+
+// A real key needs a display, so this runs what the window has for Escape.
+private void hvs_press_escape(Gtk.Window window) {
+    var controllers = window.observe_controllers();
+    for (uint i = 0; i < controllers.get_n_items(); i++) {
+        var keys = controllers.get_item(i) as Gtk.ShortcutController;
+        if (keys == null) continue;
+        for (uint j = 0; j < ((!) keys).get_n_items(); j++) {
+            var shortcut = (Gtk.Shortcut) ((!) keys).get_item(j);
+            if (shortcut.trigger.to_string() != "Escape") continue;
+            assert(shortcut.action.activate(Gtk.ShortcutActionFlags.EXCLUSIVE, window, null));
+            return;
+        }
+    }
+    assert_not_reached();
+}
+
+private void test_history_namesakes_and_evidence_refresh() {
+    var h = new HvsHarness(true, true, true);
+    h.api.namesakes = true;
+    h.view.refresh();
+    assert(wait_for_condition(() => history_has_label_containing(h.shown, "Ezra Stone · 12345678")));
+    assert(history_has_label_containing(h.shown, "Ezra Stone · 87654321"));
+    ((!) history_find_expander(h.shown, "Git details")).expanded = true;
+    assert(history_has_label_containing(h.shown, "Author: Ezra <ezra@example.test>"));
+    assert(h.api.evidence_calls == 0);
+    ((!) history_find_button(h.shown, "View contributor")).clicked();
+    assert(wait_for_condition(() => h.api.evidence_calls == 1));
+    bool found = false;
+    foreach (var window in Gtk.Window.list_toplevels()) {
+        if (window.transient_for != h.window) continue;
+        assert(wait_for_condition(() => history_has_label_containing(window, "claim-1")));
+        assert(history_has_label_containing(window, "Person: person-12345678"));
+        assert(!(window.get_focus() is Gtk.Label));
+        hvs_press_escape(window);
+        found = true;
+        break;
+    }
+    assert(found);
+    assert(wait_for_condition(() => {
+        foreach (var window in Gtk.Window.list_toplevels()) {
+            if (window.transient_for == h.window) return false;
+        }
+        return true;
+    }));
+    h.api.namesakes = false;
+    h.view.refresh();
+    assert(wait_for_condition(() => !history_has_label_containing(h.shown, "Ezra Stone")));
+    assert(history_find_button(h.shown, "View contributor") == null);
+    h.window.destroy();
 }
 
 private void test_hvs_shell_adapter_reports_identity_scope_and_navigation() {
@@ -2099,6 +2176,7 @@ public static int main(string[] args) {
         "/holder/history-tool/timeline-and-comparison",
         test_history_loads_timeline_and_selected_comparison
     );
+    Test.add_func("/holder/history-tool/namesakes", test_history_namesakes_and_evidence_refresh);
     Test.add_func("/holder/history-tool/no-card", test_history_without_card_does_not_call_api);
     Test.add_func("/holder/history-tool/picking-opens", test_hvs_picking_a_version_asks_to_open_it);
     Test.add_func("/holder/history-tool/pick-survives-save", test_hvs_a_picked_version_stays_picked_when_the_card_is_briefly_deselected);

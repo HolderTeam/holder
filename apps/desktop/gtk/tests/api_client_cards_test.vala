@@ -805,12 +805,54 @@ private void test_assignment_history_endpoint() {
     assert(preview.changes[0].target_title == "Garden");
 }
 
+private void test_history_author_evidence() {
+    var transport = new FakeApiHttpTransport();
+    transport.enqueue_read(200, """{"ok":true,"data":{"state":"ambiguous","identity_id":null,
+        "claim_ids":["c1","c2"]}}""");
+    transport.enqueue_read(200, """{"ok":true,"data":{"claim_id":"c1","property":"git_author",
+        "value":{"text":"B. Jones <b+1@example.org>"},"withdrawn":false,"subject":{"object_id":"p1"},
+        "validity":{"kind":"from","valid_from":0,"duration_seconds":20},"corrects":"old",
+        "asserted_by":"reviewer","source":{"object_type":"card","object_id":"note"}}}""");
+    transport.enqueue_read(200, """{"ok":true,"data":{"claim_id":"c2","property":"git_author",
+        "value":{"text":"B. Jones <b+1@example.org>"},"withdrawn":false,"subject":{"object_id":"p2"},
+        "validity":{"kind":"until","valid_until":30}}}""");
+    transport.enqueue_read(200, """{"ok":true,"data":{"next_cursor":"older","items":[
+        {"state":"ambiguous"},{"state":"resolved","identity_id":"p1","display_name":"Robert Jones",
+         "commit_count":2,"authors":[{"name":"bob","email":"bob@example.org"}]}]}}""");
+    transport.enqueue_read(200, """{"ok":true,"data":{"preferred_name_claim_id":"preferred"}}""");
+    transport.enqueue_read(200, """{"ok":true,"data":{"withdrawn":false,"value":{"text":"Robert Jones"}}}""");
+    var client = make_client(transport);
+    bool done = false;
+    HolderLinux.HistoryAuthorEvidence? result = null;
+    client.history_author_evidence.begin("house", "B. Jones", "b+1@example.org", 10, (obj, res) => {
+        try { result = client.history_author_evidence.end(res); } catch (Error e) { assert_not_reached(); }
+        done = true;
+    });
+    assert(wait_for_condition(() => done));
+    assert(transport.uris[0].contains("/projects/house/git-authors/resolve?"));
+    assert(transport.uris[0].contains("authored_at=10"));
+    assert(transport.uris[0].contains("b%2B1"));
+    assert(transport.uris[3].has_suffix("/git-contributors"));
+    assert(transport.uris[4].has_suffix("/identities/p2"));
+    var evidence = (!) result;
+    assert(evidence.state == "ambiguous" && evidence.partial_directory && evidence.claims.length == 2);
+    var first = evidence.claims[0];
+    var second = evidence.claims[1];
+    assert(first.identity_id != second.identity_id && first.display_name == "Robert Jones");
+    assert(second.display_name == first.display_name);
+    assert(first.valid_from == 0 && first.valid_until == 20 && second.valid_until == 30);
+    assert(first.source == "card note" && first.corrects == "old" && first.asserted_by == "reviewer");
+    assert(first.authors[0] == "bob <bob@example.org>" && first.commit_count == 2);
+    assert(second.authors.length == 0);
+}
+
 private void test_card_history_endpoints() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(200,
         "{\"ok\":true,\"data\":{\"head_oid\":\"project-head\",\"next_cursor\":null," +
         "\"scan_limited\":false,\"activities\":[{\"oid\":\"project-head\"," +
-        "\"parent_oids\":[],\"author\":{\"name\":\"Ezra\",\"email\":\"e@test\"}," +
+        "\"parent_oids\":[],\"author\":{\"name\":\"Ezra\",\"email\":\"e@test\"," +
+        "\"attribution\":{\"state\":\"resolved\",\"identity_id\":\"p1\",\"display_name\":\"E. Jones\"}}," +
         "\"authored_at\":1,\"committed_at\":2,\"message\":\"Attach\"," +
         "\"affected_objects\":[{\"kind\":\"resource\",\"paths\":[\"resources/a.json\"]," +
         "\"items\":[{\"path\":\"resources/a.json\",\"title\":\"Example resource\",\"detail\":\"Attachment: a.pdf\"}]},{\"kind\":\"ai_data\",\"paths\":[\"ai_messages/a.md\"]," +
@@ -850,6 +892,9 @@ private void test_card_history_endpoints() {
     });
     assert(wait_for_condition(() => project_done));
     assert(project_page != null && ((!) project_page).activities.length == 1);
+    assert(((!) project_page).activities[0].author_label == "E. Jones");
+    assert(((!) project_page).activities[0].author_name == "Ezra");
+    assert(((!) project_page).activities[0].authored_at == 1);
     assert(((!) project_page).activities[0].affected_objects[0].kind == "resource");
     assert(((!) project_page).activities[0].affected_objects[0].items[0].title == "Example resource");
     assert(((!) project_page).activities[0].affected_objects[0].items[0].detail == "Attachment: a.pdf");
@@ -1094,6 +1139,7 @@ public static int main(string[] args) {
                   test_calendar_and_milestone_endpoints);
     Test.add_func("/api_client_cards/tag-assignment", test_tag_assignment_endpoints);
     Test.add_func("/api_client_cards/assignment-history", test_assignment_history_endpoint);
+    Test.add_func("/api_client_cards/history-author-evidence", test_history_author_evidence);
     Test.add_func("/api_client_cards/card_history_endpoints",
                   test_card_history_endpoints);
     Test.add_func("/api_client_cards/milestone_endpoints_report_missing_data_and_trim_update_text",

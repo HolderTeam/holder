@@ -55,8 +55,9 @@ cached record.
 ## The owner's choice
 
 Use [`holderctl me choose`](../../cli/README.md#your-name-in-history) to
-select a person in the current project. Review Git author details separately
-with `holderctl me link`. Only the latter publishes an authorship claim.
+select a person in the current project. Review a recorded Git author with
+`holderctl me link` or preview your next save with `holderctl me author`.
+Sharing an authorship claim requires its own confirmation.
 
 Each project has its own answer to “which person am I?”. The ordinary person
 record lives alongside everyone else's. Choosing an existing person leaves
@@ -73,6 +74,44 @@ an existing Home choice, including a clear, takes precedence. Otherwise the
 device moves its choice into Home. A damaged record prevents replacement.
 Another device can receive the ID before it has the person. Check
 [`available` before citing them](../../contract/interface/identities/README.md#who-am-i-in-this-project).
+
+## Who will Git credit on the next save?
+
+Every Holder commit, including a merge, uses the same selection as the
+owner's preview. It supplies both the author and the committer. Anyone who
+receives the Git history can read both fields, even for encrypted projects.
+Saving needs no setup, person record, account or network.
+
+| Choice | Fields written by Holder |
+| --- | --- |
+| Automatic (default) | Use the host account address when available, with Git's configured name if usable or the account name otherwise. Next try Git's own name and email. Finally use the anonymous pair. |
+| Anonymous | `Holder <holder@localhost>`, shared by everyone using this fallback. |
+| Git | The confirmed pair from Git configuration, while both fields still match. |
+| GitHub | The confirmed login and account-specific no-reply address while that account is signed in and origin is on GitHub or absent. |
+| Custom | The confirmed name and email, independent of sign-in and Git settings. |
+| Pseudonym | `Contributor` with a random UUIDv4 at `holder.invalid`. No person, account, machine or project ID goes into the address. |
+
+With Git or GitHub selected, a changed or unavailable pair gives anonymous
+credit until it matches again or the owner makes another choice. This
+includes switching accounts or moving a GitHub fetch or push URL to another host.
+Automatic follows changes, including a switch from a no-reply address
+to Git's configured email. A damaged preference gives anonymous credit.
+
+The local Git config key `holder.saveAuthor` holds one versioned record
+with a revision, mode, any pinned pair and the random address if chosen.
+Changing mode retains that address for later use. The record is plaintext
+on disk and applies to anyone using that local repository. Git sync never
+copies it. Neither Git's own `user.name` and `user.email` nor the global
+configuration are edited. Home carries the private person ID separately.
+A fresh clone starts in automatic mode. On a second device the owner can
+explicitly reuse a pseudonym from a self-attributed, undated claim as a
+fixed pair. A claim is evidence to review, never permission to impersonate
+a contributor.
+
+Choosing credit creates no commit or claim, changes no access rights and
+leaves all previous Git objects intact. Linking the pair to a person is a
+separate shared write. See [the owner operations](../../contract/interface/identities/README.md#future-git-credit)
+and [the CLI](../../cli/README.md#credit-for-future-saves).
 
 ## Saves and recovery
 
@@ -442,8 +481,8 @@ them with Bob, even offline.
 4. Inspect the project with `list_git_author_claims`, optionally filtered
    by `identity_id`. This pages through unwithdrawn assertions in claim ID
    order, including periods outside today's date. To correct a mistake,
-   withdraw the old claim by ID and record the right association. Open
-   either claim with `get_claim` to see the evidence.
+   use `apply_git_author_review` to withdraw the old claim and record the
+   replacement together. Open either claim with `get_claim` to see the evidence.
 
 For example, suppose two people used the same editorial address and name.
 The first person's confirmation can end at the handover.
@@ -461,6 +500,61 @@ Give the second person a period of
 `{"kind":"from","valid_from":1700000000,"duration_seconds":null}`.
 At exactly that second the second person's claim applies. A duration
 sets an exclusive end. Without a period, the claim applies at all times.
+
+### Who contributed to this project?
+
+Use [`holderctl contributors`](../../cli/README.md#who-contributed-to-this-project)
+or `GET /projects/{project_id}/git-contributors`. The directory is a read of
+the local checkout. It requires the same project key and access as
+`list_git_authors`. It does not consult Home, a Git host or its membership list.
+
+Each call to `list_git_contributors` examines up to `limit` commits (1–200,
+default 200) in the same walk from HEAD as `list_git_authors`. Each reachable
+commit, including a merge, counts once. Core checks every pair at the
+individual commit's author time using a single project snapshot for the page.
+The author details are read without loading file diffs.
+
+Groups and the author pairs within them follow their first appearance in
+the walk. For each pair, `example_oid` and `example_authored_at` identify
+that first observation. The earliest and latest dates are the minimum and
+maximum author times, which can be in a different order from the walk.
+
+To combine pages, add the counts and take the earliest and latest times.
+Group resolved rows by `identity_id`, even when two people have the same
+name. For other rows, group by `state` and the exact name and address.
+A single anonymous group can contain saves by many people.
+Keep counts for each pair **within** its group. If an editor's address
+changed hands, it can appear under several different people.
+
+The cursor is tied to the project, listing and HEAD. Start again after a
+new commit, a sync that moved HEAD or a history rewrite. Each new listing
+uses the current claims and preferred names, including after rebuilding
+the index. A project with no commits has a null `head_oid` and no rows.
+
+### Review and correct Git credit
+
+[`holderctl contributors review`](../../cli/README.md#review-another-contributor)
+starts with example commits from the directory. The client walks local author
+observations and gathers live claims for just the selected pairs. For each
+pair, the applicable evidence can change only at a claim's start or end.
+The client asks Core to resolve an observed author time in each occupied
+interval. It previews the effect of removing or adding evidence at every
+matching commit's author time. Overlap warnings include periods without
+any current matching commits.
+
+A confirmed review goes to `POST /projects/{project_id}/git-authors/review`.
+Under the project lock, Core checks the reviewed HEAD and the complete list
+of live claim IDs for every pair using History's evidence lookup. A conflict
+requires a fresh review. Core saves the changes together through the normal
+project mutation path, including any new Identity and preferred name.
+
+A correction withdraws one live assertion and cites it in `corrects`.
+For this operation the original and replacement must concern the same exact
+Git pair, so a reviewer can correct the person as well as the period. The
+general `add_claim` rule requiring the same subject and property is unchanged.
+The original dates, reviewer and source remain inspectable on the withdrawn
+claim. Neither a withdrawal nor a new association changes any earlier Git
+object. Independent reviews made offline can still disagree after sync.
 
 ### How Holder resolves the evidence
 
@@ -500,6 +594,35 @@ Neither the email in a commit nor the project's current remote proves a
 login or identifies the server used in the past. Author confirmations have
 no effect on sign-in, access, signatures, future Git author settings or
 the original author fields in history.
+
+### Checking access alongside Git credit
+
+Once you have confirmed Bob's account, use `add_claim` in this project
+(`POST /projects/{project_id}/claims`). Replace `PERSON_ID` with his
+Identity ID and `42` with his GitHub account ID. This claim syncs with
+the project and is visible to its readers.
+
+```json
+{
+  "subject": {"object_type": "identity", "object_id": "PERSON_ID"},
+  "property": "account",
+  "value": {
+    "kind": "account", "service": "github", "host": "github.com",
+    "identifier_type": "id", "identifier": "42"
+  }
+}
+```
+
+`list_contributor_accounts` reads the project's unwithdrawn account claims
+at `as_of` in Unix seconds. Keep the same time across pages and check every
+page for competing claims before attaching a host entry. A stable ID must
+point to exactly one person on that service and host. A login alone can be
+reassigned.
+
+[The contributor access report](../../cli/README.md#check-a-contributors-project-access)
+checks current GitHub sharing separately. Removing Bob's access preserves
+his work, and withdrawing the account claim leaves his author pairs intact.
+An absent member row cannot establish whether Bob had access in the past.
 
 ### Reading the contributor in History
 
@@ -734,6 +857,8 @@ same operations for the C API and HTTP. The C functions take the prefix
 | --- | --- | --- |
 | `get_my_identity` | GET /my-identity | Check the owner's private choice and whether the person is available here. |
 | `set_my_identity` | PUT /my-identity | Choose, correct or clear the person using the last seen ID. |
+| `get_my_commit_author` | GET /my-commit-author | Preview the next Git name and address and their source. |
+| `set_my_commit_author` | PUT /my-commit-author | Confirm future credit for this local repository. |
 | `get_identity_briefing` | GET /identities/{identity_id}/briefing | Look up recent evidence, meetings and open work. |
 | `create_identity` | POST /identities | Start with an unnamed person. |
 | `list_identities` | GET /identities | Match a whole name or alias with `name`. Omit it to include unnamed people. |
@@ -743,8 +868,11 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `propose_identity_match` | POST /identities/{identity_id}/matches | Suggest a second record for this person. |
 | `decide_identity_match` | POST /claims/{claim_id}/decision | Confirm or decline the proposal. |
 | `get_identity_group` | GET /identities/{identity_id}/group | Find the connected records and the evidence for each link. |
+| `list_git_contributors` | GET /git-contributors | Group commits by person or unresolved author. |
+| `list_contributor_accounts` | GET /contributor-accounts | Read applicable project account claims at `as_of`. |
 | `list_git_authors` | GET /git-authors | Review author fields, commit IDs and author times. |
 | `confirm_git_author` | POST /git-authors/claims | Associate one exact author pair with a person. |
+| `apply_git_author_review` | POST /git-authors/review | Apply reviewed links, a correction or a withdrawal in one commit. |
 | `list_git_author_claims` | GET /git-authors/claims | Inspect live assertions, optionally for one person. |
 | `resolve_git_author` | GET /git-authors/resolve | Check a name and address at an author time. |
 | `add_resource_attribution` | POST /resources/{resource_id}/attributions | Associate a person with a work or replace one match. |

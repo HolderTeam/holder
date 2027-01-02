@@ -368,8 +368,9 @@ inline std::span<const std::string_view> creation_receipt_fields(std::string_vie
 inline bool is_write_tool(std::string_view name) {
   return name == "add_card_link" || name == "add_card_milestone" || name == "add_card_tag" ||
          name == "add_claim" || name == "add_resource_attribution" ||
-         name == "attach_card_resource" || name == "confirm_git_author" || name == "create_card" ||
-         name == "create_identity" || name == "create_resource" || name == "create_translation" ||
+         name == "apply_git_author_review" || name == "attach_card_resource" ||
+         name == "confirm_git_author" || name == "create_card" || name == "create_identity" ||
+         name == "create_resource" || name == "create_translation" ||
          name == "decide_identity_match" || name == "delete_project_trash_item" ||
          name == "delete_resource" || name == "detach_card_resource" ||
          name == "keep_both_card_versions" || name == "move_card" ||
@@ -572,6 +573,29 @@ inline nlohmann::json invoke_tool(
              std::move(resource_id),
              attribution
          ))}
+    };
+  }
+  if (tool_name == "apply_git_author_review") {
+    if (!allow_writes) throw std::invalid_argument("MCP write access was not granted");
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "review")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("review")) throw std::invalid_argument("review is required");
+    auto review = codec<holder::contract::GitAuthorReview>::decode(arguments.at("review"));
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::apply_git_author_review(context, std::move(project_id), review))}
     };
   }
   if (tool_name == "attach_card_resource") {
@@ -1860,6 +1884,49 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (tool_name == "list_contributor_accounts") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "as_of" && it.key() != "limit" &&
+          it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("as_of")) throw std::invalid_argument("as_of is required");
+    auto as_of = decode_field<long long>(arguments.at("as_of"), "as_of");
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(100)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_contributor_accounts(
+             context,
+             std::move(project_id),
+             as_of,
+             limit,
+             std::move(cursor)
+         ))}
+    };
+  }
   if (tool_name == "list_extraction_translations") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "extraction_id" && it.key() != "target_language")
@@ -1983,6 +2050,45 @@ inline nlohmann::json invoke_tool(
     return json{
         {"data",
          encode(holder::contract::list_git_authors(
+             context,
+             std::move(project_id),
+             limit,
+             std::move(cursor)
+         ))}
+    };
+  }
+  if (tool_name == "list_git_contributors") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "limit" && it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(200)), "limit"),
+        "limit",
+        1,
+        200
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_git_contributors(
              context,
              std::move(project_id),
              limit,

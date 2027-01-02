@@ -850,6 +850,50 @@ holder_history_affected_object_kind to_c_enum(contract::HistoryAffectedObjectKin
   // LCOV_EXCL_STOP
 }
 
+holder_my_commit_author_mode to_c_enum(contract::MyCommitAuthorMode value) {
+  switch (value) {
+  case contract::MyCommitAuthorMode::Automatic:
+    return HOLDER_MY_COMMIT_AUTHOR_MODE_AUTOMATIC;
+  case contract::MyCommitAuthorMode::Anonymous:
+    return HOLDER_MY_COMMIT_AUTHOR_MODE_ANONYMOUS;
+  case contract::MyCommitAuthorMode::Git:
+    return HOLDER_MY_COMMIT_AUTHOR_MODE_GIT;
+  case contract::MyCommitAuthorMode::Github:
+    return HOLDER_MY_COMMIT_AUTHOR_MODE_GITHUB;
+  case contract::MyCommitAuthorMode::Custom:
+    return HOLDER_MY_COMMIT_AUTHOR_MODE_CUSTOM;
+  case contract::MyCommitAuthorMode::Pseudonym:
+    return HOLDER_MY_COMMIT_AUTHOR_MODE_PSEUDONYM;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MyCommitAuthorMode value");
+  // LCOV_EXCL_STOP
+}
+
+holder_my_commit_author_source to_c_enum(contract::MyCommitAuthorSource value) {
+  switch (value) {
+  case contract::MyCommitAuthorSource::Host:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_HOST;
+  case contract::MyCommitAuthorSource::Git:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_GIT;
+  case contract::MyCommitAuthorSource::Github:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_GITHUB;
+  case contract::MyCommitAuthorSource::Custom:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_CUSTOM;
+  case contract::MyCommitAuthorSource::Pseudonym:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_PSEUDONYM;
+  case contract::MyCommitAuthorSource::Anonymous:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_ANONYMOUS;
+  case contract::MyCommitAuthorSource::Unavailable:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_UNAVAILABLE;
+  case contract::MyCommitAuthorSource::Invalid:
+    return HOLDER_MY_COMMIT_AUTHOR_SOURCE_INVALID;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::MyCommitAuthorSource value");
+  // LCOV_EXCL_STOP
+}
+
 holder_claim_reference_object_type to_c_enum(contract::ClaimReferenceObjectType value) {
   switch (value) {
   case contract::ClaimReferenceObjectType::Identity:
@@ -925,6 +969,24 @@ holder_claim_until_kind to_c_enum(contract::ClaimUntilKind value) {
   }
   // LCOV_EXCL_START - internal output enum: all declared values handled above.
   throw std::logic_error("not a contract::ClaimUntilKind value");
+  // LCOV_EXCL_STOP
+}
+
+holder_git_contributor_state to_c_enum(contract::GitContributorState value) {
+  switch (value) {
+  case contract::GitContributorState::Resolved:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_RESOLVED;
+  case contract::GitContributorState::Ambiguous:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_AMBIGUOUS;
+  case contract::GitContributorState::Unknown:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_UNKNOWN;
+  case contract::GitContributorState::Fallback:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_FALLBACK;
+  case contract::GitContributorState::Invalid:
+    return HOLDER_GIT_CONTRIBUTOR_STATE_INVALID;
+  }
+  // LCOV_EXCL_START - internal output enum: all declared values handled above.
+  throw std::logic_error("not a contract::GitContributorState value");
   // LCOV_EXCL_STOP
 }
 
@@ -1090,6 +1152,7 @@ contract::TrashConflictCopyRequest from_c(const holder_trash_conflict_copy_reque
 contract::PushOptions from_c(const holder_push_options& value);
 contract::RemoteTest from_c(const holder_remote_test& value);
 contract::MyIdentityChoice from_c(const holder_my_identity_choice& value);
+contract::MyCommitAuthorChoice from_c(const holder_my_commit_author_choice& value);
 contract::PreferredName from_c(const holder_preferred_name& value);
 contract::ClaimReference from_c(const holder_claim_reference& value);
 contract::ClaimText from_c(const holder_claim_text& value);
@@ -1099,6 +1162,8 @@ contract::ClaimFrom from_c(const holder_claim_from& value);
 contract::ClaimUntil from_c(const holder_claim_until& value);
 contract::NewClaim from_c(const holder_new_claim& value);
 contract::GitAuthorConfirmation from_c(const holder_git_author_confirmation& value);
+contract::ReviewedGitAuthor from_c(const holder_reviewed_git_author& value);
+contract::GitAuthorReview from_c(const holder_git_author_review& value);
 contract::IdentityMatchProposal from_c(const holder_identity_match_proposal& value);
 contract::IdentityMatchReview from_c(const holder_identity_match_review& value);
 contract::ResourceCredit from_c(const holder_resource_credit& value);
@@ -1551,6 +1616,7 @@ holder_resource_history_restore_result to_c(
     const contract::ResourceHistoryRestoreResult& value
 );
 holder_my_identity to_c(holder_arena* arena, const contract::MyIdentity& value);
+holder_my_commit_author to_c(holder_arena* arena, const contract::MyCommitAuthor& value);
 holder_identity to_c(holder_arena* arena, const contract::Identity& value);
 holder_identity_list to_c_list(holder_arena* arena, const std::vector<contract::Identity>& values);
 holder_identity_page to_c(holder_arena* arena, const contract::Page<contract::Identity>& value);
@@ -1600,6 +1666,24 @@ holder_git_author_observation_list to_c_list(
 holder_git_author_observation_page to_c(
     holder_arena* arena,
     const contract::Page<contract::GitAuthorObservation>& value
+);
+holder_git_contributor_author to_c(
+    holder_arena* arena,
+    const contract::GitContributorAuthor& value
+);
+holder_git_contributor_author_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributorAuthor>& values
+);
+holder_git_contributor to_c(holder_arena* arena, const contract::GitContributor& value);
+holder_git_contributor_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributor>& values
+);
+holder_git_contributor_page to_c(holder_arena* arena, const contract::GitContributorPage& value);
+holder_git_author_review_result to_c(
+    holder_arena* arena,
+    const contract::GitAuthorReviewResult& value
 );
 holder_git_author_resolution to_c(holder_arena* arena, const contract::GitAuthorResolution& value);
 holder_identity_match to_c(holder_arena* arena, const contract::IdentityMatch& value);
@@ -3667,6 +3751,17 @@ holder_my_identity to_c(holder_arena* arena, const contract::MyIdentity& value) 
   return out;
 }
 
+holder_my_commit_author to_c(holder_arena* arena, const contract::MyCommitAuthor& value) {
+  holder_my_commit_author out{};
+  out.project_id = copy(arena, value.project_id);
+  out.revision = copy_text(arena, value.revision);
+  out.mode = to_c_enum(value.mode);
+  out.source = to_c_enum(value.source);
+  out.name = copy(arena, value.name);
+  out.email = copy(arena, value.email);
+  return out;
+}
+
 holder_identity to_c(holder_arena* arena, const contract::Identity& value) {
   holder_identity out{};
   out.project_id = copy(arena, value.project_id);
@@ -3920,6 +4015,68 @@ holder_git_author_observation_page to_c(
   holder_git_author_observation_page out{};
   out.items = to_c_list(arena, value.items);
   out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_git_contributor_author to_c(
+    holder_arena* arena,
+    const contract::GitContributorAuthor& value
+) {
+  holder_git_contributor_author out{};
+  out.name = copy(arena, value.name);
+  out.email = copy(arena, value.email);
+  out.commit_count = value.commit_count;
+  out.example_oid = copy(arena, value.example_oid);
+  out.example_authored_at = value.example_authored_at;
+  return out;
+}
+
+holder_git_contributor_author_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributorAuthor>& values
+) {
+  auto* items = make<holder_git_contributor_author>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_git_contributor to_c(holder_arena* arena, const contract::GitContributor& value) {
+  holder_git_contributor out{};
+  out.state = to_c_enum(value.state);
+  out.identity_id = copy_text(arena, value.identity_id);
+  out.display_name = copy_text(arena, value.display_name);
+  out.commit_count = value.commit_count;
+  out.first_authored_at = value.first_authored_at;
+  out.last_authored_at = value.last_authored_at;
+  out.authors = to_c_list(arena, value.authors);
+  return out;
+}
+
+holder_git_contributor_list to_c_list(
+    holder_arena* arena,
+    const std::vector<contract::GitContributor>& values
+) {
+  auto* items = make<holder_git_contributor>(arena, values.size());
+  for (std::size_t i = 0; i < values.size(); ++i)
+    items[i] = to_c(arena, values[i]);
+  return {items, values.size()};
+}
+
+holder_git_contributor_page to_c(holder_arena* arena, const contract::GitContributorPage& value) {
+  holder_git_contributor_page out{};
+  out.head_oid = copy_text(arena, value.head_oid);
+  out.items = to_c_list(arena, value.items);
+  out.next_cursor = copy_text(arena, value.next_cursor);
+  return out;
+}
+
+holder_git_author_review_result to_c(
+    holder_arena* arena,
+    const contract::GitAuthorReviewResult& value
+) {
+  holder_git_author_review_result out{};
+  out.changes = to_c_list(arena, value.changes);
   return out;
 }
 
@@ -5760,6 +5917,43 @@ contract::MyIdentityChoice from_c(const holder_my_identity_choice& value) {
   return out;
 }
 
+contract::MyCommitAuthorChoice from_c(const holder_my_commit_author_choice& value) {
+  contract::MyCommitAuthorChoice out;
+  out.expected_revision = optional_text(
+      value.expected_revision,
+      "my_commit_author_choice.expected_revision",
+      0,
+      SIZE_MAX
+  );
+  switch (value.mode) {
+  case HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_AUTOMATIC:
+    out.mode = contract::MyCommitAuthorChoiceMode::Automatic;
+    break;
+  case HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_ANONYMOUS:
+    out.mode = contract::MyCommitAuthorChoiceMode::Anonymous;
+    break;
+  case HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_GIT:
+    out.mode = contract::MyCommitAuthorChoiceMode::Git;
+    break;
+  case HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_GITHUB:
+    out.mode = contract::MyCommitAuthorChoiceMode::Github;
+    break;
+  case HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_CUSTOM:
+    out.mode = contract::MyCommitAuthorChoiceMode::Custom;
+    break;
+  case HOLDER_MY_COMMIT_AUTHOR_CHOICE_MODE_PSEUDONYM:
+    out.mode = contract::MyCommitAuthorChoiceMode::Pseudonym;
+    break;
+  default:
+    throw ArgumentError(
+        "my_commit_author_choice.mode is not a holder_my_commit_author_choice_mode value"
+    );
+  }
+  out.name = text(value.name, "my_commit_author_choice.name", 0, SIZE_MAX);
+  out.email = text(value.email, "my_commit_author_choice.email", 0, SIZE_MAX);
+  return out;
+}
+
 contract::PreferredName from_c(const holder_preferred_name& value) {
   contract::PreferredName out;
   out.expected_claim_id =
@@ -5908,6 +6102,67 @@ contract::GitAuthorConfirmation from_c(const holder_git_author_confirmation& val
       );
   out.asserted_by =
       optional_text(value.asserted_by, "git_author_confirmation.asserted_by", 1, SIZE_MAX);
+  return out;
+}
+
+contract::ReviewedGitAuthor from_c(const holder_reviewed_git_author& value) {
+  contract::ReviewedGitAuthor out;
+  out.name = text(value.name, "reviewed_git_author.name", 1, SIZE_MAX);
+  out.email = text(value.email, "reviewed_git_author.email", 1, SIZE_MAX);
+  out.expected_claim_ids = strings(
+      value.expected_claim_ids,
+      "reviewed_git_author.expected_claim_ids",
+      SIZE_MAX,
+      0,
+      SIZE_MAX
+  );
+  return out;
+}
+
+std::vector<contract::ReviewedGitAuthor> from_c_list(
+    const holder_reviewed_git_author_list& values,
+    const char* name
+) {
+  require(
+      values.items != nullptr || values.count == 0,
+      std::string(name) + ".items must not be null"
+  );
+  std::vector<contract::ReviewedGitAuthor> out;
+  out.reserve(values.count);
+  for (std::size_t i = 0; i < values.count; ++i)
+    out.push_back(from_c(values.items[i]));
+  return out;
+}
+
+contract::GitAuthorReview from_c(const holder_git_author_review& value) {
+  contract::GitAuthorReview out;
+  switch (value.action) {
+  case HOLDER_GIT_AUTHOR_REVIEW_ACTION_LINK:
+    out.action = contract::GitAuthorReviewAction::Link;
+    break;
+  case HOLDER_GIT_AUTHOR_REVIEW_ACTION_CORRECT:
+    out.action = contract::GitAuthorReviewAction::Correct;
+    break;
+  case HOLDER_GIT_AUTHOR_REVIEW_ACTION_WITHDRAW:
+    out.action = contract::GitAuthorReviewAction::Withdraw;
+    break;
+  default:
+    throw ArgumentError("git_author_review.action is not a holder_git_author_review_action value");
+  }
+  out.expected_head_oid =
+      text(value.expected_head_oid, "git_author_review.expected_head_oid", 1, SIZE_MAX);
+  out.authors = from_c_list(value.authors, "git_author_review.authors");
+  out.previous_claim_id =
+      optional_text(value.previous_claim_id, "git_author_review.previous_claim_id", 1, SIZE_MAX);
+  out.identity_id = optional_text(value.identity_id, "git_author_review.identity_id", 1, SIZE_MAX);
+  out.new_name = optional_text(value.new_name, "git_author_review.new_name", 1, SIZE_MAX);
+  out.validity =
+      (value.validity ? std::optional<contract::ClaimValidity>(from_c(*value.validity))
+                      : std::nullopt);
+  out.asserted_by = optional_text(value.asserted_by, "git_author_review.asserted_by", 1, SIZE_MAX);
+  out.source =
+      (value.source ? std::optional<contract::ClaimReference>(from_c(*value.source)) : std::nullopt
+      );
   return out;
 }
 
@@ -9316,6 +9571,72 @@ int holder_set_my_identity(
   });
 }
 
+int holder_get_my_commit_author(
+    holder_context* context,
+    const char* project_id,
+    holder_get_my_commit_author_preview preview,
+    holder_arena* arena,
+    const holder_my_commit_author** out_my_commit_author,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_my_commit_author != nullptr, "out_my_commit_author must not be null");
+    *out_my_commit_author = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    contract::GetMyCommitAuthorPreview preview_value;
+    switch (preview) {
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_DEFAULT:
+      preview_value = contract::GetMyCommitAuthorPreview::Current;
+      break;
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_CURRENT:
+      preview_value = contract::GetMyCommitAuthorPreview::Current;
+      break;
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_AUTOMATIC:
+      preview_value = contract::GetMyCommitAuthorPreview::Automatic;
+      break;
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_ANONYMOUS:
+      preview_value = contract::GetMyCommitAuthorPreview::Anonymous;
+      break;
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_GIT:
+      preview_value = contract::GetMyCommitAuthorPreview::Git;
+      break;
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_GITHUB:
+      preview_value = contract::GetMyCommitAuthorPreview::Github;
+      break;
+    case HOLDER_GET_MY_COMMIT_AUTHOR_PREVIEW_PSEUDONYM:
+      preview_value = contract::GetMyCommitAuthorPreview::Pseudonym;
+      break;
+    default:
+      throw ArgumentError("preview is not a holder_get_my_commit_author_preview value");
+    }
+    auto* out = make<holder_my_commit_author>(arena);
+    *out = to_c(arena, contract::get_my_commit_author(*context, project_id_value, preview_value));
+    *out_my_commit_author = out;
+  });
+}
+
+int holder_set_my_commit_author(
+    holder_context* context,
+    const char* project_id,
+    const holder_my_commit_author_choice* choice,
+    holder_arena* arena,
+    const holder_my_commit_author** out_my_commit_author,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_my_commit_author != nullptr, "out_my_commit_author must not be null");
+    *out_my_commit_author = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(choice != nullptr, "choice must not be null");
+    const auto choice_value = from_c(*choice);
+    auto* out = make<holder_my_commit_author>(arena);
+    *out = to_c(arena, contract::set_my_commit_author(*context, project_id_value, choice_value));
+    *out_my_commit_author = out;
+  });
+}
+
 int holder_create_identity(
     holder_context* context,
     const char* project_id,
@@ -9648,6 +9969,32 @@ int holder_list_git_authors(
   });
 }
 
+int holder_list_git_contributors(
+    holder_context* context,
+    const char* project_id,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_git_contributor_page** out_git_contributor_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_git_contributor_page != nullptr, "out_git_contributor_page must not be null");
+    *out_git_contributor_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 200) : std::int32_t{200});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_git_contributor_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_git_contributors(*context, project_id_value, limit_value, cursor_value)
+    );
+    *out_git_contributor_page = out;
+  });
+}
+
 int holder_confirm_git_author(
     holder_context* context,
     const char* project_id,
@@ -9667,6 +10014,30 @@ int holder_confirm_git_author(
     *out =
         to_c(arena, contract::confirm_git_author(*context, project_id_value, confirmation_value));
     *out_claim = out;
+  });
+}
+
+int holder_apply_git_author_review(
+    holder_context* context,
+    const char* project_id,
+    const holder_git_author_review* review,
+    holder_arena* arena,
+    const holder_git_author_review_result** out_git_author_review_result,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(
+        out_git_author_review_result != nullptr,
+        "out_git_author_review_result must not be null"
+    );
+    *out_git_author_review_result = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    require(review != nullptr, "review must not be null");
+    const auto review_value = from_c(*review);
+    auto* out = make<holder_git_author_review_result>(arena);
+    *out = to_c(arena, contract::apply_git_author_review(*context, project_id_value, review_value));
+    *out_git_author_review_result = out;
   });
 }
 
@@ -9696,6 +10067,40 @@ int holder_list_git_author_claims(
             *context,
             project_id_value,
             identity_id_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
+  });
+}
+
+int holder_list_contributor_accounts(
+    holder_context* context,
+    const char* project_id,
+    int64_t as_of,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto as_of_value = as_of;
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_contributor_accounts(
+            *context,
+            project_id_value,
+            as_of_value,
             limit_value,
             cursor_value
         )

@@ -17,9 +17,16 @@ TOOLS = REPOSITORY / "release" / "tools" / "review"
 sys.path.insert(0, str(TOOLS))
 import review  # noqa: E402
 
-SPEC = importlib.util.spec_from_file_location("watch_prs", TOOLS / "watch-prs.py")
-watch = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(watch)
+
+def load(script: str):
+    spec = importlib.util.spec_from_file_location(script.replace("-", "_"), TOOLS / f"{script}.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+watch = load("watch-prs")
+old_runs = load("cancel-old-runs")
 
 
 def check(name: str, conclusion: str, run: int = 1, status: str = "COMPLETED") -> dict:
@@ -95,6 +102,38 @@ class WatchTest(unittest.TestCase):
         lines = self.news(name="Jane")
         self.assertEqual(len(lines), 1)
         self.assertIn("could you look again?", lines[0])
+
+
+class OldRunsTest(unittest.TestCase):
+    def run_of(self, branch: str, commit: str, event: str = "pull_request", name: str = "Shared / CI") -> dict:
+        return {"id": 1, "name": name, "event": event, "head_branch": branch, "head_sha": commit}
+
+    def test_only_old_versions_and_merged_prs_are_outdated(self) -> None:
+        prs = [{"headRefName": "a", "headRefOid": "a2", "state": "OPEN"},
+               {"headRefName": "a", "headRefOid": "a0", "state": "MERGED"},  # The name was used before.
+               {"headRefName": "b", "headRefOid": "b1", "state": "MERGED"},
+               {"headRefName": "c", "headRefOid": "c1", "state": "CLOSED"}]
+        runs = [self.run_of(*run) for run in (("a", "a1"), ("a", "a2"), ("b", "b1"), ("c", "c1"), ("d", "d1"))]
+        runs.append(self.run_of("b", "b1", "push"))
+        self.assertEqual([(run["head_sha"], why) for run, why in old_runs.outdated_prs(runs, prs)],
+                         [("a1", "an old version"), ("b1", "merged")])
+
+    def outdated(self, runs: list[dict], *changes: tuple[str, set[str], bool]) -> list[str]:
+        return [run["head_sha"] for run, _ in old_runs.outdated_main(runs, list(changes))]
+
+    def test_main_goes_when_newer_merges_changed_all_it_tested(self) -> None:
+        runs = [self.run_of("main", commit, "push") for commit in ("m5", "m4", "m3", "m2", "m1", "unknown")]
+        runs.append(self.run_of("main", "m3", "push", "Release / Website"))
+        runs.append(self.run_of("main", "m3", "workflow_dispatch"))
+        core, desktop = {"core"}, {"desktop"}
+        # Only m5 tests the desktop again, and nothing does so for Android.
+        self.assertEqual(self.outdated(runs, ("m5", desktop, False), ("m4", core, False), ("m3", core, False),
+                                       ("m2", core | desktop, False), ("m1", {"android"}, False)), ["m3", "m2"])
+        # A change of Core alone doesn't test the desktop again.
+        self.assertEqual(self.outdated(runs, ("m5", core, False), ("m4", desktop, False)), [])
+        # One that tested everything needs all of it again. Something else, such as the daemon, needs Core.
+        self.assertEqual(self.outdated(runs, ("m5", core | desktop, False), ("m4", set(), True),
+                                       ("m3", set(), False)), ["m3"])
 
 
 class ReviewTest(unittest.TestCase):
@@ -182,6 +221,20 @@ class RepositoryTest(unittest.TestCase):
         self.commit(message, files)
         self.git("update-ref", f"refs/pull/{number}/head", "HEAD")
         self.git("checkout", "--quiet", "main")
+
+    def test_finds_what_each_merge_changed(self) -> None:
+        for branch, name in ("one", "core/src/a"), ("two", "core/tests/a"), ("three", "apps/desktop/a"), ("four", "VERSION"):
+            self.git("checkout", "--quiet", "-b", branch, "main")
+            (self.work / name).parent.mkdir(parents=True, exist_ok=True)
+            self.commit(branch, {name: branch})
+            self.git("checkout", "--quiet", "main")
+            self.git("merge", "--quiet", "--no-ff", "--message", f"Merge {branch}", branch)
+        place = str(self.work / "release/tools/review/cancel-old-runs.py")
+        with mock.patch.object(old_runs, "__file__", place), mock.patch.dict(os.environ, self.environment, clear=True):
+            commits = old_runs.commits_of_main()
+        self.assertEqual([found[1:] for found in commits],
+                         [(set(), True), ({"desktop"}, False), (set(), False), ({"core"}, False), (set(), False)])
+        self.assertEqual(commits[0][0], self.git("rev-parse", "main"))
 
     def test_shows_what_a_pr_clashes_with(self) -> None:
         shown = self.run_tool("show.sh", "1").stdout

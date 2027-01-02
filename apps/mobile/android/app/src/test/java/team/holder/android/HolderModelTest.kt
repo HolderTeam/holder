@@ -1,5 +1,7 @@
 package team.holder.android
 
+import team.holder.android.contract.HistoryAttribution
+import team.holder.android.contract.HistoryAttributionState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,6 +94,28 @@ class HolderModelTest {
         assertEquals(2, entry.saves.size)
         assertEquals(emptyList<String>(), entry.visibleParentOids)
         assertEquals(entry, entry.copy())
+    }
+
+    @Test
+    fun historyCredits_useTheExactSaveAndKeepTheRecordedPairReadableWithoutPeople() {
+        val first = HistoryAttribution(HistoryAttributionState.RESOLVED, "first", "Robert Jones")
+        val save = HolderCardHistorySave("a", emptyList(), 0, 5, "Edit", first)
+        val second = save.copy(oid = "b", attribution = first.copy(identityId = "second"))
+        val entry = HolderCardHistoryEntry("a", "b", emptyList(), emptyList(),
+            "bob", "bob@example.org", 5, 6, "updated", "Edited", 2, false,
+            listOf(save, second), HistoryAttribution(HistoryAttributionState.MIXED))
+        assertEquals("Mixed attribution · bob", entry.authorCredit())
+        assertEquals("Robert Jones · first", entry.creditWithId(save.attribution))
+        assertEquals("Robert Jones · second", entry.creditWithId(second.attribution))
+        val samePerson = listOf(entry.copy(attribution = first), entry.copy(authorName = "B. Jones", attribution = first))
+        assertTrue(samePerson.sharedAuthorNames().isEmpty())
+        assertEquals(setOf("Robert Jones"), (samePerson + entry.copy(attribution = second.attribution)).sharedAuthorNames())
+        assertEquals("bob", entry.authorCredit(null))
+        assertEquals("bob", entry.authorCredit(first.copy(displayName = " ")))
+        assertEquals("Competing claims · bob", entry.authorCredit(HistoryAttribution(HistoryAttributionState.AMBIGUOUS)))
+        val unknown = HistoryAttribution(HistoryAttributionState.UNKNOWN)
+        assertEquals("Anonymous", entry.copy(authorName = "Holder", authorEmail = "holder@localhost").authorCredit(unknown))
+        assertEquals("Unknown author", entry.copy(authorName = "", authorEmail = "").authorCredit(unknown))
     }
 
     @Test

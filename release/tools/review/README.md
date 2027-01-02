@@ -15,6 +15,7 @@ cd release/tools/review
 ./checks.py 1246                # GitHub's checks, and why the red ones failed
 ./read-report.py report.zip     # every failed test in one of GitHub's test reports
 ./check-merges.sh 8002ab93e     # is each merge since this commit just main and the PR?
+./cancel-old-runs.py            # GitHub's runs that nobody needs any more
 
 # Test
 ./join.sh 1240 1246             # main with these PRs on top, in a folder of its own
@@ -34,6 +35,7 @@ cd release/tools/review
 - **`checks.py`** counts only the newest run of each workflow. It starts nothing again, but tells you how.
 - **`read-report.py --help`** shows how to get a report from GitHub. It also reads a folder, such as the results of Android tests you ran yourself.
 - **`check-merges.sh`** joins each merged PR with `main` again and compares. `DIFFERS` means that somebody changed something while merging, such as solving a clash, which nobody may have reviewed.
+- **`cancel-old-runs.py`** only lists them, unless you add `--cancel`. That needs write access, and frees GitHub's computers for the PRs that are waiting. Outdated are runs for an old version of a PR, for a merged PR, and for an older `main` once newer merges have changed each part that it tested. A run on `main` only tests what its own merge changed, and a change of Core starts neither the desktop's tests on a Mac or Windows, nor the Android emulators. One on `main` that is publishing packages stays.
 - **`join.sh`** never touches your branch or your files. It stops when a PR clashes with `main` or with one before it. Run it again for newer commits: the next build then only compiles what changed.
 - **`test.sh`** first says which commits it tests, then prints one line for each step, with the reason when one fails. Core's and the daemon's tests get an empty home folder, so they don't see your own data or Git settings. `api` checks what the contract promises, through the C library and through a real daemon. After a failed build it runs no tests, as those would be the old ones.
 - **`repeat.sh`** (only on Linux) is for a desktop test that only sometimes fails. Build with `./test.sh desktop` first. Some only fail when the computer is busy, so try more at once too.
@@ -44,6 +46,8 @@ To run only some tests of Core or the daemon, start the program yourself, with p
 ```sh
 ~/.cache/holder-review/tree/build-core/tests/holder_core_tests "[card]"
 ```
+
+A comma in a name means "or", so write `\,` for one: `'Two syncs of one project take turns\, network included'`. Otherwise you get "No test cases matched".
 
 ## What you need
 

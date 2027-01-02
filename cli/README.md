@@ -99,6 +99,131 @@ has more. Both commands are read-only. Use `--json` for the daemon response,
 including `data.next_cursor` for searches or `data.more` for briefings.
 See [how Holder chooses the evidence](../core/docs/identities.md#before-i-see-alice).
 
+## Who contributed to this project?
+
+```sh
+holderctl contributors
+holderctl contributors --all --json
+holderctl history --person PERSON_ID
+```
+
+The first command looks at up to 200 commits in the current checkout, including
+merges. It shows each recognised person, how many commits they made, the range
+of author dates, and an example commit for each recorded name and address.
+From the project's Git checkout, run `git show --stat COMMIT_ID` with
+an example ID to see what changed. A single person can have several addresses.
+Unidentified authors, disputed matches and anonymous saves appear separately.
+The directory works offline and says nothing about who currently has access.
+
+Use `--limit N` (1–200) to read a smaller page, or `--cursor TOKEN` to
+continue. Counts and dates on a single page only describe that page.
+`--all` walks the history from the first page and combines the
+totals. Restart the listing if a new save or sync changes the project during
+the walk.
+
+Use the Identity ID beside a name as `PERSON_ID` to inspect that person's
+commits. This filters each page of project history, so follow
+the History cursor even if a page has no matches. Add `--kind card` for
+changes to cards or `--json` for the full details. The filter needs a daemon
+that supplies attribution.
+
+### Check a contributor's project access
+
+```sh
+holderctl contributors access
+holderctl contributors access --person PERSON_ID
+holderctl contributors access --offline --json
+```
+
+This reads the whole local history and the project's Git author and account
+claims. It also checks GitHub unless you use `--offline`. The report names
+the repository and when it was checked. Use `holderctl history --person PERSON_ID`
+to open the changes and `holderctl contributors claim CLAIM` to inspect a
+Git author association, including its dates and supporting evidence.
+
+For example, Bob may have saved work under two addresses and since left
+the project. His commits and the evidence for both addresses remain
+available offline. Carol can be a member with zero attributed commits.
+
+Only a unique, currently applicable project account claim can connect a
+GitHub entry to a person. The claim has property `account` and an account
+value such as this one for GitHub account 42.
+
+```json
+{"kind":"account","service":"github","host":"github.com","identifier_type":"id","identifier":"42"}
+```
+
+See [how to record the shared account claim](../core/docs/identities.md#checking-access-alongside-git-credit).
+The ID belongs to that service on that host. A login, email address,
+remote URL or private Home mapping cannot supply the link. A login-only
+claim remains visible as evidence. Entries without a unique ID match
+appear separately in the full report. A person's Git author claims are
+independent of their account claims.
+
+GitHub can report direct members, their push permission when available,
+pending or expired invitations, and current deploy keys labelled for Holder
+devices. A key shows approval. The time of the last sync remains unknown.
+An invitee may still be waiting to join. Access through an organization may be missing.
+An absent entry does not establish that someone has left. Offline, unsupported
+and denied checks leave current access unknown. No previous result is reused.
+
+In JSON, `data.accounts_as_of` gives the time used to evaluate local claims.
+`data.access` gives the status and source of the host check, with
+`checked_at` in Unix seconds on success. Each person's `access` contains
+only linked observations. An empty list alone says nothing about permission.
+Use [the GitHub sharing commands](#sharing-over-github) to change
+access. Authorship claims grant no permissions and verify no signatures.
+
+### Review another contributor
+
+Start with the full example commit IDs from `holderctl contributors --all`.
+Each ID selects the **exact Git name and address** on that commit. Reviewing
+one example finds all commits by that pair, even after the address changed
+hands. Use `claim` to open an assertion by its claim ID, including a
+withdrawn one.
+
+```sh
+holderctl contributors review COMMIT
+holderctl contributors review COMMIT --json
+holderctl contributors link FIRST_COMMIT SECOND_COMMIT
+holderctl contributors claim CLAIM
+```
+
+For example, select Bob's old GitHub address and his later work address
+together. Pick Bob by number and check his project ID, especially if two
+people share a name. Enter `new` to create a person using the first recorded
+name. The preview shows the proposed name, shared links and matching saves.
+Return cancels the entire change. Confirmation saves everything in one Git
+commit. Anonymous or incomplete authors cannot be linked.
+
+For a shared editorial address, use the same example commit for both
+periods. Here Carol takes over at midnight UTC on 1 May.
+
+```sh
+holderctl contributors link COMMIT --person BOB_ID --until 2026-05-01T00:00:00Z
+holderctl contributors link COMMIT --person CAROL_ID --from 2026-05-01T00:00:00Z
+holderctl contributors correct CLAIM --person CAROL_ID
+holderctl contributors withdraw CLAIM
+```
+
+Times can also be Unix seconds. A start is inclusive and an end is
+exclusive. Without dates, a new link covers all time. Corrections keep
+the original period unless you give new bounds or use `--all-time`.
+A correction that specifies only dates keeps the person. An overlap
+with another person requires typing `overlap`. Competing claims leave
+affected saves ambiguous until the evidence is corrected.
+
+Use `--as-me` to name yourself as reviewer or `--source-card CARD_ID` to
+cite evidence on the new links. Earlier evidence stays on the original
+claim. The review leaves your private person, future Git credit, sign-in
+and previous commits unchanged.
+
+Add `--json` for a **read-only preview**, including on commands that
+normally write. Use `--person ID` or `--new` when choosing a person in
+JSON mode. Each commit includes its current attribution. An `after`
+field shows the proposed result for affected commits. Review again if
+the history or evidence changed before confirmation.
+
 ## Your name in History
 
 Run `holderctl current` to check the project first. Use `holderctl use PROJECT` to switch projects.
@@ -134,6 +259,41 @@ to check each save. Git commits and author settings are unchanged.
   The original claim remains in the project history.
 - `holderctl me clear` forgets your private choice. Shared claims stay in place.
   Use `holderctl me choose` again to correct your choice.
+
+### Credit for future saves
+
+Run `holderctl me author` to see the next Git name and address in the
+current project and why Holder picked them. Add `--json` for the exact
+fields. **Anyone with Git history can read them, even in an encrypted
+project.** Saving never waits for setup.
+
+```sh
+holderctl me author
+holderctl me author choose
+holderctl me author link
+```
+
+For example, enter `pseudonym` and check the proposed random address
+before typing `yes`. It stays the same in this local repository. Other
+projects generate their own addresses. Enter `anonymous` to use the
+shared `Holder <holder@localhost>` instead. That address cannot be claimed.
+
+You can also enter `custom` for a fixed pair, `git` for your configured
+pair, or `github` for your login and no-reply address. GitHub's address
+can still identify you. With `git` or `github`, if the pair changes or
+becomes unavailable, Holder saves anonymously. The default `automatic`
+choice follows account, remote and Git settings and may expose a different
+address if they change.
+
+The choice stays in local Git configuration. It leaves your normal Git
+settings, your chosen person and earlier commits alone. A new clone
+starts in automatic mode. Anyone using the same checkout shares its choice.
+
+`holderctl me author link` asks separately before sharing a claim for your
+previewed pair, including past and future commits. First choose a person
+with `holderctl me choose`. On another device, after the claim syncs,
+choose the same person and enter `reuse` in `holderctl me author choose`
+to pick your published pseudonym as a fixed pair.
 
 ## Sharing over GitHub
 

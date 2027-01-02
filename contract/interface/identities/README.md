@@ -143,8 +143,47 @@ IDs and evidence, and use `withdraw_claim` to undo a decision or retire
 a proposal. Both original IDs remain usable throughout. See the
 [examples of chains, cycles and conflicting decisions](../../../core/docs/identities.md#when-two-records-describe-one-person).
 
+## Future Git credit
+
+Only the owner can use `get_my_commit_author` and `set_my_commit_author`.
+These operations are absent from MCP. The read returns the current selection
+by default. To preview another policy, pass `preview` as `automatic`, `git`,
+`github`, `pseudonym` or `anonymous`. A new pseudonym preview is a proposal
+until saved. Show both fields and explain their visibility in Git history.
+Check `source` for unavailable or damaged settings before offering a choice.
+
+On confirmation, send the preview's `mode`, `name` and `email` with its
+`revision` as `expected_revision` (initially null). For `custom`, supply
+the exact pair the owner entered and the revision from the current read.
+On conflict, read again and ask before applying a different result. A save
+updates only [the local preference](../../../core/docs/identities.md#who-will-git-credit-on-the-next-save).
+Never infer consent to `confirm_git_author` from the preference.
+
+## Confirming a contributor review
+
+Use `apply_git_author_review` after showing the user which records will be
+shared and which commits are affected. Include the `expected_head_oid` from
+`list_git_contributors`. For each exact pair, include every live
+`expected_claim_ids` entry in claim ID order from `list_git_author_claims`,
+including periods outside the proposed dates. On conflict, start over
+with current history and evidence.
+
+- `link` credits up to 200 pairs to one `identity_id` or creates a person
+  with `new_name` as the preferred name. The same period applies to each pair.
+- `correct` supplies a single pair and `previous_claim_id`. The server withdraws
+  that assertion and returns a new one citing it in `corrects`. Supply the
+  full replacement period, source and reviewer as appropriate.
+- `withdraw` supplies a single pair and `previous_claim_id` without creating
+  another assertion.
+
+The response includes the changed claims. The whole review is one project
+write. The operation never consults the owner's private person preference.
+See [review and correction semantics](../../../core/docs/identities.md#review-and-correct-git-credit).
+
 ## Git author evidence
 
+Use `list_git_contributors` for a [directory of recorded contributions](../../../core/docs/identities.md#who-contributed-to-this-project).
+Its limit counts commits before grouping. Each page has its own totals.
 Review commit IDs and original author fields with `list_git_authors`.
 Use `confirm_git_author` for an explicit association, `list_git_author_claims`
 to inspect them and `withdraw_claim` to retract one. Pass the exact name,
