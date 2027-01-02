@@ -15,7 +15,8 @@ internal class WindowActionsAdapter : Object {
                                               Adw.PreferencesPage? languages = null,
                                               Adw.PreferencesGroup[] sync_groups = {},
                                               Project[] projects = {},
-                                              Adw.PreferencesPage? assistant = null) {
+                                              Adw.PreferencesPage? assistant = null,
+                                              Adw.PreferencesPage? scripts = null) {
         var dialog = new PreferencesDialog(
             editor_buffer,
             editor_view,
@@ -26,7 +27,8 @@ internal class WindowActionsAdapter : Object {
             languages,
             sync_groups,
             projects,
-            assistant
+            assistant,
+            scripts
         );
         dialog.present(parent);
         return dialog;

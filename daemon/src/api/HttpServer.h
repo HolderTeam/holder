@@ -28,6 +28,9 @@ struct GitHubSharing;
 namespace holder::home {
 class DeviceInvitations;
 }
+namespace holder::scripts {
+class PythonInstall;
+}
 
 namespace holder::api {
 
@@ -54,7 +57,8 @@ class HttpServer {
       std::optional<mcp::Access> mcp_access = std::nullopt,
       TranslationPreviewJobs* translation_jobs = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
-      home::DeviceInvitations* device_invitations = nullptr
+      home::DeviceInvitations* device_invitations = nullptr,
+      scripts::PythonInstall* script_python = nullptr
   );
   ~HttpServer();
 
@@ -80,6 +84,7 @@ class HttpServer {
   TranslationPreviewJobs* translation_jobs_;
   github::GitHubSharing* github_sharing_;
   home::DeviceInvitations* device_invitations_;
+  scripts::PythonInstall* script_python_;
   std::unique_ptr<auth::chadjeopardy::SessionManager> provider_sessions_;
   std::unique_ptr<Listener> listener_;
 };

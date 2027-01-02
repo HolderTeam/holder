@@ -149,6 +149,7 @@ add_executable(holder_daemon_tests
   HolderCtlSync_test.cpp
   HttpGitHub_test.cpp
   HttpHomeInvitations_test.cpp
+  PythonInstall_test.cpp
   HolderCtlDownload_test.cpp
   HolderCtlExport_test.cpp
   HolderCtlEnsure_test.cpp
@@ -245,6 +246,8 @@ add_executable(holder_daemon_tests
   ../src/extraction/OcrLanguageSelection.cpp
   ../src/extraction/PdfExtractionWorker.cpp
   ../src/api/OcrPacks.cpp
+  ../src/api/ScriptPythonRoutes.cpp
+  ../src/scripts/PythonInstall.cpp
   ../src/api/support/VerifiedDownload.cpp
   ../src/translation/TranslationPreview.cpp
   ../src/translation/BackgroundPdfTranslation.cpp
@@ -300,7 +303,7 @@ add_executable(holder_daemon_tests
 )
 target_sources(holder_daemon_tests PRIVATE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp
   IcuTextSegmenter_test.cpp ../src/text/IcuTextSegmenter.cpp)
-target_link_libraries(holder_daemon_tests PRIVATE ICU::i18n ICU::uc)
+target_link_libraries(holder_daemon_tests PRIVATE ICU::i18n ICU::uc LibArchive::LibArchive)
 if(APPLE)
   target_link_libraries(holder_daemon_tests PRIVATE
     "-framework SystemConfiguration" "-framework CoreFoundation")

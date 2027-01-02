@@ -68,6 +68,7 @@ public class WorkspacePane : Object {
     public Gtk.Paned ai_split { get; private set; }
     public AiPanel ai_panel { get; private set; }
     internal LanguagesSettings languages { get; private set; default = new LanguagesSettings(); }
+    internal ScriptsSettings scripts { get; private set; default = new ScriptsSettings(); }
     public AssetPreviewPane asset_preview { get; private set; }
     public InlineResourceImageRenderer inline_resource_images { get; private set; }
     public ToolboxPane toolbox { get; private set; }

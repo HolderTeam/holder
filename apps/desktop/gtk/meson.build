@@ -317,6 +317,7 @@ sources = [
   'src/views/ai_panel/narrow_layout.vala',
   'src/views/ai_panel/provider_plan.vala',
   'src/views/languages_settings.vala',
+  'src/views/scripts_settings.vala',
   'src/controllers/debug_log.vala',
   'src/views/about_dialog.vala',
   'src/views/toolbox/flowboard_tool_view.vala',
@@ -5473,6 +5474,42 @@ languages_settings_test_exe = executable(
 )
 
 test('holder-gtk-languages-settings-tests', languages_settings_test_exe)
+
+scripts_settings_test_exe = executable(
+  'holder-gtk-scripts-settings-tests',
+  [
+    'tests/support/test_utils.vala',
+    'src/models/server.vala',
+    'src/models/project.vala',
+    'src/models/card.vala',
+    'src/models/flowboard.vala',
+    'src/models/ai.vala',
+    'src/models/git.vala',
+    'src/models/recovery.vala',
+    'src/models/card_context.vala',
+    'src/models/activity_details.vala',
+    'src/models/nudges.vala',
+    'src/services/core_interfaces.vala',
+    'src/views/components/signal_scope.vala',
+    'src/views/scripts_settings.vala',
+    'tests/scripts_settings_test.vala',
+  ],
+  dependencies: [
+    dependency('gtk4'),
+    dependency('libadwaita-1'),
+    dependency('gio-2.0'),
+    dependency('gee-0.8'),
+    dependency('json-glib-1.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+    '--internal-header=holder-gtk-scripts-settings-tests.p/internal.h',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-scripts-settings-tests', scripts_settings_test_exe)
 
 window_actions_test_exe = executable(
   'holder-gtk-window-actions-tests',

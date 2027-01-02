@@ -3,6 +3,7 @@
 SCHEMA_EXCLUSIONS = {
     "stream_changes": "A successful change feed stays open. The native replay test exercises the stream over HTTP.",
     "start_github_sign_in": "It asks the real GitHub for a sign-in code. The native test answers in its place.",
+    "install_script_python": "It downloads a whole Python. The native test answers in its place.",
 }
 
 SERVICE_UNAVAILABLE_OPERATIONS = {

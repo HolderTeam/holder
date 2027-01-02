@@ -33,7 +33,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs", "provider_sessions", "github_sharing", "device_invitations",
+    "translation_jobs", "provider_sessions", "github_sharing", "device_invitations", "script_python",
     "nudge_wording", "tag_assignments",
 ]
 SERVICE_TYPES = {
@@ -51,6 +51,7 @@ SERVICE_TYPES = {
     "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
     "github_sharing": "holder::github::GitHubSharing*",
     "device_invitations": "holder::home::DeviceInvitations*",
+    "script_python": "holder::scripts::PythonInstall*",
     "nudge_wording": "holder::ai::NudgeWording*",
     "tag_assignments": "holder::api::TagAssignments*",
 }
@@ -881,6 +882,24 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             exceptions={"holder::api::AssetImportJobNotFound": 404},
             response_mode="envelope",
         ),
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/ScriptPythonRoutes.h",
+                services=("script_python",),
+                arguments=(),
+                exceptions=exceptions,
+                response_mode="envelope",
+            )
+            for name, exceptions in (
+                ("get_script_python", {}),
+                ("install_script_python", {"holder::scripts::PythonUnavailable": 503}),
+                ("cancel_script_python_install", {}),
+                ("remove_script_python", {
+                    "holder::scripts::PythonBusy": 409, "holder::scripts::PythonUnavailable": 503,
+                }),
+            )
+        },
         "list_ocr_packs": BoundaryBinding(
             handler="holder::api::list_ocr_packs",
             header="api/OcrPacks.h",

@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, github, history, home, identities, language, links, locations, maintenance, messages,
-// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
-// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+// titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon boundary records and handler signatures.
 #pragma once
@@ -42,6 +42,9 @@ struct GitHubSharing;
 }
 namespace holder::home {
 class DeviceInvitations;
+}
+namespace holder::scripts {
+class PythonInstall;
 }
 
 namespace holder::api::support {
@@ -1181,6 +1184,14 @@ struct AssetImportJob {
   std::optional<std::string> error{};
 };
 
+struct ScriptPython {
+  std::string version{};
+  long long download_bytes{};
+  std::string status{};
+  long long received_bytes{};
+  std::optional<std::string> error{};
+};
+
 struct OcrPack {
   std::string pack_id{};
   std::string language{};
@@ -1944,6 +1955,15 @@ holder::api::AssetImportJob post_imports(
 );
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
+
+holder::api::ScriptPython get_script_python(holder::scripts::PythonInstall* script_python);
+
+holder::api::ScriptPython install_script_python(holder::scripts::PythonInstall* script_python);
+
+holder::api::ScriptPython cancel_script_python_install(holder::scripts::PythonInstall* script_python
+);
+
+holder::api::ScriptPython remove_script_python(holder::scripts::PythonInstall* script_python);
 
 holder::api::OcrPackCatalog list_ocr_packs();
 
