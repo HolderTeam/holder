@@ -71,7 +71,7 @@ ScriptPython cancel_script_python_install(Scripts*) { return {"3.14.11", 1000, "
 ScriptPython remove_script_python(Scripts*) { throw scripts::PythonBusy("Being installed."); }
 
 ScriptList list_scripts(holder::platform::Db&, Scripts*, std::string) {
-  return {{{"card", "Water", "", "none", std::nullopt}}};
+  return {{{"card", "b10b", "Water", "", "none", std::nullopt}}};
 }
 ScriptDetails get_script(holder::platform::Db&, Scripts*, std::string, std::string) {
   throw scripts::ScriptNotFound("No script.");
@@ -895,6 +895,7 @@ int main() {
   assert(github("POST", "/scripts/python/install").status == 503);
   assert(github("POST", "/scripts/python/cancel").body["data"]["status"] == "available");
   assert(github("DELETE", "/scripts/python").status == 409);
+  assert(github("GET", "/scripts/projects/p").body["data"]["scripts"][0]["revision"] == "b10b");
   assert(github("GET", "/scripts/projects/p").body["data"]["scripts"][0]["last_run"].is_null());
   assert(github("GET", "/scripts/projects/p/c").status == 404);
   assert(github("PUT", "/scripts/projects/p/c/permission", R"x({"code":"print(1)"})x").status == 409);

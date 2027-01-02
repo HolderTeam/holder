@@ -42283,6 +42283,10 @@
             "title": "Card Id",
             "description": "The script's card."
           },
+          "revision": {
+            "$ref": "#/components/schemas/CardRevision",
+            "description": "Which saved state of the card this is about."
+          },
           "title": {
             "type": "string",
             "title": "Title",
@@ -42319,6 +42323,7 @@
         "type": "object",
         "required": [
           "card_id",
+          "revision",
           "title",
           "description",
           "permission",

@@ -371,6 +371,9 @@ TEST_CASE("A script is allowed, run, stopped and read over HTTP", "[scripts][htt
   auto listed = call(http::verb::get, all)["data"]["scripts"];
   REQUIRE(listed.size() == 1);
   CHECK(listed[0]["title"] == "Water");
+  const auto card = call(http::verb::get, "/projects/" + project_id + "/cards/" + card_id)["data"];
+  CHECK(listed[0]["revision"] == card["revision"]);
+  CHECK(call(http::verb::get, one)["data"]["script"]["revision"] == card["revision"]);
   CHECK(listed[0]["description"] == "Waters the plants.");
   CHECK(listed[0]["permission"] == "none");
   CHECK(listed[0]["last_run"].is_null());

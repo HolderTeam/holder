@@ -27,9 +27,10 @@ public class ScriptsToolView : Object, IToolShellAdapter {
     private string? shown_script;
     private ScriptDetails? details;
     private CardDetail? editing; // as last saved
-    // The text of scripts that were allowed, and changed only here since. Their code needs no new question:
-    // who typed it has read it. By card, and only until Holder closes.
-    private Gee.HashMap<string, string> own_texts = new Gee.HashMap<string, string>();
+    // The saved version of each script that was allowed, and changed only here since. Its code needs no new
+    // question: who typed it has read it. Any other version does, whatever is different in it. By card, and only
+    // until Holder closes.
+    private Gee.HashMap<string, string> own_revisions = new Gee.HashMap<string, string>();
     private string? shown_project;
     private string? shown_run;
 
@@ -244,7 +245,7 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             else if (last != null) when = "Last run %s.".printf(time_text(((!) last).started_at, false));
             var item = row(script.title, script.description == "" ? when : "%s\n%s".printf(script.description, when));
             item.subtitle_lines = 3;
-            if (script.permission != "allowed" && !own_texts.has_key(script.card_id)) {
+            if (script.permission != "allowed" && !is_own(script)) {
                 var note = new Gtk.Label(script.permission == "changed" ? "Changed" : "Not allowed yet");
                 note.add_css_class("dim-label");
                 item.add_suffix(note);
@@ -330,13 +331,13 @@ public class ScriptsToolView : Object, IToolShellAdapter {
         if (found.code == null) {
             root.append(text("This script has no code yet. Press Show Code and write it between ```python and ```.", "dim-label"));
         } else {
-            if (script.permission == "changed" && !is_own(found))
+            if (script.permission == "changed" && !is_own(script))
                 root.append(text("The code has changed since you allowed it.", "dim-label"));
             root.append(running != null ? build_running((!) running) : build_run_button());
         }
 
         var here = new Adw.PreferencesGroup() { title = "On This Computer" };
-        if (script.permission == "allowed" || is_own(found)) {
+        if (script.permission == "allowed" || (found.code != null && is_own(script))) {
             var allowed = row("Allowed", script.permission == "allowed"
                 ? "You allowed this version %s.".printf(time_text(found.allowed_at, false))
                 : "With the changes you made here.");
@@ -418,7 +419,7 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             // As it is at this moment, on whichever device it was written.
             var now = yield ((!) api).get_script((!) project, script.card_id);
             if (asked != generation) return;
-            if (is_own(now))
+            if (now.code != null && is_own(now.script))
                 now = yield ((!) api).allow_script((!) project, script.card_id, (!) now.code);
             if (asked != generation) return;
             if (now.script.permission != "allowed") {
@@ -451,7 +452,7 @@ public class ScriptsToolView : Object, IToolShellAdapter {
         if (api == null || project == null || shown_script == null) return;
         var asked = ++generation;
         try {
-            own_texts.unset((!) shown_script);
+            own_revisions.unset((!) shown_script);
             var now = yield ((!) api).forbid_script((!) project, (!) shown_script);
             if (asked == generation) show_script(now);
         } catch (Error e) {
@@ -505,11 +506,11 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             editing = card;
             var known = details;
             if (known != null && ((!) known).script.card_id == card.card_id
-                && ((!) known).script.permission == "allowed" && ((!) known).allowed_code != null
-                && card.content.contains((!) ((!) known).allowed_code))
-                own_texts.set(card.card_id, card.content);
-            else if (own_texts.get(card.card_id) != card.content)
-                own_texts.unset(card.card_id);
+                && ((!) known).script.permission == "allowed" && card.revision != ""
+                && ((!) known).script.revision == card.revision)
+                own_revisions.set(card.card_id, card.revision);
+            else if (own_revisions.get(card.card_id) != card.revision)
+                own_revisions.unset(card.card_id);
             fill(card);
             save_label.label = "Saved as you type.";
             discard_button.visible = false;
@@ -565,10 +566,9 @@ public class ScriptsToolView : Object, IToolShellAdapter {
     }
 
     // Allowed before, and everything that differs was typed here.
-    private bool is_own(ScriptDetails found) {
-        var text = own_texts.get(found.script.card_id);
-        return found.script.permission == "changed" && text != null && found.code != null
-            && ((!) text).contains((!) found.code);
+    private bool is_own(ScriptSummary script) {
+        return script.permission == "changed" && script.revision != ""
+            && own_revisions.get(script.card_id) == script.revision;
     }
 
     // False when something typed couldn't be saved.
@@ -591,8 +591,8 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             var saved = yield ((!) api).save_script_card(card, title, text);
             saving = false;
             // What was merged in from elsewhere has to be asked about.
-            if (saved.content != text) own_texts.unset(card.card_id);
-            else if (own_texts.has_key(card.card_id)) own_texts.set(card.card_id, text);
+            if (saved.content != text) own_revisions.unset(card.card_id);
+            else if (own_revisions.has_key(card.card_id)) own_revisions.set(card.card_id, saved.revision);
             if (editing == card) {
                 // With changes merged in from elsewhere and more typed since, the next save starts from the
                 // earlier version again, and so merges those changes once more.

@@ -1207,6 +1207,7 @@ struct ScriptRun {
 
 struct ScriptSummary {
   std::string card_id{};
+  std::string revision{};
   std::string title{};
   std::string description{};
   std::string permission{};

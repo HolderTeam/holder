@@ -8795,6 +8795,7 @@ inline holder::api::ScriptRun codec<holder::api::ScriptRun>::decode(const json& 
 inline json codec<holder::api::ScriptSummary>::encode(const holder::api::ScriptSummary& value) {
   json result = json::object();
   result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["revision"] = codec<std::string>::encode(value.revision);
   result["title"] = codec<std::string>::encode(value.title);
   result["description"] = codec<std::string>::encode(value.description);
   result["permission"] = codec<std::string>::encode(value.permission);
@@ -8805,8 +8806,8 @@ inline json codec<holder::api::ScriptSummary>::encode(const holder::api::ScriptS
 inline holder::api::ScriptSummary codec<holder::api::ScriptSummary>::decode(const json& value) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "card_id" && it.key() != "title" && it.key() != "description" &&
-        it.key() != "permission" && it.key() != "last_run")
+    if (it.key() != "card_id" && it.key() != "revision" && it.key() != "title" &&
+        it.key() != "description" && it.key() != "permission" && it.key() != "last_run")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::ScriptSummary result{};
   if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
@@ -8817,6 +8818,11 @@ inline holder::api::ScriptSummary codec<holder::api::ScriptSummary>::decode(cons
         0,
         std::numeric_limits<std::size_t>::max()
     );
+  }
+  if (!value.contains("revision")) throw std::invalid_argument("revision must be a string");
+  if (value.contains("revision")) {
+    result.revision =
+        check_text(decode_field<std::string>(value.at("revision"), "revision"), "revision", 40, 40);
   }
   if (!value.contains("title")) throw std::invalid_argument("title must be a string");
   if (value.contains("title")) {

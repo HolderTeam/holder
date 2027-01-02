@@ -22208,6 +22208,8 @@ components:
     ScriptSummary:
       properties:
         card_id: {type: string, title: Card Id, description: The script's card.}
+        revision: {$ref: '#/components/schemas/CardRevision', description: Which saved state of the card
+            this is about.}
         title: {type: string, title: Title, description: The card's title.}
         description: {type: string, title: Description, description: 'The first paragraph of the card,
             before its code. May be empty.'}
@@ -22224,7 +22226,7 @@ components:
           description: Its latest run on this computer.
       additionalProperties: false
       type: object
-      required: [card_id, title, description, permission, last_run]
+      required: [card_id, revision, title, description, permission, last_run]
       title: ScriptSummary
       description: A script in a project's list.
     SearchCard:

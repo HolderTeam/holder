@@ -31,6 +31,7 @@ internal class ApiClientScriptsEndpoints : Object {
     private static ScriptSummary parse_script(Json.Object data) {
         var last = ApiParsersCommon.object_member_or_null(data, "last_run");
         return new ScriptSummary(data.get_string_member_with_default("card_id", ""),
+                                 data.get_string_member_with_default("revision", ""),
                                  data.get_string_member_with_default("title", ""),
                                  data.get_string_member_with_default("description", ""),
                                  data.get_string_member_with_default("permission", "none"),

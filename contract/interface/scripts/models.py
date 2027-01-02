@@ -3,6 +3,7 @@
 from typing import Literal
 
 from authoring import Int64, Record
+from interface.cards.models import CardRevision
 
 
 class ScriptPython(Record):
@@ -51,6 +52,8 @@ class ScriptSummary(Record):
 
     card_id: str
     """The script's card."""
+    revision: CardRevision
+    """Which saved state of the card this is about."""
     title: str
     """The card's title."""
     description: str

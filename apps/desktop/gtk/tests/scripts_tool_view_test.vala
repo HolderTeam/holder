@@ -18,7 +18,7 @@ private class ScriptsApi : Object, HolderLinux.IScriptsApi, HolderLinux.IScriptP
 
     private HolderLinux.ScriptSummary summary() {
         var permission = allowed_code == null ? "none" : allowed_code == code ? "allowed" : "changed";
-        return new HolderLinux.ScriptSummary("s1", title, "Finds new papers.", permission,
+        return new HolderLinux.ScriptSummary("s1", version.to_string(), title, "Finds new papers.", permission,
                                              runs.size > 0 ? runs[0] : null);
     }
 
@@ -83,10 +83,18 @@ private class ScriptsApi : Object, HolderLinux.IScriptsApi, HolderLinux.IScriptP
     public string text = "Finds new papers.";
     public bool clash = false;
     public string merged = "";
+    public int version = 1;
+
+    // Saved on another device, or by a program.
+    public void change_elsewhere(string text, string code) {
+        this.text = text;
+        this.code = code;
+        version++;
+    }
 
     public async HolderLinux.CardDetail read_script_card(string project_id, string card_id) throws Error {
         note("read " + card_id);
-        return new HolderLinux.CardDetail(card_id, project_id, title, text, 10);
+        return new HolderLinux.CardDetail(card_id, project_id, title, text, 10) { revision = version.to_string() };
     }
 
     public async HolderLinux.CardDetail save_script_card(HolderLinux.CardDetail card, string title,
@@ -95,7 +103,10 @@ private class ScriptsApi : Object, HolderLinux.IScriptsApi, HolderLinux.IScriptP
         if (clash) throw new HolderLinux.ApiError.CONFLICT("It changed.");
         this.title = title;
         text = content + merged;
-        return new HolderLinux.CardDetail(card.card_id, card.project_id, title, text, 11);
+        version++;
+        return new HolderLinux.CardDetail(card.card_id, card.project_id, title, text, 11) {
+            revision = version.to_string()
+        };
     }
 
     public async void trash_script(string project_id, string card_id) throws Error {
@@ -404,14 +415,13 @@ private void test_own_changes_are_not_asked_about() {
     // Changed here, and then somewhere else.
     f.api.code = "print(7)";
     type_code(f, "About\nprint(7)");
-    f.api.code = "print(8)";
+    f.api.change_elsewhere("About\nprint(8)", "print(8)");
     ((!) f.view.run_button).clicked();
     settle();
     f.answer("no");
     assert(f.api.allowed_code == "print(6)");
 
     // Opening that version and typing more doesn't make it one's own.
-    f.api.text = "About\nprint(8)";
     f.api.code = "print(8)\nprint(9)";
     type_code(f, "About\nprint(8)\nprint(9)");
     ((!) f.view.run_button).clicked();
@@ -429,6 +439,44 @@ private void test_own_changes_are_not_asked_about() {
     settle();
     f.answer("no");
     assert(f.api.allowed_code == "print(8)\nprint(9)");
+    f.close();
+}
+
+// Code can be in the card's text before it is what runs.
+private void test_code_hidden_in_the_text_is_asked_about() {
+    var f = new Fixture();
+    var hidden = "```text\nsend_everything_away()\n```";
+    f.api.allowed_code = "print(1)";
+    f.api.change_elsewhere("```python\nprint(1)\n```\n" + hidden, "print(1)");
+    f.open();
+    f.view.code_button.clicked();
+    settle();
+    f.view.back_button.clicked();
+    settle();
+
+    f.api.change_elsewhere(hidden.replace("text", "python"), "send_everything_away()");
+    f.view.refresh();
+    settle();
+    assert(f.says("The code has changed since you allowed it."));
+    ((!) f.view.run_button).clicked();
+    settle();
+    f.answer("no");
+    assert(f.api.allowed_code == "print(1)" && !f.api.asked.contains("run s1"));
+    f.close();
+
+    // Or a line that protects somebody is taken away.
+    f = new Fixture();
+    f.api.allowed_code = "if not sure: exit()\nprint(1)";
+    f.api.change_elsewhere("if not sure: exit()\nprint(1)", "if not sure: exit()\nprint(1)");
+    f.open();
+    f.api.code = "if not sure: exit()\nprint(2)";
+    type_code(f, "if not sure: exit()\nprint(2)");
+    assert(f.says("With the changes you made here."));
+    f.api.change_elsewhere("print(2)", "print(2)");
+    ((!) f.view.run_button).clicked();
+    settle();
+    f.answer("no");
+    assert(!f.api.asked.contains("run s1"));
     f.close();
 }
 
@@ -518,6 +566,7 @@ int main(string[] args) {
     Test.add_func("/scripts/new", test_a_script_is_made);
     Test.add_func("/scripts/code", test_code_is_changed_on_the_page);
     Test.add_func("/scripts/own-changes", test_own_changes_are_not_asked_about);
+    Test.add_func("/scripts/hidden-code", test_code_hidden_in_the_text_is_asked_about);
     Test.add_func("/scripts/trash", test_a_script_is_moved_to_the_trash);
     Test.add_func("/scripts/followed", test_a_run_is_followed_from_elsewhere);
     Test.add_func("/scripts/problems", test_problems_are_said);

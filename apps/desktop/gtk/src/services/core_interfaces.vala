@@ -256,14 +256,16 @@ public class ScriptRunDetails : Object {
 
 public class ScriptSummary : Object {
     public string card_id { get; private set; }
+    public string revision { get; private set; } // the card's
     public string title { get; private set; }
     public string description { get; private set; }
     public string permission { get; private set; } // on this computer: none, changed or allowed
     public ScriptRun? last_run { get; private set; }
 
-    public ScriptSummary(string card_id, string title, string description, string permission,
-                         ScriptRun? last_run = null) {
+    public ScriptSummary(string card_id, string revision, string title, string description,
+                         string permission, ScriptRun? last_run = null) {
         this.card_id = card_id;
+        this.revision = revision;
         this.title = title;
         this.description = description;
         this.permission = permission;

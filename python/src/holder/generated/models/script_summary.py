@@ -21,6 +21,7 @@ class ScriptSummary:
 
     Attributes:
         card_id (str): The script's card.
+        revision (str):
         title (str): The card's title.
         description (str): The first paragraph of the card, before its code. May be empty.
         permission (ScriptSummaryPermission): Whether it may run on this computer. changed means that other code was
@@ -29,6 +30,7 @@ class ScriptSummary:
     """
 
     card_id: str
+    revision: str
     title: str
     description: str
     permission: ScriptSummaryPermission
@@ -38,6 +40,8 @@ class ScriptSummary:
         from ..models.script_run import ScriptRun
 
         card_id = self.card_id
+
+        revision = self.revision
 
         title = self.title
 
@@ -56,6 +60,7 @@ class ScriptSummary:
         field_dict.update(
             {
                 "card_id": card_id,
+                "revision": revision,
                 "title": title,
                 "description": description,
                 "permission": permission,
@@ -71,6 +76,8 @@ class ScriptSummary:
 
         d = dict(src_dict)
         card_id = d.pop("card_id")
+
+        revision = d.pop("revision")
 
         title = d.pop("title")
 
@@ -95,6 +102,7 @@ class ScriptSummary:
 
         script_summary = cls(
             card_id=card_id,
+            revision=revision,
             title=title,
             description=description,
             permission=permission,

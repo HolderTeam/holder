@@ -42,6 +42,7 @@ template <typename Read> auto from_project(platform::Db& db, const Read& read) {
 }
 
 struct Found {
+  std::string revision;
   std::string title;
   std::string content;
   std::optional<std::string> code;
@@ -51,19 +52,32 @@ struct Found {
 Found describe_card(
     const std::string& project_id,
     const std::string& card_id,
+    std::string revision,
     std::string title,
     std::string content
 ) {
   auto code = scripts::script_code(content);
   Script script{project_id, card_id, code.value_or("")};
-  return {std::move(title), std::move(content), std::move(code), std::move(script)};
+  return {
+      std::move(revision),
+      std::move(title),
+      std::move(content),
+      std::move(code),
+      std::move(script)
+  };
 }
 
 Found find(platform::Db& db, const std::string& project_id, const std::string& card_id) {
   return from_project(db, [&](holder_context& core) {
     auto card = contract::get_card(core, project_id, card_id);
     if (card.card_type != "script") throw contract::NotFound("not a script");
-    return describe_card(project_id, card_id, std::move(card.title), std::move(card.content));
+    return describe_card(
+        project_id,
+        card_id,
+        std::move(card.revision),
+        std::move(card.title),
+        std::move(card.content)
+    );
   });
 }
 
@@ -72,6 +86,7 @@ ScriptSummary summarize(const scripts::ScriptRunner& runner, const Found& found)
   const auto runs = runner.runs(found.script.project_id, found.script.card_id);
   ScriptSummary summary;
   summary.card_id = found.script.card_id;
+  summary.revision = found.revision;
   summary.title = found.title;
   summary.description = scripts::script_description(found.content);
   summary.permission = !allowed                                           ? "none"
@@ -123,7 +138,13 @@ ScriptList list_scripts(platform::Db& db, scripts::Scripts* all, std::string pro
       for (const auto& card : page.items) {
         listed.scripts.push_back(summarize(
             runner,
-            describe_card(project_id, card.card_id, card.title, card.content.value_or(""))
+            describe_card(
+                project_id,
+                card.card_id,
+                card.revision.value_or(""),
+                card.title,
+                card.content.value_or("")
+            )
         ));
       }
       cursor = page.next_cursor;

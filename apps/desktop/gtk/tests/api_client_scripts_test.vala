@@ -2,7 +2,7 @@ using GLib;
 
 namespace HolderLinuxTests {
 
-private const string SCRIPT = "{\"card_id\":\"c 1\",\"title\":\"New Papers\",\"description\":\"Finds papers.\"," +
+private const string SCRIPT = "{\"card_id\":\"c 1\",\"revision\":\"abc\",\"title\":\"New Papers\",\"description\":\"Finds papers.\"," +
     "\"permission\":\"allowed\",\"last_run\":{\"run_id\":\"r1\",\"card_id\":\"c 1\",\"started_at\":5,\"ended_at\":8," +
     "\"status\":\"finished\"}}";
 private const string DETAILS = "{\"script\":" + SCRIPT + ",\"code\":\"print(1)\",\"allowed_code\":\"print(1)\"," +
@@ -51,6 +51,7 @@ private void test_scripts_and_permission() throws Error {
     f.client.get_script.begin("p1", "c 1", (o, r) => { result = r; });
     var details = f.client.get_script.end(wait_for(ref result));
     f.sent("GET", "/scripts/projects/p1/c%201");
+    assert(details.script.revision == "abc");
     assert(details.code == "print(1)" && details.allowed_code == "print(1)" && details.allowed_at == 4);
     assert(details.runs.size == 1 && details.runs[0].running && details.runs[0].ended_at == 0);
 
