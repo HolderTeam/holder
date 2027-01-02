@@ -13,6 +13,12 @@ from review import REPOSITORY, NoAnswer, gh, gh_json
 
 # The only ones to cancel on main. Others there publish something, such as the website.
 ON_MAIN = {"Shared / CI", "Android / CI"}
+# Every part of Holder that GitHub tests on main is tested again after a change in one of these. Core
+# is in everything, but a change there starts neither the desktop's tests on a Mac or Windows, nor the
+# Android emulators.
+AREAS = {"core": ("core/src",), "desktop": ("apps/desktop",), "android": ("apps/mobile/android",)}
+# These start the tests of every area.
+EVERYTHING = ("VERSION", ".github")
 UNFINISHED = ("queued", "in_progress", "waiting", "pending")
 
 
@@ -32,15 +38,17 @@ def outdated_prs(runs: list[dict], prs: list[dict]) -> list[tuple[dict, str]]:
     return found
 
 
-def outdated_main(runs: list[dict], commits: list[tuple[str, bool]]) -> list[tuple[dict, str]]:
-    """The runs on main from before the last change of Core. Takes main's commits, the newest first,
-    and whether each changed Core.
+def outdated_main(runs: list[dict], commits: list[tuple[str, set[str], bool]]) -> list[tuple[dict, str]]:
+    """The runs on main whose tests newer ones do again. Takes main's commits, the newest first, the
+    areas that each changed, and whether it changed something that starts the tests of every area.
 
-    A run on main tests and publishes only what its own merge changed. Core is in everything, so
-    the run for its last change covers the ones before.
+    A run on main tests and publishes only what its own merge changed.
     """
-    last = next((place for place, (_, core) in enumerate(commits) if core), len(commits))
-    older = {commit for commit, _ in commits[last + 1:]}
+    older, again = set(), set()
+    for commit, changed, everything in commits:
+        if (set(AREAS) if everything else changed | {"core"}) <= again:
+            older.add(commit)
+        again |= changed
     return [(run, "an old main") for run in runs
             if run["event"] == "push" and run["head_branch"] == "main" and run["name"] in ON_MAIN
             and run["head_sha"] in older]
@@ -57,7 +65,7 @@ def unfinished_runs() -> list[dict]:
     return list(runs.values())
 
 
-def commits_of_main(most: int = 100) -> list[tuple[str, bool]]:
+def commits_of_main(most: int = 100) -> list[tuple[str, set[str], bool]]:
     def git(*arguments: str) -> str:
         return subprocess.run(["git", *arguments], cwd=Path(__file__).parent, check=True,
                               capture_output=True, encoding="utf-8").stdout
@@ -65,8 +73,14 @@ def commits_of_main(most: int = 100) -> list[tuple[str, bool]]:
     git("fetch", "--quiet", os.environ.get("HOLDER_REVIEW_REMOTE", "origin"), "main")
     main = git("rev-parse", "FETCH_HEAD").strip()
     chosen = ("rev-list", "--first-parent", f"--max-count={most}", main)
-    core = set(git(*chosen, "--", ":/core").split())
-    return [(commit, commit in core) for commit in git(*chosen).split()]
+
+    def changing(paths: tuple[str, ...]) -> set[str]:
+        return set(git(*chosen, "--", *(f":/{path}" for path in paths)).split())
+
+    by_area = {area: changing(paths) for area, paths in AREAS.items()}
+    everything = changing(EVERYTHING)
+    return [(commit, {area for area in AREAS if commit in by_area[area]}, commit in everything)
+            for commit in git(*chosen).split()]
 
 
 def is_publishing(run: dict) -> bool:

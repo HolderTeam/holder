@@ -118,14 +118,22 @@ class OldRunsTest(unittest.TestCase):
         self.assertEqual([(run["head_sha"], why) for run, why in old_runs.outdated_prs(runs, prs)],
                          [("a1", "an old version"), ("b1", "merged")])
 
-    def test_main_stays_from_the_last_change_of_core(self) -> None:
-        runs = [self.run_of("main", commit, "push") for commit in ("m5", "m4", "m3", "m2", "unknown")]
-        runs.append(self.run_of("main", "m2", "push", "Release / Website"))
-        runs.append(self.run_of("main", "m2", "workflow_dispatch"))
-        commits = [("m5", False), ("m4", True), ("m3", True), ("m2", False)]
-        outdated = [run["head_sha"] for run, _ in old_runs.outdated_main(runs, commits)]
-        self.assertEqual(outdated, ["m3", "m2"])
-        self.assertEqual(old_runs.outdated_main(runs, [(commit, False) for commit, _ in commits]), [])
+    def outdated(self, runs: list[dict], *changes: tuple[str, set[str], bool]) -> list[str]:
+        return [run["head_sha"] for run, _ in old_runs.outdated_main(runs, list(changes))]
+
+    def test_main_goes_when_newer_merges_changed_all_it_tested(self) -> None:
+        runs = [self.run_of("main", commit, "push") for commit in ("m5", "m4", "m3", "m2", "m1", "unknown")]
+        runs.append(self.run_of("main", "m3", "push", "Release / Website"))
+        runs.append(self.run_of("main", "m3", "workflow_dispatch"))
+        core, desktop = {"core"}, {"desktop"}
+        # Only m5 tests the desktop again, and nothing does so for Android.
+        self.assertEqual(self.outdated(runs, ("m5", desktop, False), ("m4", core, False), ("m3", core, False),
+                                       ("m2", core | desktop, False), ("m1", {"android"}, False)), ["m3", "m2"])
+        # A change of Core alone doesn't test the desktop again.
+        self.assertEqual(self.outdated(runs, ("m5", core, False), ("m4", desktop, False)), [])
+        # One that tested everything needs all of it again. Something else, such as the daemon, needs Core.
+        self.assertEqual(self.outdated(runs, ("m5", core | desktop, False), ("m4", set(), True),
+                                       ("m3", set(), False)), ["m3"])
 
 
 class ReviewTest(unittest.TestCase):
@@ -214,18 +222,19 @@ class RepositoryTest(unittest.TestCase):
         self.git("update-ref", f"refs/pull/{number}/head", "HEAD")
         self.git("checkout", "--quiet", "main")
 
-    def test_finds_the_merges_that_changed_core(self) -> None:
-        (self.work / "core").mkdir()
-        for branch, name in ("one", "core/a"), ("two", "other"):
+    def test_finds_what_each_merge_changed(self) -> None:
+        for branch, name in ("one", "core/src/a"), ("two", "core/tests/a"), ("three", "apps/desktop/a"), ("four", "VERSION"):
             self.git("checkout", "--quiet", "-b", branch, "main")
+            (self.work / name).parent.mkdir(parents=True, exist_ok=True)
             self.commit(branch, {name: branch})
             self.git("checkout", "--quiet", "main")
             self.git("merge", "--quiet", "--no-ff", "--message", f"Merge {branch}", branch)
         place = str(self.work / "release/tools/review/cancel-old-runs.py")
         with mock.patch.object(old_runs, "__file__", place), mock.patch.dict(os.environ, self.environment, clear=True):
             commits = old_runs.commits_of_main()
-        self.assertEqual(commits, [(self.git("rev-parse", place), core) for place, core in
-                                   (("main", False), ("main^", True), ("main^^", False))])
+        self.assertEqual([found[1:] for found in commits],
+                         [(set(), True), ({"desktop"}, False), (set(), False), ({"core"}, False), (set(), False)])
+        self.assertEqual(commits[0][0], self.git("rev-parse", "main"))
 
     def test_shows_what_a_pr_clashes_with(self) -> None:
         shown = self.run_tool("show.sh", "1").stdout
