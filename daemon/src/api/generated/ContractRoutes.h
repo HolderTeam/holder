@@ -1478,8 +1478,10 @@ inline std::optional<response> dispatch(
           card_type = holder::contract::ListCardsCardType::Ai;
         else if (text == "thread")
           card_type = holder::contract::ListCardsCardType::Thread;
+        else if (text == "script")
+          card_type = holder::contract::ListCardsCardType::Script;
         else
-          throw std::invalid_argument("card_type must be one of any, ai, thread");
+          throw std::invalid_argument("card_type must be one of any, ai, thread, script");
       }
     } catch (const std::invalid_argument& error) {
       return failure(400, "invalid_argument", error.what(), "list_cards");

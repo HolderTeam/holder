@@ -5914,6 +5914,7 @@ bool from_java_holder_new_card(JNIEnv* env, jobject object, holder_new_card& out
   static const jfieldID field_created_at = env->GetFieldID(type, "createdAt", "Ljava/lang/Long;");
   static const jfieldID field_updated_at = env->GetFieldID(type, "updatedAt", "Ljava/lang/Long;");
   static const jfieldID field_written_by_ai = env->GetFieldID(type, "writtenByAi", "Z");
+  static const jfieldID field_card_type = env->GetFieldID(type, "cardType", "Lteam/holder/android/contract/NewCardCardType;");
   out = holder_new_card{};
   {
     Locals locals(env);
@@ -5973,6 +5974,12 @@ bool from_java_holder_new_card(JNIEnv* env, jobject object, holder_new_card& out
     auto* held = keep.make<std::remove_cv_t<std::remove_pointer_t<decltype(out.written_by_ai)>>>();
     *held = env->GetBooleanField(object, field_written_by_ai) == JNI_TRUE;
     out.written_by_ai = held;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_card_type));
+    if (env->ExceptionCheck()) return false;
+    out.card_type = item ? static_cast<holder_new_card_card_type>(ordinal(env, item) + 1) : static_cast<holder_new_card_card_type>(0);
   }
   return !env->ExceptionCheck();
 }

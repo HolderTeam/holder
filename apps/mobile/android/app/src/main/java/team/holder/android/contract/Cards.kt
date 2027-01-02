@@ -13,6 +13,7 @@ enum class ListCardsCardType(val value: String) {
     ANY("any"),
     AI("ai"),
     THREAD("thread"),
+    SCRIPT("script"),
 }
 
 enum class TrashCardChildren(val value: String) {
@@ -45,6 +46,12 @@ enum class CardReferenceCandidatesRequestMatchKind(val value: String) {
     ID_PREFIX("id_prefix"),
     EXACT_TITLE("exact_title"),
     TITLE_IGNORING_CASE("title_ignoring_case"),
+}
+
+/** script for a program, whose first block of Python is its code. Holder makes the other types itself. */
+enum class NewCardCardType(val value: String) {
+    PLAIN("plain"),
+    SCRIPT("script"),
 }
 
 /** into makes the card target_card_id's last child; before and after place it beside target_card_id, as its sibling; left and right move it past its previous or next sibling, and past any the main lists leave out, or for an AI card or thread any of another type; to_start and to_end make it the first or last of its siblings; up_level makes it its grandparent's last child. */
@@ -113,7 +120,7 @@ data class Card(
     val updatedAt: Long,
     /** When the card was moved to the trash; null when it is not in the trash. */
     val deletedAt: Long? = null,
-    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
+    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, thread for the parent of a conversation's cards, and script for a program. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
     val cardType: String? = null,
     /** The card's body. */
     val content: String,
@@ -151,7 +158,7 @@ data class CardMetadata(
     val updatedAt: Long,
     /** When the card was moved to the trash; null when it is not in the trash. */
     val deletedAt: Long? = null,
-    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
+    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, thread for the parent of a conversation's cards, and script for a program. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
     val cardType: String? = null,
 )
 
@@ -237,7 +244,7 @@ data class CardListItem(
     val updatedAt: Long,
     /** When the card was moved to the trash; null when it is not in the trash. */
     val deletedAt: Long? = null,
-    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
+    /** What kind of card this is: null for a plain card, ai for a prompt and its reply, thread for the parent of a conversation's cards, and script for a program. It is set when the card is made. A newer Holder may write others: show such a card, but don't offer to edit it. */
     val cardType: String? = null,
     /** The card's live children; present when asked for. */
     val childCount: Int? = null,
@@ -325,6 +332,8 @@ data class NewCard(
     val updatedAt: Long? = null,
     /** Credit an assistant for this card's initial text. */
     val writtenByAi: Boolean = false,
+    /** script for a program, whose first block of Python is its code. Holder makes the other types itself. */
+    val cardType: NewCardCardType = NewCardCardType.PLAIN,
 )
 
 /** Changes to a card. Each field left out keeps its value. */
@@ -476,8 +485,8 @@ object Cards {
 
     /**
      * Create a card.
-     * Fails with NotFound when the project or the parent does not exist. A parent that is a conversation or an AI
-     * card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
+     * Fails with NotFound when the project or the parent does not exist. A parent that is a conversation, an AI
+     * card or a script is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
      */
     external fun createCard(
         contextHandle: Long,
@@ -490,8 +499,8 @@ object Cards {
      * Each field left out keeps its value, and an update that leaves every field out changes nothing. The title and
      * content are written first, then the parent and place, each as its own change in the project's history. A card
      * in the trash or in another project is not found, and neither is a new parent that does not exist or is in the
-     * trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card, is an
-     * InvalidMove.
+     * trash; a parent under the card itself, or a conversation, AI card or script as the parent of a plain card, is
+     * an InvalidMove.
      *
      * A new title or content needs base_revision, the revision it was written from. When the card has changed since,
      * both changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to

@@ -11,7 +11,7 @@ from .planning import PlanningFact, PlanningFacts
 from .resources import Input, Parameter, Resource, ResourceField, Trashable, Tree
 from .routes import Contract, McpTool, ProjectAuthority
 from .searching import Searchable
-from .types import Editable, Listed, Prompted, Taggable
+from .types import Editable, Listed, Prompted, Runnable, Taggable
 from .versioning import Versioned
 from .vocabulary import (
     Bytes,
@@ -47,6 +47,7 @@ __all__ = [
     "PlanningFacts",
     "ProjectAuthority",
     "Prompted",
+    "Runnable",
     "Record",
     "Resource",
     "ResourceField",

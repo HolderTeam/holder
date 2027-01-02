@@ -310,7 +310,8 @@
     "card_type_values": [
       "any",
       "ai",
-      "thread"
+      "thread",
+      "script"
     ]
   },
   "card_create": {

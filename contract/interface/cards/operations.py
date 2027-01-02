@@ -14,6 +14,7 @@ from authoring import (
     Parameter,
     ProjectAuthority,
     Prompted,
+    Runnable,
     Taggable,
 )
 from authoring.routes import ResourceOperation
@@ -50,7 +51,10 @@ def register(contract: Contract) -> None:
         Card, None,
         doc="A plain card, which a person writes.",
         traits=(Editable, Listed, Taggable),
-        without={Prompted: "No prompt produced it."},
+        without={
+            Prompted: "No prompt produced it.",
+            Runnable: "Python in a card is often only an example. A script is made on purpose.",
+        },
     )
     contract.resource_type(
         Card, "ai",
@@ -60,6 +64,7 @@ def register(contract: Contract) -> None:
             Editable: "It records what the model wrote. Copying it to a plain card is how to build on it.",
             Listed: "It shows in its conversation, so the bot can't fill the main lists.",
             Taggable: "The tags in a reply are the model's, not the person's.",
+            Runnable: "Code in a reply can be copied to a script.",
         },
     )
     contract.resource_type(
@@ -71,6 +76,16 @@ def register(contract: Contract) -> None:
             Listed: "The Assistant lists conversations.",
             Taggable: "It has no text of its own.",
             Prompted: "Each of its cards has its own prompt.",
+            Runnable: "It has no text of its own.",
+        },
+    )
+    contract.resource_type(
+        Card, "script",
+        doc="A small program: a description, and a block of Python.",
+        traits=(Editable, Taggable, Runnable),
+        without={
+            Listed: "The project's Scripts list it, apart from what the person writes.",
+            Prompted: "A person is responsible for it, whoever wrote it.",
         },
     )
 
@@ -215,10 +230,10 @@ def register(contract: Contract) -> None:
             Parameter(
                 "card_type",
                 Annotated[
-                    Literal["any", "ai", "thread"] | None,
+                    Literal["any", "ai", "thread", "script"] | None,
                     Query(
                         description="Omit for the cards the main views show; any selects every card, including types "
-                        "this Holder doesn't know; ai and thread select only that type."
+                        "this Holder doesn't know; ai, thread and script select only that type."
                     ),
                 ],
                 default=None,
@@ -234,8 +249,8 @@ def register(contract: Contract) -> None:
         mcp=McpTool(receipt_fields=("card_id",)),
         doc="""Create a card.
 
-        Fails with NotFound when the project or the parent does not exist. A parent that is a conversation or an AI
-        card is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
+        Fails with NotFound when the project or the parent does not exist. A parent that is a conversation, an AI
+        card or a script is an InvalidArgument: the main views don't show those, so they wouldn't show the card either.
         """,
         errors=[NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked],
         body="card",
@@ -251,8 +266,8 @@ def register(contract: Contract) -> None:
         Each field left out keeps its value, and an update that leaves every field out changes nothing. The title and
         content are written first, then the parent and place, each as its own change in the project's history. A card
         in the trash or in another project is not found, and neither is a new parent that does not exist or is in the
-        trash; a parent under the card itself, or a conversation or AI card as the parent of a plain card, is an
-        InvalidMove.
+        trash; a parent under the card itself, or a conversation, AI card or script as the parent of a plain card, is
+        an InvalidMove.
 
         A new title or content needs base_revision, the revision it was written from. When the card has changed since,
         both changes are merged as Git merges a file, so the card returned may hold more than was sent. Changes to

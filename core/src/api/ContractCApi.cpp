@@ -4988,6 +4988,18 @@ contract::NewCard from_c(const holder_new_card& value) {
   out.created_at = (value.created_at ? std::optional<long long>(*value.created_at) : std::nullopt);
   out.updated_at = (value.updated_at ? std::optional<long long>(*value.updated_at) : std::nullopt);
   out.written_by_ai = (value.written_by_ai ? *value.written_by_ai : bool{false});
+  switch (value.card_type) {
+  case HOLDER_NEW_CARD_CARD_TYPE_DEFAULT:
+    break;
+  case HOLDER_NEW_CARD_CARD_TYPE_PLAIN:
+    out.card_type = contract::NewCardCardType::Plain;
+    break;
+  case HOLDER_NEW_CARD_CARD_TYPE_SCRIPT:
+    out.card_type = contract::NewCardCardType::Script;
+    break;
+  default:
+    throw ArgumentError("new_card.card_type is not a holder_new_card_card_type value");
+  }
   return out;
 }
 
@@ -6855,6 +6867,9 @@ int holder_list_cards(
       break;
     case HOLDER_LIST_CARDS_CARD_TYPE_THREAD:
       card_type_value = contract::ListCardsCardType::Thread;
+      break;
+    case HOLDER_LIST_CARDS_CARD_TYPE_SCRIPT:
+      card_type_value = contract::ListCardsCardType::Script;
       break;
     default:
       throw ArgumentError("card_type is not a holder_list_cards_card_type value");

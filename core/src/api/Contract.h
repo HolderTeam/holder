@@ -388,6 +388,10 @@ struct CardReferenceCandidatesRequest {
   std::int32_t offset = 0; ///< The number of matching cards to skip.
 };
 
+/// script for a program, whose first block of Python is its code. Holder makes the other types
+/// itself.
+enum class NewCardCardType { Plain, Script };
+
 /// A card to create.
 struct NewCard {
   std::string title; ///< The card's title.
@@ -400,6 +404,9 @@ struct NewCard {
   std::optional<long long>
       updated_at; ///< When the card was last changed, for imports; omit to use created_at.
   bool written_by_ai = false; ///< Credit an assistant for this card's initial text.
+  NewCardCardType card_type =
+      NewCardCardType::Plain; ///< script for a program, whose first block of Python is its code.
+                              ///< Holder makes the other types itself.
 };
 
 /// Changes to a card. Each field left out keeps its value.
@@ -1401,9 +1408,9 @@ struct CardMetadata {
       deleted_at; ///< When the card was moved to the trash; null when it is not in the trash.
   std::optional<std::string>
       card_type; ///< What kind of card this is: null for a plain card, ai for a prompt and its
-                 ///< reply, and thread for the parent of a conversation's cards. It is set when the
-                 ///< card is made. A newer Holder may write others: show such a card, but don't
-                 ///< offer to edit it.
+                 ///< reply, thread for the parent of a conversation's cards, and script for a
+                 ///< program. It is set when the card is made. A newer Holder may write others:
+                 ///< show such a card, but don't offer to edit it.
 };
 
 /// A card, with its content and tags.
@@ -3469,7 +3476,7 @@ CardReferenceCandidatePage list_card_reference_candidates(
 struct ListCardsParentRoots {};
 using ListCardsParent = std::variant<ListCardsParentRoots, std::string>;
 enum class ListCardsOrder { CardIdAsc, UpdatedDesc, SortKeyAsc, CreatedDesc, TitleAsc };
-enum class ListCardsCardType { Any, Ai, Thread };
+enum class ListCardsCardType { Any, Ai, Thread, Script };
 
 /// Page through a project's live cards.
 /// By default this is what the main views show: plain cards, and with tag also the AI cards and
@@ -3492,7 +3499,7 @@ enum class ListCardsCardType { Any, Ai, Thread };
 /// @param include_child_count Include each card's count of live children: those the main views
 /// show, or every one when card_type is given.
 /// @param card_type Omit for the cards the main views show; any selects every card, including types
-/// this Holder doesn't know; ai and thread select only that type.
+/// this Holder doesn't know; ai, thread and script select only that type.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Page<CardListItem> list_cards(
     holder_context& context,
@@ -3509,8 +3516,8 @@ Page<CardListItem> list_cards(
 
 /// Create a card.
 /// Fails with NotFound when the project or the parent does not exist. A parent that is a
-/// conversation or an AI card is an InvalidArgument: the main views don't show those, so they
-/// wouldn't show the card either.
+/// conversation, an AI card or a script is an InvalidArgument: the main views don't show those, so
+/// they wouldn't show the card either.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 Card create_card(holder_context& context, std::string project_id, const NewCard& card);
 
@@ -3519,7 +3526,7 @@ Card create_card(holder_context& context, std::string project_id, const NewCard&
 /// The title and content are written first, then the parent and place, each as its own change in
 /// the project's history. A card in the trash or in another project is not found, and neither is a
 /// new parent that does not exist or is in the trash; a parent under the card itself, or a
-/// conversation or AI card as the parent of a plain card, is an InvalidMove.
+/// conversation, AI card or script as the parent of a plain card, is an InvalidMove.
 ///
 /// A new title or content needs base_revision, the revision it was written from. When the card has
 /// changed since, both changes are merged as Git merges a file, so the card returned may hold more

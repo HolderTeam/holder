@@ -29,9 +29,13 @@ class Prompted:
     """It keeps the prompt that produced it, what answered, and how that ended."""
 
 
+class Runnable:
+    """The code in its text is a program a person can run, once they have allowed it on their computer."""
+
+
 OPERATION_TRAITS = (Versioned, Searchable, Linkable, Trashable, Tree)
 """Traits that give the resource operations. Every type shares the routes, so every type has them."""
-TYPE_TRAITS = (Editable, Listed, Taggable, Prompted)
+TYPE_TRAITS = (Editable, Listed, Taggable, Prompted, Runnable)
 """Traits a type can have or leave out."""
 
 
