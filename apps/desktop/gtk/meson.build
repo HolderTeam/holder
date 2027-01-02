@@ -3803,6 +3803,7 @@ test('holder-gtk-markdown-links-tests', markdown_links_test_exe)
 web_link_test_exe = executable(
   'holder-gtk-web-link-tests',
   [
+    'src/controllers/markdown_links.vala',
     'src/controllers/web_link.vala',
     'tests/web_link_test.vala',
   ],

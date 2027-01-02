@@ -431,7 +431,10 @@ private void test_a_web_link_is_asked_for() {
     dialog = ws_web_link_dialog(f);
     dialog.address_row.text = "holder.team";
     f.workspace.set_editor_state("Another card", true);
+    var said = "";
+    f.workspace.said.connect((message) => { said = message; });
     av_answer(dialog, "save");
+    assert(said.contains("wasn't added"));
     assert(f.editor_text() == "Another card");
     f.destroy();
 }

@@ -93,6 +93,7 @@ public class WorkspacePane : Object {
     public signal void ai_panel_toggled(bool visible);
     public signal void asset_preview_toggled(bool visible);
     public signal void troubleshooting_requested();
+    internal signal void said(string message);
     public signal void search_activated();
     public signal void search_changed();
     public signal void search_cleared();
@@ -1114,9 +1115,12 @@ public class WorkspacePane : Object {
             editor_buffer.get_iter_at_mark(out at, from);
             editor_buffer.get_iter_at_mark(out until, to);
             // Not in another card, or over what has been changed elsewhere.
-            if (!editor_view.editable || editor_buffer.get_text(at, until, false) != before) return;
             editor_buffer.get_bounds(out text_start, out text_end);
-            if (before == "" && editor_buffer.get_slice(text_start, text_end, true) != whole) return;
+            if (!editor_view.editable || editor_buffer.get_text(at, until, false) != before ||
+                (before == "" && editor_buffer.get_slice(text_start, text_end, true) != whole)) {
+                said("The card's text changed in the meantime, so the link wasn't added.");
+                return;
+            }
             var length = markdown.char_count();
             apply_text_edit(at, until, new MarkdownTextEdit(markdown, length, length, false));
         });
