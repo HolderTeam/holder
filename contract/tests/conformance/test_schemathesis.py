@@ -132,6 +132,13 @@ def test_only_self_matches_need_a_cross_field_exception():
     assert not stated_in_words(case)
 
 
+def test_only_a_home_can_be_used_as_home():
+    # A random ID can be that of a project another request made.
+    case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/use-as-home"]["POST"],
+                           query={}, path_parameters={"project_id": "0"}, body=None)
+    assert stated_in_words(case)
+
+
 def test_briefing_scope_accounts_for_bounds_even_without_a_viewer():
     case = SimpleNamespace(operation=SCHEMA["/projects/{project_id}/identities/{identity_id}/briefing"]["GET"],
                            query=dict.fromkeys(("since", "as_of", "until"), "0" * 20),

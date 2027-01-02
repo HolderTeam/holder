@@ -2839,6 +2839,8 @@ typedef struct holder_recovery_snapshot_page {
 typedef struct holder_restored_backup {
   holder_project project; /* Where the backup's cards are. */
   int32_t added_cards; /* How many cards were added. Zero if everything in the backup was here. */
+  int32_t
+      cards_in_trash; /* How many of the backup's cards are in the Trash here, where they stay. */
 } holder_restored_backup;
 
 /* A password Core made up. */

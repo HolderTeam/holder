@@ -8645,6 +8645,7 @@ inline json codec<holder::contract::RestoredBackup>::encode(
   json result = json::object();
   result["project"] = codec<holder::contract::Project>::encode(value.project);
   result["added_cards"] = codec<std::int32_t>::encode(value.added_cards);
+  result["cards_in_trash"] = codec<std::int32_t>::encode(value.cards_in_trash);
   return result;
 }
 inline holder::contract::RestoredBackup codec<holder::contract::RestoredBackup>::decode(
@@ -8652,7 +8653,7 @@ inline holder::contract::RestoredBackup codec<holder::contract::RestoredBackup>:
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a RestoredBackup object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "project" && it.key() != "added_cards")
+    if (it.key() != "project" && it.key() != "added_cards" && it.key() != "cards_in_trash")
       throw std::invalid_argument("RestoredBackup has no field " + it.key());
   holder::contract::RestoredBackup out;
   if (value.contains("project") && !value.at("project").is_null()) {
@@ -8666,6 +8667,12 @@ inline holder::contract::RestoredBackup codec<holder::contract::RestoredBackup>:
     out.added_cards = decode_field<std::int32_t>(item, "added_cards");
   } else {
     throw std::invalid_argument("added_cards is required and must not be null");
+  }
+  if (value.contains("cards_in_trash") && !value.at("cards_in_trash").is_null()) {
+    const auto& item = value.at("cards_in_trash");
+    out.cards_in_trash = decode_field<std::int32_t>(item, "cards_in_trash");
+  } else {
+    throw std::invalid_argument("cards_in_trash is required and must not be null");
   }
   return out;
 }

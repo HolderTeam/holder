@@ -213,6 +213,8 @@ class RestoredBackup(Record):
     """Where the backup's cards are."""
     added_cards: Int32
     """How many cards were added. Zero if everything in the backup was here."""
+    cards_in_trash: Int32
+    """How many of the backup's cards are in the Trash here, where they stay."""
 
 
 class RecoverySnapshotRestore(Record):

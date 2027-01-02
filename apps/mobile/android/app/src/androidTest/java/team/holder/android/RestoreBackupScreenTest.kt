@@ -51,9 +51,10 @@ class RestoreBackupScreenTest {
         HolderNative.deleteProject(project)
 
         var shown = 0
+        var joining = 0
         val key = androidx.compose.runtime.mutableIntStateOf(0)
         compose.setContent {
-            androidx.compose.runtime.key(key.intValue) { RestoreBackupScreen(onBack = { shown++ }) }
+            androidx.compose.runtime.key(key.intValue) { RestoreBackupScreen(onBack = { shown++ }, onUseMyHome = { joining++ }) }
         }
         restore()
         compose.onNodeWithText("$name: 2 cards are back.").performScrollTo().assertIsDisplayed()
@@ -67,6 +68,14 @@ class RestoreBackupScreenTest {
         restore()
         compose.onNodeWithText("$name: everything was already here.").performScrollTo().assertIsDisplayed()
         assertEquals(2, HolderNative.listCards(project).size)
+
+        HolderNative.deleteCard(project, spade)
+        compose.runOnUiThread { key.intValue++ }
+        restore()
+        compose.onNodeWithText("$name: everything was already here. 1 card is in the Trash.")
+            .performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Set Up Syncing").performScrollTo().performClick()
+        assertEquals(1, joining)
     }
 
     private fun restore() {

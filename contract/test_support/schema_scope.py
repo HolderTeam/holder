@@ -38,6 +38,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "Calendar day/instant formats and the milestone date-or-instant rule apply."
     if operation == "list_identity_milestones" and "counterpart_id" in query:
         yield "A counterpart requires a specific milestone role."
+    if operation == "use_project_as_home":
+        yield "The project must be a Home."
     if operation == "propose_identity_match" and "other_id" in body:
         yield "The two Identity IDs must be different."
     if operation == "apply_git_author_review":

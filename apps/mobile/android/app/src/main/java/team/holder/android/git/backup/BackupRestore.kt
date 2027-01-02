@@ -7,7 +7,7 @@ import team.holder.android.HolderProject
 
 /** One [SnapshotGroup]'s result from a [BackupRestore.restoreAll] run. */
 sealed interface RestoreOutcome {
-    data class Success(val project: HolderProject, val addedCards: Int) : RestoreOutcome
+    data class Success(val project: HolderProject, val addedCards: Int, val cardsInTrash: Int) : RestoreOutcome
     data class Failure(val message: String) : RestoreOutcome
 }
 
