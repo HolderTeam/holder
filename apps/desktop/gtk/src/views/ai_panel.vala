@@ -62,6 +62,8 @@ public class AiPanel : Object {
     // The runner and model someone chose. They can be missing for a while, as a plan loads later and
     // a computer can be off, so they are kept apart from what the lists show now.
     private string wanted_runner_id = "";
+    private string runner_before_plan = "";
+    private string model_before_plan = "";
     private string wanted_model_name = "";
     private bool filling_run_targets = false;
     private Gee.ArrayList<AiRunnerInfo?> run_target_runners = new Gee.ArrayList<AiRunnerInfo?>();
@@ -103,6 +105,8 @@ public class AiPanel : Object {
         settings.debug_log_requested.connect((line) => debug_log_requested(line));
         settings.pull_model_requested.connect((model_tag) => pull_model_requested(model_tag));
         settings.plan_models_changed.connect(update_plan_target);
+        settings.plan_signed_in.connect(choose_new_plan);
+        settings.plan_choice_undone.connect(() => choose_run_target(runner_before_plan, model_before_plan));
         settings.usable_keys_changed.connect(update_key_targets);
         settings.services_checked.connect(apply_render_state);
         settings.cloud_access_changed.connect(check_access);
@@ -738,6 +742,20 @@ public class AiPanel : Object {
             ? cloud_target(AiRunTarget.CHATGPT_PLAN, "ChatGPT subscription", true, models) : null;
         if (local_runners != null) update_run_target_controls();
         apply_render_state();
+    }
+
+    // Signing in is a choice to use the plan. Staying with another service would be the surprise.
+    private void choose_new_plan() {
+        if (wanted_runner_id == AiRunTarget.CHATGPT_PLAN || !cloud_allowed) return;
+        runner_before_plan = wanted_runner_id;
+        model_before_plan = wanted_model_name;
+        choose_run_target(AiRunTarget.CHATGPT_PLAN, "");
+        settings.say_plan_chosen();
+    }
+
+    private void choose_run_target(string runner_id, string model_name) {
+        restore_run_target(runner_id, model_name);
+        run_target_chosen(runner_id, model_name);
     }
 
     private void update_run_target_controls() {

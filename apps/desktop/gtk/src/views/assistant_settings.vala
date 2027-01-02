@@ -6,6 +6,33 @@ public class AssistantSettings : Object {
     private const string OLLAMA_URL = "https://ollama.com/download";
     private const string SWITCH_OFF = "Don't use it for now";
 
+    // Asks for the usual width of a small dialog, and takes less in a narrow window. Adw.Dialog only
+    // grows with its contents, such as an account after signing in, when they also decide its width.
+    private class DetailsColumn : Adw.Bin {
+        private const int WIDTH = 440;
+
+        public DetailsColumn(Gtk.Widget contents) {
+            layout_manager = null; // Or Adw.Bin measures without asking this class.
+            child = contents;
+        }
+
+        public override void measure(Gtk.Orientation orientation, int for_size,
+                                     out int minimum, out int natural,
+                                     out int minimum_baseline, out int natural_baseline) {
+            ((!) child).measure(orientation, for_size, out minimum, out natural,
+                                out minimum_baseline, out natural_baseline);
+            if (orientation == Gtk.Orientation.HORIZONTAL) natural = int.max(minimum, WIDTH);
+        }
+
+        public override Gtk.SizeRequestMode get_request_mode() {
+            return Gtk.SizeRequestMode.HEIGHT_FOR_WIDTH;
+        }
+
+        public override void size_allocate(int width, int height, int baseline) {
+            ((!) child).allocate(width, height, baseline, null);
+        }
+    }
+
     // A small dialog behind a row. What goes wrong is said in it, as a toast would be behind it.
     internal class DetailsDialog : Adw.Dialog {
         internal Adw.PreferencesGroup group = new Adw.PreferencesGroup();
@@ -15,7 +42,7 @@ public class AssistantSettings : Object {
         public signal void remove_requested();
 
         public DetailsDialog(string name, string description) {
-            Object(title: name, content_width: 440, width_request: 340);
+            Object(title: name, follows_content_size: true, width_request: 340);
             if (description != "") group.description = Markup.escape_text(description);
             problem.add_css_class("error");
             var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 18) {
@@ -26,7 +53,9 @@ public class AssistantSettings : Object {
             box.append(buttons);
             // Where the window is too low for it, or an error makes it longer, it scrolls.
             var scroller = new Gtk.ScrolledWindow() {
-                child = box, hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_height = true
+                child = new DetailsColumn(box),
+                hscrollbar_policy = Gtk.PolicyType.NEVER, propagate_natural_width = true,
+                propagate_natural_height = true
             };
             var view = new Adw.ToolbarView() { content = scroller };
             view.add_top_bar(new Adw.HeaderBar());
@@ -229,6 +258,9 @@ public class AssistantSettings : Object {
 
     // The models a connected ChatGPT plan can run, or null when no plan can be used. An empty list
     // means the plan is usable but its models could not be listed.
+    // Somebody just signed in, and the plan can be used.
+    internal signal void plan_signed_in();
+    internal signal void plan_choice_undone();
     internal signal void plan_models_changed(Gee.ArrayList<string>? models);
     // The providers with a saved API key that is switched on.
     internal signal void usable_keys_changed(Gee.ArrayList<AiRuntimeProvider> providers);
@@ -253,6 +285,7 @@ public class AssistantSettings : Object {
         plan_view.plan_ready.connect(on_plan_ready);
         plan_view.enabled_chosen.connect(on_plan_switched);
         plan_view.accounts_changed.connect(on_accounts_changed);
+        plan_view.undo_requested.connect(() => plan_choice_undone());
         build_page();
         show_computer();
     }
@@ -919,7 +952,17 @@ public class AssistantSettings : Object {
     // Signing in is a request to use the plan, so do not leave it switched off. An API key is paid for
     // separately, so its own switch stays as it is.
     private void on_plan_ready() {
-        set_service_enabled.begin(AiProviderPlanView.SETTING_ID, true);
+        use_new_plan.begin();
+    }
+
+    private async void use_new_plan() {
+        var api = api_client;
+        yield set_service_enabled(AiProviderPlanView.SETTING_ID, true);
+        if (api == api_client && plan_enabled) plan_signed_in();
+    }
+
+    internal void say_plan_chosen() {
+        if (!plan_view.show_chosen()) said("The Assistant now uses ChatGPT.");
     }
 
     private async void load_plan_models(string? account) {

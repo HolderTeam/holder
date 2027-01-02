@@ -22,6 +22,8 @@ internal class AiProviderPlanView : Object {
 
     private Gtk.Box root;
     private Gtk.Label status;
+    private Gtk.Box chosen;
+    private Gtk.Label chosen_label;
     private Gtk.Box accounts;
     private Gtk.Button sign_in_button;
     private Gtk.Button retry_button;
@@ -39,6 +41,8 @@ internal class AiProviderPlanView : Object {
     // The active account if its plan can be used, or null.
     public signal void accounts_changed(string? plan_account);
     public signal void enabled_chosen(bool enabled);
+    // The person wants the assistant from before signing in.
+    public signal void undo_requested();
 
     public AiProviderPlanView(IUriLauncher launcher, IScheduler scheduler) {
         this.launcher = launcher;
@@ -50,6 +54,18 @@ internal class AiProviderPlanView : Object {
         status = new Gtk.Label("") { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
         status.add_css_class("dim-label");
         root.append(status);
+        chosen = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6) { visible = false };
+        chosen_label = new Gtk.Label("The Assistant now uses ChatGPT.") { xalign = 0.0f, wrap = true, hexpand = true };
+        chosen.append(chosen_label);
+        var undo = new Gtk.Button.with_label("Undo") {
+            valign = Gtk.Align.CENTER, tooltip_text = "Go back to the assistant you used before"
+        };
+        bind_click(undo, this, (view) => {
+            view.chosen.visible = false;
+            view.undo_requested();
+        });
+        chosen.append(undo);
+        root.append(chosen);
         accounts = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
         root.append(accounts);
 
@@ -112,7 +128,16 @@ internal class AiProviderPlanView : Object {
         parent.append(root);
     }
 
+    // Only while the view can be seen. Returns false when it can't.
+    public bool show_chosen() {
+        if (root.get_parent() == null) return false;
+        chosen.visible = true;
+        chosen_label.announce(chosen_label.label, Gtk.AccessibleAnnouncementPriority.MEDIUM);
+        return true;
+    }
+
     public void detach() {
+        chosen.visible = false;
         var parent = root.get_parent() as Gtk.Box;
         if (parent != null) parent.remove(root);
     }
@@ -128,6 +153,7 @@ internal class AiProviderPlanView : Object {
         account_retry = false;
         poll_retry = false;
         just_connected = false;
+        chosen.visible = false;
         status.set_text("");
         render_accounts(new Gee.ArrayList<AiProviderAccount>());
     }
@@ -213,6 +239,7 @@ internal class AiProviderPlanView : Object {
             row.append(NarrowLayout.wrapping_row(controls));
             accounts.append(row);
         }
+        if (usable_plan_account(result) == null) chosen.visible = false;
         off_row.visible = !result.is_empty;
         usage.visible = !result.is_empty;
         if (result.is_empty) sign_in_button.add_css_class("suggested-action");

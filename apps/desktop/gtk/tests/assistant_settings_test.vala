@@ -746,11 +746,57 @@ private void test_provider_plan_sign_in_and_account_actions() {
     assert(collect_widget_text(dialog).contains("person@example.test (connection ient) • Active account"));
 }
 
+private Gtk.ScrolledWindow? scroller_in(Gtk.Widget widget) {
+    if (widget is Gtk.ScrolledWindow) return (Gtk.ScrolledWindow) widget;
+    for (var child = widget.get_first_child(); child != null; child = child.get_next_sibling()) {
+        var found = scroller_in((!) child);
+        if (found != null) return found;
+    }
+    return null;
+}
+
+private bool fits(Gtk.Widget dialog) {
+    return wait_for_condition(() => {
+        var scroller = (!) scroller_in(dialog);
+        var room = scroller.vadjustment;
+        return scroller.get_width() == 440 && room.upper > 1 && room.upper <= room.page_size;
+    });
+}
+
+// It kept the height from when it opened, so the account was cut off after signing in.
+private void test_the_chatgpt_dialog_fits_its_contents() {
+    var api = new FakePlanApi();
+    api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
+    var shown = new Shown(api);
+    shown.open("ChatGPT");
+    var dialog = (!) shown.view.details;
+    assert(fits(dialog));
+    api.allows_plan_use = true;
+    ((!) find_button_with_label(dialog, "Sign in with ChatGPT")).clicked();
+    assert(wait_for_condition(() => shown.scheduler.pending_with_delay(1000) == 1));
+    assert(fits(dialog));
+    api.complete = true;
+    shown.scheduler.run_due(1000);
+    assert(wait_for_condition(() => collect_widget_text(dialog).contains("person@example.test")));
+    assert(fits(dialog));
+    ((Adw.Dialog) dialog).close();
+    assert(shown.closes());
+    shown.open("ChatGPT");
+    assert(fits((!) shown.view.details));
+}
+
 private void test_provider_plan_sign_in_enables_the_provider() {
     var api = new FakePlanApi();
     api.ai_runtime_providers.add(provider("chadjeopardy", "ChadJeopardy"));
     var shown = new Shown(api);
     var scheduler = shown.scheduler;
+    int signed_in = 0;
+    int undone = 0;
+    shown.view.plan_signed_in.connect(() => {
+        signed_in++;
+        shown.view.say_plan_chosen();
+    });
+    shown.view.plan_choice_undone.connect(() => { undone++; });
     shown.open("ChatGPT");
     var dialog = (!) shown.view.details;
     var connect = (!) find_button_with_label(dialog, "Sign in with ChatGPT");
@@ -762,7 +808,7 @@ private void test_provider_plan_sign_in_enables_the_provider() {
     assert(wait_for_condition(() => scheduler.pending_with_delay(1000) == 1));
     assert(scheduler.run_due(1000) == 1);
     assert(wait_for_condition(() => connect.is_sensitive() && connect.get_label() == "Add Another Account"));
-    assert(api.set_ai_provider_enabled_calls == 0);
+    assert(api.set_ai_provider_enabled_calls == 0 && signed_in == 0);
 
     api.allows_plan_use = true;
     ((!) find_button_with_label(dialog, "Enable Plan Access")).clicked();
@@ -771,6 +817,15 @@ private void test_provider_plan_sign_in_enables_the_provider() {
     assert(wait_for_condition(() => api.set_ai_provider_enabled_calls == 1));
     assert(api.last_provider_id == "chadjeopardy-plan" && api.last_provider_enabled);
 
+    // Said in the dialog, as a toast would be behind it.
+    var undo = (!) find_button_with_label(dialog, "Undo");
+    assert(wait_for_condition(() => signed_in == 1 && undo.get_mapped()));
+    assert(shown.said.is_empty);
+    undo.clicked();
+    assert(undone == 1 && !undo.get_mapped());
+    shown.view.say_plan_chosen();
+    assert(undo.get_mapped());
+
     // Listing accounts again must not override a later choice to switch the provider off.
     shown.refresh();
     assert(wait_for_condition(() => connect.is_sensitive()));
@@ -778,6 +833,12 @@ private void test_provider_plan_sign_in_enables_the_provider() {
 
     ((!) find_button_with_label(dialog, "Disconnect")).clicked();
     assert(wait_for_condition(() => connect.get_label() == "Sign in with ChatGPT"));
+    assert(!undo.get_mapped() && signed_in == 1);
+
+    ((Adw.Dialog) dialog).close();
+    assert(shown.closes());
+    shown.view.say_plan_chosen();
+    assert(shown.said.contains("The Assistant now uses ChatGPT."));
 }
 
 private void test_provider_plan_recovery_and_unsafe_browser_url() {
@@ -811,6 +872,7 @@ public static int main(string[] args) {
     }
     Adw.init();
 
+    Test.add_func("/holder/assistant-settings/chatgpt-fits", test_the_chatgpt_dialog_fits_its_contents);
     Test.add_func("/assistant_settings/without-a-service", test_without_a_service_there_is_nothing_to_choose);
     Test.add_func("/assistant_settings/download", test_a_model_is_downloaded_with_one_button);
     Test.add_func("/assistant_settings/needs", test_what_a_computer_without_models_needs);

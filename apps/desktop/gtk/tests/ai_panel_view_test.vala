@@ -1601,6 +1601,53 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     assert(dropdown_item_count(runner_dropdown) == 2);
 }
 
+private void test_signing_in_switches_to_chatgpt() {
+    var api = new FakePlanTargetApi();
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider(
+        "chadjeopardy", "ChadJeopardy", false, false, "", ""
+    ));
+    api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
+    var panel = new HolderLinux.AiPanel();
+    string saved = "";
+    int said = 0;
+    panel.run_target_chosen.connect((runner, model) => { saved = runner + "|" + model; });
+    panel.said.connect((message) => {
+        assert(message == "The Assistant now uses ChatGPT.");
+        said++;
+    });
+    var before = two_runners()[0];
+    panel.restore_run_target(before.runner_id, before.runtime.models[0]);
+    panel.set_api_client(api);
+    panel.refresh_settings("work");
+    settle();
+    panel.render_status(capabilities(), status(), two_runners());
+
+    panel.settings.plan_signed_in();
+    assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
+    assert(saved == HolderLinux.AiRunTarget.CHATGPT_PLAN + "|" && said == 1);
+
+    // Back to the same model as before.
+    panel.settings.plan_choice_undone();
+    assert(panel.get_selected_runner_id() == before.runner_id);
+    assert(panel.get_selected_model_name() == before.runtime.models[0]);
+    assert(saved == before.runner_id + "|" + before.runtime.models[0]);
+
+    // Where online services are turned off, it would only stop the Assistant from working.
+    api.blocked_project = "work";
+    panel.check_access();
+    settle();
+    panel.settings.plan_signed_in();
+    assert(panel.get_selected_runner_id() == before.runner_id && said == 1);
+    api.blocked_project = null;
+    panel.check_access();
+    settle();
+
+    // Signing in again with ChatGPT already chosen keeps the model.
+    panel.restore_run_target(HolderLinux.AiRunTarget.CHATGPT_PLAN, "gpt-two");
+    panel.settings.plan_signed_in();
+    assert(panel.get_selected_model_name() == "gpt-two" && said == 1);
+}
+
 private string chosen_runner_label(HolderLinux.AiPanel panel) {
     return ((Gtk.StringObject) panel_dropdown(panel, 0).get_selected_item()).get_string();
 }
@@ -2656,6 +2703,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/composer", test_composer_modes_keep_the_prompt_and_wait_for_an_action);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);
+    Test.add_func("/holder/ai-panel/sign-in-switches-to-chatgpt", test_signing_in_switches_to_chatgpt);
     Test.add_func("/holder/ai-panel/api-key-targets", test_saved_api_keys_are_run_targets);
     Test.add_func("/holder/ai-panel/run-target-restored", test_the_run_target_is_restored_when_it_becomes_available);
     return Test.run();
