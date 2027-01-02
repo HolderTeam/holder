@@ -391,7 +391,7 @@ CREATE TABLE IF NOT EXISTS ai_runs (
   run_id       TEXT PRIMARY KEY,         -- UUID
   project_id   TEXT NULL,
   thread_id    TEXT NULL,
-  message_id   TEXT NULL,                -- assistant message created by the run
+  message_id   TEXT NULL,                -- the AI card that holds the reply
   mode         TEXT NOT NULL,            -- 'auto' | 'model'
   prompt       TEXT NOT NULL,
   context_json TEXT NULL,                -- serialized context snapshot
@@ -405,8 +405,8 @@ CREATE TABLE IF NOT EXISTS ai_runs (
   updated_at   INTEGER NOT NULL,
 
   FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE SET NULL,
-  FOREIGN KEY(thread_id)  REFERENCES ai_threads(thread_id) ON DELETE SET NULL,
-  FOREIGN KEY(message_id) REFERENCES ai_messages(message_id) ON DELETE SET NULL
+  FOREIGN KEY(thread_id)  REFERENCES cards(card_id) ON DELETE SET NULL,
+  FOREIGN KEY(message_id) REFERENCES cards(card_id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_ai_runs_project_time
@@ -504,7 +504,7 @@ CREATE TABLE IF NOT EXISTS ai_thread_compaction_state (
   last_compacted_message_id  TEXT NULL,
   updated_at                 INTEGER NOT NULL,
 
-  FOREIGN KEY(thread_id) REFERENCES ai_threads(thread_id) ON DELETE CASCADE
+  FOREIGN KEY(thread_id) REFERENCES cards(card_id) ON DELETE CASCADE
 );
 
 -- ----------------------------
@@ -652,7 +652,7 @@ CREATE TABLE IF NOT EXISTS schema_version (
   version INTEGER NOT NULL
 );
 
--- Initialize schema version to 27 if empty
+-- Initialize schema version to 28 if empty
 INSERT INTO schema_version(version)
-SELECT 27
+SELECT 28
 WHERE NOT EXISTS (SELECT 1 FROM schema_version);

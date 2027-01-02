@@ -1,7 +1,7 @@
 #include "api/Session.h"
 #include "api/support/HttpBodyLimits.h"
 
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "http_test_helpers.h"
 #include "platform/Db.h"
 
@@ -92,7 +92,7 @@ TEST_CASE(
     CHECK(id[14] == '4');
     CHECK(std::string("89ab").find(id[19]) != std::string::npos);
     CHECK(ids.insert(id).second);
-    const auto stored = holder::ai::AiThreadRepo(db).get(id);
+    const auto stored = holder::ai::find_conversation(db, id);
     REQUIRE(stored.has_value());
     CHECK(stored->project_id == "project");
     CHECK(stored->title == "Generated thread");

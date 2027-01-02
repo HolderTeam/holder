@@ -3065,7 +3065,7 @@ TEST_CASE("CardStore keeps an AI card's type and prompt through every write", "[
       {},
       {},
       {},
-      holder::contract::CardPrompt{"Why is it flat?", "openai", "gpt", "answered", std::nullopt}
+      holder::contract::CardPrompt{"Why is it flat?", "openai", "gpt", "answered", {}, {}}
   );
   const auto check = [&] {
     const auto saved = f.store.get(kOther);
@@ -3230,4 +3230,142 @@ TEST_CASE("A conversation keeps its cards together and hides no plain card", "[c
     );
     CHECK(f.store.plan_hierarchy_repair("proj-1").moved_card_ids.empty());
   }
+}
+
+TEST_CASE("Deleting a conversation for good takes its replies and summary", "[card][card-types]") {
+  TagFixture f("Body");
+  const std::string chat = "0c000000-0000-4000-8000-000000000001";
+  const std::string reply = "0c000000-0000-4000-8000-000000000002";
+  const auto make = [&](const std::string& id, const char* type, std::optional<std::string> parent
+                    ) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = "Chat";
+    card.created_at = card.updated_at = 1;
+    card.card_type = type;
+    card.parent_card_id = std::move(parent);
+    f.store.create(card, "Text");
+  };
+  make(chat, "thread", std::nullopt);
+  make(reply, "ai", chat);
+  const auto project = holder::project::ProjectRepo(f.db).get("proj-1");
+  REQUIRE(project);
+  const std::filesystem::path root = project->root_path;
+  const auto state = root / holder::core::thread_state_rel_path(chat);
+  std::filesystem::create_directories(state.parent_path());
+  std::ofstream(state) << "{}";
+  const auto trashed_reply = root / holder::core::card_trash_rel_path(reply);
+
+  f.store.trash(chat, 2);
+  REQUIRE(std::filesystem::exists(trashed_reply));
+  REQUIRE(std::filesystem::exists(state));
+  SECTION("on its own") { f.store.hard_delete(chat); }
+  SECTION("with the rest of the trash") { f.store.empty_trash("proj-1"); }
+
+  CHECK_FALSE(f.store.get(chat));
+  CHECK_FALSE(f.store.get(reply));
+  CHECK_FALSE(std::filesystem::exists(trashed_reply));
+  CHECK_FALSE(std::filesystem::exists(state));
+  CHECK(f.store.get(kTagged));
+}
+
+TEST_CASE("A reply comes back from the trash with its conversation", "[card][card-types]") {
+  TagFixture f("Body");
+  const std::string chat = "0c000000-0000-4000-8000-000000000001";
+  const std::string first = "0c000000-0000-4000-8000-000000000002";
+  const std::string second = "0c000000-0000-4000-8000-000000000003";
+  const auto make = [&](const std::string& id, const char* type, std::optional<std::string> parent
+                    ) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = "Chat";
+    card.created_at = card.updated_at = 1;
+    card.card_type = type;
+    card.parent_card_id = std::move(parent);
+    f.store.create(card, "Text");
+  };
+  make(chat, "thread", std::nullopt);
+  make(first, "ai", chat);
+  make(second, "ai", chat);
+  const auto live = [&](const std::string& id) {
+    const auto card = f.store.get(id);
+    return card && !card->deleted_at;
+  };
+
+  SECTION("with everything that was deleted with it") {
+    f.store.trash(chat, 2);
+    f.store.restore(second, 3);
+    CHECK(live(chat));
+    CHECK(live(first));
+    CHECK(live(second));
+  }
+  SECTION("when the reply was deleted first") {
+    f.store.trash(first, 2);
+    f.store.trash(chat, 3);
+    f.store.restore(first, 4);
+    CHECK(live(chat));
+    CHECK(live(first));
+    CHECK(live(second));
+  }
+  SECTION("but another reply that was deleted first stays there") {
+    f.store.trash(first, 2);
+    f.store.trash(chat, 3);
+    f.store.restore(second, 4);
+    CHECK(live(chat));
+    CHECK_FALSE(live(first));
+    CHECK(live(second));
+  }
+  SECTION("and on its own when the conversation is still there") {
+    f.store.trash(first, 2);
+    f.store.restore(first, 3);
+    CHECK(live(first));
+  }
+  CHECK(f.store.get(first)->parent_card_id == chat);
+  CHECK(f.store.get(second)->parent_card_id == chat);
+}
+
+TEST_CASE("An AI card is saved with its prompt and gets its reply later", "[card][card-types]") {
+  TagFixture f("Body");
+  holder::model::Card card;
+  card.card_id = "0c000000-0000-4000-8000-000000000001";
+  card.project_id = "proj-1";
+  card.title = "Why is it flat?";
+  card.created_at = card.updated_at = 1;
+  card.card_type = "ai";
+  holder::contract::CardPrompt prompt{"Why is it flat?", "openai", {}, {}, {}, {}};
+  f.store.create(card, "", std::nullopt, {}, {}, {}, {}, prompt);
+
+  const auto finish = [&](const std::string& reply, long long at) {
+    holder::card::CardTextChange change;
+    change.content = reply;
+    change.updated_at = at;
+    change.prompted = prompt;
+    return f.store.save_text("proj-1", card.card_id, change);
+  };
+  const auto check = [&](const std::string& reply) {
+    const auto text = f.store.get_text(*f.store.get(card.card_id));
+    REQUIRE(text);
+    CHECK(text->content == reply);
+    CHECK(holder::core::same_prompt(text->prompted, prompt));
+  };
+  // A failed run has no reply, so only its details change.
+  prompt.outcome = "failed";
+  prompt.failure = "The service did not answer.";
+  REQUIRE(finish("", 2));
+  check("");
+
+  prompt.model = "gpt";
+  prompt.outcome = "answered";
+  prompt.failure.reset();
+  prompt.proposal = R"({"kind":"cards"})";
+  REQUIRE(finish("Try a warmer room.", 3));
+  check("Try a warmer room.");
+  CHECK(f.found("warmer"));
+  CHECK(f.found("flat"));
+
+  // An ordinary change leaves the details alone.
+  f.store.update_content(card.card_id, "Try a cooler room.", std::nullopt, 4);
+  check("Try a cooler room.");
 }

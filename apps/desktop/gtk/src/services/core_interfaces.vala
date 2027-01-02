@@ -197,6 +197,36 @@ public interface ILanguagePackApi : Object {
     public abstract async LanguagePackState install_language_pack(LanguagePackKind kind, string id) throws Error;
 }
 
+// The Python that Holder installs to run scripts.
+public class ScriptPythonState : Object {
+    public string status { get; private set; }
+    public string version { get; private set; }
+    public int64 download_bytes { get; private set; }
+    public int64 received_bytes { get; private set; }
+    public string? failure { get; private set; }
+
+    public ScriptPythonState(string status, string version, int64 download_bytes, int64 received_bytes = 0,
+                             string? failure = null) {
+        this.status = status;
+        this.version = version;
+        this.download_bytes = download_bytes;
+        this.received_bytes = received_bytes;
+        this.failure = failure;
+    }
+}
+
+public enum ScriptPythonRequest {
+    READ,
+    INSTALL,
+    CANCEL,
+    REMOVE
+}
+
+public interface IScriptPythonApi : Object {
+    // How it is after the request. An installation goes on afterwards.
+    public abstract async ScriptPythonState script_python(ScriptPythonRequest request) throws Error;
+}
+
 public interface IPrimaryLanguageSeeder : Object {
     public abstract async void seed_primary_translation_language(owned string[] locales);
 }
@@ -428,7 +458,7 @@ public interface IHolderApi : Object {
                                                         bool? enabled = null) throws Error;
     public abstract async void delete_ai_runner(string runner_id) throws Error;
     public abstract async Gee.ArrayList<AiThreadSummary> list_ai_threads(string project_id) throws Error;
-    public abstract async Gee.ArrayList<AiMessage> list_ai_messages(string thread_id) throws Error;
+    public abstract async Gee.ArrayList<AiMessage> list_ai_messages(string project_id, string thread_id) throws Error;
     public abstract async string create_ai_thread(string project_id, string title) throws Error;
     public abstract async Gee.ArrayList<AiCatalogProvider> list_ai_provider_catalog() throws Error;
     public abstract async Gee.ArrayList<AiRuntimeProvider> list_ai_runtime_providers() throws Error;
@@ -778,7 +808,7 @@ public interface IAiRunContext : Object {
     public abstract Project? get_current_project();
     public abstract CardDetail? get_current_card();
     public abstract AiThreadSummary? get_current_ai_thread();
-    public abstract async Gee.ArrayList<AiMessage> list_ai_messages(string thread_id) throws Error;
+    public abstract async Gee.ArrayList<AiMessage> list_ai_messages(string project_id, string thread_id) throws Error;
     public abstract int64 now_epoch_seconds();
     public abstract async string create_ai_thread(string title) throws Error;
     public abstract async void reload_ai_threads_for_project(string project_id,

@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, github, history, home, identities, language, links, locations, maintenance, messages,
-// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
-// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+// titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The C++ declarations core implements: one function per operation. A missing implementation fails
 // to link.
@@ -1321,6 +1321,9 @@ struct CardPrompt {
                ///< explanation for not answering; or failed. Null while it runs, or if Holder
                ///< stopped before it ended.
   std::optional<std::string> failure; ///< Why a failed run failed, in Holder's words.
+  std::optional<std::string>
+      proposal; ///< Holder's details, as JSON, of the changes the reply proposes for a person to
+                ///< review; null when it proposes none.
 };
 
 /// Everything about a card except its content.
@@ -1425,6 +1428,8 @@ struct CardListItem : CardMetadata {
   std::optional<std::int32_t> child_count; ///< The card's live children; present when asked for.
   std::optional<std::string> content; ///< The card's body; present when asked for.
   std::optional<std::string> revision; ///< The revision the content came from; present with it.
+  std::optional<CardPrompt> prompted; ///< What an AI card was asked and how that ended; present
+                                      ///< with the content, for AI cards only.
 };
 
 /// A card's two versions, each now a card.
@@ -3342,7 +3347,7 @@ enum class ListCardsCardType { Any, Ai, Thread };
 /// card ID.
 /// @param limit At most 1000 when include_content is true.
 /// @param cursor The previous page's next_cursor. Keep the project, filters and order unchanged.
-/// @param include_content Include each card's body.
+/// @param include_content Include each card's body, and an AI card's prompt.
 /// @param include_child_count Include each card's count of live children: those the main views
 /// show, or every one when card_type is given.
 /// @param card_type Omit for the cards the main views show; any selects every card, including types
@@ -3424,9 +3429,10 @@ Card trash_card(
 );
 
 /// Restore a card from the trash.
-/// Restores this card only, except that a conversation brings back the cards trashed with it. It
-/// returns to its parent when that parent is live and reachable, otherwise to its nearest live,
-/// reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
+/// Restores this card only, except that a conversation brings back the cards trashed with it, and a
+/// reply brings back its conversation when that is in the trash too. It returns to its parent when
+/// that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top
+/// level. Children promoted when it was trashed stay where they are;
 /// descendants trashed with it stay in the trash, and come back under it when restored. A card in
 /// another project is not found, and one that is not in the trash is a Conflict.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked

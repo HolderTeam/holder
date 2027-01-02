@@ -166,14 +166,13 @@ TEST_CASE(
   );
 
   holder::model::AiThread thread;
-  thread.thread_id = "thread-corrupt";
+  thread.thread_id = "11111111-1111-4111-8111-111111111111";
   thread.project_id = project.project_id;
   thread.card_id = card.card_id;
   thread.title = "Durable conversation";
   thread.created_at = 21;
   thread.updated_at = 22;
-  holder::ai::AiThreadRepo(db).create(thread);
-  holder::ai::persist_ai_thread(db, thread);
+  holder::test::create_chat(db, thread.project_id, thread.thread_id, thread.title);
   holder::api::support::ThreadCompactionState compaction;
   compaction.thread_id = thread.thread_id;
   compaction.rolling_summary = "A durable summary";
@@ -208,7 +207,8 @@ TEST_CASE(
   auto secrets = holder::privacy::make_default_secret_store(paths.server_dir());
   const auto report = holder::core::rebuild_database(paths, SCHEMA_SQL_PATH, *secrets, false);
   REQUIRE(report.previous_health == "corrupt");
-  REQUIRE(report.cards == 1);
+  // The card and the conversation.
+  REQUIRE(report.cards == 2);
   REQUIRE(report.backup_path.filename().string().starts_with("quarantine-"));
   REQUIRE(std::filesystem::is_regular_file(report.backup_path / "holder.db"));
 
@@ -248,12 +248,11 @@ TEST_CASE("DatabaseRecovery restores a project's AI state once its key is back",
   const auto project =
       holder::project::ProjectStore(db).create(input, holder::app::generate_uuid_v4, projects_root);
   holder::model::AiThread thread;
-  thread.thread_id = "thread-unread";
+  thread.thread_id = "11111111-1111-4111-8111-111111111111";
   thread.project_id = project.project_id;
   thread.title = "Durable conversation";
   thread.created_at = thread.updated_at = 21;
-  holder::ai::AiThreadRepo(db).create(thread);
-  holder::ai::persist_ai_thread(db, thread);
+  holder::test::create_chat(db, thread.project_id, thread.thread_id, thread.title);
   holder::api::support::ThreadCompactionState compaction;
   compaction.thread_id = thread.thread_id;
   compaction.rolling_summary = "A durable summary";
@@ -476,8 +475,7 @@ TEST_CASE(
     thread.project_id = project.project_id;
     thread.title = "Thread";
     thread.created_at = thread.updated_at = 1;
-    holder::ai::AiThreadRepo(db).create(thread);
-    REQUIRE(holder::ai::backfill_ai_thread_manifests(db) == 1);
+    holder::test::create_chat(db, thread.project_id, thread.thread_id, thread.title);
     db.exec("INSERT INTO ai_thread_compaction_state VALUES('thread','summary','[]',NULL,1)");
     REQUIRE_THROWS_WITH(
         holder::core::audit_durable_database_ownership(db, paths),

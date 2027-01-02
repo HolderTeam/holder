@@ -39,7 +39,8 @@ HttpServer::HttpServer(
     std::optional<mcp::Access> mcp_access,
     TranslationPreviewJobs* translation_jobs,
     github::GitHubSharing* github_sharing,
-    home::DeviceInvitations* device_invitations
+    home::DeviceInvitations* device_invitations,
+    scripts::PythonInstall* script_python
 )
     : bind_(std::move(bind)),
       port_(port),
@@ -56,7 +57,8 @@ HttpServer::HttpServer(
       mcp_access_(std::move(mcp_access)),
       translation_jobs_(translation_jobs),
       github_sharing_(github_sharing),
-      device_invitations_(device_invitations) {}
+      device_invitations_(device_invitations),
+      script_python_(script_python) {}
 
 HttpServer::~HttpServer() = default;
 
@@ -88,7 +90,8 @@ HttpServer::BoundInfo HttpServer::start() {
       translation_jobs_,
       provider_sessions_.get(),
       github_sharing_,
-      device_invitations_
+      device_invitations_,
+      script_python_
   );
   const auto bound = listener_->start();
   return BoundInfo{bound.bind, bound.port};

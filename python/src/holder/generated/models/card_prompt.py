@@ -22,6 +22,9 @@ class CardPrompt:
             finished; declined when the reply is the model's explanation for not answering; or failed. Null while it runs,
             or if Holder stopped before it ended.
         failure (None | str): Why a failed run failed, in Holder's words.
+        proposal (None | str): Holder's details, as JSON, of the changes the reply proposes for a person to review; null
+            when it proposes
+            none.
     """
 
     prompt: str
@@ -29,6 +32,7 @@ class CardPrompt:
     model: None | str
     outcome: None | str
     failure: None | str
+    proposal: None | str
 
     def to_dict(self) -> dict[str, Any]:
         prompt = self.prompt
@@ -45,6 +49,9 @@ class CardPrompt:
         failure: None | str
         failure = self.failure
 
+        proposal: None | str
+        proposal = self.proposal
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -54,6 +61,7 @@ class CardPrompt:
                 "model": model,
                 "outcome": outcome,
                 "failure": failure,
+                "proposal": proposal,
             }
         )
 
@@ -92,12 +100,20 @@ class CardPrompt:
 
         failure = _parse_failure(d.pop("failure"))
 
+        def _parse_proposal(data: object) -> None | str:
+            if data is None:
+                return data
+            return cast(None | str, data)
+
+        proposal = _parse_proposal(d.pop("proposal"))
+
         card_prompt = cls(
             prompt=prompt,
             provider=provider,
             model=model,
             outcome=outcome,
             failure=failure,
+            proposal=proposal,
         )
 
         return card_prompt

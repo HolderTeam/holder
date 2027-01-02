@@ -219,7 +219,7 @@ private class FakeHolderApi : Object, HolderLinux.IHolderApi {
     public async Gee.ArrayList<HolderLinux.AiThreadSummary> list_ai_threads(string project_id) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
-    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
         throw new IOError.NOT_SUPPORTED("unused");
     }
     public async string create_ai_thread(string project_id, string title) throws Error {

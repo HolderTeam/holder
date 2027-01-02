@@ -83,7 +83,12 @@ def test_cards_carry_their_type_and_prompt(native, tmp_path):
             "model": "gpt",
             "outcome": None,
             "failure": None,
+            "proposal": None,
         }
+        (listed,) = context.list_cards_page(project_id, card_type="ai", include_content=True)["cards"]
+        assert listed["prompted"] == record["prompted"]
+        (listed,) = context.list_cards_page(project_id, include_content=True)["cards"]
+        assert "prompted" not in listed
     finally:
         context.close()
 

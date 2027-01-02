@@ -742,8 +742,8 @@ private void test_create_card_from_reply_links_back_to_it() {
     assert(api.last_created_content == "# Title\n\nText");
     assert(api.last_created_by_ai);
     assert(api.last_link_from_card_id == "c-created" && api.last_link_to_card_id == "m1");
-    assert(api.last_link_kind == "derived_from" && api.last_link_to_type == "ai_message");
-    assert(api.last_link_label == "phi4 · Local");
+    assert(api.last_link_kind == "derived_from" && api.last_link_to_type == "card");
+    assert(api.last_link_label == "Assistant reply (phi4 · Local)");
     assert(controller.selected_card_id() == "c-created");
 
     // Without its link the card is still worth having.
@@ -1190,7 +1190,7 @@ private void test_list_ai_messages_without_api_throws_no_api_context() {
 
     bool done = false;
     bool got_error = false;
-    controller.list_ai_messages.begin("t1", (obj, res) => {
+    controller.list_ai_messages.begin("p1", "t1", (obj, res) => {
         try {
             controller.list_ai_messages.end(res);
         } catch (Error e) {
@@ -1213,7 +1213,7 @@ private void test_list_ai_messages_with_api_passthrough() {
 
     bool done = false;
     Gee.ArrayList<HolderLinux.AiMessage>? messages = null;
-    controller.list_ai_messages.begin("t1", (obj, res) => {
+    controller.list_ai_messages.begin("p1", "t1", (obj, res) => {
         try {
             messages = controller.list_ai_messages.end(res);
         } catch (Error e) {

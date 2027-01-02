@@ -91,6 +91,7 @@ def generate_types(plan: BoundaryPlan) -> str:
         "namespace holder::auth::chadjeopardy { class SessionManager; }",
         "namespace holder::github { struct GitHubSharing; }",
         "namespace holder::home { class DeviceInvitations; }",
+        "namespace holder::scripts { class PythonInstall; }",
         "",
         "namespace holder::api::support { class EventService; struct RequestSocket; }",
         "",

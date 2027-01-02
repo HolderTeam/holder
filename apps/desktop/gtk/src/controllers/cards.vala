@@ -90,7 +90,7 @@ internal class CardsController : Object {
                 try {
                     yield owner.api.create_card_link(
                         project_id, new_id, from_message_id, "derived_from",
-                        message_source, "ai_message"
+                        "Assistant reply (%s)".printf(message_source)
                     );
                 } catch (Error e) {
                     // The text is safely in the card, so this is no reason to call the copy a failure.

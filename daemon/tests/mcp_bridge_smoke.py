@@ -212,12 +212,10 @@ def test_available_daemon(port, env, card, rest):
         rest("/projects", {"name": "Search isolation", "project_id": "other", "privacy_mode": "plain"})
         messages = []
         for project_id in (PROJECT, "other"):
-            thread = rest("/ai/threads", {"project_id": project_id, "title": "Search test"})
-            message = rest("/ai/messages", {
-                "thread_id": thread["thread_id"], "role": "user", "source": "manual",
-                "content": "starlight in the project conversation",
+            captured = rest("/ai/messages/capture", {
+                "project_id": project_id, "prompt": "starlight in the project conversation", "response": "Noted.",
             })
-            messages.append(message["message_id"])
+            messages.append(captured["user_message_id"])
         send(process, "tools/call", "search-messages", _meta=metadata, name="search_ai_messages",
              arguments={"q": "starlight"})
         matches = result(process, "search-messages")["structuredContent"]["data"]

@@ -63,6 +63,13 @@ HomeInvitation cancel_home_invitation(DeviceInvitations*, std::string invitation
   return {invitation_id, "cancelled", std::nullopt, home, "Pixel", false, 5, std::nullopt};
 }
 
+using scripts::PythonInstall;
+
+ScriptPython get_script_python(PythonInstall*) { return {"3.14.11", 1000, "installing", 400, std::nullopt}; }
+ScriptPython install_script_python(PythonInstall*) { throw scripts::PythonUnavailable("No Python."); }
+ScriptPython cancel_script_python_install(PythonInstall*) { return {"3.14.11", 1000, "available", 0, std::nullopt}; }
+ScriptPython remove_script_python(PythonInstall*) { throw scripts::PythonBusy("Being installed."); }
+
 using github::GitHubSharing;
 
 GitHubAccountStatus get_github_account(GitHubSharing*) { return {GitHubAccount{2, "bob"}, false}; }
@@ -846,6 +853,7 @@ int main() {
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
     holder::github::GitHubSharing* github_sharing = nullptr;
     holder::home::DeviceInvitations* device_invitations = nullptr;
+    holder::scripts::PythonInstall* script_python = nullptr;
     holder::ai::NudgeWording* nudge_wording = nullptr;
     holder::api::TagAssignments* tag_assignments = nullptr;
   } context;
@@ -862,6 +870,10 @@ int main() {
   assert(github("GET", "/home/invitations/a").status == 404);
   assert(github("POST", "/home/invitations/a/number", R"({"number":"012345"})").status == 409);
   assert(github("DELETE", "/home/invitations/a").body["data"]["device_name"] == "Pixel");
+  assert(github("GET", "/scripts/python").body["data"]["received_bytes"] == 400);
+  assert(github("POST", "/scripts/python/install").status == 503);
+  assert(github("POST", "/scripts/python/cancel").body["data"]["status"] == "available");
+  assert(github("DELETE", "/scripts/python").status == 409);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
   assert(github("POST", "/projects/p/github/repository").body["data"]["outcome"] == "ready");
   assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");

@@ -5,7 +5,7 @@
 #include <catch2/catch.hpp>
 #endif
 
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "ai/ThreadTitle.h"
 #include "api/Contract.h"
 #include "http_test_helpers.h"
@@ -23,6 +23,7 @@ namespace {
 struct TitleFixture {
   std::filesystem::path dir = holder::test::make_temp_dir();
   holder::platform::Db db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts{db};
   holder::llm::LocalModelRunner runner;
   holder::llm::LocalRunnerClient client{&runner};
   holder::llm::RunnerRegistry registry{&db, &client};
@@ -31,13 +32,7 @@ struct TitleFixture {
   explicit TitleFixture(const std::string& title = "Thread 1798200729") {
     holder::contract::register_text_segmenter(holder::text::make_icu_text_segmenter());
     holder::test::create_project(db, "proj-1", (dir / "repo").string());
-    holder::model::AiThread thread;
-    thread.thread_id = "thread-1";
-    thread.project_id = "proj-1";
-    thread.title = title;
-    thread.created_at = 1;
-    thread.updated_at = 1;
-    holder::ai::AiThreadRepo(db).create(thread);
+    holder::ai::start_conversation(db, &fts, "proj-1", std::nullopt, title, 1, "thread-1");
   }
   // Other tests use core's segmenter.
   ~TitleFixture() { holder::contract::register_text_segmenter(nullptr); }
@@ -65,11 +60,12 @@ struct TitleFixture {
   }
 
   std::optional<std::string> from_prompt(const std::string& prompt) {
-    return holder::ai::title_thread_from_prompt(db, "thread-1", prompt, 5);
+    return holder::ai::title_thread_from_prompt(db, &fts, "thread-1", prompt, 5);
   }
   void improve(const std::string& stopgap, const std::string& prompt) {
     holder::ai::improve_thread_title(
         db,
+        &fts,
         &registry,
         &client,
         "thread-1",
@@ -79,7 +75,7 @@ struct TitleFixture {
         6
     );
   }
-  std::string title() { return holder::ai::AiThreadRepo(db).get("thread-1")->title; }
+  std::string title() { return holder::ai::find_conversation(db, "thread-1")->title; }
 };
 
 } // namespace
@@ -139,8 +135,11 @@ TEST_CASE("A thread someone has named keeps its name", "[ai][titles]") {
   TitleFixture fixture("Pond notes");
   CHECK_FALSE(fixture.from_prompt("How do tadpoles breathe?").has_value());
   CHECK(fixture.title() == "Pond notes");
-  CHECK_FALSE(holder::ai::title_thread_from_prompt(fixture.db, std::nullopt, "Hello", 5));
-  CHECK_FALSE(holder::ai::title_thread_from_prompt(fixture.db, "missing", "Hello", 5));
+  CHECK_FALSE(
+      holder::ai::title_thread_from_prompt(fixture.db, &fixture.fts, std::nullopt, "Hello", 5)
+  );
+  CHECK_FALSE(holder::ai::title_thread_from_prompt(fixture.db, &fixture.fts, "missing", "Hello", 5)
+  );
 }
 
 TEST_CASE("A long prompt is cut between characters", "[ai][titles]") {
@@ -188,7 +187,14 @@ TEST_CASE("A local model improves a stopgap thread title", "[ai][titles]") {
   }
   SECTION("but not a thread renamed while it was working") {
     fixture.with_model([&](std::string& text) {
-      holder::ai::AiThreadRepo(fixture.db).update_title("thread-1", "My own name", 6);
+      holder::ai::rename_conversation(
+          fixture.db,
+          &fixture.fts,
+          "thread-1",
+          fixture.title(),
+          "My own name",
+          6
+      );
       text = "Friendly Greeting";
       return true;
     });

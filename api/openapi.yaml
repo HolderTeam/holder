@@ -2800,8 +2800,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
     delete:
-      summary: Delete an AI thread
-      description: Delete an AI thread
+      summary: Move an AI thread and its cards to the trash
+      description: Move an AI thread and its cards to the trash
       parameters:
       - name: thread_id
         in: path
@@ -5399,9 +5399,9 @@ paths:
       - name: include_content
         in: query
         required: false
-        schema: {type: boolean, description: Include each card's body., default: false, title: Include
-            Content}
-        description: Include each card's body.
+        schema: {type: boolean, description: 'Include each card''s body, and an AI card''s prompt.', default: false,
+          title: Include Content}
+        description: Include each card's body, and an AI card's prompt.
       - name: include_child_count
         in: query
         required: false
@@ -6890,7 +6890,9 @@ paths:
     post:
       summary: Restore a card from the trash.
       description: 'Restores this card only, except that a conversation brings back the cards trashed
-        with it. It returns to its
+        with it, and a reply brings
+
+        back its conversation when that is in the trash too. It returns to its
 
         parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor
         or the top
@@ -12491,6 +12493,126 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/python:
+    get:
+      summary: Read whether the Python for scripts is installed.
+      description: Read whether the Python for scripts is installed.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptPythonResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    delete:
+      summary: Remove the Python that Holder installed for scripts. Scripts themselves stay.
+      description: Remove the Python that Holder installed for scripts. Scripts themselves stay.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptPythonResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: It is being installed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Its files could not be removed.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/python/cancel:
+    post:
+      summary: Stop installing the Python for scripts. Nothing of it is kept. Without an install going
+        on, nothing changes.
+      description: Stop installing the Python for scripts. Nothing of it is kept. Without an install going
+        on, nothing changes.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptPythonResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/python/install:
+    post:
+      summary: Install the Python for scripts, with Holder's library for it.
+      description: 'It is downloaded, checked and kept among Holder''s own files. Any other Python on
+        the computer stays as it is.
+
+        Poll the state to follow it. Installing it again when it is installed or being installed changes
+        nothing.'
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptPythonResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: There is no Python for this computer, or the daemon is stopping.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /search/ai:
     get:
       summary: Search a project's AI messages, ordered by relevance, best first.
@@ -16562,6 +16684,8 @@ components:
         content: {type: string, title: Content, description: The card's body; present when asked for.}
         revision: {$ref: '#/components/schemas/CardRevision', description: The revision the content came
             from; present with it.}
+        prompted: {$ref: '#/components/schemas/CardPrompt', description: 'What an AI card was asked and
+            how that ended; present with the content, for AI cards only.'}
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
@@ -16757,9 +16881,18 @@ components:
           - {type: 'null'}
           title: Failure
           description: Why a failed run failed, in Holder's words.
+        proposal:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Proposal
+          description: 'Holder''s details, as JSON, of the changes the reply proposes for a person to
+            review; null when it proposes
+
+            none.'
       additionalProperties: false
       type: object
-      required: [prompt, provider, model, outcome, failure]
+      required: [prompt, provider, model, outcome, failure, proposal]
       title: CardPrompt
       description: What an AI card was asked, what answered, and how that ended. The answer is the card's
         content.
@@ -21025,6 +21158,37 @@ components:
       required: [ok, data]
       title: RunnerPullStatusResponse
       description: RunnerPullStatus response.
+    ScriptPython:
+      properties:
+        version: {type: string, title: Version, description: 'The Python version, such as 3.14.11.'}
+        download_bytes: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Download Bytes, description: 'The size of the download in bytes, without Holder''s own
+            library and what it needs.'}
+        status:
+          type: string
+          enum: [available, installing, installed, failed, unsupported]
+          title: Status
+          description: The local installation state. There is none to install on an unsupported computer.
+        received_bytes: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Received Bytes, description: Bytes downloaded in the current or most recent install.}
+        error:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Error
+          description: A message describing the last failed install.
+      additionalProperties: false
+      type: object
+      required: [version, download_bytes, status, received_bytes, error]
+      title: ScriptPython
+      description: The Python for scripts and its state on this daemon.
+    ScriptPythonResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ScriptPython'}
+      type: object
+      required: [ok, data]
+      title: ScriptPythonResponse
     SearchCard:
       properties:
         card_id: {type: string, title: Card Id, description: The matching card's ID.}

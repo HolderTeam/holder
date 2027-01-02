@@ -46,6 +46,7 @@ DECLARATION_ORDER = (
     "planning.models",
     "extractions.translations",
     "extractions.attachments",
+    "scripts.models",
     "runtime.hosts",
     "runtime.models",
     "search.models",

@@ -1,8 +1,7 @@
 #include "ai/ThreadTitle.h"
 
 #include "ai/AiLocalModelConfigRepo.h"
-#include "ai/AiThreadDurability.h"
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "ai/TitleText.h"
 #include "api/Contract.h"
 #include "core/ActivityTracker.h"
@@ -90,25 +89,6 @@ std::string title_from_model(const std::string& generated) {
   return title;
 }
 
-void save_thread_title(
-    holder::platform::Db& db,
-    holder::model::AiThread thread,
-    const std::string& title,
-    long long updated_at
-) {
-  if (title == thread.title) return;
-  write_ai_metadata(db, thread.project_id, [&] {
-    AiThreadRepo repo(db);
-    auto current = repo.get(thread.thread_id);
-    if (!current || current->project_id != thread.project_id || current->title != thread.title)
-      return;
-    current->title = title;
-    current->updated_at = std::max<long long>(updated_at, current->updated_at);
-    repo.update_title(current->thread_id, title, current->updated_at);
-    persist_ai_thread(db, *current);
-  });
-}
-
 using TitleAction = planning::ActionWithOutput<std::string>;
 using TitleObservation = planning::ObservationWithOutput<std::string>;
 
@@ -141,12 +121,13 @@ planning::ExecutionWithOutput<std::string> plan_title(std::vector<TitleAction> a
 
 std::optional<std::string> title_thread_from_prompt(
     holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
     const std::optional<std::string>& thread_id,
     const std::string& prompt,
     long long updated_at
 ) {
   if (!thread_id) return std::nullopt;
-  const auto thread = AiThreadRepo(db).get(*thread_id);
+  const auto thread = find_conversation(db, *thread_id);
   if (!thread || !should_refresh_thread_title(thread->title, prompt)) return std::nullopt;
 
   bool stopgap = false;
@@ -181,7 +162,7 @@ std::optional<std::string> title_thread_from_prompt(
   });
   const auto title = result.output.value_or(thread->title);
   try {
-    save_thread_title(db, *thread, title, updated_at);
+    rename_conversation(db, fts, *thread_id, thread->title, title, updated_at);
   } catch (const std::exception& ex) {
     // Another program may have the project locked. The answer is saved, so the run hasn't failed.
     spdlog::warn("Cannot save AI thread title: {}", ex.what());
@@ -191,6 +172,7 @@ std::optional<std::string> title_thread_from_prompt(
 
 void improve_thread_title(
     holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
     holder::llm::RunnerRegistry* runner_registry,
     holder::llm::RunnerClient* runner,
     const std::string& thread_id,
@@ -232,10 +214,8 @@ void improve_thread_title(
          }},
     });
     if (!result.output) return;
-    // Someone may have renamed or deleted the thread while the model was working.
-    const auto thread = AiThreadRepo(db).get(thread_id);
-    if (thread && thread->title == stopgap)
-      save_thread_title(db, *thread, *result.output, updated_at);
+    // Someone may have renamed or deleted it while the model was working.
+    rename_conversation(db, fts, thread_id, stopgap, *result.output, updated_at);
   } catch (const std::exception& ex) {
     // The run is already complete: a title is not worth failing it for.
     spdlog::warn("Cannot improve AI thread title: {}", ex.what());

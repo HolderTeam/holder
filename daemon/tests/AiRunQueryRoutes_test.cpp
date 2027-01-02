@@ -55,8 +55,7 @@ TEST_CASE("Generated AI run listing validates its scope", "[http]") {
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
   holder::ai::AiRunRepo repo(db);
   auto run = make_run("run-1");
   run.router_model = "auto-local::qwen-fast";

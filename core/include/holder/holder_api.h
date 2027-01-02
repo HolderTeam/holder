@@ -1,8 +1,8 @@
 /*
  * Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
  * git, github, history, home, identities, language, links, locations, maintenance, messages,
- * milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
- * trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+ * milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+ * titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
  *
  * The standalone C declarations for the contract's operations. Results live in the holder_arena the
  * caller passes, until holder_arena_free.
@@ -1826,6 +1826,8 @@ typedef struct holder_card_prompt {
                           model's explanation for not answering; or failed. Null while it runs, or
                           if Holder stopped before it ended. May be NULL. */
   const char* failure; /* Why a failed run failed, in Holder's words. May be NULL. */
+  const char* proposal; /* Holder's details, as JSON, of the changes the reply proposes for a person
+                           to review; null when it proposes none. May be NULL. */
 } holder_card_prompt;
 
 /* A card, with its content and tags. */
@@ -1990,6 +1992,8 @@ typedef struct holder_card_list_item {
       child_count; /* The card's live children; present when asked for. NULL when absent. */
   const char* content; /* The card's body; present when asked for. NULL when absent. */
   const char* revision; /* The revision the content came from; present with it. NULL when absent. */
+  const holder_card_prompt* prompted; /* What an AI card was asked and how that ended; present with
+                                         the content, for AI cards only. NULL when absent. */
 } holder_card_list_item;
 
 typedef struct holder_card_list_item_list {
@@ -4541,12 +4545,13 @@ typedef enum holder_list_cards_card_type {
  * title_asc orders titles ignoring case (full Unicode case folding with canonical normalisation,
  * compared on the first 1,024 bytes) and breaks ties by card ID. limit: At most 1000 when
  * include_content is true. NULL for 200. cursor: The previous page's next_cursor. Keep the project,
- * filters and order unchanged. May be NULL. include_content: Include each card's body.
- * include_child_count: Include each card's count of live children: those the main views show, or
- * every one when card_type is given. card_type: Omit for the cards the main views show; any selects
- * every card, including types this Holder doesn't know; ai and thread select only that type. The
- * zero value is null. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE,
- * HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ * filters and order unchanged. May be NULL. include_content: Include each card's body, and an AI
+ * card's prompt. include_child_count: Include each card's count of live children: those the main
+ * views show, or every one when card_type is given. card_type: Omit for the cards the main views
+ * show; any selects every card, including types this Holder doesn't know; ai and thread select only
+ * that type. The zero value is null. Errors: HOLDER_ERROR_NOT_FOUND,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
+ * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_list_cards(
     holder_context* context,
@@ -4656,9 +4661,10 @@ int holder_trash_card(
 );
 
 /* Restore a card from the trash.
- * Restores this card only, except that a conversation brings back the cards trashed with it. It
- * returns to its parent when that parent is live and reachable, otherwise to its nearest live,
- * reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
+ * Restores this card only, except that a conversation brings back the cards trashed with it, and a
+ * reply brings back its conversation when that is in the trash too. It returns to its parent when
+ * that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top
+ * level. Children promoted when it was trashed stay where they are;
  * descendants trashed with it stay in the trash, and come back under it when restored. A card in
  * another project is not found, and one that is not in the trash is a Conflict. Errors:
  * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_KEYRING_UNAVAILABLE,

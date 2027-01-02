@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, github, history, home, identities, language, links, locations, maintenance, messages,
-// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
-// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+// titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon request/response boundaries.
 #pragma once
@@ -33,6 +33,7 @@
 #include "api/ProviderCredentials.h"
 #include "api/ProviderSignIn.h"
 #include "api/RunnerPull.h"
+#include "api/ScriptPythonRoutes.h"
 #include "api/StaticFiles.h"
 #include "api/TranslationPreviewRoutes.h"
 #include "api/generated/ContractRoutes.h"
@@ -3129,6 +3130,68 @@ std::optional<response> dispatch(
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const holder::api::AssetImportJobNotFound& error) {
       return failure(404, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/python$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::get_script_python(context.script_python);
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/python/install$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::install_script_python(context.script_python);
+      return response{202, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::PythonUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/python/cancel$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::cancel_script_python_install(context.script_python);
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/python$");
+      method == "DELETE" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::remove_script_python(context.script_python);
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::PythonBusy& error) {
+      return failure(409, error);
+    } catch (const holder::scripts::PythonUnavailable& error) {
+      return failure(503, error);
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
     } catch (const std::out_of_range& error) {

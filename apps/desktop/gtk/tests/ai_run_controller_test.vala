@@ -333,7 +333,7 @@ private void test_a_stored_failure_is_shown_with_its_prompt() {
     ctx.project = new HolderLinux.Project("p1", "P", "encrypted_git", "/tmp", 1, 1);
     ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "user", "cloud", null, null, "again", 1, "", "no credit"));
+        new HolderLinux.AiMessage("m1", "t1", "user", null, null, "again", 1, "", "no credit"));
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
     var shown = new ShownOutput(controller);
 
@@ -388,10 +388,10 @@ private void test_refresh_selected_thread_output_includes_provider_and_model_lab
     ctx.api = api;
     ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "assistant", "cloud", "openai", "gpt-5.4", "answer", 1, "length")
+        new HolderLinux.AiMessage("m1", "t1", "assistant", "openai", "gpt-5.4", "answer", 1, "length")
     );
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m2", "t1", "user", "local", null, null, "question", 2)
+        new HolderLinux.AiMessage("m2", "t1", "user", null, null, "question", 2)
     );
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
 
@@ -416,7 +416,7 @@ private void test_a_stored_reply_can_be_copied_to_a_card() {
                       "user", "Again", "assistant", "# The **blue** sky\n\nScattering."};
     for (int i = 0; i < parts.length; i += 2) {
         ctx.transcript_messages.add(new HolderLinux.AiMessage(
-            "m%d".printf(i / 2), "t1", parts[i], "local", "LocalRunner", "phi4", parts[i + 1], i
+            "m%d".printf(i / 2), "t1", parts[i], "LocalRunner", "phi4", parts[i + 1], i
         ));
     }
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
@@ -530,7 +530,7 @@ private void test_refresh_selected_thread_output_discards_stale_success_result()
     ctx.list_ai_messages_delay_ms = 50;
     ctx.delayed_list_ai_messages_calls_remaining = 1;
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "assistant", "local", null, null, "old", 1)
+        new HolderLinux.AiMessage("m1", "t1", "assistant", null, null, "old", 1)
     );
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
 
@@ -542,7 +542,7 @@ private void test_refresh_selected_thread_output_discards_stale_success_result()
     controller.refresh_selected_thread_output.begin();
     ctx.transcript_messages.clear();
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m2", "t1", "assistant", "local", null, null, "new", 2)
+        new HolderLinux.AiMessage("m2", "t1", "assistant", null, null, "new", 2)
     );
     controller.refresh_selected_thread_output.begin();
 
@@ -562,7 +562,7 @@ private void test_refresh_selected_thread_output_discards_stale_failure_result()
     ctx.delayed_list_ai_messages_calls_remaining = 1;
     ctx.fail_list_ai_messages_calls_remaining = 1;
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m2", "t1", "assistant", "local", null, null, "fresh", 2)
+        new HolderLinux.AiMessage("m2", "t1", "assistant", null, null, "fresh", 2)
     );
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
 
@@ -589,7 +589,7 @@ private void test_show_selected_thread_loads_only_a_different_thread() {
     ctx.api = new AiRunFakeApi();
     ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "first", 1)
+        new HolderLinux.AiMessage("m1", "t1", "user", null, null, "first", 1)
     );
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
 
@@ -655,9 +655,9 @@ private void check_reply_after_switching_threads(bool switch_back) {
             // By now the daemon has stored the prompt, but not the reply.
             ctx.thread = asked;
             ctx.transcript_messages.add(
-                new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "before", 1));
+                new HolderLinux.AiMessage("m1", "t1", "user", null, null, "before", 1));
             ctx.transcript_messages.add(
-                new HolderLinux.AiMessage("m2", "t1", "user", "local", null, null, "prompt", 2));
+                new HolderLinux.AiMessage("m2", "t1", "user", null, null, "prompt", 2));
             controller.show_selected_thread();
             assert(wait_for_condition(() => shown.text.contains("hello")));
             on_return = shown.text;
@@ -689,9 +689,9 @@ private void test_a_failed_send_keeps_a_conversation_that_is_still_loading() {
     ctx.delayed_list_ai_messages_calls_remaining = 1;
     // The new prompt repeats an answered one, which has to stay.
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "again", 1));
+        new HolderLinux.AiMessage("m1", "t1", "user", null, null, "again", 1));
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m2", "t1", "assistant", "local", null, null, "answer", 2));
+        new HolderLinux.AiMessage("m2", "t1", "assistant", null, null, "answer", 2));
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
     var shown = new ShownOutput(controller);
     controller.show_selected_thread();
@@ -715,13 +715,13 @@ private void test_refresh_selected_thread_output_covers_system_default_and_provi
     ctx.api = api;
     ctx.thread = new HolderLinux.AiThreadSummary("t1", "p1", "T", 1, 1);
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m1", "t1", "system", "local", null, null, "system note", 1)
+        new HolderLinux.AiMessage("m1", "t1", "system", null, null, "system note", 1)
     );
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m2", "t1", "tool", "local", null, null, "tool note", 2)
+        new HolderLinux.AiMessage("m2", "t1", "tool", null, null, "tool note", 2)
     );
     ctx.transcript_messages.add(
-        new HolderLinux.AiMessage("m3", "t1", "assistant", "cloud", "openai", null, "provider only", 3)
+        new HolderLinux.AiMessage("m3", "t1", "assistant", "openai", null, "provider only", 3)
     );
     var controller = new HolderLinux.AiRunController(ctx, new TestScheduler());
 

@@ -28,10 +28,14 @@ TEST_CASE("AiRunRepo create/get/update", "[db]") {
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
-  db.exec("INSERT INTO ai_messages(message_id, thread_id, role, source, content, created_at) "
-          "VALUES('msg-1', 'thread-1', 'assistant', 'local', 'hi', 1);");
+  db.exec(
+      "INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at, card_type) "
+      "VALUES('thread-1', 'proj-1', 'Thread', 'thread-1.md', 1, 1, 'thread');"
+  );
+  db.exec(
+      "INSERT INTO cards(card_id, project_id, title, rel_path, parent_card_id, created_at, updated_at, "
+      "card_type) VALUES('msg-1', 'proj-1', 'Reply', 'msg-1.md', 'thread-1', 1, 1, 'ai');"
+  );
 
   holder::ai::AiRunRepo repo(db);
   REQUIRE_FALSE(repo.get("missing-run").has_value());
@@ -102,10 +106,14 @@ TEST_CASE("AiRunRepo create covers nullable and optional insert fields", "[db]")
   db.exec(sql);
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
-  db.exec("INSERT INTO ai_messages(message_id, thread_id, role, source, content, created_at) "
-          "VALUES('msg-x', 'thread-1', 'assistant', 'local', 'hi', 1);");
+  db.exec(
+      "INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at, card_type) "
+      "VALUES('thread-1', 'proj-1', 'Thread', 'thread-1.md', 1, 1, 'thread');"
+  );
+  db.exec(
+      "INSERT INTO cards(card_id, project_id, title, rel_path, parent_card_id, created_at, updated_at, "
+      "card_type) VALUES('msg-x', 'proj-1', 'Reply', 'msg-x.md', 'thread-1', 1, 1, 'ai');"
+  );
 
   holder::ai::AiRunRepo repo(db);
   holder::model::AiRun run;
@@ -155,8 +163,10 @@ TEST_CASE("AiRunRepo list_by_thread and list_by_project return newest first", "[
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  db.exec(
+      "INSERT INTO cards(card_id, project_id, title, rel_path, created_at, updated_at, card_type) "
+      "VALUES('thread-1', 'proj-1', 'Thread', 'thread-1.md', 1, 1, 'thread');"
+  );
 
   holder::ai::AiRunRepo repo(db);
   holder::model::AiRun older;

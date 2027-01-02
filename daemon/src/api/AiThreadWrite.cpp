@@ -1,38 +1,36 @@
 #include "api/AiThreadWrite.h"
 
-#include "ai/AiMessageRepo.h"
-#include "ai/AiThreadDurability.h"
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "api/AiThreadRead.h"
 #include "api/CoreErrors.h"
 #include "api/support/Time.h"
+#include "card/CardPlacementError.h"
 #include "card/CardRepo.h"
-#include "card/LinkRepo.h"
-#include "git/RepoLocks.h"
+#include "card/CardStore.h"
+#include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
-#include "platform/Tx.h"
 #include "project/ProjectRepo.h"
 #include "sync/UnreadProject.h"
 
-#include <mutex>
+#include <stdexcept>
 #include <utility>
 
 namespace holder::api {
 namespace {
 
-// The schema's foreign key: a thread can only be attached to a card that exists.
-void require_card(holder::platform::Db& db, const std::optional<std::string>& card_id) {
-  if (card_id && !holder::card::CardRepo(db).get(*card_id))
-    throw std::invalid_argument("Card not found.");
-}
-
-holder::model::AiThread require_thread(
-    holder::ai::AiThreadRepo& repo,
-    const std::string& thread_id
-) {
-  auto thread = repo.get(thread_id);
+holder::model::Card require_thread(holder::platform::Db& db, const std::string& thread_id) {
+  auto thread = holder::ai::find_conversation(db, thread_id);
   if (!thread) throw AiThreadNotFound{};
   return std::move(*thread);
+}
+
+// Throws invalid_argument when a conversation can't go under the card.
+template <typename Change> void place(Change change) {
+  try {
+    change();
+  } catch (const holder::card::CardPlacementError&) {
+    throw std::invalid_argument("Card not found.");
+  }
 }
 
 } // namespace
@@ -42,31 +40,32 @@ AiThreadCreateResponse post_ai_threads(
     const std::function<std::string()>& uuid_v4,
     AiThreadCreateRequest request
 ) {
-  holder::model::AiThread thread;
-  thread.thread_id = request.thread_id.value_or(std::nullopt).value_or("");
-  if (thread.thread_id.empty()) thread.thread_id = uuid_v4();
-  thread.project_id = std::move(request.project_id);
-  thread.title = std::move(request.title);
-  thread.card_id = request.card_id.value_or(std::nullopt);
-  thread.created_at = request.created_at.value_or(std::nullopt).value_or(0);
-  if (thread.created_at <= 0) thread.created_at = support::now_epoch_seconds();
-  thread.updated_at = request.updated_at.value_or(std::nullopt).value_or(0);
-  if (thread.updated_at <= 0) thread.updated_at = thread.created_at;
+  auto thread_id = request.thread_id.value_or(std::nullopt).value_or("");
+  if (thread_id.empty()) thread_id = uuid_v4();
+  // A rebuild turns down a card with any other ID, and the project with it.
+  else if (!holder::identity::is_valid_uuid(thread_id))
+    throw std::invalid_argument("thread_id must be a version 4 or 7 UUID.");
+  auto created_at = request.created_at.value_or(std::nullopt).value_or(0);
+  if (created_at <= 0) created_at = support::now_epoch_seconds();
 
-  const auto project = holder::project::ProjectRepo(db).get(thread.project_id);
+  const auto project = holder::project::ProjectRepo(db).get(request.project_id);
   if (!project) throw std::invalid_argument("Project not found.");
+  holder::index::FtsIndexer fts(db);
   holder::contract::with_contract_errors([&] {
-    holder::index::FtsIndexer fts(db);
     holder::sync::read_unread_project(db, &fts, *project);
   });
-  require_card(db, thread.card_id);
-  const auto mutex = holder::git::repo_mutex_for(project->root_path);
-  const std::lock_guard lock(*mutex);
-  holder::ai::AiThreadRepo repo(db);
-  if (repo.get(thread.thread_id)) throw holder::model::ConflictError("ai thread already exists");
-  holder::ai::checked_ai_thread_manifest_path(project->root_path, thread.thread_id);
-  holder::ai::create_ai_thread(db, thread);
-  return {true, {std::move(thread.thread_id)}};
+  place([&] {
+    holder::ai::start_conversation(
+        db,
+        &fts,
+        request.project_id,
+        request.card_id.value_or(std::nullopt),
+        request.title,
+        created_at,
+        thread_id
+    );
+  });
+  return {true, {std::move(thread_id)}};
 }
 
 AiThreadPatchResponse patch_ai_threads_thread_id(
@@ -74,35 +73,27 @@ AiThreadPatchResponse patch_ai_threads_thread_id(
     std::string thread_id,
     AiThreadUpdateRequest request
 ) {
-  holder::ai::AiThreadRepo repo(db);
-  const auto thread = require_thread(repo, thread_id);
-  if (request.card_id) require_card(db, *request.card_id);
-  holder::ai::write_ai_metadata(db, thread.project_id, [&] {
-    if (request.title && *request.title)
-      repo.update_title(thread_id, **request.title, request.updated_at);
-    else
-      repo.touch_updated(thread_id, request.updated_at);
-    if (request.card_id) repo.update_card_id(thread_id, *request.card_id);
-    holder::ai::persist_ai_thread(db, require_thread(repo, thread_id));
-  });
+  const auto thread = require_thread(db, thread_id);
+  holder::index::FtsIndexer fts(db);
+  // Move it first, as that can be refused.
+  if (request.card_id && *request.card_id != thread.parent_card_id)
+    place([&] {
+      holder::card::CardStore(db, &fts)
+          .move(thread_id, true, *request.card_id, std::nullopt, request.updated_at);
+    });
+  if (request.title && *request.title) {
+    holder::card::CardTextChange change;
+    change.title = **request.title;
+    change.updated_at = request.updated_at;
+    holder::card::CardStore(db, &fts).save_text(thread.project_id, thread_id, change);
+  }
   return {true, {std::move(thread_id)}};
 }
 
 AiThreadPatchResponse delete_ai_threads_thread_id(holder::platform::Db& db, std::string thread_id) {
-  holder::ai::AiThreadRepo repo(db);
-  const auto thread = require_thread(repo, thread_id);
-  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(thread_id);
-  holder::ai::remove_ai_thread_files(db, thread);
-  holder::platform::Tx tx(db);
+  require_thread(db, thread_id);
   holder::index::FtsIndexer fts(db);
-  holder::card::LinkRepo links(db);
-  for (const auto& message : messages) {
-    fts.delete_message(message.message_id);
-    links.delete_links_from(thread.project_id, message.message_id);
-    links.delete_links_to_typed(thread.project_id, message.message_id, "ai_message");
-  }
-  repo.remove(thread_id);
-  tx.commit();
+  holder::card::CardStore(db, &fts).trash(thread_id, support::now_epoch_seconds());
   return {true, {std::move(thread_id)}};
 }
 

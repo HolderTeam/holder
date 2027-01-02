@@ -47,7 +47,7 @@ TEST_CASE("HTTP ai threads create/list/get/patch", "[http]") {
   std::this_thread::sleep_for(std::chrono::milliseconds(50));
 
   nlohmann::json create_body = {
-      {"thread_id", "thread-1"},
+      {"thread_id", "11111111-1111-4111-8111-111111111111"},
       {"project_id", "proj-1"},
       {"title", "Thread"},
       {"created_at", 10},
@@ -64,7 +64,7 @@ TEST_CASE("HTTP ai threads create/list/get/patch", "[http]") {
       boost::beast::http::status::created
   );
   REQUIRE(created["ok"] == true);
-  REQUIRE(created["data"]["thread_id"] == "thread-1");
+  REQUIRE(created["data"]["thread_id"] == "11111111-1111-4111-8111-111111111111");
 
   const auto listed = http_json_request(
       bound.bind,
@@ -84,12 +84,12 @@ TEST_CASE("HTTP ai threads create/list/get/patch", "[http]") {
       bound.port,
       token,
       boost::beast::http::verb::get,
-      "/ai/threads/thread-1",
+      "/ai/threads/11111111-1111-4111-8111-111111111111",
       nlohmann::json::object(),
       boost::beast::http::status::ok
   );
   REQUIRE(fetched["ok"] == true);
-  REQUIRE(fetched["data"]["thread_id"] == "thread-1");
+  REQUIRE(fetched["data"]["thread_id"] == "11111111-1111-4111-8111-111111111111");
   REQUIRE(fetched["data"]["project_id"] == "proj-1");
 
   nlohmann::json patch_body = {{"title", "Updated"}, {"card_id", "card-1"}, {"updated_at", 20}};
@@ -98,7 +98,7 @@ TEST_CASE("HTTP ai threads create/list/get/patch", "[http]") {
       bound.port,
       token,
       boost::beast::http::verb::patch,
-      "/ai/threads/thread-1",
+      "/ai/threads/11111111-1111-4111-8111-111111111111",
       patch_body,
       boost::beast::http::status::ok
   );
@@ -109,7 +109,7 @@ TEST_CASE("HTTP ai threads create/list/get/patch", "[http]") {
       bound.port,
       token,
       boost::beast::http::verb::get,
-      "/ai/threads/thread-1",
+      "/ai/threads/11111111-1111-4111-8111-111111111111",
       nlohmann::json::object(),
       boost::beast::http::status::ok
   );
@@ -132,7 +132,7 @@ TEST_CASE("HTTP ai threads create/list/get/patch", "[http]") {
       bound.port,
       token,
       boost::beast::http::verb::delete_,
-      "/ai/threads/thread-1",
+      "/ai/threads/11111111-1111-4111-8111-111111111111",
       nlohmann::json::object(),
       boost::beast::http::status::ok
   );

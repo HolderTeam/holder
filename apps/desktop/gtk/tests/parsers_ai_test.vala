@@ -302,36 +302,35 @@ private void test_parse_ai_provider_catalog_paths() {
 
 private void test_parse_ai_messages_paths() {
     var root = parse_json_object(
-        "{\"data\":[" +
-        "{\"message_id\":\"m1\",\"thread_id\":\"t1\",\"role\":\"assistant\",\"source\":\"cloud\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"content\":\"Hello\",\"created_at\":10,\"meta_json\":\"{\\\"cut_short\\\":\\\"length\\\"}\"}," +
-        "{\"message_id\":\"m3\",\"role\":\"assistant\",\"meta_json\":\"not json\"}," +
-        "{\"message_id\":\"m4\",\"role\":\"assistant\",\"meta_json\":\"{\\\"cut_short\\\":3}\"}," +
-        "{\"message_id\":\"m5\",\"role\":\"assistant\",\"meta_json\":\"{\\\"url\\\":\\\"x\\\"}\"}," +
-        "{\"message_id\":\"m2\",\"thread_id\":\"t1\",\"role\":\"user\",\"source\":\"local\",\"provider\":null,\"model\":null,\"content\":\"Hi\",\"meta_json\":\"{\\\"failed\\\":\\\"no credit\\\"}\"}" +
-        "]}"
+        "{\"data\":{\"items\":[" +
+        "{\"card_id\":\"m1\",\"content\":\"Hello\",\"created_at\":10,\"prompted\":{\"prompt\":\"ask m1\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"outcome\":\"answered\",\"failure\":null}}," +
+        "{\"card_id\":\"m2\",\"content\":\"Hal\",\"created_at\":10,\"prompted\":{\"prompt\":\"ask m2\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"outcome\":\"length\",\"failure\":null}}," +
+        "{\"card_id\":\"m3\",\"content\":\"\",\"created_at\":10,\"prompted\":{\"prompt\":\"ask m3\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"outcome\":\"failed\",\"failure\":\"no credit\"}}," +
+        "{\"card_id\":\"m4\",\"content\":\"\",\"created_at\":10,\"prompted\":{\"prompt\":\"ask m4\",\"provider\":\"openrouter\",\"model\":\"gpt-x\",\"outcome\":null,\"failure\":null}}," +
+        "{\"card_id\":\"unreadable\"}" +
+        "]}}"
     );
 
     Gee.ArrayList<HolderLinux.AiMessage> messages;
     try {
-        messages = HolderLinux.ApiParsersAi.parse_ai_messages(root);
+        messages = HolderLinux.ApiParsersAi.parse_ai_messages(root, "t1");
     } catch (Error e) {
         assert_not_reached();
     }
 
-    assert(messages.size == 5);
-    assert(messages[0].provider == "openrouter");
-    assert(messages[0].model == "gpt-x");
-    assert(messages[0].cut_short == "length");
-    for (int i = 1; i < messages.size; i++) assert(messages[i].cut_short == "");
-    for (int i = 0; i < 4; i++) assert(messages[i].failed == "");
-    assert(messages[4].failed == "no credit");
-    assert(messages[4].provider == null);
-    assert(messages[4].model == null);
-    assert(messages[4].created_at == 0);
+    assert(messages.size == 6);
+    assert(messages[0].role == "user" && messages[0].content == "ask m1" && messages[0].failed == "");
+    assert(messages[1].role == "assistant" && messages[1].content == "Hello" && messages[1].cut_short == "");
+    assert(messages[1].provider == "openrouter" && messages[1].model == "gpt-x");
+    assert(messages[1].message_id == "m1" && messages[1].thread_id == "t1" && messages[1].created_at == 10);
+    assert(messages[3].content == "Hal" && messages[3].cut_short == "length");
+    assert(messages[4].content == "ask m3" && messages[4].failed == "no credit");
+    // Still running, so there is a prompt and nothing else to say.
+    assert(messages[5].content == "ask m4" && messages[5].failed == "");
 
     bool got_protocol = false;
     try {
-        HolderLinux.ApiParsersAi.parse_ai_messages(parse_json_object("{\"ok\":true}"));
+        HolderLinux.ApiParsersAi.parse_ai_messages(parse_json_object("{\"ok\":true}"), "t1");
     } catch (Error e) {
         got_protocol = e.message.contains("Missing data for ai messages response");
     }

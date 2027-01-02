@@ -883,7 +883,8 @@ TEST_CASE(
       {"provider", nullptr},
       {"model", nullptr},
       {"outcome", nullptr},
-      {"failure", nullptr}
+      {"failure", nullptr},
+      {"proposal", nullptr}
   };
   card["resources"] = json::array(
       {{{"resource_id", "old-resource"},

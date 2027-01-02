@@ -6,6 +6,7 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "ai/Conversations.h"
 #include "api/GeneratedRoutes.h"
 #include "api/HttpServer.h"
 #include "card/CardStore.h"
@@ -281,6 +282,68 @@ inline void create_project(
   project.created_at = 1;
   project.updated_at = 1;
   repo.create(project);
+}
+
+// An empty conversation with the Assistant, saved as the app saves one.
+inline void create_chat(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& thread_id,
+    const std::string& title = "Thread"
+) {
+  holder::ai::start_conversation(db, nullptr, project_id, std::nullopt, title, 1, thread_id);
+}
+
+// The same as rows only, for a project without files.
+inline void create_chat_row(
+    holder::platform::Db& db,
+    const std::string& project_id,
+    const std::string& card_id,
+    const std::optional<std::string>& thread_id = std::nullopt
+) {
+  holder::model::Card card;
+  card.card_id = card_id;
+  card.project_id = project_id;
+  card.title = "Thread";
+  card.rel_path = card_id + ".md";
+  card.parent_card_id = thread_id;
+  card.card_type = thread_id ? "ai" : "thread";
+  card.created_at = card.updated_at = 1;
+  holder::card::CardRepo(db).create(card);
+}
+
+// A finished reply, as if a run had saved it.
+inline void create_reply(
+    holder::platform::Db& db,
+    const std::string& thread_id,
+    const std::string& card_id,
+    const std::string& reply,
+    const std::optional<std::string>& proposal = std::nullopt
+) {
+  auto exchange = holder::ai::new_exchange(
+      db,
+      thread_id,
+      {"Please help", "LocalRunner", "model", "answered", {}, proposal},
+      2
+  );
+  exchange.card.card_id = card_id;
+  exchange.reply = reply;
+  holder::ai::save_exchange(db, nullptr, exchange);
+}
+
+// What a conversation says, a line for each prompt and each reply.
+struct ChatLine {
+  std::string role;
+  std::string content;
+  holder::contract::CardPrompt run;
+};
+inline std::vector<ChatLine> chat_lines(holder::platform::Db& db, const std::string& thread_id) {
+  std::vector<ChatLine> out;
+  for (const auto& exchange : holder::ai::list_exchanges(db, thread_id)) {
+    out.push_back({"user", exchange.prompted.prompt, exchange.prompted});
+    if (!exchange.reply.empty()) out.push_back({"assistant", exchange.reply, exchange.prompted});
+  }
+  return out;
 }
 
 inline void create_card_fixture(

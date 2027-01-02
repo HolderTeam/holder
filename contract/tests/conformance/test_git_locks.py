@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
@@ -56,21 +57,29 @@ def test_locked_assistant_writes_can_be_retried_with_the_same_ids():
     api = Http(IR, load_contract(CONTRACT, "interface"), shared_daemon(binary))
     project = api.create_project("Locked conversation")
     lock = Path(api.call("get_project", project_id=project)["root_path"]) / ".git" / "index.lock"
-    thread = {"project_id": project, "thread_id": f"thread-{project}", "title": "Question"}
-    message = {"thread_id": thread["thread_id"], "message_id": f"message-{project}",
-               "role": "user", "source": "manual", "content": "Hello"}
+    chat = str(uuid4())
+    # Only a capture still starts a thread that takes the older messages.
+    thread = api.call("post_ai_messages_capture", request={
+        "project_id": project, "prompt": "Question", "response": "Answer",
+    })["thread_id"]
 
-    for operation, request in (("post_ai_threads", thread), ("post_ai_messages", message)):
+    def chats():
+        return [row["thread_id"] for row in api.call("get_ai_threads", project_id=project)]
+
+    def messages():
+        return [row["content"] for row in api.call("get_ai_messages", thread_id=thread)]
+
+    for operation, request, saved, before, after in (
+        ("post_ai_threads", {"project_id": project, "thread_id": chat, "title": "Question"}, chats, [], [chat]),
+        ("post_ai_messages", {"thread_id": thread, "message_id": f"message-{project}", "role": "user",
+                              "source": "manual", "content": "Hello"},
+         messages, ["Question", "Answer"], ["Question", "Answer", "Hello"]),
+    ):
         lock.touch()
         with pytest.raises(OperationError) as locked:
             api.call(operation, request=request)
         assert locked.value.kind == "RepositoryLocked"
-        if operation == "post_ai_threads":
-            assert api.call("get_ai_threads", project_id=project) == []
-        else:
-            assert api.call("get_ai_messages", thread_id=thread["thread_id"]) == []
+        assert saved() == before
         assert api.call("clear_git_locks", project_id=project) == {"removed": ["index.lock"]}
         api.call(operation, request=request)
-
-    assert len(api.call("get_ai_threads", project_id=project)) == 1
-    assert len(api.call("get_ai_messages", thread_id=thread["thread_id"])) == 1
+        assert saved() == after

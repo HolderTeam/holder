@@ -16,7 +16,8 @@ public class ApiParsersSearch { // LCOV_EXCL_LINE: declaration-only coverage art
                 item.has_member("updated_at") ? item.get_int_member("updated_at") : 0,
                 item.has_member("created_at") ? item.get_int_member("created_at") : 0,
                 item.has_member("snippet") ? item.get_string_member("snippet") : "",
-                item.has_member("rank") ? item.get_double_member("rank") : 0.0
+                item.has_member("rank") ? item.get_double_member("rank") : 0.0,
+                item.has_member("card_type") ? item.get_string_member("card_type") : null
             ));
         }
         return out_list; // LCOV_EXCL_BR_LINE: return edge branch artifact

@@ -27,6 +27,14 @@ struct Lookup {
 
 constexpr std::string_view person_lookup = "lookup_person";
 constexpr std::string_view catch_up = "catch_up_card";
+constexpr std::size_t kResults = 5;
+
+// Conversations are cards too, and the question being answered is already one. Only the person's
+// own cards are looked up.
+bool is_own_card(const std::optional<std::string>& card_type) {
+  return holder::card::has_trait(card_type, holder::card::CardTrait::Listed);
+}
+
 constexpr Lookup allowed[] = {
     {"search_cards",
      "q",
@@ -87,11 +95,9 @@ std::string excerpt(const json& value, std::size_t limit) {
   return std::string(ai::title_text::utf8_prefix(value.get_ref<const std::string&>(), limit));
 }
 
-// Conversations share the card index. Ordinary assistant lookups should only
-// see cards from the main lists, even when a chat is a search hit or link.
 bool listed(const json& row) {
   const auto& type = row.at("card_type");
-  return type.is_null() || card::has_trait(type.get<std::string>(), card::CardTrait::Listed);
+  return is_own_card(type.is_null() ? std::nullopt : std::optional(type.get<std::string>()));
 }
 
 json reduce_result(
@@ -121,7 +127,7 @@ json reduce_result(
       json item = {{"card_id", card.at("card_id")}, {"title", excerpt(card.at("title"), 160)}};
       if (name == "search_cards") item["snippet"] = excerpt(card.at("snippet"), 320);
       results.push_back(std::move(item));
-      if (results.size() == 5) break;
+      if (results.size() == kResults) break;
     }
     if (name == "list_cards") message = "Listed recent cards";
     if (name == "search_cards" && results.empty()) message += " (no matches)";
@@ -132,9 +138,9 @@ json reduce_result(
       if (link.at("source_type") != "card" || link.at("target_type") != "card") continue;
       const auto& id = link.at(incoming ? "source_id" : "target_id");
       const auto other = cards.find_by_id(project, id, model::CardScope::Live);
-      if (!other || !card::has_trait(other->card_type, card::CardTrait::Listed)) continue;
+      if (!other || !is_own_card(other->card_type)) continue;
       results.push_back({{"card_id", id}});
-      if (results.size() == 5) break;
+      if (results.size() == kResults) break;
     }
   }
   return results;
@@ -240,7 +246,7 @@ json person_records(
   const card::CardRepo cards(core.db);
   for (const auto& item : page.at("items")) {
     const auto source = cards.find_by_id(project, item.at("card_id"), model::CardScope::Live);
-    if (!source || !card::has_trait(source->card_type, card::CardTrait::Listed)) {
+    if (!source || !is_own_card(source->card_type)) {
       more = true;
       continue;
     }
@@ -297,22 +303,26 @@ json lookup_project(
       // Keep real IDs authoritative, even if another card has that title.
       constexpr auto live = holder::model::CardScope::Live;
       source = cards.find_by_id(project, text, live);
-      if (!source) {
-        auto matches = cards.find_by_exact_title(project, text, live, 2);
-        if (matches.size() == 1) source = std::move(matches.front());
-        if (matches.size() > 1) message = "Several cards have that title";
-      }
-      if (!source || !card::has_trait(source->card_type, card::CardTrait::Listed)) {
-        if (message.empty()) message = "No matching card in this project";
-        return json{{"error", message + ". Use search_cards to find the right card ID."}};
+      if (!source || !is_own_card(source->card_type)) {
+        auto matches = cards.find_by_exact_title(project, text, live, 100);
+        std::erase_if(matches, [](const auto& card) {
+          return !is_own_card(card.card_type);
+        });
+        if (matches.size() != 1) {
+          message = matches.empty() ? "No matching card in this project"
+                                    : "Several cards have that title";
+          return json{{"error", message + ". Use search_cards to find the right card ID."}};
+        }
+        source = std::move(matches.front());
       }
       text = source->card_id;
     }
   }
-  // Allow for chat hits in the local index. Only five excerpts can leave Holder.
-  if (name == "search_cards") arguments["limit"] = 20;
+  // Conversations can match as well, and are left out afterwards. Only five excerpts can leave
+  // Holder.
+  if (name == "search_cards") arguments["limit"] = 100;
   if (name == "list_cards") {
-    arguments["limit"] = 5;
+    arguments["limit"] = kResults;
     arguments["order"] = "updated_desc";
   }
 

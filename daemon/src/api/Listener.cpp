@@ -270,7 +270,8 @@ Listener::Listener(
     TranslationPreviewJobs* translation_jobs,
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
-    home::DeviceInvitations* device_invitations
+    home::DeviceInvitations* device_invitations,
+    scripts::PythonInstall* script_python
 )
     : acceptor_(ioc_),
       bind_(std::move(bind)),
@@ -288,7 +289,8 @@ Listener::Listener(
       translation_jobs_(translation_jobs),
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
-      device_invitations_(device_invitations) {}
+      device_invitations_(device_invitations),
+      script_python_(script_python) {}
 
 Listener::BoundInfo Listener::start() {
   boost::system::error_code ec;
@@ -900,6 +902,7 @@ void Listener::run_lane_worker(
         provider_sessions_,
         github_sharing_,
         device_invitations_,
+        script_python_,
         nudge_wording_.get(),
         &tag_assignments_
     );
@@ -1001,6 +1004,7 @@ void Listener::run_general_worker() {
         provider_sessions_,
         github_sharing_,
         device_invitations_,
+        script_python_,
         nudge_wording_.get(),
         &tag_assignments_
     );

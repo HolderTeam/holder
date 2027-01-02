@@ -465,6 +465,7 @@ add_executable(holderd
   src/ai/FastModel.cpp
   src/ai/NudgeService.cpp
   src/ai/NudgeWording.cpp
+  src/ai/Conversations.cpp
   src/ai/ThreadTitle.cpp
   src/ai/TitleText.cpp
   src/ai/AiLocalModelConfigRepo.cpp
@@ -536,6 +537,7 @@ add_executable(holderd
   src/api/support/StorageProviders.cpp
   src/api/support/VerifiedDownload.cpp
   src/api/OcrPacks.cpp
+  src/api/ScriptPythonRoutes.cpp
   src/api/support/RunEventStore.cpp
   src/api/support/EventJournal.cpp
   src/api/support/SseStream.cpp
@@ -671,6 +673,7 @@ endif()
 target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
   src/translation/NativeTranslation.cpp
   src/translation/NativeTranslationPacks.cpp
+  src/scripts/PythonInstall.cpp
   src/text/IcuTextSegmenter.cpp)
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
 set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
@@ -862,6 +865,14 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 if(WIN32)
   target_link_libraries(holder-mcp PRIVATE ws2_32 Shell32)
+endif()
+
+if(WIN32)
+  # Paths are then UTF-8 as on other systems, which is what SQLite and libgit2 expect. Otherwise Holder
+  # can't start for somebody with an accent, or another script, in their user name.
+  foreach(program holderd holderctl holder-mcp)
+    target_sources(${program} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/windows-utf8.manifest")
+  endforeach()
 endif()
 
 # ----------------------------

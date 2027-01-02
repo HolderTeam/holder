@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, github, history, home, identities, language, links, locations, maintenance, messages,
-// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
-// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+// titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The C entry points: argument checks, conversions and error codes.
 #include "Contract.h"
@@ -1874,6 +1874,7 @@ holder_card_prompt to_c(holder_arena* arena, const contract::CardPrompt& value) 
   out.model = copy_text(arena, value.model);
   out.outcome = copy_text(arena, value.outcome);
   out.failure = copy_text(arena, value.failure);
+  out.proposal = copy_text(arena, value.proposal);
   return out;
 }
 
@@ -2048,6 +2049,9 @@ holder_card_list_item to_c(holder_arena* arena, const contract::CardListItem& va
   out.child_count = copy_value<int32_t>(arena, value.child_count);
   out.content = copy_text(arena, value.content);
   out.revision = copy_text(arena, value.revision);
+  out.prompted = copy_optional<holder_card_prompt>(arena, value.prompted, [&](const auto& item) {
+    return to_c(arena, item);
+  });
   return out;
 }
 
