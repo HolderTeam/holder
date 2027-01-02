@@ -33,12 +33,13 @@ uses 4,096 if the model does not report a limit. A larger context can use
 more memory. Other local models can still answer using the supplied context.
 
 To use a cloud assistant, select the provider in Intelligence and send a
-prompt. On first use, Holder explains that the provider receives the prompt
-and the open card’s ID. It may also receive relevant card contents, names,
-meetings, promises, milestones, attachment names and the dates and types
-of card changes from the current project. Lookups can use additional
-requests. There are no per-card prompts or project approvals. Holder does
-not run cloud lookups in the background.
+prompt. On first use, Holder explains that the provider receives the
+prompt, up to eight recent messages from the same chat and the open card’s
+ID. It may also receive relevant card contents, names, meetings, promises,
+milestones, attachment names and the dates and types of card changes from
+the current project. Lookups can use additional requests. There are no
+per-card prompts or project approvals. Holder does not run cloud lookups
+in the background.
 
 To keep cards away from cloud assistants, open **Preferences → Assistant** and
 turn on **Never use online services**. One project can have it differently, in

@@ -200,6 +200,8 @@ internal class AiConversationView : Object {
     private int reply_offset = 0;
     private MarkdownLinkController markdown = new MarkdownLinkController();
     private bool ends_with_note = false;
+    private string notice = "";
+    private int notice_offset = -1; // Where the notice starts, or -1 while it isn't shown.
     // Makes a button look like the grey text it sits in, with the size of holder-message-detail. The
     // text view puts a button's bottom edge on the baseline, so the margin lowers it to match.
     private const string INLINE_ACTION_CSS = """
@@ -217,6 +219,7 @@ internal class AiConversationView : Object {
     private static Gtk.CssProvider? inline_action_style = null;
 
     public AiConversationTextView widget { get; private set; }
+    public bool has_messages { get { return notice_offset < 0 ? shown.get_char_count() > 0 : notice_offset > 0; } }
     public signal void copy_to_card_requested(AiTranscriptMessage reply);
 
     public AiConversationView() {
@@ -256,6 +259,7 @@ internal class AiConversationView : Object {
 
     // A [stored] reply can be copied to a card.
     public void append(AiMessageKind kind, string heading, string text, AiTranscriptMessage? stored = null) {
+        hide_notice();
         // Notes in a row belong together.
         var is_note = kind == AiMessageKind.NOTE;
         if (shown.get_char_count() > 0) insert(shown, is_note && ends_with_note ? "\n" : "\n\n");
@@ -278,10 +282,42 @@ internal class AiConversationView : Object {
                 insert_styled(text, widget.detail);
                 break;
         }
+        show_notice();
+    }
+
+    // Something to read before sending. It stays below the last message, and isn't one itself.
+    public void set_notice(string text) {
+        if (text == notice) return;
+        hide_notice();
+        notice = text;
+        show_notice();
+    }
+
+    private void show_notice() {
+        if (notice.length == 0 || notice_offset >= 0) return;
+        notice_offset = shown.get_char_count();
+        insert_styled(notice_offset > 0 ? "\n\n" + notice : notice, widget.detail);
+        // It has to be seen, also below a long conversation.
+        Gtk.TextIter end;
+        shown.get_end_iter(out end);
+        var mark = shown.create_mark(null, end, true);
+        widget.scroll_to_mark(mark, 0, false, 0, 0);
+        shown.delete_mark(mark);
+    }
+
+    private void hide_notice() {
+        if (notice_offset < 0) return;
+        Gtk.TextIter start;
+        Gtk.TextIter end;
+        shown.get_iter_at_offset(out start, notice_offset);
+        shown.get_end_iter(out end);
+        shown.delete(ref start, ref end);
+        notice_offset = -1;
     }
 
     // Adds to the last message, which must be a reply.
     public void append_to_reply(string text) {
+        hide_notice();
         Gtk.TextIter changed;
         reply.get_end_iter(out changed);
         changed.set_line_offset(0); // More text can change the style of its line, but not of earlier ones.
@@ -289,14 +325,17 @@ internal class AiConversationView : Object {
         insert(shown, text);
         insert(reply, text);
         copy_styles(from);
+        show_notice();
     }
 
     public void show(AiTranscript transcript) {
         widget.forget_actions();
+        notice_offset = -1;
         shown.set_text("", -1);
         foreach (var message in transcript.messages) {
             append(message.kind, message.heading, message.text, message.message_id.length > 0 ? message : null);
         }
+        if (transcript.messages.is_empty) show_notice();
     }
 
     // Sits in the heading, so it takes no room of its own.

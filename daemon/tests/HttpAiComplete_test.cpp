@@ -13,6 +13,8 @@
 #include "llm/LocalRunnerClient.h"
 #include "privacy/SecretStore.h"
 
+#include <catch2/generators/catch_generators.hpp>
+
 using holder::test::make_temp_dir;
 
 namespace {
@@ -4198,16 +4200,23 @@ TEST_CASE("HTTP ai runs post stores run and messages", "[http]") {
 
 TEST_CASE("HTTP ai runs provider request forces cloud even when local runner is ready", "[http]") {
   holder::test::EnvGuard fake_runner("HOLDER_MODEL_RUNNER_FAKE", "1");
+  // The conversation goes too, unless the model's allowance has no room for it.
+  const bool room = GENERATE(true, false);
+  CAPTURE(room);
+  std::string sent;
   CloudRunOverrideGuard cloud_guard(
-      [](const holder::api::support::CloudProviderConfig& provider,
-         const holder::api::support::CloudModelConfig& model,
-         const std::string&,
-         const std::string&,
-         std::string* error) -> std::optional<std::string> {
+      [&sent](
+          const holder::api::support::CloudProviderConfig& provider,
+          const holder::api::support::CloudModelConfig& model,
+          const std::string&,
+          const std::string& prompt,
+          std::string* error
+      ) -> std::optional<std::string> {
         if (provider.id != "switchyard" || model.id != "openrouter/auto") {
           if (error) *error = "unexpected provider/model";
           return std::nullopt;
         }
+        sent = prompt;
         return std::string("forced cloud output");
       }
   );
@@ -4233,6 +4242,7 @@ TEST_CASE("HTTP ai runs provider request forces cloud even when local runner is 
     out << "        model_id: openrouter/auto\n";
     out << "        endpoint: /api/v1/chat/completions\n";
     out << "        role: default\n";
+    if (!room) out << "        limits:\n          tpm: 2000\n";
     out << "  runtime:\n";
     out << "    route_policy:\n";
     out << "      default_provider: switchyard\n";
@@ -4250,6 +4260,16 @@ TEST_CASE("HTTP ai runs provider request forces cloud even when local runner is 
       repo_dir.string() + "', 'plain', 1, 1);"
   );
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
+
+  holder::test::create_chat(db, "proj-1", "thread-1");
+  holder::test::create_reply(
+      db,
+      "thread-1",
+      "reply-1",
+      "An earlier answer" + std::string(4000, '.')
+  );
+  holder::test::create_chat(db, "proj-1", "thread-2");
+  holder::test::create_reply(db, "thread-2", "reply-2", "Said somewhere else");
 
   const std::string token = "testtoken";
   holder::card::CardStore card_store(db, nullptr);
@@ -4285,6 +4305,7 @@ TEST_CASE("HTTP ai runs provider request forces cloud even when local runner is 
   nlohmann::json body = {
       {"prompt", "force cloud path please"},
       {"project_id", "proj-1"},
+      {"thread_id", "thread-1"},
       {"provider", "switchyard"},
   };
 
@@ -4316,6 +4337,10 @@ TEST_CASE("HTTP ai runs provider request forces cloud even when local runner is 
   const auto policy_trace = nlohmann::json::parse(runs[0].policy_trace_json.value());
   REQUIRE(policy_trace["path"] == "cloud");
   REQUIRE(policy_trace["provider"] == "switchyard");
+  CHECK(policy_trace["attempts"][0]["history_sent"] == room);
+  CHECK((sent.find("An earlier answer") != std::string::npos) == room);
+  CHECK(sent.find("Said somewhere else") == std::string::npos);
+  CHECK(sent.find("force cloud path please") != std::string::npos);
 
   std::raise(SIGTERM);
   server_thread.join();

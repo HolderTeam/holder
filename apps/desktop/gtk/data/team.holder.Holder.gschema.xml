@@ -159,9 +159,9 @@
         Last user-resized width for the AI panel. Zero means automatic width.
       </description>
     </key>
-    <key name="cloud-ai-notice-seen" type="b">
+    <key name="cloud-ai-history-notice-seen" type="b">
       <default>false</default>
-      <summary>Whether the first cloud assistant request has been sent</summary>
+      <summary>Whether a cloud assistant request has been sent since the notice said that it includes recent messages</summary>
     </key>
     <key name="ai-runner" type="s">
       <default>''</default>

@@ -39,7 +39,14 @@ public class AiPanel : Object {
     private Gtk.Stack transcript_stack;
     private AiCardReview? review;
     private AiCardProposal? proposal;
-    private Gtk.Label cloud_notice;
+    private Gtk.Label blocked_notice;
+    // Short enough to be read. PRIVACY.md has the details, and Plan and Delegate say more themselves.
+    private const string CLOUD_NOTICE = "You’re using %s. When you send, it gets:\n\n"
+        + "• your prompt and up to eight recent messages from this chat\n"
+        + "• which card is open\n"
+        + "• what it looks up in this project, such as cards, people, meetings, promises, file names and change dates\n"
+        + "• the cards that Plan and Delegate work on, when you use those\n\n"
+        + "Looking things up can use extra requests. You can turn off online services in the Assistant’s settings.";
     public bool cloud_notice_seen { get; set; default = false; }
     private string? access_project;
     private uint access_serial;
@@ -489,7 +496,7 @@ public class AiPanel : Object {
         run_target_box.visible = !needed;
         composer.visible = !needed;
         // Earlier conversations can still be read.
-        transcript_stack.visible = !needed || proposal != null || conversation.widget.buffer.get_char_count() > 0;
+        transcript_stack.visible = !needed || proposal != null || conversation.has_messages;
     }
 
     private void update_assignment_bar() {
@@ -527,9 +534,12 @@ public class AiPanel : Object {
         assistant.append(prompt);
         assistant.append(task_hint);
 
-        cloud_notice = new Gtk.Label("") { wrap = true, xalign = 0.0f };
-        cloud_notice.add_css_class("dim-label");
-        assistant.append(cloud_notice);
+        blocked_notice = new Gtk.Label(
+            "Online services are turned off for this project. Change that in its settings or in Preferences, "
+            + "or choose a model on this computer."
+        ) { wrap = true, xalign = 0.0f, visible = false };
+        blocked_notice.add_css_class("dim-label");
+        assistant.append(blocked_notice);
 
         send_btn = new Gtk.Button.with_label("Send");
         send_btn.add_css_class("suggested-action");
@@ -642,21 +652,9 @@ public class AiPanel : Object {
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
         var selected = selected_run_target_runner();
         var cloud = selected != null && AiRunTarget.is_cloud(selected.runner_id);
-        cloud_notice.visible = cloud && (!cloud_allowed || !cloud_notice_seen);
-        if (cloud_notice.visible && selected != null) {
-            cloud_notice.label = !cloud_allowed
-                ? "Online services are turned off for this project. Change that in its settings or in Preferences, or choose a model on this computer."
-                : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
-                   + "The assistant may search this project and send the provider relevant card contents, names, "
-                   + "meetings, promises, milestones and attachment names. This can include the dates and types of changes to a card. "
-                   + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
-                   + "Suggest edit sends the open card’s saved title and body to this provider. "
-                   + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
-                   + "Plan changes can also look up related cards in this project. "
-                   + "Delegating tags or links sends each chosen source note with the allowed tags or destination title. "
-                   + "Create summaries sends each selected note’s saved title and body. "
-                   + "Lookups can use extra requests. You can turn off online services in the Assistant’s settings.").printf(selected.name);
-        }
+        blocked_notice.visible = cloud && !cloud_allowed;
+        conversation.set_notice(cloud && cloud_allowed && !cloud_notice_seen && selected != null
+            ? CLOUD_NOTICE.printf(((!) selected).name) : "");
         var ready = run_target_ready();
         var choosing = access_project != null && proposal == null;
         plan.visible = choosing && api_client is IAiCardDecisionApi;

@@ -1386,18 +1386,30 @@ private void test_cloud_notice_and_project_block() {
     runner.set_selected(1);
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN && send.sensitive);
     panel.render_status(capabilities(), status(), two_runners());
-    var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
-    assert(notice.visible && notice.label.contains("relevant card contents"));
-    assert(notice.label.contains("names, meetings, promises, milestones and attachment names"));
-    assert(notice.label.contains("dates and types of changes"));
-    assert(notice.label.contains("eight recent messages"));
-    assert(notice.label.contains("Suggest edit"));
+    // In the results box, with a line for each thing that is shared.
+    var output = panel_output_view(panel).buffer;
+    assert(output.text.has_prefix("You’re using ChatGPT"));
+    foreach (var shared in new string[] {
+        "• your prompt and up to eight recent messages from this chat\n", "• which card is open\n",
+        "cards, people, meetings, promises, file names and change dates\n", "• the cards that Plan and Delegate work on"
+    }) assert(output.text.contains(shared));
+    // It stays below what is said, and only once.
+    var earlier = new HolderLinux.AiTranscript();
+    earlier.add(HolderLinux.AiMessageKind.PROMPT, "", "Earlier");
+    panel.show_transcript(earlier);
+    assert(output.text.has_prefix("Earlier\n\nYou’re using ChatGPT"));
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "", "Hel");
+    panel.append_output_chunk("lo");
+    assert(output.text.has_prefix("Earlier\n\nHello\n\nYou’re using ChatGPT"));
+    panel.show_transcript(new HolderLinux.AiTranscript());
+    assert(output.text.has_prefix("You’re using ChatGPT"));
+    var blocked = (!) find_label_with_prefix(panel.widget, "Online services are turned off for this project");
+    assert(!blocked.visible);
     var edit = (!) find_button_with_label(panel.widget, "Suggest edit");
     var plan = (!) find_button_with_label(panel.widget, "Plan changes");
     int plans = 0;
     panel.plan_requested.connect(() => { plans++; });
     var connections = (!) find_button_with_label(panel.widget, "Suggest tags and links");
-    assert(notice.label.contains("relevant tag names and card titles"));
     int connection_requests = 0;
     panel.connections_requested.connect(() => { connection_requests++; });
     int edit_requests = 0;
@@ -1417,13 +1429,13 @@ private void test_cloud_notice_and_project_block() {
     delegate_task.clicked();
     assert(!links.sensitive); // A subscription needs a named model.
     panel_dropdown(panel, 1).selected = 1;
-    assert(links.sensitive && !panel.cloud_notice_seen && notice.visible);
+    assert(links.sensitive && !panel.cloud_notice_seen && output.text.length > 0);
     panel_dropdown(panel, 1).selected = 0;
     assert(!links.sensitive);
     panel_dropdown(panel, 1).selected = 1;
     ((!) find_button_with_label(panel.widget, "Ask")).clicked();
     send.clicked();
-    assert(panel.cloud_notice_seen && !notice.visible && sends == 1);
+    assert(panel.cloud_notice_seen && output.text == "" && sends == 1);
 
     planning.clicked();
     assert(draft.visible && draft.sensitive && !send.visible);
@@ -1440,18 +1452,18 @@ private void test_cloud_notice_and_project_block() {
     assert(!connections.sensitive && connection_requests == 0);
     plan.clicked();
     assert(!plan.sensitive && plans == 0);
-    assert(notice.visible && notice.label.contains("turned off for this project"));
+    assert(blocked.visible && output.text == "");
     delegate_task.clicked();
     assert(links.visible && !links.sensitive);
     ((!) find_button_with_label(panel.widget, "Ask")).clicked();
     send.clicked();
     assert(sends == 1);
     runner.set_selected(0);
-    assert(send.sensitive && !notice.visible);
+    assert(send.sensitive && !blocked.visible && output.text == "");
     runner.set_selected(2);
     panel.set_access_project("home");
     settle();
-    assert(send.sensitive && !notice.visible);
+    assert(send.sensitive && !blocked.visible && output.text == "");
     panel.set_access_project("work");
     settle();
     assert(!send.sensitive);
@@ -1462,7 +1474,7 @@ private void test_cloud_notice_and_project_block() {
     assert(!api.allowed && !send.sensitive);
     panel.settings.never_row.active = false;
     settle();
-    assert(api.allowed && send.sensitive && !notice.visible);
+    assert(api.allowed && send.sensitive && !blocked.visible && output.text == "");
     planning.clicked();
     draft.clicked();
     assert(draft_requests == 1 && sends == 1);
