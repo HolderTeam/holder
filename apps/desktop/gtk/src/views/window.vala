@@ -618,6 +618,7 @@ public class MainWindow : Adw.ApplicationWindow {
         ai_panel.settings_requested.connect(() => { show_preferences_dialog().show_category(ai_panel.settings.page.name); });
         ai_panel.said.connect(say_in_front);
         workspace.languages.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
+        workspace.said.connect(add_toast);
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
             var extraction_id = saved_pdf_extraction_id;
