@@ -155,7 +155,23 @@ class Family {
   void ask(bp::process&) {
     if (job_) TerminateJobObject(job_, 1);
   }
-  void end_the_rest(bp::process&) {} // Closing the job does.
+  // Waits until they have ended, so that nothing is written after the program's end is reported.
+  void end_the_rest(bp::process&) {
+    if (!job_ || !TerminateJobObject(job_, 1)) return;
+    for (int i = 0; i < 300; ++i) {
+      JOBOBJECT_BASIC_ACCOUNTING_INFORMATION left{};
+      if (!QueryInformationJobObject(
+              job_,
+              JobObjectBasicAccountingInformation,
+              &left,
+              sizeof left,
+              nullptr
+          ) ||
+          left.ActiveProcesses == 0)
+        return;
+      Sleep(10);
+    }
+  }
   void make(bp::process& process) {
     boost::system::error_code ignored;
     process.terminate(ignored);
