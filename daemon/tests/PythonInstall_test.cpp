@@ -155,6 +155,11 @@ TEST_CASE(
   SECTION("without Holder's library") {
     f.packages_arrive = false;
     says = "Holder's library for Python could not be downloaded. Try again.";
+#ifdef _WIN32
+    // Where the temporary folder itself is that deep.
+    if (f.root.native().size() > 124)
+      says = "Python could not be installed. Holder's data folder may have too long a path.";
+#endif
   }
   SECTION("when it doesn't run here") {
     f.works = false;

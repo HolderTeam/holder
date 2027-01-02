@@ -318,8 +318,8 @@ void PythonInstall::prepare() {
       if (line.find("ERROR") != std::string::npos) spdlog::warn("pip: {}", line);
     }
 #ifdef _WIN32
-    // Windows allows a path 260 characters, and Python's own take up to about 140 of them.
-    if (root_.native().size() > 110)
+    // Windows allows a path 260 characters, and Python's own take at least 136 of them.
+    if (root_.native().size() > 124)
       throw Problem("Python could not be installed. Holder's data folder may have too long a path."
       );
 #endif
