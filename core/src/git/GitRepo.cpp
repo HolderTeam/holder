@@ -1634,9 +1634,8 @@ void GitRepo::copy_fetched(const std::string& remote_name, const fs::path& folde
   const std::string here = git_repository_commondir(repo);
   files.write_file(folder / ".git/objects/info/alternates", here + "objects\n");
   // Who commits are by can be set there.
-  if (const auto config = path_from_utf8(here + "config");
-      fs::exists(config))
-    files.write_file(folder / ".git/config", files.read_file(config));
+  const auto config = path_from_utf8(here + "config");
+  if (fs::exists(config)) files.write_file(folder / ".git/config", files.read_file(config));
 
   GitRepo copy;
   copy.open_existing(folder);

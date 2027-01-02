@@ -72,9 +72,8 @@ RegistryState load_registry(const std::filesystem::path& path) {
         throw std::runtime_error("invalid project registry entry: " + path_to_utf8(path));
       }
       const auto id = item.at("project_id").get<std::string>();
-      const auto root = canonical_path_string(
-          path_from_utf8(item.at("root_path").get<std::string>())
-      );
+      const auto root_path = path_from_utf8(item.at("root_path").get<std::string>());
+      const auto root = canonical_path_string(root_path);
       if (removed)
         state.removed[id].insert(root);
       else
@@ -253,9 +252,8 @@ void ProjectRegistry::forget(const holder::model::Project& project) const {
   auto state = load_registry(path_);
   // Older binaries must reject this format rather than discard removal records.
   state.version = 2;
-  state.removed[project.project_id].insert(
-      canonical_path_string(path_from_utf8(project.root_path))
-  );
+  const auto root = canonical_path_string(path_from_utf8(project.root_path));
+  state.removed[project.project_id].insert(root);
   if (const auto previous = state.projects.find(project.project_id);
       previous != state.projects.end()) {
     state.removed[project.project_id].insert(previous->second);
