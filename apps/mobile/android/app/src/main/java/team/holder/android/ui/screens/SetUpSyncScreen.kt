@@ -41,8 +41,10 @@ import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.HomeOnGitHub
 import team.holder.android.ui.FirstTimeQuestion
 import team.holder.android.ui.GitHubBackfillDialog
+import team.holder.android.ui.HomeOnGitHubQuestion
 import team.holder.android.ui.Output
 import team.holder.android.ui.OutputLog
 import team.holder.android.ui.githubCheckFailureReason
@@ -161,8 +163,22 @@ internal fun SetUpSyncContent(
         finished = true
     }
 
-    suspend fun makeRepositoryAndSync(thisRun: Int) {
+    // A Home on GitHub from another device, and what goes on if the person doesn't want it.
+    var found by remember { mutableStateOf<Pair<HomeOnGitHub, () -> Unit>?>(null) }
+    var knowsOfOther by rememberSaveable { mutableStateOf(false) }
+
+    /** Whether the person is asked about such a Home first. */
+    suspend fun asksAboutOther(home: HolderProject?, thenGoOn: () -> Unit): Boolean {
+        if (home == null || knowsOfOther) return false
+        val other = GitHubConnection.otherHome(context, home) ?: return false
+        found = other to thenGoOn
+        return true
+    }
+
+    suspend fun makeRepositoryAndSync(thisRun: Int, goOn: () -> Unit) {
         step = GuidedStep.MakeRepository
+        if (asksAboutOther(project.takeIf { it.isHome }, goOn)) return
+        if (thisRun != run) return
         when (val made = GitHubConnection.ensureProjectRepo(context, project, private = true)) {
             is GitHubResult.Failure -> {
                 problem = githubErrorMessage(made.error)
@@ -181,14 +197,14 @@ internal fun SetUpSyncContent(
 
     /** Takes the setup as far as it can go from [status]: signing in waits on the browser,
      * approving waits for GitHub's return, and the rest runs straight through. */
-    suspend fun carryOn(thisRun: Int, status: GitHubStatus, openGitHub: Boolean) {
+    suspend fun carryOn(thisRun: Int, status: GitHubStatus, openGitHub: Boolean, goOn: () -> Unit) {
         when (guidedStepFor(status)) {
             GuidedStep.SignIn -> {
                 step = GuidedStep.SignIn
                 when (val signedIn = GitHubConnection.connect(context, browserLauncher)) {
                     is GitHubResult.Failure -> problem = githubErrorMessage(signedIn.error)
                     is GitHubResult.Success -> if (thisRun == run && guidedStepFor(signedIn.value) != GuidedStep.SignIn) {
-                        carryOn(thisRun, signedIn.value, openGitHub = true)
+                        carryOn(thisRun, signedIn.value, openGitHub = true, goOn)
                     }
                 }
             }
@@ -203,7 +219,7 @@ internal fun SetUpSyncContent(
                 val state = GitHubConnection.beginInstallationReturn()
                 openUrlExternally(context, "${(status as GitHubStatus.InstallationRequired).installUrl}/installations/new?state=$state")
             }
-            GuidedStep.MakeRepository, GuidedStep.FirstSync -> makeRepositoryAndSync(thisRun)
+            GuidedStep.MakeRepository, GuidedStep.FirstSync -> makeRepositoryAndSync(thisRun, goOn)
             null -> problem = "Couldn't reach GitHub (${githubCheckFailureReason((status as GitHubStatus.Unchecked).reason)})."
         }
     }
@@ -225,9 +241,9 @@ internal fun SetUpSyncContent(
         }
     }
 
-    fun start(fresh: Boolean, openGitHub: Boolean = true) = launchRun { thisRun ->
+    fun start(fresh: Boolean, openGitHub: Boolean = true): Unit = launchRun { thisRun ->
         val status = if (fresh) GitHubConnection.status(context) else githubStatus
-        carryOn(thisRun, status, openGitHub)
+        carryOn(thisRun, status, openGitHub) { start(fresh = false) }
     }
 
     // Approving Holder happens on GitHub; once it returns connected, carry straight on.
@@ -258,13 +274,41 @@ internal fun SetUpSyncContent(
         )
     }
 
+    found?.let { (home, goOn) ->
+        HomeOnGitHubQuestion(
+            home,
+            onUseIt = {
+                found = null
+                step = null
+                onUseMyHome()
+            },
+            onRecoveryFile = {
+                found = null
+                step = null
+                onRecoveryFile()
+            },
+            onStartNew = {
+                knowsOfOther = true
+                startsNew = true
+                found = null
+                goOn()
+            },
+            onDismiss = {
+                found = null
+                if (!finished) step = null
+            },
+        )
+    }
+
     val waiting = others.orEmpty()
-    val offerOthers = {
-        afterAsking(waiting.any { it.isHome }) {
+    fun offerOthers() {
+        val home = waiting.firstOrNull { it.isHome }
+        fun offer() = afterAsking(home != null) {
             offeringOthers = true
             // Seen and opened here, so Settings' one-time offer needn't ask again.
             scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
         }
+        scope.launch { if (!asksAboutOther(home, ::offer)) offer() }
     }
     if (offeringOthers && waiting.isNotEmpty()) {
         GitHubBackfillDialog(waiting, oneTime = false, startNow = waiting.size == 1, onFinished = {
@@ -273,7 +317,7 @@ internal fun SetUpSyncContent(
         })
     }
     if (finished && step == null) {
-        AllSet(project, waiting.size, offerOthers, onDone, doneLabel)
+        AllSet(project, waiting.size, ::offerOthers, onDone, doneLabel)
         return
     }
     if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
@@ -383,7 +427,7 @@ internal fun SetUpSyncContent(
         }
     }
     if (finished) {
-        AllSet(project, waiting.size, offerOthers, onDone, doneLabel, modifier = Modifier.padding(top = 24.dp))
+        AllSet(project, waiting.size, ::offerOthers, onDone, doneLabel, modifier = Modifier.padding(top = 24.dp))
         return
     }
     problem?.let { message ->

@@ -440,6 +440,18 @@ object GitHubConnection {
         }
     }
 
+    /** The person's Home from another device, if GitHub has a repository that looks like one. [ownHome] hasn't got one yet,
+     * or has it from an earlier try. Null too if GitHub can't say: it's only a hint, and setting up goes on without. */
+    suspend fun otherHome(context: Context, ownHome: HolderProject): HomeOnGitHub? {
+        val authority = GitHubConnectionCoordinator.captureControlPlaneRequestAuthority(context)
+        val found = withPersonalInstallation(context, authority) { installation ->
+            GitHubConnectionCoordinator.withAccessToken(context, authority) { accessToken ->
+                GitHubApi.installationRepositories(githubApiHttpClient, accessToken, installation.id)
+            }.map { otherHomeIn(it, installation.accountLogin, ownHome.projectId) }
+        }
+        return (found as? GitHubResult.Success)?.value
+    }
+
     /** [createRepositoryWithAuthority], then a check that Holder may use what it gave: with "Only
      * select repositories", one that Holder didn't just make itself may not be among them, which
      * GitHub shows as not found. */
