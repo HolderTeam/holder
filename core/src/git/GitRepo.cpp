@@ -1647,6 +1647,93 @@ std::optional<std::string> GitRepo::where_all_began(const std::vector<std::strin
   return out;
 }
 
+void GitRepo::copy_fetched(const std::string& remote_name, const fs::path& folder) {
+  ensure_open();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  const auto check = [](const char* what, int rc) {
+    if (rc != 0) throw git_err(what, rc);
+  };
+  git_oid commit{};
+  git_oid_fromstr(&commit, fetched_remote_oid_hex(remote_name).c_str());
+  const auto utf8 = [](const fs::path& path) {
+    const auto text = path.generic_u8string();
+    return std::string(text.begin(), text.end());
+  };
+  {
+    git_repository* made = nullptr;
+    check("git_repository_init failed", git_repository_init(&made, utf8(folder).c_str(), 0));
+    git_repository_free(made);
+  }
+  const holder::core::RealFs files;
+  const std::string here = git_repository_commondir(repo);
+  files.write_file(folder / ".git/objects/info/alternates", here + "objects\n");
+  // Who commits are by can be set there.
+  if (const fs::path config = std::u8string(here.begin(), here.end()) + u8"config";
+      fs::exists(config))
+    files.write_file(folder / ".git/config", files.read_file(config));
+
+  GitRepo copy;
+  copy.open_existing(folder);
+  auto* there = reinterpret_cast<git_repository*>(copy.repo_);
+  if (git_remote_delete(there, remote_name.c_str()) < 0) giterr_clear();
+  const auto branch = fetched_remote_branch(remote_name);
+  for (const auto& name : {"refs/heads/" + branch, "refs/remotes/" + remote_name + "/" + branch}) {
+    git_reference* made = nullptr;
+    check(
+        "git_reference_create failed",
+        git_reference_create(&made, there, name.c_str(), &commit, 1, nullptr)
+    );
+    git_reference_free(made);
+  }
+  check(
+      "git_repository_set_head failed",
+      git_repository_set_head(there, ("refs/heads/" + branch).c_str())
+  );
+  copy.go_to_commit(oid_to_hex(commit));
+}
+
+void GitRepo::replace_with(const fs::path& copy, const std::string& commit) {
+  ensure_open();
+  confirm_symlinks_off();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  const auto check = [](const char* what, int rc) {
+    if (rc != 0) throw git_err(what, rc);
+  };
+  const auto before = head_oid();
+  if (!before) throw std::runtime_error("the project has no history");
+  git_oid old{}, next{};
+  git_oid_fromstr(&old, before->c_str());
+  git_oid_fromstr(&next, commit.c_str());
+  const auto keep = [&](const char* name, const git_oid& oid) {
+    git_reference* made = nullptr;
+    check("git_reference_create failed", git_reference_create(&made, repo, name, &oid, 1, nullptr));
+    git_reference_free(made);
+  };
+  {
+    const auto path = copy.generic_u8string();
+    git_remote* raw = nullptr;
+    check(
+        "git_remote_create_anonymous failed",
+        git_remote_create_anonymous(&raw, repo, std::string(path.begin(), path.end()).c_str())
+    );
+    const std::unique_ptr<git_remote, decltype(&git_remote_free)> remote(raw, git_remote_free);
+    std::string wanted = "+HEAD:refs/holder/with-restored";
+    char* one = wanted.data();
+    const git_strarray refs{&one, 1};
+    git_fetch_options options{};
+    check(
+        "git_fetch_options_init failed",
+        git_fetch_options_init(&options, GIT_FETCH_OPTIONS_VERSION)
+    );
+    options.download_tags = GIT_REMOTE_DOWNLOAD_TAGS_NONE;
+    options.update_fetchhead = 0;
+    check("git_remote_fetch failed", git_remote_fetch(remote.get(), &refs, &options, nullptr));
+  }
+  keep("refs/holder/restored", old);
+  note_pull(repo, &old, next, false);
+  go_to_commit(commit);
+}
+
 void GitRepo::visit_versions(
     const std::set<std::string>& paths,
     const std::string& remote_name,
@@ -1667,12 +1754,12 @@ void GitRepo::visit_versions(
     git_oid_fromstr(&tip, head->c_str());
     check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
   }
-  try {
-    git_oid_fromstr(&tip, fetched_remote_oid_hex(remote_name).c_str());
-    check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
-  } catch (const std::runtime_error&) {
-    // Nothing was ever fetched.
-  }
+  if (!remote_name.empty()) try {
+      git_oid_fromstr(&tip, fetched_remote_oid_hex(remote_name).c_str());
+      check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
+    } catch (const std::runtime_error&) {
+      // Nothing was ever fetched.
+    }
   std::set<std::pair<std::string, std::string>> seen;
   git_oid at{};
   while (git_revwalk_next(&at, walk.get()) == 0) {

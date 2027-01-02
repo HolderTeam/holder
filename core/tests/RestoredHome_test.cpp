@@ -1,6 +1,7 @@
 // A lost phone's backup is restored on a new one, and then its person's real Home arrives.
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -17,6 +18,7 @@
 #include "platform/DatabaseRebuild.h"
 #include "platform/Fs.h"
 #include "platform/Migrations.h"
+#include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/RestoredBackups.h"
 #include "sync/ProjectSyncOperation.h"
@@ -141,14 +143,14 @@ struct Device {
     return out;
   }
 
-  void sync(const std::string& home) {
-    const auto result = use([&] {
+  holder::sync::ProjectSyncResult try_sync(const std::string& home, bool pull = true) {
+    return use([&] {
       return holder::sync::run_project_sync(
           db,
           &fts,
           git,
           home,
-          {.pull = true,
+          {.pull = pull,
            .push = true,
            .branch = "",
            .now = 6,
@@ -158,6 +160,10 @@ struct Device {
                }}
       );
     });
+  }
+
+  void sync(const std::string& home) {
+    const auto result = try_sync(home);
     INFO(result.pull.error_message.value_or("") + result.push.error_message.value_or(""));
     REQUIRE(result.succeeded());
   }
@@ -186,12 +192,34 @@ struct Device {
     });
   }
 
+  // A project that syncs to [server].
+  std::string make(const std::string& name, const std::string& server, bool encrypted) {
+    return use([&] {
+      contract::NewProject project;
+      project.name = name;
+      project.privacy_mode = encrypted ? contract::NewProjectPrivacyMode::EncryptedGit
+                                       : contract::NewProjectPrivacyMode::Plain;
+      const auto id = contract::create_project(context, project).project_id;
+      contract::ProjectUpdate update;
+      update.git_remote_url = server;
+      contract::update_project(context, id, update);
+      return id;
+    });
+  }
+
+  holder::model::Project stored(const std::string& id) {
+    return *holder::project::ProjectRepo(db).get(id);
+  }
+
   contract::BackupRestore back_up(const std::string& home) {
     return use([&] {
+      const auto project = *holder::project::ProjectRepo(db).get(home);
       contract::BackupRestore out;
-      out.project_name = "Home";
-      out.privacy_mode = contract::BackupRestorePrivacyMode::EncryptedGit;
-      out.is_home = true;
+      out.project_name = project.name;
+      out.privacy_mode = project.privacy_mode == "plain"
+                             ? contract::BackupRestorePrivacyMode::Plain
+                             : contract::BackupRestorePrivacyMode::EncryptedGit;
+      out.is_home = holder::home::is_home(project);
       out.commit_message = "Restored from a backup";
       const auto page = contract::read_recovery_snapshot(context, home, std::nullopt, 500);
       REQUIRE_FALSE(page.next_cursor);
@@ -488,4 +516,255 @@ TEST_CASE("Only what a backup holds is changed in a card", "[restored-home]") {
   const auto out = holder::core::render_card_file(holder::home::laid_over(changed, then, nothing));
   CHECK(out.find("colour: blue") != std::string::npos);
   CHECK(out.find("two") != std::string::npos);
+}
+
+namespace {
+
+// A project of the person's, which the lost phone had too.
+struct ProjectWorld : World {
+  bool encrypted;
+  std::string garden;
+  std::string seeds, tools, shed;
+  Device found{dir / "found"};
+
+  explicit ProjectWorld(bool is_encrypted)
+      : encrypted(is_encrypted) {
+    const auto server = (dir / "garden.git").generic_string();
+    git_repository* made = nullptr;
+    REQUIRE(git_repository_init(&made, server.c_str(), 1) == 0);
+    git_repository_free(made);
+    garden = laptop.make("Garden", server, encrypted);
+    seeds = laptop.write(garden, "Seeds", "beans\n\npeas\n\nkale\n");
+    tools = laptop.write(garden, "Tools", "a spade");
+    shed = laptop.write(garden, "Shed");
+    laptop.sync(garden);
+    laptop.sync(home);
+    lost.sync(home);
+    lost.sync(garden);
+  }
+
+  // The new phone hears of the real project, and everybody syncs.
+  void arrives() {
+    found.open(laptop.recovery_file(home));
+    found.use_as_home(home);
+    found.sync(home);
+    found.sync(garden);
+    laptop.sync(garden);
+    found.sync(garden);
+    laptop.sync(garden);
+    CHECK(found.titles(garden) == laptop.titles(garden));
+    const auto real = laptop.stored(garden);
+    const auto here = found.stored(garden);
+    CHECK(here.project_key_id == real.project_key_id);
+    CHECK(here.git_remote_url == real.git_remote_url);
+    CHECK(here.name == real.name);
+    CHECK_FALSE(fs::exists(fs::path(here.root_path) / ".git/holder-real-copy"));
+    CHECK_FALSE(fs::exists(fs::path(here.root_path) / ".git/holder-to-become-real.json"));
+    holder::git::GitRepo one, other;
+    one.open_existing(here.root_path);
+    other.open_existing(real.root_path);
+    CHECK(one.head_oid() == other.head_oid());
+    CHECK(one.uncommitted_files().empty());
+  }
+};
+
+const Titles kGarden{"Seeds", "Tools", "Shed"};
+
+} // namespace
+
+TEST_CASE("A restored project becomes the real one", "[restored-home][restored-project]") {
+  ProjectWorld world(GENERATE(true, false));
+  auto& laptop = world.laptop;
+  auto& lost = world.lost;
+  auto& found = world.found;
+  const auto& garden = world.garden;
+  const auto& seeds = world.seeds;
+  INFO("encrypted: " << world.encrypted);
+
+  SECTION("with nothing new in the backup") {
+    const auto backup = lost.back_up(garden);
+    laptop.edit(garden, world.tools, "a fork");
+    laptop.trash(garden, world.shed);
+    laptop.sync(garden);
+    found.restore(backup);
+    CHECK(found.titles(garden) == kGarden);
+    world.arrives();
+    CHECK(laptop.titles(garden) == Titles{"Seeds", "Tools"});
+    CHECK(found.read(garden, world.tools).content == "a fork");
+    CHECK(found.in_trash(world.shed));
+    CHECK(found.restore(backup).added_cards == 0);
+  }
+
+  SECTION("with changes on both phones and the laptop") {
+    lost.edit(garden, seeds, "beans\n\npeas\n\nred kale\n");
+    const auto pond = lost.write(garden, "Pond", "frogs", world.shed);
+    const auto backup = lost.back_up(garden);
+    laptop.edit(garden, seeds, "broad beans\n\npeas\n\nkale\n");
+    laptop.sync(garden);
+    found.restore(backup);
+    found.edit(garden, pond, "newts");
+    found.trash(garden, world.tools);
+    found.write(garden, "Bench");
+    world.arrives();
+    CHECK(laptop.titles(garden) == Titles{"Seeds", "Shed", "Pond", "Bench"});
+    for (auto* device : {&laptop, &found}) {
+      CHECK(device->read(garden, seeds).content == "broad beans\n\npeas\n\nred kale\n");
+      CHECK(device->read(garden, pond).content == "newts");
+      CHECK(device->read(garden, pond).parent_card_id == world.shed);
+      CHECK(device->in_trash(world.tools));
+    }
+    // It goes on like any other.
+    found.edit(garden, pond, "toads");
+    found.sync(garden);
+    laptop.sync(garden);
+    CHECK(laptop.read(garden, pond).content == "toads");
+  }
+
+  SECTION("without anything to compare it with") {
+    lost.edit(garden, seeds, "the phone's");
+    auto backup = lost.back_up(garden);
+    backup.commit = std::nullopt;
+    backup.synced_commit = std::nullopt;
+    found.restore(backup);
+    world.arrives();
+    CHECK(laptop.titles(garden) == with(kGarden, {"Seeds"}));
+    CHECK(laptop.read(garden, seeds).content == "beans\n\npeas\n\nkale\n");
+  }
+}
+
+TEST_CASE(
+    "A restored project sends nothing before it is the real one",
+    "[restored-home][restored-project]"
+) {
+  ProjectWorld world(true);
+  auto& found = world.found;
+  const auto& garden = world.garden;
+  world.lost.edit(garden, world.tools, "the phone's spade");
+  found.restore(world.lost.back_up(garden));
+  const auto before = found.stored(garden);
+  found.open(world.laptop.recovery_file(world.home));
+  found.use_as_home(world.home);
+  found.sync(world.home);
+  CHECK(found.stored(garden).git_remote_url == world.laptop.stored(garden).git_remote_url);
+  CHECK(found.stored(garden).project_key_id == before.project_key_id);
+
+  const auto server = world.dir / "garden.git";
+  SECTION("while it can't be reached") {
+    fs::rename(server, world.dir / "away.git");
+    for (const bool pull : {true, false}) {
+      const auto result = found.try_sync(garden, pull);
+      CHECK_FALSE(result.pull.status == holder::sync::PullPhaseStatus::Succeeded);
+      CHECK_FALSE(result.push.attempted);
+    }
+    // It can be used meanwhile.
+    found.edit(garden, world.seeds, "only beans");
+    CHECK(found.read(garden, world.tools).content == "the phone's spade");
+    fs::rename(world.dir / "away.git", server);
+    found.sync(garden);
+    world.laptop.sync(garden);
+    CHECK(world.laptop.read(garden, world.seeds).content == "only beans");
+  }
+  SECTION("when it is only asked to send") {
+    (void)found.try_sync(garden, false);
+    CHECK(found.stored(garden).project_key_id == world.laptop.stored(garden).project_key_id);
+  }
+  found.sync(garden);
+  world.laptop.sync(garden);
+  CHECK(world.laptop.read(garden, world.tools).content == "the phone's spade");
+}
+
+TEST_CASE("A project can be stopped becoming the real one", "[restored-home][restored-project]") {
+  ProjectWorld world(GENERATE(true, false));
+  auto& found = world.found;
+  const auto& garden = world.garden;
+  world.lost.edit(garden, world.tools, "the phone's spade");
+  found.restore(world.lost.back_up(garden));
+  found.open(world.laptop.recovery_file(world.home));
+  found.use_as_home(world.home);
+  found.sync(world.home);
+  const auto before = found.stored(garden);
+  // The database can't take it, after the files have changed.
+  found.db.exec("CREATE TRIGGER stuck BEFORE UPDATE OF name ON projects BEGIN SELECT RAISE(ABORT, "
+                "'stuck'); END;");
+  CHECK_FALSE(found.try_sync(garden).succeeded());
+  found.db.exec("DROP TRIGGER stuck;");
+  CHECK(found.stored(garden).project_key_id == before.project_key_id);
+  const auto note = fs::path(before.root_path) / ".git/holder-pull";
+  REQUIRE(fs::exists(note));
+  SECTION("before the database could change") {
+    // It is as it was, and can be used.
+    found.edit(garden, world.seeds, "only beans");
+    CHECK(found.read(garden, world.tools).content == "the phone's spade");
+    found.sync(garden);
+  }
+  SECTION("with only the database left to do") {
+    fs::remove(note);
+    found.sync(garden);
+    found.edit(garden, world.seeds, "only beans");
+    found.sync(garden);
+  }
+  world.laptop.sync(garden);
+  CHECK(world.laptop.titles(garden) == kGarden);
+  CHECK(world.laptop.read(garden, world.tools).content == "the phone's spade");
+  CHECK(world.laptop.read(garden, world.seeds).content == "only beans");
+}
+
+TEST_CASE("A save that waited for a new key uses it", "[restored-home][restored-project]") {
+  ProjectWorld world(true);
+  auto& found = world.found;
+  const auto& garden = world.garden;
+  found.restore(world.lost.back_up(garden));
+  const auto before = found.stored(garden);
+  world.arrives();
+  found.use([&] {
+    // As read before the project changed.
+    const auto saved =
+        holder::privacy::encrypt_project_blob(garden, *before.project_key_id, "a card");
+    CHECK(
+        holder::privacy::decrypt_project_blob(
+            garden,
+            *found.stored(garden).project_key_id,
+            saved
+        ) == "a card"
+    );
+    CHECK(holder::privacy::decrypt_project_blob(garden, *before.project_key_id, saved) == "a card");
+  });
+}
+
+TEST_CASE(
+    "A file attached to a restored project still opens",
+    "[restored-home][restored-project]"
+) {
+  ProjectWorld world(true);
+  auto& found = world.found;
+  auto& laptop = world.laptop;
+  const auto& garden = world.garden;
+  found.restore(world.lost.back_up(garden));
+  const auto file = (world.dir / "plan.pdf").string();
+  holder::core::RealFs().write_file(file, "%PDF-1.4\nplan\n");
+  const auto attached = found.use([&] {
+    contract::NewStorageLocation location;
+    location.project_id = garden;
+    location.name = "Local";
+    location.provider = contract::NewStorageLocationProvider::LocalDirectory;
+    const auto place = contract::create_storage_location(found.context, location).location_id;
+    return contract::import_asset_file(found.context, {garden, world.tools, place, file});
+  });
+  world.arrives();
+  // Home's sync gives the other devices the key it is locked with.
+  laptop.sync(world.home);
+  fs::copy(found.root / "data", laptop.root / "data", fs::copy_options::recursive);
+  for (auto* device : {&found, &laptop}) {
+    const auto copy = (device->root / "copy.pdf").string();
+    device->use([&] {
+      contract::retrieve_asset_file(
+          device->context,
+          attached.resource_id,
+          attached.asset_id,
+          std::nullopt,
+          copy
+      );
+    });
+    CHECK(holder::core::RealFs().read_file(copy) == "%PDF-1.4\nplan\n");
+  }
 }

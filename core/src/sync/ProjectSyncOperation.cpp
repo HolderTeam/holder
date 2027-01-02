@@ -13,6 +13,7 @@
 #include "home/Home.h"
 #include "home/MergeHome.h"
 #include "home/ProjectList.h"
+#include "home/RestoredProject.h"
 #include "home/UseHome.h"
 #include "privacy/ProjectKeyScope.h"
 #include "privacy/ProjectPrivacy.h"
@@ -185,7 +186,7 @@ ProjectSyncResult sync_once(
       step();
     });
   };
-  const auto current = locked([&] {
+  auto current = locked([&] {
     return projects.get(project_id);
   });
   started_remote = current->git_remote_url;
@@ -283,6 +284,13 @@ ProjectSyncResult sync_once(
         git.fetch_remote_from("origin", destination);
       }
       locked([&] {
+        if (holder::home::is_to_become_real(project)) {
+          // Not before it has the real history: its own is another one.
+          allow_push_after_pull_failure = false;
+          holder::home::become_real(db, fts, git, project, request.now);
+          current = projects.get(project_id);
+          shared = true;
+        }
         // A card saved during the fetch leaves the branch ahead of what was fetched: that is
         // "local already ahead" or, if the remote moved too, the diverged merge below. Either
         // way the saved commit is kept.
@@ -510,8 +518,12 @@ ProjectSyncResult run_project_sync(
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
     const std::string& project_id,
-    const ProjectSyncRequest& request
+    const ProjectSyncRequest& wanted
 ) {
+  auto request = wanted;
+  if (const auto project = holder::project::ProjectRepo(db).get(project_id);
+      project && holder::home::is_to_become_real(*project))
+    request.pull = true;
   // Not one that was only joined: until the app makes that one Home, the person can still cancel.
   const auto is_merging = [&] {
     const auto project = holder::project::ProjectRepo(db).get(project_id);

@@ -109,12 +109,14 @@ bool is_message(const std::string& path) {
 }
 
 std::string opened(const Project& project, const std::string& path, const std::string& raw) {
+  if (project.privacy_mode != "encrypted_git") return raw;
   // An older version of Holder saved messages unencrypted.
   if (is_message(path)) return holder::ai::decode_ai_message_file(project, raw);
   return holder::privacy::decrypt_project_blob(project.project_id, *project.project_key_id, raw);
 }
 
 std::string locked(const Project& project, const std::string& text) {
+  if (project.privacy_mode != "encrypted_git") return text;
   return holder::privacy::encrypt_project_blob(project.project_id, *project.project_key_id, text);
 }
 
@@ -135,7 +137,7 @@ Files files_of(const Project& home) {
       continue;
     if (entry->is_symlink() || !can_be_moved(path))
       throw holder::model::ConflictError(
-          "this device's Home has a file Holder doesn't know, so it can't be moved: " + path
+          "there is a file here that Holder doesn't know, so it can't be moved: " + path
       );
     out.emplace(path, opened(home, path, holder::core::RealFs().read_file(entry->path())));
   }
@@ -308,6 +310,7 @@ struct Writer {
   holder::git::GitOps& git;
   const Project& to;
   bool replaces; // Whether a file that is there already is brought up to date.
+  std::string message;
   std::vector<std::string> written; // Since the last commit.
   std::vector<std::string> added;
   std::vector<std::filesystem::path> gone;
@@ -348,8 +351,9 @@ struct Writer {
     if (written.empty() && gone.empty()) return;
     if (!gone.empty()) git.remove_paths(gone);
     git.stage_paths({written.begin(), written.end()});
-    holder::privacy::assert_encryption_index_paths_safe(to.root_path, written);
-    git.commit("Merge Home");
+    if (to.privacy_mode == "encrypted_git")
+      holder::privacy::assert_encryption_index_paths_safe(to.root_path, written);
+    git.commit(message);
     written.clear();
     gone.clear();
   }
@@ -660,7 +664,9 @@ std::vector<std::string> copy_files_into(
   }
 
   git.open_for_writing(to.root_path);
-  Writer writer{git, to, has_key, {}, {}, {}};
+  const bool same_project = from.project_id == to.project_id;
+  Writer
+      writer{git, to, has_key, same_project ? "Add cards from a backup" : "Merge Home", {}, {}, {}};
   try {
     for (const auto& [path, text] : copies) {
       if (!has_key && fs::exists(fs::path(to.root_path) / other_side(path))) continue;
@@ -690,11 +696,17 @@ std::vector<std::string> copy_files_into(
       // Without it, this still says which key opens those files, should it turn up.
       if (has_key)
         record["key"] = holder::privacy::export_project_key(from.project_id, *from.project_key_id);
-      put_record(kKeyRecords, from.project_id, std::move(record));
+      // One project can have been restored on several devices, each with its own key.
+      put_record(
+          kKeyRecords,
+          same_project ? *from.project_key_id : from.project_id,
+          std::move(record)
+      );
     }
     // This Home may have taken in others before.
-    for (auto& record : list_home_records(from, kKeyRecords).records)
-      put_record(kKeyRecords, record.id, std::move(record.body));
+    if (from.privacy_mode == "encrypted_git")
+      for (auto& record : list_home_records(from, kKeyRecords).records)
+        put_record(kKeyRecords, record.id, std::move(record.body));
     writer.commit();
     // A translation names the version of the text it was made from. That is now the one just saved.
     if (!translations.empty()) {
@@ -784,11 +796,16 @@ std::string as_in(
   return body.dump();
 }
 
-Versions versions_of(const Project& home, const std::set<std::string>& paths, const Project& to) {
+Versions versions_of(
+    const Project& home,
+    const std::set<std::string>& paths,
+    const Project& to,
+    const std::string& remote
+) {
   Versions out;
   holder::git::GitRepo repo;
   repo.open_existing(home.root_path);
-  repo.visit_versions(paths, "origin", [&](const std::string& path, std::string_view bytes) {
+  repo.visit_versions(paths, remote, [&](const std::string& path, std::string_view bytes) {
     try {
       out[path].push_back(as_in(path, opened(home, path, std::string(bytes)), home, to));
     } catch (const std::exception& error) {
@@ -853,7 +870,7 @@ std::optional<std::string> leave_out_what_was_there(
       paths.insert(path);
       if (is_card(path)) paths.insert(other_side(path));
     }
-  const auto there = versions_of(to, paths, to);
+  const auto there = versions_of(to, paths, to, "origin");
   const auto ever = [&](const std::string& path) -> const std::vector<std::string>& {
     static const std::vector<std::string> none;
     const auto found = there.find(path);
@@ -862,7 +879,7 @@ std::optional<std::string> leave_out_what_was_there(
   std::erase_if(paths, [&](const auto& path) {
     return ever(path).empty() && (!is_card(path) || ever(other_side(path)).empty());
   });
-  const auto here = versions_of(from, paths, to);
+  const auto here = versions_of(from, paths, to, "");
   const IsThere is_there = [&](const std::string& type, const std::string& id) {
     if (type == "card") {
       const auto path = holder::core::card_rel_path(id);
@@ -953,8 +970,9 @@ std::vector<std::string> copy_home_into(
     const std::vector<std::string>& left_out,
     long long now
 ) {
-  if (!from.project_key_id || !to.project_key_id)
-    throw std::invalid_argument("both Homes have to be encrypted");
+  if (from.privacy_mode != to.privacy_mode ||
+      (from.privacy_mode == "encrypted_git" && (!from.project_key_id || !to.project_key_id)))
+    throw std::invalid_argument("both have to be encrypted, or neither");
   auto files = files_of(from);
   for (const auto& path : left_out)
     files.erase(path);
@@ -1006,9 +1024,7 @@ void check_is_saved(const Project& home) {
   repo.open_existing(home.root_path);
   const auto files = repo.uncommitted_files();
   if (const auto file = std::ranges::find_if(files, can_be_moved); file != files.end())
-    throw holder::model::ConflictError(
-        "this device's Home has a change that isn't saved in Git: " + *file
-    );
+    throw holder::model::ConflictError("there is a change here that isn't saved in Git: " + *file);
 }
 
 void check_is_sent(const Project& home) {
@@ -1166,19 +1182,21 @@ void point_links_at(
 }
 
 void settle_home_keys(const Project& home) {
+  if (home.privacy_mode != "encrypted_git") return;
   try {
     for (const auto& record : list_home_records(home, kKeyRecords).records) {
       if (!record.body.contains("key")) continue; // It was gone when that Home was replaced.
       try {
         const auto key_id = record.body.at("project_key_id").get<std::string>();
+        const auto project_id = record.body.at("project_id").get<std::string>();
         const auto key = record.body.at("key").get<std::string>();
         bool here = false;
         try {
-          here = holder::privacy::export_project_key(record.id, key_id) == key;
+          here = holder::privacy::export_project_key(project_id, key_id) == key;
         } catch (const holder::privacy::PrivacyError& error) {
           if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing) throw;
         }
-        if (!here) holder::privacy::import_project_key(record.id, key_id, key);
+        if (!here) holder::privacy::import_project_key(project_id, key_id, key);
       } catch (const std::exception& error) {
         spdlog::warn("Can't use the key Home has for project {}: {}", record.id, error.what());
       }
@@ -1189,9 +1207,9 @@ void settle_home_keys(const Project& home) {
 }
 
 bool home_remembers_key(const Project& home, const std::string& project_id) {
-  if (!is_any_home(home)) return false;
+  if (home.privacy_mode != "encrypted_git") return false;
   return std::ranges::any_of(list_home_records(home, kKeyRecords).records, [&](const auto& record) {
-    return record.id == project_id;
+    return record.body.value("project_id", nlohmann::json()) == project_id;
   });
 }
 
