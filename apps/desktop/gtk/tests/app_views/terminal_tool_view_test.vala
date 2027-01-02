@@ -26,11 +26,12 @@ private class TerminalFixture : Object {
         box.append(view.widget);
         window.set_content(box);
         view.open();
+        present();
     }
 
-    // VTE sets up its clipboard when a terminal is realized, and selecting or copying text needs it,
-    // so tests that do either show the window first, as a user would see the terminal.
-    public void present() {
+    // The shell starts once the terminal is on show with a size. VTE also sets up its clipboard when a
+    // terminal is realized, and selecting or copying text needs it.
+    private void present() {
         window.set_default_size(800, 500);
         window.present();
         assert(wait_for_condition(() => terminal().get_realized()));
@@ -238,7 +239,6 @@ private void test_the_tab_follows_the_title_the_program_sets() {
 
 private void test_copy_to_card_needs_a_selection() {
     var f = new TerminalFixture();
-    f.present();
     var terminal = f.terminal();
     f.feed(terminal, "make test\r\nall passed\r\n", "all passed");
 
@@ -253,7 +253,6 @@ private void test_copy_to_card_needs_a_selection() {
 
 private void test_copy_all_to_card_copies_everything_or_says_there_is_nothing() {
     var f = new TerminalFixture();
-    f.present();
     var terminal = f.terminal();
 
     terminal.activate_action("terminal.copy-all-to-card", null);
@@ -272,7 +271,6 @@ private void test_the_menu_and_ctrl_shift_keys_copy_paste_and_select() {
     var ctrl_shift = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK;
     var keys = HolderLinux.PLATFORM == "darwin" ? Gdk.ModifierType.META_MASK : ctrl_shift;
     var f = new TerminalFixture();
-    f.present();
     var terminal = f.terminal();
     assert(wait_for_condition(() => f.logs.size > 0));
     f.feed(terminal, "first output\r\n", "first output");

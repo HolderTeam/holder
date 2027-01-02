@@ -171,6 +171,11 @@ class MockGitHubTest(unittest.TestCase):
         self.assertEqual((201, "mock-user", "holder-x"), (status, repo["owner"]["login"], repo["name"]))
         status, value = self.api("POST", "/user/repos", access, {"name": "holder-x"})
         self.assertIn("name already exists", json.dumps(value))
+        status, _, _ = self.request("POST", "/_mock/repository", {"name": "holder-y"}, {"Content-Type": "application/json"})
+        self.assertEqual(200, status)
+        installation = self.api("GET", "/user/installations", access)[1]["installations"][0]["id"]
+        status, value = self.api("GET", f"/user/installations/{installation}/repositories?per_page=100&page=1", access)
+        self.assertEqual(["holder-x", "holder-y"], [r["name"] for r in value["repositories"]])
         key = {"title": "phone", "key": "ssh-ed25519 AAAAkey holder@phone", "read_only": False}
         self.assertEqual(201, self.api("POST", "/repos/mock-user/holder-x/keys", access, key)[0])
         status, value = self.api("POST", "/repos/mock-user/holder-x/keys", access, key)

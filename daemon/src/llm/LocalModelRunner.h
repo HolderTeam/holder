@@ -4,6 +4,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -58,6 +59,7 @@ class LocalModelRunner {
   void set_status_override_for_tests(const std::optional<RunnerStatus>& status);
   void set_stream_generate_override_for_tests(StreamGenerateOverride override_fn);
   void clear_overrides_for_tests();
+  void set_usual_folders_for_tests(std::vector<std::filesystem::path> folders);
 
  private:
   void probe(bool allow_spawn);
@@ -68,6 +70,7 @@ class LocalModelRunner {
       const std::string& post = {}
   );
   std::size_t local_tool_context(const std::string& model);
+  std::filesystem::path find_program() const;
   bool try_spawn(std::string* error);
   void run_pull(const std::string& job_id, const std::string& model);
   void maybe_complete_fake_pulls_locked() const;
@@ -77,6 +80,17 @@ class LocalModelRunner {
   std::string port_;
   std::string exec_path_;
   bool allow_spawn_ = true;
+  // Where Ollama is looked for when it isn't in PATH.
+#ifdef __APPLE__
+  // An app opened from the Dock or Finder has none of these in its PATH.
+  std::vector<std::filesystem::path> usual_folders_{
+      "/usr/local/bin",
+      "/opt/homebrew/bin",
+      "/Applications/Ollama.app/Contents/Resources",
+  };
+#else
+  std::vector<std::filesystem::path> usual_folders_;
+#endif
 
   std::atomic<bool> spawn_attempted_{false};
   std::atomic<bool> background_started_{false};

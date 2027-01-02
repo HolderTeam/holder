@@ -1056,12 +1056,34 @@ TEST_CASE("A model runner installed later is started by a retry", "[llm]") {
   EnvGuard path_env("PATH", dir.string());
 
   holder::llm::LocalModelRunner runner;
+  // The computer running this may have the real one.
+  runner.set_usual_folders_for_tests({});
   REQUIRE_FALSE(runner.retry().spawn_attempted);
 
   install_runner(dir);
   REQUIRE(runner.retry().spawn_attempted);
   runner.stop();
 }
+
+#ifndef _WIN32
+TEST_CASE("A model runner is found in its usual folders when PATH doesn't name them", "[llm]") {
+  const auto dir = std::filesystem::path(make_runner_script("")).replace_extension("usual");
+  std::filesystem::create_directories(dir);
+  EnvGuard fake_env("HOLDER_MODEL_RUNNER_FAKE", "0");
+  EnvGuard host_env("HOLDER_MODEL_RUNNER_HOST", "127.0.0.1");
+  EnvGuard port_env("HOLDER_MODEL_RUNNER_PORT", "9");
+  EnvGuard bin_env("HOLDER_MODEL_RUNNER_BIN", "");
+  EnvGuard path_env("PATH", "");
+
+  holder::llm::LocalModelRunner runner;
+  runner.set_usual_folders_for_tests({dir / "missing", dir});
+  REQUIRE_FALSE(runner.retry().spawn_attempted);
+
+  install_runner(dir);
+  REQUIRE(runner.retry().spawn_attempted);
+  runner.stop();
+}
+#endif
 
 TEST_CASE("LocalModelRunner stop tolerates already-exited spawned process", "[llm]") {
   const std::string script = make_runner_script("exit 0\n");
@@ -1241,6 +1263,8 @@ TEST_CASE(
   EnvGuard path_env("PATH", "");
 
   holder::llm::LocalModelRunner runner;
+  // The computer running this may have the real one.
+  runner.set_usual_folders_for_tests({});
   const auto first = runner.retry();
   REQUIRE(first.spawn_attempted == false);
   REQUIRE_FALSE(first.error.empty());

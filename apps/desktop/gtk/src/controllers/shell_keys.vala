@@ -30,7 +30,8 @@ internal class ShellKeys : Object {
         string[] kept = {};
         foreach (var accel in all) {
             // Not the ⌘ keys of a Mac, which mean nothing to a shell.
-            if (!accel.contains("<Control>") && !accel.contains("<Primary>")) kept += accel;
+            var for_shell = accel.contains("<Control>") || accel.contains("<Primary>");
+            if (!for_shell || accel.contains("<Meta>")) kept += accel;
         }
         if (kept.length == all.length) return;
         aside[action] = string.joinv(" ", all);

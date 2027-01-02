@@ -31,7 +31,7 @@ public class PreferencesDialog : SettingsDialog {
                              Adw.PreferencesGroup[] sync_groups = {},
                              Project[] projects = {},
                              Adw.PreferencesPage? assistant = null) {
-        base("Preferences");
+        base(PLATFORM == "darwin" ? "Settings" : "Preferences");
         this.projects = projects;
         this.font_picker = font_picker ?? new GtkFontPicker();
         this.editor_buffer = editor_buffer;

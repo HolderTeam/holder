@@ -524,6 +524,12 @@ class Handler(BaseHTTPRequestHandler):
                 "account": {"id": state.user["id"], "login": login, "type": "User"},
             }] if state.settings["installed"] else []
             return 200, {"total_count": len(installations), "installations": installations}
+        if method == "GET" and parts == ["user", "installations", str(state.installation_id), "repositories"]:
+            if not state.settings["installed"]:
+                return not_found
+            with state.lock:
+                repositories = [_repo_json(owner, name) for owner, name in state.repos]
+            return 200, {"total_count": len(repositories), "repositories": repositories}
         if method == "POST" and parts == ["user", "repos"]:
             if not state.settings["installed"]:
                 return 403, {"message": "Resource not accessible by integration"}
@@ -582,6 +588,10 @@ class Handler(BaseHTTPRequestHandler):
             elif action == "settings":
                 self.state.update_settings(args)
                 self.state.log("control", f"settings {args}")
+            elif action == "repository":
+                with self.state.lock:
+                    self.state.repos[(self.state.user["login"], args["name"])] = {"description": "", "keys": []}
+                self.state.log("control", f"added the repository {args['name']}")
             elif action == "expire":
                 count = self.state.expire_access_tokens()
                 self.state.log("control", f"expired {count} access token(s); the next request must refresh")
@@ -612,7 +622,7 @@ def _json_object(raw: bytes) -> dict:
 
 def _repo_json(owner: str, name: str) -> dict:
     return {"name": name, "owner": {"login": owner}, "private": True,
-            "ssh_url": f"git@mock-github.invalid:{owner}/{name}.git",
+            "ssh_url": f"git@mock-github.invalid:{owner}/{name}.git", "pushed_at": "2027-01-01T10:00:00Z",
             "permissions": {"admin": True, "push": True, "pull": True}}
 
 

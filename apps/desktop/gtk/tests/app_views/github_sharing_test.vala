@@ -407,7 +407,7 @@ private void test_inviting_makes_a_file_to_send() {
     f.expect("Copied.");
     assert(f.clipboard.text ==
         "I've shared my Holder project \"My notes\" with you.\n" +
-        "Open the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu. I'll send you its password separately.");
+        "Open the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu, or in the File menu on a Mac. I'll send you its password separately.");
     f.click("Done");
 
     // Again, for someone who lost it. Nobody is invited twice, and the password can be another.
@@ -613,7 +613,7 @@ private void test_other_hosts_get_a_file() {
     assert(wait_for_condition(() => f.invite_dialog.title == "Now Send It to Them"));
     assert(f.api.last_export_pin == "");
     f.click("Copy");
-    assert(f.clipboard.text.has_suffix("with you.\nOpen the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu."));
+    assert(f.clipboard.text.has_suffix("with you.\nOpen the attached file in Holder. On a computer, that's Open Shared Project… in the ☰ menu, or in the File menu on a Mac."));
     f.done();
 
     f = new SharingFixture();
