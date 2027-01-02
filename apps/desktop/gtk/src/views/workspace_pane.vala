@@ -10,6 +10,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton explorer_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton search_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal PanelMenu panel_menu = new PanelMenu();
     internal GLib.Menu terminal_menu; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal CardBar card_bar { get; private set; }
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -93,6 +94,7 @@ public class WorkspacePane : Object {
     public signal void ai_panel_toggled(bool visible);
     public signal void asset_preview_toggled(bool visible);
     public signal void troubleshooting_requested();
+    internal signal void said(string message);
     public signal void search_activated();
     public signal void search_changed();
     public signal void search_cleared();
@@ -111,6 +113,7 @@ public class WorkspacePane : Object {
 
     public void set_window_title_text(string title_text) {
         title_label.set_text(title_text);
+        title_label.set_tooltip_text(title_text);
     }
 
     public void set_save_state_text(string text) {
@@ -383,6 +386,7 @@ public class WorkspacePane : Object {
         toolbox.terminal_panel.set_shown(visible);
         terminal_menu.remove_all();
         terminal_menu.append(visible ? "Hide Terminal" : "Terminal", "win.toggle-terminal");
+        panel_menu.set_shown("terminal", visible);
         if (!visible) {
             if (had_cursor) editor_view.grab_focus();
         } else if (content_paned.get_position() <= 0) {
@@ -634,7 +638,7 @@ public class WorkspacePane : Object {
         var outer = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
 
         var header = new Adw.HeaderBar();
-        title_label = new Gtk.Label("Editor");
+        title_label = new Gtk.Label("Editor") { ellipsize = Pango.EllipsizeMode.END };
         save_state_label = new Gtk.Label("");
         save_state_label.add_css_class("caption");
         save_state_label.add_css_class("dim-label");
@@ -746,6 +750,17 @@ public class WorkspacePane : Object {
         main_menu_btn.set_menu_model(main_menu);
         // A Mac has all of it in the menu bar (data/mac-menus.ui).
         main_menu_btn.visible = PLATFORM != "darwin";
+
+        // So these two, which aren't needed often, have no button there.
+        refresh_btn.visible = new_project_btn.visible = PLATFORM != "darwin";
+
+        panel_menu.add("sidebar", "Sidebar", explorer_toggle_btn);
+        panel_menu.add("search", "Search", search_toggle_btn);
+        panel_menu.add("editor", "Editor", editor_toggle_btn);
+        panel_menu.add("card-details", "Card Details", card_details_toggle_btn);
+        panel_menu.add("asset-preview", "Asset Preview", asset_preview_toggle_btn);
+        panel_menu.add("assistant", "Assistant", ai_toggle_btn);
+        panel_menu.add("terminal", "Terminal");
 
         header.pack_start(refresh_btn);
         header.pack_end(main_menu_btn);
@@ -1058,6 +1073,14 @@ public class WorkspacePane : Object {
         }
     }
 
+    // With the key of one of the formatting commands.
+    internal void format(string accelerator) {
+        uint keyval;
+        Gdk.ModifierType modifiers;
+        Gtk.accelerator_parse(accelerator, out keyval, out modifiers);
+        handle_markdown_key(keyval, modifiers);
+    }
+
     private bool handle_markdown_key(uint keyval, Gdk.ModifierType state) {
         var modifiers = markdown_key_modifiers_from(state);
         if (handle_markdown_return(keyval, modifiers)) {
@@ -1090,7 +1113,53 @@ public class WorkspacePane : Object {
         return (MarkdownKeyModifiers) (int) relevant;
     }
 
+    private void ask_for_web_link() {
+        Gtk.TextIter start;
+        Gtk.TextIter end;
+        editor_buffer.get_selection_bounds(out start, out end);
+        Gtk.TextIter text_start;
+        Gtk.TextIter text_end;
+        editor_buffer.get_bounds(out text_start, out text_end);
+        // With the pictures' places in it, so that the positions are the buffer's.
+        var whole = editor_buffer.get_slice(text_start, text_end, true);
+        var link = new WebLink.at(whole, start.get_offset(), end.get_offset());
+        editor_buffer.get_iter_at_offset(out start, link.start);
+        editor_buffer.get_iter_at_offset(out end, link.end);
+        var before = editor_buffer.get_text(start, end, false);
+        // They stay in place when other text changes meanwhile.
+        var from = editor_buffer.create_mark(null, start, true);
+        var to = editor_buffer.create_mark(null, end, false);
+
+        var dialog = new WebLinkDialog(link);
+        dialog.finished.connect((markdown) => {
+            Gtk.TextIter at;
+            Gtk.TextIter until;
+            editor_buffer.get_iter_at_mark(out at, from);
+            editor_buffer.get_iter_at_mark(out until, to);
+            // Not in another card, or over what has been changed elsewhere.
+            editor_buffer.get_bounds(out text_start, out text_end);
+            if (!editor_view.editable || editor_buffer.get_text(at, until, false) != before ||
+                (before == "" && editor_buffer.get_slice(text_start, text_end, true) != whole)) {
+                said("The card's text changed in the meantime, so the link wasn't added.");
+                return;
+            }
+            var length = markdown.char_count();
+            apply_text_edit(at, until, new MarkdownTextEdit(markdown, length, length, false));
+        });
+        // After "finished", which the dialog says in its own answer to this.
+        dialog.response.connect(() => {
+            editor_buffer.delete_mark(from);
+            editor_buffer.delete_mark(to);
+            editor_view.grab_focus();
+        });
+        dialog.present(widget);
+    }
+
     private bool apply_inline_markdown(MarkdownInlineCommand command) {
+        if (command == MarkdownInlineCommand.LINK) {
+            ask_for_web_link();
+            return true;
+        }
         Gtk.TextIter start;
         Gtk.TextIter end;
         var has_selection = editor_buffer.get_selection_bounds(out start, out end);

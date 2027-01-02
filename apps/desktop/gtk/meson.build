@@ -240,6 +240,8 @@ sources = [
   'src/services/app_settings.vala',
   'src/services/calendar_compat.vala',
   'src/services/editor_font_style.vala',
+  'src/services/app_font.vala',
+  'src/views/components/font_choice.vala',
   'src/services/editor_recovery_draft_service.vala',
   'src/services/powershell_transcript.vala',
   'src/services/print_service.vala',
@@ -270,6 +272,7 @@ sources = [
   'src/views/search.vala',
   'src/views/flowboard_pane.vala',
   'src/views/components/navigation_breadcrumbs.vala',
+  'src/views/components/web_link_dialog.vala',
   'src/views/components/tool_action_bar.vala',
   'src/views/adapters/windows_monospace.vala',
   'src/views/adapters/windows_text_size.vala',
@@ -323,6 +326,7 @@ sources = [
   'src/controllers/new_project_sync.vala',
   'src/views/sync_groups.vala',
   'src/views/components/card_bar.vala',
+  'src/views/components/panel_menu.vala',
   'src/views/components/locked_page.vala',
   'src/views/components/safety_line.vala',
   'src/views/components/server_question.vala',
@@ -463,6 +467,7 @@ sources = [
   'src/controllers/markdown_key_map.vala',
   'src/controllers/markdown_selection.vala',
   'src/controllers/markdown_links.vala',
+  'src/controllers/web_link.vala',
   'src/controllers/markdown_resource_images.vala',
   'src/controllers/editor_spellcheck.vala',
   'src/services/discovery.vala',
@@ -3798,6 +3803,26 @@ markdown_links_test_exe = executable(
 
 test('holder-gtk-markdown-links-tests', markdown_links_test_exe)
 
+web_link_test_exe = executable(
+  'holder-gtk-web-link-tests',
+  [
+    'src/controllers/markdown_links.vala',
+    'src/controllers/web_link.vala',
+    'tests/web_link_test.vala',
+  ],
+  dependencies: [
+    dependency('gio-2.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+    '--internal-header=holder-gtk-web-link-tests.p/internal.h',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-web-link-tests', web_link_test_exe)
+
 markdown_resource_images_test_exe = executable(
   'holder-gtk-markdown-resource-images-tests',
   [
@@ -4280,7 +4305,6 @@ app_test_exe = executable(
     'src/utils/main_key.vala',
     holder_config,
     'src/app.vala',
-    'src/views/adapters/windows_text_size.vala',
     'tests/app_test.vala',
   ],
   dependencies: [
@@ -5384,6 +5408,9 @@ preferences_dialog_test_exe = executable(
     'src/services/app_settings.vala',
     'src/services/project_overrides.vala',
     'src/services/editor_font_style.vala',
+    'src/services/app_font.vala',
+    'src/views/adapters/windows_text_size.vala',
+    'src/views/components/font_choice.vala',
     'src/controllers/editor_spellcheck.vala',
     'src/views/adapters/font_picker.vala',
     'src/models/project.vala',
@@ -5455,6 +5482,9 @@ window_actions_test_exe = executable(
     'src/models/project.vala',
     'src/services/project_overrides.vala',
     'src/services/editor_font_style.vala',
+    'src/services/app_font.vala',
+    'src/views/adapters/windows_text_size.vala',
+    'src/views/components/font_choice.vala',
     'src/controllers/editor_spellcheck.vala',
     'src/views/adapters/font_picker.vala',
     'src/views/settings_dialog.vala',

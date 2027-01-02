@@ -30,6 +30,7 @@ class JoinHomeFlowTest {
     private var kept: String? = null
     private val everKept = mutableListOf<String>()
     private var reads = 0
+    private var ownSyncs = false
     private var access: HomeAccess = HomeAccess.Ready()
     private var address = "https://github.com/alice/home.git"
 
@@ -44,7 +45,7 @@ class JoinHomeFlowTest {
             reads++
             when (code) {
                 "good" -> found()
-                "mine" -> throw ConflictException("conflict: this device's Home syncs somewhere of its own")
+                "mine" -> throw ConflictException("conflict: this device already has this Home")
                 else -> throw InvalidArgumentException("not one")
             }
         },
@@ -54,7 +55,7 @@ class JoinHomeFlowTest {
             val no = refusals.removeFirstOrNull()
             if (no != null) report(JoinState.NotLetIn(no)) else { report(JoinState.ShowNumber("123456")); awaitCancellation() }
         },
-        homeCards = { 3 },
+        ownHome = { OwnHome(3, syncs = ownSyncs) },
         key = { "a key" },
         keep = { code, _ -> kept = code; code?.let { everKept += it } },
         now = { 0 },
@@ -79,6 +80,17 @@ class JoinHomeFlowTest {
         flow.itsMine()
         assertEquals(JoinState.ShowNumber("123456"), flow.reach<JoinHomeStep.Joining>().state)
         assertEquals(listOf("good"), joins)
+    }
+
+    @Test
+    fun `the person hears that the other devices of this phone's Home move too`() = test {
+        ownSyncs = true
+        val flow = flow()
+        flow.open("good", 0)
+        val step = flow.reach<JoinHomeStep.IsItYours>()
+        assertTrue(step.ownSyncs)
+        assertTrue("they move there too" in whatYouShare(step.cards, step.ownSyncs))
+        assertTrue("they move there too" !in whatYouShare(3))
     }
 
     @Test
@@ -114,7 +126,7 @@ class JoinHomeFlowTest {
                     throw cancelled
                 }
             },
-            homeCards = { null },
+            ownHome = { null },
             key = { "a key" },
             now = { 0 },
         )
@@ -147,7 +159,7 @@ class JoinHomeFlowTest {
                     throw cancelled
                 }
             },
-            homeCards = { null },
+            ownHome = { null },
             key = { "a key" },
             now = { 0 },
         )
@@ -178,7 +190,7 @@ class JoinHomeFlowTest {
                     calls += "stop $code"
                 }
             },
-            homeCards = { null },
+            ownHome = { null },
             key = { "a key" },
             now = { 0 },
         )
@@ -207,11 +219,11 @@ class JoinHomeFlowTest {
             read = { HomeToJoin(address, "github.com") },
             access = { _, _, _ -> access },
             join = { _, _, _, report ->
-                report(JoinState.Switching)
+                report(JoinState.Switching())
                 switched.await()
                 report(JoinState.Joined)
             },
-            homeCards = { null },
+            ownHome = { null },
             key = { "a key" },
             now = { 0 },
         )
@@ -220,7 +232,7 @@ class JoinHomeFlowTest {
         flow.itsMine()
         flow.reach<JoinHomeStep.Joining>()
         flow.giveUp()
-        assertEquals(JoinHomeStep.Joining(JoinState.Switching), flow.step.value)
+        assertEquals(JoinHomeStep.Joining(JoinState.Switching()), flow.step.value)
         switched.complete(Unit)
         flow.reach<JoinHomeStep.Joining> { it.state is JoinState.Joined }
     }
@@ -239,7 +251,7 @@ class JoinHomeFlowTest {
                 wasAdded()
                 report(JoinState.Joined)
             },
-            homeCards = { null },
+            ownHome = { null },
             key = { "a key" },
             now = { 0 },
         )
@@ -296,10 +308,10 @@ class JoinHomeFlowTest {
     }
 
     @Test
-    fun `a phone whose Home syncs hears why it can't`() = test {
+    fun `a phone that has this Home already hears so`() = test {
         val flow = flow()
         flow.open("mine", 0)
-        assertEquals("This device's Home syncs somewhere of its own", flow.reach<JoinHomeStep.Stopped>().reason)
+        assertEquals("This device already has this Home", flow.reach<JoinHomeStep.Stopped>().reason)
     }
 
     @Test

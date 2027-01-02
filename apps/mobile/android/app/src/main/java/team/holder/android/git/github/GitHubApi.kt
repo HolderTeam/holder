@@ -333,7 +333,7 @@ internal object GitHubApi {
     fun invitations(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<Contributor.Invited>> =
         when (
             val all = allPages { page ->
-                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations?per_page=100&page=$page", Contributors::parseInvitations)
+                getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/invitations?per_page=100&page=$page", parse = Contributors::parseInvitations)
             }
         ) {
             is GitHubResult.Failure -> all
@@ -344,7 +344,7 @@ internal object GitHubApi {
      * accepted. */
     fun myInvitations(client: OkHttpClient, accessToken: String): GitHubResult<List<MyInvitation>> =
         allPages { page ->
-            getPage(client, accessToken, "$API_BASE/user/repository_invitations?per_page=100&page=$page", Contributors::parseMyInvitations)
+            getPage(client, accessToken, "$API_BASE/user/repository_invitations?per_page=100&page=$page", parse = Contributors::parseMyInvitations)
         }
 
     /** `PATCH /user/repository_invitations/{id}`: accepts it. False when the signed-in account has
@@ -365,14 +365,27 @@ internal object GitHubApi {
 
     /** `GET /repos/{owner}/{repo}/keys`, read in full: every deploy key on the repository. */
     fun deployKeys(client: OkHttpClient, accessToken: String, owner: String, repo: String): GitHubResult<List<RepositoryKey>> =
-        allPages { page -> getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page", Contributors::parseKeys) }
+        allPages { page -> getPage(client, accessToken, "$API_BASE/repos/$owner/$repo/keys?per_page=100&page=$page", parse = Contributors::parseKeys) }
+
+    /** `GET /user/installations/{id}/repositories`, read in full: those that Holder may use. */
+    fun installationRepositories(client: OkHttpClient, accessToken: String, installationId: Long): GitHubResult<List<ListedRepository>> =
+        allPages { page ->
+            val url = "$API_BASE/user/installations/$installationId/repositories?per_page=100&page=$page"
+            getPage(client, accessToken, url, { JSONObject(it).getJSONArray("repositories").length() }, ::parseListedRepositories)
+        }
 
     /** One page of a list: what [parse] made of it, and how many entries GitHub sent. */
-    private fun <T> getPage(client: OkHttpClient, accessToken: String, url: String, parse: (String) -> List<T>): GitHubResult<Pair<List<T>, Int>> =
+    private fun <T> getPage(
+        client: OkHttpClient,
+        accessToken: String,
+        url: String,
+        count: (String) -> Int = { JSONArray(it).length() },
+        parse: (String) -> List<T>,
+    ): GitHubResult<Pair<List<T>, Int>> =
         runCatching {
             client.newCall(authedRequest(accessToken, url).build()).execute().use { response ->
                 val text = response.body.string()
-                if (response.isSuccessful) GitHubResult.Success(parse(text) to JSONArray(text).length()) else mapGenericError(response.code, text)
+                if (response.isSuccessful) GitHubResult.Success(parse(text) to count(text)) else mapGenericError(response.code, text)
             }
         }.getOrElse { networkFailure(it) }
 

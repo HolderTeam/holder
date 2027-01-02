@@ -944,12 +944,18 @@ object HolderNative {
         return fromContractProject(home)
     }
 
-    /** Finishes joining a Home whose cards are here, if the app was stopped before it could. */
+    /** Finishes joining a Home whose cards are here, if the app was stopped before it could. Uses the network if this
+     * phone's own syncs: its other devices are told first. Throws if that can't be done yet; the next time tries again. */
     fun finishJoiningHome() {
         val before = listProjects().firstOrNull { it.isHome }?.projectId
         saveLane.callWithoutChange { Projects.ensureHomeProject(it) }
+        val joined = homeBeingJoined()
+        val finished = runCatching {
+            if (joined != null && listProjects().any { it.isHome && !it.gitRemoteUrl.isNullOrBlank() }) useProjectAsHome(joined)
+        }
         rememberHome()
         val now = listProjects().firstOrNull { it.isHome }?.projectId
+        finished.getOrThrow()
         if (now == null || now == before) return
         // Open screens still show the one that has gone, and its cards have yet to be sent.
         notifyProjectDataChanged(now)
