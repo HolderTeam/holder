@@ -295,6 +295,27 @@ private void test_the_terminal_leaves_the_card_being_written() {
     f.destroy();
 }
 
+private void test_an_old_version_fits_under_a_pinned_place_with_large_text() {
+    var gtk = Gtk.Settings.get_default();
+    var usual = gtk.gtk_font_name;
+    gtk.gtk_font_name = "Sans 18";
+    var f = new RecordingWorkspace();
+    var w = f.workspace;
+    f.window.set_default_size(1000, 600);
+    f.window.present();
+    w.place_pinned = true;
+    w.show_place("history");
+    assert(wait_for_condition(() => w.card_in_view));
+    w.show_version_mode();
+    av_settle();
+    assert(w.open_place == "history" && w.card_in_view && w.is_showing_version());
+    int least;
+    w.content_stack.get_visible_child().measure(Gtk.Orientation.VERTICAL, -1, out least, null, null, null);
+    assert(least <= 220);
+    f.destroy();
+    gtk.gtk_font_name = usual;
+}
+
 private void test_the_window_keeps_both_in_view() {
     var f = new WindowFixture();
     f.api.include_card2 = true;
@@ -401,6 +422,7 @@ internal void register_project_places_tests() {
     av_add_test("/app_views/project_places/toolbox_opened", test_the_terminal_leaves_the_card_being_written);
     av_add_test("/app_views/project_places/pinned", test_a_pinned_place_stays_above_the_card);
     av_add_test("/app_views/project_places/low_window", test_a_low_window_shows_the_place_alone);
+    av_add_test("/app_views/project_places/version_large_text", test_an_old_version_fits_under_a_pinned_place_with_large_text);
     av_add_test("/app_views/project_places/window_pinned", test_the_window_keeps_both_in_view);
     av_add_test("/app_views/project_places/inspect_assignment", test_an_assignment_opens_its_projects_history);
     av_add_test("/app_views/project_places/stays", test_a_place_stays_until_something_is_chosen);

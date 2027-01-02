@@ -1165,6 +1165,7 @@ connections_tool_view_test_exe = executable(
     'src/views/toolbox/tool_adapter.vala',
     'src/controllers/internal_link.vala',
   'src/controllers/card_suggestions.vala',
+    'src/views/ai_panel/narrow_layout.vala',
     'src/views/toolbox/connections_tool_view.vala',
     'src/views/components/signal_scope.vala',
     'tests/support/connections_view_support.vala',

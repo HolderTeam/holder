@@ -6,13 +6,22 @@ public class AppFont { // LCOV_EXCL_LINE: declaration-only coverage artifact
     private const int LEAST_POINTS = 8;
     private const int MOST_POINTS = 24;
 
+    // The screen that the window is on, once it is.
+    internal static Gdk.Monitor? monitor = null;
+
     public static void apply(Gtk.Settings settings, bool custom, string font) {
         settings.reset_property("gtk-font-name");
 #if HOLDER_WINDOWS
-        WindowsTextSize.apply(settings);
+        WindowsTextSize.apply(settings, monitor ?? first_monitor());
 #endif
         if (custom) settings.gtk_font_name = usable(font, settings.gtk_font_name);
     }
+
+#if HOLDER_WINDOWS
+    private static Gdk.Monitor? first_monitor() {
+        return Gdk.Display.get_default().get_monitors().get_item(0) as Gdk.Monitor;
+    }
+#endif
 
     internal static string usable(string font, string otherwise) {
         var description = Pango.FontDescription.from_string(

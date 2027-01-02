@@ -196,17 +196,45 @@ private void test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class
 }
 
 private void test_windows_text_is_as_large_as_in_windows_own_apps() {
-    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 9") == "Segoe UI 10.5");
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 9", 1) == "Segoe UI 10.5");
     // Another font, and larger text, chosen in Windows.
-    assert(HolderLinux.WindowsTextSize.enlarged("Verdana Bold 12") == "Verdana Bold 14");
-    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 12px") == "Segoe UI 14px");
-    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI") == "Segoe UI");
+    assert(HolderLinux.WindowsTextSize.enlarged("Verdana Bold 12", 1) == "Verdana Bold 14");
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 12px", 1) == "Segoe UI 14px");
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI", 1.4) == "Segoe UI");
 
     var settings = Gtk.Settings.get_default();
     settings.gtk_font_name = "Sans 12";
-    HolderLinux.WindowsTextSize.apply(settings);
+    HolderLinux.WindowsTextSize.apply(settings, null);
     assert(settings.gtk_font_name == "Sans 14");
     settings.reset_property("gtk-font-name");
+}
+
+private string windows_text_on(int width, int height, int width_mm, int height_mm, double scaling) {
+    return HolderLinux.WindowsTextSize.enlarged(
+        "Segoe UI 9", HolderLinux.WindowsTextSize.enlargement(width, height, width_mm, height_mm, scaling)
+    );
+}
+
+private void test_windows_text_is_larger_where_the_dots_are_small() {
+    // A 27-inch screen with 4K, upright too. Where Windows enlarges text itself, that is enough.
+    assert(windows_text_on(3840, 2160, 597, 336, 1) == "Segoe UI 14.5");
+    assert(windows_text_on(2160, 3840, 336, 597, 1) == "Segoe UI 14.5");
+    assert(windows_text_on(3840, 2160, 597, 336, 1.25) == "Segoe UI 11.5");
+    assert(windows_text_on(3840, 2160, 597, 336, 1.5) == "Segoe UI 10.5");
+    // 24 inches with 1080p, a 55-inch television with 4K, and an old 15-inch screen.
+    assert(windows_text_on(1920, 1080, 531, 299, 1) == "Segoe UI 10.5");
+    assert(windows_text_on(3840, 2160, 1210, 680, 1) == "Segoe UI 10.5");
+    assert(windows_text_on(1024, 768, 304, 228, 1) == "Segoe UI 10.5");
+    // Laptops: 14 inches with 1080p, 13 with 4K, and a small one on which large text wouldn't fit.
+    assert(windows_text_on(1920, 1080, 309, 174, 1) == "Segoe UI 14");
+    assert(windows_text_on(3840, 2160, 294, 165, 1) == "Segoe UI 16");
+    assert(windows_text_on(1280, 720, 180, 101, 1) == "Segoe UI 11");
+    // Projectors make up a size, or give none.
+    assert(windows_text_on(3840, 2160, 160, 90, 1) == "Segoe UI 10.5");
+    assert(windows_text_on(1920, 1080, 0, 0, 1) == "Segoe UI 10.5");
+    // Somebody already made the text larger in Windows.
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 12", 1.385) == "Segoe UI 14.5");
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 18", 1.385) == "Segoe UI 21");
 }
 
 private void test_the_debug_log_fills_and_clears() {
@@ -272,6 +300,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/search-entry-text-provider/reads-live-text", test_search_entry_text_provider_reads_the_live_entry_text);
     Test.add_func("/holder/windows-monospace/platform-branches", test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class_on_it);
     Test.add_func("/holder/windows-text-size/enlarged", test_windows_text_is_as_large_as_in_windows_own_apps);
+    Test.add_func("/holder/windows-text-size/dense-screens", test_windows_text_is_larger_where_the_dots_are_small);
     Test.add_func("/holder/debug-log/fills-and-clears", test_the_debug_log_fills_and_clears);
     Test.add_func("/holder/debug-log/repeats", test_the_debug_log_folds_repeats);
     Test.add_func("/holder/debug-log/bound-last", test_the_debug_log_only_listens_to_the_activity_log_bound_last);
