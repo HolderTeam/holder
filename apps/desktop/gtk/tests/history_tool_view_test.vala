@@ -1521,6 +1521,22 @@ private void hvs_settle() {
     while (MainContext.default().iteration(false)) {}
 }
 
+// A real key needs a display, so this runs what the window has for Escape.
+private void hvs_press_escape(Gtk.Window window) {
+    var controllers = window.observe_controllers();
+    for (uint i = 0; i < controllers.get_n_items(); i++) {
+        var keys = controllers.get_item(i) as Gtk.ShortcutController;
+        if (keys == null) continue;
+        for (uint j = 0; j < ((!) keys).get_n_items(); j++) {
+            var shortcut = (Gtk.Shortcut) ((!) keys).get_item(j);
+            if (shortcut.trigger.to_string() != "Escape") continue;
+            assert(shortcut.action.activate(Gtk.ShortcutActionFlags.EXCLUSIVE, window, null));
+            return;
+        }
+    }
+    assert_not_reached();
+}
+
 private void test_history_namesakes_and_evidence_refresh() {
     var h = new HvsHarness(true, true, true);
     h.api.namesakes = true;
@@ -1537,10 +1553,17 @@ private void test_history_namesakes_and_evidence_refresh() {
         if (window.transient_for != h.window) continue;
         assert(wait_for_condition(() => history_has_label_containing(window, "claim-1")));
         assert(history_has_label_containing(window, "Person: person-12345678"));
-        window.destroy();
+        hvs_press_escape(window);
         found = true;
+        break;
     }
     assert(found);
+    assert(wait_for_condition(() => {
+        foreach (var window in Gtk.Window.list_toplevels()) {
+            if (window.transient_for == h.window) return false;
+        }
+        return true;
+    }));
     h.api.namesakes = false;
     h.view.refresh();
     assert(wait_for_condition(() => !history_has_label_containing(h.shown, "Ezra Stone")));

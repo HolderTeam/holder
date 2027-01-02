@@ -92,6 +92,10 @@ private class HistoryContributorWindow : Gtk.Window {
                title: match.state == "ambiguous" ? "Competing claims" : "Contributor",
                default_width: 460, default_height: 630);
         set_titlebar(new Gtk.HeaderBar());
+        var keys = new Gtk.ShortcutController();
+        keys.add_shortcut(new Gtk.Shortcut(new Gtk.KeyvalTrigger(Gdk.Key.Escape, 0),
+                                           new Gtk.NamedAction("window.close")));
+        ((Gtk.Widget) this).add_controller(keys);
         content.margin_top = content.margin_bottom = content.margin_start = content.margin_end = 18;
         var scroll = new Gtk.ScrolledWindow() { hscrollbar_policy = Gtk.PolicyType.NEVER };
         scroll.set_child(content);

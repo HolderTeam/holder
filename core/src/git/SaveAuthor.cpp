@@ -187,6 +187,33 @@ SaveAuthor resolve(git_repository* repo, const Preference& pref) {
   throw std::logic_error("unknown author mode");
 }
 
+// A lock on a Git configuration file, given up unless it is committed.
+class ConfigLock {
+ public:
+  explicit ConfigLock(git_config* config) {
+    if (int rc = git_config_lock(&transaction_, config))
+      throw git_err("lock Git configuration", rc);
+  }
+  // Before 1.8, libgit2 frees the caller's config when a lock is given up without a commit. With
+  // nothing set, a commit leaves the file's text as it was.
+  ~ConfigLock() {
+    if (!committed_) git_transaction_commit(transaction_);
+    git_transaction_free(transaction_);
+  }
+  ConfigLock(const ConfigLock&) = delete;
+  ConfigLock& operator=(const ConfigLock&) = delete;
+
+  void commit() {
+    committed_ = true;
+    if (int rc = git_transaction_commit(transaction_))
+      throw git_err("save Git author preference", rc);
+  }
+
+ private:
+  git_transaction* transaction_ = nullptr;
+  bool committed_ = false;
+};
+
 } // namespace
 
 SaveAuthor GitRepo::save_author(std::optional<AuthorMode> preview) const {
@@ -208,12 +235,7 @@ SaveAuthor GitRepo::set_save_author(const AuthorChoice& choice) {
   auto* repo = reinterpret_cast<git_repository*>(repo_);
   auto local = local_config(repo);
   if (!local) throw std::runtime_error("local Git configuration unavailable");
-  git_transaction* tx = nullptr;
-  if (int rc = git_config_lock(&tx, local.get())) throw git_err("lock Git configuration", rc);
-  std::unique_ptr<git_transaction, decltype(&git_transaction_free)> transaction(
-      tx,
-      git_transaction_free
-  );
+  ConfigLock lock(local.get());
   auto pref = read_preference(local.get());
   if (pref.revision != choice.expected_revision)
     throw model::ConflictError("Git author preference changed. Preview again.");
@@ -251,7 +273,7 @@ SaveAuthor GitRepo::set_save_author(const AuthorChoice& choice) {
   if (pref.alias) json["alias"] = *pref.alias;
   if (int rc = git_config_set_string(local.get(), setting, json.dump().c_str()))
     throw git_err("write Git author preference", rc);
-  if (int rc = git_transaction_commit(tx)) throw git_err("save Git author preference", rc);
+  lock.commit();
   return next;
 }
 

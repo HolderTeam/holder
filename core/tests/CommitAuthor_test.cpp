@@ -13,6 +13,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 
@@ -204,7 +205,14 @@ TEST_CASE(
   REQUIRE(preview.author == signed_in);
   const git::AuthorChoice pin{Mode::Github, preview.author, {}};
   active.reset();
+  const auto config_text = [&] {
+    std::ifstream in(project.dir / ".git" / "config", std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+  };
+  const auto before = config_text();
   CHECK_THROWS_AS(project.repo.set_save_author(pin), holder::model::ConflictError);
+  CHECK(config_text() == before);
+  CHECK_FALSE(std::filesystem::exists(project.dir / ".git" / "config.lock"));
   active = signed_in;
   const auto saved = project.repo.set_save_author(pin);
   CHECK(project.change() == "alice <42+alice@users.noreply.github.com>");

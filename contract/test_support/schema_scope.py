@@ -39,6 +39,8 @@ def positive_acceptance_limits(operation, path, query, params, body):
         yield "A counterpart requires a specific milestone role."
     if operation == "propose_identity_match" and "other_id" in body:
         yield "The two Identity IDs must be different."
+    if operation == "apply_git_author_review":
+        yield "Each action needs its own fields: a link takes one person or one new name, and no earlier claim."
     if operation == "get_identity_briefing":
         yield "RFC 3339 bounds must be ordered by both instant and day, and the viewer must be another person."
     if {"oid", "to_oid", "from_oid"} & query:

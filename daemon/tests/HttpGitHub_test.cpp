@@ -11,6 +11,8 @@
 #include "privacy/CryptoService.h"
 #include "privacy/ProjectPrivacy.h"
 
+#include <git2.h>
+
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -192,6 +194,28 @@ struct CliResult {
   std::string error;
 };
 
+// Without the Git settings of whoever runs the tests, which would change who saves are by.
+class NoGitSettings {
+ public:
+  explicit NoGitSettings(const std::filesystem::path& nowhere) {
+    git_libgit2_init(); // Which would forget the path if it came later.
+    set(nowhere.string().c_str());
+  }
+  ~NoGitSettings() {
+    set(nullptr);
+    git_libgit2_shutdown();
+  }
+  NoGitSettings(const NoGitSettings&) = delete;
+  NoGitSettings& operator=(const NoGitSettings&) = delete;
+
+ private:
+  static void set(const char* path) {
+    for (const auto level :
+         {GIT_CONFIG_LEVEL_GLOBAL, GIT_CONFIG_LEVEL_XDG, GIT_CONFIG_LEVEL_SYSTEM})
+      git_libgit2_opts(GIT_OPT_SET_SEARCH_PATH, level, path);
+  }
+};
+
 class Fixture {
  public:
   Fixture()
@@ -329,6 +353,7 @@ class Fixture {
   }
 
   const std::filesystem::path dir = holder::test::make_temp_dir();
+  const NoGitSettings no_git_settings{dir / "none"};
   holder::test::EnvGuard data_env, config_env, cache_env, keystore_env;
   const holder::core::Paths paths = holder::core::Paths::resolve("holder");
   FakeGitHub fake;
