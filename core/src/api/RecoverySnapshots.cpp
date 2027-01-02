@@ -1186,6 +1186,14 @@ Project restore(
     if (keep_ids)
       for (const auto& card : cards)
         kept_cards[card.card_id] = id_here(card.card_id, "SELECT 1 FROM cards WHERE card_id = ?;");
+    std::map<std::string, std::string> parents_here;
+    if (backup)
+      for (const auto& [id, there] : backup->left_out) {
+        if (there.project_id != created.project_id) continue;
+        if (const auto card = holder::card::CardRepo(context.db).get(there.card_id);
+            card && !card->deleted_at)
+          parents_here[id] = there.card_id;
+      }
     holder::card::BatchCardInput item;
     auto restored_cards = card_store(context).create_batch(
         created.project_id,
@@ -1212,7 +1220,8 @@ Project restore(
         commit_message,
         resource_ids,
         people.identity_ids(),
-        kept_cards
+        kept_cards,
+        parents_here
     );
     if (backup) {
       backup->new_ids = restored_cards;
