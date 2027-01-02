@@ -863,6 +863,14 @@ if(WIN32)
   target_link_libraries(holder-mcp PRIVATE ws2_32 Shell32)
 endif()
 
+if(WIN32)
+  # Paths are then UTF-8 as on other systems, which is what SQLite and libgit2 expect. Otherwise Holder
+  # can't start for somebody with an accent, or another script, in their user name.
+  foreach(program holderd holderctl holder-mcp)
+    target_sources(${program} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/cmake/windows-utf8.manifest")
+  endforeach()
+endif()
+
 # ----------------------------
 # Install
 # ----------------------------
