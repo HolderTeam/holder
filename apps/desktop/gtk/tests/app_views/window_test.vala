@@ -3132,6 +3132,13 @@ private void test_the_view_menu_shows_and_hides_the_panels() {
     assert(f.window.lookup_action("toggle-editor").get_enabled() != mac);
     f.window.workspace_for_tests.leave_place();
     assert(f.window.lookup_action("toggle-editor").get_enabled());
+
+    // Without a card there is none to put a new one under.
+    assert(f.window.lookup_action("flowboard-new-child-card").get_enabled());
+    f.api.list_cards_empty = true;
+    f.controller().reload_cards_for_selected_project.begin();
+    assert(wait_for_condition(() => f.controller().selected_card_id() == null));
+    assert(f.window.lookup_action("flowboard-new-child-card").get_enabled() != mac);
     f.destroy();
 }
 

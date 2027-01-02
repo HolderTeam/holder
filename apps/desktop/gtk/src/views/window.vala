@@ -554,6 +554,7 @@ public class MainWindow : Adw.ApplicationWindow {
             notify["visible-dialog"].connect(update_menu_bar);
             workspace.card_bar.notify["visible"].connect(update_menu_bar);
             notify["focus-widget"].connect(update_menu_bar);
+            card_selection.notify["selected-item"].connect(update_menu_bar);
             workspace.editor_view.notify["editable"].connect(update_menu_bar);
             workspace.panel_menu.availability_changed.connect(update_menu_bar);
             update_menu_bar();
@@ -933,6 +934,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var unavailable = workspace.panel_menu.unavailable_actions();
         // Its keys are only for the card's text, too.
         if (get_focus() != workspace.editor_view || !workspace.editor_view.editable) unavailable += "format";
+        if (card_selection.get_selected_item() == null) unavailable += "flowboard-new-child-card";
         window_action_binder.set_available(get_visible_dialog() != null, workspace.card_bar.visible, unavailable);
     }
 
