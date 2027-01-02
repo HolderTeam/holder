@@ -4,7 +4,9 @@
 #include <catch2/catch.hpp>
 #endif
 
+#include "git/GitRepo.h"
 #include "platform/BaseDir.h"
+#include "platform/Db.h"
 #include "platform/Paths.h"
 
 #include <chrono>
@@ -227,4 +229,29 @@ TEST_CASE("Paths ensure_dirs throws when cache_dir cannot be created", "[paths]"
   }
 
   REQUIRE_THROWS(p.ensure_dirs());
+}
+
+TEST_CASE("Holder's files can be in a folder with any letters in its name", "[paths]") {
+  namespace fs = std::filesystem;
+  // "Jörg" and "試", in UTF-8. Hardly any Windows has both in its own encoding.
+  const std::string name = "J\xc3\xb6rg \xe8\xa9\xa6";
+  const auto root = make_temp_dir("holder_paths_letters_") /
+                    fs::path(std::u8string(name.begin(), name.end()));
+  EnvGuard data("XDG_DATA_HOME", (root / "data").string());
+  EnvGuard config("XDG_CONFIG_HOME", (root / "config").string());
+  EnvGuard cache("XDG_CACHE_HOME", (root / "cache").string());
+
+  const auto paths = holder::core::Paths::resolve("holder");
+  REQUIRE(paths.data_dir == root / "data" / "holder");
+  paths.ensure_dirs();
+
+  holder::platform::Db db;
+  db.open(paths.server_dir() / "holder.db");
+  db.exec("CREATE TABLE letters (id INTEGER);");
+  db.close();
+  CHECK(fs::exists(paths.server_dir() / "holder.db"));
+
+  holder::git::GitRepo repo;
+  repo.open_or_init(paths.data_dir / "projects" / "home");
+  CHECK(fs::exists(paths.data_dir / "projects" / "home" / ".git" / "HEAD"));
 }

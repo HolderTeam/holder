@@ -312,6 +312,11 @@ if(MSVC)
   set_property(SOURCE MosesBpe_test.cpp ../src/translation/MosesBpe.cpp IcuTextSegmenter_test.cpp
     APPEND PROPERTY COMPILE_OPTIONS /utf-8)
 endif()
+if(WIN32)
+  foreach(program holder_daemon_tests lock_helper detached_process_helper) # as holderd has
+    target_sources(${program} PRIVATE ../cmake/windows-utf8.manifest)
+  endforeach()
+endif()
 target_include_directories(holder_daemon_tests PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/../src
   ${HOLDER_CLI_DIR}/src
