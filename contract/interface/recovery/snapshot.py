@@ -180,6 +180,11 @@ class RecoverySnapshotPage(Record):
     """All records in Core's encoding. Store every line, including those without a card preview."""
     next_cursor: str | None
     """Pass back to read the next page; null on the last page."""
+    commit: str | None
+    """The project's last commit when this page was read. Everything on this page and the ones before it is in
+    its history. Null if something wasn't committed."""
+    synced_commit: str | None
+    """The last commit of the project that its remote had too, when this page was read. Null if it never synced."""
 
 
 class RecoverySnapshotRestore(Record):

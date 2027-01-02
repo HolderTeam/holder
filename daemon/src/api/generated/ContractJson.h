@@ -8343,6 +8343,9 @@ inline json codec<holder::contract::RecoverySnapshotPage>::encode(
   result["lines"] = codec<std::vector<std::string>>::encode(value.lines);
   result["next_cursor"] = value.next_cursor ? codec<std::string>::encode(*value.next_cursor)
                                             : json(nullptr);
+  result["commit"] = value.commit ? codec<std::string>::encode(*value.commit) : json(nullptr);
+  result["synced_commit"] = value.synced_commit ? codec<std::string>::encode(*value.synced_commit)
+                                                : json(nullptr);
   return result;
 }
 inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySnapshotPage>::decode(
@@ -8350,7 +8353,8 @@ inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySn
 ) {
   if (!value.is_object()) throw std::invalid_argument("expected a RecoverySnapshotPage object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "cards" && it.key() != "lines" && it.key() != "next_cursor")
+    if (it.key() != "cards" && it.key() != "lines" && it.key() != "next_cursor" &&
+        it.key() != "commit" && it.key() != "synced_commit")
       throw std::invalid_argument("RecoverySnapshotPage has no field " + it.key());
   holder::contract::RecoverySnapshotPage out;
   if (value.contains("cards") && !value.at("cards").is_null()) {
@@ -8375,6 +8379,28 @@ inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySn
     );
   } else if (!value.contains("next_cursor")) {
     throw std::invalid_argument("next_cursor is required");
+  }
+  if (value.contains("commit") && !value.at("commit").is_null()) {
+    const auto& item = value.at("commit");
+    out.commit = check_text(
+        decode_field<std::string>(item, "commit"),
+        "commit",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("commit")) {
+    throw std::invalid_argument("commit is required");
+  }
+  if (value.contains("synced_commit") && !value.at("synced_commit").is_null()) {
+    const auto& item = value.at("synced_commit");
+    out.synced_commit = check_text(
+        decode_field<std::string>(item, "synced_commit"),
+        "synced_commit",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("synced_commit")) {
+    throw std::invalid_argument("synced_commit is required");
   }
   return out;
 }

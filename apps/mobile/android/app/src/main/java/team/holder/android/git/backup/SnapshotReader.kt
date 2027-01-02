@@ -13,6 +13,10 @@ data class SnapshotGroup(
     /** The group's records in core's recovery snapshot encoding, one per line, as
      * [SnapshotWriter] got them from core: what core restores. */
     val snapshot: String,
+    /** Everything here is in this commit's history in the original project. Null if that isn't known. */
+    val commit: String? = null,
+    /** The last commit that had synced when the backup was begun. Null if none had. */
+    val syncedCommit: String? = null,
 )
 
 /** What [SnapshotReader.read] found in a snapshot file. */
@@ -66,6 +70,8 @@ object SnapshotReader {
         val linesByProject = mutableMapOf<String, MutableList<String>>()
         val nameByProject = mutableMapOf<String, String>()
         val privacyByProject = mutableMapOf<String, String>()
+        val commitByProject = mutableMapOf<String, String?>()
+        val syncedByProject = mutableMapOf<String, String?>()
 
         GZIPInputStream(source.inputStream()).bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (line in lines) {
@@ -80,7 +86,11 @@ object SnapshotReader {
                     continue
                 }
 
+                // The project can have changed while it was read: its latest commit has all of it, and nothing in it is
+                // older than what had synced at first.
+                commitByProject[projectId] = card.optString("commit").takeIf { it.isNotBlank() }
                 val records = linesByProject.getOrPut(projectId) {
+                    syncedByProject[projectId] = card.optString("synced_commit").takeIf { it.isNotBlank() }
                     order.add(projectId)
                     nameByProject[projectId] = card.optString("project_name").ifBlank { "Restored project" }
                     privacyByProject[projectId] = card.optString("privacy_mode").ifBlank { "plain" }
@@ -100,6 +110,8 @@ object SnapshotReader {
                 privacyMode = privacyByProject.getValue(projectId),
                 cardCount = cardCounts.getOrDefault(projectId, 0),
                 snapshot = records.joinToString("\n"),
+                commit = commitByProject[projectId],
+                syncedCommit = syncedByProject[projectId],
             )
         }
         return SnapshotContents(groups, unreadable)

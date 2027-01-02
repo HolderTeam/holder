@@ -1936,6 +1936,12 @@ struct RecoverySnapshotPage {
                                   ///< those without a card preview.
   std::optional<std::string>
       next_cursor; ///< Pass back to read the next page; null on the last page.
+  std::optional<std::string>
+      commit; ///< The project's last commit when this page was read. Everything on this page and
+              ///< the ones before it is in its history. Null if something wasn't committed.
+  std::optional<std::string>
+      synced_commit; ///< The last commit of the project that its remote had too, when this page was
+                     ///< read. Null if it never synced.
 };
 
 /// A password Core made up.
@@ -4148,6 +4154,9 @@ ReindexResult reindex_search(holder_context& context);
 /// Read up to limit records of a project's recovery snapshot.
 /// Store every line until next_cursor is null. People and claims have their own lines without
 /// card previews. The daemon serves the complete snapshot separately.
+///
+/// The project can change between two pages. For the whole snapshot, use the last page's commit and
+/// the first page's synced_commit.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
 RecoverySnapshotPage read_recovery_snapshot(
     holder_context& context,

@@ -17,6 +17,7 @@
 #include "card/LinkRepo.h"
 #include "card/MilestoneRepo.h"
 #include "card/TagExtractor.h"
+#include "git/GitRepo.h"
 #include "git/RepoLocks.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
@@ -31,6 +32,7 @@
 #include "resource/ResourceStore.h"
 
 #include <nlohmann/json.hpp>
+#include <spdlog/spdlog.h>
 
 #include <algorithm>
 #include <climits>
@@ -805,17 +807,26 @@ void replace_all(std::string& text, const std::string& from, const std::string& 
     text.replace(at, from.size(), to);
 }
 
-RecoverySnapshotPage read(
+// Which commits a page belongs to, for comparing a backup with the project later. Hold the
+// project's lock. A backup without them is still a backup, so this never throws.
+void note_commits(const holder::model::Project& project, RecoverySnapshotPage& page) {
+  try {
+    git::GitRepo repo;
+    repo.open_existing(project.root_path);
+    page.synced_commit = repo.last_synced_oid("origin");
+    if (repo.uncommitted_files().empty()) page.commit = repo.head_oid();
+  } catch (const std::exception& error) {
+    spdlog::warn("Can't tell which commit a backup belongs to: {}", error.what());
+  }
+}
+
+RecoverySnapshotPage read_page(
     holder_context& context,
-    const std::string& project_id,
+    const holder::model::Project& project,
     std::optional<std::string> cursor,
     std::int32_t limit
 ) {
-  require_read(context, project_id);
-  const auto project = holder::project::ProjectRepo(context.db).get(project_id);
-  if (!project) throw NotFound("project not found: " + project_id);
-  const auto mutex = git::repo_mutex_for(project->root_path);
-  const std::lock_guard guard(*mutex);
+  const auto& project_id = project.project_id;
   const json scope = {{"project_id", project_id}, {"order", "recovery_snapshot"}};
   card::CardPageQuery query;
   query.order = card::CardPageOrder::UpdatedDesc;
@@ -869,7 +880,7 @@ RecoverySnapshotPage read(
     return out;
   }
   for (auto& [card, body] : page.cards) {
-    out.cards.push_back(to_snapshot(context, *project, card, std::move(body), version));
+    out.cards.push_back(to_snapshot(context, project, card, std::move(body), version));
     out.lines.push_back(encode_line(out.cards.back(), version));
   }
   if (page.next_cursor) {
@@ -879,6 +890,23 @@ RecoverySnapshotPage read(
     );
   }
   return out;
+}
+
+RecoverySnapshotPage read(
+    holder_context& context,
+    const std::string& project_id,
+    std::optional<std::string> cursor,
+    std::int32_t limit
+) {
+  require_read(context, project_id);
+  const auto project = holder::project::ProjectRepo(context.db).get(project_id);
+  if (!project) throw NotFound("project not found: " + project_id);
+  const auto mutex = git::repo_mutex_for(project->root_path);
+  const std::lock_guard guard(*mutex);
+  auto page = read_page(context, *project, std::move(cursor), limit);
+  // Last: reading can undo a pull that was interrupted, which changes the last commit.
+  note_commits(*project, page);
+  return page;
 }
 
 Project restore(

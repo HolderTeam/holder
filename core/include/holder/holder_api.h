@@ -2737,6 +2737,11 @@ typedef struct holder_recovery_snapshot_page {
                                without a card preview. */
   const char*
       next_cursor; /* Pass back to read the next page; null on the last page. May be NULL. */
+  const char* commit; /* The project's last commit when this page was read. Everything on this page
+                         and the ones before it is in its history. Null if something wasn't
+                         committed. May be NULL. */
+  const char* synced_commit; /* The last commit of the project that its remote had too, when this
+                                page was read. Null if it never synced. May be NULL. */
 } holder_recovery_snapshot_page;
 
 /* A password Core made up. */
@@ -5752,9 +5757,10 @@ int holder_reindex_search(
 /* Read up to limit records of a project's recovery snapshot.
  * Store every line until next_cursor is null. People and claims have their own lines without
  * card previews. The daemon serves the complete snapshot separately.
- * cursor: May be NULL.
- * limit: NULL for 500.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ *
+ * The project can change between two pages. For the whole snapshot, use the last page's commit and
+ * the first page's synced_commit. cursor: May be NULL. limit: NULL for 500. Errors:
+ * HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
  * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_read_recovery_snapshot(

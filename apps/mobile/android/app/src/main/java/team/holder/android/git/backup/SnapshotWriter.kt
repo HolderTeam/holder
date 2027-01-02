@@ -168,7 +168,7 @@ object SnapshotWriter {
             cursor = page.nextCursor
             for ((index, line) in page.lines.withIndex()) {
                 val isCard = index >= firstCard
-                val text = snapshotLine(project.projectId, project.name, project.privacyMode, line, isCard)
+                val text = snapshotLine(project.projectId, project.name, project.privacyMode, line, isCard, page.commit, page.syncedCommit)
                 yield(SnapshotEntry(text, isCard))
             }
         } while (cursor != null)
@@ -187,13 +187,16 @@ object SnapshotWriter {
  */
 const val SNAPSHOT_LINE_VERSION = 1
 
-/** The outer wrapper carries project and preview information. Only Core decodes [line]. */
+/** The outer wrapper carries project and preview information. Only Core decodes [line]. [commit] and [syncedCommit] are
+ * those of its page: on every line, so that a backup that was cut short has them too. */
 fun snapshotLine(
     projectId: String,
     projectName: String,
     privacyMode: String,
     line: String,
     isCard: Boolean = true,
+    commit: String? = null,
+    syncedCommit: String? = null,
 ): String =
     JSONObject()
         .put("version", SNAPSHOT_LINE_VERSION)
@@ -202,6 +205,8 @@ fun snapshotLine(
         .put("privacy_mode", privacyMode)
         .put("line", line)
         .apply { if (!isCard) put("is_card", false) }
+        .putOpt("commit", commit)
+        .putOpt("synced_commit", syncedCommit)
         .toString()
 
 /** Counts bytes actually written to [out] -- used to check the snapshot's real compressed
