@@ -14,6 +14,7 @@
 #include "git/GitOps.h"
 #include "git/GitRepo.h"
 #include "home/Home.h"
+#include "home/MergeHome.h"
 #include "home/RestoredCards.h"
 #include "platform/DatabaseRebuild.h"
 #include "platform/Fs.h"
@@ -770,4 +771,87 @@ TEST_CASE(
     });
     CHECK(holder::core::RealFs().read_file(copy) == "%PDF-1.4\nplan\n");
   }
+}
+
+TEST_CASE("A shared project can't change the keys of others", "[restored-home][restored-project]") {
+  // Somebody else has the lost phone here, and is in Garden with the laptop's person.
+  ProjectWorld world(true);
+  auto& laptop = world.laptop;
+  auto& lost = world.lost;
+  const auto& garden = world.garden;
+  const auto server = (world.dir / "private.git").generic_string();
+  git_repository* made = nullptr;
+  REQUIRE(git_repository_init(&made, server.c_str(), 1) == 0);
+  git_repository_free(made);
+  const auto diary = laptop.make("Private", server, true);
+  const auto page = laptop.write(diary, "Diary", "secret");
+  const auto key_of = [](Device& device, const holder::model::Project& project) {
+    return device.use([&] {
+      return holder::privacy::export_project_key(project.project_id, *project.project_key_id);
+    });
+  };
+  const auto others = lost.stored(lost.make("Theirs", server, true));
+  const auto their_key = key_of(lost, others);
+
+  const auto shared = laptop.stored(garden);
+  const auto own = laptop.stored(diary);
+  const auto home = laptop.stored(world.home);
+  const auto shared_key = key_of(laptop, shared);
+  const auto own_key = key_of(laptop, own);
+  const auto home_key = key_of(laptop, home);
+  auto old = shared;
+  old.project_key_id = "an-old-key";
+
+  const auto there = lost.stored(garden);
+  lost.use([&] {
+    lost.git.open_for_writing(there.root_path);
+    for (const auto& project : {shared, own, home, old}) {
+      const auto path = ".holder/home/keys/" + *project.project_key_id + ".json";
+      const nlohmann::json record{
+          {"version", 1},
+          {"project_id", project.project_id},
+          {"project_key_id", *project.project_key_id},
+          {"key", their_key}
+      };
+      lost.git.write_file(
+          path,
+          holder::privacy::encrypt_project_blob(garden, *there.project_key_id, record.dump())
+      );
+      lost.git.stage_path(path);
+    }
+    lost.git.commit("Keys");
+  });
+  lost.sync(garden);
+  laptop.sync(garden);
+  laptop.sync(world.home);
+  REQUIRE(
+      fs::exists(fs::path(shared.root_path) / ".holder/home/keys" / (*own.project_key_id + ".json"))
+  );
+  CHECK(key_of(laptop, shared) == shared_key);
+  CHECK(key_of(laptop, own) == own_key);
+  CHECK(key_of(laptop, home) == home_key);
+  CHECK(laptop.read(diary, page).content == "secret");
+  // But it can have had another key before.
+  CHECK(key_of(laptop, old) == their_key);
+  laptop.use([&] {
+    CHECK(holder::home::home_remembers_key(shared, old));
+    for (const auto& project : {shared, own, home})
+      CHECK_FALSE(holder::home::home_remembers_key(shared, project));
+  });
+
+  // Not even Home replaces a key that is here.
+  laptop.use([&] {
+    holder::home::put_home_record(
+        laptop.git,
+        home,
+        "keys",
+        diary,
+        {{"version", 1},
+         {"project_id", diary},
+         {"project_key_id", *own.project_key_id},
+         {"key", their_key}}
+    );
+  });
+  laptop.sync(world.home);
+  CHECK(key_of(laptop, own) == own_key);
 }

@@ -1181,35 +1181,55 @@ void point_links_at(
   }
 }
 
+namespace {
+
+// Home is only one person's. Everybody in a shared project can write in it, so what that remembers
+// is only believed about its own old keys.
+bool can_remember_key(const Project& project, const nlohmann::json& record) {
+  return is_home(project) || (record.at("project_id") == project.project_id &&
+                              record.at("project_key_id") != project.project_key_id.value_or(""));
+}
+
+} // namespace
+
 void settle_home_keys(const Project& home) {
   if (home.privacy_mode != "encrypted_git") return;
   try {
     for (const auto& record : list_home_records(home, kKeyRecords).records) {
       if (!record.body.contains("key")) continue; // It was gone when that Home was replaced.
       try {
+        if (!can_remember_key(home, record.body))
+          throw std::runtime_error("only Home can have another project's key");
         const auto key_id = record.body.at("project_key_id").get<std::string>();
         const auto project_id = record.body.at("project_id").get<std::string>();
         const auto key = record.body.at("key").get<std::string>();
-        bool here = false;
         try {
-          here = holder::privacy::export_project_key(project_id, key_id) == key;
+          if (holder::privacy::export_project_key(project_id, key_id) != key)
+            throw std::runtime_error("this device has a different one, which is never replaced");
         } catch (const holder::privacy::PrivacyError& error) {
           if (error.code() != holder::privacy::PrivacyErrorCode::KeyMaterialMissing) throw;
+          holder::privacy::import_project_key(project_id, key_id, key);
         }
-        if (!here) holder::privacy::import_project_key(project_id, key_id, key);
       } catch (const std::exception& error) {
-        spdlog::warn("Can't use the key Home has for project {}: {}", record.id, error.what());
+        spdlog::warn(
+            "Can't use key {} that project {} has: {}",
+            record.id,
+            home.project_id,
+            error.what()
+        );
       }
     }
   } catch (const std::exception& error) {
-    spdlog::warn("Can't read the keys Home has: {}", error.what());
+    spdlog::warn("Can't read the keys project {} has: {}", home.project_id, error.what());
   }
 }
 
-bool home_remembers_key(const Project& home, const std::string& project_id) {
-  if (home.privacy_mode != "encrypted_git") return false;
+bool home_remembers_key(const Project& home, const Project& old) {
+  if (home.privacy_mode != "encrypted_git" || !old.project_key_id) return false;
   return std::ranges::any_of(list_home_records(home, kKeyRecords).records, [&](const auto& record) {
-    return record.body.value("project_id", nlohmann::json()) == project_id;
+    return record.body.value("project_id", nlohmann::json()) == old.project_id &&
+           record.body.value("project_key_id", nlohmann::json()) == *old.project_key_id &&
+           can_remember_key(home, record.body);
   });
 }
 
