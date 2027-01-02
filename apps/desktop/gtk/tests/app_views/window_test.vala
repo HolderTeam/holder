@@ -3082,6 +3082,7 @@ private void test_a_macs_menu_bar_has_what_the_app_menu_has() {
     foreach (var action in wt_menu_actions((!) ((!) app_menu).menu_model)) {
         if (action == "win.show-about") action = "app.about";
         if (action == "win.show-preferences") action = "app.preferences";
+        if (action == "win.toggle-terminal") continue; // Among the panels.
         assert(action in actions);
     }
     foreach (var action in wt_menu_actions((!) f.window.workspace_for_tests.card_bar.menu_btn.menu_model)) {
@@ -3089,6 +3090,92 @@ private void test_a_macs_menu_bar_has_what_the_app_menu_has() {
     }
     // One of the two is there, not both.
     assert(((!) app_menu).visible == (HolderLinux.PLATFORM != "darwin"));
+    f.destroy();
+}
+
+private string wt_panel_entries(HolderLinux.MainWindow window) {
+    var model = window.workspace_for_tests.panel_menu.model;
+    var text = "";
+    for (int i = 0; i < model.get_n_items(); i++) {
+        text += ((!) model.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_LABEL, VariantType.STRING)).get_string() + "|";
+        var action = ((!) model.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_ACTION, VariantType.STRING)).get_string();
+        assert(window.lookup_action(action.substring("win.".length)) != null);
+    }
+    return text;
+}
+
+private void test_the_view_menu_shows_and_hides_the_panels() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var all_shown = "Hide Sidebar|Hide Search|Hide Editor|Hide Card Details|Hide Asset Preview|Hide Assistant|Hide Terminal|";
+    string[] panels = { "sidebar", "search", "editor", "card-details", "asset-preview", "assistant", "terminal" };
+    var entries = wt_panel_entries(f.window).split("|");
+    // Each panel once the other way round, and back.
+    for (int i = 0; i < panels.length; i++) {
+        var before = wt_panel_entries(f.window);
+        f.window.activate_action("toggle-" + panels[i], null);
+        var changed = wt_panel_entries(f.window).split("|");
+        assert(changed[i] != entries[i]);
+        for (int other = 0; other < panels.length; other++) assert(other == i || changed[other] == entries[other]);
+        f.window.activate_action("toggle-" + panels[i], null);
+        assert(wt_panel_entries(f.window) == before);
+    }
+    for (int i = 0; i < panels.length; i++) {
+        if (entries[i].has_prefix("Show ")) f.window.activate_action("toggle-" + panels[i], null);
+    }
+    assert(wt_panel_entries(f.window) == all_shown);
+
+    // Beside a place there is no editor to show or hide.
+    var mac = HolderLinux.PLATFORM == "darwin";
+    f.window.workspace_for_tests.show_place("flowboard");
+    assert(f.window.lookup_action("toggle-editor").get_enabled() != mac);
+    f.window.workspace_for_tests.leave_place();
+    assert(f.window.lookup_action("toggle-editor").get_enabled());
+    f.destroy();
+}
+
+private void test_the_format_menu_writes_in_the_card() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    // Every entry is one of the formatting keys.
+    var builder = new Gtk.Builder.from_resource("/team/holder/Holder/gtk/menus.ui");
+    var found = 0;
+    var bar = (GLib.MenuModel) (!) builder.get_object("mac-menu-bar");
+    for (int i = 0; i < bar.get_n_items(); i++) {
+        var menu = (!) bar.get_item_link(i, GLib.Menu.LINK_SUBMENU);
+        for (int s = 0; s < menu.get_n_items(); s++) {
+            var section = (!) menu.get_item_link(s, GLib.Menu.LINK_SECTION);
+            for (int at = 0; at < section.get_n_items(); at++) {
+                var key = section.get_item_attribute_value(at, GLib.Menu.ATTRIBUTE_TARGET, VariantType.STRING);
+                if (key == null) continue;
+                uint keyval;
+                Gdk.ModifierType modifiers;
+                assert(Gtk.accelerator_parse(((!) key).get_string(), out keyval, out modifiers));
+                assert(((!) section.get_item_attribute_value(at, "accel", VariantType.STRING)).get_string() == ((!) key).get_string());
+                var as_elsewhere = HolderLinux.MainKey.as_ctrl(modifiers, true);
+                assert(HolderLinux.MarkdownKeyMap.resolve(keyval, (HolderLinux.MarkdownKeyModifiers) (int) as_elsewhere).kind !=
+                       HolderLinux.MarkdownKeyActionKind.NONE);
+                found++;
+            }
+        }
+    }
+    assert(found == 14);
+
+    var workspace = f.window.workspace_for_tests;
+    workspace.set_editor_state("word", true);
+    workspace.editor_view.grab_focus();
+    Gtk.TextIter start;
+    Gtk.TextIter end;
+    workspace.editor_buffer.get_bounds(out start, out end);
+    workspace.editor_buffer.select_range(start, end);
+    assert(f.window.lookup_action("format").get_enabled());
+    f.window.activate_action("format", new Variant.string(HolderLinux.MainKey.accel("b")));
+    workspace.editor_buffer.get_bounds(out start, out end);
+    assert(workspace.editor_buffer.get_text(start, end, false) == "**word**");
+    workspace.editor_view.editable = false;
+    assert(f.window.lookup_action("format").get_enabled() != (HolderLinux.PLATFORM == "darwin"));
     f.destroy();
 }
 
@@ -5439,6 +5526,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
     av_add_test("/app_views/window/mac_menu_bar", test_a_macs_menu_bar_has_what_the_app_menu_has);
+    av_add_test("/app_views/window/view_menu", test_the_view_menu_shows_and_hides_the_panels);
+    av_add_test("/app_views/window/format_menu", test_the_format_menu_writes_in_the_card);
     av_add_test("/app_views/window/settings_and_about_once", test_settings_and_about_are_each_open_once);
     av_add_test("/app_views/window/card_menu_loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
