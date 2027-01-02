@@ -5,6 +5,7 @@
 #include "model/Project.h"
 #include "platform/Db.h"
 
+#include <optional>
 #include <string>
 
 // A Home that syncs can become part of another (home/UseHome.h). Its person's other devices have it
@@ -16,11 +17,11 @@ namespace holder::home {
 // syncs both, so that nothing on the server is missed, then leaves the record for the other devices
 // and sends it. Uses the network; not while holding a lock. Does nothing if use_home has begun.
 //
-// Throws ConflictError, having moved nothing, when the server can't be reached, or when this
-// device's Home can't be moved or has gone to a third one. Once the record has left, the merge
-// happens in any case: if use_home fails now, this device follows like the others.
-// Returns whether it told them. Then the chosen Home has to be sent as soon as it has taken this
-// one in: a device that hears of it before that does all of the merging itself.
+// Throws ConflictError, having moved nothing, when this device's Home can't be moved or has gone to
+// a third one. Any other failure to sync is a std::runtime_error, and can be tried again. Once the
+// record has left, the merge happens in any case: if use_home fails now, this device follows like
+// the others. Returns whether it told them. Then the chosen Home has to be sent as soon as it has
+// taken this one in: a device that hears of it before that does all of the merging itself.
 bool tell_other_devices(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
@@ -59,6 +60,16 @@ void follow_home(
 // After this device's Home was fetched, before it is read. Another device may have made a Home part
 // of it that is open here too, as a project of its own. It is then noted as taking that one in.
 void take_in_what_is_here(holder::platform::Db& db, const holder::model::Project& home);
+
+// Whether this device's own Home says that it becomes part of [project_id]. Other devices may have
+// read that, so it can't be taken back. Hold own Home's lock while the answer matters.
+bool is_moving_to(holder::platform::Db& db, const std::string& project_id);
+// Whether [project] has a Home's mark, or was opened here as one that hasn't been fetched yet. Only
+// says what its files look like, without any key.
+bool looks_like_home(const holder::model::Project& project);
+
+// The folder of this device's own Home, if it has one.
+std::optional<std::string> own_home_folder(holder::platform::Db& db);
 
 // Whether [project] is a Home that has cards of this device's own one, which hasn't become part of
 // it here yet. Its cards can't be read into the database until then.

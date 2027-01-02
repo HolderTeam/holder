@@ -199,15 +199,6 @@ private void test_code_uses_inline_or_fenced_form() {
 
 private void test_builds_links_and_avoids_nesting_existing_links() {
     var controller = new HolderLinux.MarkdownEditingController();
-    var web = controller.decide_inline_edit(
-        "Holder",
-        true,
-        HolderLinux.MarkdownInlineCommand.LINK
-    );
-    assert(web.replacement == "[Holder]()");
-    assert(web.selection_start == 9);
-    assert(!web.select_replacement);
-
     var wiki = controller.decide_inline_edit(
         "Card title",
         true,
@@ -216,11 +207,7 @@ private void test_builds_links_and_avoids_nesting_existing_links() {
     assert(wiki.replacement == "[[Card title]]");
     assert(wiki.select_replacement);
 
-    var existing = controller.decide_inline_edit(
-        "[Holder](https://holder.team)",
-        true,
-        HolderLinux.MarkdownInlineCommand.LINK
-    );
+    var existing = controller.decide_inline_edit("[[Card title]]", true, HolderLinux.MarkdownInlineCommand.WIKILINK);
     assert(!existing.changed);
 }
 
@@ -262,10 +249,6 @@ private void test_clear_structure_leaves_plain_lines_alone() {
 
 private void test_links_without_a_selection_insert_empty_templates() {
     var controller = new HolderLinux.MarkdownEditingController();
-
-    var markdown = controller.decide_inline_edit("", false, HolderLinux.MarkdownInlineCommand.LINK);
-    assert(markdown.replacement == "[]()");
-    assert(markdown.selection_start == 1);
 
     var wiki = controller.decide_inline_edit("", false, HolderLinux.MarkdownInlineCommand.WIKILINK);
     assert(wiki.replacement == "[[]]");

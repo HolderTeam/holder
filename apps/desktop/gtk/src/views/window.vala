@@ -618,6 +618,7 @@ public class MainWindow : Adw.ApplicationWindow {
         ai_panel.settings_requested.connect(() => { show_preferences_dialog().show_category(ai_panel.settings.page.name); });
         ai_panel.said.connect(say_in_front);
         workspace.languages.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
+        workspace.said.connect(add_toast);
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
             var extraction_id = saved_pdf_extraction_id;
@@ -2772,6 +2773,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private void apply_persisted_preferences() {
         if (settings == null) {
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.DEFAULT);
+            AppFont.apply(Gtk.Settings.get_default(), false, "");
             set_inline_image_previews_enabled(false);
             return;
         }
@@ -2779,6 +2781,12 @@ public class MainWindow : Adw.ApplicationWindow {
         var style_key = settings.get_string(AppSettings.KEY_STYLE_VARIANT);
         Adw.StyleManager.get_default().set_color_scheme(AppSettings.key_to_color_scheme(style_key));
 
+        AppFont.apply(
+            Gtk.Settings.get_default(),
+            settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT),
+            settings.get_string(AppSettings.KEY_CUSTOM_APP_FONT)
+        );
+        editor_font_style.follows_app = settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT);
         editor_font_style.apply(
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT),
             settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
@@ -3414,7 +3422,7 @@ public class MainWindow : Adw.ApplicationWindow {
             if (was_new) yield take_off_again(project);
             show_error("Your Home wasn't imported", UseMyHomeText.not_merged(e.message));
         } catch (Error e) {
-            show_error("Couldn't switch to your Home", e.message);
+            show_error("Couldn't switch to your Home yet", UseMyHomeText.not_yet(e.message));
         }
     }
 

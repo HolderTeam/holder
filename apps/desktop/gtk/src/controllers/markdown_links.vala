@@ -101,7 +101,7 @@ internal class MarkdownLinkController : Object {
         return candidate;
     }
 
-    private string trim_trailing_punctuation(string candidate) {
+    internal string trim_trailing_punctuation(string candidate) {
         var result = candidate;
         while (result.length > 0) {
             var last = result[result.length - 1];

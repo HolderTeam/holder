@@ -103,8 +103,10 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
         join = { code, scannedAt, wasAdded, report ->
             joinMyHome(code, deviceName(application), scannedAt, wasAdded = wasAdded, report = report)
         },
-        homeCards = {
-            HolderNative.listProjects().firstOrNull { it.isHome }?.let { HolderNative.listProjectActivity()[it.projectId]?.cardCount }
+        ownHome = {
+            HolderNative.listProjects().firstOrNull { it.isHome }?.let {
+                OwnHome(HolderNative.listProjectActivity()[it.projectId]?.cardCount, !it.gitRemoteUrl.isNullOrBlank())
+            }
         },
         key = GitIdentity::sshPublicKeyLine,
         keep = { code, scannedAt ->
@@ -120,7 +122,7 @@ class JoinHomeViewModel(application: android.app.Application, saved: SavedStateH
     override fun onCleared() {
         // The rest needs no screen.
         val state = (flow.step.value as? JoinHomeStep.Joining)?.state
-        if (state is JoinState.Fetching || state is JoinState.Switching) GitSyncScheduler.enqueueSoon(getApplication())
+        if (state is JoinState.Fetching || state is JoinState.Switching || state is JoinState.TooLateToCancel) GitSyncScheduler.enqueueSoon(getApplication())
     }
 
     private suspend fun access(owner: String, repo: String, signIn: Boolean): HomeAccess {
@@ -341,7 +343,7 @@ internal fun JoinHomeContent(
                     step.home.account?.let { Fact("GitHub account", it) } ?: Fact("Server", step.home.server)
                     step.home.homeCode?.let { Fact("Home", it) }
                     Text("Look under the QR code on your computer. If it's somebody else's computer, or they sent you the code, stop here.")
-                    Text(whatYouShare(step.cards))
+                    Text(whatYouShare(step.cards, step.ownSyncs))
                     Button(onClick = onItsMine) { Text("Yes, It's the Same") }
                     TextButton(onClick = onStartOver) { Text("Cancel") }
                 }
@@ -432,7 +434,11 @@ private fun ColumnScope.Joining(
             Text("You can leave this screen. Holder finishes by itself.", style = MaterialTheme.typography.bodySmall)
             TextButton(onClick = onGiveUp) { Text("Cancel") }
         }
-        JoinState.Switching -> Busy("Your cards are here. Finishing…")
+        is JoinState.Switching -> {
+            Busy("Your cards are here. Finishing…")
+            StillTrying(state.trouble)
+            if (state.trouble != null) TextButton(onClick = onGiveUp) { Text("Cancel") }
+        }
         JoinState.Stopping -> Busy("Stopping…")
         JoinState.Joined -> {
             Title("Your Home is here")
@@ -446,6 +452,11 @@ private fun ColumnScope.Joining(
         is JoinState.NotRemoved -> {
             Trouble("That Home couldn't be removed again: ${state.reason}")
             Text("Delete it in your list of projects, or Holder may still finish joining it.")
+            Button(onClick = onDone) { Text("Done") }
+        }
+        JoinState.TooLateToCancel -> {
+            Text("It's too late to cancel. The other devices that share this phone's Home may already know that it moves.")
+            Text("Nothing is lost. Holder finishes the move by itself as soon as it can reach both Homes.")
             Button(onClick = onDone) { Text("Done") }
         }
         // The step before this one shows it.
@@ -464,13 +475,14 @@ internal fun named(people: List<String>): String {
 }
 
 /** The welcome card is one that Holder made. */
-internal fun whatYouShare(cards: Int?): String {
+internal fun whatYouShare(cards: Int?, syncs: Boolean = false): String {
     val what = when {
         cards == null -> "The cards in Home on this phone move to the Home on your computer"
         cards <= 1 -> "Anything in Home on this phone moves to the Home on your computer"
         else -> "The $cards cards in Home on this phone move to the Home on your computer"
     }
-    return "$what, and your computer gets the keys of all your projects here."
+    val others = if (syncs) " If other devices share this phone's Home, they move there too when they next sync." else ""
+    return "$what, and your computer gets the keys of all your projects here.$others"
 }
 
 @Composable
