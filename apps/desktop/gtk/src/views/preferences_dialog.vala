@@ -368,6 +368,7 @@ public class PreferencesDialog : SettingsDialog {
 
     private void switch_app_font(bool custom) {
         AppFont.apply(Gtk.Settings.get_default(), custom, app_font.font_row.title);
+        editor_font_style.follows_app = custom;
         if (settings != null) settings.set_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT, custom);
     }
 

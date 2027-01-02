@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-// The font of everything but the editor, unless that has none of its own: then it's as large as this.
+// The font of everything but the editor. See EditorFontStyle.follows_app for that.
 public class AppFont { // LCOV_EXCL_LINE: declaration-only coverage artifact
     // Outside these, Preferences could be too small or too large to change it back.
     private const int LEAST_POINTS = 8;
@@ -18,9 +18,12 @@ public class AppFont { // LCOV_EXCL_LINE: declaration-only coverage artifact
         var description = Pango.FontDescription.from_string(
             EditorFontStyle.canonical_font_description(font, otherwise)
         );
-        if (!description.get_size_is_absolute()) {
-            description.set_size(description.get_size().clamp(LEAST_POINTS * Pango.SCALE, MOST_POINTS * Pango.SCALE));
-        }
+        // Three points are four pixels.
+        var pixels = description.get_size_is_absolute();
+        var point = pixels ? Pango.SCALE * 4 / 3.0 : Pango.SCALE;
+        var size = ((double) description.get_size()).clamp(LEAST_POINTS * point, MOST_POINTS * point);
+        if (pixels) description.set_absolute_size(size);
+        else description.set_size((int) size);
         return description.to_string();
     }
 }

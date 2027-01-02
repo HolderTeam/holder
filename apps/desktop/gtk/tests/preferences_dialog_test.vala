@@ -288,15 +288,22 @@ private void test_the_app_has_a_font_of_its_own_beside_the_editors() {
     dialog.app_font.picked(Pango.FontDescription.from_string("Cantarell 15"));
     assert(gtk.gtk_font_name == "Cantarell 15");
     assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_APP_FONT) == "Cantarell 15");
-    assert(!editor.enabled);
+    // The editor is as large, until it has a font of its own.
+    assert(!editor.enabled && editor.css().contains("font-size: inherit;"));
+    dialog.editor_font.switch_row.active = true;
+    assert(editor.css().contains("font-size: 11.000pt;"));
+    dialog.editor_font.switch_row.active = false;
+    assert(editor.css().contains("font-size: inherit;"));
 
     // So large that the way back would be out of sight.
     dialog.app_font.picked(Pango.FontDescription.from_string("Cantarell 72"));
     assert(gtk.gtk_font_name == "Cantarell 24" && dialog.app_font.font_row.title == "Cantarell 24");
     dialog.app_font.picked(Pango.FontDescription.from_string("Cantarell 1"));
     assert(gtk.gtk_font_name == "Cantarell 8");
+    assert(HolderLinux.AppFont.usable("Cantarell 200px", usual) == "Cantarell 32px");
 
     dialog.app_font.switch_row.active = false;
+    assert(editor.css() == "");
     assert(gtk.gtk_font_name == usual);
     assert(!settings.get_boolean(HolderLinux.AppSettings.KEY_USE_CUSTOM_APP_FONT));
     assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_APP_FONT) == "Cantarell 8");

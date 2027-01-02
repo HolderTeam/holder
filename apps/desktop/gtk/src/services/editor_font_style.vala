@@ -24,6 +24,16 @@ public class EditorFontStyle : Object {
     private string css_class; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
     public bool enabled { get; private set; default = false; }
+    // Newer versions of libadwaita give monospaced text a size of its own. While the app has a font that
+    // somebody chose, the editor is as large as that, unless it has its own.
+    private bool _follows_app = false;
+    public bool follows_app {
+        get { return _follows_app; }
+        set {
+            _follows_app = value;
+            load_css();
+        }
+    }
     public string font_description { get; private set; default = DEFAULT_FONT_DESCRIPTION; }
 
     public EditorFontStyle(GtkSource.View editor_view) {
@@ -49,12 +59,16 @@ public class EditorFontStyle : Object {
         this.enabled = enabled;
         this.font_description = canonical_font_description(font_description);
 
-        if (!enabled) {
-            provider.load_from_string("");
-            return;
-        }
+        load_css();
+    }
 
-        provider.load_from_string(css_for_font_description(this.font_description, css_class));
+    private void load_css() {
+        provider.load_from_string(css());
+    }
+
+    internal string css() {
+        if (enabled) return css_for_font_description(font_description, css_class);
+        return follows_app ? ".%s { font-size: inherit; }".printf(css_class) : "";
     }
 
     internal static string canonical_font_description(string? value, string otherwise = DEFAULT_FONT_DESCRIPTION) {

@@ -2785,6 +2785,7 @@ public class MainWindow : Adw.ApplicationWindow {
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT),
             settings.get_string(AppSettings.KEY_CUSTOM_APP_FONT)
         );
+        editor_font_style.follows_app = settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT);
         editor_font_style.apply(
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT),
             settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
