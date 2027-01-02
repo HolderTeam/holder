@@ -612,7 +612,10 @@ TEST_CASE("A restored project becomes the real one", "[restored-home][restored-p
     world.arrives();
     CHECK(laptop.titles(garden) == Titles{"Seeds", "Shed", "Pond", "Bench"});
     for (auto* device : {&laptop, &found}) {
-      CHECK(device->read(garden, seeds).content == "broad beans\n\npeas\n\nred kale\n");
+      // Git for Windows is often set to check files out with \r\n.
+      auto text = device->read(garden, seeds).content;
+      std::erase(text, '\r');
+      CHECK(text == "broad beans\n\npeas\n\nred kale\n");
       CHECK(device->read(garden, pond).content == "newts");
       CHECK(device->read(garden, pond).parent_card_id == world.shed);
       CHECK(device->in_trash(world.tools));
