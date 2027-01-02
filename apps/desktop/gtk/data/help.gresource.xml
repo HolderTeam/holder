@@ -30,6 +30,10 @@
     <file alias="16x16/apps/holder-list-bullet-symbolic.svg">data/icons/hicolor/scalable/actions/holder-list-bullet-symbolic.svg</file>
     <file alias="16x16/apps/holder-strikethrough-symbolic.svg">data/icons/hicolor/scalable/actions/holder-strikethrough-symbolic.svg</file>
     <file alias="16x16/apps/holder-list-todo-symbolic.svg">data/icons/hicolor/scalable/actions/holder-list-todo-symbolic.svg</file>
+    <file alias="16x16/apps/holder-list-numbered-symbolic.svg">data/icons/hicolor/scalable/actions/holder-list-numbered-symbolic.svg</file>
+    <file alias="16x16/apps/holder-web-link-symbolic.svg">data/icons/hicolor/scalable/actions/holder-web-link-symbolic.svg</file>
+    <file alias="16x16/apps/holder-quote-symbolic.svg">data/icons/hicolor/scalable/actions/holder-quote-symbolic.svg</file>
+    <file alias="16x16/apps/holder-clear-formatting-symbolic.svg">data/icons/hicolor/scalable/actions/holder-clear-formatting-symbolic.svg</file>
     <!-- Holder's own icon: no icon theme provides an Intelligence/AI glyph. -->
     <file alias="16x16/apps/holder-intelligence-symbolic.svg">data/icons/hicolor/scalable/actions/holder-intelligence-symbolic.svg</file>
     <!-- Theme fallbacks, used only when the active theme lacks the icon: Adwaita has no

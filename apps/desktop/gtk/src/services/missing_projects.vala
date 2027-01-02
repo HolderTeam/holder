@@ -120,6 +120,10 @@ public class UseMyHomeText : Object {
             .printf(why);
     }
 
+    public static string not_yet(string reason) {
+        return "%s\n\nChoose the file again to try once more.".printf(reason);
+    }
+
     public const string DOESNT_SYNC =
         "Nothing was imported, because that file is for a project that doesn't sync yet. On your other device, set up " +
         "syncing for Home, then save a new recovery file and choose that one here.";
