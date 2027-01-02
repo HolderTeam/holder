@@ -32,6 +32,7 @@ from .recovery import operations as recovery_operations
 from .recovery.errors import RecoveryTokenFromAnotherVersion, RecoveryTokenInvalid
 from .resources import operations as resource_operations
 from .runtime import operations as runtime_operations
+from .scripts import operations as script_operations
 from .search import operations as search_operations
 from .text import operations as text_operations
 from .trash import operations as trash_operations
@@ -72,6 +73,7 @@ link_operations.register(contract)
 milestone_operations.register(contract)
 resource_operations.register(contract)
 extraction_operations.register(contract)
+script_operations.register(contract)
 project_operations.register(contract)
 maintenance_operations.register(contract)
 recovery_operations.register(contract)

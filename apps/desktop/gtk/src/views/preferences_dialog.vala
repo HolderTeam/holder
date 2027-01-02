@@ -30,7 +30,8 @@ public class PreferencesDialog : SettingsDialog {
                              Adw.PreferencesPage? languages = null,
                              Adw.PreferencesGroup[] sync_groups = {},
                              Project[] projects = {},
-                             Adw.PreferencesPage? assistant = null) {
+                             Adw.PreferencesPage? assistant = null,
+                             Adw.PreferencesPage? scripts = null) {
         base(PLATFORM == "darwin" ? "Settings" : "Preferences");
         this.projects = projects;
         this.font_picker = font_picker ?? new GtkFontPicker();
@@ -44,6 +45,7 @@ public class PreferencesDialog : SettingsDialog {
         add_category(build_editor_page(), "Display and whitespace");
         if (languages != null) add_category((!) languages, "Translation and scans");
         if (assistant != null) add_category((!) assistant, "Models and services");
+        if (scripts != null) add_category((!) scripts, "Python");
         add_category(build_sync_page(sync_groups), "Safe copies and devices");
         add_category(build_privacy_page(), "Unsaved copies");
     }

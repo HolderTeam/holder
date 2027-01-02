@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, github, history, home, identities, language, links, locations, maintenance, messages,
-// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
-// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+// titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // The daemon's HTTP routes for the contract's operations;
 // contract/generators/daemon/contract_routes.py says how they behave.
@@ -6249,6 +6249,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/translation/primary\\-language$");
       std::regex_match(route_path, route))
     return {"GET", "PUT"};
+  if (static const std::regex route("^/scripts/python$"); std::regex_match(route_path, route))
+    return {"DELETE", "GET"};
   if (static const std::regex route("^/passwords/generate$"); std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/recovery\\-token/import$");
@@ -6316,6 +6318,12 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/home/devices$"); std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/home/invitations$"); std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/scripts/python/install$");
+      std::regex_match(route_path, route))
+    return {"POST"};
+  if (static const std::regex route("^/scripts/python/cancel$");
+      std::regex_match(route_path, route))
     return {"POST"};
   if (static const std::regex route("^/ai/runner/pull$"); std::regex_match(route_path, route))
     return {"POST"};

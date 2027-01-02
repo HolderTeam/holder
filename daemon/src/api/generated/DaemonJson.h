@@ -1,7 +1,7 @@
 // Generated from contract/interface (ai, cards, daemon, documents, errors.py, events, extractions,
 // git, github, history, home, identities, language, links, locations, maintenance, messages,
-// milestones, pagination, planning, projects, recovery, resources, runtime, search, text, titles,
-// trash) by compiler. Do not edit; change the contract, then run make -C contract update.
+// milestones, pagination, planning, projects, recovery, resources, runtime, scripts, search, text,
+// titles, trash) by compiler. Do not edit; change the contract, then run make -C contract update.
 //
 // Complete daemon boundary JSON codecs.
 #pragma once
@@ -981,6 +981,10 @@ template <> struct codec<holder::api::AssetImportRequest> {
 template <> struct codec<holder::api::AssetImportJob> {
   static json encode(const holder::api::AssetImportJob& value);
   static holder::api::AssetImportJob decode(const json& value);
+};
+template <> struct codec<holder::api::ScriptPython> {
+  static json encode(const holder::api::ScriptPython& value);
+  static holder::api::ScriptPython decode(const json& value);
 };
 template <> struct codec<holder::api::OcrPack> {
   static json encode(const holder::api::OcrPack& value);
@@ -8588,6 +8592,65 @@ inline holder::api::AssetImportJob codec<holder::api::AssetImportJob>::decode(co
     throw std::invalid_argument("link_created must be a boolean");
   if (value.contains("link_created")) {
     result.link_created = decode_field<bool>(value.at("link_created"), "link_created");
+  }
+  if (!value.contains("error")) throw std::invalid_argument("error must be a string");
+  if (value.contains("error")) {
+    if (value.at("error").is_null()) {
+      result.error.reset();
+    } else {
+      result.error = check_text(
+          decode_field<std::string>(value.at("error"), "error"),
+          "error",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptPython>::encode(const holder::api::ScriptPython& value) {
+  json result = json::object();
+  result["version"] = codec<std::string>::encode(value.version);
+  result["download_bytes"] = codec<long long>::encode(value.download_bytes);
+  result["status"] = codec<std::string>::encode(value.status);
+  result["received_bytes"] = codec<long long>::encode(value.received_bytes);
+  result["error"] = value.error ? codec<std::string>::encode(*value.error) : json(nullptr);
+  return result;
+}
+inline holder::api::ScriptPython codec<holder::api::ScriptPython>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "version" && it.key() != "download_bytes" && it.key() != "status" &&
+        it.key() != "received_bytes" && it.key() != "error")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptPython result{};
+  if (!value.contains("version")) throw std::invalid_argument("version must be a string");
+  if (value.contains("version")) {
+    result.version = check_text(
+        decode_field<std::string>(value.at("version"), "version"),
+        "version",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("download_bytes"))
+    throw std::invalid_argument("download_bytes must be an integer");
+  if (value.contains("download_bytes")) {
+    result.download_bytes = decode_field<long long>(value.at("download_bytes"), "download_bytes");
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"available", "installing", "installed", "failed", "unsupported"}
+    );
+  }
+  if (!value.contains("received_bytes"))
+    throw std::invalid_argument("received_bytes must be an integer");
+  if (value.contains("received_bytes")) {
+    result.received_bytes = decode_field<long long>(value.at("received_bytes"), "received_bytes");
   }
   if (!value.contains("error")) throw std::invalid_argument("error must be a string");
   if (value.contains("error")) {

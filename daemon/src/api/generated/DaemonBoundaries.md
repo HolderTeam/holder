@@ -121,6 +121,10 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
+| `get_script_python` | `GET /scripts/python` | `holder::api::get_script_python` | script_python |
+| `install_script_python` | `POST /scripts/python/install` | `holder::api::install_script_python` | script_python |
+| `cancel_script_python_install` | `POST /scripts/python/cancel` | `holder::api::cancel_script_python_install` | script_python |
+| `remove_script_python` | `DELETE /scripts/python` | `holder::api::remove_script_python` | script_python |
 | `list_ocr_packs` | `GET /ocr-packs` | `holder::api::list_ocr_packs` |  |
 | `install_ocr_pack` | `POST /ocr-packs/{pack_id}/install` | `holder::api::install_ocr_pack` |  |
 | `list_translation_packs` | `GET /translation-packs` | `holder::api::list_translation_packs` | translation_jobs |

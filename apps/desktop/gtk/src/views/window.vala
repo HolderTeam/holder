@@ -2199,6 +2199,7 @@ public class MainWindow : Adw.ApplicationWindow {
         }
         ai_panel.set_api_client(api_client);
         workspace.languages.set_api_client(api_client as ILanguagePackApi);
+        workspace.scripts.set_api_client(api_client as IScriptPythonApi);
         guided_setup.set_api_client(api_client);
         sync_overview.set_api_client(api_client);
         new_project_sync.set_api_client(api_client);
@@ -2939,7 +2940,8 @@ public class MainWindow : Adw.ApplicationWindow {
             workspace.languages.page,
             { safe_group, devices_group, projects_group },
             listed_projects(),
-            ai_panel.settings.page
+            ai_panel.settings.page,
+            workspace.scripts.page
         );
         devices_group.said.connect(dialog.show_toast);
         dialog.inline_image_previews_changed.connect((enabled) => {
@@ -2955,6 +2957,8 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.languages.rows_changed.connect(dialog.search_again);
         workspace.languages.show_projects(listed_projects());
         workspace.languages.load();
+        workspace.scripts.said.connect(dialog.show_message);
+        workspace.scripts.load();
         ai_panel.settings.rows_changed.connect(dialog.search_again);
         ai_panel.settings.show_projects(listed_projects());
         ai_panel.settings.refresh.begin();
