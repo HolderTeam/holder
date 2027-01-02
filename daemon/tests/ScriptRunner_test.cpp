@@ -1,8 +1,10 @@
+#include "core/ActivityTracker.h"
 #include "http_test_helpers.h"
 #include "scripts/ScriptRunner.h"
 #include "scripts/ScriptText.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include <chrono>
 #include <fstream>
@@ -183,6 +185,82 @@ TEST_CASE("How a script's run ended is kept", "[scripts]") {
     CHECK(runner->find(id)->status == "interrupted");
     CHECK(runner->runs("project", "card").size() == 1);
   }
+}
+
+TEST_CASE("What a script prints has a limit, and can always be shown", "[scripts]") {
+  Fixture f;
+  const auto runner = f.open();
+  const auto start = [&](std::string code) {
+    f.script.code = std::move(code);
+    runner->allow(f.script);
+    return runner->run(f.script).run_id;
+  };
+  SECTION("when it never ends") {
+    const auto id = start("trap '' TERM; yes 'a line that is printed again and again'");
+    CHECK(f.ends(*runner, id) == "failed");
+    CHECK(
+        std::filesystem::file_size(f.dir / "scripts/runs" / id / "output.txt") < 11 * 1024 * 1024
+    );
+    CHECK(runner->output(id).ends_with("Holder stops scripts that print more than 10 MB.\n"));
+  }
+  SECTION("when it isn't text, or is cut inside a character") {
+    auto id = start("printf 'a\\377b'");
+    f.ends(*runner, id);
+    CHECK(
+        runner->output(id) == "a\xEF\xBF\xBD"
+                              "b"
+    );
+    id = start("printf x; yes '\xC3\xBC\xC3\xBC' | head -n 20000 | tr -d '\\n'; printf '\\n'");
+    CHECK(f.ends(*runner, id) == "finished");
+    CHECK_NOTHROW(nlohmann::json(runner->output(id)).dump());
+    CHECK(runner->output(id).starts_with("\xC3\xBC"));
+    CHECK(runner->output(id).ends_with("\xC3\xBC\n"));
+  }
+}
+
+TEST_CASE("Holder stays while a script runs", "[scripts]") {
+  Fixture f;
+  const auto runner = f.open();
+  const auto before = holder::core::activity().active();
+  f.script.code = "echo started; sleep 60";
+  runner->allow(f.script);
+  const auto id = runner->run(f.script).run_id;
+  CHECK(holder::core::activity().active() == before + 1);
+  runner->stop(id);
+  CHECK(f.ends(*runner, id) == "stopped");
+  CHECK(holder::core::activity().active() == before);
+}
+
+TEST_CASE("A script is Python's main module", "[scripts]") {
+  Fixture f;
+  f.python = "/usr/bin/python3";
+  if (!std::filesystem::exists(f.python)) SKIP("There is no Python here.");
+  const auto runner = f.open();
+  const auto run = [&](std::string code) {
+    f.script.code = std::move(code);
+    runner->allow(f.script);
+    const auto id = runner->run(f.script).run_id;
+    f.ends(*runner, id);
+    return runner->output(id);
+  };
+  // Each helper process loads the script, and must not do its work again.
+  CHECK(run(R"(import multiprocessing, pickle
+
+class Point:
+    pass
+
+def double(number):
+    return number * 2
+
+if __name__ == "__main__":
+    print("once", PROJECT, type(pickle.loads(pickle.dumps(Point()))).__name__)
+    with multiprocessing.get_context("spawn").Pool(2) as pool:
+        print(pool.map(double, [1, 2, 3]))
+)") == "once None Point\n[2, 4, 6]\n");
+  const auto wrong = run("def f():\n    return 1 / 0\n\nf()\n");
+  CHECK(wrong.starts_with("Traceback"));
+  CHECK(wrong.find("File \"script.py\", line 4") != std::string::npos);
+  CHECK(wrong.find("start.py") == std::string::npos);
 }
 
 TEST_CASE("A script can't run without Python", "[scripts]") {

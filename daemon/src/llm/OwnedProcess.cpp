@@ -147,7 +147,8 @@ struct AsAFamily {
   on_exec_setup(Launcher&, const bp::filesystem::path&, const char* const*&) const {
     (void)setpgid(0, 0); // so that they can all be ended together
 #ifdef __linux__
-    (void)prctl(PR_SET_PDEATHSIG, SIGTERM); // also if Holder crashes
+    // Also if Holder crashes. macOS has nothing like it, so there the program goes on then.
+    (void)prctl(PR_SET_PDEATHSIG, SIGTERM);
     if (getppid() != holder) _exit(1); // it already has
 #endif
     return {};
@@ -214,6 +215,12 @@ OwnedProcess::OwnedProcess(
     if (setup.ended) {
       while (!changed_.wait_for(lock, std::chrono::milliseconds(50), asked)) {
         if (!process->running(ignored)) break;
+        std::error_code unknown;
+        if (setup.most_output > 0 &&
+            std::filesystem::file_size(setup.output, unknown) > setup.most_output && !unknown) {
+          family.make(*process);
+          break;
+        }
       }
     } else {
       changed_.wait(lock, asked);

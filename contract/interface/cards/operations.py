@@ -379,8 +379,8 @@ def register(contract: Contract) -> None:
         with the Assistant stay behind, and so does text read from an attached file, which can be read again.
 
         Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the project has
-        nowhere to keep it or several places and location_id doesn't say which, or when a conversation with the
-        Assistant is among the cards. Moving a card to the project it is in is an InvalidMove.
+        nowhere to keep it or several places and location_id doesn't say which, or when a script or a
+        conversation with the Assistant is among the cards. Moving a card to the project it is in is an InvalidMove.
         """
 
     @contract.route("PUT", "/projects/{project_id}/cards/{card_id}/tags/{tag}",

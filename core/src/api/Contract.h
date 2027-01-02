@@ -3614,8 +3614,8 @@ Card move_card(
 ///
 /// Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
 /// project has nowhere to keep it or several places and location_id doesn't say which, or when a
-/// conversation with the Assistant is among the cards. Moving a card to the project it is in is an
-/// InvalidMove.
+/// script or a conversation with the Assistant is among the cards. Moving a card to the project it
+/// is in is an InvalidMove.
 /// @throws NotFound, Conflict, InvalidMove, KeyringUnavailable, KeyMissing, DataCorrupted,
 /// RepositoryLocked
 CardsMoved move_card_to_project(

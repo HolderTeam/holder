@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <mutex>
@@ -16,6 +17,8 @@ namespace holder::llm {
 struct ProcessSetup {
   // Gets everything it prints. Without one, that goes where Holder's own output goes.
   std::filesystem::path output;
+  // It is made to end, without being asked, soon after it has printed more bytes. 0 is no limit.
+  std::uintmax_t most_output = 0;
   std::filesystem::path folder;
   // Added to Holder's own.
   std::vector<std::pair<std::string, std::string>> environment;

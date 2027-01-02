@@ -4920,10 +4920,10 @@ int holder_move_card(
  *
  * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
  * project has nowhere to keep it or several places and location_id doesn't say which, or when a
- * conversation with the Assistant is among the cards. Moving a card to the project it is in is an
- * InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_INVALID_MOVE,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
- * HOLDER_ERROR_REPOSITORY_LOCKED.
+ * script or a conversation with the Assistant is among the cards. Moving a card to the project it
+ * is in is an InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_move_card_to_project(
     holder_context* context,

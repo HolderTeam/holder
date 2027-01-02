@@ -1,5 +1,6 @@
 #include "scripts/ScriptRunner.h"
 
+#include "core/ActivityTracker.h"
 #include "llm/OwnedProcess.h"
 
 #include <nlohmann/json.hpp>
@@ -20,31 +21,40 @@ using nlohmann::json;
 constexpr std::size_t kRunsKept = 50; // of each script
 // Lets the script's `Holder()` find the Holder that started it, with the run's own key instead of
 // the person's. The key isn't left where the programs a script starts would get it too.
-constexpr std::string_view kStart = R"(import os, sys, traceback
+// The script is the main module itself, so that pickle finds its classes, and a helper process that
+// Python starts for it loads the script instead of this file.
+constexpr std::string_view kStart = R"(def start():
+    import os, sys, traceback
 
-url, key = os.environ.pop("HOLDER_RUN_URL", None), os.environ.pop("HOLDER_RUN_KEY", None)
-if url and key:
-    from holder import Holder
+    url, key = os.environ.pop("HOLDER_RUN_URL", None), os.environ.pop("HOLDER_RUN_KEY", None)
+    if url and key:
+        from holder import Holder
 
-    connect = Holder.__init__
+        connect = Holder.__init__
 
-    def connect_as_run(self, *, url=url, token=key, **options):
-        connect(self, url=url, token=token, **options)
+        def connect_as_run(self, *, url=url, token=key, **options):
+            connect(self, url=url, token=token, **options)
 
-    Holder.__init__ = connect_as_run
+        Holder.__init__ = connect_as_run
 
-sys.argv = ["script.py"]
-with open("script.py", encoding="utf-8") as file:
-    code = file.read()
-own = {"__name__": "__main__", "PROJECT": os.environ.get("HOLDER_RUN_PROJECT")}
-try:
-    exec(compile(code, "script.py", "exec"), own)
-except Exception as error:
-    # Without the lines of this file, which aren't the script's.
-    traceback.print_exception(error.with_traceback(error.__traceback__.tb_next))
-    sys.exit(1)
+    sys.argv = ["script.py"]
+    with open("script.py", encoding="utf-8") as file:
+        code = file.read()
+    main = sys.modules["__main__"].__dict__
+    del main["start"]
+    main.update(__file__=os.path.abspath("script.py"), PROJECT=os.environ.get("HOLDER_RUN_PROJECT"))
+    try:
+        exec(compile(code, "script.py", "exec"), main)
+    except Exception as error:
+        # Without the lines of this file, which aren't the script's.
+        traceback.print_exception(error.with_traceback(error.__traceback__.tb_next))
+        sys.exit(1)
+
+
+start()
 )";
 constexpr std::streamoff kOutputShown = 64 * 1024;
+constexpr std::uintmax_t kMostOutput = 10 * 1024 * 1024;
 
 // These become file names.
 const std::string& safe(const std::string& id) {
@@ -63,6 +73,12 @@ std::string read(const fs::path& path, std::streamoff at_most = -1) {
     file.seekg(std::max<std::streamoff>(0, file.tellg() - at_most));
   }
   return {std::istreambuf_iterator<char>(file), {}};
+}
+
+// Programs can print anything, and a part of it can begin inside a character.
+std::string readable(const std::string& text) {
+  const auto repaired = json(text).dump(-1, ' ', false, json::error_handler_t::replace);
+  return json::parse(repaired).get<std::string>();
 }
 
 // Whole or not at all: half a permission must never count.
@@ -114,6 +130,8 @@ ScriptRun load(const fs::path& folder) {
 
 struct ScriptRunner::Running {
   bool stopped = false;
+  // Holder's window can close meanwhile, and the script still finishes.
+  std::optional<holder::core::ActivityTracker::Scope> activity = holder::core::activity().begin();
   // Its thread reports to this object, so it is only let go of outside the lock.
   std::unique_ptr<holder::llm::OwnedProcess> process;
 };
@@ -218,6 +236,7 @@ ScriptRun ScriptRunner::run(const Script& script) {
 
   holder::llm::ProcessSetup setup;
   setup.output = folder / "output.txt";
+  setup.most_output = kMostOutput;
   setup.folder = folder;
   setup.environment = host_.environment(run);
   setup.environment.emplace_back("PYTHONIOENCODING", "utf-8");
@@ -258,17 +277,25 @@ ScriptRun ScriptRunner::run(const Script& script) {
 void ScriptRunner::ended(const std::string& run_id, int exit_code) {
   const std::lock_guard lock(mutex_);
   auto& run = runs_.at(run_id);
-  const auto& running = *running_.at(run_id);
+  auto& running = *running_.at(run_id);
   run.ended_at = host_.now();
   run.status = stopping_         ? "interrupted"
                : running.stopped ? "stopped"
                : exit_code == 0  ? "finished"
                                  : "failed";
   try {
+    const auto output = run_folder(run_id) / "output.txt";
+    if (fs::file_size(output) > kMostOutput) {
+      fs::resize_file(output, kMostOutput);
+      std::ofstream(output, std::ios::binary | std::ios::app)
+          << (exit_code == 0 ? "\n\nIt printed more than 10 MB. The rest isn't kept.\n"
+                             : "\n\nHolder stops scripts that print more than 10 MB.\n");
+    }
     save(run_folder(run_id), run);
   } catch (const std::exception& error) {
     spdlog::warn("Could not record how a script ended: {}", error.what());
   }
+  running.activity.reset();
 }
 
 void ScriptRunner::forget_old(const Script& script) {
@@ -322,7 +349,15 @@ std::vector<ScriptRun> ScriptRunner::runs(const std::string& project_id, const s
 }
 
 std::string ScriptRunner::output(const std::string& run_id) const {
-  return read(run_folder(run_id) / "output.txt", kOutputShown);
+  auto text = read(run_folder(run_id) / "output.txt", kOutputShown);
+  if (text.size() == static_cast<std::size_t>(kOutputShown)) {
+    // It probably begins further on in the file, perhaps inside a character.
+    const auto whole = std::ranges::find_if(text, [](char c) {
+      return (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+    });
+    text.erase(text.begin(), whole);
+  }
+  return readable(text);
 }
 
 std::string ScriptRunner::code(const std::string& run_id) const {

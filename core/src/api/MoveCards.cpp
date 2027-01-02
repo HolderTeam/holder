@@ -10,6 +10,7 @@
 #include "card/CardReferenceResolver.h"
 #include "card/CardRepo.h"
 #include "card/CardStore.h"
+#include "card/CardTypes.h"
 #include "card/LinkRepo.h"
 #include "git/RepoLocks.h"
 #include "identity/IdentityStore.h"
@@ -84,6 +85,8 @@ BatchCardInput read_leaving(
     const std::optional<std::string>& parent,
     Leaving& leaving
 ) {
+  if (card.card_type == holder::card::kScriptCardType)
+    throw Conflict("a script can't move to another project");
   if (card.card_type)
     throw Conflict("a conversation with the Assistant can't move to another project");
   const auto raw = holder::core::RealFs().read_file(
