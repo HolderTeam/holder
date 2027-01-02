@@ -355,7 +355,8 @@ std::map<std::string, std::string> CardStore::create_batch(
     const std::string& commit_message,
     const std::map<std::string, std::string>& resource_id_remap,
     const std::map<std::string, std::string>& identity_id_remap,
-    const std::map<std::string, std::string>& card_ids
+    const std::map<std::string, std::string>& card_ids,
+    const std::map<std::string, std::string>& parents_here
 ) {
   const auto project = require_project(project_id);
   auto operation = git_->lock_operation(project.root_path);
@@ -420,7 +421,12 @@ std::map<std::string, std::string> CardStore::create_batch(
     card.title = item.title;
     card.card_type = item.card_type;
     card.rel_path = holder::core::card_rel_path(card.card_id);
-    if (parents[index]) card.parent_card_id = id_remap.at(*parents[index]);
+    if (parents[index]) {
+      card.parent_card_id = id_remap.at(*parents[index]);
+    } else if (const auto& parent = placements[index].parent_card_id;
+               parent && parents_here.contains(*parent)) {
+      card.parent_card_id = parents_here.at(*parent);
+    }
     card.created_at = item.created_at;
     card.updated_at = item.updated_at;
     if (placements[index].sort_key) {
