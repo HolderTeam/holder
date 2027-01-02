@@ -152,6 +152,7 @@ add_executable(holder_daemon_tests
   HttpGitHub_test.cpp
   HttpHomeInvitations_test.cpp
   PythonInstall_test.cpp
+  ScriptRunner_test.cpp
   HolderCtlDownload_test.cpp
   HolderCtlExport_test.cpp
   HolderCtlEnsure_test.cpp
@@ -252,6 +253,8 @@ add_executable(holder_daemon_tests
   ../src/api/OcrPacks.cpp
   ../src/api/ScriptPythonRoutes.cpp
   ../src/scripts/PythonInstall.cpp
+  ../src/scripts/ScriptRunner.cpp
+  ../src/scripts/ScriptText.cpp
   ../src/api/support/VerifiedDownload.cpp
   ../src/translation/TranslationPreview.cpp
   ../src/translation/BackgroundPdfTranslation.cpp

@@ -1,11 +1,18 @@
 #include "llm/OwnedProcess.h"
 
 #include <boost/asio/io_context.hpp>
+#include <boost/process/v2/environment.hpp>
 #include <boost/process/v2/process.hpp>
+#include <boost/process/v2/start_dir.hpp>
+#include <boost/process/v2/stdio.hpp>
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
+#include <cstdio>
 #include <future>
+#include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 #ifdef _WIN32
@@ -24,6 +31,57 @@ namespace holder::llm {
 namespace {
 
 namespace bp = boost::process::v2;
+
+struct CloseFile {
+  void operator()(std::FILE* file) const { (void)std::fclose(file); }
+};
+using File = std::unique_ptr<std::FILE, CloseFile>;
+
+File open_output(const std::filesystem::path& path) {
+#ifdef _WIN32
+  File file(_wfopen(path.c_str(), L"ab"));
+#else
+  File file(std::fopen(path.c_str(), "ab"));
+#endif
+  if (!file) throw std::runtime_error("Could not open the file for a program's output");
+  return file;
+}
+
+std::vector<bp::environment::key_value_pair> environment_with(const ProcessSetup& setup) {
+  std::vector<bp::environment::key_value_pair> all;
+  for (const auto& known : bp::environment::current()) {
+    const auto pair = bp::environment::key_value_pair(known);
+    const bool replaced = std::ranges::any_of(setup.environment, [&](const auto& added) {
+      return bp::environment::key(added.first) == pair.key();
+    });
+    if (!replaced) all.push_back(pair);
+  }
+  for (const auto& [key, value] : setup.environment)
+    all.emplace_back(bp::environment::key(key), bp::environment::value(value));
+  return all;
+}
+
+// How to start it in its own family, and with the setup if there is any.
+template <typename... Family>
+bp::process launch(
+    boost::asio::io_context& context,
+    const bp::filesystem::path& program,
+    const std::vector<std::string>& arguments,
+    const ProcessSetup& setup,
+    Family&&... family
+) {
+  if (setup.output.empty()) return bp::process(context, program, arguments, family...);
+  const auto output = open_output(setup.output);
+  return bp::process(
+      context,
+      program,
+      arguments,
+      bp::process_stdio{nullptr, output.get(), output.get()},
+      bp::process_start_dir(bp::filesystem::path(setup.folder.native())),
+      bp::process_environment(environment_with(setup)),
+      family...
+  );
+}
 
 #ifdef _WIN32
 
@@ -47,13 +105,15 @@ class Family {
   bp::process start(
       boost::asio::io_context& context,
       const bp::filesystem::path& program,
-      const std::vector<std::string>& arguments
+      const std::vector<std::string>& arguments,
+      const ProcessSetup& setup
   ) {
     // Holder has no console, so Ollama would open a window for one.
-    bp::process process(
+    auto process = launch(
         context,
         program,
         arguments,
+        setup,
         bp::windows::process_creation_flags<CREATE_NO_WINDOW>{}
     );
     if (!job_ || !AssignProcessToJobObject(job_, process.native_handle())) {
@@ -99,9 +159,10 @@ class Family {
   bp::process start(
       boost::asio::io_context& context,
       const bp::filesystem::path& program,
-      const std::vector<std::string>& arguments
+      const std::vector<std::string>& arguments,
+      const ProcessSetup& setup
   ) {
-    return bp::process(context, program, arguments, AsAFamily{getpid()});
+    return launch(context, program, arguments, setup, AsAFamily{getpid()});
   }
 
   void ask(bp::process& process) { (void)::kill(process.id(), SIGTERM); }
@@ -121,29 +182,44 @@ class Family {
 OwnedProcess::OwnedProcess(
     const std::filesystem::path& program,
     std::vector<std::string> arguments,
-    std::chrono::milliseconds patience
+    std::chrono::milliseconds patience,
+    ProcessSetup setup
 ) {
   std::promise<void> started;
   auto outcome = started.get_future();
-  owner_ = std::thread([this, program, arguments = std::move(arguments), patience, &started] {
+  owner_ = std::thread([this,
+                        program,
+                        arguments = std::move(arguments),
+                        patience,
+                        setup = std::move(setup),
+                        &started] {
     boost::asio::io_context context;
     Family family;
     std::optional<bp::process> process;
     try {
-      process.emplace(family.start(context, bp::filesystem::path(program.native()), arguments));
+      process.emplace(
+          family.start(context, bp::filesystem::path(program.native()), arguments, setup)
+      );
     } catch (...) {
       started.set_exception(std::current_exception());
       return;
     }
     started.set_value();
 
+    boost::system::error_code ignored;
     std::unique_lock lock(mu_);
-    changed_.wait(lock, [this] {
+    const auto asked = [this] {
       return end_;
-    });
+    };
+    if (setup.ended) {
+      while (!changed_.wait_for(lock, std::chrono::milliseconds(50), asked)) {
+        if (!process->running(ignored)) break;
+      }
+    } else {
+      changed_.wait(lock, asked);
+    }
     lock.unlock();
 
-    boost::system::error_code ignored;
     if (process->running(ignored)) family.ask(*process);
     const auto until = std::chrono::steady_clock::now() + patience;
     while (process->running(ignored)) {
@@ -155,6 +231,7 @@ OwnedProcess::OwnedProcess(
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
     family.end_the_rest(*process);
+    if (setup.ended) setup.ended(process->exit_code());
   });
   try {
     outcome.get();
@@ -164,12 +241,16 @@ OwnedProcess::OwnedProcess(
   }
 }
 
-OwnedProcess::~OwnedProcess() {
+void OwnedProcess::end() {
   {
     std::lock_guard lock(mu_);
     end_ = true;
   }
   changed_.notify_all();
+}
+
+OwnedProcess::~OwnedProcess() {
+  end();
   owner_.join();
 }
 

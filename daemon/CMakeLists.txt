@@ -674,6 +674,8 @@ target_sources(holderd PRIVATE src/translation/MosesBpe.cpp
   src/translation/NativeTranslation.cpp
   src/translation/NativeTranslationPacks.cpp
   src/scripts/PythonInstall.cpp
+  src/scripts/ScriptRunner.cpp
+  src/scripts/ScriptText.cpp
   src/text/IcuTextSegmenter.cpp)
 target_include_directories(holderd SYSTEM PRIVATE "${HOLDER_SENTENCEPIECE_INCLUDE_DIR}")
 set_property(SOURCE src/translation/NativeTranslation.cpp APPEND PROPERTY
