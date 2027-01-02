@@ -83,7 +83,6 @@ public class WorkspacePane : Object {
     private Gtk.Paned place_split; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private SizeReporter place_area; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private int place_area_height = 0;
-    private bool place_and_card_fitted = false;
     private bool placing_card = false;
 
     public signal void place_changed();
@@ -233,19 +232,11 @@ public class WorkspacePane : Object {
         place_changed();
     }
 
-    private bool place_and_card_fit() {
-        var page = content_stack.get_visible_child();
-        int least = 0;
-        // Not the stack itself, which needs nothing while it's hidden.
-        if (page != null) ((!) page).measure(Gtk.Orientation.VERTICAL, -1, out least, null, null, null);
-        return WorkspaceLayout.place_and_card_fit(place_area_height, least);
-    }
-
     private void on_place_area_resizing(int height) {
-        var fitted = place_and_card_fitted;
+        var fitted = WorkspaceLayout.place_and_card_fit(place_area_height);
         place_area_height = height;
         if (card_in_view) place_card();
-        if (fitted == place_and_card_fit()) return;
+        if (fitted == WorkspaceLayout.place_and_card_fit(height)) return;
         // Showing or hiding the card needs another layout, which can't be asked for during this one.
         Idle.add(() => {
             var before = card_in_view;
@@ -259,7 +250,7 @@ public class WorkspacePane : Object {
     // Somebody may be writing in the card, so it's the place that goes when there's no room for both.
     // It only steps aside: it's back as it was when there is, and what is open below stays too.
     private void make_room_for_card() {
-        if (place_and_card_fit()) {
+        if (WorkspaceLayout.place_and_card_fit(place_area_height)) {
             if (waiting_place != null && open_place == null && place_pinned) {
                 open_place = waiting_place;
                 waiting_place = null;
@@ -290,7 +281,7 @@ public class WorkspacePane : Object {
 
     // What is only about a card has nothing to do beside a place, unless the card is there too.
     private void arrange_place() {
-        var fits = place_and_card_fitted = place_and_card_fit();
+        var fits = WorkspaceLayout.place_and_card_fit(place_area_height);
         card_in_view = open_place != null && place_pinned && fits;
         toolbox.places.set_pinned(place_pinned, fits);
         toolbox.places.widget.set_visible(open_place != null);

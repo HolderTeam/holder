@@ -67,9 +67,6 @@ private void test_card_details_width() {
 private void test_a_place_above_the_card() {
     assert(!HolderLinux.WorkspaceLayout.place_and_card_fit(439));
     assert(HolderLinux.WorkspaceLayout.place_and_card_fit(440));
-    // A card page with large text.
-    assert(!HolderLinux.WorkspaceLayout.place_and_card_fit(555, 336));
-    assert(HolderLinux.WorkspaceLayout.place_and_card_fit(556, 336));
     assert(HolderLinux.WorkspaceLayout.place_height(1000, 0.4) == 400);
     // Neither gets too little to use.
     assert(HolderLinux.WorkspaceLayout.place_height(1000, 0.1) == 220);
