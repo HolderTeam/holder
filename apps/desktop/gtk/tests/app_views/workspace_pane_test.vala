@@ -133,6 +133,24 @@ private void test_the_header_buttons_raise_their_requests() {
     f.destroy();
 }
 
+private int narrowest(Gtk.Widget widget) {
+    int width;
+    widget.measure(Gtk.Orientation.HORIZONTAL, -1, out width, null, null, null);
+    return width;
+}
+
+private void test_a_long_title_does_not_widen_the_window() {
+    var f = new RecordingWorkspace();
+    f.workspace.set_window_title_text("Short");
+    var before = narrowest(f.workspace.widget);
+    var title = string.nfill(300, 'm');
+    f.workspace.set_window_title_text(title);
+    assert(narrowest(f.workspace.widget) <= before);
+    // The whole title is still there to be read.
+    assert(((!) av_find_label(f.workspace.widget, title)).get_tooltip_text() == title);
+    f.destroy();
+}
+
 private void test_the_search_and_editor_toggles_hide_their_parts() {
     var f = new RecordingWorkspace();
     var search_row = (!) f.workspace.search_entry.get_parent();
@@ -911,6 +929,7 @@ private void test_search_results_list_their_titles_and_snippets() {
 
 internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/header_buttons", test_the_header_buttons_raise_their_requests);
+    av_add_test("/app_views/workspace/long_title", test_a_long_title_does_not_widen_the_window);
     av_add_test("/app_views/workspace/search_and_editor_toggles", test_the_search_and_editor_toggles_hide_their_parts);
     av_add_test("/app_views/workspace/app_message", test_an_app_message_offers_troubleshooting);
     av_add_test("/app_views/workspace/search_entry", test_the_search_entry_raises_its_requests);

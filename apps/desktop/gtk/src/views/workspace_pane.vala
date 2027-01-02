@@ -111,6 +111,7 @@ public class WorkspacePane : Object {
 
     public void set_window_title_text(string title_text) {
         title_label.set_text(title_text);
+        title_label.set_tooltip_text(title_text);
     }
 
     public void set_save_state_text(string text) {
@@ -634,7 +635,7 @@ public class WorkspacePane : Object {
         var outer = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
 
         var header = new Adw.HeaderBar();
-        title_label = new Gtk.Label("Editor");
+        title_label = new Gtk.Label("Editor") { ellipsize = Pango.EllipsizeMode.END };
         save_state_label = new Gtk.Label("");
         save_state_label.add_css_class("caption");
         save_state_label.add_css_class("dim-label");
