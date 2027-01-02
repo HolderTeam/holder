@@ -4701,6 +4701,7 @@ test('holder-gtk-milestones-tool-view-tests', milestones_tool_view_test_exe)
 scripts_tool_view_test_exe = executable(
   'holder-gtk-scripts-tool-view-tests',
   [
+    'tests/support/gtk_warnings.vala',
     'tests/support/test_utils.vala',
     'src/models/server.vala',
     'src/models/project.vala',

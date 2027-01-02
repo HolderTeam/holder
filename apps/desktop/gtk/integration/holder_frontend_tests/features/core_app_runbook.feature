@@ -147,6 +147,11 @@ Feature: Core app run book
     When I press "Run" in the project's place
     Then I should see place content "Scripts Need Python"
     When I press "Not Now" in the project's place
+    And I open the project place "Flowboard"
+    And I search cards for "what the script does"
+    Then I should see search result "New Script"
+    When I open sidebar card "New Script"
+    Then I should see place content "Holder asks before it runs for the first time."
 
   Scenario: Walk the project's places
     Given the Holder frontend is running

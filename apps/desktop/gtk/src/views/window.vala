@@ -1105,6 +1105,11 @@ public class MainWindow : Adw.ApplicationWindow {
             open_chat_search_result.begin((!) result, serial);
             return;
         }
+        if (result != null && ((!) result).card_type == "script") {
+            workspace.show_place("scripts");
+            toolbox.scripts_tool.open_script(((!) result).card_id);
+            return;
+        }
         selection_intent_orchestrator.on_search_result_activation.begin(position);
     }
 

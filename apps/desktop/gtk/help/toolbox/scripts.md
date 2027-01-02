@@ -14,8 +14,14 @@ Open the script and press **Run**. The first time, Holder asks whether to allow 
 
 If you change the code of an allowed script on its page, you can run it right away. If the code changes in any other way, such as on another device, Holder shows you what is different and asks again. What you allow stays on this computer. It doesn't travel with the project.
 
-You can go on working while a script runs. If you press **Stop**, what it has already done stays.
+You can go on working while a script runs. If you close Holder, the script still finishes. If you press **Stop**, what it has already done stays.
+
+Holder stops a script that prints more than 10 MB.
+
+If a script uses several processes, put its work under `if __name__ == "__main__":`. The other processes don't have `PROJECT`, so pass it to them.
 
 ## Seeing what it did
 
-Each run is listed under **Runs**, with what the script printed and the code that ran. Runs are kept on this computer only.
+Each run is listed under **Runs**, with what the script printed and the code that ran. The latest 50 runs of each script are kept, on this computer only.
+
+If a script saves files, give it a full path, such as `/home/me/result.csv`. What it saves with just a name lands in the run's own folder, and is deleted along with that run.

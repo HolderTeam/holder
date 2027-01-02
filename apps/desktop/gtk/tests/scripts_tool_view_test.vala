@@ -507,6 +507,7 @@ private void test_times_and_changes_in_words() {
 
 int main(string[] args) {
     Test.init(ref args);
+    fail_on_warnings();
     Adw.init();
     HolderLinux.ScriptRuns.look_again_ms = 50;
     Test.add_func("/scripts/listed-and-opened", test_scripts_are_listed_and_opened);
