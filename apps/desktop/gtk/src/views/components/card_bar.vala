@@ -39,7 +39,7 @@ internal class CardBar : Gtk.Box {
         add_button("Strikethrough", icon("holder-strikethrough-symbolic"), Gdk.Key.x, true);
         add_button("Heading", text_face("H"), Gdk.Key.slash);
         add_button("Link to a card", text_face("[[ ]]"), Gdk.Key.l);
-        add_button("Web link", icon("holder-web-link-symbolic"), Gdk.Key.k);
+        add_button("Web link…", icon("holder-web-link-symbolic"), Gdk.Key.k);
         add_button("Bullet list", icon("holder-list-bullet-symbolic"), Gdk.Key.@8, true);
         add_button("Numbered list", icon("holder-list-numbered-symbolic"), Gdk.Key.@7, true);
         add_button("To-do list", icon("holder-list-todo-symbolic"), Gdk.Key.@9, true);
