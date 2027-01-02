@@ -75,4 +75,11 @@ std::optional<std::string> own_home_folder(holder::platform::Db& db);
 // it here yet. Its cards can't be read into the database until then.
 bool shares_cards_with_own_home(holder::platform::Db& db, const holder::model::Project& project);
 
+// Whether [project] is a Home that this device's own one has cards of, from a backup. They can't be
+// read into the database either, until the person makes it this device's Home.
+bool has_cards_restored_here(holder::platform::Db& db, const holder::model::Project& project);
+
+// Whether either is so, for a database that is still being made. [own] is this device's own Home.
+bool waits_for_own_home(const holder::model::Project& project, const holder::model::Project& own);
+
 } // namespace holder::home

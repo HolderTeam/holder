@@ -17,6 +17,7 @@
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
 #include "project/Rebuilder.h"
+#include "project/RestoredBackups.h"
 #include "sync/UnreadProject.h"
 
 #include <spdlog/spdlog.h>
@@ -262,6 +263,8 @@ void use_home(
           can_undo = false; // It changes cards that are there.
           (void)copy_changes_into(git, *own, *chosen, *taken_in, now);
         } else {
+          // That can take the chosen one back to an earlier commit.
+          if (!gone && !holder::project::restored_backups(*own).empty()) can_undo = false;
           added = gone ? save_readable_into(db, git, *own, *chosen, now)
                        : copy_home_into(git, *own, *chosen, untouched_welcomes(db, *own), now);
         }

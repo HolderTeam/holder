@@ -25,6 +25,12 @@ inline constexpr const char* kKeyRecords = "keys";
 // IDs stay the same, so links keep working. The exceptions are IDs made from the project's own:
 // those of text read from attachments, its translations, and notes that one was deleted.
 //
+// Cards that were restored into [from] from a backup of [to] are like those of a device that was
+// away: only what was new in the backup, or has changed since, is brought, and put where the backup
+// was made. [to] may have to go back there, as for copy_changes_into, so its next pull settles the
+// rest. Their commit has to be in its history. Without that, a card that differs from every version
+// [to] had comes as another card. One deleted for good since it was restored is left alone.
+//
 // Throws ConflictError, having changed nothing, when [from] has a file this version of Holder
 // doesn't know. Hold both projects' locks.
 std::vector<std::string> copy_home_into(

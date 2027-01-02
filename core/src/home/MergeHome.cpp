@@ -7,6 +7,7 @@
 #include "ai/AiThreadManifest.h"
 #include "ai/AiThreadRepo.h"
 #include "card/CardFrontMatter.h"
+#include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
 #include "card/MilestoneRepo.h"
@@ -16,6 +17,7 @@
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/ProjectList.h"
+#include "home/RestoredCards.h"
 #include "identity/IdentityManifest.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
@@ -25,6 +27,7 @@
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
+#include "project/RestoredBackups.h"
 #include "resource/ExtractionStore.h"
 #include "resource/LocationRepo.h"
 #include "resource/ResourceManifest.h"
@@ -39,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -583,10 +587,11 @@ std::vector<std::string> copy_files_into(
     Files files,
     bool has_key,
     long long now,
-    const Changes* only = nullptr
+    const Changes* only = nullptr,
+    const NewIds* known_ids = nullptr
 ) {
   auto bundles = bundles_in(files);
-  const auto ids = only ? only->ids : new_ids(bundles, from, to);
+  const auto ids = only ? only->ids : known_ids ? *known_ids : new_ids(bundles, from, to);
   if (only)
     std::erase_if(bundles, [&](const auto& bundle) {
       return !only->changed.contains(holder::resource::resource_rel_path(bundle.resource.resource_id
@@ -728,6 +733,217 @@ std::vector<std::string> copy_files_into(
   return writer.added;
 }
 
+// What was noted when copying began, if it was stopped.
+std::optional<nlohmann::json> copying_note(const Project& to) {
+  const auto note = fs::path(to.root_path) / kCopyingPath;
+  if (!fs::exists(note)) return std::nullopt;
+  return nlohmann::json::parse(holder::core::RealFs().read_file(note));
+}
+
+// Takes [to] back to [then], if what is to be copied [clashes] with something that changed since.
+// It is left as if this device had been away since then, and the next pull settles that.
+void start_from(
+    holder::git::GitRepo& there,
+    const Project& to,
+    const std::string& then,
+    const std::function<bool()>& clashes
+) {
+  const auto head = there.head_oid();
+  if (!head) throw std::runtime_error("the Home that is kept has no history");
+  auto copying = copying_note(to);
+  if (!copying) {
+    const bool go_back = then != *head && clashes();
+    if (go_back && !is_on_server(there, *head))
+      throw holder::model::ConflictError(
+          "the Home that is kept has to sync before this device's can become part of it"
+      );
+    if (const auto unsaved = there.uncommitted_files(); go_back && !unsaved.empty())
+      throw holder::model::ConflictError(
+          "the Home that is kept has a file that Holder didn't save, so move it somewhere else: " +
+          unsaved.front()
+      );
+    // [head] is where it has to go back from, or empty if it needn't.
+    copying = nlohmann::json{{"then", then}, {"head", go_back ? *head : ""}};
+    holder::core::RealFs().write_file(fs::path(to.root_path) / kCopyingPath, copying->dump());
+  }
+  if (copying->at("head") == *head) there.go_to_commit(copying->at("then").get<std::string>());
+}
+
+// The versions that files had, readable and as they are in [to], newest first.
+using Versions = std::map<std::string, std::vector<std::string>>;
+
+std::string as_in(
+    const std::string& path,
+    const std::string& text,
+    const Project& from,
+    const Project& to
+) {
+  if (below(path, "cards/") || below(path, "trash/cards/")) return moved_card(path, text, from, to);
+  auto body = nlohmann::json::parse(text);
+  if (body.contains("project_id")) body["project_id"] = to.project_id;
+  return body.dump();
+}
+
+Versions versions_of(const Project& home, const std::set<std::string>& paths, const Project& to) {
+  Versions out;
+  holder::git::GitRepo repo;
+  repo.open_existing(home.root_path);
+  repo.visit_versions(paths, "origin", [&](const std::string& path, std::string_view bytes) {
+    try {
+      out[path].push_back(as_in(path, opened(home, path, std::string(bytes)), home, to));
+    } catch (const std::exception& error) {
+      spdlog::warn("Can't read an old version of {}: {}", path, error.what());
+    }
+  });
+  return out;
+}
+
+bool is_card(const std::string& path) {
+  return below(path, "cards/") || below(path, "trash/cards/");
+}
+
+holder::core::ParsedCardFile card_in_file(
+    const std::string& path,
+    const std::string& text,
+    const Project& home
+) {
+  holder::model::Card card;
+  card.card_id = fs::path(path).stem().string();
+  card.project_id = home.project_id;
+  return holder::core::parse_card_for_change(text, card);
+}
+
+// What a restored file says, in an older version of the same file.
+std::string over(
+    const std::string& path,
+    const std::string& now,
+    const std::string& then,
+    const Project& to,
+    const IsThere& is_there
+) {
+  if (is_card(path)) {
+    const auto before = card_in_file(path, then, to);
+    const auto restored = card_in_file(path, now, to);
+    return says_the_same(restored, before, is_there)
+               ? then
+               : holder::core::render_card_file(laid_over(restored, before, is_there));
+  }
+  // A newer Holder may have put more in it.
+  const auto before = nlohmann::json::parse(then);
+  auto out = before;
+  for (const auto& [key, value] : nlohmann::json::parse(now).items())
+    out[key] = value;
+  return out == before ? then : out.dump();
+}
+
+// For a [from] with cards from a backup of [to], or of a Home that is part of it: makes [files],
+// its own, say only what is new in [from]. Everything else is in [to], or was there and has
+// changed. Returns where [to] has to start from, if it's known: what the backup's cards were made
+// from.
+std::optional<std::string> leave_out_what_was_there(
+    Files& files,
+    const Project& from,
+    const Project& to,
+    const std::vector<holder::project::RestoredBackup>& backups
+) {
+  std::set<std::string> paths;
+  for (const auto& [path, text] : files)
+    if (is_card(path) || below(path, "resources/") || below(path, "locations/") ||
+        below(path, "identities/") || below(path, "claims/")) {
+      paths.insert(path);
+      if (is_card(path)) paths.insert(other_side(path));
+    }
+  const auto there = versions_of(to, paths, to);
+  const auto ever = [&](const std::string& path) -> const std::vector<std::string>& {
+    static const std::vector<std::string> none;
+    const auto found = there.find(path);
+    return found == there.end() ? none : found->second;
+  };
+  std::erase_if(paths, [&](const auto& path) {
+    return ever(path).empty() && (!is_card(path) || ever(other_side(path)).empty());
+  });
+  const auto here = versions_of(from, paths, to);
+  const IsThere is_there = [&](const std::string& type, const std::string& id) {
+    if (type == "card") {
+      const auto path = holder::core::card_rel_path(id);
+      return files.contains(path) || files.contains(other_side(path));
+    }
+    if (type == "resource") return files.contains(holder::resource::resource_rel_path(id));
+    if (type == "identity") return files.contains(holder::identity::identity_rel_path(id));
+    return false;
+  };
+
+  holder::git::GitRepo repo;
+  repo.open_existing(to.root_path);
+  std::optional<std::string> then;
+  if (const auto copying = copying_note(to)) {
+    then = copying->at("then").get<std::string>();
+  } else {
+    std::vector<std::string> known;
+    for (const auto& backup : backups) {
+      if (backup.project_id != to.project_id) continue;
+      if (backup.commit && repo.head_contains_commit(*backup.commit))
+        known.push_back(*backup.commit);
+      else if (backup.synced_commit)
+        known.push_back(*backup.synced_commit);
+    }
+    then = repo.where_all_began(known);
+  }
+
+  Renames renames;
+  Files out;
+  for (auto& [path, text] : files) {
+    if (!paths.contains(path)) {
+      out.emplace(path, std::move(text));
+      continue;
+    }
+    const auto now = as_in(path, text, from, to);
+    const auto same = [&](const std::string& version) {
+      try {
+        return over(path, now, version, to, is_there) == version;
+      } catch (const std::exception&) {
+        return false; // A version that couldn't be read then either.
+      }
+    };
+    // Its first version here is the one that was restored. Changed since, it may say again what an
+    // old version did, and that is news too.
+    const auto restored = here.find(path);
+    const bool changed = restored == here.end() || !same(restored->second.back());
+    const auto& versions = ever(path);
+    if (!changed && std::ranges::any_of(versions, same)) continue;
+    if (!then) {
+      // There is nothing to compare it with, so the card comes as another one.
+      if (is_card(path)) {
+        const auto id = fs::path(path).stem().string();
+        renames.emplace(id, id_in(to, id));
+        for (const auto& milestone : card_in_file(path, text, from).milestones)
+          renames.emplace(milestone.milestone_id, id_in(to, milestone.milestone_id));
+        out.emplace(path, std::move(text));
+      }
+      continue;
+    }
+    std::optional<std::string> before;
+    for (const auto& side : {path, is_card(path) ? other_side(path) : path})
+      if (const auto raw = before ? std::nullopt : repo.read_blob_at(*then, side))
+        before = as_in(side, opened(to, side, *raw), to, to);
+    out.emplace(path, before ? over(path, now, *before, to, is_there) : now);
+  }
+  if (!renames.empty()) {
+    Files with_ids;
+    for (const auto& [path, text] : out) {
+      const auto found = renames.find(fs::path(path).stem().string());
+      const auto live = found == renames.end() ? path : holder::core::card_rel_path(found->second);
+      with_ids.emplace(
+          found != renames.end() && below(path, "trash/") ? other_side(live) : live,
+          renamed(text, renames)
+      );
+    }
+    out = std::move(with_ids);
+  }
+  files = std::move(out);
+  return then;
+}
+
 } // namespace
 
 std::vector<std::string> copy_home_into(
@@ -742,7 +958,28 @@ std::vector<std::string> copy_home_into(
   auto files = files_of(from);
   for (const auto& path : left_out)
     files.erase(path);
-  return copy_files_into(git, from, to, std::move(files), true, now);
+  const auto backups = holder::project::restored_backups(from);
+  if (backups.empty()) return copy_files_into(git, from, to, std::move(files), true, now);
+
+  const auto ids = new_ids(bundles_in(files), from, to);
+  if (const auto then = leave_out_what_was_there(files, from, to, backups)) {
+    holder::git::GitRepo there;
+    there.open_existing(to.root_path);
+    const auto head = there.head_oid();
+    const auto changed = [&](const std::string& path) {
+      return there.blob_oid_at(*then, path) != there.blob_oid_at(*head, path);
+    };
+    start_from(there, to, *then, [&] {
+      return std::ranges::any_of(files, [&](const auto& file) {
+        return changed(file.first) || (is_card(file.first) && changed(other_side(file.first)));
+      });
+    });
+  }
+  auto added = copy_files_into(git, from, to, std::move(files), true, now, nullptr, &ids);
+  // Should one of them be restored here again.
+  for (const auto& backup : backups)
+    holder::project::note_restored_backup(to, backup);
+  return added;
 }
 
 bool is_copying(const Project& to) { return fs::exists(fs::path(to.root_path) / kCopyingPath); }
@@ -830,25 +1067,10 @@ std::vector<std::string> copy_changes_into(
     return text_then(name) != text_now(name) ||
            text_then(other_side(name)) != text_now(other_side(name));
   };
-  // [head] is where it has to go back from, or empty if it needn't.
-  const holder::core::RealFs disk;
-  const auto note = fs::path(to.root_path) / kCopyingPath;
-  if (!fs::exists(note)) {
-    const bool go_back = *then != *head && (std::ranges::any_of(changes.changed, changed_there) ||
-                                            std::ranges::any_of(changes.gone, changed_there));
-    if (go_back && !is_on_server(there, *head))
-      throw holder::model::ConflictError(
-          "the Home that is kept has to sync before this device's can become part of it"
-      );
-    if (const auto unsaved = there.uncommitted_files(); go_back && !unsaved.empty())
-      throw holder::model::ConflictError(
-          "the Home that is kept has a file that Holder didn't save, so move it somewhere else: " +
-          unsaved.front()
-      );
-    disk.write_file(note, nlohmann::json{{"then", *then}, {"head", go_back ? *head : ""}}.dump());
-  }
-  const auto copying = nlohmann::json::parse(disk.read_file(note));
-  if (copying.at("head") == *head) there.go_to_commit(copying.at("then").get<std::string>());
+  start_from(there, to, *then, [&] {
+    return std::ranges::any_of(changes.changed, changed_there) ||
+           std::ranges::any_of(changes.gone, changed_there);
+  });
   return copy_files_into(git, from, to, std::move(files), true, now, &changes);
 }
 

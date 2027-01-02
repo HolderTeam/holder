@@ -9,6 +9,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
+#include "project/RestoredBackups.h"
 #include "sync/ProjectSyncOperation.h"
 
 #include <spdlog/spdlog.h>
@@ -211,11 +212,38 @@ std::optional<std::string> own_home_folder(holder::platform::Db& db) {
   return own ? std::make_optional(own->root_path) : std::nullopt;
 }
 
+namespace {
+
+bool has_taken_in(const Project& project, const Project& own) {
+  return get_home_record(project, kTakenInRecords, own.project_id).has_value();
+}
+
+bool was_restored_into(const Project& project, const Project& own) {
+  return std::ranges::any_of(holder::project::restored_backups(own), [&](const auto& backup) {
+    return backup.project_id == project.project_id ||
+           get_home_record(project, kTakenInRecords, backup.project_id).has_value();
+  });
+}
+
+bool is_another(const Project& project, const std::optional<Project>& own) {
+  return own && own->project_id != project.project_id && is_marked_home(project);
+}
+
+} // namespace
+
 bool shares_cards_with_own_home(holder::platform::Db& db, const Project& project) {
-  if (!is_marked_home(project)) return false;
   const auto own = own_home(db);
-  return own && own->project_id != project.project_id &&
-         get_home_record(project, kTakenInRecords, own->project_id).has_value();
+  return is_another(project, own) && has_taken_in(project, *own);
+}
+
+bool has_cards_restored_here(holder::platform::Db& db, const Project& project) {
+  const auto own = own_home(db);
+  return is_another(project, own) && was_restored_into(project, *own);
+}
+
+bool waits_for_own_home(const Project& project, const Project& own) {
+  return is_another(project, own) &&
+         (has_taken_in(project, own) || was_restored_into(project, own));
 }
 
 } // namespace holder::home

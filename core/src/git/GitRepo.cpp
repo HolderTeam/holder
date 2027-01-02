@@ -1628,6 +1628,87 @@ std::optional<std::string> GitRepo::last_synced_oid(const std::string& remote_na
   return oid_to_hex(both);
 }
 
+std::optional<std::string> GitRepo::where_all_began(const std::vector<std::string>& commits) {
+  std::optional<std::string> out;
+  for (const auto& commit : commits) {
+    if (!head_contains_commit(commit)) continue;
+    if (!out) {
+      out = commit;
+      continue;
+    }
+    git_oid one{}, other{}, both{};
+    git_oid_fromstr(&one, out->c_str());
+    git_oid_fromstr(&other, commit.c_str());
+    const int rc = git_merge_base(&both, reinterpret_cast<git_repository*>(repo_), &one, &other);
+    if (rc == GIT_ENOTFOUND) return std::nullopt;
+    if (rc != 0) throw git_err("git_merge_base failed", rc);
+    out = oid_to_hex(both);
+  }
+  return out;
+}
+
+void GitRepo::visit_versions(
+    const std::set<std::string>& paths,
+    const std::string& remote_name,
+    const std::function<void(const std::string& path, std::string_view bytes)>& visit
+) {
+  ensure_open();
+  if (paths.empty()) return;
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  const auto check = [](const char* what, int rc) {
+    if (rc != 0) throw git_err(what, rc);
+  };
+  git_revwalk* walking = nullptr;
+  check("git_revwalk_new failed", git_revwalk_new(&walking, repo));
+  const std::unique_ptr<git_revwalk, decltype(&git_revwalk_free)> walk(walking, git_revwalk_free);
+  git_revwalk_sorting(walk.get(), GIT_SORT_TOPOLOGICAL | GIT_SORT_TIME);
+  git_oid tip{};
+  if (const auto head = head_oid()) {
+    git_oid_fromstr(&tip, head->c_str());
+    check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
+  }
+  try {
+    git_oid_fromstr(&tip, fetched_remote_oid_hex(remote_name).c_str());
+    check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
+  } catch (const std::runtime_error&) {
+    // Nothing was ever fetched.
+  }
+  std::set<std::pair<std::string, std::string>> seen;
+  git_oid at{};
+  while (git_revwalk_next(&at, walk.get()) == 0) {
+    git_commit* found = nullptr;
+    check("git_commit_lookup failed", git_commit_lookup(&found, repo, &at));
+    const std::unique_ptr<git_commit, decltype(&git_commit_free)> commit(found, git_commit_free);
+    git_tree* root = nullptr;
+    check("git_commit_tree failed", git_commit_tree(&root, commit.get()));
+    const std::unique_ptr<git_tree, decltype(&git_tree_free)> tree(root, git_tree_free);
+    for (const auto& path : paths) {
+      git_tree_entry* item = nullptr;
+      const int rc = git_tree_entry_bypath(&item, tree.get(), path.c_str());
+      if (rc == GIT_ENOTFOUND) continue;
+      check("git_tree_entry_bypath failed", rc);
+      const std::unique_ptr<git_tree_entry, decltype(&git_tree_entry_free)> entry(
+          item,
+          git_tree_entry_free
+      );
+      if (git_tree_entry_type(entry.get()) != GIT_OBJECT_BLOB ||
+          !seen.emplace(path, oid_to_hex(*git_tree_entry_id(entry.get()))).second)
+        continue;
+      git_blob* bytes = nullptr;
+      check(
+          "git_blob_lookup failed",
+          git_blob_lookup(&bytes, repo, git_tree_entry_id(entry.get()))
+      );
+      const std::unique_ptr<git_blob, decltype(&git_blob_free)> blob(bytes, git_blob_free);
+      visit(
+          path,
+          {static_cast<const char*>(git_blob_rawcontent(blob.get())),
+           static_cast<std::size_t>(git_blob_rawsize(blob.get()))}
+      );
+    }
+  }
+}
+
 bool GitRepo::head_contains_commit(const std::string& commit_oid_hex) {
   const auto head = head_oid();
   if (!head) return false;

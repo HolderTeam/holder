@@ -5,6 +5,8 @@
 #include "card/CardMutation.h"
 #include "card/CardPaths.h"
 #include "git/RepoLocks.h"
+#include "home/FollowHome.h"
+#include "home/Home.h"
 #include "identity/IdentityStore.h"
 #include "index/FtsIndexer.h"
 #include "platform/Fs.h"
@@ -678,6 +680,9 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     holder::model::Project project;
     bool unread;
     bool pending;
+    // A Home with cards that this device's own one has too. It is only listed until that one has
+    // become part of it, as after a sync (home/FollowHome.h).
+    bool waits_for_home = false;
 
     LockedProject(
         const std::filesystem::path& root,
@@ -778,6 +783,13 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
       );
     }
   }
+  const auto own = std::ranges::find_if(projects, [](const auto& item) {
+    return !item.unread && holder::home::is_home(item.project);
+  });
+  if (own != projects.end())
+    for (auto& item : projects)
+      item.waits_for_home = !item.unread &&
+                            holder::home::waits_for_own_home(item.project, own->project);
   holder::core::RealFs files;
   for (const auto& item : projects) {
     if (item.pending) holder::card::CardMutation::recover_files(files, item.project.root_path);
@@ -861,7 +873,8 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     for (const auto& item : projects) {
       Tx tx(rebuilt);
       registry.create(item.project);
-      if (!item.unread) rebuilder.rebuild_project_in_transaction(item.project);
+      if (!item.unread && !item.waits_for_home)
+        rebuilder.rebuild_project_in_transaction(item.project);
       tx.commit();
     }
     if (request.hooks.restore_project) {
