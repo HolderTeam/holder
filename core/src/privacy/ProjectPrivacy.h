@@ -25,6 +25,13 @@ void import_project_key(
     const std::string& project_key_id,
     const std::string& key
 );
+// From now on, whatever still has the old key's ID uses the new key: it may have read the project
+// just before, and be waiting to save a card. Call it while holding the project's lock.
+void key_was_replaced(
+    const std::string& project_id,
+    const std::string& old_key_id,
+    const std::string& new_key_id
+);
 // Fine if there is none.
 void remove_project_key(const std::string& project_id, const std::string& project_key_id);
 

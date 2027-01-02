@@ -1160,6 +1160,19 @@ struct Device {
       bool push,
       long long now
   ) {
+    return sync_on(db, fts, git, pull, push, now);
+  }
+
+  // Each sync that runs at the same time needs its own connection, as in the daemon. Apple's
+  // SQLite doesn't protect one that two threads use.
+  static holder::sync::ProjectSyncResult sync_on(
+      holder::platform::Db& db,
+      holder::index::FtsIndexer& fts,
+      holder::git::GitOps& git,
+      bool pull,
+      bool push,
+      long long now
+  ) {
     return holder::sync::run_project_sync(
         db,
         &fts,
@@ -1290,8 +1303,9 @@ TEST_CASE("Two syncs of one project take turns, network included", "[sync][opera
   });
   const bool first_entered = first.entered.get_future().wait_for(std::chrono::seconds(10)) ==
                              std::future_status::ready;
+  holder::index::FtsIndexer other_fts(phone.other_db);
   auto second_sync = std::async(std::launch::async, [&] {
-    return phone.sync(second, true, true, 110);
+    return Device::sync_on(phone.other_db, other_fts, second, true, true, 110);
   });
   // Their fetches would race on refs/remotes, so the second waits for the whole first sync.
   const bool second_waited = second_entered.wait_for(std::chrono::milliseconds(500)) ==
