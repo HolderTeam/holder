@@ -602,10 +602,9 @@ void GitRepo::refuse_symlinks_on_checkout() {
   // Another open of the same repository may hold the config's lock; it's setting the same value,
   // and the writes below refuse links anyway, so opening carries on.
   if (rc != 0)
-    spdlog::warn(
-        "Couldn't set core.symlinks=false for {}",
-        path_to_utf8(repo_dir_)
-    ); // LCOV_EXCL_LINE
+    // LCOV_EXCL_START
+    spdlog::warn("Couldn't set core.symlinks=false for {}", path_to_utf8(repo_dir_));
+  // LCOV_EXCL_STOP
 }
 
 void GitRepo::open_existing(const fs::path& repo_dir) {

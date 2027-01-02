@@ -891,12 +891,10 @@ class ProjectList {
       const auto path = path_to_generic_utf8(entry->path().lexically_relative(root));
       if (path == ".git") {
         entry.disable_recursion_pending();
-      } else if (
-          !entry->is_directory() && path != ".holder/README.md" &&
-          path != holder::project::kProjectBootstrapPath &&
-          path != holder::project::kProjectManifestPath &&
-          !holder::privacy::never_committed(path_to_utf8(entry->path().filename()))
-      ) {
+      } else if (!entry->is_directory() && path != ".holder/README.md" &&
+                 path != holder::project::kProjectBootstrapPath &&
+                 path != holder::project::kProjectManifestPath &&
+                 !holder::privacy::never_committed(path_to_utf8(entry->path().filename()))) {
         return true;
       }
     }

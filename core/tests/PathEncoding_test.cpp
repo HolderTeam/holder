@@ -11,6 +11,7 @@
 #include "platform/Db.h"
 
 #include <holder/holder_api.h>
+#include <nlohmann/json.hpp>
 
 #include <filesystem>
 #include <fstream>
@@ -144,14 +145,8 @@ TEST_CASE("A card is saved and read in a folder with any letters in its name", "
     card.title = "試";
     card.content = "Grüße";
     const holder_card* out = nullptr;
-    const int saved = holder_create_card(
-        open.context,
-        project_id.c_str(),
-        &card,
-        open.arena,
-        &out,
-        &open.error
-    );
+    const int saved =
+        holder_create_card(open.context, project_id.c_str(), &card, open.arena, &out, &open.error);
     INFO(open.message());
     REQUIRE(saved == HOLDER_OK);
     card_id = out->card_id;
@@ -176,4 +171,21 @@ TEST_CASE("A card is saved and read in a folder with any letters in its name", "
   for (const auto* name : {"holder.db", "holder.db-wal", "holder.db-shm"})
     fs::remove(data_dir / "server" / name);
   read_again();
+}
+
+TEST_CASE("An error about a folder with any letters in its name is UTF-8", "[paths]") {
+  const auto data_dir = make_folder();
+  std::ofstream(data_dir / "server") << "not a folder";
+  const auto schema = schema_sql();
+  holder_context* context = nullptr;
+  holder_error* error = nullptr;
+  REQUIRE(
+      holder_context_open(to_utf8(data_dir).c_str(), schema.c_str(), &context, &error) != HOLDER_OK
+  );
+  REQUIRE(error != nullptr);
+  const std::string message = holder_error_message(error);
+  holder_error_destroy(error);
+  CAPTURE(message);
+  CHECK(message.find("server") != std::string::npos);
+  CHECK(nlohmann::json(message).dump().size() > message.size()); // Throws if it isn't UTF-8.
 }

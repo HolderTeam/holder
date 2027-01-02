@@ -47,9 +47,9 @@ void load_privacy_metadata(holder::model::Project& project) {
 
   std::ifstream in(path);
   if (!in) {
-    throw std::runtime_error(
-        "failed to open privacy metadata: " + path_to_utf8(path)
-    ); // LCOV_EXCL_LINE
+    // LCOV_EXCL_START
+    throw std::runtime_error("failed to open privacy metadata: " + path_to_utf8(path));
+    // LCOV_EXCL_STOP
   }
 
   std::ostringstream buffer;

@@ -580,14 +580,12 @@ HomeProject ensure_home_project(holder_context& context) {
 Project import_project(holder_context& context, std::string project_root) {
   return with_contract_errors([&] {
     try {
-      return to_project(
-          holder::project::import_project_into_empty_database(
-              context.db,
-              context.fts,
-              context.data_dir,
-              path_from_utf8(project_root)
-          )
-      );
+      return to_project(holder::project::import_project_into_empty_database(
+          context.db,
+          context.fts,
+          context.data_dir,
+          path_from_utf8(project_root)
+      ));
     } catch (const std::invalid_argument& error) {
       throw InvalidArgument(error.what());
     }

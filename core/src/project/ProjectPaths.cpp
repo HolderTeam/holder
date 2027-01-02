@@ -91,7 +91,7 @@ std::string unique_project_root(
     if (attempt > 1) {
       suffix = "-" + std::to_string(attempt);
     }
-    const auto candidate = path_to_utf8((base_root / (slug + suffix)));
+    const auto candidate = path_to_utf8(base_root / (slug + suffix));
     if (used.find(candidate) != used.end()) {
       continue;
     }

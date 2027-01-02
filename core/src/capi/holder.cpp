@@ -30,6 +30,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -109,10 +110,26 @@ holder::platform::DatabaseRebuildReport rebuild_managed_database(
   return report;
 }
 
+// What Windows and std::filesystem say, paths included, is in the region's encoding there.
+std::string utf8_message(std::string message) {
+#ifdef _WIN32
+  try {
+    holder::path_from_utf8(message);
+  } catch (const std::system_error&) {
+    try {
+      return holder::path_to_utf8(std::filesystem::path(message));
+    } catch (const std::system_error&) {
+      return "The error can't be shown: it isn't in this computer's encoding";
+    }
+  }
+#endif
+  return message;
+}
+
 int set_error(holder_error** out_error, int code, std::string message) {
   if (out_error != nullptr) {
     try {
-      *out_error = new holder_error{std::move(message)};
+      *out_error = new holder_error{utf8_message(std::move(message))};
       // LCOV_EXCL_START
     } catch (...) {
       *out_error = nullptr;
