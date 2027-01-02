@@ -183,6 +183,17 @@ TEST_CASE(
   CHECK(f.finished(*again).status == "installed");
 }
 
+TEST_CASE("What a killed Holder left of the Python for scripts is cleared away", "[scripts]") {
+  Fixture f;
+  for (const auto* leftover : {"installing", "removed"}) {
+    fs::create_directories(f.root / leftover / "python");
+    std::ofstream(f.root / leftover / "python.tar.gz") << "half";
+  }
+  const auto python = f.open();
+  CHECK(python->state().status == "available");
+  CHECK(fs::is_empty(f.root));
+}
+
 TEST_CASE("Nothing in the Python for scripts is unpacked outside its folder", "[scripts]") {
   Fixture f("../elsewhere.txt");
   const auto python = f.open();
