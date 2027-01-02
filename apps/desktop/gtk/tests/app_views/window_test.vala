@@ -2176,7 +2176,8 @@ private class WindowPullReportApi : WindowConflictApi, HolderLinux.IProjectSyncS
     public int sync_status_calls;
     public string[] sync_status_projects = {};
     public HolderLinux.GitPullChanges? report = null;
-    public int64 reported_at = new DateTime.now_utc().to_unix();
+    // Later than when the window opens, which is after this was made and perhaps in the next second.
+    public int64 reported_at = new DateTime.now_utc().to_unix() + 60;
     // When the last pull finished, 0 for never.
     public int64 pulled_at = 0;
     public bool fail_sync_status;
