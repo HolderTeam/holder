@@ -454,7 +454,65 @@ public class ProjectCalendar : Object {
     }
 }
 
+// Attribution is a current interpretation. Keep it separate from the recorded Git fields.
+public class HistoryAttribution : Object {
+    public string state;
+    public string identity_id;
+    public string display_name;
+
+    public HistoryAttribution(string state, string identity_id = "", string display_name = "") {
+        this.state = state;
+        this.identity_id = identity_id;
+        this.display_name = display_name;
+    }
+
+    public string short_id() {
+        return identity_id.length > 8 ? identity_id.substring(identity_id.length - 8) : identity_id;
+    }
+
+    public static string label(HistoryAttribution? match, string name, string email, string username) {
+        var git = name.strip() == "" ? email : name;
+        if (username != "" && username != name)
+            git = name.strip() == "" ? "@" + username : "%s (@%s)".printf(name, username);
+        if (git.strip() == "") git = "Unknown author";
+        if (match == null) return git;
+        switch (match.state) {
+            case "resolved":
+                return match.identity_id != "" && match.display_name.strip() != ""
+                    ? match.display_name : git;
+            case "ambiguous":
+                return "Competing claims · " + git;
+            case "mixed":
+                return "Mixed attribution · " + git;
+            default:
+                return email.strip().ascii_down() == "holder@localhost" ? "Anonymous" : git;
+        }
+    }
+}
+
+// Evidence for one exact save. The contributor counts cover a bounded directory page.
+public class HistoryAuthorClaim : Object {
+    public string claim_id = "";
+    public string identity_id = "";
+    public string display_name = "";
+    public string asserted_by = "";
+    public string source = "";
+    public string corrects = "";
+    public int64? valid_from = null;
+    public int64? valid_until = null;
+    public int64 commit_count = 0;
+    public string[] authors = {};
+}
+
+public class HistoryAuthorEvidence : Object {
+    public string state = "";
+    public string identity_id = "";
+    public HistoryAuthorClaim[] claims = {};
+    public bool partial_directory = false;
+}
+
 public class CardHistorySave : Object {
+    public HistoryAttribution? attribution { get; set; }
     public string oid { get; construct; }
     public string[] parent_oids;
     public int64 authored_at { get; construct; }
@@ -464,11 +522,11 @@ public class CardHistorySave : Object {
     public CardHistorySave(string oid,
                            string[] parent_oids,
                            int64 committed_at,
-                           int64 authored_at = 0,
+                           int64? authored_at = null,
                            string message = "") {
         Object(
             oid: oid,
-            authored_at: authored_at > 0 ? authored_at : committed_at,
+            authored_at: authored_at == null ? committed_at : (!) authored_at,
             committed_at: committed_at,
             message: message
         );
@@ -486,11 +544,10 @@ public class CardHistoryEntry : Object {
     public string author_email { get; construct; }
     // Their username on the service the project syncs with, or "".
     public string author_username { get; set; default = ""; }
-    // Who to show: the name, and the username when it says something more.
+    public HistoryAttribution? attribution { get; set; }
     public string author_label {
         owned get {
-            return author_username == "" || author_username == author_name
-                ? author_name : "%s (@%s)".printf(author_name, author_username);
+            return HistoryAttribution.label(attribution, author_name, author_email, author_username);
         }
     }
     public int64 started_at { get; construct; }
@@ -760,17 +817,17 @@ public class ProjectHistoryAffectedObject : Object {
 }
 
 public class ProjectHistoryActivity : Object {
+    public int64 authored_at { get; set; }
     public string oid { get; construct; }
     public string[] parent_oids;
     public string author_name { get; construct; }
     public string author_email { get; construct; }
     // Their username on the service the project syncs with, or "".
     public string author_username { get; set; default = ""; }
-    // Who to show: the name, and the username when it says something more.
+    public HistoryAttribution? attribution { get; set; }
     public string author_label {
         owned get {
-            return author_username == "" || author_username == author_name
-                ? author_name : "%s (@%s)".printf(author_name, author_username);
+            return HistoryAttribution.label(attribution, author_name, author_email, author_username);
         }
     }
     public int64 committed_at { get; construct; }
@@ -783,6 +840,7 @@ public class ProjectHistoryActivity : Object {
         Object(oid: oid, author_name: author_name, author_email: author_email,
                committed_at: committed_at, message: message, is_merge: is_merge);
         this.parent_oids = parent_oids;
+        this.authored_at = committed_at;
         this.affected_objects = affected_objects;
     }
 }

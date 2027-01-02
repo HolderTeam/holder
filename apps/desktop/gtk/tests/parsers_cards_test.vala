@@ -409,6 +409,35 @@ private void test_parse_card_history_page_and_comparison() {
     assert(!comparison.truncated);
 }
 
+private void test_parse_card_history_attribution() {
+    var root = parse_json_object("""{"data":{"head_oid":"b","next_cursor":null,"entries":[{
+        "first_oid":"a","last_oid":"b","parent_oids":[],"visible_parent_oids":[],
+        "author":{"name":"bob","email":"bob@example.org","attribution":{"state":"mixed"}},
+        "started_at":10,"ended_at":20,"kind":"updated","summary":"Saved","commit_count":2,
+        "is_merge":false,"saves":[{"oid":"a","parent_oids":[],"authored_at":0,"committed_at":10,
+        "attribution":{"state":"resolved","identity_id":"one","display_name":"Robert Jones"}},
+        {"oid":"b","parent_oids":["a"],"authored_at":19,"committed_at":20,
+        "attribution":{"state":"ambiguous","identity_id":null,"display_name":null}}]}]}}""");
+    try {
+        var page = HolderLinux.ApiParsersCards.parse_card_history_page(root);
+        var entry = page.entries[0];
+        assert(entry.author_label == "Mixed attribution · bob");
+        assert(entry.saves[0].authored_at == 0);
+        assert(entry.saves[0].attribution.identity_id == "one");
+        assert(entry.saves[0].attribution.display_name == "Robert Jones");
+        assert(entry.saves[1].attribution.state == "ambiguous");
+        entry.attribution = entry.saves[1].attribution;
+        assert(entry.author_label == "Competing claims · bob");
+        entry.attribution = new HolderLinux.HistoryAttribution("resolved", "one", " ");
+        assert(entry.author_label == "bob");
+        var unknown = new HolderLinux.HistoryAttribution("unknown");
+        assert(HolderLinux.HistoryAttribution.label(unknown, "Holder", "holder@localhost", "") == "Anonymous");
+        assert(HolderLinux.HistoryAttribution.label(null, "", "", "") == "Unknown author");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+}
+
 private void test_parse_card_history_missing_data_is_protocol_error() {
     bool page_error = false;
     bool comparison_error = false;
@@ -516,6 +545,7 @@ public static int main(string[] args) {
     Test.add_func("/parsers/cards/card-move-result-full-and-defaults", test_parse_card_move_result_full_and_defaults);
     Test.add_func("/parsers/cards/card-move-result-missing-fields-protocol-error", test_parse_card_move_result_missing_fields_is_protocol_error);
     Test.add_func("/parsers/cards/project-calendar-and-milestones", test_parse_project_calendar_and_milestones);
+    Test.add_func("/parsers/cards/card-history-attribution", test_parse_card_history_attribution);
     Test.add_func("/parsers/cards/card-history-page-and-comparison", test_parse_card_history_page_and_comparison);
     Test.add_func("/parsers/cards/card-history-missing-data-protocol-error", test_parse_card_history_missing_data_is_protocol_error);
     Test.add_func("/parsers/cards/project-history-legacy-paths-and-missing-data", test_parse_project_history_page_supports_legacy_paths_and_reports_missing_data);

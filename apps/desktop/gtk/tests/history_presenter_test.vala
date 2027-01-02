@@ -292,7 +292,13 @@ private void test_commit_id_and_copied_card_title() {
 private void test_entry_for_save_builds_a_single_save_entry() {
     var save = new HolderLinux.CardHistorySave("save-oid", { "prev" }, 5000);
     var group = make_entry("group", {}, true, 2, { save });
+    group.attribution = new HolderLinux.HistoryAttribution("mixed");
+    group.author_username = "ada1";
+    assert(group.author_label == "Mixed attribution · Ada (@ada1)");
+    save.attribution = new HolderLinux.HistoryAttribution("resolved", "person-012345678", "Ada Smith");
+    assert(HolderLinux.HistoryPresenter.exact_credit(group, save) == "Ada Smith · 12345678");
     var entry = HolderLinux.HistoryPresenter.entry_for_save(group, save);
+    assert(entry.author_label == "Ada Smith" && entry.author_username == "ada1");
     assert(entry.first_oid == "save-oid" && entry.last_oid == "save-oid");
     assert(entry.parent_oids.length == 1 && entry.parent_oids[0] == "prev");
     assert(entry.author_name == "Ada" && entry.author_email == "ada@example.test");
@@ -305,7 +311,9 @@ private void test_find_entry_matches_heads_then_saves() {
     var inner = new HolderLinux.CardHistorySave("inner-save", {}, 10);
     HolderLinux.CardHistoryEntry[] entries = {
         make_entry("first-head"),
-        make_entry("second-head", {}, false, 2, { inner })
+        make_entry("second-head", {}, false, 2, {
+            inner, new HolderLinux.CardHistorySave("second-head", { "inner-save" }, 20)
+        })
     };
     assert(HolderLinux.HistoryPresenter.find_entry(entries, null) == null);
     assert(HolderLinux.HistoryPresenter.find_entry(entries, "unknown") == null);
@@ -313,6 +321,8 @@ private void test_find_entry_matches_heads_then_saves() {
     var head_match = HolderLinux.HistoryPresenter.find_entry(entries, "second-head");
     assert(head_match != null && head_match.index == 1 && head_match.entry == entries[1]);
 
+    var latest = HolderLinux.HistoryPresenter.find_entry(entries, "second-head", true);
+    assert(latest != null && latest.entry.saves.length == 1 && latest.entry.last_oid == "second-head");
     var save_match = HolderLinux.HistoryPresenter.find_entry(entries, "inner-save");
     assert(save_match != null && save_match.index == 1);
     assert(save_match.entry.last_oid == "inner-save" && save_match.entry.summary == "Saved version");

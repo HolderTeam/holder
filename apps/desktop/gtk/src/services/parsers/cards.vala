@@ -174,6 +174,61 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
         return new AssignmentPage(entries, root.get_string_member("next_cursor"));
     }
 
+    public static HistoryAuthorClaim parse_author_claim(Json.Object item) {
+        var claim = new HistoryAuthorClaim();
+        claim.claim_id = item.get_string_member("claim_id");
+        claim.identity_id = item.get_object_member("subject").get_string_member("object_id");
+        claim.asserted_by = ApiParsersCommon.string_member_or_empty(item, "asserted_by");
+        claim.corrects = ApiParsersCommon.string_member_or_empty(item, "corrects");
+        if (item.has_member("source") && !item.get_null_member("source")) {
+            var source = item.get_object_member("source");
+            claim.source = source.get_string_member("object_type") + " " + source.get_string_member("object_id");
+        }
+        if (item.has_member("validity") && !item.get_null_member("validity")) {
+            var period = item.get_object_member("validity");
+            if (period.get_string_member("kind") == "until")
+                claim.valid_until = period.get_int_member("valid_until");
+            else {
+                claim.valid_from = period.get_int_member("valid_from");
+                var duration = ApiParsersCommon.nullable_int_member_or_null(period, "duration_seconds");
+                if (duration != null) claim.valid_until = (!) claim.valid_from + (!) duration;
+            }
+        }
+        return claim;
+    }
+
+    public static void add_recent_contributions(HistoryAuthorEvidence evidence, Json.Object data) {
+        evidence.partial_directory = ApiParsersCommon.string_member_or_empty(data, "next_cursor") != "";
+        var groups = data.get_array_member("items");
+        for (uint i = 0; i < groups.get_length(); i++) {
+            var group = groups.get_object_element(i);
+            if (group.get_string_member("state") != "resolved") continue;
+            foreach (var claim in evidence.claims) {
+                if (group.get_string_member("identity_id") != claim.identity_id) continue;
+                claim.display_name = ApiParsersCommon.string_member_or_empty(group, "display_name");
+                claim.commit_count = group.get_int_member("commit_count");
+                var authors = group.get_array_member("authors");
+                string[] pairs = {};
+                for (uint j = 0; j < authors.get_length(); j++) {
+                    var pair = authors.get_object_element(j);
+                    pairs += "%s <%s>".printf(pair.get_string_member("name"), pair.get_string_member("email"));
+                }
+                claim.authors = pairs;
+            }
+        }
+    }
+
+    private static HistoryAttribution? history_attribution(Json.Object item) {
+        if (!item.has_member("attribution") ||
+                item.get_member("attribution").get_node_type() != Json.NodeType.OBJECT) return null;
+        var match = item.get_object_member("attribution");
+        return new HistoryAttribution(
+            ApiParsersCommon.string_member_or_empty(match, "state"),
+            ApiParsersCommon.string_member_or_empty(match, "identity_id"),
+            ApiParsersCommon.string_member_or_empty(match, "display_name")
+        );
+    }
+
     public static ProjectHistoryPage parse_project_history_page(Json.Object root) throws Error {
         if (!root.has_member("data")) {
             throw new ApiError.PROTOCOL("Missing data for project history response");
@@ -217,6 +272,8 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 item.get_int_member("committed_at"), item.get_string_member("message"),
                 affected, item.get_boolean_member("is_merge")
             );
+            activity.attribution = history_attribution(author);
+            if (item.has_member("authored_at")) activity.authored_at = item.get_int_member("authored_at");
             activity.author_username = ApiParsersCommon.string_member_or_empty(author, "username");
             activities += activity;
         }
@@ -277,11 +334,12 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                             ? save.get_int_member("authored_at")
                             : save.get_int_member("committed_at"),
                         ApiParsersCommon.string_member_or_empty(save, "message")
-                    );
+                    ) { attribution = history_attribution(save) };
                 }
             } else {
                 saves += new CardHistorySave(
-                    item.get_string_member("last_oid"), parents, item.get_int_member("ended_at")
+                    item.get_string_member("last_oid"), parents, item.get_int_member("ended_at"),
+                    item.get_int_member("started_at")
                 );
             }
             var entry = new CardHistoryEntry(
@@ -299,6 +357,7 @@ public class ApiParsersCards { // LCOV_EXCL_LINE: declaration-only coverage arti
                 saves,
                 visible_parents
             );
+            entry.attribution = history_attribution(author);
             entry.author_username = ApiParsersCommon.string_member_or_empty(author, "username");
             entries += entry;
         }
