@@ -2587,6 +2587,7 @@ private void test_editable_review_and_discard() {
 
 public static int main(string[] args) {
     Test.init(ref args);
+    fail_on_warnings();
     if (!Gtk.init_check()) {
         stdout.printf("Skipping AI panel view tests: GTK display is unavailable.\n");
         return 0;
