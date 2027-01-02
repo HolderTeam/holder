@@ -12,10 +12,25 @@ if(ARCHIVE)
   endif()
 else()
   set(ARCHIVE "${STAGING_DIR}/${HOLDER_FRENCH_MODEL_ARCHIVE_NAME}")
-  file(DOWNLOAD
-    "https://data.argosopentech.com/argospm/v1/${HOLDER_FRENCH_MODEL_ARCHIVE_NAME}"
-    "${ARCHIVE}" EXPECTED_HASH "SHA256=${HOLDER_FRENCH_MODEL_SHA256}"
-    TLS_VERIFY ON TIMEOUT 180)
+  # One bad answer from the server, or one that never comes, must not fail a whole build.
+  foreach(pause 5 15 30 0)
+    file(DOWNLOAD
+      "https://data.argosopentech.com/argospm/v1/${HOLDER_FRENCH_MODEL_ARCHIVE_NAME}"
+      "${ARCHIVE}" STATUS status TLS_VERIFY ON INACTIVITY_TIMEOUT 30 TIMEOUT 180)
+    list(GET status 0 code)
+    if(code EQUAL 0)
+      break()
+    endif()
+    message(STATUS "Downloading the French translation model failed: ${status}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep ${pause})
+  endforeach()
+  if(NOT code EQUAL 0)
+    message(FATAL_ERROR "Could not download the French translation model: ${status}")
+  endif()
+  file(SHA256 "${ARCHIVE}" actual_sha256)
+  if(NOT actual_sha256 STREQUAL HOLDER_FRENCH_MODEL_SHA256)
+    message(FATAL_ERROR "The French translation model has SHA-256 ${actual_sha256}, not ${HOLDER_FRENCH_MODEL_SHA256}.")
+  endif()
 endif()
 
 set(upstream "translate-fr_en-1_9")
