@@ -136,9 +136,10 @@ ProjectSyncResult sync_once(
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
     const std::string& project_id,
-    const ProjectSyncRequest& request,
+    const ProjectSyncRequest& wanted,
     const holder::model::PullChanges& earlier = {}
 ) {
+  auto request = wanted;
   if (project_id.empty()) throw std::invalid_argument("project_id must not be empty");
   if (!request.pull && !request.push) {
     throw std::invalid_argument("project sync must request pull, push, or both");
@@ -192,6 +193,8 @@ ProjectSyncResult sync_once(
   started_remote = current->git_remote_url;
 
   const auto& project = *current;
+  // What it has can't be sent before it has the real history.
+  if (holder::home::is_to_become_real(project)) request.pull = true;
   holder::project::ProjectSyncRepo sync(db);
   ProjectSyncResult result;
   result.project_id = project.project_id;
@@ -518,12 +521,8 @@ ProjectSyncResult run_project_sync(
     holder::index::FtsIndexer* fts,
     holder::git::GitOps& git,
     const std::string& project_id,
-    const ProjectSyncRequest& wanted
+    const ProjectSyncRequest& request
 ) {
-  auto request = wanted;
-  if (const auto project = holder::project::ProjectRepo(db).get(project_id);
-      project && holder::home::is_to_become_real(*project))
-    request.pull = true;
   // Not one that was only joined: until the app makes that one Home, the person can still cancel.
   const auto is_merging = [&] {
     const auto project = holder::project::ProjectRepo(db).get(project_id);
