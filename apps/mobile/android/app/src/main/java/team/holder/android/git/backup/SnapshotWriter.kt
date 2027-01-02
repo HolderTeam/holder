@@ -168,7 +168,7 @@ object SnapshotWriter {
             cursor = page.nextCursor
             for ((index, line) in page.lines.withIndex()) {
                 val isCard = index >= firstCard
-                val text = snapshotLine(project.projectId, project.name, project.privacyMode, line, isCard, page.commit, page.syncedCommit)
+                val text = snapshotLine(project.projectId, project.name, project.privacyMode, line, isCard, page.commit, page.syncedCommit, project.isHome)
                 yield(SnapshotEntry(text, isCard))
             }
         } while (cursor != null)
@@ -197,6 +197,7 @@ fun snapshotLine(
     isCard: Boolean = true,
     commit: String? = null,
     syncedCommit: String? = null,
+    isHome: Boolean = false,
 ): String =
     JSONObject()
         .put("version", SNAPSHOT_LINE_VERSION)
@@ -207,6 +208,7 @@ fun snapshotLine(
         .apply { if (!isCard) put("is_card", false) }
         .putOpt("commit", commit)
         .putOpt("synced_commit", syncedCommit)
+        .apply { if (isHome) put("is_home", true) }
         .toString()
 
 /** Counts bytes actually written to [out] -- used to check the snapshot's real compressed

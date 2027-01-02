@@ -1006,7 +1006,7 @@ class HolderNativeIntegrationTest {
     }
 
     @Test
-    fun backupSnapshot_restoresTheCardTreeIntoANewProject() {
+    fun backupSnapshot_bringsTheProjectBackAsItWas() {
         initialize()
         val project = HolderNative.createProject("Backed up")
         val parent = HolderNative.createCard(project.projectId, "Parent", "Parent body")
@@ -1019,15 +1019,18 @@ class HolderNativeIntegrationTest {
         val group = team.holder.android.git.backup.SnapshotReader.readGroups(file)
             .single { it.projectName == "Backed up" }
         assertEquals(3, group.cardCount)
-        val restored = HolderNative.restoreRecoverySnapshot(group.projectName, group.privacyMode, group.snapshot, "Restore")
+        HolderNative.deleteProject(project.projectId)
+        val (restored, added) = HolderNative.restoreBackup(group, "Restore")
 
-        assertNotEquals(project.projectId, restored.projectId)
+        assertEquals(3, added)
+        assertEquals(project.projectId, restored.projectId)
         val cards = HolderNative.listCards(restored.projectId).associateBy { it.title }
         assertEquals(setOf("Parent", "Child", "Grandchild"), cards.keys)
         assertNull(cards.getValue("Parent").parentCardId)
         assertEquals(cards.getValue("Parent").cardId, cards.getValue("Child").parentCardId)
         assertEquals(cards.getValue("Child").cardId, cards.getValue("Grandchild").parentCardId)
-        assertTrue(cards.values.none { it.cardId in setOf(parent.cardId, child.cardId) })
+        assertEquals(parent.cardId, cards.getValue("Parent").cardId)
+        assertEquals(child.cardId, cards.getValue("Child").cardId)
         assertEquals("Child body", HolderNative.getCardContent(restored.projectId, cards.getValue("Child").cardId))
     }
 

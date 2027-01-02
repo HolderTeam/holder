@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import team.holder.android.HolderProject
+import team.holder.android.HolderNative
 import team.holder.android.git.backup.BackupRestore
 import team.holder.android.git.backup.RestoreOutcome
 import team.holder.android.git.backup.RestoreResult
@@ -41,8 +41,6 @@ import team.holder.android.git.backup.SnapshotGroup
 import team.holder.android.git.backup.SnapshotProtection
 import team.holder.android.git.backup.SnapshotReader
 import team.holder.android.git.backup.snapshotFile
-import team.holder.android.git.github.GitHubBackfill
-import team.holder.android.ui.GitHubBackfillDialog
 import team.holder.android.ui.LoadState
 
 /**
@@ -52,11 +50,9 @@ import team.holder.android.ui.LoadState
  * no argument distinguishing them: this screen always just reads whatever snapshot file is
  * actually on disk right now (see [team.holder.android.git.backup.snapshotFile]).
  *
- * Each [SnapshotGroup] the snapshot contains becomes its own brand-new project (fresh id,
- * fresh git repo, no history -- see BACKUP_RESTORE_DESIGN.md), never merged into an existing
- * one. Restoring the same snapshot twice creates duplicates, not an update -- there's no
- * matching/dedup logic, deliberately (this is a recovery aid for "no project at all right
- * now," not an ongoing sync mechanism), so the warning below is real, not boilerplate.
+ * What comes back has the IDs it had, so once this phone has the person's real Home, both are
+ * combined there, and a project that Home lists becomes the real one. So this doesn't offer to
+ * create repositories for them: whoever has synced before would get a second copy of each.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,15 +64,8 @@ fun RestoreBackupScreen(onBack: () -> Unit) {
     var running by remember { mutableStateOf(false) }
     var progress by remember { mutableStateOf<Pair<Int, SnapshotGroup>?>(null) }
     var results by remember { mutableStateOf<List<RestoreResult>?>(null) }
-    // Non-null only once restore has finished and at least one newly-created project has no
-    // remote yet -- always true right after creation, so in practice this is "non-null iff at
-    // least one group actually succeeded". Reuses GitHubBackfillDialog exactly as
-    // BACKUP_RESTORE_DESIGN.md describes: "the natural restore UX... is just GitHubBackfill
-    // pointed at the one just-restored project" -- not gated by
-    // GitHubBackfill.projectsToOfferOnce's own one-time flag, since that flag may already
-    // be spent from a previous, unrelated GitHub connection and this is a distinct, always-
-    // relevant moment to ask.
-    var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
+    // Whether this phone's Home doesn't sync, so the person's other devices may have a newer one.
+    var homeIsLocal by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         groupsState = runCatching {
@@ -124,28 +113,24 @@ fun RestoreBackupScreen(onBack: () -> Unit) {
                     running = running,
                     progress = progress,
                     results = results,
+                    homeIsLocal = homeIsLocal,
                     onRestore = {
                         running = true
                         scope.launch {
                             val settled = BackupRestore.restoreAll(state.value.groups) { index, _, group ->
                                 progress = index to group
                             }
+                            homeIsLocal = runCatching {
+                                withContext(Dispatchers.IO) { HolderNative.listProjects() }
+                            }.getOrDefault(emptyList()).any { it.isHome && it.gitRemoteUrl.isNullOrBlank() }
                             results = settled
                             running = false
-                            val restoredProjects = settled.mapNotNull { (it.outcome as? RestoreOutcome.Success)?.project }
-                            GitHubBackfill.eligibleProjects(restoredProjects).let { eligible ->
-                                if (eligible.isNotEmpty()) backfillCandidates = eligible
-                            }
                         }
                     },
                     onDone = onBack,
                 )
             }
         }
-    }
-
-    backfillCandidates?.let { candidates ->
-        GitHubBackfillDialog(projects = candidates, onFinished = { backfillCandidates = null })
     }
 }
 
@@ -156,6 +141,7 @@ private fun RestoreContent(
     running: Boolean,
     progress: Pair<Int, SnapshotGroup>?,
     results: List<RestoreResult>?,
+    homeIsLocal: Boolean,
     onRestore: () -> Unit,
     onDone: () -> Unit,
 ) {
@@ -176,13 +162,27 @@ private fun RestoreContent(
             settledResults.forEach { result ->
                 when (val outcome = result.outcome) {
                     is RestoreOutcome.Success ->
-                        Text("${outcome.project.name}: restored ${result.group.cardCount} cards.")
+                        Text(
+                            when (outcome.addedCards) {
+                                0 -> "${outcome.project.name}: everything was already here."
+                                1 -> "${outcome.project.name}: 1 card is back."
+                                else -> "${outcome.project.name}: ${outcome.addedCards} cards are back."
+                            },
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
                     is RestoreOutcome.Failure ->
                         Text(
-                            "${result.group.projectName}: couldn't restore -- ${outcome.message}",
+                            "${result.group.projectName}: couldn't restore: ${outcome.message}",
                             color = MaterialTheme.colorScheme.error,
                         )
                 }
+            }
+            if (homeIsLocal && settledResults.any { it.outcome is RestoreOutcome.Success }) {
+                Text(
+                    "Do you use Holder on another device too? Set up syncing next, and what's new there " +
+                        "is added to these cards.",
+                    modifier = Modifier.padding(top = 12.dp),
+                )
             }
             Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Done") }
         }
@@ -212,10 +212,8 @@ private fun RestoreContent(
                 )
             }
             Text(
-                "Restoring creates brand-new project(s) from this backup -- it never merges into " +
-                    "an existing project, and there's no history, just the cards as they were when " +
-                    "the backup was made. Restoring the same backup twice creates duplicates, so " +
-                    "only do this once per backup.",
+                "Your cards come back as they were when the backup was made. Nothing that is on this " +
+                    "phone is replaced.",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 12.dp),
             )
