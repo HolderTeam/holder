@@ -271,6 +271,13 @@ public class AiPanel : Object {
             var view = new AiCardReview(next);
             view.decision_requested.connect((item, undo) => card_decision_requested(item, undo));
             view.dismissed.connect((item) => drafts_dismissed(item));
+            delegate_btn.bind_property("sensitive", view.tasks, "sensitive", BindingFlags.SYNC_CREATE);
+            task_hint.bind_property("label", view.tasks, "tooltip-text", BindingFlags.SYNC_CREATE);
+            view.review_assignment.connect((item, task) => {
+                if (proposal != item || item.project_id != access_project || item.busy ||
+                    item.undone || item.plan == null || !item.plan.assignments.contains(task)) return;
+                select_assignment(task.kind, task);
+            });
             view.open_card.connect((source, id) => {
                 if (proposal == source && access_project == source.project_id) card_requested(id);
             });
@@ -596,12 +603,13 @@ public class AiPanel : Object {
         return overlay;
     }
 
-    private void select_assignment(AssignmentKind kind) {
-        if (!delegate_task.active || !delegate_task.visible || !delegate_btn.sensitive) return;
+    private void select_assignment(AssignmentKind kind, AiPlanAssignment? suggestion = null) {
+        if (suggestion == null && (!delegate_task.active || !delegate_task.visible)) return;
+        if (!delegate_btn.sensitive || !(api_client is IDelegationApi)) return;
         var runner = get_selected_runner_id();
         if (api_client != null && runner != null && access_project != null && run_target_ready())
             assignments.select_notes.begin((!) api_client, (!) access_project, (!) runner,
-                                           get_selected_model_name() ?? "", kind);
+                                           get_selected_model_name() ?? "", kind, suggestion);
     }
 
     // Switching modes never submits a request. Delegate uses the selected notes,
@@ -640,6 +648,7 @@ public class AiPanel : Object {
                    + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
                    + "Suggest edit sends the open card’s saved title and body to this provider. "
                    + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
+                   + "Plan changes can also look up related cards in this project. "
                    + "Delegating tags or links sends each chosen source note with the allowed tags or destination title. "
                    + "Create summaries sends each selected note’s saved title and body. "
                    + "Lookups can use extra requests. You can turn off online services in the Assistant’s settings.").printf(selected.name);
@@ -654,7 +663,8 @@ public class AiPanel : Object {
         more.sensitive = draft_btn.sensitive = render_state.send_enabled && ready;
         var supported = selected != null && (selected.runner_id == AiRunTarget.AUTO_LOCAL || cloud) &&
             (selected.runner_id != AiRunTarget.CHATGPT_PLAN || get_selected_model_name() != null);
-        delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy();
+        delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy()
+            && api_client is IDelegationApi && (proposal == null || !proposal.busy);
         delegate_btn.tooltip_text = supported ? "Allow one assignment to add existing tags to selected notes."
             : "Choose an on-device model, an API key or a named ChatGPT subscription model.";
         task_hint.label = assignments.busy() ? "Finish or stop the current assignment before starting another."
@@ -668,7 +678,7 @@ public class AiPanel : Object {
             : delegate_btn.tooltip_text;
         plan_btn.sensitive = draft_btn.sensitive;
         plan_btn.tooltip_text = ready
-            ? "Share the saved card and relevant titles and tags with the assistant. Review proposed changes together."
+            ? "Share the saved card and look up relevant project notes. Review changes and optional assignments before starting."
             : unavailable_reason();
         connections_btn.sensitive = draft_btn.sensitive;
         connections_btn.tooltip_text = ready

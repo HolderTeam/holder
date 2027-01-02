@@ -187,7 +187,9 @@ class AiRunCreateRequest(OpenRecord):
     connections_revision: str | MISSING = MISSING
     """Suggest tags and outgoing links for the saved context.card_id at this revision. Shares its title, body and tags and a bounded set of relevant tag names and card titles with the chosen assistant. Read-only and exclusive of draft_cards and edit_revision."""
     plan_revision: str | MISSING = MISSING
-    """Request a mixed proposal for the saved context.card_id at this revision. Shares the same limited context as connections_revision. Exclusive of other proposal modes. The run never writes cards."""
+    """Request a mixed proposal for the saved context.card_id at this revision. Shares the same limited context as connections_revision unless plan_lookups is enabled. Exclusive of other proposal modes. The run never writes cards or starts an assignment."""
+    plan_lookups: bool | MISSING = MISSING
+    """With plan_revision, let the selected assistant investigate using the same bounded, read-only project lookups as a question. A cloud provider may receive relevant results. Omit to keep the original plan context."""
 
 
 class AiPlanChange(Record):

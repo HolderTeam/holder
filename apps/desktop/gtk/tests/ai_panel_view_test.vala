@@ -918,7 +918,7 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     }
 }
 
-private void choose_assignment(HolderLinux.AiPanel panel, TagAssignmentApi api, string task) {
+private void choose_assignment_runner(HolderLinux.AiPanel panel, TagAssignmentApi api) {
     api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider("example", "Example", false, false, "", ""));
     api.ai_provider_credentials.add(new HolderLinux.AiProviderCredentialState("example", true, "...1234", 1));
     api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("example", true, 1));
@@ -927,6 +927,10 @@ private void choose_assignment(HolderLinux.AiPanel panel, TagAssignmentApi api, 
     settle();
     panel_dropdown(panel, 0).selected = 1;
     assert(panel.get_selected_runner_id() == "key:example");
+}
+
+private void choose_assignment(HolderLinux.AiPanel panel, TagAssignmentApi api, string task) {
+    choose_assignment_runner(panel, api);
     var action = (!) find_button_with_label(panel.widget, task);
     assert(!action.visible);
     ((!) find_button_with_label(panel.widget, "Delegate")).clicked();
@@ -2091,6 +2095,146 @@ daily."]
     }
 }
 
+private HolderLinux.AiCardProposal garden_plan(string reply) {
+    var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
+    var card = new HolderLinux.CardDetail("c1", "home", "Card 1", "Carrots", 1);
+    card.revision = "first";
+    var proposal = new HolderLinux.AiCardProposal("r", project, "t", "Local", new HolderLinux.AiCardEdit(card, false, true));
+    assert(proposal.read_reply(reply));
+    return proposal;
+}
+
+private void test_plan_assignments_are_not_changes() {
+    var proposal = garden_plan("""["create","A","Guide","Plant in March"]
+["tag","A","spring","Season"]
+["link","source","A","Guide"]
+["edit","source","Shorter"]
+["question","Keep the old dates?"]
+["delegate","tags","#garden","source","Other"]
+["delegate","links","Card 2","source"]
+["delegate","summaries","source","Card 2"]""");
+    var plan = (!) proposal.plan;
+    assert(!plan.incomplete && plan.rows.size == 4 && plan.selected_count() == 3);
+    assert(!plan.replacement.included && plan.assignments.size == 3 && plan.questions.size == 1);
+    assert(plan.assignments[0].target == "garden" && plan.assignments[0].notes.size == 2);
+    assert(plan.assignments[1].kind == HolderLinux.AssignmentKind.LINKS);
+    assert(plan.assignments[2].kind == HolderLinux.AssignmentKind.SUMMARIES);
+    var review = new HolderLinux.AiCardReview(proposal);
+    assert(find_label_with_prefix(review, "• Keep the old dates?") != null);
+    assert(find_label_with_prefix(review, "Create summaries under “Card 1”") != null);
+    try {
+        var body = proposal.decision_body(false);
+        assert(body.contains("Guide") && body.contains("spring"));
+        assert(!body.contains("Shorter") && !body.contains("garden") && !body.contains("delegate"));
+        assert(!body.contains("old dates") && !body.contains("Card 2"));
+    } catch (Error e) { assert_not_reached(); }
+
+    var unsafe = garden_plan("""["question","Which date?"]
+["delegate","edit","source","Other"]
+["delegate","tags","garden","A"]
+["delegate","summaries","source","source"]
+["delegate","links","Target","Note","Note"]
+["delegate","tags","{existing tag}","{note title}"]
+["delegate","tags","garden",{"card_id":"c1"}]""");
+    assert(unsafe.plan.incomplete && unsafe.plan.assignments.is_empty && unsafe.selected_count() == 0);
+    var question = new HolderLinux.AiCardReview(unsafe);
+    assert(!((!) find_button_with_label(question, "Apply selected (0)")).visible);
+    var cards = new Gee.ArrayList<HolderLinux.CardSummary>();
+    foreach (var id in new string[] {"c1", "c2"})
+        cards.add(new HolderLinux.CardSummary(id, "home", "Same", "", 1, null, 1, 1));
+    cards.add(new HolderLinux.CardSummary("foreign", "away", "Elsewhere", "", 1, null, 1, 1));
+    assert(plan.assignments[0].match_note(cards, "source") == 0);
+    assert(plan.assignments[0].match_note(cards, "Same") == -1);
+    assert(plan.assignments[0].match_note(cards, "Elsewhere") == -1);
+}
+
+private void test_plan_assignment_confirmation() {
+    var api = new TagAssignmentApi() { include_card2 = true };
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("home");
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    window.present();
+    choose_assignment_runner(panel, api);
+    var proposal = garden_plan("""["delegate","links","Card 2","Missing note"]""");
+    panel.show_proposal(proposal);
+    settle();
+    var start = (!) find_button_with_label(panel.widget, "Review assignment…");
+    assert(start.is_sensitive() && api.launches == 0);
+    foreach (bool allow in new bool[] {false, true}) {
+        start.clicked();
+        start.clicked();
+        assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+        var picker = (Adw.AlertDialog) window.get_visible_dialog();
+        assert(picker.body.contains("missing or ambiguous") && !picker.get_response_enabled("ok"));
+        var card = (!) source_choice(picker, "Card 1");
+        assert(!card.active && !((!) source_choice(picker, "Card 2")).sensitive);
+        card.active = true;
+        assert(picker.get_response_enabled("ok"));
+        ((!) find_button_with_label(picker, "Review permission")).clicked();
+        assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
+            window.get_visible_dialog() is Adw.AlertDialog));
+        var confirm = (Adw.AlertDialog) window.get_visible_dialog();
+        assert(confirm.heading == "Allow this assignment once?" && api.launches == 0);
+        assert(!proposal.plan.assignments[0].started);
+        ((!) find_button_with_label(confirm, allow ? "Allow once and start" : "Cancel")).clicked();
+        assert(wait_for_condition(() => window.get_visible_dialog() == null));
+        settle();
+        assert(api.launches == (allow ? 1 : 0) && proposal.plan.assignments[0].started == allow);
+    }
+    assert(!start.is_sensitive() && !proposal.frozen);
+    start.clicked();
+    settle();
+    assert(window.get_visible_dialog() == null && api.launches == 1);
+    window.destroy();
+}
+
+private void test_plan_assignment_scope() {
+    var api = new TagAssignmentApi() { include_card2 = true };
+    api.project_tags.add(new HolderLinux.TagCount("garden", 1));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("home");
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    window.present();
+    choose_assignment_runner(panel, api);
+    foreach (var reply in new string[] {
+        """["delegate","tags","garden","source","Card 2"]""",
+        """["delegate","tags","unavailable","source"]""",
+        """["delegate","summaries","Card 2","source"]"""
+    }) {
+        var proposal = garden_plan(reply);
+        panel.show_proposal(proposal);
+        settle();
+        ((!) find_button_with_label(panel.widget, "Review assignment…")).clicked();
+        assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+        var picker = (Adw.AlertDialog) window.get_visible_dialog();
+        var first = (!) source_choice(picker, "Card 1");
+        var second = (!) source_choice(picker, "Card 2");
+        assert(first.active);
+        if (reply.contains("summaries")) {
+            assert(picker.heading == "Create summary cards" && !second.active && !second.sensitive);
+        } else {
+            var tag = (!) source_choice(picker, "garden");
+            if (reply.contains("unavailable")) {
+                assert(!tag.active && !picker.get_response_enabled("ok"));
+                assert(picker.body.contains("missing or ambiguous"));
+                tag.active = true;
+            } else {
+                assert(tag.active && second.active);
+                second.active = false;
+            }
+        }
+        assert(picker.get_response_enabled("ok"));
+        first.active = false;
+        assert(!picker.get_response_enabled("ok"));
+        ((!) find_button_with_label(picker, "Cancel")).clicked();
+        assert(wait_for_condition(() => window.get_visible_dialog() == null));
+        assert(api.launches == 0 && api.grant.status == null && !proposal.plan.assignments[0].started);
+    }
+    window.destroy();
+}
+
 private void test_plan_reviews_one_selection() {
     var project = new HolderLinux.Project("home", "Garden", "plain", "/tmp", 1, 1);
     var card = new HolderLinux.CardDetail("c", "home", "Seeds", "Carrots", 1);
@@ -2403,6 +2547,9 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/plan-copied-examples", test_plan_copied_examples);
     Test.add_func("/holder/ai-panel/plan-missing-draft", test_plan_missing_draft_preserves_source);
     Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
+    Test.add_func("/holder/ai-panel/plan-assignments", test_plan_assignments_are_not_changes);
+    Test.add_func("/holder/ai-panel/plan-confirmation", test_plan_assignment_confirmation);
+    Test.add_func("/holder/ai-panel/plan-scope", test_plan_assignment_scope);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
     Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);
     Test.add_func("/holder/ai-panel/edit-diff", test_edit_comparison_follows_the_reviewed_body);

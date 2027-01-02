@@ -13,6 +13,7 @@ internal class DelegationView : Gtk.Box {
     private uint poll;
     private uint serial;
     private bool launching;
+    private bool choosing;
     private bool unavailable;
     private Gee.Map<string, string> note_titles = new Gee.HashMap<string, string>();
     public string? project_id { get; set; }
@@ -204,6 +205,7 @@ internal class DelegationView : Gtk.Box {
 
         public Gtk.DropDown? destination;
         private bool summaries;
+        private string warning = "";
 
         public Selection(Gee.List<TagCount> available, Gee.List<CardSummary> cards, AssignmentKind kind) {
             summaries = kind == AssignmentKind.SUMMARIES;
@@ -242,6 +244,32 @@ internal class DelegationView : Gtk.Box {
             update();
         }
 
+        public void suggest(AiPlanAssignment task, Gee.List<TagCount> available, Gee.List<CardSummary> cards) {
+            bool missing = false;
+            int target = -1;
+            if (destination != null) {
+                target = task.match_note(cards, task.target);
+                if (target < 0) missing = true;
+                else destination.selected = target + 1;
+            } else {
+                bool found = false;
+                for (int i = 0; i < available.size; i++) {
+                    if (available[i].tag != task.target) continue;
+                    tags[i].active = true;
+                    found = true;
+                    break;
+                }
+                missing = !found;
+            }
+            foreach (var name in task.notes) {
+                int index = task.match_note(cards, name);
+                if (index < 0 || index == target) missing = true;
+                else notes[index].active = true;
+            }
+            if (missing) warning = "Some suggestions were missing or ambiguous. Check the selection.\n";
+            update();
+        }
+
         private void append_choice(Gtk.Box list, Gee.List<Gtk.CheckButton> choices, string text) {
             var check = choice(text);
             check.toggled.connect(update);
@@ -269,24 +297,28 @@ internal class DelegationView : Gtk.Box {
                 int selected = filter(notes, query);
                 int limit = summaries ? 8 : 16;
                 string task = summaries ? "Choose one parent." : "Choose one destination.";
-                picker.body = ("%d of %d source notes\n%s Review the permission before anything is sent.").printf(
+                picker.body = warning + ("%d of %d source notes\n%s Review the permission before anything is sent.").printf(
                     selected, limit, task);
                 picker.set_response_enabled("ok", selected > 0 && selected <= limit && target > 0 && target <= notes.size);
                 return;
             }
             int allowed = filter(tags, query);
             int count = filter(notes, query);
-            picker.body = ("%d of 8 tags · %d of 16 plain notes\n" +
+            picker.body = warning + ("%d of 8 tags · %d of 16 plain notes\n" +
                 "Review the permission before anything is sent.").printf(allowed, count);
             picker.set_response_enabled("ok", count > 0 && count <= 16 && allowed > 0 && allowed <= 8);
         }
     }
 
     public async void select_notes(IHolderApi client, string project, string runner, string model,
-                                   AssignmentKind kind = AssignmentKind.TAGS) {
+                                   AssignmentKind kind = AssignmentKind.TAGS, AiPlanAssignment? suggestion = null) {
         bool with_destination = kind != AssignmentKind.TAGS;
         var service = api;
-        if (service == null || busy()) return;
+        // Two quick clicks can arrive while the first local list is still loading.
+        if (service == null || busy() || choosing || project_id != project) return;
+        if (suggestion != null && (suggestion.started || suggestion.kind != kind ||
+            suggestion.source.project_id != project)) return;
+        choosing = true;
         try {
             var cards = yield client.list_cards(project, "all");
             Gee.List<TagCount> tags = new Gee.ArrayList<TagCount>();
@@ -298,8 +330,9 @@ internal class DelegationView : Gtk.Box {
                 return;
             }
             var selection = new Selection(tags, cards, kind);
+            if (suggestion != null) selection.suggest(suggestion, tags, cards);
             if ((yield selection.picker.choose(this.get_parent(), null)) != "ok" ||
-                project_id != project || service != api) return;
+                project_id != project || service != api || busy() || (suggestion != null && suggestion.started)) return;
             string[] allowed = {};
             string[] ids = {};
             for (int i = 0; i < tags.size; i++) if (selection.tags[i].active) allowed += tags[i].tag;
@@ -323,9 +356,11 @@ internal class DelegationView : Gtk.Box {
             }
             if (project_id != project || api != service || grant.project_id != project ||
                 grant.runner_id != runner || grant.kind != kind || busy()) return;
-            yield confirm(grant);
+            yield confirm(grant, suggestion);
         } catch (Error e) {
             failed(e.message);
+        } finally {
+            choosing = false;
         }
     }
 
@@ -345,7 +380,7 @@ internal class DelegationView : Gtk.Box {
     private const string NOTE_LIMIT = "The limit is about 4,000 characters including the title, " +
         "or fewer in some languages.";
 
-    private async void confirm(AssignmentPermission grant) {
+    private async void confirm(AssignmentPermission grant, AiPlanAssignment? suggestion = null) {
         var service = api;
         var retry = grant.status == "locked";
         if (service == null || launching) return;
@@ -387,6 +422,10 @@ internal class DelegationView : Gtk.Box {
         if ((yield popup.choose(this.get_parent(), null)) != "ok" || service != api || launching) return;
         if (!retry && (project_id != grant.project_id || busy())) return;
         if (retry && (current == null || current.confirmation != grant.confirmation)) return;
+        if (suggestion != null) {
+            if (suggestion.started) return;
+            suggestion.started = true;
+        }
         if (cloud) cloud_confirmed();
         launching = true;
         grant.status = "running";

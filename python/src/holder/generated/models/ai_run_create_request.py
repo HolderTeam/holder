@@ -48,7 +48,11 @@ class AiRunCreateRequest:
             revision. Shares its title, body and tags and a bounded set of relevant tag names and card titles with the
             chosen assistant. Read-only and exclusive of draft_cards and edit_revision.
         plan_revision (str | Unset): Request a mixed proposal for the saved context.card_id at this revision. Shares the
-            same limited context as connections_revision. Exclusive of other proposal modes. The run never writes cards.
+            same limited context as connections_revision unless plan_lookups is enabled. Exclusive of other proposal modes.
+            The run never writes cards or starts an assignment.
+        plan_lookups (bool | Unset): With plan_revision, let the selected assistant investigate using the same bounded,
+            read-only project lookups as a question. A cloud provider may receive relevant results. Omit to keep the
+            original plan context.
     """
 
     prompt: str
@@ -64,6 +68,7 @@ class AiRunCreateRequest:
     edit_revision: str | Unset = UNSET
     connections_revision: str | Unset = UNSET
     plan_revision: str | Unset = UNSET
+    plan_lookups: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -133,6 +138,8 @@ class AiRunCreateRequest:
 
         plan_revision = self.plan_revision
 
+        plan_lookups = self.plan_lookups
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update(
@@ -164,6 +171,8 @@ class AiRunCreateRequest:
             field_dict["connections_revision"] = connections_revision
         if plan_revision is not UNSET:
             field_dict["plan_revision"] = plan_revision
+        if plan_lookups is not UNSET:
+            field_dict["plan_lookups"] = plan_lookups
 
         return field_dict
 
@@ -276,6 +285,8 @@ class AiRunCreateRequest:
 
         plan_revision = d.pop("plan_revision", UNSET)
 
+        plan_lookups = d.pop("plan_lookups", UNSET)
+
         ai_run_create_request = cls(
             prompt=prompt,
             mode=mode,
@@ -290,6 +301,7 @@ class AiRunCreateRequest:
             edit_revision=edit_revision,
             connections_revision=connections_revision,
             plan_revision=plan_revision,
+            plan_lookups=plan_lookups,
         )
 
         ai_run_create_request.additional_properties = d

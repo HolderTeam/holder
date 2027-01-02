@@ -1,5 +1,44 @@
 namespace HolderLinux {
 
+// Hints for the existing permission picker. A model cannot supply a grant,
+// change limits, or supply IDs. Only "source" refers to the saved source ID.
+internal class AiPlanAssignment : Object {
+    public AssignmentKind kind;
+    public AiCardEdit source;
+    public string target;
+    public Gee.ArrayList<string> notes = new Gee.ArrayList<string>();
+    public bool started { get; set; }
+
+    public AiPlanAssignment(AssignmentKind kind, AiCardEdit source, string target) {
+        this.kind = kind;
+        this.source = source;
+        this.target = target;
+    }
+
+    public string describe() {
+        var to = target == "source" && kind != AssignmentKind.TAGS ? source.title : target;
+        var task = kind == AssignmentKind.TAGS ? "Add #" + to
+            : kind == AssignmentKind.LINKS ? "Link to “%s”".printf(to)
+            : "Create summaries under “%s”".printf(to);
+        string[] names = {};
+        foreach (var note in notes) names += note == "source" ? source.title : note;
+        return task + "\n" + string.joinv(", ", names);
+    }
+
+    // Never guess between two cards with the same title.
+    public int match_note(Gee.List<CardSummary> cards, string name) {
+        int found = -1;
+        for (int i = 0; i < cards.size; i++) {
+            var card = cards[i];
+            if (card.project_id != source.project_id) continue;
+            if (name == "source" ? card.card_id != source.card_id : card.title != name) continue;
+            if (found >= 0) return -1;
+            found = i;
+        }
+        return found;
+    }
+}
+
 // Only the saved source and the plan's own new cards can be changed. A title
 // can suggest another destination. The desktop must resolve it locally.
 internal class AiPlanItem : AiDraftCard {
@@ -44,6 +83,8 @@ internal class AiChangePlan : Object {
     public AiCardEdit source;
     public AiRunDetails? run_details;
     public Gee.ArrayList<AiPlanItem> rows = new Gee.ArrayList<AiPlanItem>();
+    public Gee.ArrayList<string> questions = new Gee.ArrayList<string>();
+    public Gee.ArrayList<AiPlanAssignment> assignments = new Gee.ArrayList<AiPlanAssignment>();
     public AiConnectionBatch destinations = new AiConnectionBatch();
     public AiPlanItem? replacement;
     public bool incomplete = false;
@@ -126,7 +167,9 @@ internal class AiChangePlan : Object {
     private static bool has_plan_placeholder(string text) {
         return text.contains("{new title}") || text.contains("{details moved to the new card}")
             || text.contains("{complete revised text of the original card}")
-            || text.contains("{why these cards belong together}");
+            || text.contains("{why these cards belong together}") || text.contains("{what needs deciding}")
+            || text.contains("{existing tag}") || text.contains("{note title}")
+            || text.contains("{destination title}") || text.contains("{parent title}");
     }
 
     private static bool example_body(string text) {
@@ -135,7 +178,7 @@ internal class AiChangePlan : Object {
     }
 
     // Parse each operation independently, never execute anything in a reply.
-    private AiPlanItem? parse_line(string line) throws Error {
+    private Json.Array? parse_line(string line) throws Error {
         if (line.length > 65536 || line.contains("\\u0000") || !line.has_prefix("[")) return null;
         var parser = new Json.Parser();
         parser.load_from_data(line);
@@ -143,10 +186,46 @@ internal class AiChangePlan : Object {
         if (root == null || root.get_node_type() != Json.NodeType.ARRAY) return null;
         var fields = root.get_array();
         var count = fields.get_length();
-        if (count < 3 || count > 5) return null;
+        if (count < 2 || count > 19) return null;
         foreach (var field in fields.get_elements()) {
             if (field.get_value_type() != typeof(string) || has_plan_placeholder(field.get_string())) return null;
         }
+        return fields;
+    }
+
+    private bool read_assignment(Json.Array fields) {
+        if (fields.get_length() < 4) return false;
+        AssignmentKind kind;
+        switch (fields.get_string_element(1)) {
+            case "tags": kind = AssignmentKind.TAGS; break;
+            case "links": kind = AssignmentKind.LINKS; break;
+            case "summaries":
+                if (fields.get_length() > 11) return false;
+                kind = AssignmentKind.SUMMARIES;
+                break;
+            default: return false;
+        }
+        var target = fields.get_string_element(2);
+        if (kind == AssignmentKind.TAGS) {
+            if (target.has_prefix("#")) target = target.substring(1);
+            if (!AiConnectionSuggestion.valid_tag(target)) return false;
+        }
+        var task = new AiPlanAssignment(kind, source, target);
+        for (uint i = kind == AssignmentKind.TAGS ? 3 : 2; i < fields.get_length(); i++) {
+            var name = fields.get_string_element(i);
+            if (letter(name) || name.strip() == "" || name.length > 512 || name.contains("\n") || name.contains("\r"))
+                return false;
+            if (i == 2) continue;
+            if (task.notes.contains(name) || (kind != AssignmentKind.TAGS && target == name)) return false;
+            task.notes.add(name);
+        }
+        assignments.add(task);
+        return true;
+    }
+
+    private AiPlanItem? parse_change(Json.Array fields) {
+        var count = fields.get_length();
+        if (count < 3 || count > 5) return null;
         var kind = fields.get_string_element(0);
         var key = fields.get_string_element(1);
         var value = fields.get_string_element(2);
@@ -188,12 +267,24 @@ internal class AiChangePlan : Object {
         string? line;
         while ((line = next_row(reply, ref pos, ref depth)) != null) {
             AiPlanItem? row = null;
-            if (rows.size + additions.size + (replacement != null ? 1 : 0) >= 16) {
+            if (rows.size + additions.size + questions.size + assignments.size + (replacement != null ? 1 : 0) >= 16) {
                 incomplete = true;
                 break;
             }
             try {
-                row = parse_line(line);
+                var fields = parse_line(line);
+                if (fields != null) {
+                    var kind = fields.get_string_element(0);
+                    if (kind == "question" && fields.get_length() == 2) {
+                        var question = fields.get_string_element(1).strip();
+                        if (question != "" && question.length <= 512) {
+                            questions.add(question);
+                            continue;
+                        }
+                    }
+                    if (kind == "delegate" && read_assignment(fields)) continue;
+                    row = parse_change(fields);
+                }
             } catch (Error e) {
                 // Other independently readable rows can still be reviewed.
             }
@@ -223,8 +314,9 @@ internal class AiChangePlan : Object {
         }
         // The edit may remove text intended for a draft we couldn't read.
         // Set this once so reopening the review respects the person's choice.
-        if (incomplete && replacement != null) replacement.included = false;
-        return !rows.is_empty;
+        if (replacement != null && (incomplete || !questions.is_empty || !assignments.is_empty))
+            replacement.included = false;
+        return !rows.is_empty || !questions.is_empty || !assignments.is_empty;
     }
 
     public string label(string key) {

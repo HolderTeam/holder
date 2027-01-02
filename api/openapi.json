@@ -26530,7 +26530,12 @@
           "plan_revision": {
             "type": "string",
             "title": "Plan Revision",
-            "description": "Request a mixed proposal for the saved context.card_id at this revision. Shares the same limited context as connections_revision. Exclusive of other proposal modes. The run never writes cards."
+            "description": "Request a mixed proposal for the saved context.card_id at this revision. Shares the same limited context as connections_revision unless plan_lookups is enabled. Exclusive of other proposal modes. The run never writes cards or starts an assignment."
+          },
+          "plan_lookups": {
+            "type": "boolean",
+            "title": "Plan Lookups",
+            "description": "With plan_revision, let the selected assistant investigate using the same bounded, read-only project lookups as a question. A cloud provider may receive relevant results. Omit to keep the original plan context."
           }
         },
         "type": "object",

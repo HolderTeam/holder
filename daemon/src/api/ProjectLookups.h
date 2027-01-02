@@ -18,7 +18,8 @@ ai::AssistantTools project_lookups(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     std::string project_id,
-    std::function<void(std::string)> progress
+    std::function<void(std::string)> progress,
+    bool planning = false
 );
 
 } // namespace holder::api

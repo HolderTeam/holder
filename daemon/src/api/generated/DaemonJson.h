@@ -7492,6 +7492,9 @@ inline json codec<holder::api::AiRunCreateRequest>::encode(
   if (value.plan_revision) {
     result["plan_revision"] = codec<std::string>::encode(*value.plan_revision);
   }
+  if (value.plan_lookups) {
+    result["plan_lookups"] = codec<bool>::encode(*value.plan_lookups);
+  }
   return result;
 }
 inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::decode(
@@ -7576,6 +7579,9 @@ inline holder::api::AiRunCreateRequest codec<holder::api::AiRunCreateRequest>::d
   }
   if (value.contains("plan_revision")) {
     result.plan_revision = decode_field<std::string>(value.at("plan_revision"), "plan_revision");
+  }
+  if (value.contains("plan_lookups")) {
+    result.plan_lookups = decode_field<bool>(value.at("plan_lookups"), "plan_lookups");
   }
   return result;
 }

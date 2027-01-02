@@ -177,10 +177,10 @@ to do this and makes no guesses about cards saved before this feature.
 
 - **Ask** opens by default. Type a question and choose **Send**. The
   assistant can look up information in this project without changing cards.
-- **Plan** lets you review suggestions before saving. Describe what you
-  want and choose **Plan changes** for the open card. Under **More** you
-  can also draft cards from a conversation, suggest an edit or suggest
-  tags and links.
+- **Plan** lets the assistant investigate a request, propose changes and
+  suggest assignments. Choose **Plan changes** for the open card. Under
+  **More** you can also draft cards from a conversation, suggest an edit
+  or suggest tags and links.
 - **Delegate** lets you assign one task to the assistant. Choose **Add
   tags…**, **Add links…** or **Create summaries…**, select the notes
   and check the limits. Only **Allow once and start** begins the work.
@@ -249,13 +249,24 @@ the window ends the review session.
 
 ### Plan changes
 
-Open a saved card, select **Plan**, describe what you want and choose **Plan changes**.
-For example, ask the Assistant to split research notes into two new cards,
-revise the original into a summary and link the three together. The assistant
-gets the same limited context as **Suggest tags and links** below. It has no
-write or lookup tools in this mode.
+Open a saved card, select **Plan**, describe what you want and choose
+**Plan changes**. For example, open your gardening notes and ask “Draft a
+planting guide, link it from this card and suggest which other notes I
+could delegate for tagging. Leave uncertain dates for me.”
 
-Review up to 16 proposed changes together. Expand a row to edit a new card,
+The assistant receives the saved card and the relevant titles and tags
+described under **Suggest tags and links** below. With tool support it
+can also investigate using the same read-only lookups and limits as
+**Ask**. A cloud provider can receive relevant results from this project.
+The assistant cannot write cards or start work during its investigation.
+Only its final answer goes into the review.
+
+The review can contain up to 16 changes, questions and suggested
+assignments in total. **Questions for you** shows decisions the assistant
+has left open. If a plan includes questions or assignments, an edit to
+the original card starts unchecked. Review the edit before including it.
+
+Expand a change to edit a new card,
 compare the proposed replacement with the saved body, correct a tag or
 inspect a link. Letters A through H identify new cards even if you rename
 them. For other destinations, Holder resolves titles locally and asks you
@@ -272,6 +283,21 @@ decision. **Discard** saves nothing. Holder checks the project, conversation,
 source and selected destinations before saving. If a card has changed, review
 a new plan or exclude the obsolete link. New cards get their actual IDs
 before any links are added.
+
+**Apply selected** never starts an assignment. Under **Optional
+assignments**, choose **Review assignment…** to open an editable selection
+for existing tags, links to one saved destination or summaries under one
+saved parent. Holder matches exact titles locally. Missing or ambiguous
+suggestions stay unselected. Check the notes, tags and destination,
+then choose **Review permission** to see the assistant, account, limits
+and deadline. Only **Allow once and start** starts that assignment.
+You can cancel and return to the plan. Existing text edits always stay
+in the change review.
+
+Each confirmed assignment has its own progress and undo options in
+**Assignments** and **History**. Discarding or undoing the plan leaves
+that work alone. If a delegated change makes a reviewed revision stale,
+check the current card and request a fresh plan.
 
 If the project becomes busy partway through, **Retry plan** continues the
 same selection. **Undo plan** reverses the changes already saved and leaves
@@ -290,7 +316,12 @@ Apply and undo share a local record keyed by project and run. It records the
 assistant, approver, time, affected IDs, revisions and individual outcomes.
 The selection is checked by its digest. Card bodies, titles, tag text and
 reasons are not copied into the approval log. Reviewing, applying, retrying
-and undoing make no additional provider requests.
+and undoing the reviewed changes make no additional provider requests.
+
+For clients using `POST /ai/runs`, send `plan_lookups: true` alongside
+`plan_revision` for this mode. Omitting it keeps the original proposal
+format and limited context. Questions and assignment suggestions are
+displayed locally and never appear in an apply or undo request.
 
 ### Delegate existing tags once
 

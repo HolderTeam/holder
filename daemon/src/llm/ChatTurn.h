@@ -15,7 +15,7 @@ struct ChatTurn {
   // The runner sets the available input space from the installed model's metadata.
   std::size_t input_bytes = 0;
   bool final_answer = false;
-  // A single complete card body, with no tools or reasoning output.
+  // Preserve the whole saved card even when the model lacks lookup support.
   bool replacement_body = false;
   bool context_exceeded = false;
 };

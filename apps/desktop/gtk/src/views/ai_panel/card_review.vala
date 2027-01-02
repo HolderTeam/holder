@@ -8,11 +8,13 @@ internal class AiCardReview : Gtk.Box {
     private Gtk.Label feedback;
     private Gtk.TextBuffer comparison;
     private Gee.ArrayList<Gtk.Expander> plan_sections = new Gee.ArrayList<Gtk.Expander>();
+    internal Gtk.Box tasks = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
     private Gtk.TextTag removed;
     private Gtk.TextTag added;
     internal signal void decision_requested(AiCardProposal proposal, bool undo);
     internal signal void dismissed(AiCardProposal proposal);
     internal signal void open_card(AiCardProposal source, string card_id);
+    internal signal void review_assignment(AiCardProposal source, AiPlanAssignment task);
 
     internal AiCardReview(AiCardProposal proposal) {
         Object(orientation: Gtk.Orientation.VERTICAL, spacing: 8);
@@ -88,6 +90,32 @@ internal class AiCardReview : Gtk.Box {
 
     private void build_plan(Gtk.Box rows, AiChangePlan plan) {
         rows.append(inspect(plan.source, "Source · " + plan.source.title + " · " + plan.source.card_id));
+        if (!plan.questions.is_empty) {
+            var heading = wrapped("Questions for you");
+            heading.add_css_class("heading");
+            rows.append(heading);
+            foreach (var question in plan.questions) {
+                var label = wrapped("• " + question);
+                label.selectable = true;
+                rows.append(label);
+            }
+        }
+        if (!plan.assignments.is_empty && !proposal.undone) {
+            var heading = wrapped("Optional assignments");
+            heading.add_css_class("heading");
+            rows.append(heading);
+            rows.append(wrapped("Choose the notes and review the limits with the selected assistant. " +
+                "Each assignment starts separately and can be undone in History."));
+            foreach (var task in plan.assignments) add_assignment(task);
+            rows.append(tasks);
+        }
+        if (!plan.rows.is_empty && (!plan.assignments.is_empty || !plan.questions.is_empty)) {
+            var heading = wrapped("Changes to review");
+            heading.add_css_class("heading");
+            rows.append(heading);
+            if (plan.replacement != null && !proposal.frozen)
+                rows.append(wrapped("Check the edit to the original card before including it."));
+        }
         if (plan.incomplete || plan.destinations.incomplete) {
             var warning = "Some suggestions could not be read. ";
             if (plan.incomplete && plan.replacement != null && !proposal.frozen)
@@ -146,6 +174,23 @@ internal class AiCardReview : Gtk.Box {
         }
     }
 
+    private void add_assignment(AiPlanAssignment task) {
+        var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        box.append(wrapped(task.describe()));
+        var action = new Gtk.Button.with_label("Review assignment…") { halign = Gtk.Align.START };
+        action.clicked.connect(() => {
+            if (!task.started && !proposal.busy) review_assignment(proposal, task);
+        });
+        task.bind_property("started", action, "sensitive", BindingFlags.INVERT_BOOLEAN | BindingFlags.SYNC_CREATE);
+        task.bind_property("started", action, "label", BindingFlags.SYNC_CREATE,
+            (binding, val, ref target) => {
+                target.set_string(val.get_boolean() ? "Permission confirmed" : "Review assignment…");
+                return true;
+            });
+        box.append(action);
+        tasks.append(box);
+    }
+
     private void update_plan(AiChangePlan plan, int count) {
         for (int i = 0; i < plan.rows.size; i++) {
             var item = plan.rows[i];
@@ -170,7 +215,7 @@ internal class AiCardReview : Gtk.Box {
             section.get_prev_sibling().update_property(Gtk.AccessibleProperty.LABEL, "Include " + title, -1);
         }
         var issue = plan.problem();
-        decide.visible = !proposal.undone && (!proposal.applied || plan.saved > 0 || plan.locked);
+        decide.visible = !plan.rows.is_empty && !proposal.undone && (!proposal.applied || plan.saved > 0 || plan.locked);
         if (proposal.applied) decide.label = plan.locked ? "Retry undo" : "Undo plan";
         else decide.label = proposal.frozen ? "Retry plan" : "Apply selected (%d)".printf(count);
         decide.sensitive = !proposal.busy && count > 0 && issue == "";
@@ -181,6 +226,7 @@ internal class AiCardReview : Gtk.Box {
         else if (proposal.undone) feedback.label = "%d changes undone. Check each result above.".printf(plan.reversed);
         else if (proposal.applied) feedback.label = plan.saved == 0 ? "Check each result above."
             : "%d changes saved. Undo moves unchanged new cards to Trash.".printf(plan.saved);
+        else if (plan.rows.is_empty) feedback.label = "There are no card changes to apply.";
         else feedback.label = issue != "" ? issue : "Only checked changes will be saved.";
     }
 

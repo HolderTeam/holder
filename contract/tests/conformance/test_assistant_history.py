@@ -43,7 +43,7 @@ def exercise_history(daemon, privacy, monkeypatch):
     def apply(changes, before=""):
         current = api.call("get_card", **key)
         common = {"project_id": project, "thread_id": thread}
-        run = dict(**common, model="fake-echo", prompt="Organise notes", plan_revision=current["revision"],
+        run = dict(**common, model="fake-echo", prompt="Organise notes", plan_revision=current["revision"], plan_lookups=True,
                    context={"card_id": card["card_id"]})
         status, _, stream = daemon.exchange("POST", "/ai/runs", json.dumps(run).encode())
         assert status == 200 and b"event: done" in stream, stream[:600]
