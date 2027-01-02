@@ -199,7 +199,7 @@ class _DaemonCards:
         cursor: str | None = None,
         include_content: bool = False,
         include_child_count: bool = False,
-        card_type: Literal["any", "ai", "thread"] | None = None,
+        card_type: Literal["any", "ai", "thread", "script"] | None = None,
     ) -> Page[CardListItem]:
         result = read_card_page(
             self._holder._call,
@@ -975,7 +975,7 @@ class _EmbeddedCards:
         cursor: str | None = None,
         include_content: bool = False,
         include_child_count: bool = False,
-        card_type: Literal["any", "ai", "thread"] | None = None,
+        card_type: Literal["any", "ai", "thread", "script"] | None = None,
     ) -> Page[CardListItem]:
         native_order = {
             "card_id_asc": "card_id",
