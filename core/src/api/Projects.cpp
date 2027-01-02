@@ -285,23 +285,28 @@ Project forget_project(holder_context& context, const holder::model::Project& pr
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
   // A Home that another device made can be: one that was opened here and isn't wanted after all.
-  if (holder::home::is_home(project))
-    throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
   // Unless the person's other devices are on their way to it. Telling needs Home's key, which no
   // other project may depend on.
-  const auto own = holder::home::own_home_folder(context.db);
-  const bool may_be_moving_to = own && holder::home::looks_like_home(project);
-  const auto check = [&] {
+  const auto check_is_not_home = [&] {
+    if (holder::home::is_home(project))
+      throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
+  };
+  const auto check_is_not_next_home = [&] {
     if (holder::home::is_moving_to(context.db, project_id))
       throw Conflict("this device's Home is already moving into that one");
   };
-  if (may_be_moving_to) check();
+  // First, so that a refusal isn't noted as a removal.
+  check_is_not_home();
+  if (holder::home::looks_like_home(project)) check_is_not_next_home();
   const auto list_lock = holder::home::project_is_removed(context.db, project_id);
-  if (!may_be_moving_to) return forget_project(context, project);
+  // Again: it may have become Home while this waited for the lock, which use_home holds.
+  check_is_not_home();
+  const auto own = holder::home::own_home_folder(context.db);
+  if (!own || !holder::home::looks_like_home(project)) return forget_project(context, project);
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git != nullptr ? *context.git : own_git.emplace();
   const auto home_lock = git.lock_operation(*own);
-  check();
+  check_is_not_next_home();
   return forget_project(context, project);
 }
 

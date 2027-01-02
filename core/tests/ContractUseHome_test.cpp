@@ -2111,3 +2111,30 @@ TEST_CASE("Only removing another Home needs the keyring", "[contract][projects][
   });
   CHECK_FALSE(phone.stored(world.kept));
 }
+
+TEST_CASE(
+    "A Home isn't removed if it became this device's meanwhile",
+    "[contract][projects][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.open(world.laptop.file_of(home));
+  phone.sync(home);
+  const auto own = fs::path(phone.stored(phone.first_home)->root_path);
+  const auto chosen = fs::path(phone.stored(home)->root_path);
+  phone.use([&] {
+    // As use_home does while it switches.
+    auto switching = holder::home::hold_project_list();
+    auto removed = std::async(std::launch::async, [&] {
+      contract::delete_project(phone.context, home);
+    });
+    // Long enough to get as far as waiting for the lock. If not, this can't fail.
+    CHECK(removed.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+    fs::remove(own / holder::home::kThisDevicesHomePath);
+    std::ofstream(chosen / holder::home::kThisDevicesHomePath, std::ios::binary) << home;
+    switching.unlock();
+    CHECK_THROWS_AS(removed.get(), contract::Conflict);
+  });
+  CHECK(phone.is_home(home));
+}
