@@ -675,6 +675,15 @@ Project restore_recovery_snapshot(holder_context& context, const RecoverySnapsho
   return create_project(context, project);
 }
 
+RestoredBackup restore_backup(holder_context& context, const BackupRestore& request) {
+  NewProject project;
+  project.name = request.project_name;
+  project.privacy_mode = request.privacy_mode == BackupRestorePrivacyMode::Plain
+                             ? NewProjectPrivacyMode::Plain
+                             : NewProjectPrivacyMode::EncryptedGit;
+  return {create_project(context, project), 0};
+}
+
 Project restore_recovery_bundle(holder_context& context, const RecoverySnapshotRestore& request,
                                 std::string asset_directory) {
   (void)asset_directory;

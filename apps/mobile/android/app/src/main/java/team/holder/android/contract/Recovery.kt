@@ -42,6 +42,12 @@ enum class RecoverySnapshotRestorePrivacyMode(val value: String) {
     PLAIN("plain"),
 }
 
+/** Its privacy mode. */
+enum class BackupRestorePrivacyMode(val value: String) {
+    ENCRYPTED_GIT("encrypted_git"),
+    PLAIN("plain"),
+}
+
 /** Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its owner keeps, to open the project again on a device of their own. */
 enum class RecoveryTokenExportRequestPurpose(val value: String) {
     SHARE("share"),
@@ -202,6 +208,14 @@ data class RecoverySnapshotPage(
     val syncedCommit: String? = null,
 )
 
+/** What restoring a backup did. */
+data class RestoredBackup(
+    /** Where the backup's cards are. */
+    val project: Project,
+    /** How many cards were added. Zero if everything in the backup was here. */
+    val addedCards: Int,
+)
+
 /** A password Core made up. */
 data class GeneratedPassword(
     /** Six ordinary words in lower case, with a space between each. Nothing keeps a copy, so show it to the user. */
@@ -250,6 +264,24 @@ data class RecoverySnapshotRestore(
     val privacyMode: RecoverySnapshotRestorePrivacyMode,
     /** All lines from read_recovery_snapshot, separated by newlines. */
     val snapshot: String,
+    /** The message of the commit that adds the restored cards. */
+    val commitMessage: String,
+)
+
+/** A device's backup of one project, to bring back. */
+data class BackupRestore(
+    /** The project's name when the backup was made. */
+    val projectName: String,
+    /** Its privacy mode. */
+    val privacyMode: BackupRestorePrivacyMode,
+    /** Whether it was that device's Home. */
+    val isHome: Boolean,
+    /** All lines from read_recovery_snapshot, separated by newlines. It may have been cut short. */
+    val snapshot: String,
+    /** The commit of the last page in the backup. */
+    val commit: String? = null,
+    /** The synced_commit of the first page in the backup. */
+    val syncedCommit: String? = null,
     /** The message of the commit that adds the restored cards. */
     val commitMessage: String,
 )
@@ -310,6 +342,22 @@ object Recovery {
         contextHandle: Long,
         request: RecoverySnapshotRestore,
     ): Project
+
+    /**
+     * Bring back a project from a device's backup, as that device had it.
+     * The project and its cards, resources, people and claims keep their IDs, unless something else here
+     * has one of them. The cards of a Home go into this device's Home. Restoring a backup again only
+     * adds cards that are no longer here, not even in the Trash.
+     *
+     * A project that is here already is never changed. If its history has the backup's commit, it has had
+     * everything in the backup, so nothing is added. Otherwise, the cards that don't read the same
+     * there go into a new project. Nothing is decided by dates.
+     * The daemon does not serve this.
+     */
+    external fun restoreBackup(
+        contextHandle: Long,
+        request: BackupRestore,
+    ): RestoredBackup
 
     /**
      * Restore a plain project with verified local copies of its assets.

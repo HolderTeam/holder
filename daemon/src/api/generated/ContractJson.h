@@ -1706,6 +1706,25 @@ template <> struct codec<holder::contract::RecoverySnapshotRestorePrivacyMode> {
   }
 };
 
+template <> struct codec<holder::contract::BackupRestorePrivacyMode> {
+  static json encode(holder::contract::BackupRestorePrivacyMode value) {
+    switch (value) {
+    case holder::contract::BackupRestorePrivacyMode::EncryptedGit:
+      return "encrypted_git";
+    case holder::contract::BackupRestorePrivacyMode::Plain:
+      return "plain";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::BackupRestorePrivacyMode decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "encrypted_git") return holder::contract::BackupRestorePrivacyMode::EncryptedGit;
+    if (text == "plain") return holder::contract::BackupRestorePrivacyMode::Plain;
+    throw std::invalid_argument("must be one of encrypted_git, plain");
+  }
+};
+
 template <> struct codec<holder::contract::RecoveryTokenExportRequestPurpose> {
   static json encode(holder::contract::RecoveryTokenExportRequestPurpose value) {
     switch (value) {
@@ -2129,6 +2148,10 @@ template <> struct codec<holder::contract::RecoverySnapshotCard> {
 template <> struct codec<holder::contract::RecoverySnapshotPage> {
   static json encode(const holder::contract::RecoverySnapshotPage& value);
   static holder::contract::RecoverySnapshotPage decode(const json& value);
+};
+template <> struct codec<holder::contract::RestoredBackup> {
+  static json encode(const holder::contract::RestoredBackup& value);
+  static holder::contract::RestoredBackup decode(const json& value);
 };
 template <> struct codec<holder::contract::GeneratedPassword> {
   static json encode(const holder::contract::GeneratedPassword& value);
@@ -2661,6 +2684,10 @@ template <> struct codec<holder::contract::RebuildRequest> {
 template <> struct codec<holder::contract::RecoverySnapshotRestore> {
   static json encode(const holder::contract::RecoverySnapshotRestore& value);
   static holder::contract::RecoverySnapshotRestore decode(const json& value);
+};
+template <> struct codec<holder::contract::BackupRestore> {
+  static json encode(const holder::contract::BackupRestore& value);
+  static holder::contract::BackupRestore decode(const json& value);
 };
 template <> struct codec<holder::contract::RecoveryTokenExportRequest> {
   static json encode(const holder::contract::RecoveryTokenExportRequest& value);
@@ -8401,6 +8428,37 @@ inline holder::contract::RecoverySnapshotPage codec<holder::contract::RecoverySn
     );
   } else if (!value.contains("synced_commit")) {
     throw std::invalid_argument("synced_commit is required");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::RestoredBackup>::encode(
+    const holder::contract::RestoredBackup& value
+) {
+  json result = json::object();
+  result["project"] = codec<holder::contract::Project>::encode(value.project);
+  result["added_cards"] = codec<std::int32_t>::encode(value.added_cards);
+  return result;
+}
+inline holder::contract::RestoredBackup codec<holder::contract::RestoredBackup>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a RestoredBackup object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project" && it.key() != "added_cards")
+      throw std::invalid_argument("RestoredBackup has no field " + it.key());
+  holder::contract::RestoredBackup out;
+  if (value.contains("project") && !value.at("project").is_null()) {
+    const auto& item = value.at("project");
+    out.project = codec<holder::contract::Project>::decode(item);
+  } else {
+    throw std::invalid_argument("project is required and must not be null");
+  }
+  if (value.contains("added_cards") && !value.at("added_cards").is_null()) {
+    const auto& item = value.at("added_cards");
+    out.added_cards = decode_field<std::int32_t>(item, "added_cards");
+  } else {
+    throw std::invalid_argument("added_cards is required and must not be null");
   }
   return out;
 }
@@ -16432,6 +16490,103 @@ inline holder::contract::RecoverySnapshotRestore codec<
     );
   } else {
     throw std::invalid_argument("snapshot is required and must not be null");
+  }
+  if (value.contains("commit_message") && !value.at("commit_message").is_null()) {
+    const auto& item = value.at("commit_message");
+    out.commit_message = check_text(
+        decode_field<std::string>(item, "commit_message"),
+        "commit_message",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("commit_message is required and must not be null");
+  }
+  return out;
+}
+
+inline json codec<holder::contract::BackupRestore>::encode(
+    const holder::contract::BackupRestore& value
+) {
+  json result = json::object();
+  result["project_name"] = codec<std::string>::encode(value.project_name);
+  result["privacy_mode"] = codec<holder::contract::BackupRestorePrivacyMode>::encode(
+      value.privacy_mode
+  );
+  result["is_home"] = codec<bool>::encode(value.is_home);
+  result["snapshot"] = codec<std::string>::encode(value.snapshot);
+  result["commit"] = value.commit ? codec<std::string>::encode(*value.commit) : json(nullptr);
+  result["synced_commit"] = value.synced_commit ? codec<std::string>::encode(*value.synced_commit)
+                                                : json(nullptr);
+  result["commit_message"] = codec<std::string>::encode(value.commit_message);
+  return result;
+}
+inline holder::contract::BackupRestore codec<holder::contract::BackupRestore>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("expected a BackupRestore object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_name" && it.key() != "privacy_mode" && it.key() != "is_home" &&
+        it.key() != "snapshot" && it.key() != "commit" && it.key() != "synced_commit" &&
+        it.key() != "commit_message")
+      throw std::invalid_argument("BackupRestore has no field " + it.key());
+  holder::contract::BackupRestore out;
+  if (value.contains("project_name") && !value.at("project_name").is_null()) {
+    const auto& item = value.at("project_name");
+    out.project_name = check_text(
+        decode_field<std::string>(item, "project_name"),
+        "project_name",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("project_name is required and must not be null");
+  }
+  if (value.contains("privacy_mode") && !value.at("privacy_mode").is_null()) {
+    const auto& item = value.at("privacy_mode");
+    out.privacy_mode =
+        decode_field<holder::contract::BackupRestorePrivacyMode>(item, "privacy_mode");
+  } else {
+    throw std::invalid_argument("privacy_mode is required and must not be null");
+  }
+  if (value.contains("is_home") && !value.at("is_home").is_null()) {
+    const auto& item = value.at("is_home");
+    out.is_home = decode_field<bool>(item, "is_home");
+  } else {
+    throw std::invalid_argument("is_home is required and must not be null");
+  }
+  if (value.contains("snapshot") && !value.at("snapshot").is_null()) {
+    const auto& item = value.at("snapshot");
+    out.snapshot = check_text(
+        decode_field<std::string>(item, "snapshot"),
+        "snapshot",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else {
+    throw std::invalid_argument("snapshot is required and must not be null");
+  }
+  if (value.contains("commit") && !value.at("commit").is_null()) {
+    const auto& item = value.at("commit");
+    out.commit = check_text(
+        decode_field<std::string>(item, "commit"),
+        "commit",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("commit")) {
+    throw std::invalid_argument("commit is required");
+  }
+  if (value.contains("synced_commit") && !value.at("synced_commit").is_null()) {
+    const auto& item = value.at("synced_commit");
+    out.synced_commit = check_text(
+        decode_field<std::string>(item, "synced_commit"),
+        "synced_commit",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  } else if (!value.contains("synced_commit")) {
+    throw std::invalid_argument("synced_commit is required");
   }
   if (value.contains("commit_message") && !value.at("commit_message").is_null()) {
     const auto& item = value.at("commit_message");

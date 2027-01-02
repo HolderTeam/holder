@@ -737,6 +737,21 @@ struct RecoverySnapshotRestore {
   std::string commit_message; ///< The message of the commit that adds the restored cards.
 };
 
+/// Its privacy mode.
+enum class BackupRestorePrivacyMode { EncryptedGit, Plain };
+
+/// A device's backup of one project, to bring back.
+struct BackupRestore {
+  std::string project_name; ///< The project's name when the backup was made.
+  BackupRestorePrivacyMode privacy_mode; ///< Its privacy mode.
+  bool is_home{}; ///< Whether it was that device's Home.
+  std::string snapshot; ///< All lines from read_recovery_snapshot, separated by newlines. It may
+                        ///< have been cut short.
+  std::optional<std::string> commit; ///< The commit of the last page in the backup.
+  std::optional<std::string> synced_commit; ///< The synced_commit of the first page in the backup.
+  std::string commit_message; ///< The message of the commit that adds the restored cards.
+};
+
 /// Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its
 /// owner keeps, to open the project again on a device of their own.
 enum class RecoveryTokenExportRequestPurpose { Share, Recover };
@@ -1942,6 +1957,13 @@ struct RecoverySnapshotPage {
   std::optional<std::string>
       synced_commit; ///< The last commit of the project that its remote had too, when this page was
                      ///< read. Null if it never synced.
+};
+
+/// What restoring a backup did.
+struct RestoredBackup {
+  Project project; ///< Where the backup's cards are.
+  std::int32_t added_cards{
+  }; ///< How many cards were added. Zero if everything in the backup was here.
 };
 
 /// A password Core made up.
@@ -4172,6 +4194,18 @@ RecoverySnapshotPage read_recovery_snapshot(
 /// The daemon does not serve this.
 /// @throws RepositoryLocked
 Project restore_recovery_snapshot(holder_context& context, const RecoverySnapshotRestore& request);
+
+/// Bring back a project from a device's backup, as that device had it.
+/// The project and its cards, resources, people and claims keep their IDs, unless something else
+/// here has one of them. The cards of a Home go into this device's Home. Restoring a backup again
+/// only adds cards that are no longer here, not even in the Trash.
+///
+/// A project that is here already is never changed. If its history has the backup's commit, it has
+/// had everything in the backup, so nothing is added. Otherwise, the cards that don't read the same
+/// there go into a new project. Nothing is decided by dates.
+/// The daemon does not serve this.
+/// @throws Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, RepositoryLocked
+RestoredBackup restore_backup(holder_context& context, const BackupRestore& request);
 
 /// Restore a plain project with verified local copies of its assets.
 /// The caller extracts each plaintext payload as a file named by its SHA-256 in

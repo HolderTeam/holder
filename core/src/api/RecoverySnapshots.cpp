@@ -19,20 +19,27 @@
 #include "card/TagExtractor.h"
 #include "git/GitRepo.h"
 #include "git/RepoLocks.h"
+#include "home/Home.h"
+#include "home/MergeHome.h"
+#include "home/UseHome.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "model/MilestoneDate.h"
 #include "platform/Tx.h"
+#include "project/DefaultProject.h"
 #include "project/ProjectRepo.h"
+#include "project/RestoredBackups.h"
 #include "resource/LocalDirectoryProvider.h"
 #include "resource/LocationRepo.h"
 #include "resource/LocationStore.h"
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
 
+#include <git2.h>
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
+#include <sqlite3.h>
 
 #include <algorithm>
 #include <climits>
@@ -909,18 +916,53 @@ RecoverySnapshotPage read(
   return page;
 }
 
+// Where a card that is left out of a restore is.
+struct CardHere {
+  std::string project_id;
+  std::string card_id;
+};
+
+// How a backup is restored, rather than a copy made.
+struct Backup {
+  std::optional<std::string> into; // The project that the cards go into, if it's here.
+  std::optional<std::string> project_id; // Otherwise, the ID of the new one.
+  bool keep_ids = false;
+  std::map<std::string, CardHere> left_out; // Cards of the backup that aren't added, by their ID.
+  std::map<std::string, std::string> new_ids; // Filled in, for cards that are added.
+};
+
+bool is_used(holder_context& context, const char* sql, const std::string& id) {
+  sqlite3_stmt* statement = nullptr;
+  if (sqlite3_prepare_v2(context.db.handle(), sql, -1, &statement, nullptr) != SQLITE_OK)
+    throw Error(sqlite3_errmsg(context.db.handle())); // LCOV_EXCL_LINE
+  sqlite3_bind_text(statement, 1, id.c_str(), -1, SQLITE_TRANSIENT);
+  const int result = sqlite3_step(statement);
+  sqlite3_finalize(statement);
+  if (result != SQLITE_ROW && result != SQLITE_DONE)
+    throw Error(sqlite3_errmsg(context.db.handle())); // LCOV_EXCL_LINE
+  return result == SQLITE_ROW;
+}
+
 Project restore(
     holder_context& context,
     const std::string& project_name,
     const std::string& commit_message,
     NewProjectPrivacyMode privacy_mode,
     std::istream& snapshot,
-    const std::optional<std::filesystem::path>& asset_directory = std::nullopt
+    const std::optional<std::filesystem::path>& asset_directory = std::nullopt,
+    Backup* backup = nullptr
 ) {
+  const bool keep_ids = backup && backup->keep_ids;
+  // Two things on this device can't have the same ID. And the name of a file is made from it, so
+  // whatever else a backup has there isn't used.
+  const auto id_here = [&](const std::string& id, const char* used) {
+    return keep_ids && can_be_kept(id) && !is_used(context, used, id) ? id
+                                                                      : holder::identity::uuid_v4();
+  };
   // Keep the people and claims for remapping. Card bodies and resource
   // declarations stay in the input and are reread by offset when needed.
   // The first declaration for each resource and location wins.
-  RecoveryPeople people;
+  RecoveryPeople people(keep_ids);
   std::string source_project;
   int version = 0;
   std::vector<std::streampos> offsets;
@@ -959,6 +1001,7 @@ Project restore(
       auto card = card_from_json(body, version);
       if (!card_ids.insert(card.card_id).second)
         throw InvalidArgument("a recovery snapshot holds a card twice: " + card.card_id);
+      if (backup && backup->left_out.contains(card.card_id)) continue;
       for (const auto& link : card.links)
         if (link.target_type == RecoverySnapshotLinkTargetType::Identity)
           people.note_person_link(link.target_id);
@@ -1033,10 +1076,13 @@ Project restore(
     return card;
   };
 
+  const bool is_new = !backup || !backup->into;
   NewProject project;
   project.name = project_name;
   project.privacy_mode = privacy_mode;
-  const auto created = create_project(context, project);
+  if (backup) project.project_id = backup->project_id;
+  const auto created = is_new ? create_project(context, project)
+                              : get_project(context, *backup->into);
   const auto storage_root = context.data_dir / "resource-store";
   try {
     std::map<std::string, std::string> location_ids;
@@ -1078,7 +1124,16 @@ Project restore(
           if (found == locations.end() || found->second != index) continue;
           locations.erase(found);
           auto model = to_model(location, created.project_id);
-          model.location_id = location_ids[location.location_id] = holder::identity::uuid_v4();
+          if (const auto here =
+                  holder::resource::LocationRepo(context.db).get(location.location_id);
+              keep_ids && here && here->project_id == created.project_id) {
+            location_ids[location.location_id] = location.location_id;
+            continue;
+          }
+          model.location_id = location_ids[location.location_id] = id_here(
+              location.location_id,
+              "SELECT 1 FROM storage_locations WHERE location_id = ?;"
+          );
           location_store.put(model);
         }
       }
@@ -1092,10 +1147,15 @@ Project restore(
         if (found == resources.end() || found->second != index) continue;
         resources.erase(found);
         auto bundle = to_model(resource, created.project_id);
+        if (const auto here = holder::resource::ResourceRepo(context.db).get(resource.resource_id);
+            keep_ids && here && here->project_id == created.project_id) {
+          resource_ids[resource.resource_id] = resource.resource_id;
+          continue;
+        }
         bundle.resource.resource_id = resource_ids[resource.resource_id] =
-            holder::identity::uuid_v4();
+            id_here(resource.resource_id, "SELECT 1 FROM resources WHERE resource_id = ?;");
         for (auto& asset : bundle.assets) {
-          asset.asset_id = holder::identity::uuid_v4();
+          asset.asset_id = id_here(asset.asset_id, "SELECT 1 FROM assets WHERE asset_id = ?;");
           asset.resource_id = bundle.resource.resource_id;
           if (asset_directory) {
             asset.placements = {
@@ -1111,7 +1171,10 @@ Project restore(
             continue;
           }
           for (auto& placement : asset.placements) {
-            placement.placement_id = holder::identity::uuid_v4();
+            placement.placement_id = id_here(
+                placement.placement_id,
+                "SELECT 1 FROM asset_placements WHERE placement_id = ?;"
+            );
             placement.asset_id = asset.asset_id;
             placement.location_id = location_ids.at(placement.location_id);
           }
@@ -1119,6 +1182,10 @@ Project restore(
         resource_store.put(bundle);
       }
     }
+    std::map<std::string, std::string> kept_cards;
+    if (keep_ids)
+      for (const auto& card : cards)
+        kept_cards[card.card_id] = id_here(card.card_id, "SELECT 1 FROM cards WHERE card_id = ?;");
     holder::card::BatchCardInput item;
     auto restored_cards = card_store(context).create_batch(
         created.project_id,
@@ -1131,15 +1198,32 @@ Project restore(
             replace_all(item.content, from, to);
             if (item.prompted) replace_all(item.prompted->prompt, from, to);
           }
+          if (backup)
+            for (auto& link : item.links) {
+              if (link.to_type != "card" || link.target_project_id) continue;
+              const auto there = backup->left_out.find(link.to_card_id);
+              if (there == backup->left_out.end()) continue;
+              link.target_project_id = there->second.project_id;
+              link.to_card_id = there->second.card_id;
+            }
           return item;
         },
         holder::identity::uuid_v4,
         commit_message,
         resource_ids,
-        people.identity_ids()
+        people.identity_ids(),
+        kept_cards
     );
+    if (backup) {
+      backup->new_ids = restored_cards;
+      for (const auto& [id, card] : backup->left_out)
+        restored_cards.emplace(id, card.card_id);
+      if (!is_new) people.leave_out_known(context, created.project_id);
+    }
     people.restore(context, created.project_id, std::move(restored_cards), std::move(resource_ids));
   } catch (...) {
+    // What is in a project that was here stays: restoring again carries on from there.
+    if (!is_new) throw;
     // The project was made only for this restore: leave nothing of it behind.
     try {
       delete_project(context, created.project_id);
@@ -1151,6 +1235,191 @@ Project restore(
     throw;
   }
   return get_project(context, created.project_id);
+}
+
+std::string id_of_backup(const std::string& snapshot) {
+  git_oid id{};
+  if (git_odb_hash(&id, snapshot.data(), snapshot.size(), GIT_OBJECT_BLOB) != 0)
+    throw Error("could not identify the backup"); // LCOV_EXCL_LINE
+  return git_oid_tostr_s(&id);
+}
+
+struct Row {
+  json fields;
+  std::optional<RecoverySnapshotCard> card;
+};
+
+// Calls use for each record of a backup.
+void for_each_row(const std::string& snapshot, const std::function<void(const Row&)>& use) {
+  std::istringstream input(snapshot);
+  for (std::string line; std::getline(input, line);) {
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    if (line.empty()) continue;
+    Row row{decode_line(line), std::nullopt};
+    if (row.fields.contains("card"))
+      row.card =
+          card_from_json(row.fields.at("card"), static_cast<int>(integer(row.fields, "version")));
+    use(row);
+  }
+}
+
+std::string project_of(const Row& row) {
+  for (const auto* kind : {"card", "identity", "claim"})
+    if (row.fields.contains(kind)) return text(row.fields.at(kind), "project_id", true);
+  throw InvalidArgument("a recovery snapshot holds an unknown record");
+}
+
+std::string trimmed(const std::string& value) {
+  const auto first = value.find_first_not_of(" \t\r\n");
+  return first == std::string::npos
+             ? std::string{}
+             : value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
+}
+
+// Whether the card that is here says what the backup's does.
+bool reads_the_same(
+    holder_context& context,
+    const holder::model::Card& here,
+    const RecoverySnapshotCard& card
+) {
+  const auto text = card_store(context).get_text(here);
+  return text && (text->title.empty() ? here.title : text->title) == card.title &&
+         text->content == card.content && text->tags == card.tags &&
+         text->card_type == card.card_type;
+}
+
+// Whether everything the backup says about people is in the project.
+bool has_people(holder_context& context, const std::string& project_id, const std::string& lines) {
+  identity::IdentityStore store(context.db, context.git);
+  bool all = true;
+  for_each_row(lines, [&](const Row& row) {
+    if (!all || row.card) return;
+    if (row.fields.contains("identity")) {
+      const auto person = identity::parse_identity(row.fields.at("identity").dump());
+      all = store.get(project_id, person.identity_id) == person;
+    } else {
+      const auto claim = identity::parse_claim(row.fields.at("claim").dump());
+      all = store.get_claim(project_id, claim.claim_id) == claim;
+    }
+  });
+  return all;
+}
+
+// Holder's own welcome card, if nothing was done with it. This device's Home has one.
+std::optional<std::string> untouched_welcome(const std::string& snapshot) {
+  std::optional<std::string> welcome;
+  std::set<std::string> in_use;
+  for_each_row(snapshot, [&](const Row& row) {
+    if (!row.card) return;
+    const auto& card = *row.card;
+    if (card.parent_card_id) in_use.insert(*card.parent_card_id);
+    for (const auto& link : card.links)
+      in_use.insert(link.target_id);
+    if (card.title == holder::project::welcome_card_title() &&
+        trimmed(card.content) == trimmed(std::string(WELCOME_CARD)) && card.links.empty() &&
+        card.milestones.empty() && card.tags.empty())
+      welcome = card.card_id;
+  });
+  return welcome && !in_use.contains(*welcome) ? welcome : std::nullopt;
+}
+
+bool has_commit(const holder::model::Project& project, const std::string& commit) {
+  git::GitRepo repo;
+  repo.open_existing(project.root_path);
+  return repo.head_contains_commit(commit);
+}
+
+RestoredBackup restore(holder_context& context, const BackupRestore& request) {
+  const auto source = project_of([&] {
+    std::optional<Row> first;
+    for_each_row(request.snapshot, [&](const Row& row) {
+      if (!first) first = row;
+    });
+    if (!first) throw InvalidArgument("the backup is empty");
+    return *first;
+  }());
+  if (!identity::is_valid_uuid(source)) throw InvalidArgument("the backup names no project");
+  const holder::project::ProjectRepo projects(context.db);
+  const auto here = projects.get(source);
+  // It has had everything in the backup. What isn't there now was changed or removed since.
+  if (here && request.commit && has_commit(*here, *request.commit))
+    return {get_project(context, source), 0};
+
+  holder::project::RestoredBackup
+      note{id_of_backup(request.snapshot), source, request.commit, request.synced_commit, {}};
+  std::optional<holder::model::Project> home;
+  std::optional<holder::model::Project> earlier;
+  for (const auto& project : projects.list()) {
+    if (holder::home::is_home(project)) home = project;
+    for (const auto& backup : holder::project::restored_backups(project))
+      if (backup.id == note.id) {
+        earlier = project;
+        note.new_ids = backup.new_ids;
+      }
+  }
+  if (earlier && earlier->project_id != source &&
+      (!home || earlier->project_id != home->project_id))
+    return {get_project(context, earlier->project_id), 0};
+
+  Backup backup;
+  if (earlier) {
+    backup.into = earlier->project_id;
+  } else if (!here && request.is_home && home) {
+    backup.into = home->project_id;
+  } else if (!here) {
+    backup.project_id = source;
+  }
+  backup.keep_ids = backup.into || backup.project_id;
+  if (backup.into) {
+    require_read(context, *backup.into);
+    const auto into = *projects.get(*backup.into);
+    if (holder::home::is_taking_in(into) || holder::home::is_copying(into))
+      throw Conflict("this device's Home is taking in another one");
+    if (request.is_home && home && into.project_id == home->project_id)
+      if (const auto welcome = untouched_welcome(request.snapshot))
+        backup.left_out[*welcome] = {into.project_id, *welcome};
+  } else if (here) {
+    require_read(context, source);
+  }
+
+  std::int32_t cards = 0;
+  const auto where = backup.into ? *backup.into : source;
+  for_each_row(request.snapshot, [&](const Row& row) {
+    if (!row.card) return;
+    ++cards;
+    const auto id = note.new_ids.contains(row.card->card_id) ? note.new_ids.at(row.card->card_id)
+                                                             : row.card->card_id;
+    const auto card = card_store(context).get(id);
+    if (!card || card->project_id != where) return;
+    if (earlier || reads_the_same(context, *card, *row.card))
+      backup.left_out[row.card->card_id] = {where, id};
+  });
+  const auto added = cards - static_cast<std::int32_t>(backup.left_out.size());
+  if (added == 0 && (here || backup.into) &&
+      (earlier || has_people(context, where, request.snapshot)))
+    return {get_project(context, where), 0};
+
+  std::istringstream input(request.snapshot);
+  const auto project = restore(
+      context,
+      request.project_name,
+      request.commit_message,
+      request.privacy_mode == BackupRestorePrivacyMode::EncryptedGit
+          ? NewProjectPrivacyMode::EncryptedGit
+          : NewProjectPrivacyMode::Plain,
+      input,
+      std::nullopt,
+      &backup
+  );
+  for (const auto& [before, after] : backup.new_ids)
+    if (before != after) note.new_ids[before] = after;
+  holder::project::note_restored_backup(*projects.get(project.project_id), note);
+  // Cards in other projects may link to ones that are now in this device's Home.
+  if (context.git != nullptr && home)
+    for (const auto& in_home : holder::project::restored_backups(*home))
+      if (!projects.get(in_home.project_id))
+        holder::home::point_links_at(context.db, *context.git, in_home.project_id, *home);
+  return {get_project(context, project.project_id), added};
 }
 
 void visit_recovery_snapshot(
@@ -1251,6 +1520,12 @@ Project restore_recovery_snapshot(holder_context& context, const RecoverySnapsho
                              ? NewProjectPrivacyMode::EncryptedGit
                              : NewProjectPrivacyMode::Plain;
     return restore(context, request.project_name, request.commit_message, privacy, input);
+  });
+}
+
+RestoredBackup restore_backup(holder_context& context, const BackupRestore& request) {
+  return with_contract_errors([&] {
+    return restore(context, request);
   });
 }
 

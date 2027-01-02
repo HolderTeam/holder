@@ -19,7 +19,7 @@ from .models import (
     RecoveryTokenGlobalImportResult,
     RecoveryTokenImportRequest,
 )
-from .snapshot import RecoverySnapshotPage, RecoverySnapshotRestore
+from .snapshot import BackupRestore, RecoverySnapshotPage, RecoverySnapshotRestore, RestoredBackup
 
 
 def register(contract: Contract) -> None:
@@ -44,6 +44,22 @@ def register(contract: Contract) -> None:
         Supply lines of one version (1, 2 or 3) in any order. Claims and roles can outlive their
         targets. Each absent target gets one fresh ID without creating a record. Invalid records
         or missing required storage locations leave no project.
+        The daemon does not serve this.
+        """
+
+    @contract.core_operation(
+        errors=[Conflict, DataCorrupted, KeyMissing, KeyringUnavailable, RepositoryLocked]
+    )
+    def restore_backup(request: BackupRestore) -> RestoredBackup:
+        """Bring back a project from a device's backup, as that device had it.
+
+        The project and its cards, resources, people and claims keep their IDs, unless something else here
+        has one of them. The cards of a Home go into this device's Home. Restoring a backup again only
+        adds cards that are no longer here, not even in the Trash.
+
+        A project that is here already is never changed. If its history has the backup's commit, it has had
+        everything in the backup, so nothing is added. Otherwise, the cards that don't read the same
+        there go into a new project. Nothing is decided by dates.
         The daemon does not serve this.
         """
 

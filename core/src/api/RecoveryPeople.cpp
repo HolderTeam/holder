@@ -9,27 +9,43 @@
 #include <utility>
 
 namespace holder::contract {
-namespace {
 
 // Historical references can outlive their targets. Give each absent target
 // one ID in its own type's map, without inventing a record or looking up the
 // old ID on this device. Only call this after reading all of that type's rows.
-const std::string& reference_id(RecoveryPeople::Ids& ids, const std::string& old_id) {
+const std::string& RecoveryPeople::reference_id(Ids& ids, const std::string& old_id) const {
   auto [it, inserted] = ids.try_emplace(old_id);
-  if (inserted) it->second = identity::uuid_v7();
+  if (inserted) it->second = new_id(old_id);
   return it->second;
 }
 
-} // namespace
+// The name of a file is made from it.
+bool can_be_kept(const std::string& id) {
+  return identity::is_valid_uuid(id) && id.find_first_of("ABCDEF") == std::string::npos;
+}
+
+std::string RecoveryPeople::new_id(const std::string& old_id) const {
+  return keep_ids_ && can_be_kept(old_id) ? old_id : identity::uuid_v7();
+}
+
+void RecoveryPeople::leave_out_known(holder_context& context, const std::string& project_id) {
+  identity::IdentityStore store(context.db, context.git);
+  std::erase_if(people_, [&](const auto& person) {
+    return store.get(project_id, person.identity_id).has_value();
+  });
+  std::erase_if(claims_, [&](const auto& claim) {
+    return store.get_claim(project_id, claim.claim_id).has_value();
+  });
+}
 
 void RecoveryPeople::add(model::Identity person) {
-  if (!identity_ids_.emplace(person.identity_id, identity::uuid_v7()).second)
+  if (!identity_ids_.emplace(person.identity_id, new_id(person.identity_id)).second)
     throw InvalidArgument("duplicate identity in recovery snapshot: " + person.identity_id);
   people_.push_back(std::move(person));
 }
 
 void RecoveryPeople::add(model::Claim claim) {
-  if (!claim_ids_.emplace(claim.claim_id, identity::uuid_v7()).second)
+  if (!claim_ids_.emplace(claim.claim_id, new_id(claim.claim_id)).second)
     throw InvalidArgument("duplicate claim in recovery snapshot: " + claim.claim_id);
   claims_.push_back(std::move(claim));
 }

@@ -442,6 +442,7 @@ database_rebuild repair_project_hierarchy rebuild_project reindex_search
 """,
     "Exercise valid device state, unavailable keys, and retry after interrupted recovery.": """
 check_project_encryption read_recovery_snapshot restore_recovery_snapshot restore_recovery_snapshot_file restore_recovery_bundle
+restore_backup
 download_recovery_snapshot generate_password export_project_recovery_token
 import_project_recovery_token import_recovery_token_global
 """,

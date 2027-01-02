@@ -302,6 +302,7 @@ set(HOLDER_CORE_SOURCES
   src/project/ProjectStore.cpp
   src/project/ProjectSyncRepo.cpp
   src/project/Rebuilder.cpp
+  src/project/RestoredBackups.cpp
   src/project/StartupRecovery.cpp
   src/resource/LocationRepo.cpp
   src/resource/LocationStore.cpp

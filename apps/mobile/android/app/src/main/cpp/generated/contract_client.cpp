@@ -1001,6 +1001,7 @@ jobject to_java_holder_recovery_snapshot_resource(JNIEnv* env, const holder_reco
 jobject to_java_holder_recovery_snapshot_location(JNIEnv* env, const holder_recovery_snapshot_location& value);
 jobject to_java_holder_recovery_snapshot_card(JNIEnv* env, const holder_recovery_snapshot_card& value);
 jobject to_java_holder_recovery_snapshot_page(JNIEnv* env, const holder_recovery_snapshot_page& value);
+jobject to_java_holder_restored_backup(JNIEnv* env, const holder_restored_backup& value);
 jobject to_java_holder_generated_password(JNIEnv* env, const holder_generated_password& value);
 jobject to_java_holder_project_recovery_token_export_result(JNIEnv* env, const holder_project_recovery_token_export_result& value);
 jobject to_java_holder_project_recovery_token_import_result(JNIEnv* env, const holder_project_recovery_token_import_result& value);
@@ -1141,6 +1142,7 @@ bool from_java_holder_project_settings_update(JNIEnv* env, jobject object, holde
 bool from_java_holder_hierarchy_repair_request(JNIEnv* env, jobject object, holder_hierarchy_repair_request& out, Keep& keep);
 bool from_java_holder_rebuild_request(JNIEnv* env, jobject object, holder_rebuild_request& out, Keep& keep);
 bool from_java_holder_recovery_snapshot_restore(JNIEnv* env, jobject object, holder_recovery_snapshot_restore& out, Keep& keep);
+bool from_java_holder_backup_restore(JNIEnv* env, jobject object, holder_backup_restore& out, Keep& keep);
 bool from_java_holder_recovery_token_export_request(JNIEnv* env, jobject object, holder_recovery_token_export_request& out, Keep& keep);
 bool from_java_holder_recovery_token_import_request(JNIEnv* env, jobject object, holder_recovery_token_import_request& out, Keep& keep);
 bool from_java_holder_holder_message_read(JNIEnv* env, jobject object, holder_holder_message_read& out, Keep& keep);
@@ -2863,6 +2865,19 @@ jobject to_java_holder_recovery_snapshot_page(JNIEnv* env, const holder_recovery
   if (env->ExceptionCheck()) return nullptr;
   args[4].l = locals.add(string(env, value.synced_commit));
   if (env->ExceptionCheck()) return nullptr;
+  return env->NewObjectA(type, constructor, args);
+}
+
+jobject to_java_holder_restored_backup(JNIEnv* env, const holder_restored_backup& value) {
+  static const jclass type = global_class(env, "team/holder/android/contract/RestoredBackup");
+  if (!type) return nullptr;
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Project;I)V");
+  if (!constructor) return nullptr;
+  Locals locals(env);
+  jvalue args[2] = {};
+  args[0].l = locals.add(to_java_holder_project(env, value.project));
+  if (env->ExceptionCheck()) return nullptr;
+  args[1].i = static_cast<jint>(value.added_cards);
   return env->NewObjectA(type, constructor, args);
 }
 
@@ -6631,6 +6646,57 @@ bool from_java_holder_recovery_snapshot_restore(JNIEnv* env, jobject object, hol
   return !env->ExceptionCheck();
 }
 
+bool from_java_holder_backup_restore(JNIEnv* env, jobject object, holder_backup_restore& out, Keep& keep) {
+  static const jclass type = global_class(env, "team/holder/android/contract/BackupRestore");
+  if (!type) return false;
+  static const jfieldID field_project_name = env->GetFieldID(type, "projectName", "Ljava/lang/String;");
+  static const jfieldID field_privacy_mode = env->GetFieldID(type, "privacyMode", "Lteam/holder/android/contract/BackupRestorePrivacyMode;");
+  static const jfieldID field_is_home = env->GetFieldID(type, "isHome", "Z");
+  static const jfieldID field_snapshot = env->GetFieldID(type, "snapshot", "Ljava/lang/String;");
+  static const jfieldID field_commit = env->GetFieldID(type, "commit", "Ljava/lang/String;");
+  static const jfieldID field_synced_commit = env->GetFieldID(type, "syncedCommit", "Ljava/lang/String;");
+  static const jfieldID field_commit_message = env->GetFieldID(type, "commitMessage", "Ljava/lang/String;");
+  out = holder_backup_restore{};
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_project_name));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.project_name)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_privacy_mode));
+    if (env->ExceptionCheck()) return false;
+    out.privacy_mode = item ? static_cast<holder_backup_restore_privacy_mode>(ordinal(env, item) + 1) : static_cast<holder_backup_restore_privacy_mode>(0);
+  }
+  out.is_home = env->GetBooleanField(object, field_is_home) == JNI_TRUE;
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_snapshot));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.snapshot)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_commit));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.commit)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_synced_commit));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.synced_commit)) return false;
+  }
+  {
+    Locals locals(env);
+    jobject item = locals.add(env->GetObjectField(object, field_commit_message));
+    if (env->ExceptionCheck()) return false;
+    if (!c_text(env, static_cast<jstring>(item), keep, out.commit_message)) return false;
+  }
+  return !env->ExceptionCheck();
+}
+
 bool from_java_holder_recovery_token_export_request(JNIEnv* env, jobject object, holder_recovery_token_export_request& out, Keep& keep) {
   static const jclass type = global_class(env, "team/holder/android/contract/RecoveryTokenExportRequest");
   if (!type) return false;
@@ -9622,6 +9688,24 @@ Java_team_holder_android_contract_Recovery_restoreRecoverySnapshot(JNIEnv* env, 
       arena.value, &out, &error);
   if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
   return to_java_holder_project(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Recovery_restoreBackup(JNIEnv* env, jobject, jlong context_handle, jobject a_request) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  if (!a_request) { fail(env, "request is required"); return nullptr; }
+  auto* p_request = keep.make<holder_backup_restore>();
+  if (!from_java_holder_backup_restore(env, a_request, *p_request, keep)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_restored_backup* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_restore_backup(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_request,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_restored_backup(env, (*out));
 }
 
 extern "C" JNIEXPORT jobject JNICALL
