@@ -1,5 +1,6 @@
 #include "ai/AiThreadManifest.h"
 
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 
 #include <nlohmann/json.hpp>
@@ -79,8 +80,8 @@ void write_ai_thread_manifest(
     const holder::model::AiThread& thread
 ) {
   const auto rel_path = ai_thread_manifest_rel_path(thread.thread_id);
-  auto operation = git.lock_operation(project.root_path);
-  git.open_for_writing(project.root_path);
+  auto operation = git.lock_operation(path_from_utf8(project.root_path));
+  git.open_for_writing(path_from_utf8(project.root_path));
   git.write_file(rel_path, render_ai_thread_manifest(project, thread));
   git.stage_path(rel_path);
 }
@@ -90,12 +91,14 @@ holder::model::AiThread read_ai_thread_manifest(
     const std::filesystem::path& path
 ) {
   std::ifstream in(path, std::ios::binary);
-  if (!in) throw std::runtime_error("failed to open AI thread manifest: " + path.string());
+  if (!in) throw std::runtime_error("failed to open AI thread manifest: " + path_to_utf8(path));
   std::ostringstream out;
   out << in.rdbuf();
   auto thread = parse_ai_thread_manifest(project, out.str());
   if (path.filename() != thread.thread_id + ".json") {
-    throw std::runtime_error("AI thread manifest path does not match thread_id: " + path.string());
+    throw std::runtime_error(
+        "AI thread manifest path does not match thread_id: " + path_to_utf8(path)
+    );
   }
   return thread;
 }

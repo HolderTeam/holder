@@ -1,5 +1,6 @@
 #include "resource/LocalDirectoryProvider.h"
 
+#include "platform/PathText.h"
 #include "resource/AssetEnvelope.h"
 
 #include <array>
@@ -46,7 +47,9 @@ void copy_file_streaming(const std::filesystem::path& source, const std::filesys
 std::filesystem::path temporary_sibling(const std::filesystem::path& target) {
   const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
   return target.parent_path() /
-         ("." + target.filename().string() + ".holder-tmp-" + std::to_string(nonce));
+         path_from_utf8(
+             "." + path_to_utf8(target.filename()) + ".holder-tmp-" + std::to_string(nonce)
+         );
 }
 
 } // namespace
@@ -64,7 +67,7 @@ LocalDirectoryProvider::LocalDirectoryProvider(std::filesystem::path root)
 }
 
 std::filesystem::path LocalDirectoryProvider::resolve(const std::string& object_key) const {
-  const std::filesystem::path relative(object_key);
+  const auto relative = path_from_utf8(object_key);
   // has_root_path(), not is_absolute(): on Windows a key like "/x" or "C:x" is rooted but not
   // absolute, and joining it onto root_ would replace or escape the root instead of nesting
   // under it. On POSIX the two are identical.

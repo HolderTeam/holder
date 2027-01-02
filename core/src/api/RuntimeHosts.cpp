@@ -7,6 +7,7 @@
 #include "git/GitOps.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "home/ProjectList.h"
+#include "platform/PathText.h"
 #include "platform/UserWork.h"
 #include "platform/time_zone/TimeZones.h"
 #include "privacy/PlatformKeyring.h"
@@ -74,14 +75,14 @@ class RegisteredStorageProvider final : public holder::resource::StorageProvider
       const std::string& sha256
   ) override {
     try {
-      provider_->put(key, staged.string(), size, sha256);
+      provider_->put(key, path_to_utf8(staged), size, sha256);
     } catch (const StorageProviderFailure& error) {
       throw_storage(error);
     }
   }
   void get(const std::string& key, const std::filesystem::path& destination) override {
     try {
-      provider_->get(key, destination.string());
+      provider_->get(key, path_to_utf8(destination));
     } catch (const StorageProviderFailure& error) {
       throw_storage(error);
     }

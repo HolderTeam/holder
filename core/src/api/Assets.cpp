@@ -8,6 +8,7 @@
 #include "capi/Context.h"
 #include "capi/StorageProviders.h"
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetImportService.h"
 #include "resource/AssetLookup.h"
@@ -22,10 +23,6 @@
 
 namespace holder::contract {
 namespace {
-
-std::filesystem::path utf8_path(const std::string& path) {
-  return std::filesystem::path(std::u8string(path.begin(), path.end()));
-}
 
 holder::resource::AssetImportService service(holder_context& context) {
   return {
@@ -65,7 +62,7 @@ AssetImport import_file(holder_context& context, const AssetImportRequest& reque
   if (!location || location->project_id != request.project_id)
     throw NotFound("storage location not found in project: " + request.location_id);
   std::error_code error;
-  const auto source = utf8_path(request.source_path);
+  const auto source = path_from_utf8(request.source_path);
   if (!std::filesystem::is_regular_file(source, error))
     throw InvalidArgument("the source must be a readable regular file");
 
@@ -109,7 +106,7 @@ AssetFile retrieve(
   if (!location) throw NotFound("storage location not found in project: " + placement->location_id);
 
   const auto provider = holder::capi::storage_provider(context, location->provider);
-  const auto destination = utf8_path(destination_path);
+  const auto destination = path_from_utf8(destination_path);
   service(context).retrieve(selected, *placement, *provider, destination);
   return {
       destination_path,

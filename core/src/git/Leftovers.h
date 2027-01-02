@@ -1,5 +1,6 @@
 #pragma once
 
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 
 #include <git2.h>
@@ -13,7 +14,7 @@ namespace holder::git {
 inline bool is_untracked_leftover(const git_status_entry& entry) {
   return entry.status == GIT_STATUS_WT_NEW &&
          holder::privacy::never_committed(
-             std::filesystem::path(entry.index_to_workdir->new_file.path).filename().string()
+             path_to_utf8(path_from_utf8(entry.index_to_workdir->new_file.path).filename())
          );
 }
 

@@ -1,4 +1,5 @@
 #include "sync/ProjectSyncOperation.h"
+#include "platform/PathText.h"
 #include "sync/IndexFreshness.h"
 
 #include "ai/AiMessageFile.h"
@@ -52,7 +53,8 @@ void refresh_activity_best_effort(
     long long now
 ) {
   try {
-    const auto metrics = holder::git::inspect_repo_sync_metrics(project.root_path, "origin");
+    const auto metrics =
+        holder::git::inspect_repo_sync_metrics(path_from_utf8(project.root_path), "origin");
     holder::project::ProjectSyncRepo(db).update_activity_counts(
         project.project_id,
         {.uncommitted_changes_count = metrics.uncommitted_changes_count,
@@ -76,7 +78,7 @@ int repair_hierarchy_after_pull(
   try {
     // Repair can rewrite and commit card files. Wait for a clean tree so an
     // externally edited or untracked card stays under the user's control.
-    if (holder::git::inspect_repo_sync_metrics(project.root_path, "origin")
+    if (holder::git::inspect_repo_sync_metrics(path_from_utf8(project.root_path), "origin")
             .uncommitted_changes_count != 0) {
       return 0;
     }
@@ -158,12 +160,12 @@ ProjectSyncResult sync_once(
   // or record the old one's outcome as the new one's history.
   const auto root = initial->root_path;
   // Two syncs of this project never overlap: their fetches would race on refs/remotes.
-  const auto sync_mutex = holder::git::sync_mutex_for(root);
+  const auto sync_mutex = holder::git::sync_mutex_for(path_from_utf8(root));
   const std::lock_guard<std::mutex> one_sync_at_a_time(*sync_mutex);
   std::optional<std::optional<std::string>> started_remote;
   // Under the project's lock: the project as it is now, still in the same place.
   const auto lock_project = [&](const auto& step) {
-    auto operation = git.lock_operation(root);
+    auto operation = git.lock_operation(path_from_utf8(root));
     const auto now_project = projects.get(project_id);
     if (!now_project.has_value()) throw std::runtime_error("project not found: " + project_id);
     if (now_project->root_path != root) {
@@ -233,12 +235,12 @@ ProjectSyncResult sync_once(
   const bool encrypted = project.privacy_mode == "encrypted_git";
   bool shared = true;
   const auto open_project = [&] {
-    holder::git::undo_interrupted_pull(project.root_path);
-    if (holder::card::CardMutation::pending(project.root_path))
+    holder::git::undo_interrupted_pull(path_from_utf8(project.root_path));
+    if (holder::card::CardMutation::pending(path_from_utf8(project.root_path)))
       holder::store::Rebuilder(db, fts).rebuild_project(project);
-    git.open_or_init(project.root_path);
+    git.open_or_init(path_from_utf8(project.root_path));
     // Before a fetch, which can wipe the traces of an earlier remote.
-    shared = !encrypted || holder::history::may_be_shared(project.root_path);
+    shared = !encrypted || holder::history::may_be_shared(path_from_utf8(project.root_path));
     git.set_remote("origin", *project.git_remote_url);
   };
 
@@ -316,7 +318,7 @@ ProjectSyncResult sync_once(
         const bool taking_in = holder::home::is_taking_in(project) ||
                                holder::home::has_cards_restored_here(db, project);
         if (taking_in || holder::home::shares_cards_with_own_home(db, project)) {
-          holder::git::forget_pull(project.root_path);
+          holder::git::forget_pull(path_from_utf8(project.root_path));
           if (!taking_in)
             throw std::runtime_error(
                 "This Home has the cards of the Home on this device. It opens once that one has "

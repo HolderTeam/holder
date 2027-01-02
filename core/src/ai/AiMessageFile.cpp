@@ -2,6 +2,7 @@
 
 #include "git/GitRepo.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 
@@ -71,7 +72,7 @@ std::size_t encrypt_plain_ai_messages(
     const holder::model::Project& project
 ) {
   if (project.privacy_mode != "encrypted_git") return 0;
-  const std::filesystem::path root = project.root_path;
+  const std::filesystem::path root = path_from_utf8(project.root_path);
   auto operation = git.lock_operation(root);
   if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath)) return 0;
 
@@ -87,16 +88,16 @@ std::size_t encrypt_plain_ai_messages(
         folder,
         [&](const std::string& path, std::string_view committed) {
           if (!path.ends_with(".md") || is_ai_message_encrypted(committed)) return;
-          holder::core::require_no_link_below(root, path);
-          const auto file = read_file(root / path);
+          holder::core::require_no_link_below(root, path_from_utf8(path));
+          const auto file = read_file(root / path_from_utf8(path));
           if (!file || is_ai_message_encrypted(*file)) {
             changes[path] = std::nullopt;
             if (!file) {
               // Committing only the removal would leave the message in no commit.
               const auto other = other_place(path);
-              const auto copy = read_file(root / other);
+              const auto copy = read_file(root / path_from_utf8(other));
               if (copy && is_ai_message_encrypted(*copy)) {
-                holder::core::require_no_link_below(root, other);
+                holder::core::require_no_link_below(root, path_from_utf8(other));
                 moved.push_back(other);
               }
             }
@@ -111,13 +112,14 @@ std::size_t encrypt_plain_ai_messages(
     for (const auto& entry : std::filesystem::recursive_directory_iterator(root / folder)) {
       if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".md")
         continue;
-      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
-      const auto path = entry.path().lexically_relative(root).generic_string();
+      if (holder::privacy::left_by_the_system(path_to_utf8(entry.path().filename()))) continue;
+      const auto path = path_to_generic_utf8(entry.path().lexically_relative(root));
       if (changes.contains(path)) continue;
       const auto file = read_file(entry.path());
-      if (!file) throw std::runtime_error("failed to read AI message: " + entry.path().string());
+      if (!file)
+        throw std::runtime_error("failed to read AI message: " + path_to_utf8(entry.path()));
       if (is_ai_message_encrypted(*file)) continue;
-      holder::core::require_no_link_below(root, path);
+      holder::core::require_no_link_below(root, path_from_utf8(path));
       changes[path] = encode_ai_message_file(project, *file);
     }
   }
@@ -126,14 +128,14 @@ std::size_t encrypt_plain_ai_messages(
   git.open_for_writing(root);
   auto paths = moved;
   for (const auto& path : moved)
-    git.stage_path(path);
+    git.stage_path(path_from_utf8(path));
   for (const auto& [path, bytes] : changes) {
-    if (bytes) git.write_file(path, *bytes);
-    if (std::filesystem::exists(root / path)) {
-      git.stage_path(path);
+    if (bytes) git.write_file(path_from_utf8(path), *bytes);
+    if (std::filesystem::exists(root / path_from_utf8(path))) {
+      git.stage_path(path_from_utf8(path));
       paths.push_back(path);
     } else {
-      git.remove_path(path);
+      git.remove_path(path_from_utf8(path));
     }
   }
   holder::privacy::assert_encryption_index_paths_safe(project.root_path, paths);

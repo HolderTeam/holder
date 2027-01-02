@@ -1,5 +1,6 @@
 #include "project/ProjectRegistry.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "project/ProjectManifest.h"
 
 #include <nlohmann/json.hpp>
@@ -53,14 +54,14 @@ RegistryState load_registry(const std::filesystem::path& path) {
   RegistryState state;
   if (!std::filesystem::exists(path)) return state;
   std::ifstream in(path, std::ios::binary);
-  if (!in) throw std::runtime_error("failed to open project registry: " + path.string());
+  if (!in) throw std::runtime_error("failed to open project registry: " + path_to_utf8(path));
   const auto body = nlohmann::json::parse(in);
   state.version = body.value("version", 0);
   if ((state.version != 1 && state.version != 2) || !body.contains("projects") ||
       !body.at("projects").is_array() ||
       (state.version == 2 &&
        (!body.contains("removed_projects") || !body.at("removed_projects").is_array()))) {
-    throw std::runtime_error("unsupported project registry format: " + path.string());
+    throw std::runtime_error("unsupported project registry format: " + path_to_utf8(path));
   }
   auto read_entries = [&](const nlohmann::json& entries, bool removed) {
     for (const auto& item : entries) {
@@ -68,10 +69,12 @@ RegistryState load_registry(const std::filesystem::path& path) {
           !item.at("project_id").is_string() || !item.at("root_path").is_string() ||
           item.at("project_id").get<std::string>().empty() ||
           item.at("root_path").get<std::string>().empty()) {
-        throw std::runtime_error("invalid project registry entry: " + path.string());
+        throw std::runtime_error("invalid project registry entry: " + path_to_utf8(path));
       }
       const auto id = item.at("project_id").get<std::string>();
-      const auto root = canonical_path_string(item.at("root_path").get<std::string>());
+      const auto root = canonical_path_string(
+          path_from_utf8(item.at("root_path").get<std::string>())
+      );
       if (removed)
         state.removed[id].insert(root);
       else
@@ -88,14 +91,16 @@ std::string canonical_path_string(const std::filesystem::path& path) {
   auto canonical = std::filesystem::weakly_canonical(path, ec);
   if (ec) canonical = std::filesystem::absolute(path, ec);
   if (ec) canonical = path.lexically_normal();
-  return canonical.string();
+  return path_to_utf8(canonical);
 }
 
 void restrict_file(const std::filesystem::path& path) {
 #ifndef _WIN32
   // LCOV_EXCL_START: requires chmod fault injection.
   if (::chmod(path.c_str(), S_IRUSR | S_IWUSR) != 0) {
-    throw std::runtime_error("failed to restrict project registry permissions: " + path.string());
+    throw std::runtime_error(
+        "failed to restrict project registry permissions: " + path_to_utf8(path)
+    );
   }
   // LCOV_EXCL_STOP
 #else
@@ -123,14 +128,14 @@ void save_registry(const std::filesystem::path& path, const RegistryState& state
     std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
     // LCOV_EXCL_START: requires disk-write fault injection after the directory is created.
     if (!out) {
-      throw std::runtime_error("failed to write project registry: " + temporary.string());
+      throw std::runtime_error("failed to write project registry: " + path_to_utf8(temporary));
     }
     // LCOV_EXCL_STOP
     out << body.dump(2) << '\n';
     out.flush();
     // LCOV_EXCL_START: requires disk-flush fault injection.
     if (!out) {
-      throw std::runtime_error("failed to flush project registry: " + temporary.string());
+      throw std::runtime_error("failed to flush project registry: " + path_to_utf8(temporary));
     }
     // LCOV_EXCL_STOP
   }
@@ -203,7 +208,7 @@ std::vector<std::filesystem::path> ProjectRegistry::roots() const {
   const auto state = load_registry(path_);
   std::set<std::filesystem::path> result;
   for (const auto& [id, root] : state.projects)
-    result.insert(root);
+    result.insert(path_from_utf8(root));
   return {result.begin(), result.end()};
 }
 
@@ -214,10 +219,11 @@ std::vector<std::filesystem::path> ProjectRegistry::discover_roots(
   const auto state = load_registry(path_);
   std::set<std::filesystem::path> candidates;
   for (const auto& [id, root] : state.projects)
-    candidates.insert(root);
+    candidates.insert(path_from_utf8(root));
   if (std::filesystem::is_directory(managed_root)) {
     for (const auto& entry : std::filesystem::directory_iterator(managed_root)) {
-      if (looks_like_project(entry.path())) candidates.insert(canonical_path_string(entry.path()));
+      if (looks_like_project(entry.path()))
+        candidates.insert(path_from_utf8(canonical_path_string(entry.path())));
     }
   }
   std::vector<std::filesystem::path> result;
@@ -236,7 +242,7 @@ void ProjectRegistry::remember(const std::vector<holder::model::Project>& projec
         !state.projects.contains(project.project_id)) {
       continue;
     }
-    state.projects[project.project_id] = canonical_path_string(project.root_path);
+    state.projects[project.project_id] = canonical_path_string(path_from_utf8(project.root_path));
   }
   save_registry(path_, state);
 }
@@ -247,7 +253,9 @@ void ProjectRegistry::forget(const holder::model::Project& project) const {
   auto state = load_registry(path_);
   // Older binaries must reject this format rather than discard removal records.
   state.version = 2;
-  state.removed[project.project_id].insert(canonical_path_string(project.root_path));
+  state.removed[project.project_id].insert(
+      canonical_path_string(path_from_utf8(project.root_path))
+  );
   if (const auto previous = state.projects.find(project.project_id);
       previous != state.projects.end()) {
     state.removed[project.project_id].insert(previous->second);
@@ -262,14 +270,17 @@ std::vector<std::filesystem::path> ProjectRegistry::removed_roots(const std::str
   const auto state = load_registry(path_);
   const auto removed = state.removed.find(project_id);
   if (removed == state.removed.end()) return {};
-  return {removed->second.begin(), removed->second.end()};
+  std::vector<std::filesystem::path> result;
+  for (const auto& root : removed->second)
+    result.push_back(path_from_utf8(root));
+  return result;
 }
 
 void ProjectRegistry::restore(const holder::model::Project& project) const {
   validate_project(project);
   std::lock_guard lock(registry_mutex);
   auto state = load_registry(path_);
-  state.projects[project.project_id] = canonical_path_string(project.root_path);
+  state.projects[project.project_id] = canonical_path_string(path_from_utf8(project.root_path));
   save_registry(path_, state);
 }
 

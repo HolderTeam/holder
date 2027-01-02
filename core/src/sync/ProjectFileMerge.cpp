@@ -7,6 +7,7 @@
 #include "home/Home.h"
 #include "identity/IdentityManifest.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectSettings.h"
@@ -159,7 +160,7 @@ class FileMerge {
 
   Version read(const std::string& commit, const std::string& path) const {
     if (commit.empty()) return {};
-    const auto blob = git_.read_blob_at(commit, path);
+    const auto blob = git_.read_blob_at(commit, path_from_utf8(path));
     if (!blob) return {};
     return {true, decode(path, *blob)};
   }
@@ -168,7 +169,7 @@ class FileMerge {
     std::ifstream input(path, std::ios::binary);
     if (!input.is_open()) return std::nullopt;
     const std::string raw{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
-    return decode(std::filesystem::relative(path, git_.repo_dir()).generic_string(), raw);
+    return decode(path_to_generic_utf8(std::filesystem::relative(path, git_.repo_dir())), raw);
   }
 
   void report(
@@ -212,7 +213,7 @@ class FileMerge {
     if (local.text && holder::ai::is_ai_message_path(path)) {
       write_text(path, *local.text);
     } else {
-      write(path, *git_.read_blob_at(local_, path));
+      write(path, *git_.read_blob_at(local_, path_from_utf8(path)));
     }
   }
 
@@ -221,18 +222,18 @@ class FileMerge {
   void commit(const std::string& message) {
     if (writes_.empty() && removals_.empty()) return;
     for (const auto& [path, ignored] : writes_)
-      holder::core::require_no_link_below(git_.repo_dir(), path);
+      holder::core::require_no_link_below(git_.repo_dir(), path_from_utf8(path));
     for (const auto& path : removals_)
-      holder::core::require_no_link_below(git_.repo_dir(), path);
+      holder::core::require_no_link_below(git_.repo_dir(), path_from_utf8(path));
     std::vector<std::string> written;
     for (const auto& [path, raw] : writes_) {
-      git_.write_file(path, raw);
-      git_.stage_path(path);
+      git_.write_file(path_from_utf8(path), raw);
+      git_.stage_path(path_from_utf8(path));
       written.push_back(path);
     }
     for (const auto& path : removals_) {
-      std::filesystem::remove(git_.repo_dir() / path);
-      git_.remove_path(path);
+      std::filesystem::remove(git_.repo_dir() / path_from_utf8(path));
+      git_.remove_path(path_from_utf8(path));
     }
     if (encrypted_)
       holder::privacy::assert_encryption_index_paths_safe(project_.root_path, written);
@@ -249,7 +250,7 @@ class FileMerge {
     if (is_working_note(path)) {
       const auto ours = parse_object(local.text);
       if (ours && remote.exists && changed_at(ours) > changed_at(parse_object(remote.text)))
-        write(path, *git_.read_blob_at(local_, path));
+        write(path, *git_.read_blob_at(local_, path_from_utf8(path)));
       return;
     }
     // Both devices moved a message to Trash, and only the time differs.
@@ -364,7 +365,7 @@ class FileMerge {
   ) {
     const auto trash_path = "trash/" + path;
     const bool in_trash = path.starts_with("ai_messages/") &&
-                          std::filesystem::exists(git_.repo_dir() / trash_path);
+                          std::filesystem::exists(git_.repo_dir() / path_from_utf8(trash_path));
     if (remote.exists) {
       // The other device only encrypted it again, which edits nothing.
       if (remote.text && remote.text == base.text) {
@@ -453,7 +454,7 @@ class FileMerge {
     std::set<std::string> locations, threads;
     for (const auto& path : removed) {
       if (written(path)) continue;
-      const auto id = std::filesystem::path(path).stem().string();
+      const auto id = path_to_utf8(path_from_utf8(path).stem());
       if (path.starts_with("locations/")) locations.insert(id);
       if (path.starts_with("ai_threads/")) threads.insert(id);
     }
@@ -478,11 +479,11 @@ class FileMerge {
       }
     }
     for (const auto& path : removed) {
-      if (written(path) || !used.contains(std::filesystem::path(path).stem().string())) continue;
+      if (written(path) || !used.contains(path_to_utf8(path_from_utf8(path).stem()))) continue;
       // The device that still uses it still has it.
-      const bool here = git_.read_blob_at(local_, path).has_value();
+      const bool here = git_.read_blob_at(local_, path_from_utf8(path)).has_value();
       const auto& commit = here ? local_ : remote_;
-      const auto blob = git_.read_blob_at(commit, path);
+      const auto blob = git_.read_blob_at(commit, path_from_utf8(path));
       if (!blob) continue; // LCOV_EXCL_LINE - a removed path is still on the other side.
       write(path, *blob);
       std::erase(removals_, path);

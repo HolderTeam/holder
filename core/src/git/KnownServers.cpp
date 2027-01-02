@@ -3,6 +3,7 @@
 #include "git/GitErrors.h"
 #include "message/SshPublicKey.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "text/Ascii.h"
 
 #include <git2.h>
@@ -258,7 +259,7 @@ fs::path known_servers_file() {
   constexpr char separator = ':';
 #endif
   const auto first = folder.substr(0, folder.find(separator));
-  return fs::path(std::u8string(first.begin(), first.end())) / ".ssh" / "known_hosts";
+  return path_from_utf8(first) / ".ssh" / "known_hosts";
 }
 
 bool known_by_another_key(const fs::path& file, const ServerKey& server) {

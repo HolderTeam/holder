@@ -8,6 +8,7 @@
 #include "git/InterruptedPull.h"
 #include "identity/IdentityManifest.h"
 #include "model/GitLockedError.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ResourcePaths.h"
@@ -41,7 +42,7 @@ struct Repository {
     git_repository* raw = nullptr;
     const int result = git_repository_open_ext(
         &raw,
-        root.string().c_str(),
+        path_to_utf8(root).c_str(),
         GIT_REPOSITORY_OPEN_NO_SEARCH,
         nullptr
     );
@@ -58,14 +59,13 @@ struct Repository {
     git_libgit2_shutdown();
   }
   std::filesystem::path journal(const std::filesystem::path& root) const {
-    return (repo ? std::filesystem::path(git_repository_path(repo.get())) : root) /
-           "holder-card-mutation";
+    return (repo ? path_from_utf8(git_repository_path(repo.get())) : root) / "holder-card-mutation";
   }
   std::filesystem::path index_path() const {
     git_index* raw = nullptr;
     check(git_repository_index(&raw, repo.get()));
     GitPtr<git_index, git_index_free> index(raw, git_index_free);
-    return git_index_path(index.get());
+    return path_from_utf8(git_index_path(index.get()));
   }
 };
 
@@ -106,7 +106,7 @@ void restore(holder::core::Fs& fs, const std::filesystem::path& path, const Json
 
 std::filesystem::path journal_file_path(const std::string& key) {
   const std::filesystem::path path(key);
-  const auto id = path.stem().string();
+  const auto id = path_to_utf8(path.stem());
   const bool resource = key.starts_with("resources/") && id.size() >= 4 &&
                         holder::resource::resource_rel_path(id) == key;
   const bool summary = id.size() >= 4 && holder::core::thread_state_rel_path(id) == key;
@@ -217,7 +217,7 @@ void restore_unrelated_index(
   const auto path = repository.index_path();
   restore(fs, path, saved.at("index"));
   git_index* index_raw = nullptr;
-  check(git_index_open(&index_raw, path.string().c_str()));
+  check(git_index_open(&index_raw, path_to_utf8(path).c_str()));
   GitPtr<git_index, git_index_free> index(index_raw, git_index_free);
   for (const auto& [key, file] : saved.at("files").items()) {
     git_tree_entry* entry_raw = nullptr;
@@ -373,7 +373,8 @@ CardMutation::~CardMutation() = default;
 void CardMutation::begin() {
   auto& s = *state_;
   const auto path = s.repository.journal(s.root);
-  const auto temporary = path.string() + ".tmp";
+  auto temporary = path;
+  temporary += ".tmp";
   std::string content;
   Json::to_msgpack(s.saved, content);
   s.fs.write_file(temporary, content);
@@ -407,7 +408,7 @@ void CardMutation::preserve_unrelated_index() {
   const auto path = s.repository.index_path();
   restore(s.fs, path, s.saved.at("index"));
   git_index* original_raw = nullptr;
-  check(git_index_open(&original_raw, path.string().c_str()));
+  check(git_index_open(&original_raw, path_to_utf8(path).c_str()));
   GitPtr<git_index, git_index_free> original(original_raw, git_index_free);
   for (const auto& entry : s.saved.at("files").items()) {
     const auto* updated = git_index_get_bypath(committed.get(), entry.key().c_str(), 0);
@@ -474,13 +475,13 @@ void commit_project_mutation(
 ) {
   // Renames, deletions and writes all act in the working tree: none may go through a symlink.
   for (const auto& path : deletions)
-    holder::core::require_no_link_below(project.root_path, path);
+    holder::core::require_no_link_below(path_from_utf8(project.root_path), path);
   for (const auto& [from, to] : renames) {
-    holder::core::require_no_link_below(project.root_path, from);
-    holder::core::require_no_link_below(project.root_path, to);
+    holder::core::require_no_link_below(path_from_utf8(project.root_path), from);
+    holder::core::require_no_link_below(path_from_utf8(project.root_path), to);
   }
   for (const auto& [path, bytes] : writes)
-    holder::core::require_no_link_below(project.root_path, path);
+    holder::core::require_no_link_below(path_from_utf8(project.root_path), path);
   std::map<std::string, std::optional<std::string>> file_changes;
   for (const auto& path : deletions)
     file_changes[path] = std::nullopt;
@@ -488,7 +489,7 @@ void commit_project_mutation(
     file_changes[from] = std::nullopt;
   for (const auto& [path, bytes] : writes)
     file_changes[path] = bytes;
-  CardMutation mutation(fs, project.root_path, paths, file_changes);
+  CardMutation mutation(fs, path_from_utf8(project.root_path), paths, file_changes);
   try {
     mutation.begin();
     std::vector<std::filesystem::path> removed;
@@ -520,12 +521,12 @@ void commit_project_mutation(
     git.commit(message);
     mutation.preserve_unrelated_index();
     // The journal helper uses a separate Git handle; discard this adapter's cached index.
-    git.open_or_init(project.root_path);
+    git.open_or_init(path_from_utf8(project.root_path));
     tx.commit();
   } catch (...) {
     // If compensation itself fails the durable journal remains for recovery.
     mutation.rollback();
-    git.open_or_init(project.root_path);
+    git.open_or_init(path_from_utf8(project.root_path));
     throw;
   }
   mutation.finish();

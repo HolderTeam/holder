@@ -26,6 +26,7 @@
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "model/MilestoneDate.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "project/DefaultProject.h"
 #include "project/ProjectRepo.h"
@@ -61,10 +62,6 @@ namespace holder::contract {
 namespace {
 
 using nlohmann::json;
-
-std::filesystem::path utf8_path(const std::string& path) {
-  return std::filesystem::path(std::u8string(path.begin(), path.end()));
-}
 
 // Use the oldest format that can carry all the data. Mark every line so a
 // reader that cannot preserve milestone roles, outcomes or card types rejects the snapshot.
@@ -821,7 +818,7 @@ void replace_all(std::string& text, const std::string& from, const std::string& 
 void note_commits(const holder::model::Project& project, RecoverySnapshotPage& page) {
   try {
     git::GitRepo repo;
-    repo.open_existing(project.root_path);
+    repo.open_existing(path_from_utf8(project.root_path));
     page.synced_commit = repo.last_synced_oid("origin");
     if (repo.uncommitted_files().empty()) page.commit = repo.head_oid();
   } catch (const std::exception& error) {
@@ -910,7 +907,7 @@ RecoverySnapshotPage read(
   require_read(context, project_id);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
-  const auto mutex = git::repo_mutex_for(project->root_path);
+  const auto mutex = git::repo_mutex_for(path_from_utf8(project->root_path));
   const std::lock_guard guard(*mutex);
   auto page = read_page(context, *project, std::move(cursor), limit);
   // Last: reading can undo a pull that was interrupted, which changes the last commit.
@@ -1241,7 +1238,7 @@ Project restore(
     } catch (...) {
     }
     std::error_code ignored;
-    std::filesystem::remove_all(created.root_path, ignored);
+    std::filesystem::remove_all(path_from_utf8(created.root_path), ignored);
     if (asset_directory) std::filesystem::remove_all(storage_root / created.project_id, ignored);
     throw;
   }
@@ -1336,7 +1333,7 @@ std::optional<std::string> untouched_welcome(const std::string& snapshot) {
 
 bool has_commit(const holder::model::Project& project, const std::string& commit) {
   git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   return repo.head_contains_commit(commit);
 }
 
@@ -1547,7 +1544,7 @@ Project restore_recovery_snapshot_file(
     std::optional<std::string> asset_directory
 ) {
   return with_contract_errors([&] {
-    std::ifstream input(utf8_path(snapshot_path), std::ios::binary);
+    std::ifstream input(path_from_utf8(snapshot_path), std::ios::binary);
     if (!input) throw InvalidArgument("could not open the recovery snapshot file");
     if (asset_directory && (context.data_dir.empty() || !context.registry_path.empty()))
       throw InvalidArgument("recovery bundles require a private workspace");
@@ -1557,7 +1554,7 @@ Project restore_recovery_snapshot_file(
         asset_directory ? "Restore project recovery bundle" : "Restore project recovery snapshot",
         NewProjectPrivacyMode::Plain,
         input,
-        asset_directory ? std::optional{utf8_path(*asset_directory)} : std::nullopt
+        asset_directory ? std::optional{path_from_utf8(*asset_directory)} : std::nullopt
     );
   });
 }
@@ -1578,7 +1575,7 @@ Project restore_recovery_bundle(
         request.commit_message,
         NewProjectPrivacyMode::Plain,
         input,
-        utf8_path(asset_directory)
+        path_from_utf8(asset_directory)
     );
   });
 }

@@ -7,6 +7,7 @@
 #include "platform/DatabaseRebuild.h"
 #include "platform/LogOutput.h"
 #include "platform/Migrations.h"
+#include "platform/PathText.h"
 #include "platform/time_zone/TimeZones.h"
 #include "privacy/PlatformKeyring.h"
 #include "project/ProjectManifest.h"
@@ -79,7 +80,7 @@ std::vector<std::filesystem::path> listed_project_roots(
   db.open(database_path, holder::platform::DbOpen::ExistingOnly);
   std::vector<std::filesystem::path> listed;
   for (const auto& project : holder::project::ProjectRepo(db).list())
-    listed.emplace_back(project.root_path);
+    listed.push_back(holder::path_from_utf8(project.root_path));
   if (listed.size() < found.size())
     spdlog::warn("Left {} folders alone that aren't projects here", found.size() - listed.size());
   return listed;
@@ -137,7 +138,7 @@ holder_context* holder::contract::context_open(
     std::optional<std::string> schema_sql
 ) {
   holder::platform::follow_stdout_when_logging();
-  const std::filesystem::path profile(data_dir);
+  const auto profile = holder::path_from_utf8(data_dir);
   auto profile_lock = lock_profile(profile, holder::platform::ProfileLock::Mode::SharedInProcess);
   const std::lock_guard initialization(profile_lock->initialization_mutex());
   auto context = std::make_unique<holder_context>();
@@ -193,7 +194,8 @@ holder_context* holder::contract::context_open(
   try {
     const auto managed = std::filesystem::weakly_canonical(context->projects_root);
     for (const auto& project : holder::project::ProjectRepo(context->db).list()) {
-      if (std::filesystem::weakly_canonical(project.root_path).parent_path() != managed)
+      if (std::filesystem::weakly_canonical(holder::path_from_utf8(project.root_path))
+              .parent_path() != managed)
         throw std::runtime_error("not every project is under the managed project directory");
     }
     holder::platform::audit_core_durable_ownership(
@@ -220,9 +222,9 @@ holder::contract::DatabaseRebuildReport holder::contract::database_rebuild(
     bool dry_run
 ) {
   holder::platform::follow_stdout_when_logging();
-  const auto profile_lock = lock_profile(data_dir, holder::platform::ProfileLock::Mode::Exclusive);
-  const auto report =
-      rebuild_managed_database(std::filesystem::path(data_dir), schema_sql, dry_run);
+  const auto profile = holder::path_from_utf8(data_dir);
+  const auto profile_lock = lock_profile(profile, holder::platform::ProfileLock::Mode::Exclusive);
+  const auto report = rebuild_managed_database(profile, schema_sql, dry_run);
   const auto count = [](std::size_t value) {
     return static_cast<std::int32_t>(value);
   };
@@ -238,8 +240,9 @@ holder::contract::DatabaseRebuildReport holder::contract::database_rebuild(
       count(report.placements),
       count(report.locations),
       count(report.quarantined_cards),
-      report.backup_path.empty() ? std::nullopt
-                                 : std::optional<std::string>(report.backup_path.string())
+      report.backup_path.empty()
+          ? std::nullopt
+          : std::optional<std::string>(holder::path_to_utf8(report.backup_path))
   };
 }
 

@@ -4,6 +4,7 @@
 #include "git/GitHubHostTrust.h"
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
+#include "platform/PathText.h"
 #include "text/Ascii.h"
 
 #include <git2.h>
@@ -716,9 +717,8 @@ class InProcessRemoteGit final : public RemoteGit {
     // From a folder on this computer, libgit2 packs the objects itself, a megabyte at a time.
     std::error_code ignored;
     const std::string from = git_remote_url(remote.get());
-    const bool is_folder =
-        from.starts_with("file://") ||
-        std::filesystem::exists(std::u8string(from.begin(), from.end()), ignored);
+    const bool is_folder = from.starts_with("file://") ||
+                           std::filesystem::exists(path_from_utf8(from), ignored);
     const MemoryLimit memory(
         transfer.most_bytes && !is_folder ? std::optional(kLargestPiece) : transfer.most_bytes
     );

@@ -8,6 +8,7 @@
 
 #include "capi/Context.h"
 #include "git/GitOps.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
@@ -78,7 +79,7 @@ ProjectDevice parse(const holder::model::Project& project, const std::filesystem
   try {
     const auto body = nlohmann::json::parse(text);
     if (body.value("version", 0) != 1)
-      throw DataCorrupted("unknown device record version: " + path.string());
+      throw DataCorrupted("unknown device record version: " + path_to_utf8(path));
     ProjectDevice device;
     device.deploy_key_id = body.at("deploy_key_id").get<long long>();
     device.key_fingerprint = body.at("key_fingerprint").get<std::string>();
@@ -91,7 +92,7 @@ ProjectDevice parse(const holder::model::Project& project, const std::filesystem
     device.added_by = optional_field<std::string>(body, "added_by");
     return device;
   } catch (const nlohmann::json::exception& error) {
-    throw DataCorrupted("a device record is damaged: " + path.string() + ": " + error.what());
+    throw DataCorrupted("a device record is damaged: " + path_to_utf8(path) + ": " + error.what());
   }
 }
 
@@ -99,7 +100,7 @@ ProjectDevice parse(const holder::model::Project& project, const std::filesystem
 // unrelated to its remote's.
 void require_pulled(const holder::model::Project& project) {
   if (std::filesystem::exists(
-          std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+          path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath
       )) {
     throw Conflict("this project has not pulled from its remote yet, so it can't record devices");
   }
@@ -116,15 +117,15 @@ ProjectDevice record_project_device(
     auto project = find(context, project_id);
     std::optional<holder::git::RealGitOps> own_git;
     auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-    auto operation = git.lock_operation(project.root_path);
+    auto operation = git.lock_operation(path_from_utf8(project.root_path));
     project = find(context, project_id);
     require_pulled(project);
-    git.open_for_writing(project.root_path);
+    git.open_for_writing(path_from_utf8(project.root_path));
     const auto path = device_path(device.deploy_key_id);
     auto merged = device;
     // A key recorded again, say pasted after its request was approved, keeps what the earlier
     // record knew: removal needs the requester's user ID.
-    const auto existing = std::filesystem::path(project.root_path) / path;
+    const auto existing = path_from_utf8(project.root_path) / path;
     if (std::filesystem::exists(existing)) {
       const auto before = parse(project, existing);
       if (!merged.repository) merged.repository = before.repository;
@@ -147,10 +148,10 @@ std::vector<ProjectDevice> list_project_devices(holder_context& context, std::st
   return with_contract_errors([&] {
     const auto project = find(context, project_id);
     std::vector<ProjectDevice> out;
-    const auto dir = std::filesystem::path(project.root_path) / kDevicesDir;
+    const auto dir = path_from_utf8(project.root_path) / kDevicesDir;
     if (!std::filesystem::is_directory(dir)) return out;
     for (const auto& entry : std::filesystem::directory_iterator(dir)) {
-      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
+      if (holder::privacy::left_by_the_system(path_to_utf8(entry.path().filename()))) continue;
       if (entry.is_regular_file() && entry.path().extension() == ".json")
         out.push_back(parse(project, entry.path()));
     }
@@ -170,16 +171,16 @@ void remove_project_device(
     auto project = find(context, project_id);
     std::optional<holder::git::RealGitOps> own_git;
     auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-    auto operation = git.lock_operation(project.root_path);
+    auto operation = git.lock_operation(path_from_utf8(project.root_path));
     project = find(context, project_id);
     const auto path = device_path(deploy_key_id);
-    if (!std::filesystem::exists(std::filesystem::path(project.root_path) / path))
+    if (!std::filesystem::exists(path_from_utf8(project.root_path) / path))
       throw NotFound("no device recorded with deploy key " + std::to_string(deploy_key_id));
     require_pulled(project);
-    git.open_for_writing(project.root_path);
-    holder::core::require_no_link_below(project.root_path, path);
+    git.open_for_writing(path_from_utf8(project.root_path));
+    holder::core::require_no_link_below(path_from_utf8(project.root_path), path);
     git.remove_path(path);
-    std::filesystem::remove(std::filesystem::path(project.root_path) / path);
+    std::filesystem::remove(path_from_utf8(project.root_path) / path);
     git.commit("Remove a device record");
   });
 }

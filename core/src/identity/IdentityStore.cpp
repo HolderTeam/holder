@@ -6,6 +6,7 @@
 #include "identity/Uuid.h"
 #include "model/ConflictError.h"
 #include "platform/Migrations.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -257,12 +258,12 @@ bool is_record_file(const fs::directory_entry& entry) {
   if (entry.is_directory()) return false;
   if (!entry.is_regular_file()) throw std::runtime_error("unexpected file in identity records");
   return entry.path().extension() == ".json" &&
-         !privacy::left_by_the_system(entry.path().filename().string());
+         !privacy::left_by_the_system(path_to_utf8(entry.path().filename()));
 }
 
 std::string read_record(core::Fs& files, const Project& project, const std::string& path) {
-  core::require_no_link_below(project.root_path, path);
-  const auto raw = files.read_file(fs::path(project.root_path) / path);
+  core::require_no_link_below(path_from_utf8(project.root_path), path);
+  const auto raw = files.read_file(path_from_utf8(project.root_path) / path);
   if (project.privacy_mode == "plain") return raw;
   return privacy::decrypt_project_blob(project.project_id, key_id(project), raw);
 }
@@ -277,8 +278,8 @@ void check_original(
     const std::optional<T>& indexed,
     T (*parse)(const std::string&)
 ) {
-  core::require_no_link_below(project.root_path, path);
-  const auto absolute = fs::path(project.root_path) / path;
+  core::require_no_link_below(path_from_utf8(project.root_path), path);
+  const auto absolute = path_from_utf8(project.root_path) / path;
   if (files.exists(absolute) != indexed.has_value() ||
       (indexed && (!fs::is_regular_file(absolute) || fs::hard_link_count(absolute) != 1 ||
                    stored_record(parse, read_record(files, project, path), path) != *indexed)))
@@ -432,13 +433,16 @@ struct IdentityStore::Access {
 
   Access(IdentityStore& owner, const std::string& project_id)
       : project(require_project(owner.db_, project_id)),
-        lock(owner.git_.lock_operation(project.root_path)) {
+        lock(owner.git_.lock_operation(path_from_utf8(project.root_path))) {
     // A keyring entry alone does not prove that this project can be unlocked. Authenticate
     // its manifest before returning cached plaintext or encrypting new data with this key.
     if (project.privacy_mode == "encrypted_git") {
-      core::require_no_link_below(project.root_path, project::kProjectBootstrapPath);
-      core::require_no_link_below(project.root_path, project::kProjectManifestPath);
-      const auto disk = project::read_project_manifest(project.root_path);
+      core::require_no_link_below(
+          path_from_utf8(project.root_path),
+          project::kProjectBootstrapPath
+      );
+      core::require_no_link_below(path_from_utf8(project.root_path), project::kProjectManifestPath);
+      const auto disk = project::read_project_manifest(path_from_utf8(project.root_path));
       if (disk.project_id != project_id || disk.privacy_mode != project.privacy_mode ||
           disk.project_key_id != project.project_key_id)
         throw privacy::PrivacyError(
@@ -446,7 +450,7 @@ struct IdentityStore::Access {
             "identity project metadata mismatch"
         );
     }
-    if (card::CardMutation::pending(project.root_path)) {
+    if (card::CardMutation::pending(path_from_utf8(project.root_path))) {
       index::FtsIndexer fts(owner.db_);
       store::Rebuilder(owner.db_, &fts, &owner.fs_).rebuild_project(project);
     } else if (needs_identity_index(owner.db_, project)) {
@@ -469,8 +473,8 @@ std::optional<Identity> IdentityStore::get(const std::string& project_id, const 
 }
 
 bool IdentityStore::available(const Project& project, const std::optional<std::string>& id) {
-  if (fs::exists(fs::path(project.root_path) / project::kPendingRecoveryPath) &&
-      !project::has_project_manifest(project.root_path))
+  if (fs::exists(path_from_utf8(project.root_path) / project::kPendingRecoveryPath) &&
+      !project::has_project_manifest(path_from_utf8(project.root_path)))
     return false;
   Access access(*this, project.project_id);
   return id && person_row(db_, project.project_id, *id).has_value();
@@ -909,7 +913,7 @@ git::GitHistoryPage IdentityStore::git_authors(
   Access access(*this, project_id);
   try {
     git::GitRepo repo;
-    repo.open_existing(access.project.root_path);
+    repo.open_existing(path_from_utf8(access.project.root_path));
     const auto count = static_cast<std::size_t>(limit);
     return repo.history_all(count, after, count + 1, git::HistoryDetail::AuthorOnly);
   } catch (const std::invalid_argument&) {
@@ -1270,7 +1274,7 @@ void IdentityStore::save_locked(
 ) {
   const auto& project = access.project;
   const auto& project_id = project.project_id;
-  git_.open_for_writing(project.root_path);
+  git_.open_for_writing(path_from_utf8(project.root_path));
   platform::Tx tx(db_);
   std::vector<std::pair<std::string, std::string>> writes;
   std::vector<std::string> paths;
@@ -1356,8 +1360,8 @@ bool needs_identity_index(Db& db, const Project& project) {
   existing.bind(1, project.project_id);
   if (existing.next()) return false;
   for (const auto* directory : {"identities", "claims"}) {
-    core::require_no_link_below(project.root_path, directory);
-    const auto path = fs::path(project.root_path) / directory;
+    core::require_no_link_below(path_from_utf8(project.root_path), directory);
+    const auto path = path_from_utf8(project.root_path) / directory;
     if (!fs::is_directory(path)) continue;
     for (const auto& entry : fs::recursive_directory_iterator(path)) {
       if (is_record_file(entry)) return true;
@@ -1376,7 +1380,7 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
     remove.bind(1, project.project_id);
     remove.next();
   }
-  const fs::path root = project.root_path;
+  const fs::path root = path_from_utf8(project.root_path);
   // Index all assertions first so checking a preferred name never depends on traversal order.
   // Offline recovery can preview a v21–v23 database before the new word index exists.
   const bool include_words = platform::Migrations::read_schema_version(db) >= 24;
@@ -1385,7 +1389,7 @@ void rebuild_identities(Db& db, core::Fs& files, const Project& project) {
     if (!files.exists(root / directory)) continue;
     for (const auto& entry : fs::recursive_directory_iterator(root / directory)) {
       if (!is_record_file(entry)) continue;
-      const auto path = entry.path().lexically_relative(root).generic_string();
+      const auto path = path_to_generic_utf8(entry.path().lexically_relative(root));
       if (!is_identity_record_path(path))
         throw IdentityRecordError("unexpected file in " + directory);
       const auto json = read_record(files, project, path);

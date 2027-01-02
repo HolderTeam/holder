@@ -10,6 +10,7 @@
 #include "git/InterruptedPull.h"
 #include "git/Leftovers.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 
 #include <git2.h>
@@ -37,7 +38,7 @@ static const git_oid* tree_entry_oid_or_null(
 ) {
   *out_entry = nullptr;
   if (tree == nullptr) return nullptr;
-  const auto path = relative_path.generic_string();
+  const auto path = path_to_generic_utf8(relative_path);
   const int rc = git_tree_entry_bypath(out_entry, tree, path.c_str());
   if (rc == GIT_ENOTFOUND) return nullptr;
   if (rc != 0) throw git_err("git_tree_entry_bypath failed", rc);
@@ -546,18 +547,18 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   fs::create_directories(repo_dir_, ec);
   if (ec)
     throw std::runtime_error(
-        "Failed to create repo dir: " + repo_dir_.string() + " (" + ec.message() + ")"
+        "Failed to create repo dir: " + path_to_utf8(repo_dir_) + " (" + ec.message() + ")"
     );
 
   git_repository* r = nullptr;
 
   // Try open first
-  int rc = git_repository_open(&r, repo_dir_.string().c_str());
+  int rc = git_repository_open(&r, path_to_utf8(repo_dir_).c_str());
   if (rc == 0) {
     repo_ = r;
     clear_leftover_locks(r);
     refuse_symlinks_on_checkout();
-    spdlog::info("Opened existing git repo: {}", repo_dir_.string());
+    spdlog::info("Opened existing git repo: {}", path_to_utf8(repo_dir_));
     return;
   }
 
@@ -568,12 +569,12 @@ void GitRepo::open_or_init(const fs::path& repo_dir) {
   opts.flags = GIT_REPOSITORY_INIT_MKPATH; // make dirs
   opts.mode = GIT_REPOSITORY_INIT_SHARED_UMASK;
 
-  rc = git_repository_init_ext(&r, repo_dir_.string().c_str(), &opts);
+  rc = git_repository_init_ext(&r, path_to_utf8(repo_dir_).c_str(), &opts);
   if (rc != 0) throw git_err("git_repository_init_ext failed", rc);
 
   repo_ = r;
   refuse_symlinks_on_checkout();
-  spdlog::info("Initialized new git repo: {}", repo_dir_.string());
+  spdlog::info("Initialized new git repo: {}", path_to_utf8(repo_dir_));
 }
 
 void GitRepo::open_for_writing(const fs::path& repo_dir) {
@@ -601,7 +602,10 @@ void GitRepo::refuse_symlinks_on_checkout() {
   // Another open of the same repository may hold the config's lock; it's setting the same value,
   // and the writes below refuse links anyway, so opening carries on.
   if (rc != 0)
-    spdlog::warn("Couldn't set core.symlinks=false for {}", repo_dir_.string()); // LCOV_EXCL_LINE
+    spdlog::warn(
+        "Couldn't set core.symlinks=false for {}",
+        path_to_utf8(repo_dir_)
+    ); // LCOV_EXCL_LINE
 }
 
 void GitRepo::open_existing(const fs::path& repo_dir) {
@@ -617,7 +621,7 @@ void GitRepo::open_existing_without_config_changes(const fs::path& repo_dir) {
 
   repo_dir_ = repo_dir;
   git_repository* r = nullptr;
-  const int rc = git_repository_open(&r, repo_dir_.string().c_str());
+  const int rc = git_repository_open(&r, path_to_utf8(repo_dir_).c_str());
   if (rc != 0) throw git_err("git_repository_open failed", rc);
   repo_ = r;
   clear_leftover_locks(r);
@@ -632,8 +636,7 @@ std::optional<fs::path> GitRepo::working_directory() const {
   ensure_open();
   const auto* path = git_repository_workdir(reinterpret_cast<git_repository*>(repo_));
   if (!path) return std::nullopt;
-  const std::string_view utf8(path);
-  return fs::path(std::u8string(utf8.begin(), utf8.end()));
+  return path_from_utf8(path);
 }
 
 void GitRepo::write_file(const fs::path& relative_path, const std::string& content) {
@@ -643,21 +646,21 @@ void GitRepo::write_file(const fs::path& relative_path, const std::string& conte
   const char* wd = git_repository_workdir(reinterpret_cast<git_repository*>(repo_));
   if (!wd) throw std::runtime_error("Repository has no working directory (bare?)");
 
-  holder::core::require_no_link_below(fs::path(wd), relative_path);
-  fs::path full = fs::path(wd) / relative_path;
+  holder::core::require_no_link_below(path_from_utf8(wd), relative_path);
+  fs::path full = path_from_utf8(wd) / relative_path;
 
   std::error_code ec;
   fs::create_directories(full.parent_path(), ec);
   if (ec)
     // LCOV_EXCL_START
     throw std::runtime_error(
-        "Failed to create dirs: " + full.parent_path().string() + " (" + ec.message() + ")"
+        "Failed to create dirs: " + path_to_utf8(full.parent_path()) + " (" + ec.message() + ")"
     );
   // LCOV_EXCL_STOP
 
   holder::core::RealFs{}.write_file(full, content);
 
-  spdlog::info("Wrote file: {}", full.string());
+  spdlog::info("Wrote file: {}", path_to_utf8(full));
 }
 
 void GitRepo::stage_path(const fs::path& relative_path) {
@@ -668,7 +671,7 @@ void GitRepo::stage_path(const fs::path& relative_path) {
   if (rc != 0) throw git_err("git_repository_index failed", rc);
 
   // libgit2 expects POSIX paths inside repo
-  std::string p = relative_path.generic_string();
+  std::string p = path_to_generic_utf8(relative_path);
 
   rc = git_index_add_bypath(index, p.c_str());
   if (rc != 0) {
@@ -692,7 +695,7 @@ void GitRepo::stage_paths(const std::vector<fs::path>& relative_paths) {
   if (rc != 0) throw git_err("git_repository_index failed", rc);
 
   for (const auto& relative_path : relative_paths) {
-    const std::string p = relative_path.generic_string();
+    const std::string p = path_to_generic_utf8(relative_path);
     rc = git_index_add_bypath(index, p.c_str());
     if (rc != 0) {
       git_index_free(index);
@@ -718,7 +721,7 @@ void GitRepo::remove_paths(const std::vector<fs::path>& relative_paths) {
   if (rc != 0) throw git_err("git_repository_index failed", rc);
 
   for (const auto& relative_path : relative_paths) {
-    const std::string p = relative_path.generic_string();
+    const std::string p = path_to_generic_utf8(relative_path);
     rc = git_index_remove_bypath(index, p.c_str());
     if (rc != 0) {
       git_index_free(index); // LCOV_EXCL_LINE
@@ -989,7 +992,7 @@ bool visit_tree(
   walk.visit = &visit;
   int rc = git_repository_open_ext(
       &walk.repo,
-      repo_dir.string().c_str(),
+      path_to_utf8(repo_dir).c_str(),
       GIT_REPOSITORY_OPEN_NO_SEARCH,
       nullptr
   );
@@ -1092,7 +1095,7 @@ std::optional<std::string> GitRepo::saved_remote_url(
   // Never a repository further up: a project folder without its own has no remote.
   if (git_repository_open_ext(
           &repo,
-          repo_dir.string().c_str(),
+          path_to_utf8(repo_dir).c_str(),
           GIT_REPOSITORY_OPEN_NO_SEARCH,
           nullptr
       ) == 0 &&
@@ -1205,7 +1208,7 @@ void GitRepo::confirm_symlinks_off() {
   git_repository_free(reinterpret_cast<git_repository*>(repo_));
   repo_ = nullptr;
   git_repository* reopened = nullptr;
-  const int rc = git_repository_open(&reopened, repo_dir_.string().c_str());
+  const int rc = git_repository_open(&reopened, path_to_utf8(repo_dir_).c_str());
   if (rc != 0) throw git_err("git_repository_open failed", rc); // LCOV_EXCL_LINE
   repo_ = reopened;
   if (!symlinks_off(reopened)) throw std::runtime_error(kSymlinksStillOn);
@@ -1364,7 +1367,8 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
     if (remote_changed_set.count(c.path) != 0) {
       // Without a shared commit every path is "changed" on both sides; the same content is not
       // a conflict, and the remote's copy is already the result.
-      if (unrelated && read_blob_at(local_oid_hex, c.path) == read_blob_at(remote_oid_hex, c.path))
+      if (unrelated && read_blob_at(local_oid_hex, path_from_utf8(c.path)) ==
+                           read_blob_at(remote_oid_hex, path_from_utf8(c.path)))
         continue;
       conflicted.push_back(c.path);
     } else {
@@ -1387,7 +1391,8 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
 
   // An ignored file recreated at a locally deleted path is invisible to the status check.
   for (const auto& c : local_only) {
-    if (c.type == ChangeType::Deleted && fs::exists(fs::symlink_status(fs::path(wd) / c.path))) {
+    if (c.type == ChangeType::Deleted &&
+        fs::exists(fs::symlink_status(path_from_utf8(wd) / path_from_utf8(c.path)))) {
       throw PullBlockedByLocalChanges(
           "Pull would overwrite a local file (" + c.path +
           "). Back it up and clear the affected path before retrying."
@@ -1405,13 +1410,13 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
   for (const auto& c : local_only) {
     if (c.type == ChangeType::Deleted) {
       std::error_code ec;
-      fs::remove(fs::path(wd) / c.path, ec);
-      remove_path(c.path);
+      fs::remove(path_from_utf8(wd) / path_from_utf8(c.path), ec);
+      remove_path(path_from_utf8(c.path));
     } else {
-      const auto content = read_blob_at(local_oid_hex, c.path);
+      const auto content = read_blob_at(local_oid_hex, path_from_utf8(c.path));
       if (content.has_value()) {
-        write_file(c.path, *content);
-        stage_path(c.path);
+        write_file(path_from_utf8(c.path), *content);
+        stage_path(path_from_utf8(c.path));
       }
     }
   }
@@ -1515,7 +1520,7 @@ GitRepo::DivergedMergeResult GitRepo::merge_diverged(
 
 bool GitRepo::path_is_clean(const fs::path& relative_path) {
   ensure_open();
-  const auto path = relative_path.generic_string();
+  const auto path = path_to_generic_utf8(relative_path);
   unsigned int status{};
   const int rc = git_status_file(&status, reinterpret_cast<git_repository*>(repo_), path.c_str());
   if (rc == GIT_ENOTFOUND) return false;
@@ -1581,7 +1586,7 @@ std::optional<std::string> GitRepo::read_blob_at(
   git_commit_free(commit);
   if (rc != 0) throw git_err("git_commit_tree failed", rc); // LCOV_EXCL_LINE
 
-  const std::string p = relative_path.generic_string();
+  const std::string p = path_to_generic_utf8(relative_path);
   git_tree_entry* entry = nullptr;
   rc = git_tree_entry_bypath(&entry, tree, p.c_str());
   git_tree_free(tree);
@@ -1867,7 +1872,7 @@ ChangeOrigin GitRepo::latest_change_origin(const std::filesystem::path& relative
   if (std::filesystem::is_regular_file(on_disk)) {
     git_oid disk{};
     // Applies the filters Git would, such as core.autocrlf, as when staging the file.
-    const auto rel = relative_path.generic_string();
+    const auto rel = path_to_generic_utf8(relative_path);
     const int rc = git_repository_hashfile(&disk, repo, rel.c_str(), GIT_OBJECT_BLOB, nullptr);
     if (rc != 0) throw git_err("git_repository_hashfile failed", rc); // LCOV_EXCL_LINE
     if (!git_oid_equal(&disk, &*blob)) return ChangeOrigin::ThisDevice;
@@ -1982,7 +1987,7 @@ GitHistoryPage GitRepo::history_for_paths(
     try {
       for (const auto& path : relative_paths) {
         if (!commit_changes_path(repo, commit, path)) continue;
-        for (auto& changed : commit_changed_paths(repo, commit, path.generic_string()))
+        for (auto& changed : commit_changed_paths(repo, commit, path_to_generic_utf8(path)))
           touched.push_back(std::move(changed));
       }
     } catch (...) {

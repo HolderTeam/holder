@@ -1,6 +1,7 @@
 #include "project/ProjectRepo.h"
 
 #include "index/FtsIndexer.h"
+#include "platform/PathText.h"
 #include "project/ProjectManifest.h"
 
 #include <sqlite3.h>
@@ -79,7 +80,7 @@ ProjectRepo::ProjectRepo(holder::platform::Db& db)
 
 void ProjectRepo::create(const holder::model::Project& project) {
   // It may be coming back in the folder it was deleted from.
-  if (!project.root_path.empty()) clear_deleted_here(project.root_path);
+  if (!project.root_path.empty()) clear_deleted_here(path_from_utf8(project.root_path));
   static constexpr const char* SQL =
       "INSERT INTO projects(project_id, name, root_path, git_remote_url, git_provider, "
       "privacy_mode, project_key_id, id_scheme, created_at, updated_at) "

@@ -1,6 +1,7 @@
 #include "git/RepoSyncMetrics.h"
 
 #include "git/Leftovers.h"
+#include "platform/PathText.h"
 
 #include <git2.h>
 
@@ -105,7 +106,7 @@ RepoSyncMetrics inspect_repo_sync_metrics(
   const Libgit2Reference libgit2;
 
   git_repository* repo = nullptr;
-  int rc = git_repository_open(&repo, repo_dir.string().c_str());
+  int rc = git_repository_open(&repo, path_to_utf8(repo_dir).c_str());
   if (rc == GIT_ENOTFOUND) {
     return metrics;
   }

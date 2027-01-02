@@ -2,6 +2,7 @@
 #include "card/CardRepo.h"
 #include "identity/IdentityStore.h"
 #include "index/FtsIndexer.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "text/Unicode.h"
 
@@ -711,7 +712,7 @@ UPDATE schema_version SET version = 28 WHERE version = 27;
 std::string Migrations::read_file(const std::filesystem::path& p) {
   std::ifstream in(p);
   if (!in.is_open()) {
-    throw std::runtime_error("Failed to open schema file: " + p.string());
+    throw std::runtime_error("Failed to open schema file: " + path_to_utf8(p));
   }
   std::ostringstream ss;
   ss << in.rdbuf();
@@ -740,14 +741,14 @@ bool Migrations::has_any_tables(Db& db) {
 }
 
 void Migrations::ensure_schema(Db& db, const std::filesystem::path& schema_sql_path) {
-  spdlog::info("DB opened: {}", db.path().string());
+  spdlog::info("DB opened: {}", path_to_utf8(db.path()));
 
   if (has_any_tables(db)) {
     spdlog::info("Schema already present (tables exist), skipping schema apply.");
     return;
   }
 
-  spdlog::info("No tables found; applying schema from: {}", schema_sql_path.string());
+  spdlog::info("No tables found; applying schema from: {}", path_to_utf8(schema_sql_path));
   const auto sql = read_file(schema_sql_path);
 
   Tx tx(db);

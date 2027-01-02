@@ -4,6 +4,7 @@
 #include "identity/Uuid.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -40,7 +41,7 @@ std::optional<long long> time(const json& body, const char* field) {
 
 // Empty before it was added or listed itself.
 std::string this_device(const holder::model::Project& home) {
-  const auto note = fs::path(home.root_path) / kThisDevicePath;
+  const auto note = path_from_utf8(home.root_path) / kThisDevicePath;
   return fs::exists(note) ? holder::core::RealFs().read_file(note) : std::string();
 }
 
@@ -96,7 +97,7 @@ void note_device_being_added(
 }
 
 void remember_this_device(const holder::model::Project& home, const std::string& id) {
-  holder::core::RealFs().write_file(fs::path(home.root_path) / kThisDevicePath, id);
+  holder::core::RealFs().write_file(path_from_utf8(home.root_path) / kThisDevicePath, id);
 }
 
 void name_this_device(const fs::path& data_folder, const ThisDevice& device) {
@@ -117,7 +118,7 @@ void list_this_device(
 ) try {
   if (!home.git_remote_url) return;
   const auto device = read_named(data_folder / kNamePath);
-  const auto said_path = fs::path(home.root_path) / kSaidPath;
+  const auto said_path = path_from_utf8(home.root_path) / kSaidPath;
   auto id = this_device(home);
   if (id.empty()) {
     if (!device) return;
@@ -153,7 +154,7 @@ bool remove_home_device(
     long long now
 ) {
   if (!holder::identity::is_valid_uuid(id)) return false;
-  auto operation = git.lock_operation(home.root_path);
+  auto operation = git.lock_operation(path_from_utf8(home.root_path));
   auto record = get_home_record(home, kDeviceRecords, id);
   if (!record || record->contains(kRemovedAt)) return false;
   if (id == this_device(home))
@@ -171,7 +172,7 @@ bool restore_home_device(
     long long now
 ) {
   if (!holder::identity::is_valid_uuid(id)) return false;
-  auto operation = git.lock_operation(home.root_path);
+  auto operation = git.lock_operation(path_from_utf8(home.root_path));
   auto record = get_home_record(home, kDeviceRecords, id);
   if (!record) return false;
   if (record->erase(kRemovedAt) == 0) return true;

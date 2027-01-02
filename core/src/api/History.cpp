@@ -14,6 +14,7 @@
 #include "identity/IdentityStore.h"
 #include "model/CardFileError.h"
 #include "model/GitLockedError.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceManifest.h"
@@ -366,7 +367,7 @@ std::string history_revision(
       }))
     throw InvalidArgument(parameter + " must be an 8-40 character hexadecimal revision reference");
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   const auto result = holder::git::RevisionReferenceResolver(repo).resolve(reference);
   switch (result.status) {
   case holder::git::RevisionReferenceStatus::Resolved:
@@ -389,7 +390,7 @@ auto restore_object_history(
 ) {
   return object_history_guard([&] {
     const auto project = history_project(context, project_id);
-    const auto repo_mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto repo_mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
     return restore(project, history_revision(project, oid, "oid"));
   });
@@ -397,7 +398,7 @@ auto restore_object_history(
 
 std::string restored_revision(const holder::model::Project& project) {
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   auto oid = repo.head_oid();
   if (!oid) throw HistoryUnavailable("restored revision is missing");
   return std::move(*oid);
@@ -763,10 +764,10 @@ ResourceHistoryPage list_resource_history(
     if (cursor && cursor->empty()) cursor.reset();
     if (limit < 1 || limit > 200) throw InvalidArgument("history limit must be between 1 and 200");
 
-    const auto repo_mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto repo_mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
     holder::git::GitRepo repo;
-    repo.open_existing(project.root_path);
+    repo.open_existing(path_from_utf8(project.root_path));
     ResourceHistoryPage page{repo.head_oid(), {}, std::nullopt, false};
     // Asset-only commits consume scan work but do not take a slot on the returned page.
     constexpr std::size_t max_candidates = 200;
@@ -835,7 +836,7 @@ ResourceHistorySnapshot get_resource_history_snapshot(
     const auto path = resource_history_path(resource_id);
     const auto resolved = history_revision(project, oid, "oid");
     holder::git::GitRepo repo;
-    repo.open_existing(project.root_path);
+    repo.open_existing(path_from_utf8(project.root_path));
     auto snapshot = resource_metadata_at(repo, project, resource_id, path, resolved);
     nlohmann::json data = nullptr;
     if (snapshot)
@@ -867,7 +868,7 @@ ResourceHistoryRestoreResult restore_resource_history_snapshot(
         if (!resource || resource->project_id != project_id) throw NotFound("Resource not found.");
 
         holder::git::GitRepo repo;
-        repo.open_existing(project.root_path);
+        repo.open_existing(path_from_utf8(project.root_path));
         auto saved = resource_metadata_at(repo, project, resource_id, path, resolved);
         if (!saved) throw NotFound("Resource did not exist at the selected revision.");
 

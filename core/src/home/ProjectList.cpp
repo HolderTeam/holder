@@ -9,6 +9,7 @@
 #include "index/FtsIndexer.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "privacy/SecretStore.h"
@@ -68,7 +69,7 @@ constexpr const char* kRemovedAt = "removed_at";
 constexpr const char* kKeysNotSaved = "keys_not_saved";
 
 bool waits_for_first_sync(const Project& project) {
-  return fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+  return fs::exists(path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath);
 }
 
 std::optional<std::string> text(const json& body, const std::string& field) {
@@ -240,7 +241,7 @@ void remember(
     long long now
 ) {
   if (record.empty()) {
-    if (holder::project::is_unread(project.root_path))
+    if (holder::project::is_unread(path_from_utf8(project.root_path)))
       throw holder::privacy::PrivacyError(
           holder::privacy::PrivacyErrorCode::KeyMaterialMissing,
           "the project hasn't been read since its key was missing"
@@ -276,7 +277,7 @@ class ProjectList {
         git_(git),
         home_(home),
         now_(now),
-        seen_path_(fs::path(home.root_path) / kSeenProjectsPath) {}
+        seen_path_(path_from_utf8(home.root_path) / kSeenProjectsPath) {}
 
   ProjectListChanges settle() {
     read_seen();
@@ -292,7 +293,7 @@ class ProjectList {
       const auto record = records.find(project.project_id);
       const bool done = attempt(project.project_id, [&] {
         auto body = record == records.end() ? json::object() : record->second;
-        if (!holder::project::is_unread(project.root_path)) {
+        if (!holder::project::is_unread(path_from_utf8(project.root_path))) {
           settle_one(project, std::move(body));
           return;
         }
@@ -479,7 +480,7 @@ class ProjectList {
       attempt(item.account, [&] {
         const auto project = repo_.get(item.account);
         if (!project || awaiting_adoption(home_, *project)) return;
-        auto operation = git_.lock_operation(home_.root_path);
+        auto operation = git_.lock_operation(path_from_utf8(home_.root_path));
         auto record = project_record(home_, *project);
         if (!record.contains(kMyIdentity)) {
           const auto local = pending->get(kPendingIdentity, item.account);
@@ -676,8 +677,9 @@ class ProjectList {
     if (!settled) return;
     const bool waiting = waits_for_first_sync(project);
     if (waiting && here &&
-        holder::project::pending_recovery_id(project.root_path) != project.project_id)
-      holder::project::mark_pending_recovery(project.root_path, project.project_id);
+        holder::project::pending_recovery_id(path_from_utf8(project.root_path)) !=
+            project.project_id)
+      holder::project::mark_pending_recovery(path_from_utf8(project.root_path), project.project_id);
     saw(project.project_id, project.name, here, waiting && here);
   }
 
@@ -696,11 +698,11 @@ class ProjectList {
 
   // Another device moved the project to a new address.
   void follow(const Project& project, const std::string& address) {
-    auto operation = git_.lock_operation(project.root_path);
+    auto operation = git_.lock_operation(path_from_utf8(project.root_path));
     const auto current = repo_.get(project.project_id);
     if (!current || current->git_remote_url != project.git_remote_url)
       throw std::runtime_error("its address is being changed");
-    git_.open_for_writing(project.root_path);
+    git_.open_for_writing(path_from_utf8(project.root_path));
     git_.set_remote("origin", address);
     repo_.update_git_remote(project.project_id, address, now_);
     // What was recorded about the old address isn't true of the new one.
@@ -747,17 +749,17 @@ class ProjectList {
     trust_listed_server(project.git_remote_url, record);
     // Beside Home, which is where this device keeps its projects.
     const auto folder = waiting_folder(id);
-    project.root_path = folder ? folder->string()
+    project.root_path = folder ? path_to_utf8(*folder)
                                : holder::core::unique_project_root(
-                                     fs::path(home_.root_path).parent_path(),
+                                     path_from_utf8(home_.root_path).parent_path(),
                                      holder::core::slugify(project.name),
                                      repo_.list()
                                  );
-    auto operation = git_.lock_operation(project.root_path);
-    git_.open_or_init(project.root_path);
+    auto operation = git_.lock_operation(path_from_utf8(project.root_path));
+    git_.open_or_init(path_from_utf8(project.root_path));
     // The mark comes before the project: without it, a commit made here would start a history
     // unrelated to the one on the server.
-    holder::project::mark_pending_recovery(project.root_path, id);
+    holder::project::mark_pending_recovery(path_from_utf8(project.root_path), id);
     git_.set_remote("origin", *project.git_remote_url);
     repo_.create(project);
     if (folder) {
@@ -782,7 +784,7 @@ class ProjectList {
       if (holder::project::pending_recovery_id(folder) != id) continue;
       const bool in_use = std::ranges::any_of(projects, [&](const Project& project) {
         std::error_code ignored;
-        return fs::equivalent(project.root_path, folder, ignored);
+        return fs::equivalent(path_from_utf8(project.root_path), folder, ignored);
       });
       if (!in_use) return folder;
     }
@@ -792,7 +794,7 @@ class ProjectList {
   // Every folder where this device keeps its projects, the one this project had last coming first.
   std::vector<fs::path> beside_home(const std::string& id) const {
     std::vector<fs::path> out;
-    for (const auto& entry : fs::directory_iterator(fs::path(home_.root_path).parent_path()))
+    for (const auto& entry : fs::directory_iterator(path_from_utf8(home_.root_path).parent_path()))
       if (!entry.is_symlink() && entry.is_directory()) out.push_back(entry.path());
     std::ranges::sort(out);
     if (const auto last = last_folder(id)) out.insert(out.begin(), *last);
@@ -801,8 +803,8 @@ class ProjectList {
 
   std::optional<fs::path> last_folder(const std::string& id) const {
     const auto folder = text(seen_.value(id, json::object()), kLastFolder);
-    if (!folder || !fs::is_directory(*folder)) return std::nullopt;
-    return fs::path(*folder);
+    if (!folder || !fs::is_directory(path_from_utf8(*folder))) return std::nullopt;
+    return path_from_utf8(*folder);
   }
 
   struct Kept {
@@ -847,7 +849,7 @@ class ProjectList {
       if (kept.project_id != listed.project_id || kept.privacy_mode != listed.privacy_mode ||
           kept.project_key_id != listed.project_key_id)
         return std::nullopt;
-      kept.root_path = folder.string();
+      kept.root_path = path_to_utf8(folder);
       return kept;
     } catch (const holder::privacy::PrivacyError& error) {
       if (error.code() == holder::privacy::PrivacyErrorCode::KeyMaterialMissing) locked = true;
@@ -875,7 +877,7 @@ class ProjectList {
     if (!taken_off(id) || text(record, "git_remote_url")) return false;
     try {
       const auto kept = kept_project(described(id, record), folders).project;
-      return kept && !holds_anything(kept->root_path);
+      return kept && !holds_anything(path_from_utf8(kept->root_path));
     } catch (const std::exception&) {
       return false; // It is listed, with what is wrong.
     }
@@ -886,13 +888,15 @@ class ProjectList {
     for (auto entry = fs::recursive_directory_iterator(root);
          entry != fs::recursive_directory_iterator();
          ++entry) {
-      const auto path = entry->path().lexically_relative(root).generic_string();
+      const auto path = path_to_generic_utf8(entry->path().lexically_relative(root));
       if (path == ".git") {
         entry.disable_recursion_pending();
-      } else if (!entry->is_directory() && path != ".holder/README.md" &&
-                 path != holder::project::kProjectBootstrapPath &&
-                 path != holder::project::kProjectManifestPath &&
-                 !holder::privacy::never_committed(entry->path().filename().string())) {
+      } else if (
+          !entry->is_directory() && path != ".holder/README.md" &&
+          path != holder::project::kProjectBootstrapPath &&
+          path != holder::project::kProjectManifestPath &&
+          !holder::privacy::never_committed(path_to_utf8(entry->path().filename()))
+      ) {
         return true;
       }
     }
@@ -909,8 +913,8 @@ class ProjectList {
     if (listed.git_remote_url && !same_address(project.git_remote_url, listed.git_remote_url))
       project.git_remote_url = listed.git_remote_url;
     trust_listed_server(project.git_remote_url, record);
-    auto operation = git_.lock_operation(project.root_path);
-    git_.open_for_writing(project.root_path);
+    auto operation = git_.lock_operation(path_from_utf8(project.root_path));
+    git_.open_for_writing(path_from_utf8(project.root_path));
     if (project.git_remote_url) git_.set_remote("origin", *project.git_remote_url);
     repo_.create(project);
     try {
@@ -996,7 +1000,7 @@ class ProjectList {
 
   std::optional<MissingProject> remove(const std::string& id, const KeptFolders& folders) {
     read_seen();
-    auto operation = git_.lock_operation(home_.root_path);
+    auto operation = git_.lock_operation(path_from_utf8(home_.root_path));
     auto record = readable_record(id);
     if (!record || id == home_.project_id) return std::nullopt;
     if (!removed(*record)) {
@@ -1016,7 +1020,7 @@ class ProjectList {
     if (!record) return std::nullopt;
     if (removed(*record)) {
       // First, as nothing would take it off later: a device that only kept it leaves it removed.
-      auto operation = git_.lock_operation(home_.root_path);
+      auto operation = git_.lock_operation(path_from_utf8(home_.root_path));
       record = readable_record(id);
       if (!record) return std::nullopt;
       record->erase(kRemovedAt);
@@ -1112,7 +1116,7 @@ std::optional<std::string> my_identity(
       pending->remove(kPendingIdentity, project.project_id);
     return change->selected;
   }
-  auto operation = git.lock_operation(home->root_path);
+  auto operation = git.lock_operation(path_from_utf8(home->root_path));
   auto record = project_record(*home, project);
   const auto current = record.contains(kMyIdentity) ? chosen_person(record) : local_choice();
   if (!check(current)) return current;

@@ -16,6 +16,7 @@
 #include "identity/Uuid.h"
 #include "platform/Db.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "resource/AssetImportService.h"
@@ -86,9 +87,7 @@ BatchCardInput read_leaving(
 ) {
   if (card.card_type)
     throw Conflict("a conversation with the Assistant can't move to another project");
-  const auto raw = holder::core::RealFs().read_file(
-      std::filesystem::path(from.root_path) / card.rel_path
-  );
+  const auto raw = holder::core::RealFs().read_file(path_from_utf8(from.root_path) / card.rel_path);
   const auto text = from.privacy_mode == "encrypted_git" ? holder::privacy::decrypt_project_blob(
                                                                from.project_id,
                                                                from.project_key_id.value_or(""),
@@ -594,7 +593,10 @@ CardsMoved move_to_project(
 
   Attachments attachments(context, from, to, move.location_id);
   auto leaving = [&] {
-    const holder::git::TwoRepoLocks locked(from.root_path, to.root_path);
+    const holder::git::TwoRepoLocks locked(
+        path_from_utf8(from.root_path),
+        path_from_utf8(to.root_path)
+    );
     return read_leaving(context, from, card_id);
   }();
   for (int tries = 0; tries < 3; ++tries) {
@@ -603,7 +605,10 @@ CardsMoved move_to_project(
     CardsMoved out;
     {
       // Nothing can be saved to either from here until the originals are in the trash.
-      const holder::git::TwoRepoLocks locked(from.root_path, to.root_path);
+      const holder::git::TwoRepoLocks locked(
+          path_from_utf8(from.root_path),
+          path_from_utf8(to.root_path)
+      );
       const auto now_to = find_project(context, to.project_id);
       if (now_to.root_path != to.root_path || now_to.privacy_mode != to.privacy_mode ||
           now_to.project_key_id != to.project_key_id)

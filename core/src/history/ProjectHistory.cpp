@@ -6,6 +6,7 @@
 #include "card/CardFrontMatter.h"
 #include "git/GitRepo.h"
 #include "history/HistoryNames.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "resource/ResourceManifest.h"
@@ -67,7 +68,7 @@ std::optional<HistoricalDisplayMetadata> card_display_at(
     const std::string& path
 ) {
   try {
-    const auto raw = repo.read_blob_at(commit_oid, path);
+    const auto raw = repo.read_blob_at(commit_oid, path_from_utf8(path));
     if (!raw.has_value()) return std::nullopt;
     const auto decoded = decode_project_blob(project, *raw);
     if (!decoded.has_value() || decoded->find('\0') != std::string::npos) return std::nullopt;
@@ -135,7 +136,7 @@ HistoricalDisplayMetadata ai_display_at(
 ) {
   HistoricalDisplayMetadata metadata;
   try {
-    const auto raw = repo.read_blob_at(commit_oid, path);
+    const auto raw = repo.read_blob_at(commit_oid, path_from_utf8(path));
     if (!raw.has_value()) return metadata;
     if (starts_with(path, "ai_threads/")) {
       metadata.title = holder::ai::parse_ai_thread_manifest(project, *raw).title;
@@ -170,7 +171,7 @@ HistoricalDisplayMetadata project_settings_display_at(
 ) {
   HistoricalDisplayMetadata metadata;
   try {
-    const auto raw = repo.read_blob_at(commit_oid, path);
+    const auto raw = repo.read_blob_at(commit_oid, path_from_utf8(path));
     if (!raw.has_value()) return metadata;
     if (path == holder::project::kProjectBootstrapPath) {
       const auto bootstrap = nlohmann::json::parse(*raw);
@@ -235,7 +236,7 @@ void resolve_display_metadata(
       }
       if (object.kind != ProjectHistoryObjectKind::Resource) continue;
       try {
-        const auto raw = repo.read_blob_at(activity.oid, item.path);
+        const auto raw = repo.read_blob_at(activity.oid, path_from_utf8(item.path));
         if (!raw.has_value()) continue;
         const auto decoded = decode_project_blob(project, *raw);
         if (!decoded.has_value() || decoded->find('\0') != std::string::npos) continue;
@@ -351,7 +352,7 @@ ProjectHistoryPage ProjectHistoryService::list(
   }
 
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   ProjectHistoryPage page;
   page.head_oid = repo.head_oid();
   auto raw_cursor = cursor;

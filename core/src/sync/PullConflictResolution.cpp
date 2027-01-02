@@ -9,6 +9,7 @@
 #include "identity/Uuid.h"
 #include "model/Card.h"
 #include "model/CardLink.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
@@ -34,7 +35,7 @@ namespace holder::sync {
 namespace {
 
 holder::model::IdScheme recovery_manifest_scheme(const holder::model::Project& project) {
-  const auto durable = holder::project::read_project_manifest(project.root_path);
+  const auto durable = holder::project::read_project_manifest(path_from_utf8(project.root_path));
   if (durable.project_id != project.project_id || durable.privacy_mode != project.privacy_mode ||
       durable.project_key_id != project.project_key_id) {
     throw std::runtime_error("pulled project metadata does not match the recovery token");
@@ -44,10 +45,10 @@ holder::model::IdScheme recovery_manifest_scheme(const holder::model::Project& p
 
 // Makes the project's row say what its files say.
 void apply_pulled_settings(holder::platform::Db& db, const holder::model::Project& project) {
-  if (!holder::project::has_project_manifest(project.root_path)) return;
+  if (!holder::project::has_project_manifest(path_from_utf8(project.root_path))) return;
   holder::model::Project pulled;
   try {
-    pulled = holder::project::read_project_manifest(project.root_path);
+    pulled = holder::project::read_project_manifest(path_from_utf8(project.root_path));
   } catch (const std::exception& error) {
     spdlog::warn(
         "Pulled project settings can't be read for {}: {}",
@@ -79,7 +80,7 @@ void reconcile_index_after_pull(
     holder::index::FtsIndexer* fts,
     const holder::model::Project& project
 ) {
-  const auto root = std::filesystem::path(project.root_path);
+  const auto root = path_from_utf8(project.root_path);
   if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath) &&
       std::filesystem::exists(root / holder::project::kProjectManifestPath)) {
     (void)recovery_manifest_scheme(project);
@@ -91,7 +92,7 @@ void reconcile_index_after_pull(
 
 void check_recovery_remote(holder::git::GitOps& git, const holder::model::Project& project) {
   if (!std::filesystem::exists(
-          std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+          path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath
       )) {
     return;
   }
@@ -115,7 +116,7 @@ void complete_recovery_manifest(
     const holder::model::Project& project,
     long long now
 ) {
-  const auto root = std::filesystem::path(project.root_path);
+  const auto root = path_from_utf8(project.root_path);
   const auto pending = root / holder::project::kPendingRecoveryPath;
   if (!std::filesystem::exists(pending)) return;
   const auto manifest = root / holder::project::kProjectManifestPath;
@@ -164,11 +165,11 @@ int resolve_pull_conflicts(
   // has checked the remote with check_recovery_remote. Outside recovery, unrelated histories
   // may be two different projects, and the merge refuses them.
   const bool recovering = std::filesystem::exists(
-      std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+      path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath
   );
   // Its steps open the project like any other change, so they mustn't take it for an interrupted
   // one.
-  const holder::git::PullUnderWay under_way(project.root_path);
+  const holder::git::PullUnderWay under_way(path_from_utf8(project.root_path));
   const auto merge_result = recovering ? git.merge_unrelated_remote_taking_theirs(
                                              "origin",
                                              diverged.local_oid_hex,
@@ -207,7 +208,7 @@ int resolve_pull_conflicts(
     spdlog::error("Project files weren't merged for {}: {}", project.project_id, error.what());
   }
   if (failure) std::rethrow_exception(failure);
-  holder::git::forget_pull(project.root_path);
+  holder::git::forget_pull(path_from_utf8(project.root_path));
   return resolved;
 }
 
@@ -235,7 +236,7 @@ static int resolve_card_conflicts(
   const auto read_version = [&](const std::string& commit, const std::string& path
                             ) -> std::optional<holder::core::ParsedCardFile> {
     if (commit.empty()) return std::nullopt;
-    const auto blob = git.read_blob_at(commit, path);
+    const auto blob = git.read_blob_at(commit, path_from_utf8(path));
     if (!blob.has_value()) return std::nullopt;
     try {
       const auto plain = encrypted ? holder::privacy::decrypt_project_blob(
@@ -258,19 +259,19 @@ static int resolve_card_conflicts(
   // written on the other device is lost; the card can be moved to Trash again.
   std::vector<std::string> kept_live_paths;
   for (const auto& path : merge_result.conflicted_paths) {
-    const auto id = std::filesystem::path(path).stem().string();
+    const auto id = path_to_utf8(path_from_utf8(path).stem());
     if (!holder::identity::is_valid_uuid(id) || path != holder::core::card_rel_path(id)) continue;
     const auto trash_path = holder::core::card_trash_rel_path(id);
-    if (git.read_blob_at(diverged.local_oid_hex, path).has_value() ||
-        !git.read_blob_at(diverged.remote_oid_hex, path).has_value() ||
-        !git.read_blob_at(diverged.local_oid_hex, trash_path).has_value() ||
-        git.read_blob_at(diverged.remote_oid_hex, trash_path).has_value())
+    if (git.read_blob_at(diverged.local_oid_hex, path_from_utf8(path)).has_value() ||
+        !git.read_blob_at(diverged.remote_oid_hex, path_from_utf8(path)).has_value() ||
+        !git.read_blob_at(diverged.local_oid_hex, path_from_utf8(trash_path)).has_value() ||
+        git.read_blob_at(diverged.remote_oid_hex, path_from_utf8(trash_path)).has_value())
       continue;
-    holder::core::require_no_link_below(git.repo_dir(), trash_path);
-    const auto trash_file = git.repo_dir() / trash_path;
+    holder::core::require_no_link_below(git.repo_dir(), path_from_utf8(trash_path));
+    const auto trash_file = git.repo_dir() / path_from_utf8(trash_path);
     if (!std::filesystem::exists(trash_file)) continue;
     std::filesystem::remove(trash_file);
-    git.remove_path(trash_path);
+    git.remove_path(path_from_utf8(trash_path));
     kept_live_paths.push_back(path);
     note(&holder::model::PullChanges::kept_out_of_trash_card_ids, id);
   }
@@ -297,13 +298,13 @@ static int resolve_card_conflicts(
   std::vector<Restoration> restorations;
   std::set<std::string> handled_paths;
   for (const auto& path : merge_result.conflicted_paths) {
-    const auto id = std::filesystem::path(path).stem().string();
+    const auto id = path_to_utf8(path_from_utf8(path).stem());
     if (!holder::identity::is_valid_uuid(id) || path != holder::core::card_rel_path(id)) continue;
     const auto trash_path = holder::core::card_trash_rel_path(id);
-    if (!git.read_blob_at(diverged.local_oid_hex, path).has_value() ||
-        git.read_blob_at(diverged.remote_oid_hex, path).has_value() ||
-        git.read_blob_at(diverged.local_oid_hex, trash_path).has_value() ||
-        !std::filesystem::exists(git.repo_dir() / trash_path))
+    if (!git.read_blob_at(diverged.local_oid_hex, path_from_utf8(path)).has_value() ||
+        git.read_blob_at(diverged.remote_oid_hex, path_from_utf8(path)).has_value() ||
+        git.read_blob_at(diverged.local_oid_hex, path_from_utf8(trash_path)).has_value() ||
+        !std::filesystem::exists(git.repo_dir() / path_from_utf8(trash_path)))
       continue;
     const auto base = read_version(merge_result.merge_base_oid_hex, path);
     const auto local = read_version(diverged.local_oid_hex, path);
@@ -375,15 +376,15 @@ static int resolve_card_conflicts(
     // Every path is checked before the loop changes anything: a refusal partway would leave a
     // restored card staged, which could block the next pull.
     for (const auto& restoration : restorations) {
-      holder::core::require_no_link_below(git.repo_dir(), restoration.path);
-      holder::core::require_no_link_below(git.repo_dir(), restoration.trash_path);
+      holder::core::require_no_link_below(git.repo_dir(), path_from_utf8(restoration.path));
+      holder::core::require_no_link_below(git.repo_dir(), path_from_utf8(restoration.trash_path));
     }
     std::vector<std::string> restored_paths;
     for (auto& restoration : restorations) {
       restoration.card.card.parent_card_id = reachable_parent(restoration.card);
       const auto plain = holder::core::render_card_file(restoration.card);
       git.write_file(
-          restoration.path,
+          path_from_utf8(restoration.path),
           encrypted ? holder::privacy::encrypt_project_blob(
                           project.project_id,
                           *project.project_key_id,
@@ -391,9 +392,9 @@ static int resolve_card_conflicts(
                       )
                     : plain
       );
-      git.stage_path(restoration.path);
-      std::filesystem::remove(git.repo_dir() / restoration.trash_path);
-      git.remove_path(restoration.trash_path);
+      git.stage_path(path_from_utf8(restoration.path));
+      std::filesystem::remove(git.repo_dir() / path_from_utf8(restoration.trash_path));
+      git.remove_path(path_from_utf8(restoration.trash_path));
       restored_paths.push_back(restoration.path);
       note(
           &holder::model::PullChanges::restored_from_trash_card_ids,
@@ -413,7 +414,7 @@ static int resolve_card_conflicts(
   // a conflict copy, in a commit of their own so card history can undo the merge.
   std::vector<std::string> merged_paths;
   for (const auto& path : merge_result.conflicted_paths) {
-    const auto id = std::filesystem::path(path).stem().string();
+    const auto id = path_to_utf8(path_from_utf8(path).stem());
     if (!holder::identity::is_valid_uuid(id) || path != holder::core::card_rel_path(id)) continue;
     const auto base = read_version(merge_result.merge_base_oid_hex, path);
     const auto local = read_version(diverged.local_oid_hex, path);
@@ -426,7 +427,7 @@ static int resolve_card_conflicts(
     // The remote version, now checked out, is the result.
     if (plain == holder::core::render_card_file(*remote)) continue;
     git.write_file(
-        path,
+        path_from_utf8(path),
         encrypted ? holder::privacy::encrypt_project_blob(
                         project.project_id,
                         *project.project_key_id,
@@ -434,7 +435,7 @@ static int resolve_card_conflicts(
                     )
                   : plain
     );
-    git.stage_path(path);
+    git.stage_path(path_from_utf8(path));
     merged_paths.push_back(path);
     note(&holder::model::PullChanges::merged_card_ids, id);
   }
@@ -457,11 +458,11 @@ static int resolve_card_conflicts(
   std::map<std::string, std::string> copied_card_ids;
   for (const auto& path : merge_result.conflicted_paths) {
     if (handled_paths.contains(path)) continue;
-    const auto id = std::filesystem::path(path).stem().string();
+    const auto id = path_to_utf8(path_from_utf8(path).stem());
     if (!holder::identity::is_valid_uuid(id) ||
         (path != holder::core::card_rel_path(id) && path != holder::core::card_trash_rel_path(id)))
       continue;
-    const auto blob = git.read_blob_at(diverged.local_oid_hex, path);
+    const auto blob = git.read_blob_at(diverged.local_oid_hex, path_from_utf8(path));
     if (!blob.has_value()) continue;
 
     const auto readable = [&](const std::string& stored) {
@@ -481,7 +482,7 @@ static int resolve_card_conflicts(
     // Two devices can add the same card, as when both make one Home part of another. Encrypted, it
     // looks different each time, but there is nothing to choose between.
     try {
-      if (const auto theirs = git.read_blob_at(diverged.remote_oid_hex, path);
+      if (const auto theirs = git.read_blob_at(diverged.remote_oid_hex, path_from_utf8(path));
           theirs && readable(*theirs) == plain)
         continue;
     } catch (const std::exception&) {

@@ -21,6 +21,7 @@
 #include "identity/IdentityManifest.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/DefaultProject.h"
@@ -119,19 +120,19 @@ std::string locked(const Project& project, const std::string& text) {
 }
 
 Files files_of(const Project& home) {
-  const fs::path root = home.root_path;
+  const fs::path root = path_from_utf8(home.root_path);
   Files out;
   for (auto entry = fs::recursive_directory_iterator(root);
        entry != fs::recursive_directory_iterator();
        ++entry) {
-    const auto path = entry->path().lexically_relative(root).generic_string();
+    const auto path = path_to_generic_utf8(entry->path().lexically_relative(root));
     if (path == ".git") {
       entry.disable_recursion_pending();
       continue;
     }
     if (!entry->is_symlink() &&
         (entry->is_directory() || belongs_to_the_project(path) || is_working_note(path) ||
-         holder::privacy::never_committed(entry->path().filename().string())))
+         holder::privacy::never_committed(path_to_utf8(entry->path().filename()))))
       continue;
     if (entry->is_symlink() || !can_be_moved(path))
       throw holder::model::ConflictError(
@@ -146,7 +147,7 @@ Files files_of(const Project& home) {
 std::optional<Files> files_at(const Project& home, const std::string& commit) {
   Files out;
   if (!holder::git::GitRepo::visit_files_at(
-          home.root_path,
+          path_from_utf8(home.root_path),
           commit,
           [&](const std::string& path, std::string_view bytes) {
             if (can_be_moved(path)) out.emplace(path, opened(home, path, std::string(bytes)));
@@ -175,7 +176,7 @@ std::string moved_card(
     const Project& to
 ) {
   holder::model::Card card;
-  card.card_id = fs::path(path).stem().string();
+  card.card_id = path_to_utf8(path_from_utf8(path).stem());
   card.project_id = from.project_id;
   auto file = holder::core::parse_card_for_change(text, card);
   // Markdown added with Git has nothing to say which project it is in.
@@ -314,32 +315,32 @@ struct Writer {
   std::unique_ptr<holder::git::GitRepo> repo_ = nullptr; // Opened when it's needed.
 
   void put(const std::string& path, const std::string& text) {
-    holder::core::require_no_link_below(to.root_path, path);
-    const fs::path file = fs::path(to.root_path) / path;
+    holder::core::require_no_link_below(path_from_utf8(to.root_path), path_from_utf8(path));
+    const fs::path file = path_from_utf8(to.root_path) / path_from_utf8(path);
     const bool there = fs::exists(file);
-    if (there && !replaces && repo().path_is_clean(path)) return;
+    if (there && !replaces && repo().path_is_clean(path_from_utf8(path))) return;
     // Encrypting it again would change every file, though nothing in them had.
     const bool same = there && opened(to, path, holder::core::RealFs().read_file(file)) == text;
     // Stopped after writing it, Holder may not have saved it in Git.
-    if (same && repo().path_is_clean(path)) return;
-    if (!same) git.write_file(path, locked(to, text));
+    if (same && repo().path_is_clean(path_from_utf8(path))) return;
+    if (!same) git.write_file(path_from_utf8(path), locked(to, text));
     written.push_back(path);
     if (!there) added.push_back(path);
   }
 
   void remove(const std::string& path) {
-    const bool there = fs::exists(fs::path(to.root_path) / path);
+    const bool there = fs::exists(path_from_utf8(to.root_path) / path_from_utf8(path));
     const auto head = repo().head_oid();
-    if (!there && (!head || !repo().blob_oid_at(*head, path))) return;
-    holder::core::require_no_link_below(to.root_path, path);
-    fs::remove(fs::path(to.root_path) / path);
-    gone.emplace_back(path);
+    if (!there && (!head || !repo().blob_oid_at(*head, path_from_utf8(path)))) return;
+    holder::core::require_no_link_below(path_from_utf8(to.root_path), path_from_utf8(path));
+    fs::remove(path_from_utf8(to.root_path) / path_from_utf8(path));
+    gone.push_back(path_from_utf8(path));
   }
 
   holder::git::GitRepo& repo() {
     if (!repo_) {
       repo_ = std::make_unique<holder::git::GitRepo>();
-      repo_->open_existing(to.root_path);
+      repo_->open_existing(path_from_utf8(to.root_path));
     }
     return *repo_;
   }
@@ -503,7 +504,7 @@ Files with_new_ids(const Files& files, const Project& from, const Project& to) {
   for (const auto& [path, text] : files) {
     // People are told apart by project.
     if (below(path, "identities/") || below(path, "claims/")) continue;
-    rename(fs::path(path).stem().string());
+    rename(path_to_utf8(path_from_utf8(path).stem()));
     if (below(path, "cards/")) {
       for (const auto& milestone : holder::core::parse_card_file(text).milestones)
         rename(milestone.milestone_id);
@@ -532,17 +533,18 @@ Files with_new_ids(const Files& files, const Project& from, const Project& to) {
               before.assets[at].placements[place].object_key;
       moved = holder::resource::render_resource_manifest(after);
     }
-    const fs::path file = path;
-    const auto found = renames.find(file.stem().string());
+    const fs::path file = path_from_utf8(path);
+    const auto found = renames.find(path_to_utf8(file.stem()));
     if (found == renames.end()) {
       out.emplace(path, std::move(moved));
       continue;
     }
     const auto& id = found->second;
     out.emplace(
-        (file.parent_path().parent_path().parent_path() / id.substr(0, 2) / id.substr(2, 2) /
-         (id + file.extension().string()))
-            .generic_string(),
+        path_to_generic_utf8(
+            file.parent_path().parent_path().parent_path() / id.substr(0, 2) / id.substr(2, 2) /
+            path_from_utf8(id + path_to_utf8(file.extension()))
+        ),
         std::move(moved)
     );
   }
@@ -552,7 +554,7 @@ Files with_new_ids(const Files& files, const Project& from, const Project& to) {
 // Whether other devices may still have this Home.
 bool may_be_elsewhere(holder::platform::Db& db, const Project& home) {
   if (home.git_remote_url && !home.git_remote_url->empty()) return true;
-  if (holder::git::GitRepo::saved_remote_url(home.root_path, "origin")) return true;
+  if (holder::git::GitRepo::saved_remote_url(path_from_utf8(home.root_path), "origin")) return true;
   const auto sync = holder::project::ProjectSyncRepo(db).get(home.project_id);
   return sync && (sync->last_pull_at || sync->last_push_at);
 }
@@ -623,7 +625,7 @@ std::vector<std::string> copy_files_into(
   }
   bool needs_key = false;
   holder::git::GitRepo old;
-  old.open_existing(from.root_path);
+  old.open_existing(path_from_utf8(from.root_path));
   const auto old_head = old.head_oid();
   const auto current = [&](const std::string& revision, const std::string& extraction) {
     const auto path = holder::resource::resource_rel_path(extraction);
@@ -659,11 +661,12 @@ std::vector<std::string> copy_files_into(
     }
   }
 
-  git.open_for_writing(to.root_path);
+  git.open_for_writing(path_from_utf8(to.root_path));
   Writer writer{git, to, has_key, {}, {}, {}};
   try {
     for (const auto& [path, text] : copies) {
-      if (!has_key && fs::exists(fs::path(to.root_path) / other_side(path))) continue;
+      if (!has_key && fs::exists(path_from_utf8(to.root_path) / path_from_utf8(other_side(path))))
+        continue;
       writer.put(path, text);
       // Put in the Trash, or taken out of it, since this was last tried.
       if (const auto other = other_side(path); !copies.contains(other)) writer.remove(other);
@@ -699,7 +702,7 @@ std::vector<std::string> copy_files_into(
     // A translation names the version of the text it was made from. That is now the one just saved.
     if (!translations.empty()) {
       holder::git::GitRepo here;
-      here.open_existing(to.root_path);
+      here.open_existing(path_from_utf8(to.root_path));
       const auto head = here.head_oid();
       for (auto& translation : translations) {
         if (head) holder::resource::set_translation_revision(translation.resource, *head);
@@ -735,7 +738,7 @@ std::vector<std::string> copy_files_into(
 
 // What was noted when copying began, if it was stopped.
 std::optional<nlohmann::json> copying_note(const Project& to) {
-  const auto note = fs::path(to.root_path) / kCopyingPath;
+  const auto note = path_from_utf8(to.root_path) / kCopyingPath;
   if (!fs::exists(note)) return std::nullopt;
   return nlohmann::json::parse(holder::core::RealFs().read_file(note));
 }
@@ -764,7 +767,7 @@ void start_from(
       );
     // [head] is where it has to go back from, or empty if it needn't.
     copying = nlohmann::json{{"then", then}, {"head", go_back ? *head : ""}};
-    holder::core::RealFs().write_file(fs::path(to.root_path) / kCopyingPath, copying->dump());
+    holder::core::RealFs().write_file(path_from_utf8(to.root_path) / kCopyingPath, copying->dump());
   }
   if (copying->at("head") == *head) there.go_to_commit(copying->at("then").get<std::string>());
 }
@@ -787,7 +790,7 @@ std::string as_in(
 Versions versions_of(const Project& home, const std::set<std::string>& paths, const Project& to) {
   Versions out;
   holder::git::GitRepo repo;
-  repo.open_existing(home.root_path);
+  repo.open_existing(path_from_utf8(home.root_path));
   repo.visit_versions(paths, "origin", [&](const std::string& path, std::string_view bytes) {
     try {
       out[path].push_back(as_in(path, opened(home, path, std::string(bytes)), home, to));
@@ -808,7 +811,7 @@ holder::core::ParsedCardFile card_in_file(
     const Project& home
 ) {
   holder::model::Card card;
-  card.card_id = fs::path(path).stem().string();
+  card.card_id = path_to_utf8(path_from_utf8(path).stem());
   card.project_id = home.project_id;
   return holder::core::parse_card_for_change(text, card);
 }
@@ -874,7 +877,7 @@ std::optional<std::string> leave_out_what_was_there(
   };
 
   holder::git::GitRepo repo;
-  repo.open_existing(to.root_path);
+  repo.open_existing(path_from_utf8(to.root_path));
   std::optional<std::string> then;
   if (const auto copying = copying_note(to)) {
     then = copying->at("then").get<std::string>();
@@ -914,7 +917,7 @@ std::optional<std::string> leave_out_what_was_there(
     if (!then) {
       // There is nothing to compare it with, so the card comes as another one.
       if (is_card(path)) {
-        const auto id = fs::path(path).stem().string();
+        const auto id = path_to_utf8(path_from_utf8(path).stem());
         renames.emplace(id, id_in(to, id));
         for (const auto& milestone : card_in_file(path, text, from).milestones)
           renames.emplace(milestone.milestone_id, id_in(to, milestone.milestone_id));
@@ -924,14 +927,14 @@ std::optional<std::string> leave_out_what_was_there(
     }
     std::optional<std::string> before;
     for (const auto& side : {path, is_card(path) ? other_side(path) : path})
-      if (const auto raw = before ? std::nullopt : repo.read_blob_at(*then, side))
+      if (const auto raw = before ? std::nullopt : repo.read_blob_at(*then, path_from_utf8(side)))
         before = as_in(side, opened(to, side, *raw), to, to);
     out.emplace(path, before ? over(path, now, *before, to, is_there) : now);
   }
   if (!renames.empty()) {
     Files with_ids;
     for (const auto& [path, text] : out) {
-      const auto found = renames.find(fs::path(path).stem().string());
+      const auto found = renames.find(path_to_utf8(path_from_utf8(path).stem()));
       const auto live = found == renames.end() ? path : holder::core::card_rel_path(found->second);
       with_ids.emplace(
           found != renames.end() && below(path, "trash/") ? other_side(live) : live,
@@ -964,10 +967,11 @@ std::vector<std::string> copy_home_into(
   const auto ids = new_ids(bundles_in(files), from, to);
   if (const auto then = leave_out_what_was_there(files, from, to, backups)) {
     holder::git::GitRepo there;
-    there.open_existing(to.root_path);
+    there.open_existing(path_from_utf8(to.root_path));
     const auto head = there.head_oid();
     const auto changed = [&](const std::string& path) {
-      return there.blob_oid_at(*then, path) != there.blob_oid_at(*head, path);
+      return there.blob_oid_at(*then, path_from_utf8(path)) !=
+             there.blob_oid_at(*head, path_from_utf8(path));
     };
     start_from(there, to, *then, [&] {
       return std::ranges::any_of(files, [&](const auto& file) {
@@ -982,16 +986,18 @@ std::vector<std::string> copy_home_into(
   return added;
 }
 
-bool is_copying(const Project& to) { return fs::exists(fs::path(to.root_path) / kCopyingPath); }
+bool is_copying(const Project& to) {
+  return fs::exists(path_from_utf8(to.root_path) / kCopyingPath);
+}
 
-void forget_copying(const Project& to) { fs::remove(fs::path(to.root_path) / kCopyingPath); }
+void forget_copying(const Project& to) { fs::remove(path_from_utf8(to.root_path) / kCopyingPath); }
 
 std::optional<std::string> commit_taken_in(const Project& from, const Project& to) {
   const auto record = get_home_record(to, kTakenInRecords, from.project_id);
   if (!record) return std::nullopt;
   // One that isn't in Git yet is from a merge here that was stopped, which has to be done again.
   holder::git::GitRepo repo;
-  repo.open_existing(to.root_path);
+  repo.open_existing(path_from_utf8(to.root_path));
   if (!repo.path_is_clean(
           std::string(kHomeDir) + "/" + kTakenInRecords + "/" + from.project_id + ".json"
       ))
@@ -1003,7 +1009,7 @@ void check_can_be_moved(const Project& home) { (void)files_of(home); }
 
 void check_is_saved(const Project& home) {
   holder::git::GitRepo repo;
-  repo.open_existing(home.root_path);
+  repo.open_existing(path_from_utf8(home.root_path));
   const auto files = repo.uncommitted_files();
   if (const auto file = std::ranges::find_if(files, can_be_moved); file != files.end())
     throw holder::model::ConflictError(
@@ -1014,7 +1020,7 @@ void check_is_saved(const Project& home) {
 void check_is_sent(const Project& home) {
   check_is_saved(home);
   holder::git::GitRepo repo;
-  repo.open_existing(home.root_path);
+  repo.open_existing(path_from_utf8(home.root_path));
   const auto head = repo.head_oid();
   if (!head || !is_on_server(repo, *head)) throw NotSentYet();
 }
@@ -1047,18 +1053,18 @@ std::vector<std::string> copy_changes_into(
 
   // Where [to] was when it had just taken [from] in: the record came last.
   holder::git::GitRepo there;
-  there.open_existing(to.root_path);
+  there.open_existing(path_from_utf8(to.root_path));
   const auto record = std::string(kHomeDir) + "/" + kTakenInRecords + "/" + from.project_id +
                       ".json";
   const auto then = there.current_blob_revision(record);
   const auto head = there.head_oid();
   if (!then || !head) throw std::runtime_error("Home doesn't say when it took the other in");
   const auto text_then = [&](const std::string& path) -> std::optional<std::string> {
-    const auto raw = there.read_blob_at(*then, path);
+    const auto raw = there.read_blob_at(*then, path_from_utf8(path));
     return raw ? std::make_optional(opened(to, path, *raw)) : std::nullopt;
   };
   const auto text_now = [&](const std::string& path) -> std::optional<std::string> {
-    const auto file = fs::path(to.root_path) / path;
+    const auto file = path_from_utf8(to.root_path) / path_from_utf8(path);
     if (!fs::exists(file)) return std::nullopt;
     return opened(to, path, holder::core::RealFs().read_file(file));
   };
@@ -1092,11 +1098,11 @@ void remove_copies(
     const std::vector<std::string>& paths
 ) {
   if (paths.empty()) return;
-  git.open_for_writing(to.root_path);
+  git.open_for_writing(path_from_utf8(to.root_path));
   std::vector<fs::path> gone;
   for (const auto& path : paths) {
-    fs::remove(fs::path(to.root_path) / path);
-    gone.emplace_back(path);
+    fs::remove(path_from_utf8(to.root_path) / path_from_utf8(path));
+    gone.push_back(path_from_utf8(path));
   }
   git.remove_paths(gone);
   git.commit("Undo merging Home");
@@ -1129,10 +1135,10 @@ void point_links_at(
       if (!card) continue;
       const auto project = holder::project::ProjectRepo(db).get(card->project_id);
       if (!project) continue;
-      const auto operation = git.lock_operation(project->root_path);
+      const auto operation = git.lock_operation(path_from_utf8(project->root_path));
       const auto path = (card->deleted_at ? "trash/" : "") + card->rel_path;
       const bool encrypted = project->privacy_mode == "encrypted_git";
-      auto text = holder::core::RealFs().read_file(fs::path(project->root_path) / path);
+      auto text = holder::core::RealFs().read_file(path_from_utf8(project->root_path) / path);
       if (encrypted) text = opened(*project, path, text);
       auto file = holder::core::parse_card_for_change(text, *card);
       for (auto& link : file.links) {
@@ -1147,8 +1153,8 @@ void point_links_at(
           link.to_card_id = id_there;
       }
       text = holder::core::render_card_file(file);
-      holder::core::require_no_link_below(project->root_path, path);
-      git.open_for_writing(project->root_path);
+      holder::core::require_no_link_below(path_from_utf8(project->root_path), path);
+      git.open_for_writing(path_from_utf8(project->root_path));
       git.write_file(path, encrypted ? locked(*project, text) : text);
       git.stage_path(path);
       if (encrypted)

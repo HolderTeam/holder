@@ -4,6 +4,7 @@
 #include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
@@ -32,13 +33,8 @@ holder::core::Fs& resolve_fs(holder::core::Fs* fs) {
   return fs ? *fs : real_fs;
 }
 
-std::string utf8_text(const std::filesystem::path& path) {
-  const auto encoded = path.u8string();
-  return {encoded.begin(), encoded.end()};
-}
-
 std::string lower_extension(const std::filesystem::path& path) {
-  auto extension = utf8_text(path.extension());
+  auto extension = path_to_utf8(path.extension());
   std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char ch) {
     return static_cast<char>(holder::text::ascii::to_lower(ch));
   });
@@ -154,13 +150,13 @@ AssetImportResult AssetImportService::import_file(
   }
   const auto target = require_target(request);
   {
-    auto operation = git_->lock_operation(target.project.root_path);
-    git_->open_for_writing(target.project.root_path);
+    auto operation = git_->lock_operation(path_from_utf8(target.project.root_path));
+    git_->open_for_writing(path_from_utf8(target.project.root_path));
     // A damaged card stops this before the file is copied.
     read_card(target);
   }
 
-  const auto filename = utf8_text(request.source_file.filename());
+  const auto filename = path_to_utf8(request.source_file.filename());
   const auto [resource_type, media_type] = classify(request.source_file);
   holder::model::ResourceBundle bundle;
   bundle.resource.resource_id = uuid_v4_();
@@ -250,7 +246,7 @@ std::optional<AssetImportResult> AssetImportService::attach(
     bool stored,
     bool& committed
 ) {
-  auto operation = git_->lock_operation(staged_for.root_path);
+  auto operation = git_->lock_operation(path_from_utf8(staged_for.root_path));
   const auto target = require_target(request);
   const auto& project = target.project;
   // The copy was made for the project as it was, with its key.
@@ -277,7 +273,7 @@ std::optional<AssetImportResult> AssetImportService::attach(
   };
   if (duplicate.has_value() && link_exists) return result;
 
-  git_->open_for_writing(project.root_path);
+  git_->open_for_writing(path_from_utf8(project.root_path));
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
 
   auto updated_card = target.card;

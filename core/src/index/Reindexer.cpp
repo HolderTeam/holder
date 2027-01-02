@@ -3,6 +3,7 @@
 #include "card/CardFrontMatter.h"
 #include "card/CardStore.h"
 #include "git/RepoLocks.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "project/ProjectRepo.h"
 
@@ -170,7 +171,7 @@ std::map<std::string, std::optional<holder::card::CardText>> read_texts(
     model.project_id = card.project_id;
     model.rel_path = card.rel_path;
     auto& lock = locks[card.project_id];
-    if (!lock) lock = holder::git::repo_mutex_for(project->root_path);
+    if (!lock) lock = holder::git::repo_mutex_for(path_from_utf8(project->root_path));
     try {
       const std::lock_guard guard(*lock);
       text = holder::card::read_card_text(*project, model, fs);

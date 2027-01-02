@@ -7,6 +7,7 @@
 #include "model/ConflictError.h"
 #include "model/TrashPurgeError.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 
 #include <sqlite3.h>
 
@@ -110,8 +111,8 @@ void AiMessageRepo::append(const holder::model::AiMessage& message) {
     throw std::runtime_error("project not found for ai message thread");
   }
 
-  auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_for_writing(project_opt->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project_opt->root_path));
+  git_->open_for_writing(path_from_utf8(project_opt->root_path));
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -211,8 +212,8 @@ void AiMessageRepo::update(const holder::model::AiMessage& message) {
     throw std::runtime_error("project not found for ai message thread");
   }
 
-  auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_for_writing(project_opt->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project_opt->root_path));
+  git_->open_for_writing(path_from_utf8(project_opt->root_path));
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -261,7 +262,7 @@ bool AiMessageRepo::set_meta(const std::string& message_id, const std::string& m
   if (!project) return false;
 
   // Read again under the lock, so that a change made meanwhile isn't undone.
-  auto operation = git_->lock_operation(project->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project->root_path));
   auto current = get(message_id);
   if (!current || current->deleted_at) return false;
   current->meta_json = meta_json;
@@ -320,8 +321,8 @@ void AiMessageRepo::trash(const std::string& message_id, long long deleted_at) {
     throw std::runtime_error("project not found for ai message thread");
   }
 
-  auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_for_writing(project_opt->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project_opt->root_path));
+  git_->open_for_writing(path_from_utf8(project_opt->root_path));
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -376,8 +377,8 @@ void AiMessageRepo::restore(const std::string& message_id) {
     throw std::runtime_error("project not found for ai message thread");
   }
 
-  auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_for_writing(project_opt->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project_opt->root_path));
+  git_->open_for_writing(path_from_utf8(project_opt->root_path));
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }
@@ -430,7 +431,7 @@ void AiMessageRepo::remove_trashed(const std::string& project_id, const std::str
   if (!project.has_value())
     throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "project not found: " + project_id);
 
-  auto operation = git_->lock_operation(project->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project->root_path));
   const auto current = get(message_id);
   if (!current.has_value())
     throw TrashPurgeError(TrashPurgeError::Kind::NotFound, "ai message not found: " + message_id);
@@ -469,8 +470,8 @@ void AiMessageRepo::remove(const std::string& message_id) {
     if (thread_opt.has_value()) {
       const auto project_opt = project_repo_.get(thread_opt->project_id);
       if (project_opt.has_value()) {
-        auto operation = git_->lock_operation(project_opt->root_path);
-        git_->open_for_writing(project_opt->root_path);
+        auto operation = git_->lock_operation(path_from_utf8(project_opt->root_path));
+        git_->open_for_writing(path_from_utf8(project_opt->root_path));
         if (project_opt->git_remote_url.has_value()) {
           git_->set_remote("origin", project_opt->git_remote_url.value());
         }
@@ -514,8 +515,8 @@ void AiMessageRepo::update_links(const std::string& message_id) {
     throw std::runtime_error("project not found for ai message thread");
   }
 
-  auto operation = git_->lock_operation(project_opt->root_path);
-  git_->open_for_writing(project_opt->root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project_opt->root_path));
+  git_->open_for_writing(path_from_utf8(project_opt->root_path));
   if (project_opt->git_remote_url.has_value()) {
     git_->set_remote("origin", project_opt->git_remote_url.value());
   }

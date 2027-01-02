@@ -5,6 +5,7 @@
 #include "model/Project.h"
 #include "platform/Db.h"
 
+#include <filesystem>
 #include <optional>
 #include <string>
 
@@ -69,7 +70,7 @@ bool is_moving_to(holder::platform::Db& db, const std::string& project_id);
 bool looks_like_home(const holder::model::Project& project);
 
 // The folder of this device's own Home, if it has one.
-std::optional<std::string> own_home_folder(holder::platform::Db& db);
+std::optional<std::filesystem::path> own_home_folder(holder::platform::Db& db);
 
 // Whether [project] is a Home that has cards of this device's own one, which hasn't become part of
 // it here yet. Its cards can't be read into the database until then.

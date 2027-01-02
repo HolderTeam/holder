@@ -1,5 +1,6 @@
 #include "project/ProjectSettings.h"
 
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ManifestBody.h"
 #include "project/ProjectManifest.h"
@@ -22,13 +23,13 @@ bool write_project_settings(
     const holder::model::Project& project,
     const ProjectSettings& settings
 ) {
-  auto operation = git.lock_operation(project.root_path);
+  auto operation = git.lock_operation(path_from_utf8(project.root_path));
   auto manifest = read_manifest_body(project);
   if (read_project_settings(project) == settings) return false;
   // Off is the same as never chosen, but it is written: a device that turned it on at the same
   // time then has something to differ from.
   manifest[kCardTitlesField] = settings.card_titles_in_git_history;
-  git.open_for_writing(project.root_path);
+  git.open_for_writing(path_from_utf8(project.root_path));
   write_manifest_body(git, project, manifest);
   if (project.privacy_mode == "encrypted_git")
     holder::privacy::assert_encryption_index_paths_safe(project.root_path, {kProjectManifestPath});
