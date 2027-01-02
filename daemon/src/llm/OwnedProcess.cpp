@@ -61,6 +61,35 @@ std::vector<bp::environment::key_value_pair> environment_with(const ProcessSetup
   return all;
 }
 
+#ifdef _WIN32
+using Environment = bp::process_environment;
+#else
+// Boost's own can't be linked in Ubuntu 24.04's version, 1.83.
+class Environment {
+ public:
+  explicit Environment(const std::vector<bp::environment::key_value_pair>& pairs) {
+    for (const auto& pair : pairs)
+      lines_.push_back(pair.native());
+    for (const auto& line : lines_)
+      pointers_.push_back(line.c_str());
+    pointers_.push_back(nullptr);
+  }
+  Environment(const Environment&) = delete;
+  Environment& operator=(const Environment&) = delete;
+
+  template <typename Launcher>
+  boost::system::error_code
+  on_setup(Launcher& launcher, const bp::filesystem::path&, const char* const*&) const {
+    launcher.env = pointers_.data();
+    return {};
+  }
+
+ private:
+  std::vector<std::string> lines_;
+  std::vector<const char*> pointers_;
+};
+#endif
+
 // How to start it in its own family, and with the setup if there is any.
 template <typename... Family>
 bp::process launch(
@@ -78,7 +107,7 @@ bp::process launch(
       arguments,
       bp::process_stdio{nullptr, output.get(), output.get()},
       bp::process_start_dir(bp::filesystem::path(setup.folder.native())),
-      bp::process_environment(environment_with(setup)),
+      Environment(environment_with(setup)),
       family...
   );
 }
