@@ -785,18 +785,27 @@ bool LocalModelRunner::stream_generate(
   }
 }
 
+void LocalModelRunner::set_usual_folders_for_tests(std::vector<std::filesystem::path> folders) {
+  usual_folders_ = std::move(folders);
+}
+
+std::filesystem::path LocalModelRunner::find_program() const {
+  if (!exec_path_.empty()) return exec_path_;
+  const auto in_path = boost::process::v2::environment::find_executable("ollama");
+  if (!in_path.empty()) return in_path.native();
+  for (const auto& folder : usual_folders_) {
+    std::error_code ec;
+    if (std::filesystem::is_regular_file(folder / "ollama", ec)) return folder / "ollama";
+  }
+  return {};
+}
+
 bool LocalModelRunner::try_spawn(std::string* error) {
   if (spawn_attempted_.load()) {
     return false;
   }
 
-  boost::process::v2::filesystem::path exe_path;
-  if (!exec_path_.empty()) {
-    exe_path = boost::process::v2::filesystem::path(exec_path_);
-  } else {
-    exe_path = boost::process::v2::environment::find_executable("ollama");
-  }
-
+  const auto exe_path = find_program();
   if (exe_path.empty()) {
     if (error) {
       *error = "model runner executable not found";
@@ -809,10 +818,7 @@ bool LocalModelRunner::try_spawn(std::string* error) {
   try {
     std::lock_guard<std::mutex> lock(process_mu_);
     if (stopped_) return false;
-    process_ = std::make_unique<OwnedProcess>(
-        std::filesystem::path(exe_path.native()),
-        std::vector<std::string>{"serve"}
-    );
+    process_ = std::make_unique<OwnedProcess>(exe_path, std::vector<std::string>{"serve"});
     spdlog::info("Spawned model runner: {}", exe_path.string());
     return true;
   } catch (const std::exception& ex) {
