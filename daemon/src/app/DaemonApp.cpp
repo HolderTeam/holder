@@ -50,6 +50,7 @@
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "project/StartupRecovery.h"
+#include "scripts/PythonInstall.h"
 #include "sync/ProjectSyncWorker.h"
 #include "sync/UnreadProject.h"
 #include "text/IcuTextSegmenter.h"
@@ -532,6 +533,7 @@ int run_daemon(int argc, char* argv[]) {
       concurrency.writer_workers
   );
   auto translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);
+  holder::scripts::PythonInstall script_python(paths.data_dir / "script-python");
   // Before the server, whose routes use it, so that it outlives them.
   holder::github::GitHubSignIn github_sign_in(*secret_store);
   holder::github::GitHubSharing github_sharing{github_sign_in, stop_with_daemon(signals)};
@@ -569,7 +571,8 @@ int run_daemon(int argc, char* argv[]) {
       std::move(mcp_access),
       translation_jobs.get(),
       &github_sharing,
-      &device_invitations
+      &device_invitations,
+      &script_python
   );
   const auto bound = server.start();
 
@@ -705,6 +708,7 @@ int run_daemon(int argc, char* argv[]) {
 
   server.run(signals);
   if (translation_jobs) translation_jobs->stop();
+  script_python.stop();
   idle_monitor.stop_and_join();
   database_health_monitor.stop_and_join();
   const bool shutdown_signal_received = signals.is_requested();

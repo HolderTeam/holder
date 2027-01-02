@@ -23,6 +23,9 @@ struct GitHubSharing;
 namespace holder::home {
 class DeviceInvitations;
 }
+namespace holder::scripts {
+class PythonInstall;
+}
 
 namespace holder::platform {
 class Db;
@@ -80,6 +83,7 @@ bool dispatch_generated_routes(
     auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
     github::GitHubSharing* github_sharing = nullptr,
     home::DeviceInvitations* device_invitations = nullptr,
+    scripts::PythonInstall* script_python = nullptr,
     holder::ai::NudgeWording* nudge_wording = nullptr,
     TagAssignments* tag_assignments = nullptr
 );

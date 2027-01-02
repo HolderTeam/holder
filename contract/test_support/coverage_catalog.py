@@ -385,6 +385,16 @@ NATIVE = {
             "start_home_invitation", "get_home_invitation", "type_home_invitation_number", "cancel_home_invitation",
         )
     },
+    **{
+        name: (
+            "HTTP",
+            "daemon/tests/PythonInstall_test.cpp",
+            "The Python for scripts is installed, read and removed over HTTP",
+        )
+        for name in (
+            "get_script_python", "install_script_python", "cancel_script_python_install", "remove_script_python",
+        )
+    },
     "register_ssh_signer": (
         "C",
         "core/tests/CApiLegacyHostResource_test.cpp",

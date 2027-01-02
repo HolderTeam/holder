@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAccessApi, IAiRunnerRetryApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IHistoryEvidenceApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IHomeDevicesApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAccessApi, IAiRunnerRetryApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IHistoryEvidenceApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IScriptPythonApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IHomeDevicesApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -1165,6 +1165,27 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAcce
         return new LanguagePackState(id, status, bytes, data.get_int_member_with_default("received_bytes", 0),
                                      ApiParsersCommon.nullable_string_member_or_null(data, "error"),
                                      source, name, target);
+    }
+
+    public async ScriptPythonState script_python(ScriptPythonRequest request) throws Error {
+        var method = "GET";
+        var path = "/scripts/python";
+        if (request == ScriptPythonRequest.INSTALL || request == ScriptPythonRequest.CANCEL) {
+            method = "POST";
+            path += request == ScriptPythonRequest.INSTALL ? "/install" : "/cancel";
+        } else if (request == ScriptPythonRequest.REMOVE) {
+            method = "DELETE";
+        }
+        var root = yield request_json(method, path, null, null);
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        var status = data == null ? "" : data.get_string_member_with_default("status", "");
+        var bytes = data == null ? 0 : data.get_int_member_with_default("download_bytes", 0);
+        if (data == null || status == "" || (bytes <= 0 && status != "unsupported")) {
+            throw new ApiError.PARSE("Holder received an unreadable answer about Python.");
+        }
+        return new ScriptPythonState(status, data.get_string_member_with_default("version", ""), bytes,
+                                     data.get_int_member_with_default("received_bytes", 0),
+                                     ApiParsersCommon.nullable_string_member_or_null(data, "error"));
     }
 
     // Transport internals

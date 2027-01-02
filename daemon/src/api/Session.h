@@ -32,6 +32,9 @@ struct GitHubSharing;
 namespace holder::home {
 class DeviceInvitations;
 }
+namespace holder::scripts {
+class PythonInstall;
+}
 
 namespace holder::api {
 
@@ -96,6 +99,7 @@ class Session {
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
       home::DeviceInvitations* device_invitations = nullptr,
+      scripts::PythonInstall* script_python = nullptr,
       holder::ai::NudgeWording* nudge_wording = nullptr,
       TagAssignments* tag_assignments = nullptr
   );
@@ -115,6 +119,7 @@ class Session {
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
       home::DeviceInvitations* device_invitations = nullptr,
+      scripts::PythonInstall* script_python = nullptr,
       holder::ai::NudgeWording* nudge_wording = nullptr,
       TagAssignments* tag_assignments = nullptr
   );
@@ -153,6 +158,7 @@ class Session {
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
   home::DeviceInvitations* device_invitations_;
+  scripts::PythonInstall* script_python_;
   holder::ai::NudgeWording* nudge_wording_;
   TagAssignments* tag_assignments_;
   Request req_;

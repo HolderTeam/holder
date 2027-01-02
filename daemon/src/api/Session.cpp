@@ -334,6 +334,7 @@ Session::Session(
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
     home::DeviceInvitations* device_invitations,
+    scripts::PythonInstall* script_python,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 )
@@ -352,6 +353,7 @@ Session::Session(
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
       device_invitations_(device_invitations),
+      script_python_(script_python),
       nudge_wording_(nudge_wording),
       tag_assignments_(tag_assignments) {}
 
@@ -371,6 +373,7 @@ Session::Session(
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
     home::DeviceInvitations* device_invitations,
+    scripts::PythonInstall* script_python,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 )
@@ -389,6 +392,7 @@ Session::Session(
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
       device_invitations_(device_invitations),
+      script_python_(script_python),
       nudge_wording_(nudge_wording),
       tag_assignments_(tag_assignments),
       req_(std::move(prepared.req)),
@@ -532,6 +536,7 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  provider_sessions_,
                  github_sharing_,
                  device_invitations_,
+                 script_python_,
                  nudge_wording_,
                  tag_assignments_
              )) {
