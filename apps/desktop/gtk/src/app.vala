@@ -55,6 +55,7 @@ public class App : Adw.Application {
         set_accels_for_action("win.print", {MainKey.accel("p")});
         set_accels_for_action("win.refresh", {MainKey.accel("r")});
         set_accels_for_action("win.save", {MainKey.accel("s")});
+        if (PLATFORM == "darwin") set_accels_for_action("win.toggle-sidebar", {"<Control><Meta>s"});
         // Ctrl on a Mac too: there, ⌘` goes to the app's next window.
         set_accels_for_action("win.toggle-terminal", {"<Control>grave"});
         set_accels_for_action("win.show-preferences", {MainKey.accel("comma")});

@@ -142,7 +142,8 @@ connection after the request body started being sent is treated the same way.
 
 `GitHubMockSignInTest` (in `app/src/androidTest`) connects to GitHub and sets up the Home
 project's repository end to end: the app, the device's real browser, the callback App Link
-and the mock. `run_device_tests.py` starts the mock and runs it on Gradle managed emulators,
+and the mock. It first adds a Home from another device (`POST /_mock/repository`), which the app has
+to notice. `run_device_tests.py` starts the mock and runs it on Gradle managed emulators,
 Android 9 (`pixel2Api28`) and Android 17 (`pixel6Api37`) by default:
 
 ```sh

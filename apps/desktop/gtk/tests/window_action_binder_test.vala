@@ -32,6 +32,9 @@ private class RecordingWindowActionSink : Object, HolderLinux.IWindowActionSink 
     public void on_flowboard_new_child_card_requested() { flowboard_new_child_card_calls++; }
     public void on_move_selected_card_to_trash_requested() { move_selected_card_to_trash_calls++; }
     public void on_toggle_terminal_requested() { toggle_terminal_calls++; }
+    public string asked = "";
+    public void on_toggle_panel_requested(string panel) { asked += panel + " "; }
+    public void on_format_requested(string accelerator) { asked += accelerator + " "; }
     public void on_find_replace_requested() { find_replace_calls++; }
     public void on_print_requested() { print_calls++; }
     public int email_card_calls = 0;
@@ -92,6 +95,11 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     assert(sink.email_card_calls == 1);
     assert(sink.show_preferences_calls == 1);
     assert(sink.show_about_calls == 1);
+
+    activate(action_group, "toggle-sidebar");
+    activate(action_group, "toggle-card-details");
+    action_group.activate_action("format", new Variant.string("<Meta>b"));
+    assert(sink.asked == "sidebar card-details <Meta>b ");
 }
 
 private void test_what_would_do_nothing_is_not_available() {
@@ -104,6 +112,8 @@ private void test_what_would_do_nothing_is_not_available() {
     assert(!actions.get_action_enabled("print") && !actions.get_action_enabled("move-selected-card-to-trash"));
     binder.set_available(false, true);
     foreach (var name in actions.list_actions()) assert(actions.get_action_enabled(name));
+    binder.set_available(false, true, { "toggle-editor" });
+    foreach (var name in actions.list_actions()) assert(actions.get_action_enabled(name) == (name != "toggle-editor"));
     binder.set_available(true, true);
     foreach (var name in actions.list_actions()) {
         assert(actions.get_action_enabled(name) == (name == "show-preferences" || name == "show-about"));
