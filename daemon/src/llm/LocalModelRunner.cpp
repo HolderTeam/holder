@@ -650,7 +650,7 @@ bool LocalModelRunner::stream_generate(
       if (chat->messages.dump().size() + chat->tools.dump().size() > chat->input_bytes)
         chat->final_answer = true;
       body["messages"] = chat->messages;
-      if (rewrite) {
+      if (rewrite && chat->tools.empty()) {
         body["think"] = false;
       } else if (chat->final_answer) {
         // Without an explicit end to the search, a reasoning model can spend

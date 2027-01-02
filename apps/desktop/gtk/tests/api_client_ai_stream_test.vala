@@ -254,6 +254,8 @@ private void test_cloud_runs_send_only_the_open_card_reference() {
             "Plan", "project", "thread", "card-1", "Private title", "Unsaved", runner, null, false, null, null, "v3"
         );
         assert(plan.contains("\"plan_revision\":\"v3\"") && plan.contains("\"card_id\":\"card-1\""));
+        assert(plan.contains("\"plan_lookups\":true"));
+        assert(!edit.contains("plan_lookups") && !suggestions.contains("plan_lookups") && !draft.contains("plan_lookups"));
         assert(!plan.contains("Unsaved") && !plan.contains("Private title") && !plan.contains("connections_revision"));
     }
 }

@@ -1048,6 +1048,7 @@ struct AiRunCreateRequest {
   std::optional<std::string> edit_revision{};
   std::optional<std::string> connections_revision{};
   std::optional<std::string> plan_revision{};
+  std::optional<bool> plan_lookups{};
 };
 
 struct AiRunEventData {

@@ -4354,6 +4354,7 @@ app_views_test_sources = [
   'tests/app_views/project_places_test.vala',
   'tests/app_views/project_sync_test.vala',
   'tests/app_views/window_test.vala',
+  'tests/support/dialog_frames.vala',
   'tests/app_views/lifetime_test.vala',
   'tests/app_views/main.vala',
 ]
@@ -5591,6 +5592,7 @@ assistant_settings_test_exe = executable(
   'holder-gtk-assistant-settings-tests',
   [
     'tests/support/test_utils.vala',
+    'tests/support/gtk_warnings.vala',
     'tests/support/main_controller_fakes.vala',
     'src/services/editor_recovery_draft_service.vala',
     'src/models/server.vala',
@@ -5637,6 +5639,8 @@ ai_panel_view_test_exe = executable(
     holder_config,
     'src/utils/main_key.vala',
     'tests/support/test_utils.vala',
+    'tests/support/gtk_warnings.vala',
+    'tests/support/dialog_frames.vala',
     'tests/support/main_controller_fakes.vala',
     'src/services/editor_recovery_draft_service.vala',
     'src/models/server.vala',

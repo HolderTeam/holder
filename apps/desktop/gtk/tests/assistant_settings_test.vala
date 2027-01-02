@@ -802,26 +802,6 @@ private void test_provider_plan_recovery_and_unsafe_browser_url() {
     assert(scheduler.pending_with_delay(1000) == 0);
 }
 
-// Warnings still fail the test that logs them, but for some GTK logs by itself. GTK 4.14 logs the first
-// when a dialog with a field closes.
-private void fail_on_warnings() {
-    Log.set_always_fatal(LogLevelFlags.LEVEL_ERROR);
-    Log.set_writer_func((level, fields) => {
-        var message = "";
-        foreach (var field in fields) {
-            if (field.key == "MESSAGE" && field.length < 0) message = (string) field.value;
-        }
-        if ((level & (LogLevelFlags.LEVEL_WARNING | LogLevelFlags.LEVEL_CRITICAL)) != 0 &&
-            !message.contains("did not receive a focus-out event") &&
-            // GDK on a Mac, when a window is first shown, and GTK 4.24 on X11.
-            !message.contains("gdk_frame_timings_presented() called on skipped frame") &&
-            !message.contains("gdk_frame_timings_submitted() called on submitted frame")) {
-            Test.fail();
-        }
-        return Log.writer_default(level, fields);
-    });
-}
-
 public static int main(string[] args) {
     Test.init(ref args);
     fail_on_warnings();
