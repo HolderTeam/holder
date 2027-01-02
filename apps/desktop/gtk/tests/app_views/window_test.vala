@@ -1822,11 +1822,13 @@ private void test_find_and_replace_edit_the_card() {
 
 private class WindowThreadsApi : MainControllerFakeApi {
     private bool created = false;
+    public bool synced = false;
 
     public override async Gee.ArrayList<HolderLinux.AiThreadSummary> list_ai_threads(string project_id) throws Error {
         var threads = new Gee.ArrayList<HolderLinux.AiThreadSummary>();
         if (created) threads.add(new HolderLinux.AiThreadSummary("t-created", project_id, "Thread 1234", 40, 40));
         threads.add(new HolderLinux.AiThreadSummary("t1", project_id, "Thread 1", 30, 30));
+        if (synced) threads.add(new HolderLinux.AiThreadSummary("t-new", project_id, "From a phone", 20, 20));
         return threads;
     }
 
@@ -1863,6 +1865,53 @@ private void test_threads_the_app_selects_show_their_conversation() {
     f.window.select_ai_thread_from_history("t1");
     assert(f.shows_label("Thread: Thread 1"));
     assert(wait_for_condition(() => f.debug_log().contains("Earlier question")));
+    f.destroy();
+}
+
+private class WindowChatSearchApi : WindowThreadsApi {
+    public override async Gee.ArrayList<HolderLinux.SearchCardResult> search_cards(string project_id,
+                                                                                   string query_text,
+                                                                                   int limit = 30) throws Error {
+        var results = new Gee.ArrayList<HolderLinux.SearchCardResult>();
+        results.add(new HolderLinux.SearchCardResult("reply", "Earlier question", 1, 1, "snippet", 1.0, "ai"));
+        results.add(new HolderLinux.SearchCardResult("t-new", "From a phone", 1, 1, "snippet", 1.0, "thread"));
+        results.add(new HolderLinux.SearchCardResult("t-gone", "Gone", 1, 1, "snippet", 1.0, "thread"));
+        results.add(new HolderLinux.SearchCardResult("unreadable", "Broken", 1, 1, "snippet", 1.0, "ai"));
+        return results;
+    }
+
+    public override async HolderLinux.CardSummary get_card_metadata(string project_id, string card_id) throws Error {
+        if (card_id != "reply") throw new IOError.FAILED("The card can't be read.");
+        return new HolderLinux.CardSummary(card_id, project_id, "Earlier question", "reply.md", 1024, "t1", 1, 1);
+    }
+}
+
+private void test_a_chat_found_by_search_opens_in_the_assistant() {
+    var f = new WindowFixture();
+    var api = new WindowChatSearchApi();
+    f.api = api;
+    f.open_loaded();
+    var w = f.window;
+    w.workspace_for_tests.search_entry.set_text("question");
+    w.on_workspace_search_activated();
+    assert(wait_for_condition(() => w.search_store_for_tests.get_n_items() == 4));
+    assert(!assistant_is_open(f));
+
+    w.on_workspace_search_result_activated(0);
+    assert(wait_for_condition(() => assistant_is_open(f)));
+    assert(f.shows_label("Thread: Thread 1"));
+
+    // This one isn't in the list of chats yet.
+    api.synced = true;
+    w.on_workspace_search_result_activated(1);
+    assert(wait_for_condition(() => f.shows_label("Thread: From a phone")));
+
+    // A chat that has gone leaves the one that is open.
+    w.on_workspace_search_result_activated(2);
+    assert(wait_for_condition(() => f.has_toast("This chat is no longer in the project.")));
+    assert(f.shows_label("Thread: From a phone"));
+    w.on_workspace_search_result_activated(3);
+    assert(wait_for_condition(() => f.reports_error("Could not open chat", "The card can't be read.")));
     f.destroy();
 }
 
@@ -5405,6 +5454,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/find_replace", test_find_and_replace_edit_the_card);
     av_add_test("/app_views/window/app_selected_thread_conversation",
                 test_threads_the_app_selects_show_their_conversation);
+    av_add_test("/app_views/window/chat_found_by_search", test_a_chat_found_by_search_opens_in_the_assistant);
     av_add_test("/app_views/window/thread_click_opens_assistant", test_clicking_a_thread_opens_the_assistant);
     av_add_test("/app_views/window/assistant_settings_open", test_the_assistants_settings_open_from_its_panel);
     av_add_test("/app_views/window/chosen_runner_saved", test_the_chosen_runner_is_saved);

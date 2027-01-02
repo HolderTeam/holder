@@ -65,9 +65,10 @@ def test_searchable_project_scope_pagination_and_lifecycle(operation):
         remove, restore = "trash_card", "restore_card"
         scope = {"project_id": project}
     elif resource == "AiMessage":
+        # Only a capture still starts a thread that takes these messages.
         threads = {
-            project_id: http.call("post_ai_threads", request={
-                "project_id": project_id, "title": "Search fixture",
+            project_id: http.call("post_ai_messages_capture", request={
+                "project_id": project_id, "prompt": "Search fixture", "response": "Reply",
             })["thread_id"]
             for project_id in (project, other_project)
         }

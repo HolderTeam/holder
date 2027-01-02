@@ -1575,13 +1575,21 @@ void CardStore::restore(const std::string& card_id, long long updated_at) {
     parsed.links = link_repo_.list_outgoing(trashed.project_id, trashed.card_id);
     return {trashed, std::move(parsed)};
   };
+  // Nothing shows a reply without its conversation, so that comes back too.
+  if (card->card_type == kAiCardType && card->parent_card_id) {
+    auto parent = card_repo_.get(*card->parent_card_id);
+    if (parent && parent->deleted_at && parent->card_type == kThreadCardType &&
+        parent->project_id == card->project_id)
+      card = std::move(parent);
+  }
   std::vector<CardChange> changes{restored(*card)};
   for (const auto& placed :
        restored_card_placement(card_repo_, changes.front().target.card, updated_at))
     changes.push_back(placement_change(project, placed));
   if (card->card_type == kThreadCardType) {
-    for (const auto& child : card_repo_.list_children(card->project_id, card_id))
-      if (child.deleted_at == card->deleted_at) changes.push_back(restored(child));
+    for (const auto& child : card_repo_.list_children(card->project_id, card->card_id))
+      if (child.deleted_at && (child.deleted_at == card->deleted_at || child.card_id == card_id))
+        changes.push_back(restored(child));
   }
   apply_card_changes(project, std::move(changes), "Restore card " + called(project, *card));
 }

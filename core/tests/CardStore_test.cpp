@@ -3270,6 +3270,62 @@ TEST_CASE("Deleting a conversation for good takes its replies and summary", "[ca
   CHECK(f.store.get(kTagged));
 }
 
+TEST_CASE("A reply comes back from the trash with its conversation", "[card][card-types]") {
+  TagFixture f("Body");
+  const std::string chat = "0c000000-0000-4000-8000-000000000001";
+  const std::string first = "0c000000-0000-4000-8000-000000000002";
+  const std::string second = "0c000000-0000-4000-8000-000000000003";
+  const auto make = [&](const std::string& id, const char* type, std::optional<std::string> parent
+                    ) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = "Chat";
+    card.created_at = card.updated_at = 1;
+    card.card_type = type;
+    card.parent_card_id = std::move(parent);
+    f.store.create(card, "Text");
+  };
+  make(chat, "thread", std::nullopt);
+  make(first, "ai", chat);
+  make(second, "ai", chat);
+  const auto live = [&](const std::string& id) {
+    const auto card = f.store.get(id);
+    return card && !card->deleted_at;
+  };
+
+  SECTION("with everything that was deleted with it") {
+    f.store.trash(chat, 2);
+    f.store.restore(second, 3);
+    CHECK(live(chat));
+    CHECK(live(first));
+    CHECK(live(second));
+  }
+  SECTION("when the reply was deleted first") {
+    f.store.trash(first, 2);
+    f.store.trash(chat, 3);
+    f.store.restore(first, 4);
+    CHECK(live(chat));
+    CHECK(live(first));
+    CHECK(live(second));
+  }
+  SECTION("but another reply that was deleted first stays there") {
+    f.store.trash(first, 2);
+    f.store.trash(chat, 3);
+    f.store.restore(second, 4);
+    CHECK(live(chat));
+    CHECK_FALSE(live(first));
+    CHECK(live(second));
+  }
+  SECTION("and on its own when the conversation is still there") {
+    f.store.trash(first, 2);
+    f.store.restore(first, 3);
+    CHECK(live(first));
+  }
+  CHECK(f.store.get(first)->parent_card_id == chat);
+  CHECK(f.store.get(second)->parent_card_id == chat);
+}
+
 TEST_CASE("An AI card is saved with its prompt and gets its reply later", "[card][card-types]") {
   TagFixture f("Body");
   holder::model::Card card;

@@ -3,9 +3,11 @@
 import json
 import os
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 
+from holder_capi import OperationError
 from holder_http import Daemon, Http
 from test_support.contract import extract, load_contract
 
@@ -26,10 +28,14 @@ def test_assignment_saves_are_independent_of_the_conversation(monkeypatch, priva
 
 
 def exercise_history(daemon, privacy, monkeypatch):
-    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
+    api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon,
+               legacy_bad_request_operations=("post_ai_threads",))
     project = api.call("create_project", project={"name": "Research", "privacy_mode": privacy})["project_id"]
     other = api.create_project("Other")
-    thread = "notes"
+    thread = str(uuid4())
+    with pytest.raises(OperationError) as refused:
+        api.call("post_ai_threads", request={"project_id": project, "thread_id": "notes", "title": "Notes"})
+    assert refused.value.kind == "InvalidArgument"
     api.call("post_ai_threads", request={"project_id": project, "thread_id": thread, "title": "Notes"})
     card = api.call("create_card", project_id=project, card={"title": "Source", "content": "Original"})
     key = {"project_id": project, "card_id": card["card_id"]}
@@ -173,7 +179,7 @@ def test_only_credit_an_assistant_for_its_own_text(monkeypatch, privacy):
     try:
         api = Http(extract(CONTRACT, "interface"), load_contract(CONTRACT, "interface"), daemon)
         project = api.call("create_project", project={"name": "Drafts", "privacy_mode": privacy})["project_id"]
-        common = {"project_id": project, "thread_id": "edits"}
+        common = {"project_id": project, "thread_id": str(uuid4())}
         api.call("post_ai_threads", request=dict(**common, title="Proofreading"))
         for before, credited, edited, expected in [
             ("My own work", False, False, "Edited by AI"),

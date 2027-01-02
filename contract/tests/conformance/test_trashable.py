@@ -86,7 +86,10 @@ def test_trashable_lifecycle(trashable):
         repeated_trash, repeated_restore = "NotFound", "Conflict"
     else:
         assert resource == "AiMessage"
-        thread = api.call("post_ai_threads", request={"project_id": project, "title": "Thread"})["thread_id"]
+        # Only a capture still starts a thread that takes these messages.
+        thread = api.call("post_ai_messages_capture", request={
+            "project_id": project, "prompt": "Thread", "response": "Reply",
+        })["thread_id"]
         item = api.call("post_ai_messages", request={
             "thread_id": thread, "role": "user", "source": "manual", "content": "Saved body",
         })[identity]

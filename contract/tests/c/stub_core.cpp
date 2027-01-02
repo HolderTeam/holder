@@ -99,7 +99,7 @@ Page<CardListItem> list_cards(holder_context& context, std::string project_id, s
     if (parent && std::holds_alternative<ListCardsParentRoots>(*parent) && card.parent_card_id) continue;
     if (parent && std::holds_alternative<std::string>(*parent) && card.parent_card_id != std::get<std::string>(*parent)) continue;
     if (tag && std::find(card.tags.begin(), card.tags.end(), *tag) == card.tags.end()) continue;
-    CardListItem item{card, std::nullopt, std::nullopt, std::nullopt};
+    CardListItem item{card, std::nullopt, std::nullopt, std::nullopt, std::nullopt};
     if (include_content) item.content = card.content;
     if (include_child_count) {
       item.child_count = static_cast<std::int32_t>(std::count_if(context.cards.begin(), context.cards.end(),

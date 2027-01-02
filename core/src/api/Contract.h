@@ -3423,9 +3423,10 @@ Card trash_card(
 );
 
 /// Restore a card from the trash.
-/// Restores this card only, except that a conversation brings back the cards trashed with it. It
-/// returns to its parent when that parent is live and reachable, otherwise to its nearest live,
-/// reachable ancestor or the top level. Children promoted when it was trashed stay where they are;
+/// Restores this card only, except that a conversation brings back the cards trashed with it, and a
+/// reply brings back its conversation when that is in the trash too. It returns to its parent when
+/// that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top
+/// level. Children promoted when it was trashed stay where they are;
 /// descendants trashed with it stay in the trash, and come back under it when restored. A card in
 /// another project is not found, and one that is not in the trash is a Conflict.
 /// @throws NotFound, Conflict, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked

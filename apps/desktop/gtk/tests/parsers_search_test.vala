@@ -15,7 +15,7 @@ private Json.Object parse_json_object(string payload) {
 private void test_parse_search_cards_parses_full_fields() {
     var root = parse_json_object(
         "{\"data\":[{" +
-        "\"card_id\":\"c1\",\"title\":\"Card One\",\"updated_at\":123,\"created_at\":45,\"snippet\":\"match\",\"rank\":0.75" +
+        "\"card_id\":\"c1\",\"title\":\"Card One\",\"updated_at\":123,\"created_at\":45,\"snippet\":\"match\",\"rank\":0.75,\"card_type\":\"ai\"" +
         "}]}"
     );
 
@@ -33,6 +33,7 @@ private void test_parse_search_cards_parses_full_fields() {
     assert(items[0].created_at == 45);
     assert(items[0].snippet == "match");
     assert(Math.fabs(items[0].rank - 0.75) < 0.000001);
+    assert(items[0].card_type == "ai");
 }
 
 private void test_parse_search_cards_optional_defaults() {
@@ -56,6 +57,7 @@ private void test_parse_search_cards_optional_defaults() {
     assert(items[0].created_at == 0);
     assert(items[0].snippet == "");
     assert(Math.fabs(items[0].rank - 0.0) < 0.000001);
+    assert(items[0].card_type == null);
 }
 
 private void test_parse_search_cards_empty_array() {

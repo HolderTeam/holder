@@ -176,7 +176,7 @@ Page<CardListItem> list_page(
     out.next_cursor = encode_cursor(cursor_fields(scope, query.order, *page.next_cursor));
   }
   for (auto& [card, text] : page.cards) {
-    CardListItem item{card, std::nullopt, std::nullopt, std::nullopt};
+    CardListItem item{card, std::nullopt, std::nullopt, std::nullopt, std::nullopt};
     if (include_child_count)
       item.child_count = card_type ? cards.count_children_not_deleted(project_id, card.card_id)
                                    : cards.count_listed_children(project_id, card.card_id);
