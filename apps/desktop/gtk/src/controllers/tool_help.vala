@@ -42,6 +42,8 @@ internal class ToolHelpController : Object {
             return "Resources";
         case "milestones":
             return "Milestones";
+        case "scripts":
+            return "Scripts";
         case "history":
             return "History";
         case "sync":

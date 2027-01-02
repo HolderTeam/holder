@@ -1,6 +1,6 @@
 namespace HolderLinux {
 
-public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAccessApi, IAiRunnerRetryApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IHistoryEvidenceApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IScriptPythonApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IHomeDevicesApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
+public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAccessApi, IAiRunnerRetryApi, IAiCardDecisionApi, ICardReferenceApi, IResourceStorageApi, IMilestoneApi, IHistoryApi, IHistoryEvidenceApi, IProjectHistoryApi, IAssignmentHistoryApi, IDelegationApi, IConflictComparisonApi, IProjectSyncStatusApi, ILanguagePackApi, IScriptPythonApi, IScriptsApi, IPrimaryTranslationApi, IProjectLanguageApi, ITranslationGpuApi, IPrimaryLanguageSeeder, IPdfPageSearchApi, IPdfTextApi, IPdfOcrApi, IPdfTranslationApi, IAttachmentTitleApi, ICardSuggestionApi, ICardTagApi, IGitLocksApi, IGitHubSharingApi, IMissingProjectsApi, IHomeInvitationApi, IHomeDevicesApi, IProjectSettingsApi { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     public async CardReferenceResolution resolve_card_reference(
         string project_id, string reference
     ) throws Error {
@@ -1186,6 +1186,50 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAcce
         return new ScriptPythonState(status, data.get_string_member_with_default("version", ""), bytes,
                                      data.get_int_member_with_default("received_bytes", 0),
                                      ApiParsersCommon.nullable_string_member_or_null(data, "error"));
+    }
+
+    public async Gee.ArrayList<ScriptSummary> list_scripts(string project_id) throws Error {
+        return yield ApiClientScriptsEndpoints.list(this, project_id);
+    }
+
+    public async ScriptDetails get_script(string project_id, string card_id) throws Error {
+        return yield ApiClientScriptsEndpoints.details(this, "GET", project_id, card_id, "", null);
+    }
+
+    public async ScriptDetails allow_script(string project_id, string card_id, string code) throws Error {
+        return yield ApiClientScriptsEndpoints.details(this, "PUT", project_id, card_id, "/permission", code);
+    }
+
+    public async ScriptDetails forbid_script(string project_id, string card_id) throws Error {
+        return yield ApiClientScriptsEndpoints.details(this, "DELETE", project_id, card_id, "/permission", null);
+    }
+
+    public async ScriptRun run_script(string project_id, string card_id) throws Error {
+        return yield ApiClientScriptsEndpoints.run(this, project_id, card_id);
+    }
+
+    public async ScriptRunDetails get_script_run(string run_id) throws Error {
+        return yield ApiClientScriptsEndpoints.run_details(this, "GET", run_id, "");
+    }
+
+    public async ScriptRunDetails stop_script_run(string run_id) throws Error {
+        return yield ApiClientScriptsEndpoints.run_details(this, "POST", run_id, "/stop");
+    }
+
+    public async string create_script(string project_id, string title, string content) throws Error {
+        return yield ApiClientScriptsEndpoints.create(this, project_id, title, content);
+    }
+
+    public async CardDetail read_script_card(string project_id, string card_id) throws Error {
+        return yield get_card(project_id, card_id);
+    }
+
+    public async CardDetail save_script_card(CardDetail card, string title, string content) throws Error {
+        return yield update_card(card.project_id, card.card_id, title, content, card.updated_at, card.revision);
+    }
+
+    public async void trash_script(string project_id, string card_id) throws Error {
+        yield delete_card(project_id, card_id);
     }
 
     // Transport internals

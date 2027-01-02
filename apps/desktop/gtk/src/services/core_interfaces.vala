@@ -227,6 +227,85 @@ public interface IScriptPythonApi : Object {
     public abstract async ScriptPythonState script_python(ScriptPythonRequest request) throws Error;
 }
 
+public class ScriptRun : Object {
+    public string run_id { get; private set; }
+    public int64 started_at { get; private set; }
+    public int64 ended_at { get; private set; } // 0 when that isn't known
+    public string status { get; private set; }
+    public bool running { get { return status == "running"; } }
+
+    public ScriptRun(string run_id, string status, int64 started_at, int64 ended_at = 0) {
+        this.run_id = run_id;
+        this.status = status;
+        this.started_at = started_at;
+        this.ended_at = ended_at;
+    }
+}
+
+public class ScriptRunDetails : Object {
+    public ScriptRun run { get; private set; }
+    public string code { get; private set; }
+    public string output { get; private set; }
+
+    public ScriptRunDetails(ScriptRun run, string code, string output) {
+        this.run = run;
+        this.code = code;
+        this.output = output;
+    }
+}
+
+public class ScriptSummary : Object {
+    public string card_id { get; private set; }
+    public string title { get; private set; }
+    public string description { get; private set; }
+    public string permission { get; private set; } // on this computer: none, changed or allowed
+    public ScriptRun? last_run { get; private set; }
+
+    public ScriptSummary(string card_id, string title, string description, string permission,
+                         ScriptRun? last_run = null) {
+        this.card_id = card_id;
+        this.title = title;
+        this.description = description;
+        this.permission = permission;
+        this.last_run = last_run;
+    }
+}
+
+public class ScriptDetails : Object {
+    public ScriptSummary script { get; private set; }
+    public string? code { get; private set; }
+    public string? allowed_code { get; private set; }
+    public int64 allowed_at { get; private set; }
+    public Gee.ArrayList<ScriptRun> runs { get; private set; }
+
+    public ScriptDetails(ScriptSummary script, string? code, string? allowed_code, int64 allowed_at,
+                         Gee.ArrayList<ScriptRun> runs) {
+        this.script = script;
+        this.code = code;
+        this.allowed_code = allowed_code;
+        this.allowed_at = allowed_at;
+        this.runs = runs;
+    }
+}
+
+// The scripts of a project, and what they may do and did on this computer.
+public interface IScriptsApi : Object {
+    public abstract async Gee.ArrayList<ScriptSummary> list_scripts(string project_id) throws Error;
+    public abstract async ScriptDetails get_script(string project_id, string card_id) throws Error;
+    // Only after somebody has read this code and said yes.
+    public abstract async ScriptDetails allow_script(string project_id, string card_id, string code) throws Error;
+    public abstract async ScriptDetails forbid_script(string project_id, string card_id) throws Error;
+    public abstract async ScriptRun run_script(string project_id, string card_id) throws Error;
+    public abstract async ScriptRunDetails get_script_run(string run_id) throws Error;
+    public abstract async ScriptRunDetails stop_script_run(string run_id) throws Error;
+    // The ID of its card.
+    public abstract async string create_script(string project_id, string title, string content) throws Error;
+    public abstract async CardDetail read_script_card(string project_id, string card_id) throws Error;
+    // Changes made since [card] was read are merged, so the answer can hold more than was sent.
+    public abstract async CardDetail save_script_card(CardDetail card, string title, string content) throws Error;
+    public abstract async void trash_script(string project_id, string card_id) throws Error;
+}
+
 public interface IPrimaryLanguageSeeder : Object {
     public abstract async void seed_primary_translation_language(owned string[] locales);
 }

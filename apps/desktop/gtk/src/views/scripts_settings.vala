@@ -54,6 +54,11 @@ public class ScriptsSettings : Object {
         if (!busy) ask_daemon.begin(ScriptPythonRequest.READ);
     }
 
+    // For somebody who has already said that they want it.
+    public void install() {
+        ask_daemon.begin(ScriptPythonRequest.INSTALL);
+    }
+
     private async void ask_daemon(ScriptPythonRequest request) {
         var backend = api;
         if (backend == null) return;
