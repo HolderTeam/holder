@@ -29,6 +29,20 @@
         A Pango font description containing the editor font family, face, and size.
       </description>
     </key>
+    <key name="use-custom-app-font" type="b">
+      <default>false</default>
+      <summary>Use a custom font outside the editor</summary>
+      <description>
+        If true, everything but the editor uses the font stored in custom-app-font.
+      </description>
+    </key>
+    <key name="custom-app-font" type="s">
+      <default>''</default>
+      <summary>Custom font outside the editor</summary>
+      <description>
+        A Pango font description with a size from 8 to 24 points. While it is empty, the system's font is used.
+      </description>
+    </key>
     <key name="hide-line-numbers" type="b">
       <default>false</default>
       <summary>Hide line numbers in the editor</summary>

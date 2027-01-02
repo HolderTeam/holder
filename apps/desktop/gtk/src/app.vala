@@ -62,13 +62,6 @@ public class App : Adw.Application {
         set_accels_for_action("app.quit", {MainKey.accel("q")}); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: accelerator normalization branch artifact
     } // LCOV_EXCL_LINE GCOVR_EXCL_LINE: Vala constructor closing brace coverage artifact
 
-#if HOLDER_WINDOWS
-    protected override void startup() {
-        base.startup();
-        WindowsTextSize.apply(Gtk.Settings.get_default());
-    }
-
-#endif
     protected override void activate() { // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment
         var window = this.active_window as MainWindow; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment
         if (window == null) { // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment

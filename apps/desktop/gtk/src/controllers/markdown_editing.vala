@@ -268,9 +268,9 @@ internal class MarkdownEditingController : Object {
             case MarkdownInlineCommand.CODE:
                 return toggle_code(text, has_selection);
             case MarkdownInlineCommand.LINK:
-                return make_link(text, has_selection, false);
+                break; // WebLinkDialog asks for its address.
             case MarkdownInlineCommand.WIKILINK:
-                return make_link(text, has_selection, true);
+                return make_card_link(text, has_selection);
             case MarkdownInlineCommand.CLEAR_FORMATTING:
                 return clear_inline_formatting(text, has_selection);
         }
@@ -525,35 +525,10 @@ internal class MarkdownEditingController : Object {
         );
     }
 
-    private MarkdownTextEdit make_link(string text,
-                                       bool has_selection,
-                                       bool wiki) {
-        if (has_selection) {
-            if ((wiki && text.has_prefix("[[") && text.has_suffix("]]")) ||
-                (!wiki && markdown_link_is_complete(text))) {
-                return MarkdownTextEdit.unchanged(text, true);
-            }
-            if (wiki) {
-                return new MarkdownTextEdit(
-                    "[[" + text + "]]",
-                    2,
-                    2 + text.char_count(),
-                    true
-                );
-            }
-            var replacement = "[" + text + "]()";
-            var cursor = text.char_count() + 3;
-            return new MarkdownTextEdit(replacement, cursor, cursor, false);
-        }
-
-        if (wiki) {
-            return new MarkdownTextEdit("[[]]", 2, 2, false);
-        }
-        return new MarkdownTextEdit("[]()", 1, 1, false);
-    }
-
-    private bool markdown_link_is_complete(string text) {
-        return match_line(text, "^\\[[^\\]]*\\]\\([^)]*\\)$") != null;
+    private MarkdownTextEdit make_card_link(string text, bool has_selection) {
+        if (!has_selection) return new MarkdownTextEdit("[[]]", 2, 2, false);
+        if (text.has_prefix("[[") && text.has_suffix("]]")) return MarkdownTextEdit.unchanged(text, true);
+        return new MarkdownTextEdit("[[" + text + "]]", 2, 2 + text.char_count(), true);
     }
 
     private MarkdownTextEdit clear_inline_formatting(string text,
