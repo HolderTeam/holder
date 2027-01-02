@@ -819,6 +819,88 @@ TEST_CASE("HTTP AI run failures use the response path appropriate to their timin
   }
 }
 
+TEST_CASE("A local model can follow on from the conversation", "[http][ai-run-boundaries]") {
+  const auto dir = make_temp_dir();
+  auto db = open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "proj-1", (dir / "project").string());
+  holder::test::create_chat(db, "proj-1", "thread-1");
+  holder::test::create_chat(db, "proj-1", "thread-2");
+  holder::test::create_reply(db, "thread-1", "reply-1", "The word is lighthouse");
+  holder::test::create_reply(db, "thread-2", "reply-2", "Said somewhere else");
+
+  // Like a model that takes the conversation, or has no room for it.
+  struct Client : holder::llm::RunnerClient {
+    bool room = true;
+    std::vector<std::string> questions;
+    void start_background_probe() override {}
+    holder::llm::RunnerStatus status() const override {
+      holder::llm::RunnerStatus status;
+      status.available = true;
+      status.models = {{.name = "fixture-model", .size = 1}};
+      return status;
+    }
+    holder::llm::RunnerStatus retry() override { return status(); }
+    holder::llm::RunnerPullJob start_pull(const std::string&) override { return {}; }
+    std::optional<holder::llm::RunnerPullJob> get_pull(const std::string&) const override {
+      return std::nullopt;
+    }
+    std::vector<holder::llm::RunnerPullJob> list_pulls() const override { return {}; }
+    std::optional<holder::llm::LocalModel> find_model(const std::string&) override {
+      return std::nullopt;
+    }
+    bool stream_generate(
+        const std::string&,
+        const std::string& prompt,
+        const std::string&,
+        const std::function<void(const std::string&)>& on_chunk,
+        std::string*,
+        holder::llm::ChatTurn* chat
+    ) override {
+      if (!chat) return false; // Such as for a title.
+      questions.push_back(chat->messages.at(1).at("content"));
+      CHECK(questions.back() == prompt);
+      chat->context_exceeded = !room && prompt.find("lighthouse") != prompt.npos;
+      if (chat->context_exceeded) return false;
+      CHECK_FALSE(chat->final_answer);
+      on_chunk("LIGHTHOUSE");
+      return true;
+    }
+  };
+  Client client;
+  SECTION("with room for it") {}
+  SECTION("without room for it, the question is still answered") { client.room = false; }
+
+  holder::llm::RunnerRegistry registry(&db, &client);
+  const std::string token = "testtoken";
+  holder::api::HttpServer server("127.0.0.1", 0, db, token, nullptr, nullptr, nullptr, &registry);
+  const auto bound = server.start();
+  holder::core::SignalHandler signals;
+  holder::test::HttpServerThreadGuard guard(server, signals);
+  REQUIRE(holder::test::wait_for_http_health_ready(bound.bind, bound.port, token));
+  const auto response = http_request_raw(
+      bound.bind,
+      bound.port,
+      token,
+      http::verb::post,
+      "/ai/runs",
+      {{"project_id", "proj-1"}, {"thread_id", "thread-1"}, {"prompt", "Say it in capitals"}}
+  );
+  guard.stop();
+
+  CHECK(response.body.find("event: done") != std::string::npos);
+  REQUIRE_FALSE(client.questions.empty());
+  const auto& first = client.questions.front();
+  CHECK(first.find("The word is lighthouse") != std::string::npos);
+  CHECK(first.find("Said somewhere else") == std::string::npos);
+  CHECK(first.ends_with("Current request\nSay it in capitals"));
+  if (!client.room) CHECK(client.questions.back() == "Say it in capitals");
+  // Only what was asked is saved.
+  const auto lines = holder::test::chat_lines(db, "thread-1");
+  REQUIRE(lines.size() == 4);
+  CHECK(lines.at(2).content == "Say it in capitals");
+  CHECK(lines.at(3).content == "LIGHTHOUSE");
+}
+
 TEST_CASE(
     "AI run admission rejects full streams and releases sockets after failed inserts",
     "[http][ai-run-boundaries]"
