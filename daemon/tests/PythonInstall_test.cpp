@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <csignal>
 #include <cstdlib>
 #include <fstream>
 #include <thread>
@@ -298,8 +299,19 @@ TEST_CASE("The Python for scripts is installed, read and removed over HTTP", "[s
   CHECK(call(http::verb::delete_, "", http::status::ok)["data"]["status"] == "available");
 }
 
-// Downloads the real one, so only when asked for.
 #ifndef _WIN32
+// Boost's handler for ended programs makes other calls on this thread fail with EINTR.
+struct WithoutChildSignals {
+  sigset_t before{};
+  WithoutChildSignals() {
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    pthread_sigmask(SIG_BLOCK, &child, &before);
+  }
+  ~WithoutChildSignals() { pthread_sigmask(SIG_SETMASK, &before, nullptr); }
+};
+
 TEST_CASE("A script is allowed, run, stopped and read over HTTP", "[scripts][http]") {
   Fixture f;
   holder::scripts::Scripts scripts(f.dir, f.open());
@@ -338,6 +350,7 @@ TEST_CASE("A script is allowed, run, stopped and read over HTTP", "[scripts][htt
                         const std::string& path,
                         const nlohmann::json& body = nlohmann::json::object(),
                         http::status expected = http::status::ok) {
+    const WithoutChildSignals quiet;
     return holder::test::http_json_request(
         bound.bind,
         bound.port,
@@ -431,6 +444,7 @@ TEST_CASE("A script is allowed, run, stopped and read over HTTP", "[scripts][htt
 }
 #endif
 
+// Downloads the real one, so only when asked for.
 TEST_CASE("The real Python for scripts installs and runs", "[scripts][live]") {
   if (!std::getenv("HOLDER_TEST_PYTHON_DOWNLOAD")) SKIP("HOLDER_TEST_PYTHON_DOWNLOAD isn't set");
   const auto dir = holder::test::make_temp_dir();
