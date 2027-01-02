@@ -549,6 +549,14 @@ new commit, a sync that moved HEAD or a history rewrite. Each new listing
 uses the current claims and preferred names, including after rebuilding
 the index. A project with no commits has a null `head_oid` and no rows.
 
+For longer histories, Core reuses the topological order of commit IDs
+across author and contributor pages. It keeps up to four windows of 131,072
+IDs in memory, keyed by checkout and HEAD. Each request still checks
+project access and reads its own commits and evidence. A cursor stays
+usable after eviction or a restart. Shallow checkouts and repositories
+with grafts use a fresh walk because their ancestry can change at the
+same HEAD.
+
 ### Review and correct Git credit
 
 [`holderctl contributors review`](../../cli/README.md#review-another-contributor)

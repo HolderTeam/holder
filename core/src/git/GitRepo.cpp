@@ -2,6 +2,7 @@
 
 #include "platform/Fs.h"
 
+#include "git/AuthorOrder.h"
 #include "git/CommitAuthor.h"
 #include "git/CommitText.h"
 #include "git/GitErrors.h"
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <set>
 #include <stdexcept>
@@ -2075,6 +2077,48 @@ GitHistoryPage GitRepo::history_for_paths(
   return page;
 }
 
+namespace {
+
+AuthorOrder::Ids read_order(
+    git_repository* repo,
+    const git_oid& head,
+    const std::optional<std::string>& cursor,
+    std::size_t count
+) {
+  git_revwalk* raw = nullptr;
+  int rc = git_revwalk_new(&raw, repo);
+  if (rc != 0) throw git_err("git_revwalk_new failed", rc);
+  const std::unique_ptr<git_revwalk, decltype(&git_revwalk_free)> walk(raw, git_revwalk_free);
+  git_revwalk_sorting(raw, GIT_SORT_TOPOLOGICAL | GIT_SORT_TIME);
+  // Walk the exact tip that identifies this order, even if HEAD moves meanwhile.
+  rc = git_revwalk_push(raw, &head);
+  if (rc != 0) throw git_err("git_revwalk_push_head failed", rc);
+
+  AuthorOrder::Ids ids;
+  bool seen = !cursor;
+  git_oid oid{};
+  while (ids.size() < count && (rc = git_revwalk_next(&oid, raw)) == 0) {
+    if (seen)
+      ids.push_back(oid);
+    else
+      seen = *cursor == git_oid_tostr_s(&oid);
+  }
+  if (rc != GIT_ITEROVER && rc != 0) throw git_err("git_revwalk_next failed", rc);
+  if (!seen) throw std::invalid_argument("history cursor is not reachable from HEAD");
+  return ids;
+}
+
+bool stable_ancestry(git_repository* repo) {
+  // A fetch can deepen a shallow checkout without moving HEAD. Local grafts
+  // can also change which parents the walk visits for the same commit ID.
+  if (git_repository_is_shallow(repo) != 0) return false;
+  std::error_code error;
+  const auto common = path_from_utf8(git_repository_commondir(repo));
+  return !fs::exists(common / "info" / "grafts", error) && !error;
+}
+
+} // namespace
+
 GitHistoryPage GitRepo::history_all(
     std::size_t limit,
     const std::optional<std::string>& cursor_oid,
@@ -2086,62 +2130,36 @@ GitHistoryPage GitRepo::history_all(
   if (limit == 0 || max_scanned_commits == 0) return page;
 
   auto* repo = reinterpret_cast<git_repository*>(repo_);
-  git_revwalk* walk = nullptr;
-  int rc = git_revwalk_new(&walk, repo);
-  if (rc != 0) throw git_err("git_revwalk_new failed", rc);
-  git_revwalk_sorting(walk, GIT_SORT_TOPOLOGICAL | GIT_SORT_TIME);
-  rc = git_revwalk_push_head(walk);
-  if (rc == GIT_EUNBORNBRANCH || rc == GIT_ENOTFOUND || git_repository_is_empty(repo) == 1) {
-    git_revwalk_free(walk);
-    return page;
-  }
-  if (rc != 0) {
-    git_revwalk_free(walk);
-    throw git_err("git_revwalk_push_head failed", rc);
-  }
+  git_oid head{};
+  const int rc = git_reference_name_to_id(&head, repo, "HEAD");
+  if (rc == GIT_EUNBORNBRANCH || rc == GIT_ENOTFOUND) return page;
+  if (rc != 0) throw git_err("git_revwalk_push_head failed", rc);
 
-  bool cursor_seen = !cursor_oid.has_value();
-  std::size_t scanned_commits = 0;
-  git_oid oid{};
-  while ((rc = git_revwalk_next(&oid, walk)) == 0) {
-    const auto oid_text = oid_to_hex(oid);
-    if (!cursor_seen) {
-      cursor_seen = oid_text == *cursor_oid;
-      continue;
-    }
-    if (scanned_commits == max_scanned_commits) {
+  auto count = std::min(limit, max_scanned_commits);
+  if (count < std::numeric_limits<std::size_t>::max()) ++count;
+  const auto read = [&](std::size_t size) {
+    return read_order(repo, head, cursor_oid, size);
+  };
+  static AuthorOrder authors;
+  const auto ids = detail == HistoryDetail::AuthorOnly && stable_ancestry(repo)
+                       ? authors.page(git_repository_path(repo), head, cursor_oid, count, read)
+                       : read(count);
+  for (const auto& oid : ids) {
+    if (page.scanned_commits == max_scanned_commits) {
       page.scan_limited = true;
       break;
     }
-    page.scanned_commits = ++scanned_commits;
-    page.scan_cursor = oid_text;
-
-    git_commit* commit = nullptr;
-    const int lookup_rc = git_commit_lookup(&commit, repo, &oid);
-    if (lookup_rc != 0) {
-      // Same atomic object-database invariant as history_for_paths above.
-      git_revwalk_free(walk); // LCOV_EXCL_LINE
-      throw git_err("git_commit_lookup failed", lookup_rc); // LCOV_EXCL_LINE
-    }
+    ++page.scanned_commits;
+    page.scan_cursor = oid_to_hex(oid);
+    git_commit* raw = nullptr;
+    if (const int code = git_commit_lookup(&raw, repo, &oid))
+      throw git_err("git_commit_lookup failed", code);
+    const CommitPtr commit(raw);
     if (page.commits.size() == limit) {
       page.has_more = true;
-      git_commit_free(commit);
       break;
     }
-    try {
-      page.commits.push_back(history_commit_from(repo, commit, oid, detail));
-    } catch (...) {
-      git_commit_free(commit);
-      git_revwalk_free(walk);
-      throw;
-    }
-    git_commit_free(commit);
-  }
-
-  git_revwalk_free(walk);
-  if (rc != GIT_ITEROVER && rc != 0) throw git_err("git_revwalk_next failed", rc);
-  if (cursor_oid.has_value() && !cursor_seen) {
-    throw std::invalid_argument("history cursor is not reachable from HEAD");
+    page.commits.push_back(history_commit_from(repo, commit.get(), oid, detail));
   }
   return page;
 }

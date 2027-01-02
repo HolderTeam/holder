@@ -7,12 +7,14 @@
 #endif
 
 #include "core_test_helpers.h"
+#include "git/AuthorOrder.h"
 #include "git/GitRepo.h"
 #include "platform/Fs.h"
 #include <git2.h>
 
 #include <chrono>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -1676,6 +1678,156 @@ TEST_CASE("GitRepo history handles unborn repos pagination and invalid cursors",
       repo.history_all(10, "not-a-reachable-oid", 100),
       Catch::Matchers::ContainsSubstring("history cursor is not reachable from HEAD")
   );
+}
+
+TEST_CASE("Author pages reuse one walk per window of commits", "[git][history][identities]") {
+  using holder::git::AuthorOrder;
+  holder::git::GitRepo library;
+  AuthorOrder order;
+  const auto oid = [](std::size_t n) {
+    git_oid id{};
+    std::memcpy(id.id, &n, sizeof(n));
+    return id;
+  };
+  // More than a full window. Crossing the boundary must fetch the lookahead
+  // from the next walk rather than reporting that history has ended.
+  constexpr auto total = AuthorOrder::window_size + 57;
+  const auto head = oid(1);
+  std::size_t walks = 0;
+  const auto page = [&](std::size_t start, std::size_t count) {
+    const auto last = oid(start);
+    std::optional<std::string> after;
+    if (start) after = git_oid_tostr_s(&last);
+    return order.page("project", head, after, count, [&](std::size_t size) {
+      ++walks;
+      AuthorOrder::Ids ids;
+      for (auto i = start; i < total && ids.size() < size; ++i)
+        ids.push_back(oid(i + 1));
+      return ids;
+    });
+  };
+
+  for (std::size_t start = 0; start < total; start += 200) {
+    const auto ids = page(start, 201);
+    REQUIRE(ids.size() == std::min<std::size_t>(201, total - start));
+    const auto first = oid(start + 1);
+    const auto last = oid(start + ids.size());
+    REQUIRE(git_oid_equal(&ids.front(), &first));
+    REQUIRE(git_oid_equal(&ids.back(), &last));
+    if (start == 400) {
+      // Another reader changes page size and retries a previous cursor.
+      CHECK(page(200, 41).size() == 41);
+      CHECK(page(240, 51).size() == 51);
+    }
+    if (start == 12'000) CHECK(walks == 1);
+  }
+  CHECK(walks == 2);
+
+  // A cursor older than the remembered page boundaries is still usable.
+  const auto older = page(800, 11);
+  REQUIRE(older.size() == 11);
+  const auto wanted = oid(801);
+  CHECK(git_oid_equal(&older.front(), &wanted));
+}
+
+TEST_CASE(
+    "Author pagination follows both sides of a merge and the current HEAD",
+    "[git][history][identities]"
+) {
+  using holder::git::GitRepo;
+  constexpr auto authors = holder::git::HistoryDetail::AuthorOnly;
+  const auto dir = make_temp_dir();
+  const auto here = dir / "here";
+  GitRepo remote;
+  remote.open_or_init(dir / "there");
+  const auto save = [](GitRepo& repo, const std::string& file) {
+    repo.write_file(file, file);
+    repo.stage_path(file);
+    repo.commit(file);
+    return repo.head_oid().value();
+  };
+  const auto base = save(remote, "base");
+  GitRepo local;
+  local.open_or_init(here);
+  local.set_remote("origin", (dir / "there").string());
+  local.pull_remote_ff_only("origin");
+  const auto right = save(remote, "right");
+  const auto left = save(local, "left");
+  REQUIRE_THROWS_AS(local.pull_remote_ff_only("origin"), holder::git::NonFastForwardPullError);
+  local.merge_remote_taking_theirs_for_conflicts("origin", left, right);
+  const auto merge = local.head_oid();
+  const auto all = local.history_all(20, {}).commits;
+  REQUIRE(all.size() == 4);
+
+  // Each request opens the checkout again, just as different daemon workers do.
+  const auto read =
+      [&](const std::optional<std::string>& cursor, std::size_t limit, std::size_t budget) {
+        GitRepo repo;
+        repo.open_existing(here);
+        return repo.history_all(limit, cursor, budget, authors);
+      };
+  const auto first = read({}, 2, 3);
+  REQUIRE(first.commits.size() == 2);
+  CHECK(first.has_more);
+  CHECK(first.scanned_commits == 3);
+  CHECK(first.scan_cursor == all[2].oid);
+  CHECK(first.commits.front().oid == merge);
+  const auto after = first.commits.back().oid;
+  CHECK(after == all[1].oid);
+  const auto limited = read(after, 10, 1);
+  REQUIRE(limited.commits.size() == 1);
+  CHECK(limited.scan_limited);
+  CHECK(limited.scan_cursor == all[2].oid);
+  const auto last = read(limited.scan_cursor, 2, 3);
+  REQUIRE(last.commits.size() == 1);
+  CHECK(last.commits.front().oid == base);
+  CHECK_FALSE(last.has_more);
+  CHECK(read(base, 1, 2).commits.empty());
+  CHECK(read(after, 2, 3).commits.size() == 2);
+  CHECK(local.head_oid() == merge);
+
+  // An external history rewrite makes a previously valid continuation unreachable.
+  std::ofstream(here / ".git" / "HEAD", std::ios::trunc) << base << "\n";
+  REQUIRE_THROWS_AS(read(after, 2, 3), std::invalid_argument);
+  const auto rewritten = read({}, 1, 2);
+  REQUIRE(rewritten.commits.size() == 1);
+  CHECK(rewritten.commits.front().oid == base);
+  CHECK_FALSE(rewritten.has_more);
+}
+
+TEST_CASE(
+    "A shallow checkout can gain older author pages without moving HEAD",
+    "[git][history][identities]"
+) {
+  using holder::git::GitRepo;
+  const auto dir = make_temp_dir();
+  GitRepo local;
+  local.open_or_init(dir);
+  for (const auto* name : {"one", "two", "three"}) {
+    local.write_file("file", name);
+    local.stage_path("file");
+    local.commit(name);
+  }
+  const auto head = local.head_oid().value();
+  const auto shallow = dir / ".git" / "shallow";
+  const auto check = [&] {
+    GitRepo repo;
+    repo.open_existing(dir);
+    REQUIRE(repo.head_oid() == head);
+    const auto full = repo.history_all(10, {});
+    const auto authors = repo.history_all(10, {}, 11, holder::git::HistoryDetail::AuthorOnly);
+    REQUIRE(authors.commits.size() == full.commits.size());
+    for (std::size_t i = 0; i < full.commits.size(); ++i)
+      CHECK(authors.commits[i].oid == full.commits[i].oid);
+    return authors.commits.size();
+  };
+  // Match the local libgit2's walk at each depth, including versions that
+  // still see ancestors already on disk beyond a shallow boundary.
+  CHECK(check() == 3);
+  std::ofstream(shallow, std::ios::binary) << head << "\n";
+  check();
+  REQUIRE(std::filesystem::remove(shallow));
+  CHECK(check() == 3);
 }
 
 TEST_CASE("GitRepo history reports malformed HEAD and missing parent trees", "[git][history]") {
