@@ -165,6 +165,10 @@ class FrontendDriver(ABC):
         raise NotImplementedError
 
     @abstractmethod
+    def press_in_place(self, name: str) -> None:
+        raise NotImplementedError
+
+    @abstractmethod
     def add_url_resource(self, label: str, uri: str) -> None:
         raise NotImplementedError
 

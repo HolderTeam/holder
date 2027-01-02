@@ -135,6 +135,19 @@ Feature: Core app run book
     When I add a graph link from the selected card to "Runbook Search Card"
     Then I should see a Connections graph link to "Runbook Search Card"
 
+  Scenario: Make a script
+    Given the Holder frontend is running
+    When I select project "Runbook Project"
+    And I open the project place "Scripts"
+    And I press "New Script" in the project's place
+    Then I should see place content "Saved as you type."
+    And project "Runbook Project" should have the script "New Script"
+    When I press "Back" in the project's place
+    Then I should see place content "Holder asks before it runs for the first time."
+    When I press "Run" in the project's place
+    Then I should see place content "Scripts Need Python"
+    When I press "Not Now" in the project's place
+
   Scenario: Walk the project's places
     Given the Holder frontend is running
     When I open the project place "Connections"

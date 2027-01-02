@@ -632,6 +632,12 @@ class LinuxDogtailDriver(FrontendDriver):
         )
         self._click_node(button)
 
+    def press_in_place(self, name: str) -> None:
+        button = self._wait_for(
+            lambda: self._find_named_with_role(self._current_window(), name, "button"), timeout=20.0
+        )
+        self._click_node(button)
+
     def add_url_resource(self, label: str, uri: str) -> None:
         self.open_project_place("Resources")
         self._click_named_control("Add resource")

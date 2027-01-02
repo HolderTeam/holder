@@ -2136,6 +2136,66 @@ api_client_github_test_exe = executable(
 
 test('holder-gtk-api-client-github-tests', api_client_github_test_exe)
 
+api_client_scripts_test_exe = executable(
+  'holder-gtk-api-client-scripts-tests',
+  [
+    'tests/support/test_utils.vala',
+    'tests/support/api_client_fakes.vala',
+    'src/models/server.vala',
+    'src/models/project.vala',
+    'src/models/card.vala',
+    'src/models/flowboard.vala',
+    'src/models/ai.vala',
+    'src/models/git.vala',
+    'src/models/recovery.vala',
+    'src/models/card_context.vala',
+    'src/models/activity_details.vala',
+    'src/models/nudges.vala',
+    'src/services/core_interfaces.vala',
+    'src/services/http_transport.vala',
+    'src/services/parsers/common.vala',
+    'src/services/parsers/health.vala',
+    'src/services/parsers/projects.vala',
+    'src/services/parsers/cards.vala',
+    'src/services/parsers/resources.vala',
+    'src/services/parsers/trash.vala',
+    'src/services/parsers/search.vala',
+    'src/services/parsers/ai.vala',
+    'src/services/parsers/git.vala',
+    'src/services/api_client/core.vala',
+    'src/services/api_client/transport.vala',
+    'src/services/api_client/ai_stream.vala',
+    'src/services/api_client/health.vala',
+    'src/services/api_client/projects.vala',
+    'src/services/api_client/cards.vala',
+    'src/services/api_client/scripts.vala',
+    'src/services/api_client/resources.vala',
+    'src/services/api_client/trash.vala',
+    'src/services/github_sharing.vala',
+    'src/services/missing_projects.vala',
+    'src/services/project_settings.vala',
+    'src/services/api_client/github.vala',
+    'src/services/api_client/search.vala',
+    'src/services/api_client/ai.vala',
+    'src/services/api_client/git.vala',
+    'tests/api_client_scripts_test.vala',
+  ],
+  dependencies: [
+    dependency('gio-2.0'),
+    dependency('gee-0.8'),
+    dependency('json-glib-1.0'),
+    dependency('libsoup-3.0'),
+  ],
+  vala_args: [
+    '--target-glib=2.70',
+    '--internal-header=holder-gtk-api-client-scripts-tests.p/internal.h',
+  ],
+  c_args: vala_generated_c_args,
+  install: false,
+)
+
+test('holder-gtk-api-client-scripts-tests', api_client_scripts_test_exe)
+
 api_client_resources_test_exe = executable(
   'holder-gtk-api-client-resources-tests',
   [

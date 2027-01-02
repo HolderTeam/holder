@@ -221,6 +221,11 @@ def step_place_content_visible(context, text):
     )
 
 
+@when('I press "{name}" in the project\'s place')
+def step_press_in_place(context, name):
+    context.driver.press_in_place(name)
+
+
 @then('I should see History diff "{text}"')
 def step_history_diff_visible(context, text):
     assert context.driver.history_diff_contains(text), (
