@@ -17,8 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** Asked before this phone's Home first syncs: once it does, it can't become part of the Home on the
- * person's other devices. [onStartNew] carries on with the sync. */
+/** Asked before this phone's Home first syncs, so that it goes to the Home on the person's other devices
+ * at once, and doesn't get a repository of its own first. [onStartNew] carries on with the sync. */
 @Composable
 fun FirstTimeQuestion(
     onStartNew: () -> Unit,
