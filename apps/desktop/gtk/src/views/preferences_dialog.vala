@@ -9,8 +9,8 @@ public class PreferencesDialog : SettingsDialog {
     private EditorFontStyle editor_font_style; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private IFontPicker font_picker; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gee.HashMap<string, GtkSource.StyleSchemePreview> scheme_previews; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
-    internal Adw.SwitchRow custom_font_row { get; private set; }
-    internal Adw.ActionRow custom_font_choice_row { get; private set; }
+    internal FontChoice app_font { get; private set; }
+    internal FontChoice editor_font { get; private set; }
     internal Adw.SwitchRow inline_image_previews_row { get; private set; }
     internal Adw.SwitchRow no_plaintext_recovery_row { get; private set; }
     internal Adw.SwitchRow conflict_markers_row { get; private set; }
@@ -334,69 +334,60 @@ public class PreferencesDialog : SettingsDialog {
         var font_group = new Adw.PreferencesGroup();
         font_group.set_title("Font");
 
-        var stored_font = settings != null
-            ? settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
-            : editor_font_style.font_description;
-        stored_font = EditorFontStyle.canonical_font_description(stored_font);
+        var saved = settings != null ? settings.get_string(AppSettings.KEY_CUSTOM_APP_FONT) : "";
+        app_font = new FontChoice(
+            "Custom font for the app",
+            settings != null && settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT),
+            AppFont.usable(saved, Gtk.Settings.get_default().gtk_font_name),
+            font_picker
+        );
+        app_font.switched.connect(switch_app_font);
+        app_font.picked.connect(select_app_font);
+        app_font.add_to(font_group);
 
-        custom_font_row = new Adw.SwitchRow();
-        custom_font_row.set_title("Custom font");
-        custom_font_row.set_active(
+        var stored_font = EditorFontStyle.canonical_font_description(
+            settings != null
+                ? settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)
+                : editor_font_style.font_description
+        );
+        editor_font = new FontChoice(
+            "Custom font for the editor",
             settings != null
                 ? settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT)
-                : editor_font_style.enabled
+                : editor_font_style.enabled,
+            stored_font,
+            font_picker
         );
-        font_group.add(custom_font_row);
-
-        custom_font_choice_row = new Adw.ActionRow();
-        custom_font_choice_row.set_title(stored_font);
-        custom_font_choice_row.set_activatable(true);
-        custom_font_choice_row.set_visible(custom_font_row.get_active());
-
-        var chevron = new Gtk.Image.from_icon_name("go-next-symbolic");
-        chevron.set_accessible_role(Gtk.AccessibleRole.PRESENTATION);
-        custom_font_choice_row.add_suffix(chevron);
-        custom_font_choice_row.activated.connect(() => {
-            choose_custom_font.begin();
-        });
-        font_group.add(custom_font_choice_row);
-
-        editor_font_style.apply(custom_font_row.get_active(), stored_font);
-        custom_font_row.notify["active"].connect(() => {
-            var enabled = custom_font_row.get_active();
-            custom_font_choice_row.set_visible(enabled);
-            editor_font_style.apply(enabled, custom_font_choice_row.get_title());
-            if (settings != null) {
-                settings.set_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT, enabled);
-            }
-        });
+        editor_font_style.apply(editor_font.switch_row.active, stored_font);
+        editor_font.switched.connect(switch_editor_font);
+        editor_font.picked.connect(select_editor_font);
+        editor_font.add_to(font_group);
 
         page.add(font_group);
     }
 
-    private async void choose_custom_font() {
-        var initial = Pango.FontDescription.from_string(custom_font_choice_row.get_title());
-        var parent = get_root() as Gtk.Window;
-
-        try {
-            var selected = yield font_picker.pick_font(parent, initial);
-            if (selected != null) {
-                select_custom_font(selected);
-            }
-        } catch (IOError.CANCELLED e) {
-            // Closing the chooser leaves the current font unchanged.
-        } catch (Error e) {
-            warning("Unable to choose an editor font: %s", e.message);
-        }
+    private void switch_app_font(bool custom) {
+        AppFont.apply(Gtk.Settings.get_default(), custom, app_font.font_row.title);
+        if (settings != null) settings.set_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT, custom);
     }
 
-    internal void select_custom_font(Pango.FontDescription description) {
+    private void select_app_font(Pango.FontDescription description) {
+        var selected = AppFont.usable(description.to_string(), app_font.font_row.title);
+        app_font.font_row.title = selected;
+        AppFont.apply(Gtk.Settings.get_default(), app_font.switch_row.active, selected);
+        if (settings != null) settings.set_string(AppSettings.KEY_CUSTOM_APP_FONT, selected);
+    }
+
+    private void switch_editor_font(bool custom) {
+        editor_font_style.apply(custom, editor_font.font_row.title);
+        if (settings != null) settings.set_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT, custom);
+    }
+
+    internal void select_editor_font(Pango.FontDescription description) {
         var selected = EditorFontStyle.canonical_font_description(description.to_string());
-        custom_font_choice_row.set_title(selected);
-        editor_font_style.apply(custom_font_row.get_active(), selected);
-        if (settings != null) {
-            settings.set_string(AppSettings.KEY_CUSTOM_EDITOR_FONT, selected);
-        }
+        editor_font.font_row.title = selected;
+        editor_font_style.apply(editor_font.switch_row.active, selected);
+        if (settings != null) settings.set_string(AppSettings.KEY_CUSTOM_EDITOR_FONT, selected);
     }
 
     private void populate_style_schemes(Gtk.FlowBox flowbox) {

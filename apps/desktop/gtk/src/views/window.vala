@@ -2747,6 +2747,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private void apply_persisted_preferences() {
         if (settings == null) {
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.DEFAULT);
+            AppFont.apply(Gtk.Settings.get_default(), false, "");
             set_inline_image_previews_enabled(false);
             return;
         }
@@ -2754,6 +2755,11 @@ public class MainWindow : Adw.ApplicationWindow {
         var style_key = settings.get_string(AppSettings.KEY_STYLE_VARIANT);
         Adw.StyleManager.get_default().set_color_scheme(AppSettings.key_to_color_scheme(style_key));
 
+        AppFont.apply(
+            Gtk.Settings.get_default(),
+            settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT),
+            settings.get_string(AppSettings.KEY_CUSTOM_APP_FONT)
+        );
         editor_font_style.apply(
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT),
             settings.get_string(AppSettings.KEY_CUSTOM_EDITOR_FONT)

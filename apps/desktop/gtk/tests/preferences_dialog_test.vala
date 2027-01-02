@@ -23,9 +23,9 @@ private void test_preferences_dialog_constructs_appearance_page() {
 
     var dialog = new HolderLinux.PreferencesDialog(buffer, view, null, null, font_style);
     assert(dialog.get_title() == "Preferences");
-    assert(!dialog.custom_font_row.get_active());
-    assert(!dialog.custom_font_choice_row.get_visible());
-    assert(dialog.custom_font_choice_row.get_title() ==
+    assert(!dialog.editor_font.switch_row.get_active());
+    assert(!dialog.editor_font.font_row.get_visible());
+    assert(dialog.editor_font.font_row.get_title() ==
            HolderLinux.EditorFontStyle.DEFAULT_FONT_DESCRIPTION);
     assert(!dialog.inline_image_previews_row.get_active());
     assert(!dialog.no_plaintext_recovery_row.get_active());
@@ -229,13 +229,13 @@ private void test_custom_font_toggle_applies_session_only_style() {
     var font_style = new HolderLinux.EditorFontStyle(view);
     var dialog = new HolderLinux.PreferencesDialog(buffer, view, null, null, font_style);
 
-    dialog.custom_font_row.set_active(true);
-    assert(dialog.custom_font_choice_row.get_visible());
+    dialog.editor_font.switch_row.set_active(true);
+    assert(dialog.editor_font.font_row.get_visible());
     assert(font_style.enabled);
     assert(font_style.font_description == HolderLinux.EditorFontStyle.DEFAULT_FONT_DESCRIPTION);
 
-    dialog.custom_font_row.set_active(false);
-    assert(!dialog.custom_font_choice_row.get_visible());
+    dialog.editor_font.switch_row.set_active(false);
+    assert(!dialog.editor_font.font_row.get_visible());
     assert(!font_style.enabled);
 }
 
@@ -249,8 +249,8 @@ private void test_custom_font_selection_persists_family_size_and_disabled_choice
     var font_style = new HolderLinux.EditorFontStyle(view);
     var dialog = new HolderLinux.PreferencesDialog(buffer, view, null, settings, font_style);
 
-    dialog.custom_font_row.set_active(true);
-    dialog.select_custom_font(Pango.FontDescription.from_string("Cantarell Italic 14"));
+    dialog.editor_font.switch_row.set_active(true);
+    dialog.select_editor_font(Pango.FontDescription.from_string("Cantarell Italic 14"));
 
     assert(settings.get_boolean(HolderLinux.AppSettings.KEY_USE_CUSTOM_EDITOR_FONT));
     assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT) ==
@@ -258,13 +258,50 @@ private void test_custom_font_selection_persists_family_size_and_disabled_choice
     assert(font_style.enabled);
     assert(font_style.font_description == "Cantarell Italic 14");
 
-    dialog.custom_font_row.set_active(false);
+    dialog.editor_font.switch_row.set_active(false);
     assert(!settings.get_boolean(HolderLinux.AppSettings.KEY_USE_CUSTOM_EDITOR_FONT));
     assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT) ==
            "Cantarell Italic 14");
 
     settings.reset(HolderLinux.AppSettings.KEY_USE_CUSTOM_EDITOR_FONT);
     settings.reset(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT);
+}
+
+private void test_the_app_has_a_font_of_its_own_beside_the_editors() {
+    var settings = new Settings(HolderLinux.AppSettings.SCHEMA_ID);
+    settings.reset(HolderLinux.AppSettings.KEY_USE_CUSTOM_APP_FONT);
+    settings.reset(HolderLinux.AppSettings.KEY_CUSTOM_APP_FONT);
+    var gtk = Gtk.Settings.get_default();
+    HolderLinux.AppFont.apply(gtk, false, "");
+    var usual = gtk.gtk_font_name;
+
+    var view = new GtkSource.View.with_buffer(new GtkSource.Buffer(null));
+    var editor = new HolderLinux.EditorFontStyle(view);
+    var dialog = new HolderLinux.PreferencesDialog((GtkSource.Buffer) view.buffer, view, null, settings, editor);
+    assert(!dialog.app_font.switch_row.active && !dialog.app_font.font_row.visible);
+
+    // It starts from the font that is in use, so switching it on changes nothing yet.
+    dialog.app_font.switch_row.active = true;
+    assert(dialog.app_font.font_row.visible);
+    assert(gtk.gtk_font_name == HolderLinux.AppFont.usable("", usual));
+
+    dialog.app_font.picked(Pango.FontDescription.from_string("Cantarell 15"));
+    assert(gtk.gtk_font_name == "Cantarell 15");
+    assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_APP_FONT) == "Cantarell 15");
+    assert(!editor.enabled);
+
+    // So large that the way back would be out of sight.
+    dialog.app_font.picked(Pango.FontDescription.from_string("Cantarell 72"));
+    assert(gtk.gtk_font_name == "Cantarell 24" && dialog.app_font.font_row.title == "Cantarell 24");
+    dialog.app_font.picked(Pango.FontDescription.from_string("Cantarell 1"));
+    assert(gtk.gtk_font_name == "Cantarell 8");
+
+    dialog.app_font.switch_row.active = false;
+    assert(gtk.gtk_font_name == usual);
+    assert(!settings.get_boolean(HolderLinux.AppSettings.KEY_USE_CUSTOM_APP_FONT));
+    assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_APP_FONT) == "Cantarell 8");
+    settings.reset(HolderLinux.AppSettings.KEY_USE_CUSTOM_APP_FONT);
+    settings.reset(HolderLinux.AppSettings.KEY_CUSTOM_APP_FONT);
 }
 
 private void test_plaintext_recovery_opt_out_is_persisted() {
@@ -599,15 +636,15 @@ private void test_pref_the_font_chooser_applies_and_persists_the_picked_font() {
     });
     var picker = new PrefFontPicker() { answer = Pango.FontDescription.from_string("Cantarell Italic 14") };
     var h = new PrefHarness(settings, null, picker);
-    h.dialog.custom_font_row.set_active(true);
-    var before = h.dialog.custom_font_choice_row.get_title();
+    h.dialog.editor_font.switch_row.set_active(true);
+    var before = h.dialog.editor_font.font_row.get_title();
 
-    h.dialog.custom_font_choice_row.activated();
+    h.dialog.editor_font.font_row.activated();
     pref_settle();
 
     assert(picker.asked == 1);
     assert(picker.last_initial == Pango.FontDescription.from_string(before).to_string());
-    assert(h.dialog.custom_font_choice_row.get_title() == "Cantarell Italic 14");
+    assert(h.dialog.editor_font.font_row.get_title() == "Cantarell Italic 14");
     assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT) == "Cantarell Italic 14");
     assert(h.font_style.enabled && h.font_style.font_description == "Cantarell Italic 14");
     settings.reset(HolderLinux.AppSettings.KEY_USE_CUSTOM_EDITOR_FONT);
@@ -618,21 +655,21 @@ private void test_pref_cancelling_or_dismissing_the_font_chooser_changes_nothing
     var settings = pref_fresh_settings({ HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT });
     var picker = new PrefFontPicker() { failure = new IOError.CANCELLED("closed") };
     var h = new PrefHarness(settings, null, picker);
-    var before = h.dialog.custom_font_choice_row.get_title();
+    var before = h.dialog.editor_font.font_row.get_title();
 
     // GLib's tests make any warning fatal, so a cancel mistaken for an error would abort right here.
-    h.dialog.custom_font_choice_row.activated();
+    h.dialog.editor_font.font_row.activated();
     pref_settle();
     assert(picker.asked == 1);
-    assert(h.dialog.custom_font_choice_row.get_title() == before);
+    assert(h.dialog.editor_font.font_row.get_title() == before);
 
     // A chooser that answers with nothing leaves the font alone too.
     picker.failure = null;
     picker.answer = null;
-    h.dialog.custom_font_choice_row.activated();
+    h.dialog.editor_font.font_row.activated();
     pref_settle();
     assert(picker.asked == 2);
-    assert(h.dialog.custom_font_choice_row.get_title() == before);
+    assert(h.dialog.editor_font.font_row.get_title() == before);
     assert(settings.get_string(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT) ==
            settings.get_default_value(HolderLinux.AppSettings.KEY_CUSTOM_EDITOR_FONT).get_string());
 }
@@ -640,15 +677,15 @@ private void test_pref_cancelling_or_dismissing_the_font_chooser_changes_nothing
 private void test_pref_a_failing_font_chooser_is_logged_and_changes_nothing() {
     var picker = new PrefFontPicker() { failure = new IOError.FAILED("no fonts") };
     var h = new PrefHarness(null, null, picker);
-    var before = h.dialog.custom_font_choice_row.get_title();
-    Test.expect_message(null, LogLevelFlags.LEVEL_WARNING, "*Unable to choose an editor font: no fonts*");
+    var before = h.dialog.editor_font.font_row.get_title();
+    Test.expect_message(null, LogLevelFlags.LEVEL_WARNING, "*Unable to choose a font: no fonts*");
 
-    h.dialog.custom_font_choice_row.activated();
+    h.dialog.editor_font.font_row.activated();
     pref_settle();
 
     Test.assert_expected_messages();
     assert(picker.asked == 1);
-    assert(h.dialog.custom_font_choice_row.get_title() == before);
+    assert(h.dialog.editor_font.font_row.get_title() == before);
 }
 
 public static int main(string[] args) {
@@ -692,6 +729,7 @@ public static int main(string[] args) {
     Test.add_func("/preferences_dialog/spell-switch", test_pref_the_spell_switch_starts_from_the_controller_and_tells_it_the_choice);
     Test.add_func("/preferences_dialog/whitespace", test_pref_preserving_whitespace_hides_the_two_trim_switches_and_everything_persists);
     Test.add_func("/preferences_dialog/theme-choice", test_pref_choosing_a_theme_applies_it_persists_it_and_marks_the_preview);
+    Test.add_func("/preferences_dialog/app-font", test_the_app_has_a_font_of_its_own_beside_the_editors);
     Test.add_func("/preferences_dialog/font-chooser", test_pref_the_font_chooser_applies_and_persists_the_picked_font);
     Test.add_func("/preferences_dialog/font-chooser-cancel", test_pref_cancelling_or_dismissing_the_font_chooser_changes_nothing);
     Test.add_func("/preferences_dialog/font-chooser-failure", test_pref_a_failing_font_chooser_is_logged_and_changes_nothing);

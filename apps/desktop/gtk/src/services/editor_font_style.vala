@@ -57,15 +57,15 @@ public class EditorFontStyle : Object {
         provider.load_from_string(css_for_font_description(this.font_description, css_class));
     }
 
-    internal static string canonical_font_description(string? value) {
+    internal static string canonical_font_description(string? value, string otherwise = DEFAULT_FONT_DESCRIPTION) {
         if (value == null || value.strip().length == 0) {
-            return DEFAULT_FONT_DESCRIPTION;
+            return otherwise;
         }
 
         var description = Pango.FontDescription.from_string(value.strip());
         var family = description.get_family();
         if (family == null || family.strip().length == 0 || description.get_size() <= 0) {
-            return DEFAULT_FONT_DESCRIPTION;
+            return otherwise;
         }
         return description.to_string();
     }
