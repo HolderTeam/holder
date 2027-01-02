@@ -345,6 +345,7 @@ data class HolderCardHistoryEntry(
     val isMerge: Boolean,
     val saves: List<HolderCardHistorySave>,
     val attribution: HistoryAttribution? = null,
+    val authorUsername: String? = null,
 )
 
 /** One page of [HolderNative.listCardHistory], most-recent entry first. */
@@ -1344,7 +1345,8 @@ object HolderNative {
                     lastOid = entry.lastOid,
                     parentOids = entry.parentOids,
                     visibleParentOids = entry.visibleParentOids,
-                    authorName = authorLabel(entry.author.name, entry.author.username),
+                    authorName = entry.author.name,
+                    authorUsername = entry.author.username,
                     authorEmail = entry.author.email,
                     attribution = entry.author.attribution,
                     startedAt = entry.startedAt,
@@ -1367,6 +1369,12 @@ object HolderNative {
             scanLimited = page.scanLimited,
         )
     }
+
+    internal fun contributorsForSave(
+        projectId: String,
+        entry: HolderCardHistoryEntry,
+        save: HolderCardHistorySave,
+    ): List<HistoryContributor> = backgroundLane.call { historyContributors(it, projectId, entry, save) }
 
     /** Compares cardId's state at fromOid (null for a card's creation event, which has no
      * earlier version) against its state at toOid, both read directly from their commit trees.

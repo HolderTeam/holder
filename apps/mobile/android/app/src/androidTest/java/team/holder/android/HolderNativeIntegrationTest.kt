@@ -30,7 +30,17 @@ import org.junit.runner.RunWith
 import team.holder.android.editor.HolderCardWriter
 import team.holder.android.contract.Cards
 import team.holder.android.contract.ConflictException
+import team.holder.android.contract.ClaimReference
+import team.holder.android.contract.ClaimReferenceObjectType
+import team.holder.android.contract.ClaimText
+import team.holder.android.contract.ClaimTextKind
+import team.holder.android.contract.GitAuthorConfirmation
 import team.holder.android.contract.HistoryAttributionState
+import team.holder.android.contract.Identities
+import team.holder.android.contract.MyCommitAuthorChoice
+import team.holder.android.contract.MyCommitAuthorChoiceMode
+import team.holder.android.contract.NewClaim
+import team.holder.android.contract.PreferredName
 import team.holder.android.contract.NewCard
 import team.holder.android.contract.Milestones
 import team.holder.android.contract.MilestoneDate
@@ -1545,6 +1555,52 @@ class HolderNativeIntegrationTest {
             HolderNative.updateCardMilestone(project.projectId, card.cardId, due.milestoneId,
                 endAt = OptionalLong.Value(newDay + 86400))
         }
+    }
+
+    @Test
+    fun history_rereadsThePersonAndEvidenceWithoutChangingTheGitAuthor() {
+        initialize()
+        val project = HolderNative.createProject("House").projectId
+        val email = "4+bob@users.noreply.github.com"
+        val person = HolderNative.onContract {
+            Identities.setMyCommitAuthor(it, project, MyCommitAuthorChoice(
+                mode = MyCommitAuthorChoiceMode.CUSTOM, name = "B. Jones", email = email,
+            ))
+            Identities.createIdentity(it, project).identityId
+        }
+        val card = HolderNative.createCard(project, "Kitchen", "Order tiles").cardId
+        fun read() = HolderNative.listCardHistory(project, card).entries.single()
+        fun name(text: String, previous: String? = null) = HolderNative.onContract {
+            val alias = Identities.addClaim(it, project, NewClaim(
+                subject = ClaimReference(ClaimReferenceObjectType.IDENTITY, person),
+                property = "known_as", value = ClaimText(ClaimTextKind.TEXT, text),
+            ))
+            Identities.setPreferredName(it, project, person, PreferredName(previous, alias.claimId))
+            alias.claimId
+        }
+
+        val original = read()
+        assertEquals("B. Jones", original.authorName)
+        assertEquals(email, original.authorEmail)
+        assertEquals("B. Jones (@bob)", original.authorCredit())
+        val link = HolderNative.onContract {
+            Identities.confirmGitAuthor(it, project, GitAuthorConfirmation(person, original.authorName, email))
+        }
+        assertEquals(original.authorCredit(), read().authorCredit())
+        val first = name("Robert Jones")
+        val recognised = read()
+        assertEquals("Robert Jones", recognised.authorCredit())
+        val save = recognised.saves.single()
+        val evidence = HolderNative.contributorsForSave(project, recognised, save).single()
+        assertEquals(person, evidence.identityId)
+        assertEquals(link.claimId, evidence.claims.single().claimId)
+        assertEquals("B. Jones", evidence.recent!!.authors.single().name)
+
+        name("Rob Jones", first)
+        assertEquals("Rob Jones", read().authorCredit())
+        HolderNative.onContract { Identities.withdrawClaim(it, project, link.claimId) }
+        assertTrue(HolderNative.contributorsForSave(project, recognised, save).isEmpty())
+        assertEquals(original, read())
     }
 
     @Test

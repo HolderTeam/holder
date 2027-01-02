@@ -1428,6 +1428,7 @@ private fun HolderNavHost(
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
             val cardId = backStackEntry.arguments?.getString("cardId").orEmpty()
             CardHistoryScreen(
+                refreshKey = cardViewRefreshKey,
                 cardId = cardId,
                 projectId = projectId,
                 cardTitle = selectedCardTitle,
