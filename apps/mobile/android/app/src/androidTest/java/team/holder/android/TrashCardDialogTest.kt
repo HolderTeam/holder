@@ -79,7 +79,7 @@ class TrashCardDialogTest {
 
         selectDeleteFromList(parent)
         awaitText("Move to Trash and Keep Children")
-        composeRule.onNodeWithText("Its child card can move up a level", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("The card or chat inside it can move up a level", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Cancel").performClick()
         assertEquals(emptySet<String>(), trashedIds())
 
