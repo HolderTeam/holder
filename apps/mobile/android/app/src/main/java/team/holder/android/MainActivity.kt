@@ -1052,7 +1052,11 @@ private fun HolderNavHost(
             AboutSettingsScreen(onBack = { navController.popBackStack() })
         }
         composable("restore-backup") {
-            RestoreBackupScreen(onBack = { navController.popBackStack() })
+            RestoreBackupScreen(
+                onBack = { navController.popBackStack() },
+                // Not back to it from there: what it offers is done.
+                onUseMyHome = { navController.navigate("join-home") { popUpTo("restore-backup") { inclusive = true } } },
+            )
         }
         composable("join-home") {
             JoinHomeScreen(

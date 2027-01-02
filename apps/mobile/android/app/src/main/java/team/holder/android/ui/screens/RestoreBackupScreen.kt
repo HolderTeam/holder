@@ -17,6 +17,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +57,7 @@ import team.holder.android.ui.LoadState
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RestoreBackupScreen(onBack: () -> Unit) {
+fun RestoreBackupScreen(onBack: () -> Unit, onUseMyHome: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -128,6 +129,7 @@ fun RestoreBackupScreen(onBack: () -> Unit) {
                         }
                     },
                     onDone = onBack,
+                    onUseMyHome = onUseMyHome,
                 )
             }
         }
@@ -144,6 +146,7 @@ private fun RestoreContent(
     homeIsLocal: Boolean,
     onRestore: () -> Unit,
     onDone: () -> Unit,
+    onUseMyHome: () -> Unit,
 ) {
     if (groups.isEmpty()) {
         Text(
@@ -183,12 +186,15 @@ private fun RestoreContent(
             }
             if (homeIsLocal && settledResults.any { it.outcome is RestoreOutcome.Success }) {
                 Text(
-                    "Do you use Holder on another device too? Set up syncing next, and what's new there " +
+                    "Do you use Holder on your computer too? Set up syncing, and what's new there " +
                         "is added to these cards.",
                     modifier = Modifier.padding(top = 12.dp),
                 )
+                Button(onClick = onUseMyHome, modifier = Modifier.padding(top = 16.dp)) { Text("Set Up Syncing") }
+                TextButton(onClick = onDone) { Text("Done") }
+            } else {
+                Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Done") }
             }
-            Button(onClick = onDone, modifier = Modifier.padding(top = 16.dp)) { Text("Done") }
         }
         running -> {
             val (index, group) = progress ?: (0 to null)
