@@ -1096,6 +1096,26 @@ typedef struct holder_recovery_snapshot_restore {
   const char* commit_message; /* The message of the commit that adds the restored cards. */
 } holder_recovery_snapshot_restore;
 
+/* Its privacy mode. */
+typedef enum holder_backup_restore_privacy_mode {
+  HOLDER_BACKUP_RESTORE_PRIVACY_MODE_ENCRYPTED_GIT = 1,
+  HOLDER_BACKUP_RESTORE_PRIVACY_MODE_PLAIN = 2,
+  HOLDER_BACKUP_RESTORE_PRIVACY_MODE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_backup_restore_privacy_mode;
+
+/* A device's backup of one project, to bring back. */
+typedef struct holder_backup_restore {
+  const char* project_name; /* The project's name when the backup was made. */
+  holder_backup_restore_privacy_mode privacy_mode; /* Its privacy mode. */
+  bool is_home; /* Whether it was that device's Home. */
+  const char* snapshot; /* All lines from read_recovery_snapshot, separated by newlines. It may have
+                           been cut short. */
+  const char* commit; /* The commit of the last page in the backup. May be NULL. */
+  const char* synced_commit; /* The synced_commit of the first page in the backup. May be NULL. */
+  const char* commit_message; /* The message of the commit that adds the restored cards. */
+} holder_backup_restore;
+
 /* Share for a file someone else will open, which a Home never has: a Conflict. Recover for one its
  * owner keeps, to open the project again on a device of their own. */
 typedef enum holder_recovery_token_export_request_purpose {
@@ -2747,6 +2767,12 @@ typedef struct holder_recovery_snapshot_page {
   const char* synced_commit; /* The last commit of the project that its remote had too, when this
                                 page was read. Null if it never synced. May be NULL. */
 } holder_recovery_snapshot_page;
+
+/* What restoring a backup did. */
+typedef struct holder_restored_backup {
+  holder_project project; /* Where the backup's cards are. */
+  int32_t added_cards; /* How many cards were added. Zero if everything in the backup was here. */
+} holder_restored_backup;
 
 /* A password Core made up. */
 typedef struct holder_generated_password {
@@ -5793,6 +5819,26 @@ int holder_restore_recovery_snapshot(
     const holder_recovery_snapshot_restore* request,
     holder_arena* arena,
     const holder_project** out_project,
+    holder_error** out_error
+);
+
+/* Bring back a project from a device's backup, as that device had it.
+ * The project and its cards, resources, people and claims keep their IDs, unless something else
+ * here has one of them. The cards of a Home go into this device's Home. Restoring a backup again
+ * only adds cards that are no longer here, not even in the Trash.
+ *
+ * A project that is here already is never changed. If its history has the backup's commit, it has
+ * had everything in the backup, so nothing is added. Otherwise, the cards that don't read the same
+ * there go into a new project. Nothing is decided by dates.
+ * The daemon does not serve this.
+ * Errors: HOLDER_ERROR_CONFLICT, HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_restore_backup(
+    holder_context* context,
+    const holder_backup_restore* request,
+    holder_arena* arena,
+    const holder_restored_backup** out_restored_backup,
     holder_error** out_error
 );
 

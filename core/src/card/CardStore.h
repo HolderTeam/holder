@@ -186,7 +186,8 @@ class CardStore {
   );
   // Read full records on demand in parent-first order, using a compact index of placements.
   // Also remap links to people. Return the assigned card IDs for claims about those cards.
-  // Cards in card_ids get the new ID it has for them.
+  // Cards in card_ids get the new ID it has for them. parents_here has the IDs of cards that are in
+  // the project already, by the ID that a parent_card_id may have for them.
   std::map<std::string, std::string> create_batch(
       const std::string& project_id,
       const std::vector<BatchCardPlacement>& placements,
@@ -195,7 +196,8 @@ class CardStore {
       const std::string& commit_message,
       const std::map<std::string, std::string>& resource_id_remap,
       const std::map<std::string, std::string>& identity_id_remap = {},
-      const std::map<std::string, std::string>& card_ids = {}
+      const std::map<std::string, std::string>& card_ids = {},
+      const std::map<std::string, std::string>& parents_here = {}
   );
   // Saves new text for a live card. When the card has changed since base_revision, both changes
   // are merged: the title as one value, the content line by line. Throws ConflictError, saving

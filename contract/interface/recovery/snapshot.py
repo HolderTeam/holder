@@ -9,14 +9,14 @@ project from it. Core owns the encoding. Store every line on every page, even pa
 
 from typing import Annotated, Literal
 
-from authoring import MISSING, Field, Float64, Int64, Record, Timestamp
+from authoring import MISSING, Field, Float64, Int32, Int64, Record, Timestamp
 
 from ..cards.models import CardId, CardPrompt
 from ..links.models import LinkKind, LinkTargetId, LinkTargetType
 from ..locations.models import LocationConfiguration, LocationId, LocationProvider
 from ..milestones.models import MilestoneDate, MilestonePerson, MilestoneResolution
 from ..projects.ids import ProjectId
-from ..projects.models import PrivacyMode, ProjectName
+from ..projects.models import PrivacyMode, Project, ProjectName
 from ..resources.models import ResourceId, ResourceMetadata, ResourceType
 
 
@@ -185,6 +185,34 @@ class RecoverySnapshotPage(Record):
     its history. Null if something wasn't committed."""
     synced_commit: str | None
     """The last commit of the project that its remote had too, when this page was read. Null if it never synced."""
+
+
+class BackupRestore(Record):
+    """A device's backup of one project, to bring back."""
+
+    project_name: ProjectName
+    """The project's name when the backup was made."""
+    privacy_mode: PrivacyMode
+    """Its privacy mode."""
+    is_home: bool
+    """Whether it was that device's Home."""
+    snapshot: Annotated[str, Field(min_length=1)]
+    """All lines from read_recovery_snapshot, separated by newlines. It may have been cut short."""
+    commit: str | None
+    """The commit of the last page in the backup."""
+    synced_commit: str | None
+    """The synced_commit of the first page in the backup."""
+    commit_message: Annotated[str, Field(min_length=1)]
+    """The message of the commit that adds the restored cards."""
+
+
+class RestoredBackup(Record):
+    """What restoring a backup did."""
+
+    project: Project
+    """Where the backup's cards are."""
+    added_cards: Int32
+    """How many cards were added. Zero if everything in the backup was here."""
 
 
 class RecoverySnapshotRestore(Record):

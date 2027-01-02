@@ -1065,6 +1065,7 @@ contract::ProjectDevice from_c(const holder_project_device& value);
 contract::HierarchyRepairRequest from_c(const holder_hierarchy_repair_request& value);
 contract::RebuildRequest from_c(const holder_rebuild_request& value);
 contract::RecoverySnapshotRestore from_c(const holder_recovery_snapshot_restore& value);
+contract::BackupRestore from_c(const holder_backup_restore& value);
 contract::RecoveryTokenExportRequest from_c(const holder_recovery_token_export_request& value);
 contract::RecoveryTokenImportRequest from_c(const holder_recovery_token_import_request& value);
 contract::HolderMessageRead from_c(const holder_holder_message_read& value);
@@ -1405,6 +1406,7 @@ holder_recovery_snapshot_page to_c(
     holder_arena* arena,
     const contract::RecoverySnapshotPage& value
 );
+holder_restored_backup to_c(holder_arena* arena, const contract::RestoredBackup& value);
 holder_generated_password to_c(holder_arena* arena, const contract::GeneratedPassword& value);
 holder_project_recovery_token_export_result to_c(
     holder_arena* arena,
@@ -2990,6 +2992,13 @@ holder_recovery_snapshot_page to_c(
   out.next_cursor = copy_text(arena, value.next_cursor);
   out.commit = copy_text(arena, value.commit);
   out.synced_commit = copy_text(arena, value.synced_commit);
+  return out;
+}
+
+holder_restored_backup to_c(holder_arena* arena, const contract::RestoredBackup& value) {
+  holder_restored_backup out{};
+  out.project = to_c(arena, value.project);
+  out.added_cards = value.added_cards;
   return out;
 }
 
@@ -5345,6 +5354,30 @@ contract::RecoverySnapshotRestore from_c(const holder_recovery_snapshot_restore&
   out.snapshot = text(value.snapshot, "recovery_snapshot_restore.snapshot", 0, SIZE_MAX);
   out.commit_message =
       text(value.commit_message, "recovery_snapshot_restore.commit_message", 1, SIZE_MAX);
+  return out;
+}
+
+contract::BackupRestore from_c(const holder_backup_restore& value) {
+  contract::BackupRestore out;
+  out.project_name = text(value.project_name, "backup_restore.project_name", 1, SIZE_MAX);
+  switch (value.privacy_mode) {
+  case HOLDER_BACKUP_RESTORE_PRIVACY_MODE_ENCRYPTED_GIT:
+    out.privacy_mode = contract::BackupRestorePrivacyMode::EncryptedGit;
+    break;
+  case HOLDER_BACKUP_RESTORE_PRIVACY_MODE_PLAIN:
+    out.privacy_mode = contract::BackupRestorePrivacyMode::Plain;
+    break;
+  default:
+    throw ArgumentError(
+        "backup_restore.privacy_mode is not a holder_backup_restore_privacy_mode value"
+    );
+  }
+  out.is_home = value.is_home;
+  out.snapshot = text(value.snapshot, "backup_restore.snapshot", 1, SIZE_MAX);
+  out.commit = optional_text(value.commit, "backup_restore.commit", 0, SIZE_MAX);
+  out.synced_commit =
+      optional_text(value.synced_commit, "backup_restore.synced_commit", 0, SIZE_MAX);
+  out.commit_message = text(value.commit_message, "backup_restore.commit_message", 1, SIZE_MAX);
   return out;
 }
 
@@ -8361,6 +8394,25 @@ int holder_restore_recovery_snapshot(
     auto* out = make<holder_project>(arena);
     *out = to_c(arena, contract::restore_recovery_snapshot(*context, request_value));
     *out_project = out;
+  });
+}
+
+int holder_restore_backup(
+    holder_context* context,
+    const holder_backup_restore* request,
+    holder_arena* arena,
+    const holder_restored_backup** out_restored_backup,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_restored_backup != nullptr, "out_restored_backup must not be null");
+    *out_restored_backup = nullptr;
+    require(request != nullptr, "request must not be null");
+    const auto request_value = from_c(*request);
+    auto* out = make<holder_restored_backup>(arena);
+    *out = to_c(arena, contract::restore_backup(*context, request_value));
+    *out_restored_backup = out;
   });
 }
 
