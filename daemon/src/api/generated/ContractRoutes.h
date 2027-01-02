@@ -6552,6 +6552,8 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/search/card\\-connections$");
       std::regex_match(route_path, route))
     return {"POST"};
+  if (static const std::regex route("^/mcp/connections$"); std::regex_match(route_path, route))
+    return {"GET", "POST"};
   if (static const std::regex route("^/events/cursor$"); std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/ai/messages$"); std::regex_match(route_path, route))
@@ -6632,6 +6634,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/runner/pull/([^/]+)/events$");
       std::regex_match(route_path, route))
     return {"GET"};
+  if (static const std::regex route("^/mcp/connections/([^/]+)$");
+      std::regex_match(route_path, route))
+    return {"DELETE"};
   if (static const std::regex route("^/ai/messages/([^/]+)$"); std::regex_match(route_path, route))
     return {"DELETE", "GET", "PATCH"};
   if (static const std::regex route("^/ai/runners/([^/]+)$"); std::regex_match(route_path, route))

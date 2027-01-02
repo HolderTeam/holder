@@ -14,13 +14,55 @@ clients you trust with that access. An external client controls what it does
 with the results, including whether it forwards them to its own provider.
 
 For a native Streamable HTTP client using protocol revision `2026-07-28`,
-connect to the daemon's loopback URL at `/mcp`. The default endpoint uses
-the daemon's bearer token, which also grants full REST access. Prefer the
-stdio bridge to avoid giving this token to a client. Use a dedicated grant
-below to restrict a client to one project.
+connect to the daemon's loopback URL at `/mcp`. Give it a named connection
+token for one project. Keep the daemon's own bearer token private because
+it also grants full REST access.
 
 To disable the external endpoint, set `HOLDER_MCP_USE_DAEMON_AUTH=0`, unset
 `HOLDER_MCP_PROJECT` and `HOLDER_MCP_TOKEN`, and restart the daemon.
+
+## Named connections
+
+With Holder running in its default local mode, give each client its own
+read-only token for one project. For example, give a research assistant
+30 minutes to read a project.
+
+```sh
+holderctl projects
+holderctl mcp grant "Research assistant" --project PROJECT_ID --minutes 30
+```
+
+Replace `PROJECT_ID` with the exact ID. The command prints the secret once
+on standard output and the connection details on standard error. Configure
+the client to run `holder-mcp --connection` and set `HOLDER_MCP_TOKEN` to
+that secret **only in the bridge's environment**. The bridge finds Holder's
+current port on each launch. A missing or rejected token stops access.
+An HTTP client can use the same token directly with `Authorization: Bearer`.
+
+```sh
+holderctl mcp list
+holderctl mcp revoke CONNECTION_ID
+```
+
+Use the connection ID from the list to revoke one client, even when two
+share a name. Holder checks access on every request. Revocation or expiry
+blocks the next call, including from an open bridge. An accepted request
+can finish and the client keeps anything it already received.
+
+- The default lifetime is two hours. Choose 1 to 525600 minutes or
+  `--until-revoked`. This computer can have 64 active connections.
+- Connections survive daemon restarts. Holder saves a hash of the token
+  and the connection details locally, outside the project. Disabling MCP
+  or configuring a dedicated project grant suspends named connections.
+  Unexpired connections work again when default mode returns.
+- The token allows the same reads as a [dedicated read-only project
+  grant](#dedicated-project-grants), including conversation search and
+  attachments. It cannot write, run scripts or administer the daemon.
+  The project cloud setting governs Holder's own assistants. An external
+  client can send results to its provider.
+- A connection limits requests using that token. A program running as
+  your OS user may already have independent access to your files and the
+  default local bridge. Only run software you trust on your computer.
 
 ## Assistants in Holder
 
@@ -77,7 +119,7 @@ conversation, though the saved answer may include information from cards.
 
 Ordinary assistant lookups exclude conversations and their replies, even
 when they match a search or a link points to them. The assistant checks
-up to 20 local search hits for five matching cards. Your own search and
+up to 100 local search hits for five matching cards. Your own search and
 the tools available to external MCP clients are independent of this filter.
 
 The assistant is asked to cite cards as `[[Card title]]`. Click an underlined

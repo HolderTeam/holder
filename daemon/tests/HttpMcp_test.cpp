@@ -1,6 +1,10 @@
 #include "http_test_helpers.h"
 
+#include "api/McpConnections.h"
+#include "platform/Fs.h"
+
 #include <algorithm>
+#include <atomic>
 #include <string_view>
 #include <tuple>
 
@@ -54,6 +58,178 @@ json result(const GeneratedResponse& response) {
 }
 
 } // namespace
+
+TEST_CASE("Named MCP connections are local, read-only and independently revocable", "[http][mcp]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::test::create_project(db, "allowed", (dir / "allowed").string());
+  holder::test::create_project(db, "other", (dir / "other").string());
+  holder::index::FtsIndexer fts(db);
+  holder::card::CardStore cards(db, &fts);
+  holder::test::create_card_fixture(cards, "card-1", "allowed", "Card", "Hello", 10);
+  holder::test::create_card_fixture(cards, "card-2", "other", "Other", "Private", 11);
+  const auto path = dir / "connections.json";
+  std::atomic<long long> now{100};
+  holder::api::McpConnections connections(path, [&] {
+    return now.load();
+  });
+  holder::api::mcp::Access access{
+      .token = "owner",
+      .project_id = {},
+      .server_version = "test",
+      .select_project = true,
+      .connections = &connections
+  };
+  holder::api::HttpServer
+      server("127.0.0.1", 0, db, "owner", &cards, &fts, nullptr, nullptr, {}, access);
+  const auto bound = server.start();
+  holder::core::SignalHandler signals;
+  holder::test::HttpServerThreadGuard guard(server, signals);
+  const std::string route = "/mcp/connections";
+  const auto manage = [&](http::verb method,
+                          const json& body,
+                          const std::string& id = "",
+                          const std::string& token = "owner") {
+    GeneratedRequest request{method, id.empty() ? route : route + "/" + id, 11};
+    request.set(http::field::authorization, "Bearer " + token);
+    request.set(http::field::content_type, "application/json");
+    if (!body.is_null()) request.body() = body.dump();
+    request.prepare_payload();
+    return exchange(bound.port, request);
+  };
+  const auto call = [&](const std::string& token, const std::string& name, const json& args) {
+    auto request = mcp_request("tools/call", {{"name", name}, {"arguments", args}});
+    request.set(http::field::authorization, "Bearer " + token);
+    return exchange(bound.port, request);
+  };
+  const json grant = {
+      {"name", "Desk client"},
+      {"project_id", "allowed"},
+      {"expires_in_seconds", 60}
+  };
+  const auto issue = [&](json fields) {
+    const auto response = manage(http::verb::post, fields);
+    REQUIRE(response.result() == http::status::created);
+    CHECK(response[http::field::cache_control] == "no-store");
+    return json::parse(response.body()).at("data");
+  };
+  SECTION("The owner has to choose an exact project and an explicit lifetime") {
+    for (const auto& patch :
+         {json{{"name", "   "}},
+          json{{"name", "two\nlines"}},
+          json{{"expires_in_seconds", 0}},
+          json{{"expires_in_seconds", 31536001}},
+          json{{"allow_writes", true}}}) {
+      auto bad = grant;
+      bad.update(patch);
+      CHECK(manage(http::verb::post, bad).result_int() == 400);
+    }
+    auto bad = grant;
+    bad.erase("expires_in_seconds");
+    CHECK(manage(http::verb::post, bad).result_int() == 400);
+    bad = grant;
+    bad["project_id"] = "missing";
+    CHECK(manage(http::verb::post, bad).result_int() == 404);
+    CHECK(manage(http::verb::post, grant, "", "other").result_int() == 401);
+    GeneratedRequest browser{http::verb::post, route, 11};
+    browser.set(http::field::authorization, "Bearer owner");
+    browser.set(http::field::origin, "https://example.test");
+    browser.set(http::field::content_type, "application/json");
+    browser.body() = grant.dump();
+    browser.prepare_payload();
+    CHECK(exchange(bound.port, browser).result_int() == 503);
+    CHECK_FALSE(std::filesystem::exists(path));
+  }
+  const auto first = issue(grant);
+  const auto token = first.at("token").get<std::string>();
+  const auto info = first.at("connection");
+  const auto id = info.at("connection_id").get<std::string>();
+  CHECK(info.at("name") == "Desk client");
+  CHECK(info.at("access") == "read_only");
+  CHECK(info.at("expires_at") == 160);
+  CHECK(holder::core::RealFs{}.read_file(path).find(token) == std::string::npos);
+  const auto listing = manage(http::verb::get, nullptr);
+  CHECK(json::parse(listing.body()).at("data").at("connections") == json::array({info}));
+  const json read = {{"card_id", "card-1"}};
+  REQUIRE(
+      result(call(token, "get_card", read)).at("structuredContent").at("data").at("content") ==
+      "Hello"
+  );
+  SECTION("The token grants neither REST access nor another project's data") {
+    CHECK(manage(http::verb::get, nullptr, "", token).result_int() == 401);
+    CHECK(manage(http::verb::post, grant, "", token).result_int() == 401);
+    CHECK(manage(http::verb::delete_, nullptr, id, token).result_int() == 401);
+    CHECK(result(call(token, "get_card", {{"card_id", "card-2"}})).at("isError") == true);
+    CHECK(
+        result(call(token, "get_card", {{"project_id", "other"}, {"card_id", "card-2"}})
+        ).at("isError") == true
+    );
+    CHECK(
+        result(
+            call(
+                token,
+                "resolve_card_reference",
+                {{"request", {{"project_id", "other"}, {"reference", "Other"}, {"scope", "live"}}}}
+            )
+        ).at("isError") == true
+    );
+    CHECK(call(token, "trash_card", read).result_int() == 400);
+    CHECK(call(token, "create_mcp_connection", grant).result_int() == 400);
+    CHECK(call(id, "get_card", read).result_int() == 401);
+    auto request = mcp_request("tools/list");
+    request.set(http::field::authorization, "Bearer " + token);
+    const auto tools = result(exchange(bound.port, request)).at("tools");
+    REQUIRE_FALSE(tools.empty());
+    for (const auto& tool : tools)
+      CHECK(tool.at("annotations").at("readOnlyHint") == true);
+    request.insert(http::field::authorization, "Bearer owner");
+    CHECK(exchange(bound.port, request).result_int() == 401);
+  }
+  SECTION("Expiry takes effect at the deadline, including for an existing client") {
+    now = 159;
+    CHECK(call(token, "get_card", read).result_int() == 200);
+    now = 160;
+    CHECK(call(token, "get_card", read).result_int() == 401);
+    CHECK(json::parse(manage(http::verb::get, nullptr).body()).at("data").at("connections").empty()
+    );
+  }
+  SECTION("Revoking by ID keeps another connection with the same name") {
+    auto other = grant;
+    other["project_id"] = "other";
+    other["expires_in_seconds"] = nullptr;
+    const auto second = issue(other);
+    CHECK(second.at("connection").at("expires_at").is_null());
+    REQUIRE(second.at("token") != token);
+    for (int i = 0; i < 2; ++i) {
+      const auto response = manage(http::verb::delete_, nullptr, id);
+      CHECK(
+          json::parse(response.body()).at("data").at("connections") ==
+          json::array({second.at("connection")})
+      );
+      CHECK(call(token, "get_card", read).result_int() == 401);
+    }
+    now = 99999;
+    const auto other_token = second.at("token").get<std::string>();
+    CHECK(result(call(other_token, "get_card", {{"card_id", "card-2"}})).at("isError") == false);
+    holder::api::McpConnections restarted(path, [&] {
+      return now.load();
+    });
+    CHECK_FALSE(restarted.authenticate(token));
+    REQUIRE(restarted.authenticate(other_token));
+    CHECK(restarted.authenticate(other_token)->project_id == "other");
+  }
+  SECTION("An unreadable list refuses access and cannot be overwritten by a grant") {
+    holder::core::RealFs{}.write_file(path, "broken");
+    CHECK(call(token, "get_card", read).result_int() == 401);
+    CHECK(manage(http::verb::get, nullptr).result_int() == 503);
+    CHECK(manage(http::verb::post, grant).result_int() == 503);
+    CHECK(holder::core::RealFs{}.read_file(path) == "broken");
+    CHECK(
+        result(call("owner", "get_card", {{"project_id", "allowed"}, {"card_id", "card-1"}})
+        ).at("isError") == false
+    );
+  }
+}
 
 TEST_CASE("Live MCP shares daemon reads and applies its own access policy", "[http][mcp]") {
   const auto dir = holder::test::make_temp_dir();

@@ -51,6 +51,7 @@ void print_usage(std::ostream& out) {
       << "\n"
       << "Commands:\n"
       << "  token      Print the local daemon bearer token\n"
+      << "  mcp        Grant, list or revoke read-only MCP connections\n"
       << "  status     Print local daemon status\n"
       << "  health     Check daemon metadata, process state, token, and HTTP health\n"
       << "  ensure     Make sure a compatible daemon is running, starting it if needed\n"

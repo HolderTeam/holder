@@ -4476,6 +4476,112 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /mcp/connections:
+    get:
+      summary: List active, read-only MCP connections on this device without their secrets.
+      description: List active, read-only MCP connections on this device without their secrets.
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/McpConnectionListResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Local MCP connection management is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    post:
+      summary: Grant read access to one project and return a new secret once.
+      description: 'Requires the local daemon credential and the default read-only MCP endpoint. The external
+
+        client can share the data it reads. Creating a connection never invokes a provider.'
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/NewMcpConnection'}
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IssuedMcpConnectionResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: The project was not found.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Local MCP connection management is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /mcp/connections/{connection_id}:
+    delete:
+      summary: Revoke a connection for subsequent calls and return the active list. Safe to repeat.
+      description: Revoke a connection for subsequent calls and return the active list. Safe to repeat.
+      parameters:
+      - name: connection_id
+        in: path
+        required: true
+        schema: {type: string, minLength: 1, title: Connection Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/McpConnectionListResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Local MCP connection management is unavailable.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /messages/device-request:
     post:
       summary: 'Write a device request as a Holder Message for its sender to deliver. A public key that
@@ -19575,6 +19681,24 @@ components:
       type: object
       required: [ok, data]
       title: IdentitySearchHitPageResponse
+    IssuedMcpConnection:
+      properties:
+        connection: {$ref: '#/components/schemas/McpConnection', description: 'The new connection, as
+            it will appear in the list.'}
+        token: {type: string, title: Token, description: Bearer credential for the local MCP endpoint
+            only.}
+      additionalProperties: false
+      type: object
+      required: [connection, token]
+      title: IssuedMcpConnection
+      description: Keep the token private. Only the named client needs it.
+    IssuedMcpConnectionResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/IssuedMcpConnection'}
+      type: object
+      required: [ok, data]
+      title: IssuedMcpConnectionResponse
     JsonValue: {}
     KeptCardVersions:
       properties:
@@ -19946,6 +20070,46 @@ components:
       required: [ok, data]
       title: LocationTestResponse
       description: The result of testing a storage location.
+    McpConnection:
+      properties:
+        connection_id: {type: string, title: Connection Id, description: 'Stable ID to use for revocation,
+            even if two clients have the same name.'}
+        name: {type: string, title: Name, description: Label supplied when granting access.}
+        project_id: {type: string, title: Project Id, description: The only project this client can read.}
+        access: {type: string, const: read_only, title: Access, description: The operations available
+            to this client.}
+        created_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Created At, description: Unix seconds.}
+        expires_at:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Expires At
+          description: Unix seconds. Null means until revoked.
+      additionalProperties: false
+      type: object
+      required: [connection_id, name, project_id, access, created_at, expires_at]
+      title: McpConnection
+      description: Details a person can inspect without seeing the secret again.
+    McpConnectionList:
+      properties:
+        connections:
+          items: {$ref: '#/components/schemas/McpConnection'}
+          type: array
+          title: Connections
+          description: Connections that have not expired or been revoked.
+      additionalProperties: false
+      type: object
+      required: [connections]
+      title: McpConnectionList
+      description: Active connections on this computer, oldest first.
+    McpConnectionListResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/McpConnectionList'}
+      type: object
+      required: [ok, data]
+      title: McpConnectionListResponse
     MergeTextRequest:
       properties:
         base: {type: string, title: Base, description: The text both edits started from.}
@@ -20374,6 +20538,23 @@ components:
       required: [target_type, target_id]
       title: NewLink
       description: A link to make from a card. Its source is the card it is made from.
+    NewMcpConnection:
+      properties:
+        name: {type: string, maxLength: 64, minLength: 1, title: Name, description: A label chosen by
+            the person granting access.}
+        project_id: {type: string, minLength: 1, title: Project Id, description: 'The exact project ID,
+            independent of the project''s display name.'}
+        expires_in_seconds:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Expires In Seconds
+          description: Seconds of access, from 1 to 31536000. Explicit null allows access until revoked.
+      additionalProperties: false
+      type: object
+      required: [name, project_id, expires_in_seconds]
+      title: NewMcpConnection
+      description: A named read-only connection to exactly one local project.
     NewMilestone:
       properties:
         dates:

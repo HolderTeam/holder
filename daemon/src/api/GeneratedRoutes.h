@@ -53,6 +53,7 @@ namespace holder::api {
 
 class TranslationPreviewJobs;
 class TagAssignments;
+class McpConnections;
 
 using GeneratedRequest = boost::beast::http::request<boost::beast::http::string_body>;
 using GeneratedResponse = boost::beast::http::response<boost::beast::http::string_body>;
@@ -85,7 +86,8 @@ bool dispatch_generated_routes(
     home::DeviceInvitations* device_invitations = nullptr,
     scripts::PythonInstall* script_python = nullptr,
     holder::ai::NudgeWording* nudge_wording = nullptr,
-    TagAssignments* tag_assignments = nullptr
+    TagAssignments* tag_assignments = nullptr,
+    McpConnections* mcp_connections = nullptr
 );
 
 } // namespace holder::api

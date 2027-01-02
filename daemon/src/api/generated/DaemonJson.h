@@ -922,6 +922,22 @@ template <> struct codec<holder::api::ByeResponse> {
   static json encode(const holder::api::ByeResponse& value);
   static holder::api::ByeResponse decode(const json& value);
 };
+template <> struct codec<holder::api::McpConnection> {
+  static json encode(const holder::api::McpConnection& value);
+  static holder::api::McpConnection decode(const json& value);
+};
+template <> struct codec<holder::api::McpConnectionList> {
+  static json encode(const holder::api::McpConnectionList& value);
+  static holder::api::McpConnectionList decode(const json& value);
+};
+template <> struct codec<holder::api::NewMcpConnection> {
+  static json encode(const holder::api::NewMcpConnection& value);
+  static holder::api::NewMcpConnection decode(const json& value);
+};
+template <> struct codec<holder::api::IssuedMcpConnection> {
+  static json encode(const holder::api::IssuedMcpConnection& value);
+  static holder::api::IssuedMcpConnection decode(const json& value);
+};
 template <> struct codec<holder::api::GoogleDriveAuthorization> {
   static json encode(const holder::api::GoogleDriveAuthorization& value);
   static holder::api::GoogleDriveAuthorization decode(const json& value);
@@ -7989,6 +8005,175 @@ inline holder::api::ByeResponse codec<holder::api::ByeResponse>::decode(const js
   if (!value.contains("ok")) throw std::invalid_argument("ok must be a boolean");
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
+  }
+  return result;
+}
+
+inline json codec<holder::api::McpConnection>::encode(const holder::api::McpConnection& value) {
+  json result = json::object();
+  result["connection_id"] = codec<std::string>::encode(value.connection_id);
+  result["name"] = codec<std::string>::encode(value.name);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["access"] = codec<std::string>::encode(value.access);
+  result["created_at"] = codec<long long>::encode(value.created_at);
+  result["expires_at"] = value.expires_at ? codec<long long>::encode(*value.expires_at)
+                                          : json(nullptr);
+  return result;
+}
+inline holder::api::McpConnection codec<holder::api::McpConnection>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "connection_id" && it.key() != "name" && it.key() != "project_id" &&
+        it.key() != "access" && it.key() != "created_at" && it.key() != "expires_at")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::McpConnection result{};
+  if (!value.contains("connection_id"))
+    throw std::invalid_argument("connection_id must be a string");
+  if (value.contains("connection_id")) {
+    result.connection_id = check_text(
+        decode_field<std::string>(value.at("connection_id"), "connection_id"),
+        "connection_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("name")) throw std::invalid_argument("name must be a string");
+  if (value.contains("name")) {
+    result.name = check_text(
+        decode_field<std::string>(value.at("name"), "name"),
+        "name",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("access")) throw std::invalid_argument("access must be a string");
+  if (value.contains("access")) {
+    result.access = check_literal(
+        decode_field<std::string>(value.at("access"), "access"),
+        "access",
+        {"read_only"}
+    );
+  }
+  if (!value.contains("created_at")) throw std::invalid_argument("created_at must be an integer");
+  if (value.contains("created_at")) {
+    result.created_at = decode_field<long long>(value.at("created_at"), "created_at");
+  }
+  if (!value.contains("expires_at")) throw std::invalid_argument("expires_at must be an integer");
+  if (value.contains("expires_at")) {
+    if (value.at("expires_at").is_null()) {
+      result.expires_at.reset();
+    } else {
+      result.expires_at = decode_field<long long>(value.at("expires_at"), "expires_at");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::McpConnectionList>::encode(
+    const holder::api::McpConnectionList& value
+) {
+  json result = json::object();
+  result["connections"] = codec<std::vector<holder::api::McpConnection>>::encode(value.connections);
+  return result;
+}
+inline holder::api::McpConnectionList codec<holder::api::McpConnectionList>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "connections") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::McpConnectionList result{};
+  if (!value.contains("connections")) throw std::invalid_argument("connections must be an array");
+  if (value.contains("connections")) {
+    result.connections = decode_field<std::vector<holder::api::McpConnection>>(
+        value.at("connections"),
+        "connections"
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::NewMcpConnection>::encode(const holder::api::NewMcpConnection& value
+) {
+  json result = json::object();
+  result["name"] = codec<std::string>::encode(value.name);
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["expires_in_seconds"] = value.expires_in_seconds
+                                     ? codec<long long>::encode(*value.expires_in_seconds)
+                                     : json(nullptr);
+  return result;
+}
+inline holder::api::NewMcpConnection codec<holder::api::NewMcpConnection>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "name" && it.key() != "project_id" && it.key() != "expires_in_seconds")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::NewMcpConnection result{};
+  if (!value.contains("name")) throw std::invalid_argument("name must be a string");
+  if (value.contains("name")) {
+    result.name = check_text(decode_field<std::string>(value.at("name"), "name"), "name", 1, 64);
+  }
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("expires_in_seconds"))
+    throw std::invalid_argument("expires_in_seconds must be an integer");
+  if (value.contains("expires_in_seconds")) {
+    if (value.at("expires_in_seconds").is_null()) {
+      result.expires_in_seconds.reset();
+    } else {
+      result.expires_in_seconds =
+          decode_field<long long>(value.at("expires_in_seconds"), "expires_in_seconds");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::IssuedMcpConnection>::encode(
+    const holder::api::IssuedMcpConnection& value
+) {
+  json result = json::object();
+  result["connection"] = codec<holder::api::McpConnection>::encode(value.connection);
+  result["token"] = codec<std::string>::encode(value.token);
+  return result;
+}
+inline holder::api::IssuedMcpConnection codec<holder::api::IssuedMcpConnection>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "connection" && it.key() != "token")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::IssuedMcpConnection result{};
+  if (!value.contains("connection")) throw std::invalid_argument("connection must be an object");
+  if (value.contains("connection")) {
+    result.connection =
+        decode_field<holder::api::McpConnection>(value.at("connection"), "connection");
+  }
+  if (!value.contains("token")) throw std::invalid_argument("token must be a string");
+  if (value.contains("token")) {
+    result.token = check_text(
+        decode_field<std::string>(value.at("token"), "token"),
+        "token",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

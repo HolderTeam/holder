@@ -404,6 +404,8 @@ from .identity_response import IdentityResponse
 from .identity_search_hit import IdentitySearchHit
 from .identity_search_hit_page import IdentitySearchHitPage
 from .identity_search_hit_page_response import IdentitySearchHitPageResponse
+from .issued_mcp_connection import IssuedMcpConnection
+from .issued_mcp_connection_response import IssuedMcpConnectionResponse
 from .kept_card_versions import KeptCardVersions
 from .kept_card_versions_response import KeptCardVersionsResponse
 from .keyphrase import Keyphrase
@@ -429,6 +431,9 @@ from .location_delete_result_response import LocationDeleteResultResponse
 from .location_provider import LocationProvider
 from .location_test import LocationTest
 from .location_test_response import LocationTestResponse
+from .mcp_connection import McpConnection
+from .mcp_connection_list import McpConnectionList
+from .mcp_connection_list_response import McpConnectionListResponse
 from .merge_text_request import MergeTextRequest
 from .merged_text import MergedText
 from .merged_text_response import MergedTextResponse
@@ -460,6 +465,7 @@ from .my_identity_response import MyIdentityResponse
 from .new_card import NewCard
 from .new_claim import NewClaim
 from .new_link import NewLink
+from .new_mcp_connection import NewMcpConnection
 from .new_milestone import NewMilestone
 from .new_project import NewProject
 from .new_project_id_scheme import NewProjectIdScheme
@@ -1016,6 +1022,8 @@ __all__ = (
     "IdentitySearchHit",
     "IdentitySearchHitPage",
     "IdentitySearchHitPageResponse",
+    "IssuedMcpConnection",
+    "IssuedMcpConnectionResponse",
     "KeptCardVersions",
     "KeptCardVersionsResponse",
     "Keyphrase",
@@ -1041,6 +1049,9 @@ __all__ = (
     "LocationProvider",
     "LocationTest",
     "LocationTestResponse",
+    "McpConnection",
+    "McpConnectionList",
+    "McpConnectionListResponse",
     "MergeTextRequest",
     "MergedText",
     "MergedTextResponse",
@@ -1072,6 +1083,7 @@ __all__ = (
     "NewCard",
     "NewClaim",
     "NewLink",
+    "NewMcpConnection",
     "NewMilestone",
     "NewProject",
     "NewProjectIdScheme",

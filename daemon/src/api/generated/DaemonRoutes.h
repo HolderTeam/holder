@@ -28,6 +28,7 @@
 #include "api/HomeInvitations.h"
 #include "api/LocationRead.h"
 #include "api/LocationWrite.h"
+#include "api/McpConnections.h"
 #include "api/OcrPacks.h"
 #include "api/Ping.h"
 #include "api/ProviderCredentials.h"
@@ -2662,6 +2663,70 @@ std::optional<response> dispatch(
       contract_http::check_query_names(contract_http::decode_query(query), {});
       auto result = holder::api::say_goodbye();
       return response{200, daemon_json::encode(result)};
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/mcp/connections$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto result = holder::api::list_mcp_connections(context.mcp_connections);
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::McpUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/mcp/connections$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_request = daemon_json::decode<holder::api::NewMcpConnection>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::create_mcp_connection(
+          context.db,
+          context.mcp_connections,
+          std::move(arg_request)
+      );
+      return response{201, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::McpUnavailable& error) {
+      return failure(503, error);
+    } catch (const holder::api::McpProjectNotFound& error) {
+      return failure(404, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/mcp/connections/([^/]+)$");
+      method == "DELETE" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_connection_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "connection_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result =
+          holder::api::revoke_mcp_connection(context.mcp_connections, std::move(arg_connection_id));
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::api::McpUnavailable& error) {
+      return failure(503, error);
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
     } catch (const std::out_of_range& error) {

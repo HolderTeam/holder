@@ -32,11 +32,13 @@ from ..common import Unsupported
 CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[A-Za-z_][A-Za-z_0-9]*)*$")]
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
+    "mcp_connections",
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
     "translation_jobs", "provider_sessions", "github_sharing", "device_invitations", "script_python",
     "nudge_wording", "tag_assignments",
 ]
 SERVICE_TYPES = {
+    "mcp_connections": "holder::api::McpConnections*",
     "db": "holder::platform::Db&",
     "secret_store": "holder::privacy::SecretStore*",
     "registry": "holder::llm::RunnerRegistry*",
@@ -737,6 +739,21 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             arguments=(),
             exceptions={},
         ),
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/McpConnections.h",
+                services=("db", "mcp_connections") if name == "create_mcp_connection" else ("mcp_connections",),
+                arguments=arguments,
+                exceptions={"holder::api::McpUnavailable": 503, **exceptions},
+                response_mode="envelope",
+            )
+            for name, arguments, exceptions in (
+                ("list_mcp_connections", (), {}),
+                ("create_mcp_connection", ("request",), {"holder::api::McpProjectNotFound": 404}),
+                ("revoke_mcp_connection", ("connection_id",), {}),
+            )
+        },
         "authorize_google_drive_location": BoundaryBinding(
             handler="holder::api::post_locations_location_id_oauth_google_drive_authorize",
             header="api/GoogleDriveOAuth.h",

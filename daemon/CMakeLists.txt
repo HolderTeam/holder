@@ -477,6 +477,7 @@ add_executable(holderd
   src/llm/RunnerRegistry.cpp
   src/api/HttpServer.cpp
   src/api/McpAssets.cpp
+  src/api/McpConnections.cpp
   src/api/McpCreation.cpp
   src/api/McpEndpoint.cpp
   src/api/ProjectLookups.cpp
@@ -807,6 +808,7 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp
   ${HOLDER_CLI_DIR}/src/commands/history.cpp
   ${HOLDER_CLI_DIR}/src/commands/me.cpp
+  ${HOLDER_CLI_DIR}/src/commands/mcp.cpp
   ${HOLDER_CLI_DIR}/src/commands/links.cpp
   ${HOLDER_CLI_DIR}/src/commands/milestones.cpp
   ${HOLDER_CLI_DIR}/src/commands/project.cpp

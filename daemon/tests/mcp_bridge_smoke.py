@@ -19,6 +19,7 @@ from urllib.request import Request, urlopen
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("daemon", type=Path)
 parser.add_argument("bridge", type=Path)
+parser.add_argument("--cli", type=Path, help="also exercise named connections with holderctl")
 parser.add_argument("--ollama", metavar="MODEL", help="run only the live local model check")
 options = parser.parse_args()
 if options.ollama is not None and not __debug__:
@@ -57,9 +58,12 @@ def shutdown(process):
 
 
 @contextlib.contextmanager
-def bridge(port, env):
+def bridge(port, env, *, named=False):
+    args = [] if port is None else ["--port", str(port)]
+    if named:
+        args = ["--connection"]
     with subprocess.Popen(
-        [str(BRIDGE)] if port is None else [str(BRIDGE), "--port", str(port)],
+        [str(BRIDGE), *args],
         env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     ) as process:
         try:
@@ -933,6 +937,36 @@ def running_daemon(root, env):
             daemon.wait(timeout=10)
 
 
+def test_named_connection(env, card, meta):
+    def cli(*args, success=True):
+        completed = subprocess.run([str(options.cli), "mcp", *args, "--json"], env=env,
+                                   capture_output=True, timeout=5)
+        assert (completed.returncode == 0) == success, completed.stderr
+        if success:
+            return json.loads(completed.stdout)["data"]
+
+    cli("grant", "Desk", "--project", PROJECT, "--minutes", "0", success=False)
+    cli("grant", "Desk", "--project", PROJECT, "--minutes", "5", "--until-revoked", success=False)
+    assert cli("list") == {"connections": []}
+    issued = cli("grant", "Desk", "--project", PROJECT)
+    summary = issued["connection"]
+    assert summary["expires_at"] - summary["created_at"] == 7200
+    assert cli("list") == {"connections": [summary]}
+    # Explicit named mode must never fall back to the default cross-project credential.
+    missing = subprocess.run([str(BRIDGE), "--connection"], env=env, capture_output=True, timeout=5)
+    assert missing.returncode == 2 and not missing.stdout
+    with bridge(None, dict(env, HOLDER_MCP_TOKEN=issued["token"]), named=True) as client:
+        send(client, "tools/call", 1, _meta=meta, name="get_card", arguments={"card_id": card["card_id"]})
+        assert result(client, 1)["structuredContent"]["data"]["content"] == "Private"
+        assert cli("revoke", summary["connection_id"]) == {"connections": []}
+        send(client, "tools/call", 2, _meta=meta, name="get_card", arguments={"card_id": card["card_id"]})
+        assert receive(client)["error"]["code"] == -32000
+        shutdown(client)
+    permanent = cli("grant", "Library", "--project", PROJECT, "--until-revoked")
+    assert permanent["connection"]["expires_at"] is None
+    return permanent
+
+
 def test_default_daemon(root):
     root.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.startswith("HOLDER_MCP_")}
@@ -983,6 +1017,9 @@ def test_default_daemon(root):
             assert allow(PROJECT, None) == access(False)
             assert allow(None, True) == access(True)
             assert allow(PROJECT, False) == access(True, (PROJECT, False))
+            if options.cli:
+                permanent = test_named_connection(env, card, meta)
+                assert rest("/ai/project-access") == access(True, (PROJECT, False))
             for auth in ("plan", "api_key"):
                 try:
                     rest("/ai/runs", {"prompt": "test", "provider": "chadjeopardy",
@@ -1009,10 +1046,27 @@ def test_default_daemon(root):
             shutdown(process)
     with running_daemon(root, dict(env, HOLDER_MCP_USE_DAEMON_AUTH="0")) as disabled:
         assert "mcp_read_only" not in disabled
+        if options.cli:
+            blocked = subprocess.run([str(options.cli), "mcp", "grant", "Desk", "--project", PROJECT],
+                                     capture_output=True, env=env, timeout=5)
+            assert blocked.returncode != 0 and not blocked.stdout
+            with bridge(disabled["port"], dict(env, HOLDER_MCP_TOKEN=permanent["token"])) as client:
+                send(client, "tools/list", 1, _meta=meta)
+                assert receive(client)["error"]["code"] == -32000
+                shutdown(client)
         with bridge(disabled["port"], dict(env, HOLDER_MCP_TOKEN=disabled["auth_token"])) as process:
             send(process, "tools/list", 1, _meta=meta)
             assert receive(process)["error"]["code"] == -32000
             shutdown(process)
+
+    if options.cli:
+        with running_daemon(root, env):
+            with bridge(None, dict(env, HOLDER_MCP_TOKEN=permanent["token"]), named=True) as client:
+                send(client, "tools/call", 1, _meta=meta, name="get_card", arguments={"card_id": card["card_id"]})
+                assert result(client, 1)["structuredContent"]["data"]["content"] == "Private"
+                shutdown(client)
+            listing = subprocess.check_output([str(options.cli), "mcp", "list"], env=env, timeout=5)
+            assert b"Library" in listing and b"until revoked" in listing and b"holder_mcp_" not in listing
 
 
 def test_daemon(root, *, allow_writes, full=False, owner=False):

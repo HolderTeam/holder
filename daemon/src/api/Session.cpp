@@ -39,6 +39,20 @@ constexpr std::size_t request_target_limit = std::size_t{128} * 1024;
 constexpr std::size_t request_header_limit = std::size_t{16} * 1024;
 constexpr std::size_t request_line_limit = request_target_limit + 64;
 
+// The management API is only available to the local owner. In particular, a script's
+// run key must not be able to issue a token that lasts beyond the end of the run.
+McpConnections* owner_connections(
+    const GeneratedRequest& request,
+    const mcp::Access* endpoint,
+    const std::string& owner_token
+) {
+  if (!endpoint || !endpoint->select_project || !endpoint->connections ||
+      request.count(http::field::origin) || request.count(http::field::authorization) != 1 ||
+      !support::is_authorized_bearer(request, owner_token))
+    return nullptr;
+  return endpoint->connections;
+}
+
 std::size_t request_body_limit(std::string_view method, std::string_view target) {
   constexpr std::string_view projects_prefix = "/projects/";
   const auto path = target.substr(0, target.find('?'));
@@ -538,7 +552,8 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  device_invitations_,
                  script_python_,
                  nudge_wording_,
-                 tag_assignments_
+                 tag_assignments_,
+                 owner_connections(req_, mcp_access_, auth_token_)
              )) {
     // Generated, or a 405 for a declared path with another method. A stream the generated
     // route has checked is written here, on this request's socket.

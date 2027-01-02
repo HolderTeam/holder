@@ -18,6 +18,7 @@ struct Access {
   std::string agent_name = "local-agent";
   bool full_project_access = false;
   bool select_project = false; // Default local read-only access with the REST credential.
+  McpConnections* connections = nullptr; // Only available on the default loopback endpoint.
 };
 
 GeneratedResponse handle(

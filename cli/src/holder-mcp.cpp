@@ -348,16 +348,19 @@ int run(tcp::endpoint endpoint, std::string token) {
 } // namespace
 
 int main(int argc, char** argv) {
-  constexpr auto usage = "Usage: holder-mcp [--port <port> [--bind <loopback-address>]]\n"
-                         "With no options, connect to the local read-only daemon.\n"
-                         "For an explicit port, set HOLDER_MCP_TOKEN.\n";
+  constexpr auto usage =
+      "Usage: holder-mcp [--connection | --port <port> [--bind <loopback-address>]]\n"
+      "With no options, connect to the local read-only daemon.\n"
+      "For --connection, set HOLDER_MCP_TOKEN to a named connection token.\n"
+      "For an explicit port, set HOLDER_MCP_TOKEN.\n";
   if (argc == 2 && std::string_view(argv[1]) == "--help") {
     std::cerr << usage;
     return 0;
   }
   unsigned short port = 0;
   std::string address = "127.0.0.1";
-  for (int index = 1; index < argc; ++index) {
+  const bool named = argc == 2 && std::string_view(argv[1]) == "--connection";
+  for (int index = 1; !named && index < argc; ++index) {
     const std::string_view flag = argv[index];
     if (flag == "--port" && index + 1 < argc) {
       const std::string_view value = argv[++index];
@@ -374,7 +377,11 @@ int main(int argc, char** argv) {
   std::string credential = token ? token : "";
   // Never send the daemon credential to a caller-supplied address or port, or silently
   // exchange a delegated token for owner access.
-  if (argc == 1 && !token) {
+  if (named && !credential.starts_with("holder_mcp_")) {
+    std::cerr << usage;
+    return 2;
+  }
+  if (named || (argc == 1 && !token)) {
     try {
       const auto local = holder::cli::read_secure_daemon_connection(
           holder::core::Paths::resolve("holder")
@@ -385,7 +392,7 @@ int main(int argc, char** argv) {
       }
       address = local.bind;
       port = static_cast<unsigned short>(local.port);
-      credential = local.token;
+      if (!named) credential = local.token;
     } catch (const std::exception&) {
       std::cerr << "holder-mcp: could not read the running daemon's local connection details.\n";
       return 2;

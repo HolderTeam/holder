@@ -14,6 +14,7 @@ DECLARATION_ORDER = (
     "cards.models",
     "cards.errors",
     "daemon.models",
+    "daemon.connections",
     "events.models",
     "git.models",
     "history.models",

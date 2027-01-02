@@ -136,6 +136,7 @@ struct Context {
   scripts::PythonInstall* script_python;
   holder::ai::NudgeWording* nudge_wording;
   TagAssignments* tag_assignments;
+  McpConnections* mcp_connections;
   // The request's Host header: where the caller reached this daemon.
   std::optional<std::string> host;
   // The request's connection, for a route that streams as it runs.
@@ -271,7 +272,8 @@ bool dispatch_generated_routes(
     home::DeviceInvitations* device_invitations,
     scripts::PythonInstall* script_python,
     holder::ai::NudgeWording* nudge_wording,
-    TagAssignments* tag_assignments
+    TagAssignments* tag_assignments,
+    McpConnections* mcp_connections
 ) {
   const auto target = req.target();
   std::optional<support::RequestSocket> request_socket;
@@ -293,6 +295,7 @@ bool dispatch_generated_routes(
       script_python,
       nudge_wording,
       tag_assignments,
+      mcp_connections,
       req.count(http::field::host) > 0
           ? std::optional<std::string>(std::string(req[http::field::host]))
           : std::nullopt,

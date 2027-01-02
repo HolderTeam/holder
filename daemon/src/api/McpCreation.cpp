@@ -1,11 +1,9 @@
 #include "api/McpCreation.h"
 
+#include "api/McpDigest.h"
 #include "platform/Tx.h"
 
-#include <openssl/sha.h>
-
 #include <algorithm>
-#include <array>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -17,22 +15,7 @@ namespace {
 
 using nlohmann::json;
 
-std::string digest(const json& value) {
-  const auto text = value.dump();
-  std::array<unsigned char, SHA256_DIGEST_LENGTH> bytes{};
-  if (SHA256(reinterpret_cast<const unsigned char*>(text.data()), text.size(), bytes.data()) ==
-      nullptr) {
-    throw std::runtime_error("Could not hash the MCP creation request.");
-  }
-  std::string hex;
-  hex.reserve(bytes.size() * 2);
-  constexpr auto digits = "0123456789abcdef";
-  for (const auto byte : bytes) {
-    hex += digits[byte >> 4];
-    hex += digits[byte & 15];
-  }
-  return hex;
-}
+std::string digest(const json& value) { return sha256_hex(value.dump()); }
 
 class Statement {
  public:

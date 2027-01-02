@@ -211,6 +211,7 @@ add_executable(holder_daemon_tests
   ../src/llm/RunnerRegistry.cpp
   ../src/api/HttpServer.cpp
   ../src/api/McpAssets.cpp
+  ../src/api/McpConnections.cpp
   ../src/api/McpCreation.cpp
   ../src/api/McpEndpoint.cpp
   ../src/api/ProjectLookups.cpp
@@ -463,7 +464,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_test(NAME holder_mcp_stdio
     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mcp_bridge_smoke.py"
-      $<TARGET_FILE:holderd> $<TARGET_FILE:holder-mcp>)
+      $<TARGET_FILE:holderd> $<TARGET_FILE:holder-mcp> --cli $<TARGET_FILE:holderctl>)
   set_tests_properties(holder_mcp_stdio PROPERTIES TIMEOUT 60)
 endif()
 

@@ -55,6 +55,7 @@ struct RequestSocket;
 namespace holder::api {
 class TranslationPreviewJobs;
 class TagAssignments;
+class McpConnections;
 struct HomeToJoin {
   std::string address{};
   std::string server{};
@@ -1103,6 +1104,30 @@ struct ByeResponse {
   bool ok{};
 };
 
+struct McpConnection {
+  std::string connection_id{};
+  std::string name{};
+  std::string project_id{};
+  std::string access{};
+  long long created_at{};
+  std::optional<long long> expires_at{};
+};
+
+struct McpConnectionList {
+  std::vector<holder::api::McpConnection> connections{};
+};
+
+struct NewMcpConnection {
+  std::string name{};
+  std::string project_id{};
+  std::optional<long long> expires_in_seconds{};
+};
+
+struct IssuedMcpConnection {
+  holder::api::McpConnection connection{};
+  std::string token{};
+};
+
 struct GoogleDriveAuthorization {
   std::string authorization_url{};
 };
@@ -1867,6 +1892,19 @@ holder::api::HealthResponse get_health(
 );
 
 holder::api::ByeResponse say_goodbye();
+
+holder::api::McpConnectionList list_mcp_connections(holder::api::McpConnections* mcp_connections);
+
+holder::api::IssuedMcpConnection create_mcp_connection(
+    holder::platform::Db& db,
+    holder::api::McpConnections* mcp_connections,
+    holder::api::NewMcpConnection request
+);
+
+holder::api::McpConnectionList revoke_mcp_connection(
+    holder::api::McpConnections* mcp_connections,
+    std::string connection_id
+);
 
 holder::api::GoogleDriveAuthorizeResponse post_locations_location_id_oauth_google_drive_authorize(
     holder::platform::Db& db,

@@ -20,6 +20,14 @@ to generate IDs with no embedded timestamp. Existing projects keep their recorde
 With Holder running, use `holder-mcp` as your MCP client's stdio command.
 Default access is local and read-only. Use `holderctl projects` to find IDs.
 
+To give a client read access to just one project, use
+`holderctl mcp grant "Research assistant" --project PROJECT_ID --minutes 30`.
+Configure `holder-mcp --connection` with the returned secret in its
+`HOLDER_MCP_TOKEN` environment variable. Use `holderctl mcp list` to see
+active grants and `holderctl mcp revoke CONNECTION_ID` to end one.
+The client chooses where to send the data it reads. See
+[named connections](../daemon/docs/mcp.md#named-connections) for details.
+
 When you explicitly choose a cloud provider, `--project` lets it request
 relevant card contents, names, meetings, promises, milestones, attachment
 names and the dates and types of card changes from that project. Lookups

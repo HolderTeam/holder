@@ -2,6 +2,7 @@
 
 #include "McpToolsJson.h"
 #include "api/McpAssets.h"
+#include "api/McpConnections.h"
 #include "api/McpCreation.h"
 #include "api/generated/McpBindings.h"
 #include "api/support/AssetImportJobs.h"
@@ -63,12 +64,28 @@ bool valid_host(const GeneratedRequest& request, boost::asio::ip::tcp::socket& s
          (local.port() == 80 && (authority == host || authority == "localhost"));
 }
 
-bool authorized(const GeneratedRequest& request, const Access& access) {
+std::optional<Access> authorize(const GeneratedRequest& request, const Access& endpoint) {
   auto bearer = header(request, "Authorization");
-  if (!bearer.starts_with("Bearer ") || access.token.empty()) return false;
+  if (!bearer.starts_with("Bearer ") || endpoint.token.empty()) return {};
   bearer.remove_prefix(7);
-  return bearer.size() == access.token.size() &&
-         CRYPTO_memcmp(bearer.data(), access.token.data(), bearer.size()) == 0;
+  if (bearer.size() == endpoint.token.size() &&
+      CRYPTO_memcmp(bearer.data(), endpoint.token.data(), bearer.size()) == 0)
+    return endpoint;
+  if (!endpoint.select_project || !endpoint.connections) return {};
+  try {
+    const auto grant = endpoint.connections->authenticate(bearer);
+    if (!grant) return {};
+    // Start with the permissions of a dedicated read-only token. In particular, never
+    // inherit the local bridge's ability to select a different project.
+    return Access{
+        .token = {},
+        .project_id = grant->project_id,
+        .server_version = endpoint.server_version,
+        .agent_name = grant->name
+    };
+  } catch (const std::exception&) {
+    return {};
+  }
 }
 
 } // namespace
@@ -343,7 +360,7 @@ json call_tool(
 GeneratedResponse handle(
     const GeneratedRequest& request,
     boost::asio::ip::tcp::socket& socket,
-    const Access& access,
+    const Access& endpoint,
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
     holder::privacy::SecretStore* secret_store,
@@ -352,12 +369,14 @@ GeneratedResponse handle(
   if (!valid_host(request, socket) || request.count(http::field::origin) != 0) {
     return error(http::status::forbidden, nullptr, -32600, "MCP requires a local client.");
   }
-  if (!authorized(request, access)) {
+  const auto authorized = authorize(request, endpoint);
+  if (!authorized) {
     auto response =
         error(http::status::unauthorized, nullptr, -32600, "Missing or invalid MCP token.");
     response.set(http::field::www_authenticate, "Bearer");
     return response;
   }
+  const auto& access = *authorized;
   if (request.method() != http::verb::post) {
     auto response = error(http::status::method_not_allowed, nullptr, -32600, "Use POST for MCP.");
     response.set(http::field::allow, "POST");

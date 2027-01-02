@@ -108,6 +108,9 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `get_ping` | `GET /ping` | `holder::api::get_ping` |  |
 | `get_health` | `GET /health` | `holder::api::get_health` | db, started_at |
 | `post_bye` | `POST /bye` | `holder::api::say_goodbye` |  |
+| `list_mcp_connections` | `GET /mcp/connections` | `holder::api::list_mcp_connections` | mcp_connections |
+| `create_mcp_connection` | `POST /mcp/connections` | `holder::api::create_mcp_connection` | db, mcp_connections |
+| `revoke_mcp_connection` | `DELETE /mcp/connections/{connection_id}` | `holder::api::revoke_mcp_connection` | mcp_connections |
 | `authorize_google_drive_location` | `POST /locations/{location_id}/oauth/google-drive/authorize` | `holder::api::post_locations_location_id_oauth_google_drive_authorize` | db, host |
 | `finish_google_drive_location` | `GET /locations/{location_id}/oauth/google-drive/callback` | `holder::api::get_locations_location_id_oauth_google_drive_callback` | db, secret_store, git_ops, host |
 | `get_resource_asset_content` | `GET /resources/{resource_id}/assets/{asset_id}/content` | `holder::api::get_resources_resource_id_assets_asset_id_content` | db, secret_store, git_ops, uuid_v4 |

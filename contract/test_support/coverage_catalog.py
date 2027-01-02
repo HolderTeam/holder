@@ -60,6 +60,14 @@ STORAGE_NATIVE = [
 # Transport, test file, scenario. These links describe native coverage independently
 # of the Python conformance run and do not imply that a native test ran in that job.
 NATIVE = {
+    **{
+        name: (
+            "HTTP",
+            "daemon/tests/HttpMcp_test.cpp",
+            "Named MCP connections are local, read-only and independently revocable",
+        )
+        for name in ("list_mcp_connections", "create_mcp_connection", "revoke_mcp_connection")
+    },
     "list_project_history": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Refresh the author of a saved commit after a preferred name or claim changes on another device",

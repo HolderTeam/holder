@@ -6,8 +6,10 @@
 #include "ai/AiThreadDurability.h"
 #include "ai/AiThreadStateDurability.h"
 #include "api/HttpServer.h"
+#include "api/McpConnections.h"
 #include "api/TranslationPreviewJobs.h"
 #include "api/support/CloudQuota.h"
+#include "api/support/Time.h"
 #include "app/Bootstrap.h"
 #include "app/RuntimeGuards.h"
 #include "capi/Context.h"
@@ -484,6 +486,10 @@ int run_daemon(int argc, char* argv[]) {
   info.api_version = CARD_SERVER_API_VERSION;
   info.server_version = CARD_SERVER_VERSION;
   info.auth_token = holder::core::generate_auth_token();
+  holder::api::McpConnections connections(
+      paths.server_dir() / "mcp-connections.json",
+      holder::api::support::now_epoch_seconds
+  );
   if (use_daemon_auth) {
     mcp_access->token = info.auth_token;
   } else if (!mcp_access && !mcp_owner && boost::asio::ip::make_address(bind).is_loopback()) {
@@ -493,7 +499,8 @@ int run_daemon(int argc, char* argv[]) {
         .token = info.auth_token,
         .project_id = {},
         .server_version = CARD_SERVER_VERSION,
-        .select_project = true
+        .select_project = true,
+        .connections = &connections
     };
   }
   info.idle_exit_seconds = idle_exit_seconds;

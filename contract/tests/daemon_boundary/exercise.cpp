@@ -609,6 +609,12 @@ api_runtime::host_value get_locations_location_id_oauth_google_drive_callback(
   return {400, std::string("HTML page")};
 }
 
+McpConnectionList list_mcp_connections(McpConnections*) { return {}; }
+IssuedMcpConnection create_mcp_connection(holder::platform::Db&, McpConnections*, NewMcpConnection) {
+    throw McpUnavailable("No MCP.");
+}
+McpConnectionList revoke_mcp_connection(McpConnections*, std::string) { return {}; }
+
 ByeResponse say_goodbye() { return {true}; }
 
 HealthResponse get_health(holder::platform::Db&, std::chrono::steady_clock::time_point started_at) {
@@ -856,6 +862,7 @@ int main() {
     holder::scripts::PythonInstall* script_python = nullptr;
     holder::ai::NudgeWording* nudge_wording = nullptr;
     holder::api::TagAssignments* tag_assignments = nullptr;
+    holder::api::McpConnections* mcp_connections = nullptr;
   } context;
   const auto github = [&](const char* method, const char* target, const char* body = "") {
     const auto answered = daemon_http::dispatch(method, target, body, context);
