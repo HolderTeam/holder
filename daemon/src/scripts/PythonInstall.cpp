@@ -169,6 +169,11 @@ PythonInstall::PythonInstall(fs::path root, const PythonBuild& build, Download d
       build_(build),
       download_(std::move(download)),
       run_(std::move(run)) {
+  // Left behind if Holder was killed, or the power went, halfway.
+  for (const auto* leftover : {"installing", "removed"}) {
+    std::error_code error;
+    if (fs::exists(root_ / leftover, error)) remove_folder(root_ / leftover);
+  }
   if (!build_.url) {
     status_ = "unsupported";
   } else if (is_complete(root_ / "python")) {

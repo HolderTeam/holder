@@ -146,6 +146,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private bool sidebar_visible = true; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private int last_sidebar_position = WindowGeometry.DEFAULT_SIDEBAR_WIDTH; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private WindowCloseGuard close_guard; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private bool script_close_failed = false;
 
     private uint applying_state_depth = 0; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private uint rendered_sidebar_data_version = uint.MAX; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -435,6 +436,10 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox.resources_card_open_requested.connect(() => { place_visit.choose_card(); });
         toolbox.milestones_card_open_requested.connect(() => { place_visit.choose_card(); });
         toolbox.history_card_open_requested.connect(() => { place_visit.choose_card(); });
+        toolbox.python_requested.connect(() => {
+            show_preferences_dialog().show_category(workspace.scripts.page.name);
+            workspace.scripts.install();
+        });
         sidebar.project_settings_requested.connect((project_id) => { show_project_settings(project_id); });
         sidebar.card_print_requested.connect((card_id) => { print_card.begin(card_id); });
         sidebar.card_email_requested.connect((card_id) => { send_card_as_email.begin(card_id); });
@@ -746,6 +751,13 @@ public class MainWindow : Adw.ApplicationWindow {
         var safety_line = new SafetyLine(sync_overview);
         safety_line.set_up_requested.connect(() => { show_keep_safe(); });
         safety_line.recovery_file_requested.connect(save_home_recovery_file);
+        var running_line = new RunningLine(toolbox.scripts_tool.runs);
+        toolbox.scripts_tool.on_show_changed.connect(() => { running_line.on_show = toolbox.scripts_tool.on_show; });
+        editor_buffer.bind_property("style-scheme", toolbox.scripts_tool.code_buffer, "style-scheme",
+                                    BindingFlags.SYNC_CREATE);
+        running_line.show_requested.connect(show_running_script);
+        workspace.footer.append(running_line);
+        toolbox.scripts_tool.cards_changed.connect((project_id) => { show_what_script_changed.begin(project_id); });
         workspace.footer.append(safety_line);
         guided_setup.changed.connect(guided_setup_moved);
         // The daemon doesn't announce its own syncs.
@@ -1093,6 +1105,11 @@ public class MainWindow : Adw.ApplicationWindow {
             open_chat_search_result.begin((!) result, serial);
             return;
         }
+        if (result != null && ((!) result).card_type == "script") {
+            workspace.show_place("scripts");
+            toolbox.scripts_tool.open_script(((!) result).card_id);
+            return;
+        }
         selection_intent_orchestrator.on_search_result_activation.begin(position);
     }
 
@@ -1283,7 +1300,42 @@ public class MainWindow : Adw.ApplicationWindow {
         show_error(title_text, details);
     }
 
+    private void show_running_script(ScriptRuns.Running running) {
+        for (uint i = 0; i < project_selection.get_n_items(); i++) {
+            var project = project_selection.get_item(i) as Project;
+            if (project != null && ((!) project).project_id == running.project_id) project_selection.set_selected(i);
+        }
+        workspace.show_place("scripts");
+        toolbox.scripts_tool.open_script(running.card_id);
+    }
+
+    private async void show_what_script_changed(string project_id) {
+        if (controller.selected_project_id() != project_id) return;
+        if (!(yield controller.reload_selected_project_cards_data())) return;
+        var open = controller.get_current_card();
+        var api = controller.get_api_client();
+        if (open == null || api == null) return;
+        try {
+            var now = yield ((!) api).get_card(((!) open).project_id, ((!) open).card_id);
+            if (now.revision != ((!) open).revision) yield controller.refresh_ai_cards(project_id, now.card_id);
+        } catch (Error e) {
+            // In the trash now, perhaps. The list shows that.
+        }
+    }
+
+    // A script's code is saved on its own page, not by the editor.
+    private bool save_script_first() {
+        if (script_close_failed || !toolbox.scripts_tool.unsaved) return false;
+        toolbox.scripts_tool.save_code.begin((_, result) => {
+            script_close_failed = !toolbox.scripts_tool.save_code.end(result);
+            if (script_close_failed) add_toast("The script isn't saved. Close again to quit without the changes.");
+            else close();
+        });
+        return true;
+    }
+
     internal bool on_window_close_requested() {
+        if (save_script_first()) return true;
         // A hidden window has no size to remember.
         if (get_visible()) persist_window_state();
         var decision = close_guard.request_close();

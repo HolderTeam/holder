@@ -107,3 +107,15 @@ def test_cards_carry_their_type_and_prompt(native, tmp_path):
         assert found["card_type"] == "ai"
         exported = session.export_project_records(project_id)
         assert {card["card_id"] for card in exported["cards"]} == {plain, asked}
+
+
+def test_workspace_makes_and_lists_scripts(native, tmp_path):
+    with open_workspace(tmp_path / "workspace") as session:
+        project = session.create_plain_project(name="Garden")["project_id"]
+        cards = session.card_operations
+        cards.create_card(project, {"title": "Soil"})
+        cards.create_card(project, {"title": "Water", "card_type": "script"})
+        assert [card["title"] for card in cards.list_cards(project)["items"]] == ["Soil"]
+        assert [card["title"] for card in cards.list_cards(project, card_type="script")["items"]] == ["Water"]
+        with pytest.raises(ValueError):
+            cards.create_card(project, {"title": "Odd", "card_type": "ai"})

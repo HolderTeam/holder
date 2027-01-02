@@ -24,7 +24,7 @@ namespace holder::home {
 class DeviceInvitations;
 }
 namespace holder::scripts {
-class PythonInstall;
+class Scripts;
 }
 
 namespace holder::platform {
@@ -83,7 +83,7 @@ bool dispatch_generated_routes(
     auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
     github::GitHubSharing* github_sharing = nullptr,
     home::DeviceInvitations* device_invitations = nullptr,
-    scripts::PythonInstall* script_python = nullptr,
+    scripts::Scripts* scripts = nullptr,
     holder::ai::NudgeWording* nudge_wording = nullptr,
     TagAssignments* tag_assignments = nullptr
 );

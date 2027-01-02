@@ -1,3 +1,4 @@
+#include "http_test_helpers.h"
 #include "llm/OwnedProcess.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -8,6 +9,8 @@
 #include <csignal>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <sys/wait.h>
@@ -118,6 +121,39 @@ TEST_CASE("A program outlives the thread that had it started", "[llm]") {
   std::this_thread::sleep_for(200ms);
   CHECK(runs(it));
   CHECK(runs(child));
+}
+
+TEST_CASE("What a program prints is kept, and how it ended is told", "[llm]") {
+  const auto folder = holder::test::make_temp_dir();
+  std::promise<int> ended;
+  auto code = ended.get_future();
+  holder::llm::ProcessSetup setup;
+  setup.output = folder / "output.txt";
+  setup.folder = folder;
+  setup.environment = {{"HOLDER_TEST_WORD", "hello"}};
+  setup.ended = [&](int exit_code) {
+    ended.set_value(exit_code);
+  };
+  const auto said = [&] {
+    std::ifstream file(setup.output);
+    return std::string(std::istreambuf_iterator<char>(file), {});
+  };
+  SECTION("by itself") {
+    const OwnedProcess
+        owned("/bin/sh", {"-c", "echo $HOLDER_TEST_WORD; echo oops >&2; pwd; exit 3"}, 3s, setup);
+    REQUIRE(code.wait_for(10s) == std::future_status::ready);
+    CHECK(code.get() == 3);
+    CHECK(said() == "hello\noops\n" + std::filesystem::canonical(folder).string() + "\n");
+  }
+  SECTION("when it's asked to end") {
+    OwnedProcess owned("/bin/sh", {"-c", "echo started; sleep 60"}, 3s, setup);
+    for (int i = 0; i < 500 && said().empty(); ++i)
+      std::this_thread::sleep_for(10ms);
+    owned.end();
+    REQUIRE(code.wait_for(10s) == std::future_status::ready);
+    CHECK(code.get() != 0);
+    CHECK(said() == "started\n");
+  }
 }
 
 TEST_CASE("A program that isn't there can't be started", "[llm]") {

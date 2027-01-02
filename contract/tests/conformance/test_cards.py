@@ -211,6 +211,15 @@ class Cards(RuleBasedStateMachine):
     def is_live(self, card_id: str | None, project: str) -> bool:
         return self.in_project(card_id, project) and card_id not in self.deleted
 
+    # The main views show plain cards. Scripts have a list of their own.
+    @staticmethod
+    def listed(card: dict) -> bool:
+        return card["card_type"] is None
+
+    def hides(self, parent: str | None, listed: bool) -> bool:
+        """Whether a listed card under parent would be out of sight, as parent isn't listed itself."""
+        return listed and parent in self.cards and not self.listed(self.cards[parent])
+
     def values(self) -> Values:
         """Strategies whose IDs are mostly of things that exist."""
         def mostly(known: st.SearchStrategy, name: str) -> st.SearchStrategy:
@@ -284,7 +293,8 @@ class Cards(RuleBasedStateMachine):
         for _ in range(count):
             card = data.draw(self.values().record("NewCard"))
             project = data.draw(st.sampled_from(self.projects))
-            live = [c["card_id"] for c in self.live(project)]
+            plain = card.get("card_type", "plain") == "plain"
+            live = [c["card_id"] for c in self.live(project) if not self.hides(c["card_id"], plain)]
             card["parent_card_id"] = data.draw(st.none() | st.sampled_from(live)) if live else None
             self.create(project, card, data)
         for card in data.draw(st.lists(st.sampled_from(self.live()), max_size=4)) if self.live() else []:
@@ -303,9 +313,12 @@ class Cards(RuleBasedStateMachine):
         if data.draw(st.booleans()):
             card["content"] = card.get("content", "") + " #" + data.draw(st.sampled_from(TAG_POOL))
         parent = card.get("parent_card_id")
+        plain = card.get("card_type", "plain") == "plain"
         kinds = set()
         if project not in self.projects or (parent is not None and not self.is_live(parent, project)):
             kinds.add("NotFound")
+        elif self.hides(parent, plain):
+            kinds.add("InvalidArgument")
         before = int(time.time())
         created = self.expect("create_card", kinds, {"project_id": project, "card": card})
         after = int(time.time())
@@ -313,6 +326,7 @@ class Cards(RuleBasedStateMachine):
             return
         self.conforms("create_card", created)
         assert created["project_id"] == project
+        assert created["card_type"] == (None if plain else card["card_type"])
         assert created["title"] == card["title"]
         assert created["content"] == card.get("content", "")
         assert created["written_by_ai"] == card.get("written_by_ai", False)
@@ -398,7 +412,7 @@ class Cards(RuleBasedStateMachine):
             cursor = page["next_cursor"]
             if cursor is None:
                 break
-        assert seen == [c["card_id"] for c in self.ordered(self.live(project), order)]
+        assert seen == [c["card_id"] for c in self.ordered(filter(self.listed, self.live(project)), order)]
         event(f"paged through {min(len(seen), 5)}{'+' if len(seen) >= 5 else ''} cards")
 
     # ---- the hierarchy ------------------------------------------------------------------------
@@ -469,7 +483,7 @@ class Cards(RuleBasedStateMachine):
         new_parent = parent not in (..., None)
         if not self.is_live(card_id, project) or (new_parent and not self.is_live(parent, project)):
             kinds.add("NotFound")
-        elif parent not in (..., None) and self.under(parent, card_id):
+        elif new_parent and (self.under(parent, card_id) or self.hides(parent, self.listed(self.cards[card_id]))):
             kinds.add("InvalidMove")
         before = int(time.time())
         updated = self.expect("update_card", kinds, {"project_id": project, "card_id": card_id, "update": update})
@@ -603,11 +617,21 @@ class Cards(RuleBasedStateMachine):
                 kinds.add("InvalidMove")
             else:
                 parent = self.cards[up]["parent_card_id"]
+        if live and not kinds and self.hides(parent, self.listed(self.cards[card_id])):
+            kinds.add("InvalidMove")
         expected = None
         if not kinds:
+            # It moves past the cards that are shown beside it: listed ones, or others of its type.
+            def beside(other):
+                one, two = self.cards[card_id], self.cards[other]
+                return self.listed(two) if self.listed(one) else one["card_type"] == two["card_type"]
+
             destination = [c for c in self.siblings(parent, project) if c != card_id]
             current = self.siblings(self.cards[card_id]["parent_card_id"], project)
-            if intent in ("into", "to_end", "up_level"):
+            if intent in ("to_start", "to_end") and parent == self.cards[card_id]["parent_card_id"] \
+                    and not any(map(beside, destination)):
+                expected = current  # nothing to go past
+            elif intent in ("into", "to_end", "up_level"):
                 expected = destination + [card_id]
             elif intent == "to_start":
                 expected = [card_id] + destination
@@ -617,10 +641,10 @@ class Cards(RuleBasedStateMachine):
             elif parent != self.cards[card_id]["parent_card_id"]:
                 parent, expected = self.cards[card_id]["parent_card_id"], current  # nothing to swap with
             else:
-                expected, i = list(current), current.index(card_id)
-                j = i - 1 if intent == "left" else i + 1
-                if 0 <= j < len(expected):
-                    expected[i], expected[j] = expected[j], expected[i]
+                i = current.index(card_id)
+                passed = reversed(range(i)) if intent == "left" else range(i + 1, len(current))
+                j = next((j for j in passed if beside(current[j])), None)
+                expected = current if j is None else destination[:j] + [card_id] + destination[j:]
         moved = self.expect("move_card", kinds, {"project_id": project, "card_id": card_id, "move": move})
         if moved is None:
             return
@@ -980,7 +1004,7 @@ class Cards(RuleBasedStateMachine):
             # Milestones only: no cards, however many were made or changed in the window.
             assert calendar["created_cards"] == [] and calendar["updated_cards"] == []
             return
-        cards = self.live(project)
+        cards = [c for c in self.live(project) if self.listed(c)]
         assert calendar["created_cards"] == [
             {name: c[name] for name in METADATA}
             for c in sorted(cards, key=lambda c: (c["created_at"], c["card_id"])) if first <= c["created_at"] <= last]
@@ -1315,7 +1339,7 @@ class Cards(RuleBasedStateMachine):
             record = {k: v for k, v in item.items() if k not in ("card_count", "root_card_count")}
             assert record == self.project_records[item["project_id"]]
             if counts:
-                live = self.live(item["project_id"])
+                live = [c for c in self.live(item["project_id"]) if self.listed(c)]
                 assert item["card_count"] == len(live)
                 assert item["root_card_count"] == sum(1 for c in live if c["parent_card_id"] is None)
             else:
@@ -1515,9 +1539,13 @@ class Cards(RuleBasedStateMachine):
             return None
         self.conforms("list_cards", page)
 
-        # Every card here is a plain one: nothing makes AI cards or threads yet.
+        def of_type(card):
+            if card_type is None:
+                return tag is not None or self.listed(card)  # Somebody gave a card its tags, so they show all of them.
+            return card_type == "any" or card["card_type"] == card_type
+
         matching = [c for c in self.live(arguments["project_id"])
-                    if card_type in (None, "any") and (tag is None or tag.lower() in c["tags"])
+                    if of_type(c) and (tag is None or tag.lower() in c["tags"])
                     and (parent is None or c["parent_card_id"] == (None if parent == "roots" else parent))]
         matching = self.ordered(matching, order)
         if cursor is not None:
@@ -1530,7 +1558,8 @@ class Cards(RuleBasedStateMachine):
             if include_content:
                 item["content"] = card["content"]
             if arguments.get("include_child_count", False):
-                item["child_count"] = sum(1 for c in self.live() if c["parent_card_id"] == card["card_id"])
+                item["child_count"] = sum(1 for c in self.live() if c["parent_card_id"] == card["card_id"]
+                                          and (card_type is not None or self.listed(c)))
             expected.append(item)
         for item in page["items"]:
             assert ("revision" in item) == include_content

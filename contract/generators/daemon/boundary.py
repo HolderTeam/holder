@@ -33,7 +33,7 @@ CppName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z_][A-Za-z_0-9]*(::[
 Header = Annotated[str, StringConstraints(pattern=r"^api/[A-Za-z_0-9/]+\.h$")]
 Service = Literal[
     "db", "secret_store", "git_ops", "uuid_v4", "events", "started_at", "host", "fts", "registry", "socket",
-    "translation_jobs", "provider_sessions", "github_sharing", "device_invitations", "script_python",
+    "translation_jobs", "provider_sessions", "github_sharing", "device_invitations", "scripts",
     "nudge_wording", "tag_assignments",
 ]
 SERVICE_TYPES = {
@@ -51,7 +51,7 @@ SERVICE_TYPES = {
     "provider_sessions": "holder::auth::chadjeopardy::SessionManager*",
     "github_sharing": "holder::github::GitHubSharing*",
     "device_invitations": "holder::home::DeviceInvitations*",
-    "script_python": "holder::scripts::PythonInstall*",
+    "scripts": "holder::scripts::Scripts*",
     "nudge_wording": "holder::ai::NudgeWording*",
     "tag_assignments": "holder::api::TagAssignments*",
 }
@@ -886,7 +886,7 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
             name: BoundaryBinding(
                 handler=f"holder::api::{name}",
                 header="api/ScriptPythonRoutes.h",
-                services=("script_python",),
+                services=("scripts",),
                 arguments=(),
                 exceptions=exceptions,
                 response_mode="envelope",
@@ -898,6 +898,29 @@ def bindings(contract: ContractView) -> dict[str, BoundaryBinding]:
                 ("remove_script_python", {
                     "holder::scripts::PythonBusy": 409, "holder::scripts::PythonUnavailable": 503,
                 }),
+            )
+        },
+        **{
+            name: BoundaryBinding(
+                handler=f"holder::api::{name}",
+                header="api/ScriptRoutes.h",
+                services=services,
+                arguments=arguments,
+                exceptions={f"holder::scripts::{error}": status for error, status in exceptions.items()},
+                response_mode="envelope",
+            )
+            for name, services, arguments, exceptions in (
+                ("list_scripts", ("db", "scripts"), ("project_id",), {"ScriptNotFound": 404, "ScriptUnavailable": 503}),
+                ("get_script", ("db", "scripts"), ("project_id", "card_id"), {"ScriptNotFound": 404, "ScriptUnavailable": 503}),
+                ("allow_script", ("db", "scripts"), ("project_id", "card_id", "permission"), {
+                    "ScriptNotFound": 404, "ScriptBusy": 409, "ScriptUnavailable": 503,
+                }),
+                ("forbid_script", ("db", "scripts"), ("project_id", "card_id"), {"ScriptNotFound": 404, "ScriptUnavailable": 503}),
+                ("run_script", ("db", "scripts"), ("project_id", "card_id"), {
+                    "ScriptNotAllowed": 403, "ScriptNotFound": 404, "ScriptBusy": 409, "ScriptUnavailable": 503,
+                }),
+                ("get_script_run", ("scripts",), ("run_id",), {"ScriptNotFound": 404}),
+                ("stop_script_run", ("scripts",), ("run_id",), {"ScriptNotFound": 404}),
             )
         },
         "list_ocr_packs": BoundaryBinding(

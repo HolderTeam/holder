@@ -1,7 +1,7 @@
 #include "api/ScriptPythonRoutes.h"
 
 #include "api/generated/DaemonTypes.h"
-#include "scripts/PythonInstall.h"
+#include "scripts/Scripts.h"
 
 #include <utility>
 
@@ -22,21 +22,21 @@ ScriptPython none() { return {"", 0, "unsupported", 0, std::nullopt}; }
 
 } // namespace
 
-ScriptPython get_script_python(scripts::PythonInstall* python) {
-  return python ? describe(python->state()) : none();
+ScriptPython get_script_python(scripts::Scripts* scripts) {
+  return scripts ? describe(scripts->python->state()) : none();
 }
 
-ScriptPython install_script_python(scripts::PythonInstall* python) {
-  if (!python) throw scripts::PythonUnavailable("There is no Python for this computer.");
-  return describe(python->install());
+ScriptPython install_script_python(scripts::Scripts* scripts) {
+  if (!scripts) throw scripts::PythonUnavailable("There is no Python for this computer.");
+  return describe(scripts->python->install());
 }
 
-ScriptPython cancel_script_python_install(scripts::PythonInstall* python) {
-  return python ? describe(python->cancel()) : none();
+ScriptPython cancel_script_python_install(scripts::Scripts* scripts) {
+  return scripts ? describe(scripts->python->cancel()) : none();
 }
 
-ScriptPython remove_script_python(scripts::PythonInstall* python) {
-  return python ? describe(python->remove()) : none();
+ScriptPython remove_script_python(scripts::Scripts* scripts) {
+  return scripts ? describe(scripts->python->remove()) : none();
 }
 
 } // namespace holder::api

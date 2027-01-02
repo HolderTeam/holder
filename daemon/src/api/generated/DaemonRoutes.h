@@ -34,6 +34,7 @@
 #include "api/ProviderSignIn.h"
 #include "api/RunnerPull.h"
 #include "api/ScriptPythonRoutes.h"
+#include "api/ScriptRoutes.h"
 #include "api/StaticFiles.h"
 #include "api/TranslationPreviewRoutes.h"
 #include "api/generated/ContractRoutes.h"
@@ -3142,7 +3143,7 @@ std::optional<response> dispatch(
       method == "GET" && std::regex_match(route_path, match, route)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
-      auto result = holder::api::get_script_python(context.script_python);
+      auto result = holder::api::get_script_python(context.scripts);
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
@@ -3156,7 +3157,7 @@ std::optional<response> dispatch(
       method == "POST" && std::regex_match(route_path, match, route)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
-      auto result = holder::api::install_script_python(context.script_python);
+      auto result = holder::api::install_script_python(context.scripts);
       return response{202, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const holder::scripts::PythonUnavailable& error) {
       return failure(503, error);
@@ -3172,7 +3173,7 @@ std::optional<response> dispatch(
       method == "POST" && std::regex_match(route_path, match, route)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
-      auto result = holder::api::cancel_script_python_install(context.script_python);
+      auto result = holder::api::cancel_script_python_install(context.scripts);
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
@@ -3186,12 +3187,231 @@ std::optional<response> dispatch(
       method == "DELETE" && std::regex_match(route_path, match, route)) {
     try {
       contract_http::check_query_names(contract_http::decode_query(query), {});
-      auto result = holder::api::remove_script_python(context.script_python);
+      auto result = holder::api::remove_script_python(context.scripts);
       return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
     } catch (const holder::scripts::PythonBusy& error) {
       return failure(409, error);
     } catch (const holder::scripts::PythonUnavailable& error) {
       return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/projects/([^/]+)$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result =
+          holder::api::list_scripts(context.db, context.scripts, std::move(arg_project_id));
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::scripts::ScriptUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_card_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[2].str(), false),
+          "card_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::get_script(
+          context.db,
+          context.scripts,
+          std::move(arg_project_id),
+          std::move(arg_card_id)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::scripts::ScriptUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)/permission$");
+      method == "PUT" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_card_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[2].str(), false),
+          "card_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_permission = daemon_json::decode<holder::api::ScriptPermission>(
+          contract_http::decode_body(body)
+      );
+      auto result = holder::api::allow_script(
+          context.db,
+          context.scripts,
+          std::move(arg_project_id),
+          std::move(arg_card_id),
+          std::move(arg_permission)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::scripts::ScriptBusy& error) {
+      return failure(409, error);
+    } catch (const holder::scripts::ScriptUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)/permission$");
+      method == "DELETE" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_card_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[2].str(), false),
+          "card_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::forbid_script(
+          context.db,
+          context.scripts,
+          std::move(arg_project_id),
+          std::move(arg_card_id)
+      );
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::scripts::ScriptUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)/runs$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_project_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto arg_card_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[2].str(), false),
+          "card_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::run_script(
+          context.db,
+          context.scripts,
+          std::move(arg_project_id),
+          std::move(arg_card_id)
+      );
+      return response{202, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotAllowed& error) {
+      return failure(403, error);
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
+    } catch (const holder::scripts::ScriptBusy& error) {
+      return failure(409, error);
+    } catch (const holder::scripts::ScriptUnavailable& error) {
+      return failure(503, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/runs/([^/]+)$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_run_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "run_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::get_script_run(context.scripts, std::move(arg_run_id));
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
+    } catch (const std::invalid_argument& error) {
+      return failure(400, error);
+    } catch (const std::out_of_range& error) {
+      return failure(400, error);
+    } catch (const std::exception& error) {
+      return failure(500, error);
+    }
+  }
+  if (static const std::regex route("^/scripts/runs/([^/]+)/stop$");
+      method == "POST" && std::regex_match(route_path, match, route)) {
+    try {
+      contract_http::check_query_names(contract_http::decode_query(query), {});
+      auto arg_run_id = daemon_json::check_text(
+          contract_http::decode_uri_component(match[1].str(), false),
+          "run_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+      auto result = holder::api::stop_script_run(context.scripts, std::move(arg_run_id));
+      return response{200, nlohmann::json{{"ok", true}, {"data", daemon_json::encode(result)}}};
+    } catch (const holder::scripts::ScriptNotFound& error) {
+      return failure(404, error);
     } catch (const std::invalid_argument& error) {
       return failure(400, error);
     } catch (const std::out_of_range& error) {

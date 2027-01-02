@@ -511,6 +511,14 @@ TEST_CASE("Nothing moves when it can't all move", "[move-cards]") {
     CHECK_THROWS_AS(host.move(card, place), contract::NotFound);
     unchanged();
   }
+  SECTION("it is a script") {
+    contract::NewCard draft;
+    draft.title = "Water the plants";
+    draft.card_type = contract::NewCardCardType::Script;
+    const auto script = contract::create_card(host.context, host.home, draft).card_id;
+    CHECK_THROWS_WITH(host.move(script), Catch::Matchers::ContainsSubstring("a script can't move"));
+    CHECK(host.live(host.shared) == 0);
+  }
   SECTION("it is there already") {
     CHECK_THROWS_AS(
         contract::move_card_to_project(host.context, host.home, card, {host.home, std::nullopt}),

@@ -38,7 +38,8 @@ namespace {
 // A content page reads every body under one project lock, so it is kept smaller.
 constexpr int MAX_CONTENT_PAGE = 1000;
 constexpr const char* kParentHidesCard =
-    "a card can't go in a conversation or under an AI card, where it wouldn't be shown";
+    "a card can't go in a conversation or under an AI card or a script, where it wouldn't be "
+    "shown";
 
 Card full_card(holder::card::CardStore& store, const holder::model::Card& card) {
   auto text = store.get_text(card);
@@ -135,8 +136,9 @@ Page<CardListItem> list_page(
   } else if (*card_type == ListCardsCardType::Any) {
     type_value = "any";
   } else {
-    type_value = *card_type == ListCardsCardType::Ai ? holder::card::kAiCardType
-                                                     : holder::card::kThreadCardType;
+    type_value = *card_type == ListCardsCardType::Ai       ? holder::card::kAiCardType
+                 : *card_type == ListCardsCardType::Script ? holder::card::kScriptCardType
+                                                           : holder::card::kThreadCardType;
     query.type = holder::card::CardPageOfType{type_value};
   }
   if (include_content && limit > MAX_CONTENT_PAGE)
@@ -200,6 +202,7 @@ Card create(holder_context& context, const std::string& project_id, const NewCar
   card.project_id = project_id;
   card.title = request.title;
   card.parent_card_id = request.parent_card_id;
+  if (request.card_type == NewCardCardType::Script) card.card_type = holder::card::kScriptCardType;
   card.created_at = request.created_at.value_or(now_epoch_seconds());
   card.updated_at = request.updated_at.value_or(card.created_at);
   card.rel_path = holder::core::card_rel_path(card.card_id);

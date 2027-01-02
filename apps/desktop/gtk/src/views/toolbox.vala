@@ -5,6 +5,7 @@ public class ToolboxPane : Object {
     internal ConnectionsToolView connections_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal TagsToolView tags_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal ResourcesToolView resources_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal ScriptsToolView scripts_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal MilestonesToolView milestones_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal HistoryToolView history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal HistoryToolView project_history_tool; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -50,6 +51,7 @@ public class ToolboxPane : Object {
     public signal void history_restore_succeeded(string project_id, string card_id);
     public signal void history_card_open_requested(string card_id);
     public signal void history_ai_thread_open_requested(string thread_id);
+    public signal void python_requested();
     public signal void graph_requested();
     public signal void place_requested(string place_id);
     public signal void place_help_requested(string place_id);
@@ -80,6 +82,7 @@ public class ToolboxPane : Object {
         if (resources_tool != null) {
             resources_tool.set_api_client(api);
         }
+        if (scripts_tool != null) scripts_tool.set_api_client(api as IScriptsApi);
         if (milestones_tool != null) {
             milestones_tool.set_api_client(api);
         }
@@ -116,6 +119,7 @@ public class ToolboxPane : Object {
         if (tags_tool != null) {
             tags_tool.bind_context(project_selection, card_selection);
         }
+        if (scripts_tool != null) scripts_tool.set_project_selection(project_selection);
         if (milestones_tool != null) {
             milestones_tool.bind_context(project_selection, card_store, card_selection);
         }
@@ -317,6 +321,13 @@ public class ToolboxPane : Object {
         places.add(milestones_tool);
         milestones_tool.set_tool_visible(false);
 
+        scripts_tool = new ScriptsToolView();
+        scripts_tool.toast_requested.connect((message) => { toast_requested(message); });
+        scripts_tool.python_requested.connect(() => { python_requested(); });
+        scripts_tool.set_api_client(api as IScriptsApi);
+        scripts_tool.set_project_selection(project_selection);
+        places.add(scripts_tool);
+
         history_tool = new HistoryToolView();
         bind_history_signals(history_tool);
         history_tool.version_opened.connect(() => { history_version_opened(); });
@@ -383,6 +394,7 @@ public class ToolboxPane : Object {
         connections_tool.set_tool_visible(place_id == "connections");
         milestones_tool.set_tool_visible(place_id == "milestones");
         project_history_tool.set_tool_visible(place_id == "history");
+        scripts_tool.set_tool_visible(place_id == "scripts");
         if (place_id == null) {
             places.hide();
             return;

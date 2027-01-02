@@ -56,6 +56,11 @@ def step_search_result_visible(context, text):
     )
 
 
+@when('I open search result "{text}"')
+def step_open_search_result(context, text):
+    context.driver.open_search_result(text)
+
+
 @when('I open sidebar card "{text}"')
 def step_open_sidebar_card(context, text):
     context.driver.open_sidebar_card(text)
@@ -219,6 +224,11 @@ def step_place_content_visible(context, text):
     assert context.driver.can_see_text(text), (
         f"Expected '{text}' to be visible in the project's place"
     )
+
+
+@when('I press "{name}" in the project\'s place')
+def step_press_in_place(context, name):
+    context.driver.press_in_place(name)
 
 
 @then('I should see History diff "{text}"')

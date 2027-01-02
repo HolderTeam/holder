@@ -63,12 +63,33 @@ HomeInvitation cancel_home_invitation(DeviceInvitations*, std::string invitation
   return {invitation_id, "cancelled", std::nullopt, home, "Pixel", false, 5, std::nullopt};
 }
 
-using scripts::PythonInstall;
+using scripts::Scripts;
 
-ScriptPython get_script_python(PythonInstall*) { return {"3.14.11", 1000, "installing", 400, std::nullopt}; }
-ScriptPython install_script_python(PythonInstall*) { throw scripts::PythonUnavailable("No Python."); }
-ScriptPython cancel_script_python_install(PythonInstall*) { return {"3.14.11", 1000, "available", 0, std::nullopt}; }
-ScriptPython remove_script_python(PythonInstall*) { throw scripts::PythonBusy("Being installed."); }
+ScriptPython get_script_python(Scripts*) { return {"3.14.11", 1000, "installing", 400, std::nullopt}; }
+ScriptPython install_script_python(Scripts*) { throw scripts::PythonUnavailable("No Python."); }
+ScriptPython cancel_script_python_install(Scripts*) { return {"3.14.11", 1000, "available", 0, std::nullopt}; }
+ScriptPython remove_script_python(Scripts*) { throw scripts::PythonBusy("Being installed."); }
+
+ScriptList list_scripts(holder::platform::Db&, Scripts*, std::string) {
+  return {{{"card", "b10b", "Water", "", "none", std::nullopt}}};
+}
+ScriptDetails get_script(holder::platform::Db&, Scripts*, std::string, std::string) {
+  throw scripts::ScriptNotFound("No script.");
+}
+ScriptDetails allow_script(holder::platform::Db&, Scripts*, std::string, std::string, ScriptPermission permission) {
+  assert(permission.code == "print(1)");
+  throw scripts::ScriptBusy("It changed.");
+}
+ScriptDetails forbid_script(holder::platform::Db&, Scripts*, std::string, std::string) {
+  throw scripts::ScriptUnavailable("Locked.");
+}
+ScriptRun run_script(holder::platform::Db&, Scripts*, std::string, std::string) {
+  throw scripts::ScriptNotAllowed("Not allowed.");
+}
+ScriptRunDetails get_script_run(Scripts*, std::string run_id) {
+  return {{run_id, "card", 1, std::nullopt, "running"}, "print(1)", "1"};
+}
+ScriptRunDetails stop_script_run(Scripts*, std::string) { throw scripts::ScriptNotFound("No run."); }
 
 using github::GitHubSharing;
 
@@ -853,7 +874,7 @@ int main() {
     holder::auth::chadjeopardy::SessionManager* provider_sessions = nullptr;
     holder::github::GitHubSharing* github_sharing = nullptr;
     holder::home::DeviceInvitations* device_invitations = nullptr;
-    holder::scripts::PythonInstall* script_python = nullptr;
+    holder::scripts::Scripts* scripts = nullptr;
     holder::ai::NudgeWording* nudge_wording = nullptr;
     holder::api::TagAssignments* tag_assignments = nullptr;
   } context;
@@ -874,6 +895,14 @@ int main() {
   assert(github("POST", "/scripts/python/install").status == 503);
   assert(github("POST", "/scripts/python/cancel").body["data"]["status"] == "available");
   assert(github("DELETE", "/scripts/python").status == 409);
+  assert(github("GET", "/scripts/projects/p").body["data"]["scripts"][0]["revision"] == "b10b");
+  assert(github("GET", "/scripts/projects/p").body["data"]["scripts"][0]["last_run"].is_null());
+  assert(github("GET", "/scripts/projects/p/c").status == 404);
+  assert(github("PUT", "/scripts/projects/p/c/permission", R"x({"code":"print(1)"})x").status == 409);
+  assert(github("DELETE", "/scripts/projects/p/c/permission").status == 503);
+  assert(github("POST", "/scripts/projects/p/c/runs").status == 403);
+  assert(github("GET", "/scripts/runs/r").body["data"]["run"]["run_id"] == "r");
+  assert(github("POST", "/scripts/runs/r/stop").status == 404);
   assert(github("GET", "/projects/p/github/contributors").status == 502);
   assert(github("POST", "/projects/p/github/repository").body["data"]["outcome"] == "ready");
   assert(github("POST", "/projects/p/github/share-file", R"({"pin":"1234","invitation_id":40})").body["data"]["file"] == "file");

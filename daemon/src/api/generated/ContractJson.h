@@ -1681,6 +1681,25 @@ template <> struct codec<holder::contract::CardReferenceCandidatesRequestMatchKi
   }
 };
 
+template <> struct codec<holder::contract::NewCardCardType> {
+  static json encode(holder::contract::NewCardCardType value) {
+    switch (value) {
+    case holder::contract::NewCardCardType::Plain:
+      return "plain";
+    case holder::contract::NewCardCardType::Script:
+      return "script";
+    }
+    throw std::invalid_argument("is not a known value");
+  }
+  static holder::contract::NewCardCardType decode(const json& value) {
+    if (!value.is_string()) throw std::invalid_argument("must be a string");
+    const auto& text = value.get_ref<const std::string&>();
+    if (text == "plain") return holder::contract::NewCardCardType::Plain;
+    if (text == "script") return holder::contract::NewCardCardType::Script;
+    throw std::invalid_argument("must be one of plain, script");
+  }
+};
+
 template <> struct codec<holder::contract::CardMoveIntent> {
   static json encode(holder::contract::CardMoveIntent value) {
     switch (value) {
@@ -15839,6 +15858,7 @@ inline json codec<holder::contract::NewCard>::encode(const holder::contract::New
   if (value.created_at) result["created_at"] = codec<long long>::encode(*value.created_at);
   if (value.updated_at) result["updated_at"] = codec<long long>::encode(*value.updated_at);
   result["written_by_ai"] = codec<bool>::encode(value.written_by_ai);
+  result["card_type"] = codec<holder::contract::NewCardCardType>::encode(value.card_type);
   return result;
 }
 inline holder::contract::NewCard codec<holder::contract::NewCard>::decode(const json& value) {
@@ -15846,7 +15866,7 @@ inline holder::contract::NewCard codec<holder::contract::NewCard>::decode(const 
   for (auto it = value.begin(); it != value.end(); ++it)
     if (it.key() != "title" && it.key() != "content" && it.key() != "parent_card_id" &&
         it.key() != "sort_key" && it.key() != "created_at" && it.key() != "updated_at" &&
-        it.key() != "written_by_ai")
+        it.key() != "written_by_ai" && it.key() != "card_type")
       throw std::invalid_argument("NewCard has no field " + it.key());
   holder::contract::NewCard out;
   if (value.contains("title") && !value.at("title").is_null()) {
@@ -15903,6 +15923,12 @@ inline holder::contract::NewCard codec<holder::contract::NewCard>::decode(const 
     out.written_by_ai = decode_field<bool>(item, "written_by_ai");
   } else if (value.contains("written_by_ai")) {
     throw std::invalid_argument("written_by_ai must not be null");
+  }
+  if (value.contains("card_type") && !value.at("card_type").is_null()) {
+    const auto& item = value.at("card_type");
+    out.card_type = decode_field<holder::contract::NewCardCardType>(item, "card_type");
+  } else if (value.contains("card_type")) {
+    throw std::invalid_argument("card_type must not be null");
   }
   return out;
 }

@@ -66,3 +66,10 @@ def step_another_app_renames_card(context, title, new_title):
 @then('card "{title}" should be saved with "{text}"')
 def step_card_is_saved_with(context, title, text):
     _wait_for_saved_card(title, text)
+
+
+@then('project "{name}" should have the script "{title}"')
+def step_project_has_script(context, name, title):
+    project = next(one for one in fixture_request("GET", "/projects") if one["name"] == name)
+    cards = fixture_request("GET", f"/projects/{project['project_id']}/cards?card_type=script")["items"]
+    assert [card["title"] for card in cards] == [title], f"Expected the script '{title}', but found {cards}"

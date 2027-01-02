@@ -394,7 +394,7 @@ def test_card_create_hierarchy_defaults_and_content(scope):
         requests.append(request)
         if request.method == "POST":
             assert request.url.path == "/projects/p-0/cards"
-            expected = {"title": "New card", "content": "", "written_by_ai": False}
+            expected = {"title": "New card", "content": "", "written_by_ai": False, "card_type": "plain"}
             if parent is not None:
                 expected["parent_card_id"] = parent
             assert json.loads(request.content) == expected

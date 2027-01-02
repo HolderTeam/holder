@@ -395,6 +395,17 @@ NATIVE = {
             "get_script_python", "install_script_python", "cancel_script_python_install", "remove_script_python",
         )
     },
+    **{
+        name: (
+            "HTTP",
+            "daemon/tests/PythonInstall_test.cpp",
+            "A script is allowed, run, stopped and read over HTTP",
+        )
+        for name in (
+            "list_scripts", "get_script", "allow_script", "forbid_script", "run_script", "get_script_run",
+            "stop_script_run",
+        )
+    },
     "register_ssh_signer": (
         "C",
         "core/tests/CApiLegacyHostResource_test.cpp",

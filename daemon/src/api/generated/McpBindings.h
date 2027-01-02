@@ -69,6 +69,8 @@ template <> struct codec<holder::contract::ListCardsCardType> {
       return "ai";
     case holder::contract::ListCardsCardType::Thread:
       return "thread";
+    case holder::contract::ListCardsCardType::Script:
+      return "script";
     }
     throw std::invalid_argument("is not a known value");
   }
@@ -78,7 +80,8 @@ template <> struct codec<holder::contract::ListCardsCardType> {
     if (text == "any") return holder::contract::ListCardsCardType::Any;
     if (text == "ai") return holder::contract::ListCardsCardType::Ai;
     if (text == "thread") return holder::contract::ListCardsCardType::Thread;
-    throw std::invalid_argument("must be one of any, ai, thread");
+    if (text == "script") return holder::contract::ListCardsCardType::Script;
+    throw std::invalid_argument("must be one of any, ai, thread, script");
   }
 };
 

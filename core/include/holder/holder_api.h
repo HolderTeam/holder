@@ -659,6 +659,16 @@ typedef struct holder_card_reference_candidates_request {
   const int32_t* offset; /* The number of matching cards to skip. NULL for the default, 0. */
 } holder_card_reference_candidates_request;
 
+/* script for a program, whose first block of Python is its code. Holder makes the other types
+ * itself. */
+typedef enum holder_new_card_card_type {
+  HOLDER_NEW_CARD_CARD_TYPE_DEFAULT = 0, /* plain */
+  HOLDER_NEW_CARD_CARD_TYPE_PLAIN = 1,
+  HOLDER_NEW_CARD_CARD_TYPE_SCRIPT = 2,
+  HOLDER_NEW_CARD_CARD_TYPE_MAX_ENUM =
+      0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
+} holder_new_card_card_type;
+
 /* A card to create. */
 typedef struct holder_new_card {
   const char* title; /* The card's title. */
@@ -672,6 +682,9 @@ typedef struct holder_new_card {
                                 NULL when absent. */
   const bool* written_by_ai; /* Credit an assistant for this card's initial text. NULL for the
                                 default, false. */
+  holder_new_card_card_type
+      card_type; /* script for a program, whose first block of Python is its code. Holder makes the
+                    other types itself. Zero for the default, plain. */
 } holder_new_card;
 
 /* Changes to a card. Each field left out keeps its value. */
@@ -1930,9 +1943,9 @@ typedef struct holder_card {
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
   const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
-                            its reply, and thread for the parent of a conversation's cards. It is
-                            set when the card is made. A newer Holder may write others: show such a
-                            card, but don't offer to edit it. May be NULL. */
+                            its reply, thread for the parent of a conversation's cards, and script
+                            for a program. It is set when the card is made. A newer Holder may write
+                            others: show such a card, but don't offer to edit it. May be NULL. */
   const char* content; /* The card's body. */
   const char* revision; /* Which saved state of the card this is. Send it as base_revision when
                            changing the title or content. */
@@ -1963,9 +1976,9 @@ typedef struct holder_card_metadata {
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
   const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
-                            its reply, and thread for the parent of a conversation's cards. It is
-                            set when the card is made. A newer Holder may write others: show such a
-                            card, but don't offer to edit it. May be NULL. */
+                            its reply, thread for the parent of a conversation's cards, and script
+                            for a program. It is set when the card is made. A newer Holder may write
+                            others: show such a card, but don't offer to edit it. May be NULL. */
 } holder_card_metadata;
 
 typedef struct holder_card_metadata_list {
@@ -2072,9 +2085,9 @@ typedef struct holder_card_list_item {
   const int64_t* deleted_at; /* When the card was moved to the trash; null when it is not in the
                                 trash. May be NULL. */
   const char* card_type; /* What kind of card this is: null for a plain card, ai for a prompt and
-                            its reply, and thread for the parent of a conversation's cards. It is
-                            set when the card is made. A newer Holder may write others: show such a
-                            card, but don't offer to edit it. May be NULL. */
+                            its reply, thread for the parent of a conversation's cards, and script
+                            for a program. It is set when the card is made. A newer Holder may write
+                            others: show such a card, but don't offer to edit it. May be NULL. */
   const int32_t*
       child_count; /* The card's live children; present when asked for. NULL when absent. */
   const char* content; /* The card's body; present when asked for. NULL when absent. */
@@ -4720,6 +4733,7 @@ typedef enum holder_list_cards_card_type {
   HOLDER_LIST_CARDS_CARD_TYPE_ANY = 1,
   HOLDER_LIST_CARDS_CARD_TYPE_AI = 2,
   HOLDER_LIST_CARDS_CARD_TYPE_THREAD = 3,
+  HOLDER_LIST_CARDS_CARD_TYPE_SCRIPT = 4,
   HOLDER_LIST_CARDS_CARD_TYPE_MAX_ENUM =
       0x7FFFFFFF /* Makes every int a valid value, so bad ones can be rejected. */
 } holder_list_cards_card_type;
@@ -4742,8 +4756,8 @@ typedef enum holder_list_cards_card_type {
  * filters and order unchanged. May be NULL. include_content: Include each card's body, and an AI
  * card's prompt. include_child_count: Include each card's count of live children: those the main
  * views show, or every one when card_type is given. card_type: Omit for the cards the main views
- * show; any selects every card, including types this Holder doesn't know; ai and thread select only
- * that type. The zero value is null. Errors: HOLDER_ERROR_NOT_FOUND,
+ * show; any selects every card, including types this Holder doesn't know; ai, thread and script
+ * select only that type. The zero value is null. Errors: HOLDER_ERROR_NOT_FOUND,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
  * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
@@ -4765,8 +4779,8 @@ int holder_list_cards(
 
 /* Create a card.
  * Fails with NotFound when the project or the parent does not exist. A parent that is a
- * conversation or an AI card is an InvalidArgument: the main views don't show those, so they
- * wouldn't show the card either. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * conversation, an AI card or a script is an InvalidArgument: the main views don't show those, so
+ * they wouldn't show the card either. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
  * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
  * HOLDER_ERROR_REPOSITORY_LOCKED.
  */
@@ -4783,8 +4797,8 @@ int holder_create_card(
  * Each field left out keeps its value, and an update that leaves every field out changes nothing.
  * The title and content are written first, then the parent and place, each as its own change in the
  * project's history. A card in the trash or in another project is not found, and neither is a new
- * parent that does not exist or is in the trash; a parent under the card itself, or a conversation
- * or AI card as the parent of a plain card, is an InvalidMove.
+ * parent that does not exist or is in the trash; a parent under the card itself, or a conversation,
+ * AI card or script as the parent of a plain card, is an InvalidMove.
  *
  * A new title or content needs base_revision, the revision it was written from. When the card has
  * changed since, both changes are merged as Git merges a file, so the card returned may hold more
@@ -4906,10 +4920,10 @@ int holder_move_card(
  *
  * Nothing moves, and the error is a Conflict, when an attached file can't be fetched, when the
  * project has nowhere to keep it or several places and location_id doesn't say which, or when a
- * conversation with the Assistant is among the cards. Moving a card to the project it is in is an
- * InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT, HOLDER_ERROR_INVALID_MOVE,
- * HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING, HOLDER_ERROR_DATA_CORRUPTED,
- * HOLDER_ERROR_REPOSITORY_LOCKED.
+ * script or a conversation with the Assistant is among the cards. Moving a card to the project it
+ * is in is an InvalidMove. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_INVALID_MOVE, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
  */
 int holder_move_card_to_project(
     holder_context* context,

@@ -50,7 +50,7 @@
 #include "project/ProjectRepo.h"
 #include "project/Rebuilder.h"
 #include "project/StartupRecovery.h"
-#include "scripts/PythonInstall.h"
+#include "scripts/Scripts.h"
 #include "sync/ProjectSyncWorker.h"
 #include "sync/UnreadProject.h"
 #include "text/IcuTextSegmenter.h"
@@ -533,7 +533,10 @@ int run_daemon(int argc, char* argv[]) {
       concurrency.writer_workers
   );
   auto translation_jobs = holder::translation::make_native_translation_jobs(paths.data_dir);
-  holder::scripts::PythonInstall script_python(paths.data_dir / "script-python");
+  holder::scripts::Scripts scripts(
+      paths.data_dir,
+      std::make_unique<holder::scripts::PythonInstall>(paths.data_dir / "script-python")
+  );
   // Before the server, whose routes use it, so that it outlives them.
   holder::github::GitHubSignIn github_sign_in(*secret_store);
   holder::github::GitHubSharing github_sharing{github_sign_in, stop_with_daemon(signals)};
@@ -572,7 +575,7 @@ int run_daemon(int argc, char* argv[]) {
       translation_jobs.get(),
       &github_sharing,
       &device_invitations,
-      &script_python
+      &scripts
   );
   const auto bound = server.start();
 
@@ -606,6 +609,11 @@ int run_daemon(int argc, char* argv[]) {
   info.pid = holder::core::current_pid();
   info.bind = bound.bind;
   info.port = bound.port;
+  // A script runs on this computer, so it doesn't need an address that others can reach.
+  const bool everywhere = bound.bind == "0.0.0.0" || bound.bind == "::";
+  scripts.listening_at(
+      "http://" + (everywhere ? "127.0.0.1" : bound.bind) + ":" + std::to_string(bound.port)
+  );
   holder::core::write_server_info(paths.info_path(), info);
   spdlog::info("listening on {}:{}", info.bind, info.port);
   spdlog::info("docs available at http://{}:{}/docs", info.bind, info.port);
@@ -708,7 +716,7 @@ int run_daemon(int argc, char* argv[]) {
 
   server.run(signals);
   if (translation_jobs) translation_jobs->stop();
-  script_python.stop();
+  scripts.stop();
   idle_monitor.stop_and_join();
   database_health_monitor.stop_and_join();
   const bool shutdown_signal_received = signals.is_requested();

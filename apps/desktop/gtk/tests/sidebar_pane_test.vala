@@ -494,7 +494,7 @@ private void test_the_open_project_lists_its_places() {
     var places = sb_places(h.pane.widget);
     assert(places.size == HolderLinux.ProjectPlace.all().length);
     foreach (var place in places) place.clicked();
-    assert(string.joinv(" ", asked) == "flowboard connections milestones resources history trash");
+    assert(string.joinv(" ", asked) == "flowboard connections milestones resources scripts history trash");
 
     // Clicking asks. A place is marked once it is on show, and only that one.
     foreach (var place in places) assert(!place.get_active());

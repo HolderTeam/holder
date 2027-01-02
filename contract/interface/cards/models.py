@@ -16,6 +16,7 @@ from authoring import (
     Record,
     Resource,
     ResourceField,
+    Runnable,
     Searchable,
     Taggable,
     Timestamp,
@@ -121,9 +122,19 @@ class CardMetadata(Resource):
     """When the card was last changed."""
     deleted_at: Timestamp | None
     """When the card was moved to the trash; null when it is not in the trash."""
-    card_type: str | None
-    """What kind of card this is: null for a plain card, ai for a prompt and its reply, and thread for the parent
-    of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,
+    card_type: Annotated[
+        str | None,
+        ResourceField(
+            input_type=Literal["plain", "script"],
+            create=Input(
+                default="plain",
+                doc="script for a program, whose first block of Python is its code. "
+                "Holder makes the other types itself.",
+            ),
+        ),
+    ]
+    """What kind of card this is: null for a plain card, ai for a prompt and its reply, thread for the parent
+    of a conversation's cards, and script for a program. It is set when the card is made. A newer Holder may write others: show such a card,
     but don't offer to edit it."""
 
 
@@ -182,6 +193,7 @@ class Card(
     Listed,
     Taggable,
     Prompted,
+    Runnable,
     collection="/projects/{project_id}/cards",
     identity="card_id",
     project_authority=True,
@@ -212,7 +224,9 @@ class Card(
 NewCard = Card.create_record(
     "NewCard",
     doc="A card to create.",
-    fields=("title", "content", "parent_card_id", "sort_key", "created_at", "updated_at", "written_by_ai"),
+    fields=(
+        "title", "content", "parent_card_id", "sort_key", "created_at", "updated_at", "written_by_ai", "card_type",
+    ),
 )
 
 

@@ -10,6 +10,9 @@
 #include "git/GitOps.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -202,4 +205,64 @@ TEST_CASE("A plain card can't be put in a conversation", "[contract][listed-card
   move.target_card_id = thread;
   CHECK_THROWS_AS(contract::move_card(context, project, bread, move), contract::InvalidMove);
   CHECK_FALSE(contract::get_card(context, project, bread).parent_card_id);
+}
+
+TEST_CASE("A script is made as one, and kept out of the main views", "[contract][listed-cards]") {
+  const auto dir = holder::test::make_temp_dir();
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  holder::index::FtsIndexer fts{db};
+  holder::git::RealGitOps git;
+  holder_context context{db, fts, &git};
+  context.projects_root = dir / "projects";
+  contract::NewProject request;
+  request.name = "Garden";
+  request.privacy_mode = contract::NewProjectPrivacyMode::Plain;
+  const auto project = contract::create_project(context, request).project_id;
+
+  const auto shown = [&](std::optional<contract::ListCardsCardType> type) {
+    return titles(contract::list_cards(
+                      context,
+                      project,
+                      std::nullopt,
+                      std::nullopt,
+                      contract::ListCardsOrder::CardIdAsc,
+                      200,
+                      std::nullopt,
+                      false,
+                      false,
+                      type
+    )
+                      .items);
+  };
+
+  contract::NewCard plain;
+  plain.title = "An example";
+  plain.content = "```python\nprint(1)\n```";
+  REQUIRE_FALSE(contract::create_card(context, project, plain).card_type);
+
+  contract::NewCard draft;
+  draft.title = "New Papers";
+  draft.content = "Finds papers. #papers\n\n```python\nprint(1)\n```";
+  draft.card_type = contract::NewCardCardType::Script;
+  const auto script = contract::create_card(context, project, draft);
+  REQUIRE(script.card_type == "script");
+
+  REQUIRE(shown(std::nullopt) == Titles{"An example"});
+  REQUIRE(shown(contract::ListCardsCardType::Script) == Titles{"New Papers"});
+
+  // Its file says so too, which is how another device knows. Editing it doesn't change that.
+  contract::CardUpdate change;
+  change.content = "print(2)";
+  change.base_revision = script.revision;
+  const auto edited = contract::update_card(context, project, script.card_id, change);
+  REQUIRE(edited.card_type == "script");
+  std::ifstream file(
+      std::filesystem::path(contract::get_project(context, project).root_path) / edited.rel_path
+  );
+  const std::string text{std::istreambuf_iterator<char>(file), {}};
+  REQUIRE(text.find("card_type: script") != std::string::npos);
+
+  // A plain card under it would be shown nowhere.
+  plain.parent_card_id = script.card_id;
+  REQUIRE_THROWS_AS(contract::create_card(context, project, plain), contract::InvalidArgument);
 }

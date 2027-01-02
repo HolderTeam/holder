@@ -23,9 +23,10 @@ class CardMetadata:
         created_at (int): When the card was created.
         updated_at (int): When the card was last changed.
         deleted_at (int | None): When the card was moved to the trash; null when it is not in the trash.
-        card_type (None | str): What kind of card this is: null for a plain card, ai for a prompt and its reply, and
-            thread for the parent
-            of a conversation's cards. It is set when the card is made. A newer Holder may write others: show such a card,
+        card_type (None | str): What kind of card this is: null for a plain card, ai for a prompt and its reply, thread
+            for the parent
+            of a conversation's cards, and script for a program. It is set when the card is made. A newer Holder may write
+            others: show such a card,
             but don't offer to edit it.
     """
 

@@ -559,15 +559,16 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
     long long created_timestamp = 0;
     long long updated_timestamp = 0;
     int written_by_ai_flag = 0;
+    const char *card_type = NULL;
     static char *keywords[] = {
         "project_id", "title", "content", "parent_card_id", "sort_key", "created_at", "updated_at",
-        "written_by_ai", NULL
+        "written_by_ai", "card_type", NULL
     };
 
     if (!PyArg_ParseTupleAndKeywords(
             args,
             kwargs,
-            "ss|zz$dLLp:create_card",
+            "ss|zz$dLLpz:create_card",
             keywords,
             &project_id,
             &title,
@@ -576,7 +577,8 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
             &sort_key,
             &created_timestamp,
             &updated_timestamp,
-            &written_by_ai_flag)) {
+            &written_by_ai_flag,
+            &card_type)) {
         return NULL;
     }
     if (!ensure_context_open(self)) {
@@ -588,6 +590,13 @@ create_card(ContextObject *self, PyObject *args, PyObject *kwargs, int complete_
     holder_new_card request = {0};
     const bool written_by_ai = written_by_ai_flag != 0;
     request.written_by_ai = &written_by_ai;
+    if (card_type != NULL && strcmp(card_type, "script") == 0) {
+        request.card_type = HOLDER_NEW_CARD_CARD_TYPE_SCRIPT;
+    } else if (card_type != NULL && strcmp(card_type, "plain") != 0) {
+        holder_arena_free(arena);
+        PyErr_SetString(PyExc_ValueError, "card_type must be 'plain' or 'script'");
+        return NULL;
+    }
     request.title = title;
     request.content = content;
     request.parent_card_id = parent_card_id;
@@ -3957,8 +3966,10 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
             type = HOLDER_LIST_CARDS_CARD_TYPE_AI;
         } else if (strcmp(card_type, "thread") == 0) {
             type = HOLDER_LIST_CARDS_CARD_TYPE_THREAD;
+        } else if (strcmp(card_type, "script") == 0) {
+            type = HOLDER_LIST_CARDS_CARD_TYPE_SCRIPT;
         } else {
-            PyErr_SetString(PyExc_ValueError, "card_type must be 'any', 'ai' or 'thread'");
+            PyErr_SetString(PyExc_ValueError, "card_type must be 'any', 'ai', 'thread' or 'script'");
             return NULL;
         }
     }

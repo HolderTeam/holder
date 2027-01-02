@@ -10,7 +10,7 @@ from ._workspace_contract import Resource as ResourceRecord
 from .exceptions import ProtocolError
 
 type _CardOrder = Literal["card_id_asc", "updated_desc", "sort_key_asc", "created_desc", "title_asc"]
-type _CardType = Literal["any", "ai", "thread"] | None
+type _CardType = Literal["any", "ai", "thread", "script"] | None
 
 
 class TagMembership(TypedDict):

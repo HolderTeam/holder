@@ -44,7 +44,7 @@ namespace holder::home {
 class DeviceInvitations;
 }
 namespace holder::scripts {
-class PythonInstall;
+class Scripts;
 }
 
 namespace holder::api::support {
@@ -1197,6 +1197,45 @@ struct ScriptPython {
   std::optional<std::string> error{};
 };
 
+struct ScriptRun {
+  std::string run_id{};
+  std::string card_id{};
+  long long started_at{};
+  std::optional<long long> ended_at{};
+  std::string status{};
+};
+
+struct ScriptSummary {
+  std::string card_id{};
+  std::string revision{};
+  std::string title{};
+  std::string description{};
+  std::string permission{};
+  std::optional<holder::api::ScriptRun> last_run{};
+};
+
+struct ScriptList {
+  std::vector<holder::api::ScriptSummary> scripts{};
+};
+
+struct ScriptDetails {
+  holder::api::ScriptSummary script{};
+  std::optional<std::string> code{};
+  std::optional<std::string> allowed_code{};
+  std::optional<long long> allowed_at{};
+  std::vector<holder::api::ScriptRun> runs{};
+};
+
+struct ScriptPermission {
+  std::string code{};
+};
+
+struct ScriptRunDetails {
+  holder::api::ScriptRun run{};
+  std::string code{};
+  std::string output{};
+};
+
 struct OcrPack {
   std::string pack_id{};
   std::string language{};
@@ -1961,14 +2000,55 @@ holder::api::AssetImportJob post_imports(
 
 holder::api::AssetImportJob get_import_job(std::string job_id);
 
-holder::api::ScriptPython get_script_python(holder::scripts::PythonInstall* script_python);
+holder::api::ScriptPython get_script_python(holder::scripts::Scripts* scripts);
 
-holder::api::ScriptPython install_script_python(holder::scripts::PythonInstall* script_python);
+holder::api::ScriptPython install_script_python(holder::scripts::Scripts* scripts);
 
-holder::api::ScriptPython cancel_script_python_install(holder::scripts::PythonInstall* script_python
+holder::api::ScriptPython cancel_script_python_install(holder::scripts::Scripts* scripts);
+
+holder::api::ScriptPython remove_script_python(holder::scripts::Scripts* scripts);
+
+holder::api::ScriptList list_scripts(
+    holder::platform::Db& db,
+    holder::scripts::Scripts* scripts,
+    std::string project_id
 );
 
-holder::api::ScriptPython remove_script_python(holder::scripts::PythonInstall* script_python);
+holder::api::ScriptDetails get_script(
+    holder::platform::Db& db,
+    holder::scripts::Scripts* scripts,
+    std::string project_id,
+    std::string card_id
+);
+
+holder::api::ScriptDetails allow_script(
+    holder::platform::Db& db,
+    holder::scripts::Scripts* scripts,
+    std::string project_id,
+    std::string card_id,
+    holder::api::ScriptPermission permission
+);
+
+holder::api::ScriptDetails forbid_script(
+    holder::platform::Db& db,
+    holder::scripts::Scripts* scripts,
+    std::string project_id,
+    std::string card_id
+);
+
+holder::api::ScriptRun run_script(
+    holder::platform::Db& db,
+    holder::scripts::Scripts* scripts,
+    std::string project_id,
+    std::string card_id
+);
+
+holder::api::ScriptRunDetails get_script_run(holder::scripts::Scripts* scripts, std::string run_id);
+
+holder::api::ScriptRunDetails stop_script_run(
+    holder::scripts::Scripts* scripts,
+    std::string run_id
+);
 
 holder::api::OcrPackCatalog list_ocr_packs();
 

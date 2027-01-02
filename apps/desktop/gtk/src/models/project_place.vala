@@ -16,6 +16,7 @@ public class ProjectPlace : Object {
             new ProjectPlace("connections", "Connections", "network-wired-symbolic"),
             new ProjectPlace("milestones", "Milestones", "x-office-calendar-symbolic"),
             new ProjectPlace("resources", "Resources", "view-list-symbolic"),
+            new ProjectPlace("scripts", "Scripts", "system-run-symbolic"),
             new ProjectPlace("history", "History", "document-open-recent-symbolic"),
             new ProjectPlace("trash", "Trash", "user-trash-symbolic")
         };

@@ -29,7 +29,7 @@ namespace holder::home {
 class DeviceInvitations;
 }
 namespace holder::scripts {
-class PythonInstall;
+class Scripts;
 }
 
 namespace holder::api {
@@ -58,7 +58,7 @@ class HttpServer {
       TranslationPreviewJobs* translation_jobs = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
       home::DeviceInvitations* device_invitations = nullptr,
-      scripts::PythonInstall* script_python = nullptr
+      scripts::Scripts* scripts = nullptr
   );
   ~HttpServer();
 
@@ -84,7 +84,7 @@ class HttpServer {
   TranslationPreviewJobs* translation_jobs_;
   github::GitHubSharing* github_sharing_;
   home::DeviceInvitations* device_invitations_;
-  scripts::PythonInstall* script_python_;
+  scripts::Scripts* scripts_;
   std::unique_ptr<auth::chadjeopardy::SessionManager> provider_sessions_;
   std::unique_ptr<Listener> listener_;
 };

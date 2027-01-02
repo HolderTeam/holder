@@ -106,6 +106,7 @@ class NewCard(TypedDict):
     created_at: NotRequired[int]
     updated_at: NotRequired[int]
     written_by_ai: NotRequired[bool]
+    card_type: NotRequired[Literal["plain", "script"]]
 
 
 class CardUpdate(TypedDict):
@@ -667,7 +668,7 @@ class CardOperations(Protocol):
         cursor: str | None = None,
         include_content: bool = False,
         include_child_count: bool = False,
-        card_type: Literal["any", "ai", "thread"] | None = None,
+        card_type: Literal["any", "ai", "thread", "script"] | None = None,
     ) -> Page[CardListItem]:
         """
         Page through a project's live cards.
@@ -749,8 +750,8 @@ class CardOperations(Protocol):
         Create a card.
 
         Fails with NotFound when the project or the parent does not exist. A parent that
-        is a conversation or an AI card is an InvalidArgument: the main views don't show
-        those, so they wouldn't show the card either.
+        is a conversation, an AI card or a script is an InvalidArgument: the main views
+        don't show those, so they wouldn't show the card either.
         """
         ...
 
@@ -767,8 +768,8 @@ class CardOperations(Protocol):
         changes nothing. The title and content are written first, then the parent and
         place, each as its own change in the project's history. A card in the trash or
         in another project is not found, and neither is a new parent that does not exist
-        or is in the trash; a parent under the card itself, or a conversation or AI card
-        as the parent of a plain card, is an InvalidMove.
+        or is in the trash; a parent under the card itself, or a conversation, AI card
+        or script as the parent of a plain card, is an InvalidMove.
 
         A new title or content needs base_revision, the revision it was written from.
         When the card has changed since, both changes are merged as Git merges a file,
