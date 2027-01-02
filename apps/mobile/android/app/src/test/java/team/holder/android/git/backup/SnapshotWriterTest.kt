@@ -89,6 +89,18 @@ class SnapshotWriterTest {
     }
 
     @Test
+    fun theBackupSaysWhichProjectWasHome() {
+        val page = RecoverySnapshotPage(emptyList(), listOf("card"))
+        val entries = listOf(
+            HolderProject("h", "Home", null, "encrypted_git", isHome = true),
+            HolderProject("p", "Home", null, "plain"),
+        ).asSequence().flatMap { project -> SnapshotWriter.projectLines(project) { page } }
+        val destination = tempFolder.newFile()
+        SnapshotWriter.writeEntries(entries, destination, 10_000)
+        assertEquals(listOf(true, false), SnapshotReader.readGroups(destination).map { it.isHome })
+    }
+
+    @Test
     fun aLargeProjectWithPeopleKeepsEarlierProjectsAndTheRecordsThatFit() {
         val project = HolderProject("p", "Letters", null, "plain")
         val previous = SnapshotEntry(snapshotLine("q", "Journal", "plain", "new card"), isCard = true)

@@ -5,7 +5,7 @@ import java.io.File
 import java.util.zip.GZIPInputStream
 
 /** One source project's worth of records read back out of a snapshot file, ready to pass to
- * `HolderNative.restoreRecoverySnapshot` -- see [team.holder.android.ui.screens.RestoreBackupScreen]. */
+ * `HolderNative.restoreBackup` -- see [team.holder.android.ui.screens.RestoreBackupScreen]. */
 data class SnapshotGroup(
     val projectName: String,
     val privacyMode: String,
@@ -17,6 +17,8 @@ data class SnapshotGroup(
     val commit: String? = null,
     /** The last commit that had synced when the backup was begun. Null if none had. */
     val syncedCommit: String? = null,
+    /** It was that device's Home. */
+    val isHome: Boolean = false,
 )
 
 /** What [SnapshotReader.read] found in a snapshot file. */
@@ -72,6 +74,7 @@ object SnapshotReader {
         val privacyByProject = mutableMapOf<String, String>()
         val commitByProject = mutableMapOf<String, String?>()
         val syncedByProject = mutableMapOf<String, String?>()
+        val homes = mutableSetOf<String>()
 
         GZIPInputStream(source.inputStream()).bufferedReader(Charsets.UTF_8).useLines { lines ->
             for (line in lines) {
@@ -93,6 +96,7 @@ object SnapshotReader {
                     syncedByProject[projectId] = card.optString("synced_commit").takeIf { it.isNotBlank() }
                     order.add(projectId)
                     nameByProject[projectId] = card.optString("project_name").ifBlank { "Restored project" }
+                    if (card.optBoolean("is_home")) homes.add(projectId)
                     privacyByProject[projectId] = card.optString("privacy_mode").ifBlank { "plain" }
                     mutableListOf()
                 }
@@ -112,6 +116,7 @@ object SnapshotReader {
                 snapshot = records.joinToString("\n"),
                 commit = commitByProject[projectId],
                 syncedCommit = syncedByProject[projectId],
+                isHome = projectId in homes,
             )
         }
         return SnapshotContents(groups, unreadable)
