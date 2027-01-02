@@ -134,7 +134,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         );
     }
 
-    public async HolderLinux.CardSummary get_card_metadata(string project_id, string card_id) throws Error {
+    public virtual async HolderLinux.CardSummary get_card_metadata(string project_id, string card_id) throws Error {
         card_metadata_calls++;
         return new HolderLinux.CardSummary(card_id, project_id, "Linked card", "link.md", 1024, null, 1, 1);
     }
@@ -894,7 +894,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         last_link_to_type = to_type;
     }
 
-    public async Gee.ArrayList<HolderLinux.SearchCardResult> search_cards(string project_id,
+    public virtual async Gee.ArrayList<HolderLinux.SearchCardResult> search_cards(string project_id,
                                                                            string query_text,
                                                                            int limit = 30) throws Error {
         if (fail_search) {
@@ -1017,7 +1017,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return threads;
     }
 
-    public virtual async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public virtual async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
         list_ai_messages_calls++;
         return new Gee.ArrayList<HolderLinux.AiMessage>();
     }

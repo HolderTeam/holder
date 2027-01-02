@@ -2800,8 +2800,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
     delete:
-      summary: Delete an AI thread
-      description: Delete an AI thread
+      summary: Move an AI thread and its cards to the trash
+      description: Move an AI thread and its cards to the trash
       parameters:
       - name: thread_id
         in: path
@@ -5399,9 +5399,9 @@ paths:
       - name: include_content
         in: query
         required: false
-        schema: {type: boolean, description: Include each card's body., default: false, title: Include
-            Content}
-        description: Include each card's body.
+        schema: {type: boolean, description: 'Include each card''s body, and an AI card''s prompt.', default: false,
+          title: Include Content}
+        description: Include each card's body, and an AI card's prompt.
       - name: include_child_count
         in: query
         required: false
@@ -6890,7 +6890,9 @@ paths:
     post:
       summary: Restore a card from the trash.
       description: 'Restores this card only, except that a conversation brings back the cards trashed
-        with it. It returns to its
+        with it, and a reply brings
+
+        back its conversation when that is in the trash too. It returns to its
 
         parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor
         or the top
@@ -16678,6 +16680,8 @@ components:
         content: {type: string, title: Content, description: The card's body; present when asked for.}
         revision: {$ref: '#/components/schemas/CardRevision', description: The revision the content came
             from; present with it.}
+        prompted: {$ref: '#/components/schemas/CardPrompt', description: 'What an AI card was asked and
+            how that ended; present with the content, for AI cards only.'}
       additionalProperties: false
       type: object
       required: [card_id, project_id, title, rel_path, parent_card_id, sort_key, created_at, updated_at,
@@ -16873,9 +16877,18 @@ components:
           - {type: 'null'}
           title: Failure
           description: Why a failed run failed, in Holder's words.
+        proposal:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Proposal
+          description: 'Holder''s details, as JSON, of the changes the reply proposes for a person to
+            review; null when it proposes
+
+            none.'
       additionalProperties: false
       type: object
-      required: [prompt, provider, model, outcome, failure]
+      required: [prompt, provider, model, outcome, failure, proposal]
       title: CardPrompt
       description: What an AI card was asked, what answered, and how that ended. The answer is the card's
         content.

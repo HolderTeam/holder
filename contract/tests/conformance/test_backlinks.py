@@ -47,7 +47,10 @@ def test_linkable_backlinks_filter_trashed_sources(operation):
         assert resource == "AiMessage"
         target_type = "ai_message"
         arguments = {}
-        thread = http.call("post_ai_threads", request={"project_id": project, "title": "Thread"})["thread_id"]
+        # Only a capture still starts a thread that takes these messages.
+        thread = http.call("post_ai_messages_capture", request={
+            "project_id": project, "prompt": "Thread", "response": "Reply",
+        })["thread_id"]
         target = http.call("post_ai_messages", request={
             "thread_id": thread, "role": "user", "source": "manual", "content": "Target",
         })["message_id"]

@@ -960,6 +960,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -969,7 +981,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -3689,6 +3702,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -3698,7 +3723,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -6895,6 +6921,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -6904,7 +6942,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -10205,6 +10244,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -10214,7 +10265,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -12279,6 +12331,10 @@
               "revision": {
                 "$ref": "#/$defs/CardRevision",
                 "description": "The revision the content came from; present with it."
+              },
+              "prompted": {
+                "$ref": "#/$defs/CardPrompt",
+                "description": "What an AI card was asked and how that ended; present with the content, for AI cards only."
               }
             },
             "additionalProperties": false,
@@ -12310,6 +12366,87 @@
             "type": "string",
             "maxLength": 40,
             "minLength": 40
+          },
+          "CardPrompt": {
+            "properties": {
+              "prompt": {
+                "type": "string",
+                "title": "Prompt",
+                "description": "What was asked."
+              },
+              "provider": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Provider",
+                "description": "The service that answered, or null when it isn't known."
+              },
+              "model": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Model",
+                "description": "The model that answered, or null when it isn't known."
+              },
+              "outcome": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Outcome",
+                "description": "How the run ended: answered; length, filtered or other when the service stopped before the reply was\nfinished; declined when the reply is the model's explanation for not answering; or failed. Null while it runs,\nor if Holder stopped before it ended."
+              },
+              "failure": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Failure",
+                "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "prompt",
+              "provider",
+              "model",
+              "outcome",
+              "failure",
+              "proposal"
+            ],
+            "title": "CardPrompt",
+            "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
           }
         }
       }
@@ -17231,6 +17368,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -17240,7 +17389,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -18482,6 +18632,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -18491,7 +18653,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -18773,7 +18936,7 @@
     },
     {
       "name": "restore_card",
-      "description": "Restore a card from the trash.\n\nRestores this card only, except that a conversation brings back the cards trashed with it. It returns to its\nparent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top\nlevel. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
+      "description": "Restore a card from the trash.\n\nRestores this card only, except that a conversation brings back the cards trashed with it, and a reply brings\nback its conversation when that is in the trash too. It returns to its\nparent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top\nlevel. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
       "annotations": {
         "readOnlyHint": false,
         "destructiveHint": false,
@@ -19073,6 +19236,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -19082,7 +19257,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -21377,6 +21553,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -21386,7 +21574,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."
@@ -21759,6 +21948,18 @@
                 ],
                 "title": "Failure",
                 "description": "Why a failed run failed, in Holder's words."
+              },
+              "proposal": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Proposal",
+                "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
               }
             },
             "additionalProperties": false,
@@ -21768,7 +21969,8 @@
               "provider",
               "model",
               "outcome",
-              "failure"
+              "failure",
+              "proposal"
             ],
             "title": "CardPrompt",
             "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."

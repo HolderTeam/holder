@@ -1,12 +1,10 @@
 #include "api/routes/ai/runs/AiRunPostRoute.h"
 
 #include "ai/AiLocalModelConfigRepo.h"
-#include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
-#include "ai/AiThreadDurability.h"
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "ai/LookupBatch.h"
 #include "ai/ThreadTitle.h"
 #include "ai/TitleText.h"
@@ -78,21 +76,27 @@ struct RunStreamCompletion {
   std::optional<bool> question_saved = std::nullopt;
 
   void save_question(
-      holder::ai::AiMessageRepo& messages,
-      const holder::model::AiMessage& question
+      holder::platform::Db& db,
+      holder::index::FtsIndexer* fts,
+      const holder::ai::Exchange& question
   ) {
     try {
-      messages.append(question);
+      holder::ai::save_exchange(db, fts, question);
       question_saved = true;
     } catch (const holder::model::GitLockedError&) {
       locked = true;
       // A lock can arrive during the Git commit, after the row was saved.
-      question_saved = messages.get(question.message_id).has_value();
+      question_saved = holder::ai::find_exchange(db, question.card.card_id).has_value();
       throw;
     }
   }
 
-  void save_answer(holder::ai::AiMessageRepo& messages, const holder::model::AiMessage& answer);
+  // False when the conversation was deleted in the meantime.
+  bool save_answer(
+      holder::platform::Db& db,
+      holder::index::FtsIndexer* fts,
+      const holder::ai::Exchange& answer
+  );
 
   // Once headers have gone out, report a Git lock in the terminal event
   // instead of attempting an HTTP error or repeating the model request.
@@ -172,18 +176,17 @@ std::optional<holder::model::AiLocalModelConfig> load_local_model_config(holder:
 
 // Retry just the write. Give brief Git operations time to finish before
 // asking the user to check for a stale lock while we still have the answer.
-void RunStreamCompletion::save_answer(
-    holder::ai::AiMessageRepo& messages,
-    const holder::model::AiMessage& answer
+bool RunStreamCompletion::save_answer(
+    holder::platform::Db& db,
+    holder::index::FtsIndexer* fts,
+    const holder::ai::Exchange& answer
 ) {
   const auto start = std::chrono::steady_clock::now();
   bool notified = false;
   while (true) {
     try {
-      messages.append(answer);
-      return;
+      return holder::ai::finish_exchange(db, fts, answer, support::now_epoch_seconds());
     } catch (const holder::model::GitLockedError&) {
-      if (messages.get(answer.message_id)) return; // LCOV_EXCL_LINE - only its commit was stopped
       const auto elapsed = std::chrono::steady_clock::now() - start;
       if (elapsed >= std::chrono::seconds(30)) {
         locked = true;
@@ -210,14 +213,15 @@ void RunStreamCompletion::save_answer(
 void keep_failed_question(
     holder::platform::Db& db,
     holder::index::FtsIndexer* fts,
-    const holder::model::AiMessage& question,
+    holder::ai::Exchange question,
     const std::string& reason
 ) {
-  const auto meta = nlohmann::json{{"failed", reason}}.dump();
+  question.prompted.outcome = "failed";
+  question.prompted.failure = reason;
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
   while (true) {
     try {
-      if (!holder::ai::AiMessageRepo(db, fts).set_meta(question.message_id, meta)) return;
+      if (!holder::ai::finish_exchange(db, fts, question, support::now_epoch_seconds())) return;
       break;
       // LCOV_EXCL_START: another program has to have the project locked just then.
     } catch (const holder::model::GitLockedError& ex) {
@@ -234,8 +238,9 @@ void keep_failed_question(
   }
   holder::ai::title_thread_from_prompt(
       db,
-      question.thread_id,
-      question.content,
+      fts,
+      question.card.parent_card_id,
+      question.prompted.prompt,
       support::now_epoch_seconds()
   );
 }
@@ -251,6 +256,13 @@ struct AiRunPostInput {
   std::string draft_prompt{};
   std::string card_metadata{};
 };
+
+// What a reply to this run proposes, for its card.
+std::optional<std::string> proposal_details(const AiRunPostInput& input) {
+  if (!input.card_metadata.empty()) return input.card_metadata;
+  if (!input.draft_prompt.empty()) return kCardDraftMetadata;
+  return std::nullopt;
+}
 
 AiRunPostInput prepare_ai_run_post_input(const AiRunCreateRequest& request) {
   AiRunPostInput input{
@@ -367,20 +379,23 @@ void prepare_card_proposal(
 // open-card contexts, tool results, deleted messages or other threads into it.
 std::string draft_prompt(
     holder::platform::Db& db,
-    holder::index::FtsIndexer* fts,
     const std::string& thread,
     const std::string& prompt
 ) {
   using nlohmann::json;
-  const auto history = holder::ai::AiMessageRepo(db, fts).list_by_thread(thread);
+  // Newest last. A failed run has no reply to copy.
+  std::vector<std::pair<const char*, std::string>> history;
+  for (auto& exchange : holder::ai::list_exchanges(db, thread)) {
+    history.emplace_back("user", std::move(exchange.prompted.prompt));
+    if (!exchange.reply.empty()) history.emplace_back("assistant", std::move(exchange.reply));
+  }
   auto recent = json::array();
   std::size_t remaining = 12000;
   for (auto it = history.rbegin(); it != history.rend() && recent.size() < 8; ++it) {
-    if (it->deleted_at || (it->role != "user" && it->role != "assistant")) continue;
-    const auto part = holder::ai::title_text::utf8_prefix(it->content, remaining);
-    recent.insert(recent.begin(), json{{"role", it->role}, {"text", part}});
+    const auto part = holder::ai::title_text::utf8_prefix(it->second, remaining);
+    recent.insert(recent.begin(), json{{"role", it->first}, {"text", part}});
     remaining -= part.size();
-    if (part.size() < it->content.size() || remaining == 0) break;
+    if (part.size() < it->second.size() || remaining == 0) break;
   }
   if (recent.empty() && prompt == "Turn this conversation into three cards.")
     throw std::invalid_argument("This conversation is empty. Describe the cards to draft.");
@@ -397,7 +412,7 @@ std::string draft_prompt(
 void check_run_project(AiRunPostInput& input, holder::platform::Db& db, bool cloud) {
   auto& project = input.project_id;
   if (input.thread_id) {
-    const auto thread = holder::ai::AiThreadRepo(db).get(*input.thread_id);
+    const auto thread = holder::ai::find_conversation(db, *input.thread_id);
     if (!thread || (project && *project != thread->project_id))
       throw std::invalid_argument("The thread does not belong to the current project.");
     project = thread->project_id;
@@ -422,23 +437,27 @@ void check_run_project(AiRunPostInput& input, holder::platform::Db& db, bool clo
 void ensure_ai_run_thread(
     AiRunPostInput& input,
     holder::platform::Db& db,
-    const std::function<std::string()>& uuid_v4
+    holder::index::FtsIndexer* fts
 ) {
   if (input.thread_id.has_value() || !input.project_id.has_value()) {
     return;
   }
 
-  holder::model::AiThread thread;
-  thread.thread_id = uuid_v4();
-  thread.project_id = input.project_id.value();
-  if (input.context_card_id.has_value()) {
-    thread.card_id = input.context_card_id.value();
+  // Under the open card, unless that isn't one a conversation can hang from.
+  auto parent = input.context_card_id;
+  if (parent) {
+    const auto card = holder::card::CardRepo(db).get(*parent);
+    if (!card || card->deleted_at || card->card_type || card->project_id != *input.project_id)
+      parent.reset();
   }
-  thread.title = std::string(holder::ai::title_text::utf8_prefix(input.prompt, 80));
-  thread.created_at = support::now_epoch_seconds();
-  thread.updated_at = thread.created_at;
-  holder::ai::create_ai_thread(db, thread);
-  input.thread_id = thread.thread_id;
+  input.thread_id = holder::ai::start_conversation(
+      db,
+      fts,
+      *input.project_id,
+      parent,
+      std::string(holder::ai::title_text::utf8_prefix(input.prompt, 80)),
+      support::now_epoch_seconds()
+  );
 }
 
 const support::CloudModelConfig* choose_compact_summary_model(
@@ -658,7 +677,7 @@ RouteDispatchResult execute_cloud_post_path(
       channel->send(started_event);
       out.streamed = true;
       streaming_started = true;
-      std::optional<holder::model::AiMessage> question;
+      std::optional<holder::ai::Exchange> question;
       const auto save_reason = [&](const std::string& reason) {
         if (question) keep_failed_question(db, fts, *question, reason);
       };
@@ -689,20 +708,19 @@ RouteDispatchResult execute_cloud_post_path(
       );
 
       if (thread_id.has_value()) {
-        holder::ai::AiMessageRepo msg_repo(db, fts);
-        holder::model::AiMessage user_msg;
-        user_msg.message_id = uuid_v4();
-        user_msg.thread_id = thread_id.value();
-        user_msg.role = "user";
-        user_msg.source = "cloud";
-        user_msg.provider = selected_provider->id;
-        if (!requested_model.empty()) {
-          user_msg.model = requested_model;
-        }
-        user_msg.content = prompt;
-        user_msg.created_at = support::now_epoch_seconds();
-        completion.save_question(msg_repo, user_msg);
-        question = std::move(user_msg);
+        auto asked = holder::ai::new_exchange(
+            db,
+            *thread_id,
+            {prompt,
+             selected_provider->id,
+             requested_model.empty() ? std::nullopt : std::optional(requested_model),
+             {},
+             {},
+             {}},
+            support::now_epoch_seconds()
+        );
+        completion.save_question(db, fts, asked);
+        question = std::move(asked);
       }
 
       std::optional<std::string> chosen_model_id;
@@ -1331,30 +1349,18 @@ RouteDispatchResult execute_cloud_post_path(
           );
 
         std::optional<std::string> message_id;
-        if (thread_id.has_value()) {
-          holder::ai::AiMessageRepo msg_repo(db, fts);
-          holder::model::AiMessage assistant_msg;
-          assistant_msg.message_id = uuid_v4();
-          assistant_msg.thread_id = thread_id.value();
-          assistant_msg.role = "assistant";
-          assistant_msg.source = "cloud";
-          assistant_msg.provider = selected_provider->id;
-          assistant_msg.model = chosen_model_id.value();
-          assistant_msg.content = output.value();
-          assistant_msg.created_at = updated_at;
-          if (!cut_short.empty()) {
-            assistant_msg.meta_json = nlohmann::json{{"cut_short", cut_short}}.dump();
-          } else if (!input.card_metadata.empty()) {
-            assistant_msg.meta_json = input.card_metadata;
-          } else if (!input.draft_prompt.empty()) {
-            assistant_msg.meta_json = kCardDraftMetadata;
-          }
-          completion.save_answer(msg_repo, assistant_msg);
-          message_id = assistant_msg.message_id;
+        if (question) {
+          auto answer = *question;
+          answer.reply = *output;
+          answer.prompted.model = *chosen_model_id;
+          answer.prompted.outcome = cut_short.empty() ? "answered" : cut_short;
+          // A proposal that was cut short can't be used.
+          if (cut_short.empty()) answer.prompted.proposal = proposal_details(input);
+          if (completion.save_answer(db, fts, answer)) message_id = answer.card.card_id;
         }
 
         const auto stopgap_title =
-            holder::ai::title_thread_from_prompt(db, thread_id, prompt, updated_at);
+            holder::ai::title_thread_from_prompt(db, fts, thread_id, prompt, updated_at);
 
         run_repo.update_status(
             run.run_id,
@@ -1374,6 +1380,7 @@ RouteDispatchResult execute_cloud_post_path(
           channel->finish();
           holder::ai::improve_thread_title(
               db,
+              fts,
               runner_registry,
               runner,
               *thread_id,
@@ -1686,7 +1693,7 @@ RouteDispatchResult execute_local_post_path(
   channel->send(started_event);
   out.streamed = true;
   streaming_started = true;
-  std::optional<holder::model::AiMessage> question;
+  std::optional<holder::ai::Exchange> question;
   const auto save_reason = [&](const std::string& reason) {
     if (question) keep_failed_question(db, fts, *question, reason);
   };
@@ -1702,16 +1709,14 @@ RouteDispatchResult execute_local_post_path(
   std::string assistant_text;
 
   if (thread_id.has_value()) {
-    holder::ai::AiMessageRepo msg_repo(db, fts);
-    holder::model::AiMessage user_msg;
-    user_msg.message_id = uuid_v4();
-    user_msg.thread_id = thread_id.value();
-    user_msg.role = "user";
-    user_msg.source = "local";
-    user_msg.content = prompt;
-    user_msg.created_at = support::now_epoch_seconds();
-    completion.save_question(msg_repo, user_msg);
-    question = std::move(user_msg);
+    auto asked = holder::ai::new_exchange(
+        db,
+        *thread_id,
+        {prompt, "LocalRunner", {}, {}, {}, {}},
+        support::now_epoch_seconds()
+    );
+    completion.save_question(db, fts, asked);
+    question = std::move(asked);
   }
 
   if (!forced_model.empty()) {
@@ -1869,27 +1874,20 @@ RouteDispatchResult execute_local_post_path(
       done_event.model = chosen_model; // LCOV_EXCL_LINE
     }
     std::optional<std::string> message_id;
-    if (thread_id.has_value()) {
-      holder::ai::AiMessageRepo msg_repo(db, fts);
-      holder::model::AiMessage assistant_msg;
-      assistant_msg.message_id = uuid_v4();
-      assistant_msg.thread_id = thread_id.value();
-      assistant_msg.role = "assistant";
-      assistant_msg.source = "local";
-      assistant_msg.provider = "LocalRunner";
-      assistant_msg.model = chosen_model;
-      assistant_msg.content = assistant_text;
+    if (question) {
+      auto answer = *question;
+      answer.reply = assistant_text;
+      answer.prompted.model = chosen_model;
+      answer.prompted.outcome = "answered";
       if (!card_metadata.empty())
-        assistant_msg.meta_json = card_metadata;
+        answer.prompted.proposal = card_metadata;
       else if (!draft.empty())
-        assistant_msg.meta_json = kCardDraftMetadata;
-      assistant_msg.created_at = updated_at;
-      completion.save_answer(msg_repo, assistant_msg);
-      message_id = assistant_msg.message_id;
+        answer.prompted.proposal = kCardDraftMetadata;
+      if (completion.save_answer(db, fts, answer)) message_id = answer.card.card_id;
     }
     std::optional<std::string> stopgap_title;
     if (!assistant_text.empty())
-      stopgap_title = holder::ai::title_thread_from_prompt(db, thread_id, prompt, updated_at);
+      stopgap_title = holder::ai::title_thread_from_prompt(db, fts, thread_id, prompt, updated_at);
     run_repo.update_status(
         run.run_id,
         "completed",
@@ -1906,6 +1904,7 @@ RouteDispatchResult execute_local_post_path(
       channel->finish();
       holder::ai::improve_thread_title(
           db,
+          fts,
           runner_registry,
           runner,
           *thread_id,
@@ -2036,11 +2035,11 @@ RouteDispatchResult execute_ai_run(
       );
     }
 
-    ensure_ai_run_thread(input, db, uuid_v4);
+    ensure_ai_run_thread(input, db, fts);
     if (request.draft_cards.value_or(false)) {
       if (!project_id || !thread_id)
         throw std::invalid_argument("Select a project to draft cards.");
-      input.draft_prompt = draft_prompt(db, fts, *thread_id, prompt);
+      input.draft_prompt = draft_prompt(db, *thread_id, prompt);
     }
 
     if (cloud_provider_requested) {

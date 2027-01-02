@@ -1,6 +1,8 @@
 #include "card/CardMutation.h"
+
 #include "platform/Fs.h"
 
+#include "card/CardPaths.h"
 #include "git/GitLocks.h"
 #include "git/GitOps.h"
 #include "git/InterruptedPull.h"
@@ -107,9 +109,10 @@ std::filesystem::path journal_file_path(const std::string& key) {
   const auto id = path.stem().string();
   const bool resource = key.starts_with("resources/") && id.size() >= 4 &&
                         holder::resource::resource_rel_path(id) == key;
+  const bool summary = id.size() >= 4 && holder::core::thread_state_rel_path(id) == key;
   if (path.is_absolute() || path.lexically_normal() != path ||
       key.find("..") != std::string::npos ||
-      (!key.starts_with("cards/") && !key.starts_with("trash/cards/") && !resource &&
+      (!key.starts_with("cards/") && !key.starts_with("trash/cards/") && !resource && !summary &&
        !holder::identity::is_identity_record_path(key))) {
     throw std::runtime_error("invalid card mutation recovery path");
   }

@@ -1,7 +1,13 @@
 """Optional content, ordering, and counts on existing collections."""
 
 import pytest
-from test_library import card_payload, holder_for, ok, project_payload
+from test_library import (
+    card_payload,
+    holder_for,
+    listed_card_payload,
+    ok,
+    project_payload,
+)
 
 from holder.exceptions import AmbiguousProjectError, NotFoundError, ProtocolError
 
@@ -20,7 +26,7 @@ def test_card_content_is_loaded_with_a_filtered_page_and_is_cached():
         assert request.url.params["include_child_count"] == "true"
         return ok(
             {
-                "items": [{**card_payload(content=True), "child_count": 2}],
+                "items": [{**listed_card_payload(), "child_count": 2}],
                 "next_cursor": None,
             }
         )

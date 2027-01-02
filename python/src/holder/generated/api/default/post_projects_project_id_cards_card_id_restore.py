@@ -90,8 +90,9 @@ def sync_detailed(
 ) -> Response[CardResponse | ErrorResponse]:
     """Restore a card from the trash.
 
-     Restores this card only, except that a conversation brings back the cards trashed with it. It
-    returns to its
+     Restores this card only, except that a conversation brings back the cards trashed with it, and a
+    reply brings
+    back its conversation when that is in the trash too. It returns to its
     parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or
     the top
     level. Children promoted when it was trashed stay where they are;
@@ -131,8 +132,9 @@ def sync(
 ) -> CardResponse | ErrorResponse | None:
     """Restore a card from the trash.
 
-     Restores this card only, except that a conversation brings back the cards trashed with it. It
-    returns to its
+     Restores this card only, except that a conversation brings back the cards trashed with it, and a
+    reply brings
+    back its conversation when that is in the trash too. It returns to its
     parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or
     the top
     level. Children promoted when it was trashed stay where they are;
@@ -167,8 +169,9 @@ async def asyncio_detailed(
 ) -> Response[CardResponse | ErrorResponse]:
     """Restore a card from the trash.
 
-     Restores this card only, except that a conversation brings back the cards trashed with it. It
-    returns to its
+     Restores this card only, except that a conversation brings back the cards trashed with it, and a
+    reply brings
+    back its conversation when that is in the trash too. It returns to its
     parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or
     the top
     level. Children promoted when it was trashed stay where they are;
@@ -206,8 +209,9 @@ async def asyncio(
 ) -> CardResponse | ErrorResponse | None:
     """Restore a card from the trash.
 
-     Restores this card only, except that a conversation brings back the cards trashed with it. It
-    returns to its
+     Restores this card only, except that a conversation brings back the cards trashed with it, and a
+    reply brings
+    back its conversation when that is in the trash too. It returns to its
     parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or
     the top
     level. Children promoted when it was trashed stay where they are;

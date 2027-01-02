@@ -1088,7 +1088,44 @@ public class MainWindow : Adw.ApplicationWindow {
             open_pdf_search_result.begin(pdf, serial);
             return;
         }
+        var result = search_store.get_item(position) as SearchCardResult;
+        if (result != null && (((!) result).card_type == "ai" || ((!) result).card_type == "thread")) {
+            open_chat_search_result.begin((!) result, serial);
+            return;
+        }
         selection_intent_orchestrator.on_search_result_activation.begin(position);
+    }
+
+    private async void open_chat_search_result(SearchCardResult result, uint serial) {
+        var api = controller.get_api_client() as ICardReferenceApi;
+        var project_id = controller.get_current_project()?.project_id;
+        if (api == null || project_id == null) return;
+
+        string? thread_id = result.card_id;
+        if (result.card_type == "ai") {
+            try {
+                thread_id = (yield api.get_card_metadata(project_id, result.card_id)).parent_card_id;
+            } catch (Error e) {
+                if (is_chat_search_open_current(project_id, serial)) show_error("Could not open chat", e.message);
+                return;
+            }
+            if (!is_chat_search_open_current(project_id, serial)) return;
+        }
+        if (thread_id != null && !controller.select_ai_thread_by_id((!) thread_id)) {
+            // It may have come from another device since the chats were listed.
+            yield controller.reload_ai_threads_for_project(project_id);
+            if (!is_chat_search_open_current(project_id, serial)) return;
+            if (!controller.select_ai_thread_by_id((!) thread_id)) thread_id = null;
+        }
+        if (thread_id == null) {
+            add_toast("This chat is no longer in the project.");
+            return;
+        }
+        workspace.show_ai_assistant();
+    }
+
+    private bool is_chat_search_open_current(string project_id, uint serial) {
+        return serial == search_open_serial && controller.get_current_project()?.project_id == project_id;
     }
 
     private async void open_pdf_search_result(SearchPdfResult result, uint serial) {

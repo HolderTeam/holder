@@ -277,20 +277,24 @@ public class SearchCardResult : Object {
     public int64 created_at { get; construct; }
     public string snippet { get; construct; }
     public double rank { get; construct; }
+    // "ai" for a question and its reply, "thread" for a chat, null for the person's own cards.
+    public string? card_type { get; construct; }
 
     public SearchCardResult(string card_id,
                             string title,
                             int64 updated_at,
                             int64 created_at,
                             string snippet,
-                            double rank) {
+                            double rank,
+                            string? card_type = null) {
         Object(
             card_id: card_id,
             title: title,
             updated_at: updated_at,
             created_at: created_at,
             snippet: snippet,
-            rank: rank
+            rank: rank,
+            card_type: card_type
         );
     }
 }

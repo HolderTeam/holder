@@ -80,9 +80,9 @@ def sync_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AiThreadPatchResponse | ErrorResponse]:
-    """Delete an AI thread
+    """Move an AI thread and its cards to the trash
 
-     Delete an AI thread
+     Move an AI thread and its cards to the trash
 
     Args:
         thread_id (str):
@@ -111,9 +111,9 @@ def sync(
     *,
     client: AuthenticatedClient | Client,
 ) -> AiThreadPatchResponse | ErrorResponse | None:
-    """Delete an AI thread
+    """Move an AI thread and its cards to the trash
 
-     Delete an AI thread
+     Move an AI thread and its cards to the trash
 
     Args:
         thread_id (str):
@@ -137,9 +137,9 @@ async def asyncio_detailed(
     *,
     client: AuthenticatedClient | Client,
 ) -> Response[AiThreadPatchResponse | ErrorResponse]:
-    """Delete an AI thread
+    """Move an AI thread and its cards to the trash
 
-     Delete an AI thread
+     Move an AI thread and its cards to the trash
 
     Args:
         thread_id (str):
@@ -166,9 +166,9 @@ async def asyncio(
     *,
     client: AuthenticatedClient | Client,
 ) -> AiThreadPatchResponse | ErrorResponse | None:
-    """Delete an AI thread
+    """Move an AI thread and its cards to the trash
 
-     Delete an AI thread
+     Move an AI thread and its cards to the trash
 
     Args:
         thread_id (str):

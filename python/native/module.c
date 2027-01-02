@@ -168,6 +168,7 @@ put_prompt(PyObject *record, const holder_card_prompt *prompted)
             put_text(prompt, "model", prompted->model) < 0 ||
             put_text(prompt, "outcome", prompted->outcome) < 0 ||
             put_text(prompt, "failure", prompted->failure) < 0 ||
+            put_text(prompt, "proposal", prompted->proposal) < 0 ||
             PyDict_SetItemString(record, "prompted", prompt) < 0 ? -1 : 0;
     Py_DECREF(prompt);
     return result;
@@ -3987,6 +3988,7 @@ Context_list_cards_page(ContextObject *self, PyObject *args, PyObject *kwargs)
         if (record == NULL ||
             (card->child_count != NULL && put_int64(record, "child_count", *card->child_count) < 0) ||
             (card->revision != NULL && put_text(record, "revision", card->revision) < 0) ||
+            (card->prompted != NULL && put_prompt(record, card->prompted) < 0) ||
             PyList_Append(cards, record) < 0) {
             Py_XDECREF(record);
             Py_DECREF(cards);

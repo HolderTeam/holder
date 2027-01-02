@@ -634,7 +634,10 @@ bool CardStore::save_text(
       body = std::move(*merged);
     }
   }
-  if (title == card->title && title == current_title && body == target.body) return true;
+  const bool same_run = !change.prompted ||
+                        holder::core::same_prompt(change.prompted, target.prompted);
+  if (title == card->title && title == current_title && body == target.body && same_run)
+    return true;
 
   // Git has it already, unless the file was edited outside Holder: a client that read that edit
   // can still name it as its base after this save.
@@ -643,6 +646,7 @@ bool CardStore::save_text(
   target.card.title = title;
   target.card.updated_at = change.updated_at;
   target.body = std::move(body);
+  if (change.prompted) target.prompted = change.prompted;
   holder::core::set_ai_credit(target, change.credit);
   apply_card_changes(
       project,
@@ -1571,13 +1575,21 @@ void CardStore::restore(const std::string& card_id, long long updated_at) {
     parsed.links = link_repo_.list_outgoing(trashed.project_id, trashed.card_id);
     return {trashed, std::move(parsed)};
   };
+  // Nothing shows a reply without its conversation, so that comes back too.
+  if (card->card_type == kAiCardType && card->parent_card_id) {
+    auto parent = card_repo_.get(*card->parent_card_id);
+    if (parent && parent->deleted_at && parent->card_type == kThreadCardType &&
+        parent->project_id == card->project_id)
+      card = std::move(parent);
+  }
   std::vector<CardChange> changes{restored(*card)};
   for (const auto& placed :
        restored_card_placement(card_repo_, changes.front().target.card, updated_at))
     changes.push_back(placement_change(project, placed));
   if (card->card_type == kThreadCardType) {
-    for (const auto& child : card_repo_.list_children(card->project_id, card_id))
-      if (child.deleted_at == card->deleted_at) changes.push_back(restored(child));
+    for (const auto& child : card_repo_.list_children(card->project_id, card->card_id))
+      if (child.deleted_at && (child.deleted_at == card->deleted_at || child.card_id == card_id))
+        changes.push_back(restored(child));
   }
   apply_card_changes(project, std::move(changes), "Restore card " + called(project, *card));
 }
@@ -1697,10 +1709,21 @@ void CardStore::empty_trash(const std::string& project_id) {
 
 void CardStore::purge(
     const holder::model::Project& project,
-    const std::vector<holder::model::Card>& cards
+    std::vector<holder::model::Card> cards
 ) {
   git_->open_for_writing(project.root_path);
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
+
+  std::set<std::string> ids;
+  for (const auto& card : cards)
+    ids.insert(card.card_id);
+  const auto asked_for = cards.size();
+  for (std::size_t i = 0; i < asked_for; ++i) {
+    if (cards[i].card_type != kThreadCardType) continue;
+    for (auto& reply : card_repo_.list_children(project.project_id, cards[i].card_id))
+      if (reply.deleted_at && reply.card_type == kAiCardType && ids.insert(reply.card_id).second)
+        cards.push_back(std::move(reply));
+  }
 
   // Other cards' files stay as they are, even if they name a purged card: see needs_its_target.
   std::vector<std::string> deletions;
@@ -1708,10 +1731,14 @@ void CardStore::purge(
     const auto path = holder::core::card_trash_rel_path(card.card_id);
     holder::core::require_no_link_below(git_->repo_dir(), path);
     if (fs_->exists(git_->repo_dir() / path)) deletions.push_back(path);
+    if (card.card_type != kThreadCardType || card.card_id.size() < 4) continue;
+    const auto state = holder::core::thread_state_rel_path(card.card_id);
+    holder::core::require_no_link_below(git_->repo_dir(), state);
+    if (fs_->exists(git_->repo_dir() / state)) deletions.push_back(state);
   }
 
   auto message = "Permanently delete card " + called(project, cards.front());
-  if (cards.size() > 1) message += " and " + std::to_string(cards.size() - 1) + " more";
+  if (asked_for > 1) message += " and " + std::to_string(asked_for - 1) + " more";
 
   holder::platform::Tx tx(db_);
   for (const auto& card : cards) {

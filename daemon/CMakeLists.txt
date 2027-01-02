@@ -465,6 +465,7 @@ add_executable(holderd
   src/ai/FastModel.cpp
   src/ai/NudgeService.cpp
   src/ai/NudgeWording.cpp
+  src/ai/Conversations.cpp
   src/ai/ThreadTitle.cpp
   src/ai/TitleText.cpp
   src/ai/AiLocalModelConfigRepo.cpp

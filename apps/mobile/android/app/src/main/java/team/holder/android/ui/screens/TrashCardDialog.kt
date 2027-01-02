@@ -97,12 +97,12 @@ internal fun TrashCardDialog(
 
     val hasChildren = count != null && count > 0
     val message = when (val loaded = childCount) {
-        LoadState.Loading -> "Checking for child cards…"
-        is LoadState.Error -> "Couldn't check for child cards: ${loaded.message}"
+        LoadState.Loading -> "Checking what's inside it…"
+        is LoadState.Error -> "Couldn't check what's inside it: ${loaded.message}"
         is LoadState.Success -> if (loaded.value > 0) {
-            val children = if (loaded.value == 1) "Its child card" else "Its ${loaded.value} child cards"
+            val children = if (loaded.value == 1) "The card or chat inside it" else "The ${loaded.value} cards and chats inside it"
             "$children can move up a level to take its place, or go to Trash with it, " +
-                "together with any cards inside them.\n\nYou can restore cards from the Trash tool, one at a time."
+                "together with anything inside them.\n\nYou can restore cards from the Trash tool, one at a time."
         } else {
             leafMessage
         }

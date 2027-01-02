@@ -1,4 +1,5 @@
 #include "api/support/ThreadCompaction.h"
+#include "http_test_helpers.h"
 #include "platform/Db.h"
 
 #include <catch2/catch_test_macros.hpp>
@@ -24,8 +25,7 @@ TEST_CASE("ThreadCompaction state round-trip and build context", "[thread_compac
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
 
   holder::api::support::ThreadCompactionState state;
   state.thread_id = "thread-1";
@@ -180,8 +180,7 @@ TEST_CASE(
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-2', 'Project', '/tmp/project2', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-2', 'proj-2', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-2", "thread-2");
 
   holder::api::support::ThreadCompactionState state;
   state.thread_id = "thread-2";
@@ -214,8 +213,7 @@ TEST_CASE("ThreadCompaction upsert throws when sqlite step fails", "[thread_comp
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-3', 'Project', '/tmp/project3', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-3', 'proj-3', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-3", "thread-3");
   db.exec("CREATE TRIGGER block_compaction_insert "
           "BEFORE INSERT ON ai_thread_compaction_state "
           "BEGIN SELECT RAISE(ABORT, 'blocked'); END;");
@@ -324,8 +322,7 @@ TEST_CASE(
   db.exec(sql);
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-4', 'Project', '/tmp/project4', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-4', 'proj-4', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-4", "thread-4");
 
   holder::api::support::roll_thread_compaction_state(db, "thread-4", "{ broken json", 1234);
   const auto loaded = holder::api::support::load_thread_compaction_state(db, "thread-4");

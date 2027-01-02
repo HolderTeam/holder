@@ -180,7 +180,8 @@ def sync_detailed(
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
-        include_content (bool | Unset): Include each card's body. Default: False.
+        include_content (bool | Unset): Include each card's body, and an AI card's prompt.
+            Default: False.
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
@@ -253,7 +254,8 @@ def sync(
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
-        include_content (bool | Unset): Include each card's body. Default: False.
+        include_content (bool | Unset): Include each card's body, and an AI card's prompt.
+            Default: False.
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
@@ -321,7 +323,8 @@ async def asyncio_detailed(
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
-        include_content (bool | Unset): Include each card's body. Default: False.
+        include_content (bool | Unset): Include each card's body, and an AI card's prompt.
+            Default: False.
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
@@ -392,7 +395,8 @@ async def asyncio(
         limit (int | Unset): At most 1000 when include_content is true. Default: 200.
         cursor (None | str | Unset): The previous page's next_cursor. Keep the project, filters
             and order unchanged.
-        include_content (bool | Unset): Include each card's body. Default: False.
+        include_content (bool | Unset): Include each card's body, and an AI card's prompt.
+            Default: False.
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the

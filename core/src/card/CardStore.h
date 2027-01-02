@@ -46,6 +46,8 @@ struct CardTextChange {
   std::optional<std::string> base_revision;
   long long updated_at = 0;
   holder::core::AiCredit credit = holder::core::AiCredit::None;
+  // How an AI card's run went, saved with the reply; unset keeps the card's.
+  std::optional<holder::contract::CardPrompt> prompted = std::nullopt;
 };
 
 /// [card]'s text from its file under [project]'s root, decrypted for an encrypted project, or
@@ -384,7 +386,8 @@ class CardStore {
  private:
   holder::model::Project require_project(const std::string& project_id) const;
   // Deletes these trashed cards for good. The caller holds the project lock.
-  void purge(const holder::model::Project& project, const std::vector<holder::model::Card>& cards);
+  // A conversation in the trash goes with the replies in it.
+  void purge(const holder::model::Project& project, std::vector<holder::model::Card> cards);
   // One card's change: its stored state and what it becomes, possibly moving between the live
   // and trash paths.
   struct CardChange {

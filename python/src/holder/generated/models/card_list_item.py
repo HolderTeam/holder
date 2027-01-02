@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar, cast
+from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
 from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.card_prompt import CardPrompt
+
 
 T = TypeVar("T", bound="CardListItem")
 
@@ -32,6 +36,8 @@ class CardListItem:
         child_count (int | Unset): The card's live children; present when asked for.
         content (str | Unset): The card's body; present when asked for.
         revision (str | Unset):
+        prompted (CardPrompt | Unset): What an AI card was asked, what answered, and how that ended. The answer is the
+            card's content.
     """
 
     card_id: str
@@ -47,6 +53,7 @@ class CardListItem:
     child_count: int | Unset = UNSET
     content: str | Unset = UNSET
     revision: str | Unset = UNSET
+    prompted: CardPrompt | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         card_id = self.card_id
@@ -78,6 +85,10 @@ class CardListItem:
 
         revision = self.revision
 
+        prompted: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.prompted, Unset):
+            prompted = self.prompted.to_dict()
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -100,11 +111,15 @@ class CardListItem:
             field_dict["content"] = content
         if revision is not UNSET:
             field_dict["revision"] = revision
+        if prompted is not UNSET:
+            field_dict["prompted"] = prompted
 
         return field_dict
 
     @classmethod
     def from_dict(cls, src_dict: Mapping[str, Any]) -> Self:
+        from ..models.card_prompt import CardPrompt
+
         d = dict(src_dict)
         card_id = d.pop("card_id")
 
@@ -147,6 +162,13 @@ class CardListItem:
 
         revision = d.pop("revision", UNSET)
 
+        _prompted = d.pop("prompted", UNSET)
+        prompted: CardPrompt | Unset
+        if isinstance(_prompted, Unset):
+            prompted = UNSET
+        else:
+            prompted = CardPrompt.from_dict(_prompted)
+
         card_list_item = cls(
             card_id=card_id,
             project_id=project_id,
@@ -161,6 +183,7 @@ class CardListItem:
             child_count=child_count,
             content=content,
             revision=revision,
+            prompted=prompted,
         )
 
         return card_list_item

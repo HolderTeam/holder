@@ -246,58 +246,38 @@ public class ApiParsersAi { // LCOV_EXCL_LINE: declaration-only coverage artifac
         return out_list; // LCOV_EXCL_BR_LINE: return edge branch artifact
     }
 
-    public static Gee.ArrayList<AiMessage> parse_ai_messages(Json.Object root) throws Error {
-        if (!root.has_member("data")) {
+    public static Gee.ArrayList<AiMessage> parse_ai_messages(Json.Object root, string thread_id) throws Error {
+        var data = ApiParsersCommon.object_member_or_null(root, "data");
+        if (data == null || !((!) data).has_member("items")) {
             throw new ApiError.PROTOCOL("Missing data for ai messages response");
         }
 
         var out_list = new Gee.ArrayList<AiMessage>();
-        var data = root.get_array_member("data");
-        for (uint i = 0; i < data.get_length(); i++) {
-            var item = data.get_object_element(i);
-            string? provider = null;
-            if (item.has_member("provider")) {
-                var provider_node = item.get_member("provider");
-                if (provider_node != null && provider_node.get_node_type() != Json.NodeType.NULL) {
-                    provider = item.get_string_member("provider");
-                }
-            }
-            string? model = null;
-            if (item.has_member("model")) {
-                var model_node = item.get_member("model");
-                if (model_node != null && model_node.get_node_type() != Json.NodeType.NULL) {
-                    model = item.get_string_member("model");
-                }
-            }
-            var meta_json = ApiParsersCommon.string_member_or_empty(item, "meta_json");
+        var items = ((!) data).get_array_member("items");
+        for (uint i = 0; i < items.get_length(); i++) {
+            var card = items.get_object_element(i);
+            var prompted = ApiParsersCommon.object_member_or_null(card, "prompted");
+            if (prompted == null) continue;
+            var run = (!) prompted;
+            var card_id = ApiParsersCommon.string_member_or_empty(card, "card_id");
+            var created_at = card.has_member("created_at") ? card.get_int_member("created_at") : 0;
+            var provider = ApiParsersCommon.nullable_string_member_or_null(run, "provider");
+            var model = ApiParsersCommon.nullable_string_member_or_null(run, "model");
+            var outcome = ApiParsersCommon.string_member_or_empty(run, "outcome");
+            var failed = outcome == "failed";
             out_list.add(new AiMessage(
-                ApiParsersCommon.string_member_or_empty(item, "message_id"),
-                ApiParsersCommon.string_member_or_empty(item, "thread_id"),
-                ApiParsersCommon.string_member_or_empty(item, "role"),
-                ApiParsersCommon.string_member_or_empty(item, "source"),
-                provider,
-                model,
-                ApiParsersCommon.string_member_or_empty(item, "content"),
-                item.has_member("created_at") ? item.get_int_member("created_at") : 0,
-                message_detail(meta_json, "cut_short"),
-                message_detail(meta_json, "failed")
+                card_id, thread_id, "user", provider, model,
+                ApiParsersCommon.string_member_or_empty(run, "prompt"), created_at, "",
+                failed ? ApiParsersCommon.string_member_or_empty(run, "failure") : ""
+            ));
+            var reply = ApiParsersCommon.string_member_or_empty(card, "content");
+            if (reply.length == 0) continue;
+            out_list.add(new AiMessage(
+                card_id, thread_id, "assistant", provider, model, reply, created_at,
+                outcome == "answered" || failed ? "" : outcome
             ));
         }
         return out_list;
-    }
-
-    // Other programs may store anything in a message's details, so unreadable ones are not an error.
-    private static string message_detail(string meta_json, string name) {
-        if (meta_json.length == 0) return "";
-        try {
-            var meta = Json.from_string(meta_json);
-            if (meta == null || meta.get_node_type() != Json.NodeType.OBJECT) return "";
-            var detail = meta.get_object().get_member(name);
-            if (detail == null || detail.get_value_type() != typeof(string)) return "";
-            return detail.get_string();
-        } catch (Error e) {
-            return "";
-        }
     }
 
     public static Gee.ArrayList<AiCatalogProvider> parse_ai_provider_catalog(Json.Object root) throws Error { // LCOV_EXCL_BR_LINE: declaration branch artifact

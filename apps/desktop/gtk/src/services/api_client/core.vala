@@ -705,8 +705,8 @@ public class ApiClient : Object, IHolderApi, IAiProviderSessionApi, IAiCloudAcce
         return yield ApiClientAiEndpoints.list_ai_threads(this, project_id); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact
     }
 
-    public async Gee.ArrayList<AiMessage> list_ai_messages(string thread_id) throws Error {
-        return yield ApiClientAiEndpoints.list_ai_messages(this, thread_id);
+    public async Gee.ArrayList<AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
+        return yield ApiClientAiEndpoints.list_ai_messages(this, project_id, thread_id);
     }
 
     public async string create_ai_thread(string project_id, string title) throws Error { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: delegation-only branch artifact

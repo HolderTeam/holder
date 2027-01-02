@@ -5427,8 +5427,8 @@
         }
       },
       "delete": {
-        "summary": "Delete an AI thread",
-        "description": "Delete an AI thread",
+        "summary": "Move an AI thread and its cards to the trash",
+        "description": "Move an AI thread and its cards to the trash",
         "parameters": [
           {
             "name": "thread_id",
@@ -10082,11 +10082,11 @@
             "required": false,
             "schema": {
               "type": "boolean",
-              "description": "Include each card's body.",
+              "description": "Include each card's body, and an AI card's prompt.",
               "default": false,
               "title": "Include Content"
             },
-            "description": "Include each card's body."
+            "description": "Include each card's body, and an AI card's prompt."
           },
           {
             "name": "include_child_count",
@@ -12401,7 +12401,7 @@
     "/projects/{project_id}/cards/{card_id}/restore": {
       "post": {
         "summary": "Restore a card from the trash.",
-        "description": "Restores this card only, except that a conversation brings back the cards trashed with it. It returns to its\nparent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top\nlevel. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
+        "description": "Restores this card only, except that a conversation brings back the cards trashed with it, and a reply brings\nback its conversation when that is in the trash too. It returns to its\nparent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top\nlevel. Children promoted when it was trashed stay where they are;\ndescendants trashed with it stay in the trash, and come back under it when restored. A card in another\nproject is not found, and one that is not in the trash is a Conflict.",
         "parameters": [
           {
             "name": "project_id",
@@ -30549,6 +30549,10 @@
           "revision": {
             "$ref": "#/components/schemas/CardRevision",
             "description": "The revision the content came from; present with it."
+          },
+          "prompted": {
+            "$ref": "#/components/schemas/CardPrompt",
+            "description": "What an AI card was asked and how that ended; present with the content, for AI cards only."
           }
         },
         "additionalProperties": false,
@@ -30925,6 +30929,18 @@
             ],
             "title": "Failure",
             "description": "Why a failed run failed, in Holder's words."
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal",
+            "description": "Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes\nnone."
           }
         },
         "additionalProperties": false,
@@ -30934,7 +30950,8 @@
           "provider",
           "model",
           "outcome",
-          "failure"
+          "failure",
+          "proposal"
         ],
         "title": "CardPrompt",
         "description": "What an AI card was asked, what answered, and how that ended. The answer is the card's content."

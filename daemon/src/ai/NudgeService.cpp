@@ -1,8 +1,7 @@
 #include "ai/NudgeService.h"
 
-#include "ai/AiMessageRepo.h"
 #include "ai/AiNudgeRepo.h"
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "ai/FastModel.h"
 #include "ai/TitleText.h"
 #include "card/CardFrontMatter.h"
@@ -373,36 +372,20 @@ std::optional<std::string> latest_ai_thread_excerpt(
     const std::string& project_id,
     const std::optional<std::string>& card_id
 ) {
-  holder::ai::AiThreadRepo thread_repo(db);
-  const auto threads = thread_repo.list(project_id);
-  std::optional<holder::model::AiThread> selected_thread;
-  if (card_id.has_value()) {
-    for (const auto& thread : threads) {
-      if (thread.card_id.has_value() && thread.card_id.value() == card_id.value()) {
-        selected_thread = thread;
-        break;
-      }
-    }
-  }
-  if (!selected_thread.has_value() && !threads.empty()) {
-    selected_thread = threads.front();
-  }
-  if (!selected_thread.has_value()) {
-    return std::nullopt;
-  }
-
-  holder::ai::AiMessageRepo message_repo(db, nullptr);
-  const auto messages = message_repo.list_by_thread(selected_thread->thread_id);
-  if (messages.empty()) {
-    return std::nullopt;
-  }
+  const auto threads = list_conversations(db, project_id);
+  if (threads.empty()) return std::nullopt;
+  const auto of_card = std::ranges::find_if(threads, [&](const auto& thread) {
+    return card_id && thread.parent_card_id == card_id;
+  });
+  const auto& thread = of_card != threads.end() ? *of_card : threads.front();
+  const auto exchanges = list_exchanges(db, thread.card_id);
+  if (exchanges.empty()) return std::nullopt;
 
   std::ostringstream out;
-  const std::size_t start = (messages.size() > 4) ? (messages.size() - 4) : 0;
-  for (std::size_t i = start; i < messages.size(); ++i) {
-    const auto& message = messages[i];
-    out << (message.role == "assistant" ? "Assistant" : "User") << ": "
-        << utf8_prefix(trim_copy(message.content), 220) << "\n";
+  for (std::size_t i = exchanges.size() > 2 ? exchanges.size() - 2 : 0; i < exchanges.size(); ++i) {
+    out << "User: " << utf8_prefix(trim_copy(exchanges[i].prompted.prompt), 220) << "\n";
+    if (!exchanges[i].reply.empty())
+      out << "Assistant: " << utf8_prefix(trim_copy(exchanges[i].reply), 220) << "\n";
   }
   return trim_copy(out.str());
 }

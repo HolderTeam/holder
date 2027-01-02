@@ -6,10 +6,9 @@
 #endif
 
 #include "ai/AiLocalModelConfigRepo.h"
-#include "ai/AiMessageRepo.h"
 #include "ai/AiNudgeRepo.h"
 #include "ai/AiRunnerRepo.h"
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "ai/NudgeService.h"
 #include "ai/NudgeWording.h"
 #include "card/CardRepo.h"
@@ -215,20 +214,31 @@ std::string current_head_commit(const std::filesystem::path& repo_path) {
   return out;
 }
 
-void insert_ai_message(
+// A conversation under a card, which needn't be there.
+void insert_chat(
     holder::platform::Db& db,
-    const std::string& message_id,
     const std::string& thread_id,
-    const std::string& role,
-    const std::string& content,
-    long long created_at
+    const std::string& card_id,
+    long long updated_at
 ) {
+  holder::test::create_chat(db, "proj-1", thread_id);
+  db.exec("PRAGMA foreign_keys = OFF;");
   db.exec(
-      "INSERT INTO ai_messages(message_id, thread_id, role, source, provider, model, content, "
-      "created_at, deleted_at, prompt_hash, meta_json) VALUES('" +
-      message_id + "', '" + thread_id + "', '" + role + "', 'test', NULL, NULL, '" + content +
-      "', " + std::to_string(created_at) + ", NULL, NULL, NULL);"
+      "UPDATE cards SET parent_card_id = '" + card_id +
+      "', updated_at = " + std::to_string(updated_at) + " WHERE card_id = '" + thread_id + "';"
   );
+  db.exec("PRAGMA foreign_keys = ON;");
+}
+
+void insert_exchange(
+    holder::platform::Db& db,
+    const std::string& thread_id,
+    const std::string& prompt,
+    const std::string& reply
+) {
+  auto exchange = holder::ai::new_exchange(db, thread_id, {prompt, {}, {}, {}, {}, {}}, 10);
+  exchange.reply = reply;
+  holder::ai::save_exchange(db, nullptr, exchange);
 }
 
 // Saves a nudge about the card as it is now, then lets the runner better its wording, as
@@ -1065,27 +1075,15 @@ TEST_CASE("NudgeService includes rich card and AI context in runner prompt", "[a
   );
   write_card_markdown(repo_dir, "cards/older.md", "Older Note", "   Older note body.   \n");
 
-  holder::ai::AiThreadRepo thread_repo(db);
-  thread_repo.create({
-      .thread_id = "thread-card",
-      .project_id = "proj-1",
-      .card_id = std::optional<std::string>("card-1"),
-      .title = "Thread for Frog",
-      .created_at = 10,
-      .updated_at = 200,
-  });
-  insert_ai_message(db, "msg-1", "thread-card", "user", "  First draft question.  ", 10);
-  insert_ai_message(db, "msg-2", "thread-card", "assistant", "  First answer.  ", 11);
-  insert_ai_message(db, "msg-3", "thread-card", "user", "  Follow-up question.  ", 12);
-  insert_ai_message(
+  insert_chat(db, "thread-card", "card-1", 200);
+  insert_exchange(db, "thread-card", "  First draft question.  ", "  First answer.  ");
+  insert_exchange(
       db,
-      "msg-4",
       "thread-card",
-      "assistant",
-      "  " + std::string(260, 'A') + "  ",
-      13
+      "  Follow-up question.  ",
+      "  " + std::string(260, 'A') + "  "
   );
-  insert_ai_message(db, "msg-5", "thread-card", "user", "  Final user question.  ", 14);
+  insert_exchange(db, "thread-card", "  Final user question.  ", "");
 
   const auto prompt = capture_nudge_prompt(
       db,
@@ -1114,7 +1112,10 @@ TEST_CASE("NudgeService includes rich card and AI context in runner prompt", "[a
       prompt.find("Recent project card excerpts:\n- Recent Note: # Recent Note") !=
       std::string::npos
   );
-  REQUIRE(prompt.find("Recent AI thread:\nAssistant: ") != std::string::npos);
+  REQUIRE(
+      prompt.find("Recent AI thread:\nUser: Follow-up question.\nAssistant: AAA") !=
+      std::string::npos
+  );
   REQUIRE(prompt.find("User: Final user question.") != std::string::npos);
   REQUIRE(prompt.find("Current card body:") == std::string::npos);
   REQUIRE(prompt.find("First draft question.") == std::string::npos);
@@ -1501,15 +1502,7 @@ TEST_CASE("NudgeService covers helper edge cases and runner fallback behaviour",
     insert_card_fixture(db, "proj-1", "recent-empty", "Recent Empty", "cards/recent-empty.md", 200);
     write_card_markdown(repo_dir, "cards/recent-empty.md", "Recent Empty", "   \n");
 
-    holder::ai::AiThreadRepo thread_repo(db);
-    thread_repo.create({
-        .thread_id = "thread-other",
-        .project_id = "proj-1",
-        .card_id = std::optional<std::string>("other-card"),
-        .title = "Other thread",
-        .created_at = 1,
-        .updated_at = 2,
-    });
+    insert_chat(db, "thread-other", "other-card", 2);
 
     const auto prompt = capture_nudge_prompt(
         db,

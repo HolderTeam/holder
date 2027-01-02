@@ -89,6 +89,8 @@ data class CardPrompt(
     val outcome: String? = null,
     /** Why a failed run failed, in Holder's words. */
     val failure: String? = null,
+    /** Holder's details, as JSON, of the changes the reply proposes for a person to review; null when it proposes none. */
+    val proposal: String? = null,
 )
 
 /** A card, with its content and tags. */
@@ -243,6 +245,8 @@ data class CardListItem(
     val content: String? = null,
     /** The revision the content came from; present with it. */
     val revision: String? = null,
+    /** What an AI card was asked and how that ended; present with the content, for AI cards only. */
+    val prompted: CardPrompt? = null,
 )
 
 /** A card's two versions, each now a card. */
@@ -533,7 +537,8 @@ object Cards {
 
     /**
      * Restore a card from the trash.
-     * Restores this card only, except that a conversation brings back the cards trashed with it. It returns to its
+     * Restores this card only, except that a conversation brings back the cards trashed with it, and a reply brings
+     * back its conversation when that is in the trash too. It returns to its
      * parent when that parent is live and reachable, otherwise to its nearest live, reachable ancestor or the top
      * level. Children promoted when it was trashed stay where they are;
      * descendants trashed with it stay in the trash, and come back under it when restored. A card in another
