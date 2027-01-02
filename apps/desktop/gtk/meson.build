@@ -4433,7 +4433,8 @@ foreach group, path : app_views_test_groups
     suite: 'app-views',
     # GUI tests share display focus and the clipboard.
     is_parallel: false,
-    timeout: 60,
+    # The window group alone takes up to 51 s on GitHub's Windows runners.
+    timeout: 120,
     # Keep per-case timings in macOS CI output even when tests pass.
     verbose: host_machine.system() == 'darwin',
   )
