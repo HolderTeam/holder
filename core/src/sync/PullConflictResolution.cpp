@@ -96,6 +96,10 @@ void check_recovery_remote(holder::git::GitOps& git, const holder::model::Projec
       )) {
     return;
   }
+  check_is_same_project(git, project);
+}
+
+void check_is_same_project(holder::git::GitOps& git, const holder::model::Project& project) {
   const auto remote = git.fetched_remote_oid_hex("origin");
   if (!remote.has_value()) return;
   const auto bootstrap = git.read_blob_at(*remote, holder::project::kProjectBootstrapPath);

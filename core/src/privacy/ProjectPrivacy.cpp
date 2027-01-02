@@ -26,6 +26,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <sstream>
 #include <stdexcept>
@@ -477,11 +478,45 @@ std::string export_recovery_token(
   return token.dump();
 }
 
+namespace {
+
+struct ReplacedKeys {
+  std::mutex mutex;
+  std::map<std::pair<std::string, std::string>, std::string> ids;
+};
+
+ReplacedKeys& replaced_keys() {
+  static ReplacedKeys keys;
+  return keys;
+}
+
+std::optional<std::string> replaced_by(const std::string& project_id, const std::string& key_id) {
+  auto& keys = replaced_keys();
+  const std::lock_guard lock(keys.mutex);
+  const auto found = keys.ids.find({project_id, key_id});
+  return found == keys.ids.end() ? std::nullopt : std::make_optional(found->second);
+}
+
+} // namespace
+
+void key_was_replaced(
+    const std::string& project_id,
+    const std::string& old_key_id,
+    const std::string& new_key_id
+) {
+  if (old_key_id == new_key_id) return;
+  auto& keys = replaced_keys();
+  const std::lock_guard lock(keys.mutex);
+  keys.ids[{project_id, old_key_id}] = new_key_id;
+}
+
 std::string encrypt_project_blob(
     const std::string& project_id,
     const std::string& project_key_id,
     const std::string& plaintext
 ) {
+  if (const auto now = replaced_by(project_id, project_key_id))
+    return encrypt_project_blob(project_id, *now, plaintext);
   try {
     const std::string key_material_b64 = load_key_material(project_id, project_key_id);
     const auto key = holder::privacy::key_from_base64(key_material_b64);
@@ -504,6 +539,13 @@ std::string decrypt_project_blob(
     const std::string& project_key_id,
     const std::string& envelope
 ) {
+  if (const auto now = replaced_by(project_id, project_key_id)) {
+    try {
+      return decrypt_project_blob(project_id, *now, envelope);
+    } catch (const PrivacyError&) {
+      // From before.
+    }
+  }
   try {
     const std::string key_material_b64 = load_key_material(project_id, project_key_id);
     const auto key = holder::privacy::key_from_base64(key_material_b64);

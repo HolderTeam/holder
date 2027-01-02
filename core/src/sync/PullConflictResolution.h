@@ -29,6 +29,8 @@ void reconcile_index_after_pull(
 // before the pull: it throws UnrelatedHistoriesError when the fetched remote's clear-text bootstrap
 // names another project. Does nothing outside recovery.
 void check_recovery_remote(holder::git::GitOps& git, const holder::model::Project& project);
+// The same for any project.
+void check_is_same_project(holder::git::GitOps& git, const holder::model::Project& project);
 
 // Older encrypted repositories can have a privacy bootstrap but no project manifest.
 // Finish recovery metadata after the pull and index reconciliation succeeded.

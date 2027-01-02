@@ -288,6 +288,7 @@ set(HOLDER_CORE_SOURCES
   src/home/FollowHome.cpp
   src/home/HomeDevices.cpp
   src/home/RestoredCards.cpp
+  src/home/RestoredProject.cpp
   src/home/ShareHome.cpp
   src/home/Home.cpp
   src/home/ProjectList.cpp

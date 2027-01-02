@@ -312,8 +312,17 @@ class GitRepo {
   // the history of HEAD don't count. None if that is none of them.
   std::optional<std::string> where_all_began(const std::vector<std::string>& commits);
 
+  // Makes [folder] a repository of its own with what was last fetched from [remote_name] checked
+  // out, which has no remote. It uses this one's objects, so it can't outlive it.
+  void copy_fetched(const std::string& remote_name, const std::filesystem::path& folder);
+  // Takes [commit] from such a copy and makes it HEAD, with its files, in place of what is here.
+  // That stays as refs/holder/restored. It is noted as a pull, so until forget_pull
+  // (git/InterruptedPull.h) it is undone if Holder is stopped.
+  void replace_with(const std::filesystem::path& copy, const std::string& commit);
+
   // Calls visit for each version that any of these files ever had, newest first, in the history of
-  // HEAD and of what was last fetched from [remote_name]. One that it had again later comes twice.
+  // HEAD and of what was last fetched from [remote_name], if that isn't empty. One that it had
+  // again later comes twice.
   void visit_versions(
       const std::set<std::string>& paths,
       const std::string& remote_name,

@@ -5,6 +5,7 @@
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/MergeHome.h"
+#include "home/RestoredProject.h"
 #include "identity/Uuid.h"
 #include "index/FtsIndexer.h"
 #include "model/ConflictError.h"
@@ -17,6 +18,7 @@
 #include "project/ProjectPaths.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
+#include "project/RestoredBackups.h"
 #include "sync/PullConflictResolution.h"
 #include "sync/UnreadProject.h"
 
@@ -638,6 +640,14 @@ class ProjectList {
     const auto listed = text(record, "git_remote_url");
     const auto last = text(seen, "git_remote_url");
     bool settled = true;
+    if (!here && listed && is_restored(project, record) && (!last || is_to_become_real(project))) {
+      const auto real = described(project.project_id, record);
+      store_key(real, record);
+      trust_listed_server(listed, record);
+      become_later(project, real);
+      follow(project, *listed);
+      here = listed;
+    }
     if (here && here != listed) {
       // One changed here is written as it is now: the old one may have stopped working, even if it
       // was for the same repository.
@@ -681,6 +691,17 @@ class ProjectList {
             project.project_id)
       holder::project::mark_pending_recovery(path_from_utf8(project.root_path), project.project_id);
     saw(project.project_id, project.name, here, waiting && here);
+  }
+
+  // Whether it came from a backup of the project that is listed, and has the kind of history it
+  // has.
+  static bool is_restored(const Project& project, const json& record) {
+    if (text(record, "privacy_mode") != project.privacy_mode) return false;
+    if (encrypted(project) && text(record, "project_key_id") == project.project_key_id)
+      return false;
+    return std::ranges::any_of(holder::project::restored_backups(project), [&](const auto& backup) {
+      return backup.project_id == project.project_id;
+    });
   }
 
   template <class Change>
@@ -1132,7 +1153,7 @@ ProjectListChanges settle_project_list(
     const auto projects = holder::project::ProjectRepo(db).list();
     const auto home = listed_home(projects);
     if (!home) return {};
-    settle_home_keys(*home);
+    std::ranges::for_each(projects, settle_home_keys);
     const auto changes = ProjectList(db, git, *home, now).settle();
     list_this_device(git, *home, db.path().parent_path(), now);
     return changes;
