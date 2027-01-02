@@ -1090,7 +1090,50 @@ public class WorkspacePane : Object {
         return (MarkdownKeyModifiers) (int) relevant;
     }
 
+    private void ask_for_web_link() {
+        Gtk.TextIter start;
+        Gtk.TextIter end;
+        editor_buffer.get_selection_bounds(out start, out end);
+        Gtk.TextIter text_start;
+        Gtk.TextIter text_end;
+        editor_buffer.get_bounds(out text_start, out text_end);
+        // With the pictures' places in it, so that the positions are the buffer's.
+        var whole = editor_buffer.get_slice(text_start, text_end, true);
+        var link = new WebLink.at(whole, start.get_offset(), end.get_offset());
+        editor_buffer.get_iter_at_offset(out start, link.start);
+        editor_buffer.get_iter_at_offset(out end, link.end);
+        var before = editor_buffer.get_text(start, end, false);
+        // They stay in place when other text changes meanwhile.
+        var from = editor_buffer.create_mark(null, start, true);
+        var to = editor_buffer.create_mark(null, end, false);
+
+        var dialog = new WebLinkDialog(link);
+        dialog.finished.connect((markdown) => {
+            Gtk.TextIter at;
+            Gtk.TextIter until;
+            editor_buffer.get_iter_at_mark(out at, from);
+            editor_buffer.get_iter_at_mark(out until, to);
+            // Not in another card, or over what has been changed elsewhere.
+            if (!editor_view.editable || editor_buffer.get_text(at, until, false) != before) return;
+            editor_buffer.get_bounds(out text_start, out text_end);
+            if (before == "" && editor_buffer.get_slice(text_start, text_end, true) != whole) return;
+            var length = markdown.char_count();
+            apply_text_edit(at, until, new MarkdownTextEdit(markdown, length, length, false));
+        });
+        // After "finished", which the dialog says in its own answer to this.
+        dialog.response.connect(() => {
+            editor_buffer.delete_mark(from);
+            editor_buffer.delete_mark(to);
+            editor_view.grab_focus();
+        });
+        dialog.present(widget);
+    }
+
     private bool apply_inline_markdown(MarkdownInlineCommand command) {
+        if (command == MarkdownInlineCommand.LINK) {
+            ask_for_web_link();
+            return true;
+        }
         Gtk.TextIter start;
         Gtk.TextIter end;
         var has_selection = editor_buffer.get_selection_bounds(out start, out end);
