@@ -74,6 +74,33 @@ public class TerminalToolView : Object {
         terminal.child_exited.connect(on_child_exited);
         var fallback_title = controller.fallback_title_for_index(next_terminal_index);
 
+        // Once it has its size. On a Mac, the first shell could otherwise show no prompt until the size
+        // changed: it waits for its output to be taken, and isn't told when that happens.
+        terminal.add_tick_callback((widget, _) => {
+            if (widget.get_width() == 0) return Source.CONTINUE;
+            start_shell((Vte.Terminal) widget);
+            return Source.REMOVE;
+        });
+
+        Gtk.Label tab_title_label;
+        var tab_label = build_terminal_tab_label(terminal, fallback_title, out tab_title_label);
+#if VTE_0_78
+        terminal.termprop_changed[Vte.TERMPROP_XTERM_TITLE].connect(() => {
+#else
+        terminal.window_title_changed.connect(() => {
+#endif
+            sync_terminal_tab_title(terminal, tab_title_label, fallback_title);
+        });
+        sync_terminal_tab_title(terminal, tab_title_label, fallback_title);
+
+        next_terminal_index++;
+        terminal_notebook.append_page(terminal, tab_label);
+        terminal_notebook.set_tab_reorderable(terminal, true);
+        terminal_notebook.set_show_tabs(terminal_notebook.get_n_pages() > 1);
+        terminal_notebook.set_current_page(terminal_notebook.get_n_pages() - 1);
+    }
+
+    private void start_shell(Vte.Terminal terminal) {
         var shell = controller.resolve_shell(Environment.get_variable("SHELL"));
         string[] argv = {shell, null};
         terminal.spawn_async(
@@ -93,23 +120,6 @@ public class TerminalToolView : Object {
                 }
             }
         );
-
-        Gtk.Label tab_title_label;
-        var tab_label = build_terminal_tab_label(terminal, fallback_title, out tab_title_label);
-#if VTE_0_78
-        terminal.termprop_changed[Vte.TERMPROP_XTERM_TITLE].connect(() => {
-#else
-        terminal.window_title_changed.connect(() => {
-#endif
-            sync_terminal_tab_title(terminal, tab_title_label, fallback_title);
-        });
-        sync_terminal_tab_title(terminal, tab_title_label, fallback_title);
-
-        next_terminal_index++;
-        terminal_notebook.append_page(terminal, tab_label);
-        terminal_notebook.set_tab_reorderable(terminal, true);
-        terminal_notebook.set_show_tabs(terminal_notebook.get_n_pages() > 1);
-        terminal_notebook.set_current_page(terminal_notebook.get_n_pages() - 1);
     }
 
     private void on_child_exited(Vte.Terminal terminal, int status) {

@@ -5,6 +5,7 @@
 #include <mach-o/dyld.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <sys/resource.h>
 #endif
 
 #ifdef G_OS_WIN32
@@ -239,4 +240,17 @@ gchar *holder_windows_capture_finish(GAsyncResult *async_result, gint *exit_code
     g_free(result);
     return output;
     // LCOV_EXCL_STOP
+}
+
+/* On a Mac, VTE reserves room on the stack for every file that a program may open, just before it
+ * starts a shell. Started from a terminal that allows a million, Holder's terminal would crash there.
+ * An app opened from the Dock is allowed 256. */
+void holder_macos_limit_open_files(void) {
+#ifdef __APPLE__
+    const rlim_t most = 65536; /* takes about 512 KiB of the stack */
+    struct rlimit limit;
+    if (getrlimit(RLIMIT_NOFILE, &limit) != 0 || limit.rlim_cur <= most) return;
+    limit.rlim_cur = most;
+    if (setrlimit(RLIMIT_NOFILE, &limit) != 0) g_warning("The limit for open files can't be lowered");
+#endif
 }

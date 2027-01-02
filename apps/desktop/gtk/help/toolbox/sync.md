@@ -6,7 +6,7 @@ To see how a project syncs, open **Project Settings…** in the ⋮ menu beside 
 
 ## Keep every project safe
 
-Open **Preferences** in the ☰ menu, choose **Sync**, then **Keep Your Cards Safe**. It sets up syncing for all your projects in one go:
+Open **Preferences** in the ☰ menu (on a Mac, **Settings…** in the **Holder** menu), choose **Sync**, then **Keep Your Cards Safe**. It sets up syncing for all your projects in one go:
 
 - **GitHub.** Sign in, and Holder makes a private repository for each project.
 - **GitLab.** Copy this computer's public key, add it to your GitLab account and enter your username. Clear the key's expiration date, or syncing stops on that day.
@@ -42,7 +42,7 @@ When a card is changed on two devices at once, Holder keeps both versions. They'
 
 ## What is and isn't safe
 
-An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, open **Preferences** in the ☰ menu, choose **Sync**, save a recovery file and keep it somewhere else.
+An encrypted project's cards are locked before they leave this device, so the server can't read them. Without a key, neither can you. If this is the only device with the project, open **Preferences** in the ☰ menu (on a Mac, **Settings…** in the **Holder** menu), choose **Sync**, save a recovery file and keep it somewhere else.
 
 A project that isn't encrypted can be read by anyone who can open its repository.
 
@@ -57,7 +57,7 @@ Before an encrypted project first syncs, Holder takes the names out of its older
 If you already use Holder somewhere else, your new device can take on the same Home, and your projects follow:
 
 1. On the device you already use, make sure Home syncs.
-2. There, open **Preferences** in the ☰ menu, choose **Sync** and save a recovery file.
+2. There, open **Preferences** in the ☰ menu (on a Mac, **Settings…** in the **Holder** menu), choose **Sync** and save a recovery file.
 3. On the new device, choose **I already use Holder…** under the projects, and choose that file. If you've already made something there, it's in **Preferences**, under **Sync**.
 
 Only do this with a file you made yourself. Anything you've already written in the new device's own Home moves into it. If that Home already syncs, both Homes sync first, so you need to be online. Your other devices then change to the same Home by themselves the next time they sync, and bring along anything they hadn't sent. The old Home's repository stays on its server: Holder doesn't delete it.

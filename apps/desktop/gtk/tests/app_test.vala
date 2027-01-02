@@ -110,6 +110,28 @@ private void test_activate_creates_main_window_once() {
     assert(HolderLinux.MainWindow.created_count == 1);
 }
 
+private void test_about_and_preferences_are_passed_to_the_window() {
+    if (Gdk.Display.get_default() == null) {
+        return;
+    }
+
+    var app = new HolderLinux.App();
+    // Without a window, nothing happens.
+    app.activate_action("about", null);
+
+    app.activate();
+    var window = (Gtk.ApplicationWindow) app.active_window;
+    string[] shown = {};
+    foreach (var name in new string[] { "show-about", "show-preferences" }) {
+        var action = new SimpleAction(name, null);
+        action.activate.connect((activated, _) => { shown += activated.name; });
+        window.add_action(action);
+    }
+    app.activate_action("about", null);
+    app.activate_action("preferences", null);
+    assert(string.joinv(" ", shown) == "show-about show-preferences");
+}
+
 private void run_icon_theme_startup_test(bool with_fallback) {
     if (!Gtk.init_check()) {
         Test.skip("A display is required to exercise application startup");
@@ -191,6 +213,8 @@ public static int main(string[] args) {
                   test_constructor_registers_expected_accels);
     Test.add_func("/app/activate_creates_main_window_once",
                   test_activate_creates_main_window_once);
+    Test.add_func("/app/about_and_preferences_are_passed_to_the_window",
+                  test_about_and_preferences_are_passed_to_the_window);
     Test.add_func("/app/startup_missing_icons", () => run_icon_theme_startup_test(false));
     Test.add_func("/app/startup_with_fallback_icon", () => run_icon_theme_startup_test(true));
 

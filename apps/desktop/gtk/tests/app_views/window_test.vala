@@ -3051,6 +3051,92 @@ private void test_an_open_card_has_its_own_menu() {
     f.destroy();
 }
 
+private void wt_collect_actions(GLib.MenuModel menu, Gee.ArrayList<string> actions) {
+    for (int i = 0; i < menu.get_n_items(); i++) {
+        var action = menu.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_ACTION, VariantType.STRING);
+        if (action != null) actions.add(((!) action).get_string());
+        foreach (var link in new string[] { GLib.Menu.LINK_SECTION, GLib.Menu.LINK_SUBMENU }) {
+            var inner = menu.get_item_link(i, link);
+            if (inner != null) wt_collect_actions((!) inner, actions);
+        }
+    }
+}
+
+private void test_a_macs_menu_bar_has_what_the_app_menu_has() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var builder = new Gtk.Builder.from_resource("/team/holder/Holder/gtk/menus.ui");
+    var actions = new Gee.ArrayList<string>();
+    foreach (var id in new string[] { "app-menu", "mac-menu-bar" }) {
+        wt_collect_actions((GLib.MenuModel) (!) builder.get_object(id), actions);
+    }
+    // An entry whose action isn't there would only be grey.
+    foreach (var action in actions) {
+        if (action.has_prefix("win.")) assert(f.window.lookup_action(action.substring("win.".length)) != null);
+    }
+
+    Gtk.MenuButton? app_menu = null;
+    foreach (var widget in av_descendants(f.window)) {
+        if (widget is Gtk.MenuButton && widget.get_tooltip_text() == "Open app menu") app_menu = (Gtk.MenuButton) widget;
+    }
+    foreach (var action in wt_menu_actions((!) ((!) app_menu).menu_model)) {
+        if (action == "win.show-about") action = "app.about";
+        if (action == "win.show-preferences") action = "app.preferences";
+        assert(action in actions);
+    }
+    foreach (var action in wt_menu_actions((!) f.window.workspace_for_tests.card_bar.menu_btn.menu_model)) {
+        assert(action in actions);
+    }
+    // One of the two is there, not both.
+    assert(((!) app_menu).visible == (HolderLinux.PLATFORM != "darwin"));
+    f.destroy();
+}
+
+private void test_settings_and_about_are_each_open_once() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var mac = HolderLinux.PLATFORM == "darwin";
+    assert(f.window.lookup_action("print").get_enabled() != mac); // No card is open.
+    f.open_card("c1");
+    assert(wait_for_condition(() => f.window.lookup_action("print").get_enabled()));
+
+    f.window.activate_action("show-preferences", null);
+    var settings = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(settings);
+    assert(f.window.lookup_action("new-project").get_enabled() != mac);
+    f.window.activate_action("show-about", null);
+    var about = (!) f.window.get_visible_dialog();
+    assert(about != settings);
+    f.window.activate_action("show-about", null);
+    assert(f.window.get_visible_dialog() == about && f.window.dialogs.get_n_items() == 2);
+    wait_for_dialog_open_frames(about); // libadwaita 1.5 loses a close in the moment of opening.
+
+    // Settings come back to the front with all of their pages.
+    f.window.activate_action("show-preferences", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == settings));
+    var languages = f.window.workspace_for_tests.languages.page;
+    assert(languages.is_ancestor(settings));
+    settings.force_close();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    // About comes back to the front too.
+    f.window.activate_action("show-about", null);
+    wait_for_dialog_open_frames((!) f.window.get_visible_dialog());
+    f.window.activate_action("show-preferences", null);
+    settings = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(settings);
+    f.window.activate_action("show-about", null);
+    assert(f.window.get_visible_dialog() is HolderLinux.AboutDialog);
+    assert(f.window.dialogs.get_n_items() == 2);
+    about = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(about);
+    about.force_close();
+    settings.force_close();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    assert(f.window.lookup_action("new-project").get_enabled());
+    f.destroy();
+}
+
 private void test_the_menu_is_about_the_card_in_the_editor() {
     var f = new WindowFixture();
     var api = new WindowSyncApi();
@@ -5352,6 +5438,8 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
+    av_add_test("/app_views/window/mac_menu_bar", test_a_macs_menu_bar_has_what_the_app_menu_has);
+    av_add_test("/app_views/window/settings_and_about_once", test_settings_and_about_are_each_open_once);
     av_add_test("/app_views/window/card_menu_loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
     av_add_test("/app_views/window/flowboard_move", test_reordering_a_card_keeps_the_flowboard_open);

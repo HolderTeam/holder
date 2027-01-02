@@ -43,6 +43,10 @@ public class App : Adw.Application {
             }
         });
         add_action(quit_action);
+        // The menu under the app's own name on a Mac doesn't reach the window's actions.
+        pass_to_window("about", "show-about");
+        pass_to_window("preferences", "show-preferences");
+        if (PLATFORM == "darwin") startup.connect(() => { menubar = get_menu_by_id("mac-menu-bar"); });
 
         set_accels_for_action("win.new-card", {MainKey.accel("n")});
         set_accels_for_action("win.new-project", {MainKey.accel("<Shift>n")});
@@ -95,6 +99,15 @@ public class App : Adw.Application {
         var surface = window.get_surface();
         if (surface != null) set_foreground_window(window_handle((!) surface));
 #endif
+    }
+
+    private void pass_to_window(string name, string window_action) {
+        var action = new SimpleAction(name, null);
+        action.activate.connect(() => {
+            var window = active_window as Gtk.ApplicationWindow;
+            if (window != null) ((!) window).activate_action(window_action, null);
+        });
+        add_action(action);
     }
 }
 
