@@ -261,6 +261,9 @@ if __name__ == "__main__":
   CHECK(wrong.starts_with("Traceback"));
   CHECK(wrong.find("File \"script.py\", line 4") != std::string::npos);
   CHECK(wrong.find("start.py") == std::string::npos);
+  const auto not_python = run("print(1\n");
+  CHECK(not_python.find("SyntaxError") != std::string::npos);
+  CHECK(not_python.find("start.py") == std::string::npos);
 }
 
 TEST_CASE("A script can't run without Python", "[scripts]") {

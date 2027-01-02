@@ -47,7 +47,7 @@ constexpr std::string_view kStart = R"(def start():
         exec(compile(code, "script.py", "exec"), main)
     except Exception as error:
         # Without the lines of this file, which aren't the script's.
-        traceback.print_exception(error.with_traceback(error.__traceback__.tb_next))
+        traceback.print_exception(type(error), error, error.__traceback__.tb_next)
         sys.exit(1)
 
 
