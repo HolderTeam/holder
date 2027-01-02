@@ -49,8 +49,8 @@ struct Fixture {
   Script script{"project", "card", "echo hello from $WHO\n"};
 
   Fixture() {
-    // Called as: python -I -u -X utf8 script.py
-    std::ofstream(python) << "#!/bin/sh\nexec /bin/sh \"$5\"\n";
+    // Called as: python -I -u -X utf8 start.py script.py
+    std::ofstream(python) << "#!/bin/sh\nexec /bin/sh \"$6\"\n";
     std::filesystem::permissions(python, std::filesystem::perms::owner_all);
   }
 

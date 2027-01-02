@@ -73,4 +73,23 @@ std::optional<std::string> script_code(std::string_view card) {
   return std::nullopt;
 }
 
+std::string script_description(std::string_view card) {
+  std::string paragraph;
+  while (!card.empty()) {
+    const auto end = card.find('\n');
+    auto line = card.substr(0, end);
+    card.remove_prefix(end == std::string_view::npos ? card.size() : end + 1);
+    if (fence(line)) break;
+    const auto first = line.find_first_not_of(" \t\r");
+    if (first == std::string_view::npos || line[first] == '#') {
+      if (!paragraph.empty()) break;
+      continue;
+    }
+    line = line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+    if (!paragraph.empty()) paragraph.push_back(' ');
+    paragraph.append(line);
+  }
+  return paragraph;
+}
+
 } // namespace holder::scripts

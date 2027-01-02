@@ -4,6 +4,7 @@
 #include "api/support/HttpAuth.h"
 #include "api/support/HttpBodyLimits.h"
 #include "api/support/HttpResponses.h"
+#include "scripts/Scripts.h"
 
 #include <boost/asio/bind_executor.hpp>
 #include <boost/asio/post.hpp>
@@ -54,6 +55,11 @@ std::size_t request_body_limit(std::string_view method, std::string_view target)
       (path == "/text/tokenize" || path == "/text/segment" || path == "/text/keyphrases"))
     return support::text_body_limit;
   return support::default_request_body_limit;
+}
+
+// All of them together, so that none can be forgotten.
+bool is_script_route(std::string_view path) {
+  return path == "/scripts" || path.starts_with("/scripts/");
 }
 
 template <typename T> void ignore_result(T&&) noexcept {}
@@ -334,7 +340,7 @@ Session::Session(
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
     home::DeviceInvitations* device_invitations,
-    scripts::PythonInstall* script_python,
+    scripts::Scripts* scripts,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 )
@@ -353,7 +359,7 @@ Session::Session(
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
       device_invitations_(device_invitations),
-      script_python_(script_python),
+      scripts_(scripts),
       nudge_wording_(nudge_wording),
       tag_assignments_(tag_assignments) {}
 
@@ -373,7 +379,7 @@ Session::Session(
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
     home::DeviceInvitations* device_invitations,
-    scripts::PythonInstall* script_python,
+    scripts::Scripts* scripts,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 )
@@ -392,7 +398,7 @@ Session::Session(
       provider_sessions_(provider_sessions),
       github_sharing_(github_sharing),
       device_invitations_(device_invitations),
-      script_python_(script_python),
+      scripts_(scripts),
       nudge_wording_(nudge_wording),
       tag_assignments_(tag_assignments),
       req_(std::move(prepared.req)),
@@ -502,14 +508,26 @@ bool Session::ensure_request_loaded() {
   return true;
 }
 
+bool Session::has_run_key() const {
+  return scripts_ && scripts_->is_run_key([this](const std::string& key) {
+    return support::is_authorized_bearer(req_, key);
+  });
+}
+
 std::optional<Session::PreparedResponse> Session::process_loaded_request() {
   Response res;
   std::optional<GeneratedFileResponse> file;
   support::StreamServer stream;
   if (mcp_access_ && req_.target() == "/mcp") {
     res = mcp::handle(req_, socket_, *mcp_access_, db_, fts_, secret_store_, git_ops_);
+  } else if (is_script_route(path_) && has_run_key()) {
+    res = support::error_response(
+        http::status::forbidden,
+        "not_for_scripts",
+        "A script can't allow, start or stop scripts."
+    );
   } else if (!is_public_generated_route(req_) &&
-             !support::is_authorized_bearer(req_, auth_token_)) {
+             !support::is_authorized_bearer(req_, auth_token_) && !has_run_key()) {
     res = support::error_response(
         http::status::unauthorized,
         "unauthorized",
@@ -536,7 +554,7 @@ std::optional<Session::PreparedResponse> Session::process_loaded_request() {
                  provider_sessions_,
                  github_sharing_,
                  device_invitations_,
-                 script_python_,
+                 scripts_,
                  nudge_wording_,
                  tag_assignments_
              )) {

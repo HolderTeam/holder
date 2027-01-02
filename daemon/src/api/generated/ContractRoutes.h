@@ -6634,6 +6634,11 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/runner/pull/([^/]+)/events$");
       std::regex_match(route_path, route))
     return {"GET"};
+  if (static const std::regex route("^/scripts/projects/([^/]+)$");
+      std::regex_match(route_path, route))
+    return {"GET"};
+  if (static const std::regex route("^/scripts/runs/([^/]+)$"); std::regex_match(route_path, route))
+    return {"GET"};
   if (static const std::regex route("^/ai/messages/([^/]+)$"); std::regex_match(route_path, route))
     return {"DELETE", "GET", "PATCH"};
   if (static const std::regex route("^/ai/runners/([^/]+)$"); std::regex_match(route_path, route))
@@ -6650,6 +6655,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/home/invitations/([^/]+)$");
       std::regex_match(route_path, route))
     return {"DELETE", "GET"};
+  if (static const std::regex route("^/scripts/runs/([^/]+)/stop$");
+      std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/ai/providers/([^/]+)/sign\\-in$");
       std::regex_match(route_path, route))
     return {"POST"};
@@ -6723,6 +6731,15 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
   if (static const std::regex route("^/ai/providers/([^/]+)/accounts/([^/]+)/active$");
       std::regex_match(route_path, route))
     return {"PUT"};
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)$");
+      std::regex_match(route_path, route))
+    return {"GET"};
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)/permission$");
+      std::regex_match(route_path, route))
+    return {"DELETE", "PUT"};
+  if (static const std::regex route("^/scripts/projects/([^/]+)/([^/]+)/runs$");
+      std::regex_match(route_path, route))
+    return {"POST"};
   if (static const std::regex route("^/locations/([^/]+)$"); std::regex_match(route_path, route))
     return {"DELETE", "GET", "PATCH"};
   if (static const std::regex route("^/imports/([^/]+)$"); std::regex_match(route_path, route))

@@ -458,6 +458,7 @@ from .my_identity import MyIdentity
 from .my_identity_choice import MyIdentityChoice
 from .my_identity_response import MyIdentityResponse
 from .new_card import NewCard
+from .new_card_card_type import NewCardCardType
 from .new_claim import NewClaim
 from .new_link import NewLink
 from .new_milestone import NewMilestone
@@ -564,9 +565,21 @@ from .runner_pull_progress import RunnerPullProgress
 from .runner_pull_start_response import RunnerPullStartResponse
 from .runner_pull_start_response_data import RunnerPullStartResponseData
 from .runner_pull_status_response import RunnerPullStatusResponse
+from .script_details import ScriptDetails
+from .script_details_response import ScriptDetailsResponse
+from .script_list import ScriptList
+from .script_list_response import ScriptListResponse
+from .script_permission import ScriptPermission
 from .script_python import ScriptPython
 from .script_python_response import ScriptPythonResponse
 from .script_python_status import ScriptPythonStatus
+from .script_run import ScriptRun
+from .script_run_details import ScriptRunDetails
+from .script_run_details_response import ScriptRunDetailsResponse
+from .script_run_response import ScriptRunResponse
+from .script_run_status import ScriptRunStatus
+from .script_summary import ScriptSummary
+from .script_summary_permission import ScriptSummaryPermission
 from .search_card import SearchCard
 from .search_card_list_response import SearchCardListResponse
 from .search_message import SearchMessage
@@ -1070,6 +1083,7 @@ __all__ = (
     "MyIdentityChoice",
     "MyIdentityResponse",
     "NewCard",
+    "NewCardCardType",
     "NewClaim",
     "NewLink",
     "NewMilestone",
@@ -1166,9 +1180,21 @@ __all__ = (
     "RunnerPullStartResponse",
     "RunnerPullStartResponseData",
     "RunnerPullStatusResponse",
+    "ScriptDetails",
+    "ScriptDetailsResponse",
+    "ScriptList",
+    "ScriptListResponse",
+    "ScriptPermission",
     "ScriptPython",
     "ScriptPythonResponse",
     "ScriptPythonStatus",
+    "ScriptRun",
+    "ScriptRunDetails",
+    "ScriptRunDetailsResponse",
+    "ScriptRunResponse",
+    "ScriptRunStatus",
+    "ScriptSummary",
+    "ScriptSummaryPermission",
     "SearchCard",
     "SearchCardListResponse",
     "SearchMessage",

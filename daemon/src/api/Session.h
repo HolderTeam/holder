@@ -33,7 +33,7 @@ namespace holder::home {
 class DeviceInvitations;
 }
 namespace holder::scripts {
-class PythonInstall;
+class Scripts;
 }
 
 namespace holder::api {
@@ -99,7 +99,7 @@ class Session {
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
       home::DeviceInvitations* device_invitations = nullptr,
-      scripts::PythonInstall* script_python = nullptr,
+      scripts::Scripts* scripts = nullptr,
       holder::ai::NudgeWording* nudge_wording = nullptr,
       TagAssignments* tag_assignments = nullptr
   );
@@ -119,7 +119,7 @@ class Session {
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
       home::DeviceInvitations* device_invitations = nullptr,
-      scripts::PythonInstall* script_python = nullptr,
+      scripts::Scripts* scripts = nullptr,
       holder::ai::NudgeWording* nudge_wording = nullptr,
       TagAssignments* tag_assignments = nullptr
   );
@@ -140,6 +140,7 @@ class Session {
 
  private:
   bool ensure_request_loaded();
+  bool has_run_key() const;
   std::optional<PreparedResponse> process_loaded_request();
   static RequestLane classify_request_lane(const Request& req, const std::string& path);
 
@@ -158,7 +159,7 @@ class Session {
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
   home::DeviceInvitations* device_invitations_;
-  scripts::PythonInstall* script_python_;
+  scripts::Scripts* scripts_;
   holder::ai::NudgeWording* nudge_wording_;
   TagAssignments* tag_assignments_;
   Request req_;

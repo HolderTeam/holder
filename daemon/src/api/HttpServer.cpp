@@ -40,7 +40,7 @@ HttpServer::HttpServer(
     TranslationPreviewJobs* translation_jobs,
     github::GitHubSharing* github_sharing,
     home::DeviceInvitations* device_invitations,
-    scripts::PythonInstall* script_python
+    scripts::Scripts* scripts
 )
     : bind_(std::move(bind)),
       port_(port),
@@ -58,7 +58,7 @@ HttpServer::HttpServer(
       translation_jobs_(translation_jobs),
       github_sharing_(github_sharing),
       device_invitations_(device_invitations),
-      script_python_(script_python) {}
+      scripts_(scripts) {}
 
 HttpServer::~HttpServer() = default;
 
@@ -91,7 +91,7 @@ HttpServer::BoundInfo HttpServer::start() {
       provider_sessions_.get(),
       github_sharing_,
       device_invitations_,
-      script_python_
+      scripts_
   );
   const auto bound = listener_->start();
   return BoundInfo{bound.bind, bound.port};

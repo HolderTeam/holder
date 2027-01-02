@@ -38,7 +38,7 @@ namespace holder::home {
 class DeviceInvitations;
 }
 namespace holder::scripts {
-class PythonInstall;
+class Scripts;
 }
 
 namespace holder::api {
@@ -71,7 +71,7 @@ class Listener {
       auth::chadjeopardy::SessionManager* provider_sessions = nullptr,
       github::GitHubSharing* github_sharing = nullptr,
       home::DeviceInvitations* device_invitations = nullptr,
-      scripts::PythonInstall* script_python = nullptr
+      scripts::Scripts* scripts = nullptr
   );
 
   BoundInfo start();
@@ -118,7 +118,7 @@ class Listener {
   auth::chadjeopardy::SessionManager* provider_sessions_;
   github::GitHubSharing* github_sharing_;
   home::DeviceInvitations* device_invitations_;
-  scripts::PythonInstall* script_python_;
+  scripts::Scripts* scripts_;
   std::mutex event_service_mutex_;
   std::shared_ptr<holder::api::support::EventService> events_;
   // Only when the caller supplied git_ops_; otherwise each worker has its own.

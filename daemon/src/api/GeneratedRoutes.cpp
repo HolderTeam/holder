@@ -133,7 +133,7 @@ struct Context {
   auth::chadjeopardy::SessionManager* provider_sessions;
   github::GitHubSharing* github_sharing;
   home::DeviceInvitations* device_invitations;
-  scripts::PythonInstall* script_python;
+  scripts::Scripts* scripts;
   holder::ai::NudgeWording* nudge_wording;
   TagAssignments* tag_assignments;
   // The request's Host header: where the caller reached this daemon.
@@ -269,7 +269,7 @@ bool dispatch_generated_routes(
     auth::chadjeopardy::SessionManager* provider_sessions,
     github::GitHubSharing* github_sharing,
     home::DeviceInvitations* device_invitations,
-    scripts::PythonInstall* script_python,
+    scripts::Scripts* scripts,
     holder::ai::NudgeWording* nudge_wording,
     TagAssignments* tag_assignments
 ) {
@@ -290,7 +290,7 @@ bool dispatch_generated_routes(
       provider_sessions,
       github_sharing,
       device_invitations,
-      script_python,
+      scripts,
       nudge_wording,
       tag_assignments,
       req.count(http::field::host) > 0

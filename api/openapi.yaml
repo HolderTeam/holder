@@ -12831,6 +12831,242 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/projects/{project_id}:
+    get:
+      summary: List a project's scripts, by title, with whether each may run on this computer.
+      description: List a project's scripts, by title, with whether each may run on this computer.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptListResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: The project can't be read now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/projects/{project_id}/{card_id}:
+    get:
+      summary: Read a script, whether it may run on this computer, and its runs here.
+      description: Read a script, whether it may run on this computer, and its runs here.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      - name: card_id
+        in: path
+        required: true
+        schema: {type: string, title: Card Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptDetailsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: The project can't be read now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/projects/{project_id}/{card_id}/permission:
+    put:
+      summary: Allow a script to run on this computer, with exactly this code.
+      description: Only for a person's own decision, in Holder's window. Allowing doesn't sync, and any
+        change to the code ends it.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      - name: card_id
+        in: path
+        required: true
+        schema: {type: string, title: Card Id}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ScriptPermission'}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptDetailsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: The script has other code now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: The project can't be read now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+    delete:
+      summary: Stop allowing a script on this computer, and stop it if it runs.
+      description: Stop allowing a script on this computer, and stop it if it runs.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      - name: card_id
+        in: path
+        required: true
+        schema: {type: string, title: Card Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptDetailsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: The project can't be read now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/projects/{project_id}/{card_id}/runs:
+    post:
+      summary: Run a script that is allowed on this computer. Read the run to follow it.
+      description: Run a script that is allowed on this computer. Read the run to follow it.
+      parameters:
+      - name: project_id
+        in: path
+        required: true
+        schema: {type: string, title: Project Id}
+      - name: card_id
+        in: path
+        required: true
+        schema: {type: string, title: Card Id}
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptRunResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '403':
+          description: It isn't allowed on this computer as it is now.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '409':
+          description: It is already running.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: Python isn't installed, the project can't be read, or the daemon is stopping.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
   /scripts/python:
     get:
       summary: Read whether the Python for scripts is installed.
@@ -12948,6 +13184,76 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '503':
           description: There is no Python for this computer, or the daemon is stopping.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/runs/{run_id}:
+    get:
+      summary: Read a run, the code it ran and what it has printed.
+      description: Read a run, the code it ran and what it has printed.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema: {type: string, title: Run Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptRunDetailsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script or run.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /scripts/runs/{run_id}/stop:
+    post:
+      summary: Ask a run to stop. What it has done stays. A run that has ended doesn't change.
+      description: Ask a run to stop. What it has done stays. A run that has ended doesn't change.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema: {type: string, title: Run Id}
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ScriptRunDetailsResponse'}
+        '400':
+          description: Invalid argument.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '404':
+          description: There is no such script or run.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '500':
+          description: Unexpected failure.
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
@@ -21756,6 +22062,71 @@ components:
       required: [ok, data]
       title: RunnerPullStatusResponse
       description: RunnerPullStatus response.
+    ScriptDetails:
+      properties:
+        script: {$ref: '#/components/schemas/ScriptSummary', description: The script.}
+        code:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Code
+          description: The card's first block of Python, which is what runs. Null when it has none.
+        allowed_code:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Allowed Code
+          description: The code allowed last, to show what changed. Null when nothing is allowed.
+        allowed_at:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Allowed At
+          description: When that was, in seconds since 1970.
+        runs:
+          items: {$ref: '#/components/schemas/ScriptRun'}
+          type: array
+          title: Runs
+          description: Its runs on this computer, the latest first. Old ones are dropped.
+      additionalProperties: false
+      type: object
+      required: [script, code, allowed_code, allowed_at, runs]
+      title: ScriptDetails
+      description: A script, whether it may run here, and what it did here.
+    ScriptDetailsResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ScriptDetails'}
+      type: object
+      required: [ok, data]
+      title: ScriptDetailsResponse
+    ScriptList:
+      properties:
+        scripts:
+          items: {$ref: '#/components/schemas/ScriptSummary'}
+          type: array
+          title: Scripts
+          description: The scripts, by title.
+      additionalProperties: false
+      type: object
+      required: [scripts]
+      title: ScriptList
+      description: A project's scripts.
+    ScriptListResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ScriptList'}
+      type: object
+      required: [ok, data]
+      title: ScriptListResponse
+    ScriptPermission:
+      properties:
+        code: {type: string, title: Code, description: Exactly the code the script has now.}
+      additionalProperties: false
+      type: object
+      required: [code]
+      title: ScriptPermission
+      description: The code somebody has seen and allows.
     ScriptPython:
       properties:
         version: {type: string, title: Version, description: 'The Python version, such as 3.14.11.'}
@@ -21787,6 +22158,75 @@ components:
       type: object
       required: [ok, data]
       title: ScriptPythonResponse
+    ScriptRun:
+      properties:
+        run_id: {type: string, title: Run Id, description: The run's ID.}
+        card_id: {type: string, title: Card Id, description: The script's card.}
+        started_at: {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64,
+          title: Started At, description: 'When it started, in seconds since 1970.'}
+        ended_at:
+          anyOf:
+          - {type: integer, maximum: 9223372036854775807, minimum: -9223372036854775808, format: int64}
+          - {type: 'null'}
+          title: Ended At
+          description: When it ended; null while it runs, or when Holder stopped before it could tell.
+        status:
+          type: string
+          enum: [running, finished, failed, stopped, interrupted]
+          title: Status
+          description: How it went. An interrupted run was ended because Holder ended.
+      additionalProperties: false
+      type: object
+      required: [run_id, card_id, started_at, ended_at, status]
+      title: ScriptRun
+      description: One time a script ran on this computer.
+    ScriptRunDetails:
+      properties:
+        run: {$ref: '#/components/schemas/ScriptRun', description: The run.}
+        code: {type: string, title: Code, description: The code that ran. The card may have changed since.}
+        output: {type: string, title: Output, description: What it printed; only the end when that is
+            long.}
+      additionalProperties: false
+      type: object
+      required: [run, code, output]
+      title: ScriptRunDetails
+      description: A run, with what it ran and printed.
+    ScriptRunDetailsResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ScriptRunDetails'}
+      type: object
+      required: [ok, data]
+      title: ScriptRunDetailsResponse
+    ScriptRunResponse:
+      properties:
+        ok: {type: boolean, const: true, title: Ok}
+        data: {$ref: '#/components/schemas/ScriptRun'}
+      type: object
+      required: [ok, data]
+      title: ScriptRunResponse
+    ScriptSummary:
+      properties:
+        card_id: {type: string, title: Card Id, description: The script's card.}
+        title: {type: string, title: Title, description: The card's title.}
+        description: {type: string, title: Description, description: 'The first paragraph of the card,
+            before its code. May be empty.'}
+        permission:
+          type: string
+          enum: [none, changed, allowed]
+          title: Permission
+          description: Whether it may run on this computer. changed means that other code was allowed,
+            and it has to be again.
+        last_run:
+          anyOf:
+          - {$ref: '#/components/schemas/ScriptRun'}
+          - {type: 'null'}
+          description: Its latest run on this computer.
+      additionalProperties: false
+      type: object
+      required: [card_id, title, description, permission, last_run]
+      title: ScriptSummary
+      description: A script in a project's list.
     SearchCard:
       properties:
         card_id: {type: string, title: Card Id, description: The matching card's ID.}

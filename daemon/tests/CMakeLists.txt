@@ -255,6 +255,8 @@ add_executable(holder_daemon_tests
   ../src/scripts/PythonInstall.cpp
   ../src/scripts/ScriptRunner.cpp
   ../src/scripts/ScriptText.cpp
+  ../src/scripts/Scripts.cpp
+  ../src/api/ScriptRoutes.cpp
   ../src/api/support/VerifiedDownload.cpp
   ../src/translation/TranslationPreview.cpp
   ../src/translation/BackgroundPdfTranslation.cpp

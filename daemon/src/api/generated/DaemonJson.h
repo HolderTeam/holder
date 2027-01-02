@@ -986,6 +986,30 @@ template <> struct codec<holder::api::ScriptPython> {
   static json encode(const holder::api::ScriptPython& value);
   static holder::api::ScriptPython decode(const json& value);
 };
+template <> struct codec<holder::api::ScriptRun> {
+  static json encode(const holder::api::ScriptRun& value);
+  static holder::api::ScriptRun decode(const json& value);
+};
+template <> struct codec<holder::api::ScriptSummary> {
+  static json encode(const holder::api::ScriptSummary& value);
+  static holder::api::ScriptSummary decode(const json& value);
+};
+template <> struct codec<holder::api::ScriptList> {
+  static json encode(const holder::api::ScriptList& value);
+  static holder::api::ScriptList decode(const json& value);
+};
+template <> struct codec<holder::api::ScriptDetails> {
+  static json encode(const holder::api::ScriptDetails& value);
+  static holder::api::ScriptDetails decode(const json& value);
+};
+template <> struct codec<holder::api::ScriptPermission> {
+  static json encode(const holder::api::ScriptPermission& value);
+  static holder::api::ScriptPermission decode(const json& value);
+};
+template <> struct codec<holder::api::ScriptRunDetails> {
+  static json encode(const holder::api::ScriptRunDetails& value);
+  static holder::api::ScriptRunDetails decode(const json& value);
+};
 template <> struct codec<holder::api::OcrPack> {
   static json encode(const holder::api::OcrPack& value);
   static holder::api::OcrPack decode(const json& value);
@@ -8707,6 +8731,271 @@ inline holder::api::ScriptPython codec<holder::api::ScriptPython>::decode(const 
           std::numeric_limits<std::size_t>::max()
       );
     }
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptRun>::encode(const holder::api::ScriptRun& value) {
+  json result = json::object();
+  result["run_id"] = codec<std::string>::encode(value.run_id);
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["started_at"] = codec<long long>::encode(value.started_at);
+  result["ended_at"] = value.ended_at ? codec<long long>::encode(*value.ended_at) : json(nullptr);
+  result["status"] = codec<std::string>::encode(value.status);
+  return result;
+}
+inline holder::api::ScriptRun codec<holder::api::ScriptRun>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "run_id" && it.key() != "card_id" && it.key() != "started_at" &&
+        it.key() != "ended_at" && it.key() != "status")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptRun result{};
+  if (!value.contains("run_id")) throw std::invalid_argument("run_id must be a string");
+  if (value.contains("run_id")) {
+    result.run_id = check_text(
+        decode_field<std::string>(value.at("run_id"), "run_id"),
+        "run_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("started_at")) throw std::invalid_argument("started_at must be an integer");
+  if (value.contains("started_at")) {
+    result.started_at = decode_field<long long>(value.at("started_at"), "started_at");
+  }
+  if (!value.contains("ended_at")) throw std::invalid_argument("ended_at must be an integer");
+  if (value.contains("ended_at")) {
+    if (value.at("ended_at").is_null()) {
+      result.ended_at.reset();
+    } else {
+      result.ended_at = decode_field<long long>(value.at("ended_at"), "ended_at");
+    }
+  }
+  if (!value.contains("status")) throw std::invalid_argument("status must be a string");
+  if (value.contains("status")) {
+    result.status = check_literal(
+        decode_field<std::string>(value.at("status"), "status"),
+        "status",
+        {"running", "finished", "failed", "stopped", "interrupted"}
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptSummary>::encode(const holder::api::ScriptSummary& value) {
+  json result = json::object();
+  result["card_id"] = codec<std::string>::encode(value.card_id);
+  result["title"] = codec<std::string>::encode(value.title);
+  result["description"] = codec<std::string>::encode(value.description);
+  result["permission"] = codec<std::string>::encode(value.permission);
+  result["last_run"] = value.last_run ? codec<holder::api::ScriptRun>::encode(*value.last_run)
+                                      : json(nullptr);
+  return result;
+}
+inline holder::api::ScriptSummary codec<holder::api::ScriptSummary>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "card_id" && it.key() != "title" && it.key() != "description" &&
+        it.key() != "permission" && it.key() != "last_run")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptSummary result{};
+  if (!value.contains("card_id")) throw std::invalid_argument("card_id must be a string");
+  if (value.contains("card_id")) {
+    result.card_id = check_text(
+        decode_field<std::string>(value.at("card_id"), "card_id"),
+        "card_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("title")) throw std::invalid_argument("title must be a string");
+  if (value.contains("title")) {
+    result.title = check_text(
+        decode_field<std::string>(value.at("title"), "title"),
+        "title",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("description")) throw std::invalid_argument("description must be a string");
+  if (value.contains("description")) {
+    result.description = check_text(
+        decode_field<std::string>(value.at("description"), "description"),
+        "description",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("permission")) throw std::invalid_argument("permission must be a string");
+  if (value.contains("permission")) {
+    result.permission = check_literal(
+        decode_field<std::string>(value.at("permission"), "permission"),
+        "permission",
+        {"none", "changed", "allowed"}
+    );
+  }
+  if (!value.contains("last_run")) throw std::invalid_argument("last_run must be an object");
+  if (value.contains("last_run")) {
+    if (value.at("last_run").is_null()) {
+      result.last_run.reset();
+    } else {
+      result.last_run = decode_field<holder::api::ScriptRun>(value.at("last_run"), "last_run");
+    }
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptList>::encode(const holder::api::ScriptList& value) {
+  json result = json::object();
+  result["scripts"] = codec<std::vector<holder::api::ScriptSummary>>::encode(value.scripts);
+  return result;
+}
+inline holder::api::ScriptList codec<holder::api::ScriptList>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "scripts") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptList result{};
+  if (!value.contains("scripts")) throw std::invalid_argument("scripts must be an array");
+  if (value.contains("scripts")) {
+    result.scripts =
+        decode_field<std::vector<holder::api::ScriptSummary>>(value.at("scripts"), "scripts");
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptDetails>::encode(const holder::api::ScriptDetails& value) {
+  json result = json::object();
+  result["script"] = codec<holder::api::ScriptSummary>::encode(value.script);
+  result["code"] = value.code ? codec<std::string>::encode(*value.code) : json(nullptr);
+  result["allowed_code"] = value.allowed_code ? codec<std::string>::encode(*value.allowed_code)
+                                              : json(nullptr);
+  result["allowed_at"] = value.allowed_at ? codec<long long>::encode(*value.allowed_at)
+                                          : json(nullptr);
+  result["runs"] = codec<std::vector<holder::api::ScriptRun>>::encode(value.runs);
+  return result;
+}
+inline holder::api::ScriptDetails codec<holder::api::ScriptDetails>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "script" && it.key() != "code" && it.key() != "allowed_code" &&
+        it.key() != "allowed_at" && it.key() != "runs")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptDetails result{};
+  if (!value.contains("script")) throw std::invalid_argument("script must be an object");
+  if (value.contains("script")) {
+    result.script = decode_field<holder::api::ScriptSummary>(value.at("script"), "script");
+  }
+  if (!value.contains("code")) throw std::invalid_argument("code must be a string");
+  if (value.contains("code")) {
+    if (value.at("code").is_null()) {
+      result.code.reset();
+    } else {
+      result.code = check_text(
+          decode_field<std::string>(value.at("code"), "code"),
+          "code",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("allowed_code")) throw std::invalid_argument("allowed_code must be a string");
+  if (value.contains("allowed_code")) {
+    if (value.at("allowed_code").is_null()) {
+      result.allowed_code.reset();
+    } else {
+      result.allowed_code = check_text(
+          decode_field<std::string>(value.at("allowed_code"), "allowed_code"),
+          "allowed_code",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
+  }
+  if (!value.contains("allowed_at")) throw std::invalid_argument("allowed_at must be an integer");
+  if (value.contains("allowed_at")) {
+    if (value.at("allowed_at").is_null()) {
+      result.allowed_at.reset();
+    } else {
+      result.allowed_at = decode_field<long long>(value.at("allowed_at"), "allowed_at");
+    }
+  }
+  if (!value.contains("runs")) throw std::invalid_argument("runs must be an array");
+  if (value.contains("runs")) {
+    result.runs = decode_field<std::vector<holder::api::ScriptRun>>(value.at("runs"), "runs");
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptPermission>::encode(const holder::api::ScriptPermission& value
+) {
+  json result = json::object();
+  result["code"] = codec<std::string>::encode(value.code);
+  return result;
+}
+inline holder::api::ScriptPermission codec<holder::api::ScriptPermission>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "code") throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptPermission result{};
+  if (!value.contains("code")) throw std::invalid_argument("code must be a string");
+  if (value.contains("code")) {
+    result.code = check_text(
+        decode_field<std::string>(value.at("code"), "code"),
+        "code",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  return result;
+}
+
+inline json codec<holder::api::ScriptRunDetails>::encode(const holder::api::ScriptRunDetails& value
+) {
+  json result = json::object();
+  result["run"] = codec<holder::api::ScriptRun>::encode(value.run);
+  result["code"] = codec<std::string>::encode(value.code);
+  result["output"] = codec<std::string>::encode(value.output);
+  return result;
+}
+inline holder::api::ScriptRunDetails codec<holder::api::ScriptRunDetails>::decode(const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "run" && it.key() != "code" && it.key() != "output")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::ScriptRunDetails result{};
+  if (!value.contains("run")) throw std::invalid_argument("run must be an object");
+  if (value.contains("run")) {
+    result.run = decode_field<holder::api::ScriptRun>(value.at("run"), "run");
+  }
+  if (!value.contains("code")) throw std::invalid_argument("code must be a string");
+  if (value.contains("code")) {
+    result.code = check_text(
+        decode_field<std::string>(value.at("code"), "code"),
+        "code",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("output")) throw std::invalid_argument("output must be a string");
+  if (value.contains("output")) {
+    result.output = check_text(
+        decode_field<std::string>(value.at("output"), "output"),
+        "output",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
   }
   return result;
 }

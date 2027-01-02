@@ -6,6 +6,7 @@ from typing import Any, TypeVar, cast
 from attrs import define as _attrs_define
 from typing_extensions import Self
 
+from ..models.new_card_card_type import NewCardCardType
 from ..types import UNSET, Unset
 
 T = TypeVar("T", bound="NewCard")
@@ -23,6 +24,8 @@ class NewCard:
         created_at (int | Unset): When the card was created, for imports; omit for now.
         updated_at (int | Unset): When the card was last changed, for imports; omit to use created_at.
         written_by_ai (bool | Unset): Credit an assistant for this card's initial text. Default: False.
+        card_type (NewCardCardType | Unset): script for a program, whose first block of Python is its code. Holder makes
+            the other types itself. Default: NewCardCardType.PLAIN.
     """
 
     title: str
@@ -32,6 +35,7 @@ class NewCard:
     created_at: int | Unset = UNSET
     updated_at: int | Unset = UNSET
     written_by_ai: bool | Unset = False
+    card_type: NewCardCardType | Unset = NewCardCardType.PLAIN
 
     def to_dict(self) -> dict[str, Any]:
         title = self.title
@@ -52,6 +56,10 @@ class NewCard:
 
         written_by_ai = self.written_by_ai
 
+        card_type: str | Unset = UNSET
+        if not isinstance(self.card_type, Unset):
+            card_type = self.card_type.value
+
         field_dict: dict[str, Any] = {}
 
         field_dict.update(
@@ -71,6 +79,8 @@ class NewCard:
             field_dict["updated_at"] = updated_at
         if written_by_ai is not UNSET:
             field_dict["written_by_ai"] = written_by_ai
+        if card_type is not UNSET:
+            field_dict["card_type"] = card_type
 
         return field_dict
 
@@ -98,6 +108,13 @@ class NewCard:
 
         written_by_ai = d.pop("written_by_ai", UNSET)
 
+        _card_type = d.pop("card_type", UNSET)
+        card_type: NewCardCardType | Unset
+        if isinstance(_card_type, Unset):
+            card_type = UNSET
+        else:
+            card_type = NewCardCardType(_card_type)
+
         new_card = cls(
             title=title,
             content=content,
@@ -106,6 +123,7 @@ class NewCard:
             created_at=created_at,
             updated_at=updated_at,
             written_by_ai=written_by_ai,
+            card_type=card_type,
         )
 
         return new_card

@@ -121,10 +121,17 @@ Public record fields, handler parameter declarations, route/parameter validation
 | `stream_changes` | `GET /events` | `holder::api::get_events` | db, events |
 | `start_asset_import` | `POST /imports` | `holder::api::post_imports` | db, secret_store, git_ops, uuid_v4 |
 | `get_asset_import_job` | `GET /imports/{job_id}` | `holder::api::get_import_job` |  |
-| `get_script_python` | `GET /scripts/python` | `holder::api::get_script_python` | script_python |
-| `install_script_python` | `POST /scripts/python/install` | `holder::api::install_script_python` | script_python |
-| `cancel_script_python_install` | `POST /scripts/python/cancel` | `holder::api::cancel_script_python_install` | script_python |
-| `remove_script_python` | `DELETE /scripts/python` | `holder::api::remove_script_python` | script_python |
+| `get_script_python` | `GET /scripts/python` | `holder::api::get_script_python` | scripts |
+| `install_script_python` | `POST /scripts/python/install` | `holder::api::install_script_python` | scripts |
+| `cancel_script_python_install` | `POST /scripts/python/cancel` | `holder::api::cancel_script_python_install` | scripts |
+| `remove_script_python` | `DELETE /scripts/python` | `holder::api::remove_script_python` | scripts |
+| `list_scripts` | `GET /scripts/projects/{project_id}` | `holder::api::list_scripts` | db, scripts |
+| `get_script` | `GET /scripts/projects/{project_id}/{card_id}` | `holder::api::get_script` | db, scripts |
+| `allow_script` | `PUT /scripts/projects/{project_id}/{card_id}/permission` | `holder::api::allow_script` | db, scripts |
+| `forbid_script` | `DELETE /scripts/projects/{project_id}/{card_id}/permission` | `holder::api::forbid_script` | db, scripts |
+| `run_script` | `POST /scripts/projects/{project_id}/{card_id}/runs` | `holder::api::run_script` | db, scripts |
+| `get_script_run` | `GET /scripts/runs/{run_id}` | `holder::api::get_script_run` | scripts |
+| `stop_script_run` | `POST /scripts/runs/{run_id}/stop` | `holder::api::stop_script_run` | scripts |
 | `list_ocr_packs` | `GET /ocr-packs` | `holder::api::list_ocr_packs` |  |
 | `install_ocr_pack` | `POST /ocr-packs/{pack_id}/install` | `holder::api::install_ocr_pack` |  |
 | `list_translation_packs` | `GET /translation-packs` | `holder::api::list_translation_packs` | translation_jobs |

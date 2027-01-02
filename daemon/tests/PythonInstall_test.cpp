@@ -1,5 +1,7 @@
+#include "api/Contract.h"
+#include "capi/Context.h"
 #include "http_test_helpers.h"
-#include "scripts/PythonInstall.h"
+#include "scripts/Scripts.h"
 
 #include <archive.h>
 #include <archive_entry.h>
@@ -11,6 +13,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <thread>
+#include <utility>
 
 namespace fs = std::filesystem;
 namespace http = boost::beast::http;
@@ -244,7 +247,8 @@ TEST_CASE("A computer without a Python for scripts says so", "[scripts]") {
 TEST_CASE("The Python for scripts is installed, read and removed over HTTP", "[scripts][http]") {
   Fixture f;
   f.wait = true;
-  const auto python = f.open();
+  holder::scripts::Scripts scripts(f.dir, f.open());
+  const auto& python = scripts.python;
   holder::platform::Db db = holder::test::open_db_with_schema(f.dir / "holder.db");
   holder::core::SignalHandler signals;
   holder::api::HttpServer server(
@@ -261,7 +265,7 @@ TEST_CASE("The Python for scripts is installed, read and removed over HTTP", "[s
       nullptr,
       nullptr,
       nullptr,
-      python.get()
+      &scripts
   );
   const auto bound = server.start();
   const holder::test::HttpServerThreadGuard thread(server, signals);
@@ -295,6 +299,135 @@ TEST_CASE("The Python for scripts is installed, read and removed over HTTP", "[s
 }
 
 // Downloads the real one, so only when asked for.
+#ifndef _WIN32
+TEST_CASE("A script is allowed, run, stopped and read over HTTP", "[scripts][http]") {
+  Fixture f;
+  holder::scripts::Scripts scripts(f.dir, f.open());
+  scripts.python->install();
+  REQUIRE(f.finished(*scripts.python).status == "installed");
+  // The shell stands in for Python. Called as: python -I -u -X utf8 start.py script.py
+  const auto program = scripts.python->program();
+  fs::remove(program);
+  std::ofstream(program) << "#!/bin/sh\nexec /bin/sh \"$6\"\n";
+  fs::permissions(program, fs::perms::owner_all);
+
+  holder::platform::Db db = holder::test::open_db_with_schema(f.dir / "holder.db");
+  holder::core::SignalHandler signals;
+  holder::api::HttpServer server(
+      "127.0.0.1",
+      0,
+      db,
+      "token",
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      holder::api::ConcurrencyProfile{},
+      std::nullopt,
+      nullptr,
+      nullptr,
+      nullptr,
+      &scripts
+  );
+  const auto bound = server.start();
+  scripts.listening_at("http://holder");
+  const holder::test::HttpServerThreadGuard thread(server, signals);
+  REQUIRE(holder::test::wait_for_http_health_ready(bound.bind, bound.port, "token"));
+  std::string token = "token";
+  const auto call = [&](http::verb method,
+                        const std::string& path,
+                        const nlohmann::json& body = nlohmann::json::object(),
+                        http::status expected = http::status::ok) {
+    return holder::test::http_json_request(
+        bound.bind,
+        bound.port,
+        token,
+        method,
+        path,
+        body,
+        expected
+    );
+  };
+  holder::index::FtsIndexer fts(db);
+  holder_context core(db, fts);
+  core.projects_root = f.dir / "projects";
+  holder::contract::NewProject named;
+  named.name = "Garden";
+  named.privacy_mode = holder::contract::NewProjectPrivacyMode::Plain;
+  const auto project_id = holder::contract::create_project(core, named).project_id;
+  const auto add = [&](const std::string& title, const std::string& code, bool script) {
+    holder::contract::NewCard card;
+    card.title = title;
+    card.content = "# " + title + "\n\nWaters the\nplants.\n\n```python\n" + code + "```\n";
+    if (script) card.card_type = holder::contract::NewCardCardType::Script;
+    return holder::contract::create_card(core, project_id, card).card_id;
+  };
+  const std::string code = "echo $HOLDER_RUN_URL $HOLDER_RUN_PROJECT $HOLDER_RUN_KEY\nsleep 60\n";
+  const auto card_id = add("Water", code, true);
+  const auto example = add("Example", code, false);
+  const auto all = "/scripts/projects/" + project_id;
+  const auto one = all + "/" + card_id;
+
+  auto listed = call(http::verb::get, all)["data"]["scripts"];
+  REQUIRE(listed.size() == 1);
+  CHECK(listed[0]["title"] == "Water");
+  CHECK(listed[0]["description"] == "Waters the plants.");
+  CHECK(listed[0]["permission"] == "none");
+  CHECK(listed[0]["last_run"].is_null());
+  call(http::verb::get, all + "/" + example, {}, http::status::not_found);
+  call(http::verb::get, "/scripts/projects/none", {}, http::status::not_found);
+
+  call(http::verb::post, one + "/runs", {}, http::status::forbidden);
+  call(http::verb::put, one + "/permission", {{"code", "other"}}, http::status::conflict);
+  const auto allowed = call(http::verb::put, one + "/permission", {{"code", code}})["data"];
+  CHECK(allowed["script"]["permission"] == "allowed");
+  CHECK(allowed["allowed_code"] == code);
+
+  const auto run = call(http::verb::post, one + "/runs", {}, http::status::accepted)["data"];
+  CHECK(run["status"] == "running");
+  call(http::verb::post, one + "/runs", {}, http::status::conflict);
+  const auto path = "/scripts/runs/" + run["run_id"].get<std::string>();
+  std::string output;
+  for (int i = 0; i < 500 && !output.ends_with("\n"); ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    output = call(http::verb::get, path)["data"]["output"];
+  }
+  const auto expected = "http://holder " + project_id + " ";
+  REQUIRE(output.starts_with(expected));
+
+  // With its own key, a script reaches cards, but nothing about scripts.
+  token = output.substr(expected.size());
+  token.pop_back();
+  call(http::verb::get, "/projects/" + project_id + "/cards/" + card_id);
+  for (const auto& closed : {all, one, path, std::string("/scripts/python"), one + "?x=1"})
+    call(http::verb::get, closed, {}, http::status::forbidden);
+  call(http::verb::put, one + "/permission", {{"code", code}}, http::status::forbidden);
+  call(http::verb::post, one + "/runs", {}, http::status::forbidden);
+  const auto run_key = std::exchange(token, "token");
+
+  call(http::verb::post, path + "/stop");
+  for (int i = 0; i < 500 && call(http::verb::get, path)["data"]["run"]["status"] == "running"; ++i)
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  CHECK(call(http::verb::get, path)["data"]["run"]["status"] == "stopped");
+  CHECK(call(http::verb::get, one)["data"]["runs"].size() == 1);
+
+  // The key ended with the run.
+  token = run_key;
+  call(
+      http::verb::get,
+      "/projects/" + project_id + "/cards/" + card_id,
+      {},
+      http::status::unauthorized
+  );
+  token = "token";
+
+  const auto forbidden = call(http::verb::delete_, one + "/permission")["data"];
+  CHECK(forbidden["script"]["permission"] == "none");
+  CHECK(forbidden["script"]["last_run"]["status"] == "stopped");
+  call(http::verb::get, "/scripts/runs/none", {}, http::status::not_found);
+}
+#endif
+
 TEST_CASE("The real Python for scripts installs and runs", "[scripts][live]") {
   if (!std::getenv("HOLDER_TEST_PYTHON_DOWNLOAD")) SKIP("HOLDER_TEST_PYTHON_DOWNLOAD isn't set");
   const auto dir = holder::test::make_temp_dir();

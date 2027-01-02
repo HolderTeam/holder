@@ -18,6 +18,32 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 
 constexpr std::size_t kRunsKept = 50; // of each script
+// Lets the script's `Holder()` find the Holder that started it, with the run's own key instead of
+// the person's. The key isn't left where the programs a script starts would get it too.
+constexpr std::string_view kStart = R"(import os, sys, traceback
+
+url, key = os.environ.pop("HOLDER_RUN_URL", None), os.environ.pop("HOLDER_RUN_KEY", None)
+if url and key:
+    from holder import Holder
+
+    connect = Holder.__init__
+
+    def connect_as_run(self, *, url=url, token=key, **options):
+        connect(self, url=url, token=token, **options)
+
+    Holder.__init__ = connect_as_run
+
+sys.argv = ["script.py"]
+with open("script.py", encoding="utf-8") as file:
+    code = file.read()
+own = {"__name__": "__main__", "PROJECT": os.environ.get("HOLDER_RUN_PROJECT")}
+try:
+    exec(compile(code, "script.py", "exec"), own)
+except Exception as error:
+    # Without the lines of this file, which aren't the script's.
+    traceback.print_exception(error.with_traceback(error.__traceback__.tb_next))
+    sys.exit(1)
+)";
 constexpr std::streamoff kOutputShown = 64 * 1024;
 
 // These become file names.
@@ -184,6 +210,7 @@ ScriptRun ScriptRunner::run(const Script& script) {
   make_private_folder(folder);
   // What was allowed, and not what the card says by the time Python reads it.
   write(folder / "script.py", script.code);
+  write(folder / "start.py", std::string(kStart));
   write(folder / "output.txt", "");
   save(folder, run);
   runs_[run.run_id] = run;
@@ -197,12 +224,22 @@ ScriptRun ScriptRunner::run(const Script& script) {
   setup.ended = [this, id = run.run_id](int exit_code) {
     ended(id, exit_code);
   };
-  const auto path = (folder / "script.py").u8string();
+  const auto text = [](const fs::path& path) {
+    const auto utf8 = path.u8string();
+    return std::string(utf8.begin(), utf8.end());
+  };
   try {
     // No other Python's packages or settings. Printing at once, so that it can be followed.
     running->process = std::make_unique<holder::llm::OwnedProcess>(
         python,
-        std::vector<std::string>{"-I", "-u", "-X", "utf8", std::string(path.begin(), path.end())},
+        std::vector<std::string>{
+            "-I",
+            "-u",
+            "-X",
+            "utf8",
+            text(folder / "start.py"),
+            text(folder / "script.py")
+        },
         std::chrono::seconds(3),
         std::move(setup)
     );

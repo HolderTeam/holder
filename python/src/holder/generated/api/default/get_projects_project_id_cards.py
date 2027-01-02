@@ -185,8 +185,8 @@ def sync_detailed(
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
-            main views show; any selects every card, including types this Holder doesn't know; ai and
-            thread select only that type.
+            main views show; any selects every card, including types this Holder doesn't know; ai,
+            thread and script select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -259,8 +259,8 @@ def sync(
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
-            main views show; any selects every card, including types this Holder doesn't know; ai and
-            thread select only that type.
+            main views show; any selects every card, including types this Holder doesn't know; ai,
+            thread and script select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -328,8 +328,8 @@ async def asyncio_detailed(
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
-            main views show; any selects every card, including types this Holder doesn't know; ai and
-            thread select only that type.
+            main views show; any selects every card, including types this Holder doesn't know; ai,
+            thread and script select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -400,8 +400,8 @@ async def asyncio(
         include_child_count (bool | Unset): Include each card's count of live children: those the
             main views show, or every one when card_type is given. Default: False.
         card_type (GetProjectsProjectIdCardsCardTypeType0 | None | Unset): Omit for the cards the
-            main views show; any selects every card, including types this Holder doesn't know; ai and
-            thread select only that type.
+            main views show; any selects every card, including types this Holder doesn't know; ai,
+            thread and script select only that type.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
