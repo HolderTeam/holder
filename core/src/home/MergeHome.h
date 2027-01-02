@@ -122,12 +122,12 @@ void point_links_at(
     const holder::model::Project& to
 );
 
-// Gives this device's keyring the keys Home remembers. Never throws for one it can't use. Another
-// project can remember keys too, that it had while it was restored from a backup
-// (home/RestoredProject.h).
+// Gives this device's keyring the keys Home remembers. One that is there is never replaced. Never
+// throws for one it can't use. Another project can remember keys too, but only its own, that it had
+// while it was restored from a backup (home/RestoredProject.h): others may write in it.
 void settle_home_keys(const holder::model::Project& home);
 
-// Whether [home] is one that remembers a key of [project_id].
-bool home_remembers_key(const holder::model::Project& home, const std::string& project_id);
+// Whether [home] remembers the key that [old] has.
+bool home_remembers_key(const holder::model::Project& home, const holder::model::Project& old);
 
 } // namespace holder::home

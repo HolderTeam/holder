@@ -343,7 +343,7 @@ void recover_asset_file(
         throw std::runtime_error("HolderAsset1 identity mismatch");
       locked_by.project_id = header["project_id"].get<std::string>();
       locked_by.project_key_id = header["key_id"].get<std::string>();
-      if (!holder::home::home_remembers_key(project, locked_by.project_id) ||
+      if (!holder::home::home_remembers_key(project, locked_by) ||
           header != authenticated_header(locked_by, resource_id, asset_id))
         throw std::runtime_error("HolderAsset1 identity mismatch");
     }

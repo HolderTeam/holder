@@ -315,7 +315,8 @@ class GitRepo {
   void replace_with(const std::filesystem::path& copy, const std::string& commit);
 
   // Calls visit for each version that any of these files ever had, newest first, in the history of
-  // HEAD and of what was last fetched from [remote_name], if that isn't empty.
+  // HEAD and of what was last fetched from [remote_name], if that isn't empty. One that it had
+  // again later comes twice.
   void visit_versions(
       const std::set<std::string>& paths,
       const std::string& remote_name,
