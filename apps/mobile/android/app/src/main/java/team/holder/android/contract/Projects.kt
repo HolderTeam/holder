@@ -384,7 +384,8 @@ object Projects {
      * bring it back; making it again does. Returns the project as it was.
      *
      * This device's Home can't be removed: a Conflict. It holds what opens the person's other projects. Nor can a Home
-     * that it is becoming part of, once the person's other devices may have been told.
+     * that it is becoming part of, once the person's other devices may have been told. For a Home, that takes the
+     * keyring.
      */
     external fun deleteProject(
         contextHandle: Long,

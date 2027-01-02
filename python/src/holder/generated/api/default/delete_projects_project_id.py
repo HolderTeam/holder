@@ -58,6 +58,11 @@ def _parse_response(
 
         return response_500
 
+    if response.status_code == 503:
+        response_503 = ErrorResponse.from_dict(response.json())
+
+        return response_503
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -88,7 +93,9 @@ def sync_detailed(
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
     Nor can a Home
-    that it is becoming part of, once the person's other devices may have been told.
+    that it is becoming part of, once the person's other devices may have been told. For a Home, that
+    takes the
+    keyring.
 
     Args:
         project_id (str):
@@ -125,7 +132,9 @@ def sync(
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
     Nor can a Home
-    that it is becoming part of, once the person's other devices may have been told.
+    that it is becoming part of, once the person's other devices may have been told. For a Home, that
+    takes the
+    keyring.
 
     Args:
         project_id (str):
@@ -157,7 +166,9 @@ async def asyncio_detailed(
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
     Nor can a Home
-    that it is becoming part of, once the person's other devices may have been told.
+    that it is becoming part of, once the person's other devices may have been told. For a Home, that
+    takes the
+    keyring.
 
     Args:
         project_id (str):
@@ -192,7 +203,9 @@ async def asyncio(
 
     This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
     Nor can a Home
-    that it is becoming part of, once the person's other devices may have been told.
+    that it is becoming part of, once the person's other devices may have been told. For a Home, that
+    takes the
+    keyring.
 
     Args:
         project_id (str):

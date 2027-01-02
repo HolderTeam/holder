@@ -2068,3 +2068,46 @@ TEST_CASE(
   world.everybody_syncs();
   world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
 }
+
+TEST_CASE("Only removing another Home needs the keyring", "[contract][projects][use-home]") {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  const auto locked = phone.make("Locked").project_id;
+  const auto plain = phone.use([&] {
+    contract::NewProject request;
+    request.name = "Plain";
+    request.privacy_mode = contract::NewProjectPrivacyMode::Plain;
+    return contract::create_project(phone.context, request).project_id;
+  });
+  holder::privacy::platform_keyring_set_external_provider(
+      [](const auto&) -> holder::privacy::PlatformKeyringLookupResult {
+        return {std::nullopt, "the keyring is locked"};
+      },
+      [](const auto&, const auto&, const auto&) {
+        return std::optional<std::string>("locked");
+      },
+      [](const auto&) {
+        return std::optional<std::string>("locked");
+      }
+  );
+  const auto remove_while_locked = [&](const std::string& id) {
+    contract::delete_project(phone.context, id);
+  };
+  {
+    holder::test::EnvGuard keys("HOLDER_TEST_KEYSTORE_DIR", "");
+    holder::test::unset_env_var("HOLDER_TEST_KEYSTORE_DIR");
+    CHECK_NOTHROW(remove_while_locked(locked));
+    CHECK_NOTHROW(remove_while_locked(plain));
+    CHECK_THROWS_AS(remove_while_locked(world.kept), contract::KeyringUnavailable);
+  }
+  holder::privacy::platform_keyring_clear_external_provider();
+  CHECK_FALSE(phone.stored(locked));
+  CHECK_FALSE(phone.stored(plain));
+  CHECK(phone.stored(world.kept));
+  phone.use([&] {
+    contract::delete_project(phone.context, world.kept);
+  });
+  CHECK_FALSE(phone.stored(world.kept));
+}

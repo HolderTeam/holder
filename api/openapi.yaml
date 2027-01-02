@@ -5181,7 +5181,10 @@ paths:
         This device''s Home can''t be removed: a Conflict. It holds what opens the person''s other projects.
         Nor can a Home
 
-        that it is becoming part of, once the person''s other devices may have been told.'
+        that it is becoming part of, once the person''s other devices may have been told. For a Home,
+        that takes the
+
+        keyring.'
       parameters:
       - name: project_id
         in: path
@@ -5218,6 +5221,12 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
         '500':
           description: Unexpected failure.
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ErrorResponse'}
+        '503':
+          description: 'The keyring that holds an encrypted project''s key cannot be used: it is locked,
+            or this device has none.'
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}

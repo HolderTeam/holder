@@ -4090,8 +4090,8 @@ ProjectSettings update_project_settings(
 ///
 /// This device's Home can't be removed: a Conflict. It holds what opens the person's other
 /// projects. Nor can a Home that it is becoming part of, once the person's other devices may have
-/// been told.
-/// @throws NotFound, Conflict
+/// been told. For a Home, that takes the keyring.
+/// @throws NotFound, Conflict, KeyringUnavailable
 Project delete_project(holder_context& context, std::string project_id);
 
 /// Record a device given access to the project's Git repository.

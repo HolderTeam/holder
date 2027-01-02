@@ -9749,7 +9749,7 @@
       },
       "delete": {
         "summary": "Remove a project from this device.",
-        "description": "The project's files and keys are kept, and its removal is remembered, so that looking for projects does not\nbring it back; making it again does. Returns the project as it was.\n\nThis device's Home can't be removed: a Conflict. It holds what opens the person's other projects. Nor can a Home\nthat it is becoming part of, once the person's other devices may have been told.",
+        "description": "The project's files and keys are kept, and its removal is remembered, so that looking for projects does not\nbring it back; making it again does. Returns the project as it was.\n\nThis device's Home can't be removed: a Conflict. It holds what opens the person's other projects. Nor can a Home\nthat it is becoming part of, once the person's other devices may have been told. For a Home, that takes the\nkeyring.",
         "parameters": [
           {
             "name": "project_id",
@@ -9813,6 +9813,16 @@
           },
           "500": {
             "description": "Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
             "content": {
               "application/json": {
                 "schema": {

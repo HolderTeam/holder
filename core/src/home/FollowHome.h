@@ -64,6 +64,10 @@ void take_in_what_is_here(holder::platform::Db& db, const holder::model::Project
 // Whether this device's own Home says that it becomes part of [project_id]. Other devices may have
 // read that, so it can't be taken back. Hold own Home's lock while the answer matters.
 bool is_moving_to(holder::platform::Db& db, const std::string& project_id);
+// Whether [project] has a Home's mark, or was opened here as one that hasn't been fetched yet. Only
+// says what its files look like, without any key.
+bool looks_like_home(const holder::model::Project& project);
+
 // The folder of this device's own Home, if it has one.
 std::optional<std::string> own_home_folder(holder::platform::Db& db);
 

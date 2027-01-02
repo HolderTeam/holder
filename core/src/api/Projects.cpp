@@ -280,24 +280,33 @@ ProjectSettings change_settings(
   return to_settings(changed);
 }
 
+Project forget_project(holder_context& context, const holder::model::Project& project);
+
 Project remove(holder_context& context, const std::string& project_id) {
   const auto project = find(context, project_id);
   // A Home that another device made can be: one that was opened here and isn't wanted after all.
-  // Unless the person's other devices are on their way to it.
+  if (holder::home::is_home(project))
+    throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
+  // Unless the person's other devices are on their way to it. Telling needs Home's key, which no
+  // other project may depend on.
+  const auto own = holder::home::own_home_folder(context.db);
+  const bool may_be_moving_to = own && holder::home::looks_like_home(project);
   const auto check = [&] {
-    if (holder::home::is_home(project))
-      throw Conflict("Home can't be deleted. It holds what's needed to open your other projects.");
     if (holder::home::is_moving_to(context.db, project_id))
       throw Conflict("this device's Home is already moving into that one");
   };
-  check();
+  if (may_be_moving_to) check();
   const auto list_lock = holder::home::project_is_removed(context.db, project_id);
+  if (!may_be_moving_to) return forget_project(context, project);
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-  const auto home_lock = git.lock_operation(
-      holder::home::own_home_folder(context.db).value_or(project.root_path)
-  );
+  const auto home_lock = git.lock_operation(*own);
   check();
+  return forget_project(context, project);
+}
+
+Project forget_project(holder_context& context, const holder::model::Project& project) {
+  const auto& project_id = project.project_id;
   if (project.project_key_id && holder::home::key_came_along(project))
     holder::privacy::remove_project_key(project_id, *project.project_key_id);
   holder::platform::Tx transaction(context.db);

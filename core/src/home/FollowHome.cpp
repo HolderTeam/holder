@@ -200,6 +200,12 @@ bool is_moving_to(holder::platform::Db& db, const std::string& project_id) {
   return there && there->id == project_id;
 }
 
+bool looks_like_home(const Project& project) {
+  const fs::path root(project.root_path);
+  return fs::exists(root / kHomeMarkPath) || fs::exists(root / kJoinedHomePath) ||
+         is_taking_in(project);
+}
+
 std::optional<std::string> own_home_folder(holder::platform::Db& db) {
   const auto own = own_home(db);
   return own ? std::make_optional(own->root_path) : std::nullopt;

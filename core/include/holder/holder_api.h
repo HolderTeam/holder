@@ -5650,7 +5650,8 @@ int holder_update_project_settings(
  *
  * This device's Home can't be removed: a Conflict. It holds what opens the person's other projects.
  * Nor can a Home that it is becoming part of, once the person's other devices may have been told.
- * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT.
+ * For a Home, that takes the keyring. Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_CONFLICT,
+ * HOLDER_ERROR_KEYRING_UNAVAILABLE.
  */
 int holder_delete_project(
     holder_context* context,
