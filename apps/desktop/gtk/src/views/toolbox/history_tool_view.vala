@@ -981,6 +981,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
             // Dismiss the evidence if a refresh removes this save.
             source.unmap.connect(window.destroy);
             window.present();
+            // Otherwise the first line gets the focus, and all of it is selected.
+            window.set_focus(null);
         });
         box.append(button);
     }

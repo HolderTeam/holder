@@ -1553,6 +1553,7 @@ private void test_history_namesakes_and_evidence_refresh() {
         if (window.transient_for != h.window) continue;
         assert(wait_for_condition(() => history_has_label_containing(window, "claim-1")));
         assert(history_has_label_containing(window, "Person: person-12345678"));
+        assert(!(window.get_focus() is Gtk.Label));
         hvs_press_escape(window);
         found = true;
         break;
