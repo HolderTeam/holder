@@ -5,8 +5,10 @@ This document describes Holder's privacy model for card content.
 ## Assistant access
 
 Using local MCP does not send cards to a cloud provider. When you select a
-cloud assistant and send a prompt, the provider receives the prompt and
-the open card’s ID and may request relevant cards from this project.
+cloud assistant and send a prompt, the provider receives the prompt,
+up to eight recent messages in the same conversation and the open card’s ID.
+This includes messages to and from a local model, if you switch partway through.
+It may also request relevant cards from this project.
 To prevent this, turn on **Never use online services** in
 **Preferences → Assistant**. To choose differently for one project, use
 **Project Settings → Overrides**. These choices stay on the device and apply

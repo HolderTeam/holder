@@ -634,9 +634,8 @@ public class AiPanel : Object {
         if (cloud_notice.visible && selected != null) {
             cloud_notice.label = !cloud_allowed
                 ? "Online services are turned off for this project. Change that in its settings or in Preferences, or choose a model on this computer."
-                : ("You’re using %s. When you send, the provider receives your prompt and the open card’s ID. "
+                : ("You’re using %s. When you send, the provider receives your prompt, up to eight recent messages in this thread and the open card’s ID. "
                    + "The assistant may search this project and send relevant card contents to the provider. "
-                   + "When you choose Draft cards, the provider also receives up to eight recent messages in this thread. "
                    + "Suggest edit sends the open card’s saved title and body to this provider. "
                    + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
                    + "Delegating tags or links sends each chosen source note with the allowed tags or destination title. "

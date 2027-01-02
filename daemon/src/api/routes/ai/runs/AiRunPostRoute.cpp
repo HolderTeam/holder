@@ -396,9 +396,8 @@ nlohmann::json recent_conversation(holder::platform::Db& db, const std::string& 
   return recent;
 }
 
-// What goes before a question to a model on this device or a server of the person's own, so that
-// it can follow on. Cloud providers are only sent a conversation to draft cards from.
-std::string local_history(holder::platform::Db& db, const std::string& thread) {
+// What goes before a question, so that the model can follow on.
+std::string history_prefix(holder::platform::Db& db, const std::string& thread) {
   const auto recent = recent_conversation(db, thread);
   if (recent.empty()) return {};
   return "The conversation so far, oldest first. It may have been shortened. Use it to understand "
@@ -559,6 +558,7 @@ RouteDispatchResult execute_cloud_post_path(
     const std::string& requested_provider,
     const std::optional<std::string>& model,
     AiRunPostInput& input,
+    const std::string& history,
     holder::privacy::SecretStore* secret_store,
     holder::llm::RunnerRegistry* runner_registry,
     holder::llm::RunnerClient* runner,
@@ -1086,6 +1086,13 @@ RouteDispatchResult execute_cloud_post_path(
           prompt_full += "\n\nContext:\n";
           prompt_full += compacted_context;
         }
+        // The question and the open card come first. The conversation is sent if there is room.
+        const long long with_history = support::estimate_tokens_from_text(history + prompt_full);
+        const bool history_fits = with_history + tool_reserve + 64LL <= model_input_budget &&
+                                  (candidate->tpm <= 0 || minute_usage.tokens + with_history +
+                                                                  support::kCloudResponseReserve <=
+                                                              candidate->tpm);
+        if (history_fits) prompt_full = history + prompt_full;
         const long long prompt_full_tokens = support::estimate_tokens_from_text(prompt_full);
         const long long projected_tokens = prompt_full_tokens + support::kCloudResponseReserve;
 
@@ -1104,6 +1111,7 @@ RouteDispatchResult execute_cloud_post_path(
             {"pinned_fact_count", pinned_fact_count},
         };
         attempt["input_tokens"] = prompt_full_tokens;
+        if (!history.empty()) attempt["history_sent"] = history_fits;
 
         if (candidate->rpm > 0 && minute_usage.requests + 1 > candidate->rpm) {
           attempt["decision"] = "rejected";
@@ -2070,11 +2078,15 @@ RouteDispatchResult execute_ai_run(
       input.draft_prompt = draft_prompt(db, *thread_id, prompt);
     }
 
+    // Drafting has its own copy, and the other proposals are about the card alone.
+    const bool ordinary = input.draft_prompt.empty() && input.card_metadata.empty();
+    const auto history = thread_id && ordinary ? history_prefix(db, *thread_id) : std::string{};
     if (cloud_provider_requested) {
       return execute_cloud_post_path(
           requested_provider,
           model,
           input,
+          history,
           secret_store,
           runner_registry,
           runner,
@@ -2087,8 +2099,6 @@ RouteDispatchResult execute_ai_run(
           plan ? &*plan : nullptr
       );
     }
-    const bool ordinary = input.draft_prompt.empty() && input.card_metadata.empty();
-    const auto history = thread_id && ordinary ? local_history(db, *thread_id) : std::string{};
     return execute_local_post_path(
         model,
         selected_runner_id,

@@ -28,7 +28,7 @@ public class AppSettings : Object {
     public const string KEY_WINDOW_MAXIMIZED = "window-maximized";
     public const string KEY_SIDEBAR_WIDTH = "sidebar-width";
     public const string KEY_AI_PANEL_WIDTH = "ai-panel-width";
-    public const string KEY_CLOUD_AI_NOTICE_SEEN = "cloud-ai-notice-seen";
+    public const string KEY_CLOUD_AI_HISTORY_NOTICE_SEEN = "cloud-ai-history-notice-seen";
     public const string KEY_AI_RUNNER = "ai-runner";
     public const string KEY_AI_MODEL = "ai-model";
     public const string KEY_ASSET_PREVIEW_WIDTH = "asset-preview-width";

@@ -1189,7 +1189,7 @@ TEST_CASE(
       CHECK(request.at("tools").at(0).at("tools").size() == 5);
     }
     CHECK(request.at("instructions").get<std::string>().find("32 KiB") != std::string::npos);
-    CHECK((body->find("Recent conversation text") != std::string::npos) == draft);
+    CHECK(body->find("Recent conversation text") != std::string::npos);
     CHECK(body->find("Deleted conversation text") == std::string::npos);
     CHECK(body->find("Older than eight messages") == std::string::npos);
     CHECK(body->find("Secret from work") == std::string::npos);

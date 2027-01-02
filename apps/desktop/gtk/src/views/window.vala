@@ -246,7 +246,7 @@ public class MainWindow : Adw.ApplicationWindow {
         ai_panel = workspace.ai_panel;
         if (settings != null) {
             var saved = (!) settings;
-            saved.bind(AppSettings.KEY_CLOUD_AI_NOTICE_SEEN, ai_panel, "cloud-notice-seen", SettingsBindFlags.DEFAULT);
+            saved.bind(AppSettings.KEY_CLOUD_AI_HISTORY_NOTICE_SEEN, ai_panel, "cloud-notice-seen", SettingsBindFlags.DEFAULT);
             ai_panel.restore_run_target(saved.get_string(AppSettings.KEY_AI_RUNNER),
                                         saved.get_string(AppSettings.KEY_AI_MODEL));
             ai_panel.run_target_chosen.connect((runner_id, model_name) => {

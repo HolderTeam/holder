@@ -1375,7 +1375,7 @@ private void test_cloud_notice_and_project_block() {
     panel.render_status(capabilities(), status(), two_runners());
     var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
     assert(notice.visible && notice.label.contains("relevant card contents"));
-    assert(notice.label.contains("eight recent messages"));
+    assert(notice.label.contains("receives your prompt, up to eight recent messages"));
     assert(notice.label.contains("Suggest edit"));
     var edit = (!) find_button_with_label(panel.widget, "Suggest edit");
     var plan = (!) find_button_with_label(panel.widget, "Plan changes");
