@@ -108,6 +108,8 @@ daemon_build() {
 # shards NAME PROGRAM COUNT: the parts run at the same time, each with its own home.
 shards() {
   local name="$1" program="$2" count="$3" pids=() result=0
+  # Catch2 shuffles the tests and then splits them, so the parts only have all of them with the same seed.
+  local seed=$((RANDOM * 32768 + RANDOM + 1))
   for ((i = 0; i < count; i++)); do
     (
       home="$work/$name-$i"
@@ -116,7 +118,7 @@ shards() {
         ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
           step "$name-$i" env -u XDG_DATA_HOME -u XDG_CONFIG_HOME -u XDG_STATE_HOME \
           HOME="$home" TMPDIR="$home/tmp" XDG_CACHE_HOME="$home/.cache" \
-          "$program" --shard-count "$count" --shard-index "$i"
+          "$program" --rng-seed "$seed" --shard-count "$count" --shard-index "$i"
     ) &
     pids+=("$!")
   done
