@@ -327,6 +327,9 @@ TEST_CASE("A backup that had synced adds nothing to the real Home", "[restored-h
     laptop.sync(home);
     // It says again what it did before the backup.
     found.edit(found.first_home, plan, "first plan");
+    // Changed, and then changed back: nothing new, so the laptop's is kept.
+    found.edit(found.first_home, milk, "three pints");
+    found.edit(found.first_home, milk, "two pints");
     found.trash(found.first_home, clash);
     world.arrives(found);
     expected.erase("Clash");

@@ -1754,46 +1754,81 @@ void GitRepo::visit_versions(
     git_oid_fromstr(&tip, head->c_str());
     check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
   }
+  std::optional<std::string> fetched;
   if (!remote_name.empty()) try {
-      git_oid_fromstr(&tip, fetched_remote_oid_hex(remote_name).c_str());
-      check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
+      fetched = fetched_remote_oid_hex(remote_name);
     } catch (const std::runtime_error&) {
       // Nothing was ever fetched.
     }
-  std::set<std::pair<std::string, std::string>> seen;
-  git_oid at{};
-  while (git_revwalk_next(&at, walk.get()) == 0) {
+  if (fetched) {
+    git_oid_fromstr(&tip, fetched->c_str());
+    check("git_revwalk_push failed", git_revwalk_push(walk.get(), &tip));
+  }
+  using Tree = std::unique_ptr<git_tree, decltype(&git_tree_free)>;
+  const auto tree_of = [&](const git_oid& id) {
     git_commit* found = nullptr;
-    check("git_commit_lookup failed", git_commit_lookup(&found, repo, &at));
+    check("git_commit_lookup failed", git_commit_lookup(&found, repo, &id));
     const std::unique_ptr<git_commit, decltype(&git_commit_free)> commit(found, git_commit_free);
     git_tree* root = nullptr;
     check("git_commit_tree failed", git_commit_tree(&root, commit.get()));
-    const std::unique_ptr<git_tree, decltype(&git_tree_free)> tree(root, git_tree_free);
-    for (const auto& path : paths) {
-      git_tree_entry* item = nullptr;
-      const int rc = git_tree_entry_bypath(&item, tree.get(), path.c_str());
-      if (rc == GIT_ENOTFOUND) continue;
-      check("git_tree_entry_bypath failed", rc);
-      const std::unique_ptr<git_tree_entry, decltype(&git_tree_entry_free)> entry(
-          item,
-          git_tree_entry_free
-      );
-      if (git_tree_entry_type(entry.get()) != GIT_OBJECT_BLOB ||
-          !seen.emplace(path, oid_to_hex(*git_tree_entry_id(entry.get()))).second)
+    return Tree(root, git_tree_free);
+  };
+  const auto has = [&](const Tree& tree, const char* path, const git_oid& blob) {
+    git_tree_entry* item = nullptr;
+    const int rc = git_tree_entry_bypath(&item, tree.get(), path);
+    if (rc == GIT_ENOTFOUND) return false;
+    check("git_tree_entry_bypath failed", rc);
+    const std::unique_ptr<git_tree_entry, decltype(&git_tree_entry_free)> entry(
+        item,
+        git_tree_entry_free
+    );
+    return git_oid_equal(git_tree_entry_id(entry.get()), &blob) != 0;
+  };
+  // Only what each commit changed is looked at: most change a file or two, of thousands.
+  git_oid at{};
+  int next = 0;
+  while ((next = git_revwalk_next(&at, walk.get())) == 0) {
+    git_commit* found = nullptr;
+    check("git_commit_lookup failed", git_commit_lookup(&found, repo, &at));
+    const std::unique_ptr<git_commit, decltype(&git_commit_free)> commit(found, git_commit_free);
+    const auto tree = tree_of(at);
+    std::vector<Tree> before;
+    for (unsigned int parent = 0; parent < git_commit_parentcount(commit.get()); ++parent)
+      before.push_back(tree_of(*git_commit_parent_id(commit.get(), parent)));
+    git_diff* compared = nullptr;
+    check(
+        "git_diff_tree_to_tree failed",
+        git_diff_tree_to_tree(
+            &compared,
+            repo,
+            before.empty() ? nullptr : before.front().get(),
+            tree.get(),
+            nullptr
+        )
+    );
+    const std::unique_ptr<git_diff, decltype(&git_diff_free)> diff(compared, git_diff_free);
+    for (size_t i = 0; i < git_diff_num_deltas(diff.get()); ++i) {
+      const auto* delta = git_diff_get_delta(diff.get(), i);
+      const auto& now = delta->new_file;
+      if (delta->status == GIT_DELTA_DELETED || (now.mode & 0170000) != 0100000 ||
+          !paths.contains(now.path))
+        continue;
+      // A merge takes most of its files from one side, whose own commit had them first.
+      if (std::any_of(before.begin(), before.end(), [&](const Tree& side) {
+            return has(side, now.path, now.id);
+          }))
         continue;
       git_blob* bytes = nullptr;
-      check(
-          "git_blob_lookup failed",
-          git_blob_lookup(&bytes, repo, git_tree_entry_id(entry.get()))
-      );
+      check("git_blob_lookup failed", git_blob_lookup(&bytes, repo, &now.id));
       const std::unique_ptr<git_blob, decltype(&git_blob_free)> blob(bytes, git_blob_free);
       visit(
-          path,
+          now.path,
           {static_cast<const char*>(git_blob_rawcontent(blob.get())),
            static_cast<std::size_t>(git_blob_rawsize(blob.get()))}
       );
     }
   }
+  if (next != GIT_ITEROVER) throw git_err("git_revwalk_next failed", next);
 }
 
 bool GitRepo::head_contains_commit(const std::string& commit_oid_hex) {
