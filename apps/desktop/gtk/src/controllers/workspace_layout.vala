@@ -29,8 +29,9 @@ internal class WorkspaceLayout : Object { // LCOV_EXCL_LINE: declaration-only co
     // For a project's place, and for the card under it.
     private const int MIN_STACKED_HEIGHT = 220;
 
-    public static bool place_and_card_fit(int height) {
-        return height >= 2 * MIN_STACKED_HEIGHT;
+    // With large text, [card_least] can be more than the usual height.
+    public static bool place_and_card_fit(int height, int card_least = 0) {
+        return height >= MIN_STACKED_HEIGHT + int.max(MIN_STACKED_HEIGHT, card_least);
     }
 
     public static int place_height(int height, double share) {
