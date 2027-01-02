@@ -10,6 +10,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton explorer_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton search_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal PanelMenu panel_menu = new PanelMenu();
     internal GLib.Menu terminal_menu; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal CardBar card_bar { get; private set; }
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -383,6 +384,7 @@ public class WorkspacePane : Object {
         toolbox.terminal_panel.set_shown(visible);
         terminal_menu.remove_all();
         terminal_menu.append(visible ? "Hide Terminal" : "Terminal", "win.toggle-terminal");
+        panel_menu.set_shown("terminal", visible);
         if (!visible) {
             if (had_cursor) editor_view.grab_focus();
         } else if (content_paned.get_position() <= 0) {
@@ -747,6 +749,17 @@ public class WorkspacePane : Object {
         // A Mac has all of it in the menu bar (data/mac-menus.ui).
         main_menu_btn.visible = PLATFORM != "darwin";
 
+        // So these two, which aren't needed often, have no button there.
+        refresh_btn.visible = new_project_btn.visible = PLATFORM != "darwin";
+
+        panel_menu.add("sidebar", "Sidebar", explorer_toggle_btn);
+        panel_menu.add("search", "Search", search_toggle_btn);
+        panel_menu.add("editor", "Editor", editor_toggle_btn);
+        panel_menu.add("card-details", "Card Details", card_details_toggle_btn);
+        panel_menu.add("asset-preview", "Asset Preview", asset_preview_toggle_btn);
+        panel_menu.add("assistant", "Assistant", ai_toggle_btn);
+        panel_menu.add("terminal", "Terminal");
+
         header.pack_start(refresh_btn);
         header.pack_end(main_menu_btn);
         header.pack_end(ai_toggle_btn);
@@ -1056,6 +1069,14 @@ public class WorkspacePane : Object {
         if (color.parse(style.foreground)) {
             validated_tag_style.foreground_rgba = color;
         }
+    }
+
+    // With the key of one of the formatting commands.
+    internal void format(string accelerator) {
+        uint keyval;
+        Gdk.ModifierType modifiers;
+        Gtk.accelerator_parse(accelerator, out keyval, out modifiers);
+        handle_markdown_key(keyval, modifiers);
     }
 
     private bool handle_markdown_key(uint keyval, Gdk.ModifierType state) {

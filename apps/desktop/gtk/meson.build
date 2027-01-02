@@ -322,6 +322,7 @@ sources = [
   'src/controllers/new_project_sync.vala',
   'src/views/sync_groups.vala',
   'src/views/components/card_bar.vala',
+  'src/views/components/panel_menu.vala',
   'src/views/components/locked_page.vala',
   'src/views/components/safety_line.vala',
   'src/views/components/server_question.vala',

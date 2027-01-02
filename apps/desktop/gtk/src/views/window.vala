@@ -553,7 +553,12 @@ public class MainWindow : Adw.ApplicationWindow {
         if (PLATFORM == "darwin") {
             notify["visible-dialog"].connect(update_menu_bar);
             workspace.card_bar.notify["visible"].connect(update_menu_bar);
+            notify["focus-widget"].connect(update_menu_bar);
+            workspace.editor_view.notify["editable"].connect(update_menu_bar);
+            workspace.panel_menu.availability_changed.connect(update_menu_bar);
             update_menu_bar();
+            var view_menu = application?.get_menu_by_id("mac-view-menu") as GLib.Menu;
+            if (view_menu != null) ((!) view_menu).insert_section(0, null, workspace.panel_menu.model);
         }
         window_sidebar_event_binder.bind();
         window_workspace_event_binder.bind();
@@ -924,7 +929,10 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void update_menu_bar() {
-        window_action_binder.set_available(get_visible_dialog() != null, workspace.card_bar.visible);
+        var unavailable = workspace.panel_menu.unavailable_actions();
+        // Its keys are only for the card's text, too.
+        if (get_focus() != workspace.editor_view || !workspace.editor_view.editable) unavailable += "format";
+        window_action_binder.set_available(get_visible_dialog() != null, workspace.card_bar.visible, unavailable);
     }
 
     // The card in the editor, whose menu it is. The list can be at another one that is still loading.
@@ -946,6 +954,14 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void handle_toggle_terminal_action() {
         workspace.toggle_terminal();
+    }
+
+    internal void handle_toggle_panel_action(string panel) {
+        workspace.panel_menu.toggle(panel);
+    }
+
+    internal void handle_format_action(string accelerator) {
+        workspace.format(accelerator);
     }
 
     internal void handle_find_replace_action() {
