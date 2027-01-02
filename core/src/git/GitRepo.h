@@ -297,6 +297,9 @@ class GitRepo {
 
   // Current commit OID, or nullopt for an unborn repository.
   std::optional<std::string> head_oid();
+  // The last commit that this device and the remote both have, as far as the last sync knows. None
+  // before the first one.
+  std::optional<std::string> last_synced_oid(const std::string& remote_name);
 
   // Commit that introduced the file's content at HEAD. Follow a parent that already had
   // the same blob, including through merges. Return nullopt if the path is absent at HEAD.

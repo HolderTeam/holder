@@ -1610,6 +1610,24 @@ std::optional<std::string> GitRepo::head_oid() {
   return oid_to_hex(oid);
 }
 
+std::optional<std::string> GitRepo::last_synced_oid(const std::string& remote_name) {
+  const auto head = head_oid();
+  if (!head) return std::nullopt;
+  std::string remote;
+  try {
+    remote = fetched_remote_oid_hex(remote_name);
+  } catch (const std::runtime_error&) {
+    return std::nullopt; // Nothing was ever fetched or pushed.
+  }
+  git_oid ours{}, theirs{}, both{};
+  git_oid_fromstr(&ours, head->c_str());
+  git_oid_fromstr(&theirs, remote.c_str());
+  const int rc = git_merge_base(&both, reinterpret_cast<git_repository*>(repo_), &ours, &theirs);
+  if (rc == GIT_ENOTFOUND) return std::nullopt;
+  if (rc != 0) throw git_err("git_merge_base failed", rc);
+  return oid_to_hex(both);
+}
+
 bool GitRepo::head_contains_commit(const std::string& commit_oid_hex) {
   const auto head = head_oid();
   if (!head) return false;

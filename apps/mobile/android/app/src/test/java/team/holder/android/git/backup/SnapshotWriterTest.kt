@@ -67,6 +67,28 @@ class SnapshotWriterTest {
     }
 
     @Test
+    fun theBackupSaysWhichCommitsItBelongsTo() {
+        val project = HolderProject("p", "Letters", null, "plain")
+        // Saved and synced in between.
+        val entries = SnapshotWriter.projectLines(project) { cursor ->
+            if (cursor == null) RecoverySnapshotPage(emptyList(), listOf("a", "b"), "more", commit = "c1", syncedCommit = "s1")
+            else RecoverySnapshotPage(emptyList(), listOf("c"), commit = "c2", syncedCommit = "c2")
+        }.toList()
+        val destination = tempFolder.newFile()
+        SnapshotWriter.writeEntries(entries.asSequence(), destination, 10_000)
+        val whole = SnapshotReader.readGroups(destination).single()
+        assertEquals("c2" to "s1", whole.commit to whole.syncedCommit)
+
+        SnapshotWriter.writeEntries(entries.take(2).asSequence(), destination, 10_000)
+        val cutShort = SnapshotReader.readGroups(destination).single()
+        assertEquals("c1" to "s1", cutShort.commit to cutShort.syncedCommit)
+
+        SnapshotWriter.writeLines(sequenceOf(snapshotLine("q", "Local", "plain", "card")), destination, 10_000)
+        val local = SnapshotReader.readGroups(destination).single()
+        assertEquals(null to null, local.commit to local.syncedCommit)
+    }
+
+    @Test
     fun aLargeProjectWithPeopleKeepsEarlierProjectsAndTheRecordsThatFit() {
         val project = HolderProject("p", "Letters", null, "plain")
         val previous = SnapshotEntry(snapshotLine("q", "Journal", "plain", "new card"), isCard = true)
