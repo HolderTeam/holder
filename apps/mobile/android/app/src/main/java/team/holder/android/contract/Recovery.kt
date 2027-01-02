@@ -214,6 +214,8 @@ data class RestoredBackup(
     val project: Project,
     /** How many cards were added. Zero if everything in the backup was here. */
     val addedCards: Int,
+    /** How many of the backup's cards are in the Trash here, where they stay. */
+    val cardsInTrash: Int,
 )
 
 /** A password Core made up. */

@@ -1187,7 +1187,7 @@ object HolderNative {
         commitMessage: String,
     ): HolderProject {
         val mode = RecoverySnapshotRestorePrivacyMode.entries.singleOrNull { it.value == privacyMode }
-            ?: RecoverySnapshotRestorePrivacyMode.PLAIN
+            ?: RecoverySnapshotRestorePrivacyMode.ENCRYPTED_GIT
         val request = RecoverySnapshotRestore(projectName, mode, snapshot, commitMessage)
         return fromContractProject(saveLane.call { Recovery.restoreRecoverySnapshot(it, request) })
     }
@@ -1197,7 +1197,7 @@ object HolderNative {
         val request = BackupRestore(
             projectName = group.projectName,
             privacyMode = BackupRestorePrivacyMode.entries.singleOrNull { it.value == group.privacyMode }
-                ?: BackupRestorePrivacyMode.PLAIN,
+                ?: BackupRestorePrivacyMode.ENCRYPTED_GIT,
             isHome = group.isHome,
             snapshot = group.snapshot,
             commit = group.commit,
@@ -1205,7 +1205,7 @@ object HolderNative {
             commitMessage = commitMessage,
         )
         val restored = saveLane.call { Recovery.restoreBackup(it, request) }
-        return RestoreOutcome.Success(fromContractProject(restored.project), restored.addedCards)
+        return RestoreOutcome.Success(fromContractProject(restored.project), restored.addedCards, restored.cardsInTrash)
     }
 
     /** A missing privacy mode means encrypted_git, matching the contract, Desktop and Home. */

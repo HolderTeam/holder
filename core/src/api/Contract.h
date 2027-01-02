@@ -2015,6 +2015,8 @@ struct RestoredBackup {
   Project project; ///< Where the backup's cards are.
   std::int32_t added_cards{
   }; ///< How many cards were added. Zero if everything in the backup was here.
+  std::int32_t cards_in_trash{
+  }; ///< How many of the backup's cards are in the Trash here, where they stay.
 };
 
 /// A password Core made up.

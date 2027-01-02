@@ -167,6 +167,10 @@ private fun RestoreContent(
                                 0 -> "${outcome.project.name}: everything was already here."
                                 1 -> "${outcome.project.name}: 1 card is back."
                                 else -> "${outcome.project.name}: ${outcome.addedCards} cards are back."
+                            } + when (outcome.cardsInTrash) {
+                                0 -> ""
+                                1 -> " 1 card is in the Trash."
+                                else -> " ${outcome.cardsInTrash} cards are in the Trash."
                             },
                             modifier = Modifier.padding(top = 4.dp),
                         )

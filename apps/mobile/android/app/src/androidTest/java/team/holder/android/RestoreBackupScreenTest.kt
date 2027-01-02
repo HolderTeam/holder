@@ -67,6 +67,12 @@ class RestoreBackupScreenTest {
         restore()
         compose.onNodeWithText("$name: everything was already here.").performScrollTo().assertIsDisplayed()
         assertEquals(2, HolderNative.listCards(project).size)
+
+        HolderNative.deleteCard(project, spade)
+        compose.runOnUiThread { key.intValue++ }
+        restore()
+        compose.onNodeWithText("$name: everything was already here. 1 card is in the Trash.")
+            .performScrollTo().assertIsDisplayed()
     }
 
     private fun restore() {

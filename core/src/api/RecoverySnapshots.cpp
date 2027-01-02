@@ -1352,12 +1352,23 @@ RestoredBackup restore(holder_context& context, const BackupRestore& request) {
   if (!identity::is_valid_uuid(source)) throw InvalidArgument("the backup names no project");
   const holder::project::ProjectRepo projects(context.db);
   const auto here = projects.get(source);
-  // It has had everything in the backup. What isn't there now was changed or removed since.
-  if (here && request.commit && has_commit(*here, *request.commit))
-    return {get_project(context, source), 0};
-
   holder::project::RestoredBackup
       note{id_of_backup(request.snapshot), source, request.commit, request.synced_commit, {}};
+  const auto restored = [&](const std::string& project_id, std::int32_t added) {
+    std::int32_t in_trash = 0;
+    for_each_row(request.snapshot, [&](const Row& row) {
+      if (!row.card) return;
+      const auto now = note.new_ids.find(row.card->card_id);
+      const auto card = card_store(context).get(
+          now == note.new_ids.end() ? row.card->card_id : now->second
+      );
+      if (card && card->project_id == project_id && card->deleted_at) ++in_trash;
+    });
+    return RestoredBackup{get_project(context, project_id), added, in_trash};
+  };
+  // It has had everything in the backup. What isn't there now was changed or removed since.
+  if (here && request.commit && has_commit(*here, *request.commit)) return restored(source, 0);
+
   std::optional<holder::model::Project> home;
   std::optional<holder::model::Project> earlier;
   for (const auto& project : projects.list()) {
@@ -1370,7 +1381,7 @@ RestoredBackup restore(holder_context& context, const BackupRestore& request) {
   }
   if (earlier && earlier->project_id != source &&
       (!home || earlier->project_id != home->project_id))
-    return {get_project(context, earlier->project_id), 0};
+    return restored(earlier->project_id, 0);
 
   Backup backup;
   if (earlier) {
@@ -1408,7 +1419,7 @@ RestoredBackup restore(holder_context& context, const BackupRestore& request) {
   const auto added = cards - static_cast<std::int32_t>(backup.left_out.size());
   if (added == 0 && (here || backup.into) &&
       (earlier || has_people(context, where, request.snapshot)))
-    return {get_project(context, where), 0};
+    return restored(where, 0);
 
   std::istringstream input(request.snapshot);
   const auto project = restore(
@@ -1430,7 +1441,7 @@ RestoredBackup restore(holder_context& context, const BackupRestore& request) {
     for (const auto& in_home : holder::project::restored_backups(*home))
       if (!projects.get(in_home.project_id))
         holder::home::point_links_at(context.db, *context.git, in_home.project_id, *home);
-  return {get_project(context, project.project_id), added};
+  return restored(project.project_id, added);
 }
 
 void visit_recovery_snapshot(

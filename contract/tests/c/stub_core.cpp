@@ -681,7 +681,7 @@ RestoredBackup restore_backup(holder_context& context, const BackupRestore& requ
   project.privacy_mode = request.privacy_mode == BackupRestorePrivacyMode::Plain
                              ? NewProjectPrivacyMode::Plain
                              : NewProjectPrivacyMode::EncryptedGit;
-  return {create_project(context, project), 0};
+  return {create_project(context, project), 0, 0};
 }
 
 Project restore_recovery_bundle(holder_context& context, const RecoverySnapshotRestore& request,

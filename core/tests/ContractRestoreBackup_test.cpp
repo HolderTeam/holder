@@ -308,6 +308,7 @@ TEST_CASE("A project that is here is never changed by a backup", "[restore-backu
     const auto result = phone.restore(old);
     CHECK(result.project.project_id == garden);
     CHECK(result.added_cards == 0);
+    CHECK(result.cards_in_trash == 1);
     CHECK(phone.head(garden) == head);
     CHECK(phone.projects() == 2);
   }
@@ -343,8 +344,19 @@ TEST_CASE("A project that is here is never changed by a backup", "[restore-backu
     CHECK(links[0].target_id == beds);
     CHECK(links[0].target_project_id == garden);
 
+    CHECK(result.cards_in_trash == 0);
+    phone.use([&] {
+      contract::trash_card(
+          phone.context,
+          result.project.project_id,
+          copies[0].card_id,
+          contract::TrashCardChildren::Promote
+      );
+      return 0;
+    });
     const auto again = phone.restore(backup);
     CHECK(again.added_cards == 0);
+    CHECK(again.cards_in_trash == 1);
     CHECK(again.project.project_id == result.project.project_id);
     CHECK(phone.projects() == 3);
   }
