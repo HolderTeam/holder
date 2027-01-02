@@ -11,6 +11,7 @@
 #include "card/LinkRepo.h"
 #include "card/LinkVisibility.h"
 #include "git/RepoLocks.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceRepo.h"
@@ -72,7 +73,7 @@ std::vector<Link> outgoing(
 
 bool on_this_device(const holder::model::Project& project) {
   std::error_code error;
-  return std::filesystem::is_directory(project.root_path, error);
+  return std::filesystem::is_directory(path_from_utf8(project.root_path), error);
 }
 
 // Links newest first, then by source, each with its source's type; a link whose source is gone is
@@ -200,7 +201,7 @@ void write_links(
 ) {
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("project not found: " + project_id);
-  const auto mutex = holder::git::repo_mutex_for(project->root_path);
+  const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project->root_path));
   const std::lock_guard guard(*mutex);
   holder::platform::Tx tx(context.db);
   // A change that returns false changed nothing, so the card isn't rewritten.

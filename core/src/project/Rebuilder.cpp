@@ -17,6 +17,7 @@
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ExtractionStore.h"
@@ -61,7 +62,7 @@ std::string relative_path_string(
   if (ec) {
     throw std::runtime_error("failed to compute relative path"); // LCOV_EXCL_LINE
   }
-  return rel.generic_string();
+  return path_to_generic_utf8(rel);
 }
 
 void bind_text(sqlite3_stmt* stmt, int idx, const std::string& value) {
@@ -175,16 +176,16 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project(
     const holder::model::Project& project,
     const std::function<void()>& also
 ) {
-  const auto mutex = holder::git::repo_mutex_for(project.root_path);
+  const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
   std::lock_guard<std::recursive_mutex> lock(*mutex);
   // Settle an interrupted card change before indexing; the journal is removed only
   // once the rebuilt index has committed, so a failed rebuild retries recovery.
-  holder::card::CardMutation::recover_files(*fs_, project.root_path);
+  holder::card::CardMutation::recover_files(*fs_, path_from_utf8(project.root_path));
   holder::platform::Tx tx(db_);
   auto stats = rebuild_project_in_transaction(project);
   also();
   tx.commit();
-  holder::card::CardMutation::finish_recovery(*fs_, project.root_path);
+  holder::card::CardMutation::finish_recovery(*fs_, path_from_utf8(project.root_path));
   return stats;
 }
 
@@ -196,7 +197,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   }
   RebuildStats stats;
   auto& fs = *fs_;
-  const std::filesystem::path root = project.root_path;
+  const std::filesystem::path root = path_from_utf8(project.root_path);
   if (!fs.exists(root)) {
     throw std::runtime_error("project root not found");
   }
@@ -264,7 +265,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     for (const auto& entry : std::filesystem::recursive_directory_iterator(base)) {
       if (!entry.is_regular_file()) continue;
       if (entry.path().extension() != extension) continue;
-      if (holder::privacy::left_by_the_system(entry.path().filename().string())) continue;
+      if (holder::privacy::left_by_the_system(path_to_utf8(entry.path().filename()))) continue;
       out.push_back(entry.path());
     }
     return out;
@@ -390,7 +391,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
   auto load_card_file = [&](const std::filesystem::path& path, bool is_trash) {
     const auto actual_rel = relative_path_string(root, path);
     const auto plain = decode_blob_for_project(project, fs.read_file(path));
-    auto parsed = holder::core::parse_card_file(plain, path.stem().string());
+    auto parsed = holder::core::parse_card_file(plain, path_to_utf8(path.stem()));
     if (parsed.unreadable_front_matter) {
       throw std::runtime_error(actual_rel + ": invalid card front matter");
     }
@@ -400,7 +401,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       throw std::runtime_error(actual_rel + ": card_id missing in front matter");
     }
     if (card.card_id.empty()) {
-      card.card_id = path.stem().string();
+      card.card_id = path_to_utf8(path.stem());
     }
     if (!holder::identity::is_valid_uuid(card.card_id)) {
       throw std::runtime_error(actual_rel + ": invalid card_id in file: expected UUIDv4 or UUIDv7");
@@ -566,7 +567,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
       throw std::runtime_error("message_id missing in front matter");
     }
     if (message.message_id.empty()) {
-      message.message_id = path.stem().string();
+      message.message_id = path_to_utf8(path.stem());
     }
     if (message.message_id.size() < 4) {
       throw std::runtime_error("invalid message_id in file");
@@ -630,7 +631,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     try {
       rebuild_message_file(path, false);
     } catch (const std::exception& ex) {
-      spdlog::warn("Skipping ai message during rebuild at {}: {}", path.string(), ex.what());
+      spdlog::warn("Skipping ai message during rebuild at {}: {}", path_to_utf8(path), ex.what());
     }
   }
   for (const auto& path : trash_message_files) {
@@ -641,7 +642,7 @@ Rebuilder::RebuildStats Rebuilder::rebuild_project_in_transaction(
     try {
       rebuild_message_file(path, true);
     } catch (const std::exception& ex) {
-      spdlog::warn("Skipping ai message during rebuild at {}: {}", path.string(), ex.what());
+      spdlog::warn("Skipping ai message during rebuild at {}: {}", path_to_utf8(path), ex.what());
     }
   }
 

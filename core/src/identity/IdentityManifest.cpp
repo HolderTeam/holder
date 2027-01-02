@@ -1,6 +1,7 @@
 #include "identity/IdentityManifest.h"
 
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 
 #include <nlohmann/json.hpp>
 
@@ -144,7 +145,7 @@ std::string identity_rel_path(const std::string& id) { return record_path("ident
 std::string claim_rel_path(const std::string& id) { return record_path("claims", id); }
 
 bool is_identity_record_path(const std::string& path) {
-  const auto id = std::filesystem::path(path).stem().string();
+  const auto id = path_to_utf8(path_from_utf8(path).stem());
   return canonical_id(id) && (path == identity_rel_path(id) || path == claim_rel_path(id));
 }
 

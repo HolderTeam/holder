@@ -21,6 +21,7 @@
 #include "home/ProjectList.h"
 #include "message/SshPublicKey.h"
 #include "model/ProjectSyncState.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
 #include "project/ProjectSyncRepo.h"
@@ -413,7 +414,7 @@ ConflictComparison read_conflict_pair(
       holder::card::LinkRepo(context.db).list_conflict_copy_links(project.project_id);
   const auto link = std::ranges::find(links, copy_id, &holder::model::CardLink::from_card_id);
   if (link == links.end()) throw NotFound("card is not a preserved conflict copy: " + copy_id);
-  const auto root = std::filesystem::path(project.root_path);
+  const auto root = path_from_utf8(project.root_path);
   const auto card_digest = [&](const CardMetadata& card) {
     const auto rel_path = holder::core::card_rel_path(card.card_id);
     if (card.rel_path != rel_path || !std::filesystem::is_regular_file(root / rel_path))
@@ -709,11 +710,11 @@ ConflictComparison compare_conflict_copy(
 ) {
   return with_contract_errors([&] {
     const auto project = find(context, project_id);
-    const auto mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     std::unique_lock lock(*mutex);
     auto result = read_conflict_pair(context, project, copy_id);
     holder::git::GitRepo repo;
-    repo.open_existing(project.root_path);
+    repo.open_existing(path_from_utf8(project.root_path));
     result.original_edited_on = edited_on<ConflictComparisonOriginalEditedOn>(
         repo.latest_change_origin(holder::core::card_rel_path(result.original.card_id))
     );
@@ -746,7 +747,7 @@ ConflictResolutionResult resolve_conflict_copy(
 ) {
   return with_contract_errors([&] {
     const auto project = find(context, project_id);
-    const auto mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     std::unique_lock lock(*mutex);
     const auto reviewed = read_conflict_pair(context, project, copy_id);
     if (resolution.review_token != reviewed.review_token)
@@ -774,7 +775,7 @@ Card separate_conflict_copy(
 ) {
   return with_contract_errors([&] {
     const auto project = find(context, project_id);
-    const auto mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     std::unique_lock lock(*mutex);
     const auto reviewed = read_conflict_pair(context, project, copy_id);
     if (request.review_token != reviewed.review_token)
@@ -795,7 +796,7 @@ CardMetadata trash_conflict_copy(
 ) {
   return with_contract_errors([&] {
     const auto project = find(context, project_id);
-    const auto mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     std::unique_lock lock(*mutex);
     const auto pair = read_conflict_pair(context, project, copy_id);
     const auto cleanup = cleanup_review(context, pair);
@@ -854,12 +855,12 @@ ClearedGitLocks clear_git_locks(holder_context& context, std::string project_id)
   return with_contract_errors([&] {
     const auto project = find(context, project_id);
     // Holder's own work takes the same locks, a sync's fetch included, so it finishes first.
-    const auto sync_mutex = holder::git::sync_mutex_for(project.root_path);
+    const auto sync_mutex = holder::git::sync_mutex_for(path_from_utf8(project.root_path));
     const std::lock_guard<std::mutex> no_sync(*sync_mutex);
-    const auto mutex = holder::git::repo_mutex_for(project.root_path);
+    const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
     const std::lock_guard<std::recursive_mutex> lock(*mutex);
     holder::git::GitRepo repo;
-    repo.open_existing_without_config_changes(project.root_path);
+    repo.open_existing_without_config_changes(path_from_utf8(project.root_path));
     return ClearedGitLocks{repo.clear_locks()};
   });
 }

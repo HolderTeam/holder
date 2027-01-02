@@ -6,6 +6,7 @@
 #include "git/GitRepo.h"
 #include "git/RevisionReferenceResolver.h"
 #include "history/HistoryNames.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/ResourceManifest.h"
 #include "resource/ResourcePaths.h"
@@ -485,7 +486,7 @@ std::optional<AttachmentEvent> attachment_event(
   if (attached.empty()) return std::nullopt;
   for (const auto& path : commit.changed_paths) {
     if (!path.starts_with("resources/") || !path.ends_with(".json")) continue;
-    const auto id = std::filesystem::path(path).stem().string();
+    const auto id = path_to_utf8(path_from_utf8(path).stem());
     // An attachment's own file also changes when it is uploaded or moved; that isn't an event.
     if (attached.contains(id)) continue;
     const auto resource = resource_at(repo, project, commit, id, attachments);
@@ -593,7 +594,7 @@ CardHistoryPage CardHistoryService::list(
     throw std::invalid_argument("history limit must be between 1 and 200");
 
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   CardHistoryPage page;
   page.head_oid = repo.head_oid();
   // GCC misses this initializer counter; the live/Trash history test asserts both paths.
@@ -601,7 +602,10 @@ CardHistoryPage CardHistoryService::list(
       holder::core::card_rel_path(card_id), // LCOV_EXCL_LINE
       holder::core::card_trash_rel_path(card_id)
   };
-  const std::string card_paths_list[] = {paths[0].generic_string(), paths[1].generic_string()};
+  const std::string card_paths_list[] = {
+      path_to_generic_utf8(paths[0]),
+      path_to_generic_utf8(paths[1])
+  };
   const std::unordered_set<std::string> card_paths{card_paths_list[0], card_paths_list[1]};
   // Texts and translations are resources of their own. Watch them all: what counts is which files
   // the card had attached at each commit, not today.
@@ -790,7 +794,7 @@ CardHistoryComparison CardHistoryService::compare(
 ) const {
   if (card_id.size() < 4) throw std::invalid_argument("card_id is invalid");
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   const auto resolved_to = to_oid.has_value() ? to_oid : repo.head_oid();
   return compare_snapshots(repo, project, card_id, from_oid, resolved_to);
 }
@@ -802,7 +806,7 @@ CardHistoryChangeResult CardHistoryService::compare_change(
 ) const {
   if (card_id.size() < 4) throw std::invalid_argument("card_id is invalid");
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
 
   CardHistoryChangeResult result;
   result.revision = holder::git::RevisionReferenceResolver(repo).resolve(revision_reference);

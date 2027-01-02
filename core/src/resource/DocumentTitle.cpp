@@ -1,4 +1,5 @@
 #include "resource/DocumentTitle.h"
+#include "platform/PathText.h"
 #include "project/ProjectRepo.h"
 #include "resource/ResourceStore.h"
 #include "text/Ascii.h"
@@ -246,7 +247,7 @@ bool save_document_title_evidence(
 ) {
   const auto project = holder::project::ProjectRepo(db).get(project_id);
   if (!project) return false;
-  const auto guard = git.lock_operation(project->root_path);
+  const auto guard = git.lock_operation(path_from_utf8(project->root_path));
   const auto current = holder::project::ProjectRepo(db).get(project_id);
   if (!current || current->root_path != project->root_path) return false;
   ResourceStore store(db, nullptr, &git);

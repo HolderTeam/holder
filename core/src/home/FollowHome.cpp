@@ -5,6 +5,7 @@
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
 #include "model/ConflictError.h"
+#include "platform/PathText.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -31,7 +32,7 @@ bool syncs(const Project& project) {
 }
 
 bool waits_for_first_sync(const Project& project) {
-  return fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+  return fs::exists(path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath);
 }
 
 // Where [home] went. Two devices can each have made their Home part of the other's before hearing
@@ -83,7 +84,8 @@ bool tell_other_devices(
   if (!chosen || !own || own->project_id == chosen_id || !syncs(*own)) return false;
   // use_home says what is wrong with these, or deals with them itself.
   if (waits_for_first_sync(*chosen) || waits_for_first_sync(*own) || !is_marked_home(*chosen) ||
-      is_merging(db) || holder::project::is_unread(own->root_path) || !has_key(*own))
+      is_merging(db) || holder::project::is_unread(path_from_utf8(own->root_path)) ||
+      !has_key(*own))
     return false;
   if (!syncs(*chosen))
     throw ConflictError("that Home doesn't sync, so your other devices couldn't follow");
@@ -122,7 +124,7 @@ bool tell_other_devices(
   if (!record) record = record_for_other_devices(db, git, *own, *projects.get(chosen_id), now);
   {
     // Removing the chosen Home looks for the record under the same lock (is_moving_to).
-    const auto lock = git.lock_operation(own->root_path);
+    const auto lock = git.lock_operation(path_from_utf8(own->root_path));
     if (!projects.get(chosen_id)) throw ConflictError("that Home isn't on this device any more");
     put_home_record(git, *own, kMovedRecords, chosen_id, std::move(*record));
   }
@@ -202,14 +204,14 @@ bool is_moving_to(holder::platform::Db& db, const std::string& project_id) {
 }
 
 bool looks_like_home(const Project& project) {
-  const fs::path root(project.root_path);
+  const fs::path root(path_from_utf8(project.root_path));
   return fs::exists(root / kHomeMarkPath) || fs::exists(root / kJoinedHomePath) ||
          is_taking_in(project);
 }
 
-std::optional<std::string> own_home_folder(holder::platform::Db& db) {
+std::optional<std::filesystem::path> own_home_folder(holder::platform::Db& db) {
   const auto own = own_home(db);
-  return own ? std::make_optional(own->root_path) : std::nullopt;
+  return own ? std::make_optional(path_from_utf8(own->root_path)) : std::nullopt;
 }
 
 namespace {

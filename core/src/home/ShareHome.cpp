@@ -11,6 +11,7 @@
 #include "model/AccessDeniedError.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
@@ -87,8 +88,8 @@ Project home_to_share(holder::platform::Db& db) {
   if (home == projects.end()) throw ConflictError("this device has no Home");
   const auto synced = holder::project::ProjectSyncRepo(db).get(home->project_id);
   if (!home->git_remote_url || home->git_remote_url->empty() || !home->project_key_id ||
-      fs::exists(fs::path(home->root_path) / holder::project::kPendingRecoveryPath) || !synced ||
-      (!synced->last_push_at && !synced->last_pull_at))
+      fs::exists(path_from_utf8(home->root_path) / holder::project::kPendingRecoveryPath) ||
+      !synced || (!synced->last_push_at && !synced->last_pull_at))
     throw ConflictError("Home has to sync before another device can join it");
   if (holder::git::remote_for_sharing(home->git_remote_url)->starts_with("http://"))
     throw ConflictError(
@@ -395,7 +396,7 @@ std::optional<Project> HomeJoining::receive(
       throw ConflictError("this device has a different project in Home's place");
     // Only one that this is joining already, as when Holder was stopped halfway. Anybody who shares
     // another project with this device has its IDs and its key too.
-    if (!fs::exists(fs::path(here->root_path) / kJoinedHomePath) || !here->git_remote_url ||
+    if (!fs::exists(path_from_utf8(here->root_path) / kJoinedHomePath) || !here->git_remote_url ||
         !holder::git::same_repository(*here->git_remote_url, home().address))
       throw ConflictError("this device already has that project, so it can't join it as a Home");
     project = std::move(*here);
@@ -406,11 +407,11 @@ std::optional<Project> HomeJoining::receive(
         repo.list()
     );
   }
-  const auto operation = git.lock_operation(project.root_path);
+  const auto operation = git.lock_operation(path_from_utf8(project.root_path));
   const bool is_new = !repo.get(project.project_id);
   const bool brings_key = needs_key(project, !is_new, key);
   if (is_new) {
-    git.open_or_init(project.root_path);
+    git.open_or_init(path_from_utf8(project.root_path));
     // Before the project: without it, a commit made here would start a history of its own.
     holder::project::mark_import_waiting(project);
     git.set_remote("origin", *project.git_remote_url);
@@ -419,7 +420,7 @@ std::optional<Project> HomeJoining::receive(
   // too before the project, which would otherwise stay as one like any other.
   if (!is_home(project) && (is_new || brings_key))
     holder::core::RealFs().write_file(
-        fs::path(project.root_path) / kJoinedHomePath,
+        path_from_utf8(project.root_path) / kJoinedHomePath,
         brings_key ? kKeyCameAlong : ""
     );
   if (is_new) repo.create(project);

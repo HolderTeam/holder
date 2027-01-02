@@ -1,6 +1,7 @@
 #include "git/RefMessages.h"
 
 #include "git/GitErrors.h"
+#include "platform/PathText.h"
 
 #include <git2.h>
 
@@ -22,14 +23,9 @@ void check(int rc, const char* what) {
   if (rc != 0) throw git_err(std::string(what) + " failed", rc);
 }
 
-std::string utf8(const std::filesystem::path& path) {
-  const auto text = path.generic_u8string();
-  return {text.begin(), text.end()};
-}
-
 Owned<git_repository> open(const std::filesystem::path& folder) {
   git_repository* repo = nullptr;
-  check(git_repository_open(&repo, utf8(folder).c_str()), "git_repository_open");
+  check(git_repository_open(&repo, path_to_generic_utf8(folder).c_str()), "git_repository_open");
   return {repo, git_repository_free};
 }
 
@@ -105,7 +101,10 @@ RefMessages::RefMessages(
   git_libgit2_init();
   try {
     git_repository* made = nullptr;
-    check(git_repository_init(&made, utf8(folder_).c_str(), 1), "git_repository_init");
+    check(
+        git_repository_init(&made, path_to_generic_utf8(folder_).c_str(), 1),
+        "git_repository_init"
+    );
     const Owned<git_repository> repo(made, git_repository_free);
     git_remote* remote = nullptr;
     const int rc = git_remote_create(&remote, repo.get(), "origin", address.c_str());
@@ -127,7 +126,7 @@ RefMessages::~RefMessages() {
 
 RemoteTransfer RefMessages::transfer(std::vector<std::string> refspecs) const {
   return {
-      .git_directory = utf8(folder_),
+      .git_directory = path_to_generic_utf8(folder_),
       .remote = "origin",
       .access = access_,
       .refspecs = std::move(refspecs),

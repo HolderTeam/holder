@@ -15,6 +15,7 @@
 #include "home/ProjectList.h"
 #include "home/UseHome.h"
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/DefaultProject.h"
@@ -148,7 +149,7 @@ const char* privacy_name(NewProjectPrivacyMode mode) {
 
 Project create(holder_context& context, const NewProject& request) {
   // A relative directory would be read against wherever the host happens to run.
-  if (request.root_path && !std::filesystem::path(*request.root_path).is_absolute())
+  if (request.root_path && !path_from_utf8(*request.root_path).is_absolute())
     throw InvalidArgument("root_path must be an absolute path");
   holder::model::Project project;
   project.project_id = request.project_id.value_or("");
@@ -188,7 +189,7 @@ Project update(
   holder::sync::read_unread_project(context.db, &context.fts, project);
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-  auto operation = git.lock_operation(project.root_path);
+  auto operation = git.lock_operation(path_from_utf8(project.root_path));
   // Read again under the repository's lock.
   project = find(context, project_id);
   const auto name = request.name.value_or(project.name);
@@ -202,10 +203,11 @@ Project update(
 
   holder::project::ProjectRepo repo(context.db);
   const auto now = now_epoch_seconds();
-  git.open_for_writing(project.root_path);
+  git.open_for_writing(path_from_utf8(project.root_path));
   if (remote != project.git_remote_url) {
     // Removing it removes what shows that this project was ever pushed.
-    if (project.privacy_mode == "encrypted_git") holder::history::may_be_shared(project.root_path);
+    if (project.privacy_mode == "encrypted_git")
+      holder::history::may_be_shared(path_from_utf8(project.root_path));
     // The remote is stored only once Git has it.
     if (remote) {
       try {
@@ -230,7 +232,7 @@ Project update(
   // start a history unrelated to the remote's. That pull reads the remote's manifest, or writes
   // one from this updated row.
   if (!std::filesystem::exists(
-          std::filesystem::path(updated.root_path) / holder::project::kPendingRecoveryPath
+          path_from_utf8(updated.root_path) / holder::project::kPendingRecoveryPath
       )) {
     holder::project::write_project_manifest(git, updated);
     git.commit("Update project metadata");
@@ -246,7 +248,7 @@ Project update(
 // commit would start a history unrelated to the remote's.
 void require_synced_once(const holder::model::Project& project) {
   if (std::filesystem::exists(
-          std::filesystem::path(project.root_path) / holder::project::kPendingRecoveryPath
+          path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath
       ))
     throw Conflict("this project hasn't had its first sync yet: " + project.name);
 }
@@ -269,7 +271,7 @@ ProjectSettings change_settings(
   auto project = find(context, project_id);
   std::optional<holder::git::RealGitOps> own_git;
   auto& git = context.git != nullptr ? *context.git : own_git.emplace();
-  auto operation = git.lock_operation(project.root_path);
+  auto operation = git.lock_operation(path_from_utf8(project.root_path));
   // Read again under the repository's lock.
   project = find(context, project_id);
   require_synced_once(project);
@@ -328,7 +330,7 @@ Project forget_project(holder_context& context, const holder::model::Project& pr
   }
   if (!registry) {
     try {
-      holder::project::mark_deleted_here(project.root_path);
+      holder::project::mark_deleted_here(path_from_utf8(project.root_path));
     } catch (const std::exception& error) {
       // It is deleted all the same. Only losing the database would bring it back.
       spdlog::warn("Can't note that {} was deleted: {}", project.root_path, error.what());
@@ -582,7 +584,7 @@ Project import_project(holder_context& context, std::string project_root) {
           context.db,
           context.fts,
           context.data_dir,
-          project_root
+          path_from_utf8(project_root)
       ));
     } catch (const std::invalid_argument& error) {
       throw InvalidArgument(error.what());

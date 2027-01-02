@@ -4,6 +4,7 @@
 #include "git/GitLocks.h"
 #include "git/RepoLocks.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 
 #include <git2.h>
 #include <nlohmann/json.hpp>
@@ -47,22 +48,17 @@ std::multiset<fs::path>& under_way() {
   return roots;
 }
 
-fs::path utf8_path(const char* text) {
-  const std::string bytes(text);
-  return std::u8string(bytes.begin(), bytes.end());
-}
-
-std::string utf8(const fs::path& path) {
-  const auto text = path.u8string();
-  return {text.begin(), text.end()};
-}
-
 // This can be the first use of libgit2, which finds no repository until it's started. It counts its
 // users; one is kept for good, as GitRepo does.
 int open_repository(git_repository** repo, const fs::path& root) {
   static const int started = git_libgit2_init();
   (void)started;
-  return git_repository_open_ext(repo, utf8(root).c_str(), GIT_REPOSITORY_OPEN_NO_SEARCH, nullptr);
+  return git_repository_open_ext(
+      repo,
+      path_to_utf8(root).c_str(),
+      GIT_REPOSITORY_OPEN_NO_SEARCH,
+      nullptr
+  );
 }
 
 // The usual layout needs no opening, and this is asked before every change.
@@ -74,12 +70,13 @@ std::optional<fs::path> note_path(const fs::path& root) {
   git_repository* raw = nullptr;
   if (open_repository(&raw, root) != 0) return std::nullopt;
   const Repository repo(raw, git_repository_free);
-  return utf8_path(git_repository_path(repo.get())) / kNote;
+  return path_from_utf8(git_repository_path(repo.get())) / kNote;
 }
 
 void write_note(const fs::path& path, const nlohmann::json& note) {
   const holder::core::RealFs files;
-  const fs::path temporary = path.string() + ".tmp";
+  auto temporary = path;
+  temporary += ".tmp";
   const auto text = note.dump();
   files.write_file(temporary, text);
   if (files.read_file(temporary) != text) throw std::runtime_error("the pull can't be noted");
@@ -194,7 +191,7 @@ bool holds(git_repository* repo, const fs::path& file, git_tree* tree, const std
 // Whether a link on the way to the file could lead outside the project.
 bool behind_link(const fs::path& root, const std::string& path) {
   try {
-    holder::core::require_no_link_below(root, utf8_path(path.c_str()));
+    holder::core::require_no_link_below(root, path_from_utf8(path));
     return false;
   } catch (const std::exception&) {
     return true;
@@ -229,7 +226,7 @@ std::vector<std::string> undo_merge(
   const Owned<git_diff, git_diff_free> diff(raw, git_diff_free);
   std::vector<std::string> undone;
   for (const auto& path : changed_paths(diff.get())) {
-    const auto file = root / utf8_path(path.c_str());
+    const auto file = root / path_from_utf8(path);
     std::error_code ec;
     const auto status = fs::symlink_status(file, ec);
     if (fs::is_directory(status)) continue;
@@ -250,16 +247,16 @@ std::vector<std::string> undo_merge(
         (!link && (holds(repo, file, local, path) || holds(repo, file, head, path) ||
                    holds(repo, file, remote, path))))
       continue;
-    const auto aside = utf8_path(git_repository_path(repo)) / kSetAside / utf8_path(path.c_str());
+    const auto aside = path_from_utf8(git_repository_path(repo)) / kSetAside / path_from_utf8(path);
     fs::create_directories(aside.parent_path());
     fs::remove(aside);
     fs::copy(file, aside, fs::copy_options::copy_symlinks);
     // Git would write through it.
     if (link) fs::remove(file);
-    spdlog::warn("Set aside {} from an interrupted pull: {}", path, aside.string());
+    spdlog::warn("Set aside {} from an interrupted pull: {}", path, path_to_utf8(aside));
   }
   for (const auto& path : undone)
-    holder::core::require_no_link_below(root, utf8_path(path.c_str()));
+    holder::core::require_no_link_below(root, path_from_utf8(path));
   return undone;
 }
 
@@ -276,7 +273,7 @@ std::vector<std::string> undo_fast_forward(
   auto paths = changed_paths(diff.get());
   std::erase_if(paths, [&](const std::string& path) {
     if (behind_link(root, path)) return true;
-    const auto file = root / utf8_path(path.c_str());
+    const auto file = root / path_from_utf8(path);
     std::error_code ec;
     const auto status = fs::symlink_status(file, ec);
     if (!fs::exists(status)) return false;
@@ -315,7 +312,7 @@ void undo_first(git_repository* repo, const fs::path& root, git_tree* remote) {
   check(git_diff_tree_to_tree(&raw, repo, nullptr, remote, nullptr), "changes");
   const Owned<git_diff, git_diff_free> diff(raw, git_diff_free);
   for (const auto& path : changed_paths(diff.get())) {
-    const auto file = root / utf8_path(path.c_str());
+    const auto file = root / path_from_utf8(path);
     std::error_code ec;
     if (behind_link(root, path) || !fs::is_regular_file(fs::symlink_status(file, ec)) ||
         !holds(repo, file, remote, path))
@@ -376,7 +373,7 @@ void note_pull(
     note["branch"] = git_reference_name(head.get());
     note["local"] = hex(*local);
   }
-  write_note(utf8_path(git_repository_path(repo)) / kNote, note);
+  write_note(path_from_utf8(git_repository_path(repo)) / kNote, note);
 }
 
 void forget_pull(const fs::path& root) {
@@ -400,11 +397,12 @@ void undo_interrupted_pull(const fs::path& root) {
   auto note = nlohmann::json::parse(holder::core::RealFs().read_file(path), nullptr, false);
   if (!is_note(note)) {
     // It can't say what to undo, and mustn't keep the project from being used.
-    const fs::path damaged = path.string() + ".damaged";
+    auto damaged = path;
+    damaged += ".damaged";
     holder::core::RealFs().rename(path, damaged);
     spdlog::error(
         "An interrupted pull can't be undone, as its note is damaged: {}",
-        damaged.string()
+        path_to_utf8(damaged)
     );
     return;
   }
@@ -463,7 +461,7 @@ void undo_interrupted_pull(const fs::path& root) {
   }
   note["undone"] = true;
   write_note(path, note);
-  spdlog::warn("Undid an interrupted pull, which starts again next time: {}", root.string());
+  spdlog::warn("Undid an interrupted pull, which starts again next time: {}", path_to_utf8(root));
 }
 
 PullUnderWay::PullUnderWay(const fs::path& root)

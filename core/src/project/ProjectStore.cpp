@@ -1,6 +1,7 @@
 #include "project/ProjectStore.h"
 
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
@@ -47,11 +48,11 @@ holder::model::Project ProjectStore::create(
     project.root_path = holder::core::unique_project_root(*projects_root, slug, repo_.list());
   }
 
-  auto operation = git_->lock_operation(project.root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project.root_path));
   repo_.create(project);
 
   try {
-    git_->open_for_writing(project.root_path);
+    git_->open_for_writing(path_from_utf8(project.root_path));
     if (project.git_remote_url.has_value()) {
       git_->set_remote("origin", *project.git_remote_url);
     }

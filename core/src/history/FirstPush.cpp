@@ -8,6 +8,7 @@
 #include "history/HistoryNames.h"
 #include "identity/Uuid.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectSettings.h"
@@ -54,20 +55,16 @@ void check(int rc, const char* what) {
   if (rc < 0) throw git_err(std::string("replacing older commits: ") + what + " failed", rc);
 }
 
-std::string utf8(const fs::path& path) {
-  const auto text = path.u8string();
-  return {text.begin(), text.end()};
-}
-
-fs::path git_folder(git_repository* repo) {
-  const std::string text = git_repository_path(repo);
-  return fs::path(std::u8string(text.begin(), text.end()));
-}
+fs::path git_folder(git_repository* repo) { return path_from_utf8(git_repository_path(repo)); }
 
 Repository open(const fs::path& root) {
   git_repository* repo = nullptr;
-  const int rc =
-      git_repository_open_ext(&repo, utf8(root).c_str(), GIT_REPOSITORY_OPEN_NO_SEARCH, nullptr);
+  const int rc = git_repository_open_ext(
+      &repo,
+      path_to_utf8(root).c_str(),
+      GIT_REPOSITORY_OPEN_NO_SEARCH,
+      nullptr
+  );
   if (rc == GIT_ENOTFOUND) return nullptr;
   check(rc, "open");
   return Repository(repo);
@@ -477,7 +474,7 @@ class Cleaning {
         continue;
       }
       if (kind_of(here) != named) continue;
-      const auto id = fs::path(here).stem().string();
+      const auto id = path_to_utf8(path_from_utf8(here).stem());
       auto found = std::ranges::find(out, id, &Changed::id);
       // One that moves to the Trash is in two places.
       if (found == out.end()) found = out.insert(out.end(), Changed{id, {}, {}});
@@ -524,7 +521,7 @@ class Cleaning {
 // (name_in_git_history), but this is every commit, for good.
 bool names_chosen(git_repository* repo, const holder::model::Project& project) {
   const std::string file = holder::project::kProjectManifestPath;
-  if (!fs::exists(fs::path(project.root_path) / file)) {
+  if (!fs::exists(path_from_utf8(project.root_path) / path_from_utf8(file))) {
     git_object* committed = nullptr;
     const int rc = git_revparse_single(&committed, repo, ("HEAD:" + file).c_str());
     git_object_free(committed);
@@ -537,8 +534,9 @@ bool names_chosen(git_repository* repo, const holder::model::Project& project) {
 
 std::size_t clean(const holder::model::Project& project) {
   // Its commits are replaced by the remote's in its first pull.
-  if (fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath)) return 0;
-  const auto repo = open(project.root_path);
+  if (fs::exists(path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath))
+    return 0;
+  const auto repo = open(path_from_utf8(project.root_path));
   // A project that is being joined has nothing yet, not even settings.
   if (!repo || git_repository_head_unborn(repo.get()) == 1) return 0;
   require_key(project);
@@ -566,7 +564,8 @@ bool may_be_shared(const fs::path& root) {
 }
 
 std::size_t clean_before_first_push(const holder::model::Project& project) {
-  if (project.privacy_mode != "encrypted_git" || may_be_shared(project.root_path)) return 0;
+  if (project.privacy_mode != "encrypted_git" || may_be_shared(path_from_utf8(project.root_path)))
+    return 0;
   return clean(project);
 }
 
@@ -579,7 +578,7 @@ bool point_translations_at_new_commits(
     holder::git::GitOps& git,
     const holder::model::Project& project
 ) {
-  const fs::path root = project.root_path;
+  const fs::path root = path_from_utf8(project.root_path);
   const auto repo = open(root);
   if (!repo) return false;
   const auto note = git_folder(repo.get()) / kNewIds;
@@ -598,9 +597,9 @@ bool point_translations_at_new_commits(
   if (fs::exists(root / "resources")) {
     for (const auto& entry : fs::recursive_directory_iterator(root / "resources")) {
       if (entry.is_symlink() || !entry.is_regular_file() || entry.path().extension() != ".json" ||
-          holder::privacy::never_committed(entry.path().filename().string()))
+          holder::privacy::never_committed(path_to_utf8(entry.path().filename())))
         continue;
-      const auto path = entry.path().lexically_relative(root).generic_string();
+      const auto path = path_to_generic_utf8(entry.path().lexically_relative(root));
       try {
         const auto key = project.project_key_id.value_or("");
         auto bundle = holder::resource::parse_resource_manifest(
@@ -614,7 +613,7 @@ bool point_translations_at_new_commits(
         if (!source) continue;
         if (made.contains(source->revision_oid)) {
           // Written before a stop, but not committed.
-          if (!history.path_is_clean(path)) paths.emplace_back(path);
+          if (!history.path_is_clean(path_from_utf8(path))) paths.push_back(path_from_utf8(path));
           continue;
         }
         const auto now = ids.find(source->revision_oid);
@@ -628,7 +627,7 @@ bool point_translations_at_new_commits(
             key,
             holder::resource::render_resource_manifest(bundle)
         );
-        paths.emplace_back(path);
+        paths.push_back(path_from_utf8(path));
       } catch (const std::exception& error) {
         // One that can't be read has no translation to show anyway.
         spdlog::warn("Can't check which commit {} was made from: {}", path, error.what());
@@ -639,14 +638,15 @@ bool point_translations_at_new_commits(
   if (paths.empty()) return true;
   git.open_for_writing(root);
   for (const auto& [path, text] : changed)
-    git.write_file(path, text);
+    git.write_file(path_from_utf8(path), text);
   git.stage_paths(paths);
   git.commit("Update translations");
   return true;
 }
 
 void forget_replaced_commits(const holder::model::Project& project) {
-  if (const auto repo = open(project.root_path)) fs::remove(git_folder(repo.get()) / kNewIds);
+  if (const auto repo = open(path_from_utf8(project.root_path)))
+    fs::remove(git_folder(repo.get()) / kNewIds);
 }
 
 } // namespace holder::history

@@ -8,6 +8,7 @@
 #include "git/GitOps.h"
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "project/ProjectRepo.h"
 #include "resource/DocumentTitle.h"
 #include "resource/ExtractionStore.h"
@@ -179,7 +180,7 @@ Resource update(
   check_names(request.metadata);
   const auto project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!project) throw NotFound("resource not found: " + resource_id);
-  const auto repo_mutex = holder::git::repo_mutex_for(project->root_path);
+  const auto repo_mutex = holder::git::repo_mutex_for(path_from_utf8(project->root_path));
   const std::lock_guard<std::recursive_mutex> guard(*repo_mutex);
   auto bundle = bundle_in(context, project_id, resource_id);
   if (bundle.resource.type == holder::resource::translation_resource_type &&

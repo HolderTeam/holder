@@ -2,6 +2,7 @@
 #include "platform/Fs.h"
 
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 
 #include <algorithm>
 #include <memory>
@@ -91,7 +92,7 @@ ExistingFile read_existing_file(const fs::path& path) {
     write_error(path, "Failed to inspect existing file", win_error(GetLastError()));
   if ((info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) ||
       GetFileType(file.get()) != FILE_TYPE_DISK)
-    throw std::runtime_error("Refusing to replace a non-regular file: " + path.string());
+    throw std::runtime_error("Refusing to replace a non-regular file: " + path_to_utf8(path));
 
   ExistingFile existing;
   existing.present = true;
@@ -340,14 +341,14 @@ FileDescriptor open_existing_file(const fs::path& path) {
     write_error(path, "Failed to open for write", posix_error(error));
   }
   if (!S_ISREG(entry.st_mode))
-    throw std::runtime_error("Refusing to replace a non-regular file: " + path.string());
+    throw std::runtime_error("Refusing to replace a non-regular file: " + path_to_utf8(path));
   // Confirm that the caller could write the existing inode before replacing it.
   FileDescriptor existing(open(path.c_str(), O_WRONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC));
   if (existing.get() < 0) write_error(path, "Failed to open for write", posix_error(errno));
   if (fstat(existing.get(), &entry) < 0)
     write_error(path, "Failed to inspect existing file", posix_error(errno));
   if (!S_ISREG(entry.st_mode))
-    throw std::runtime_error("Refusing to replace a non-regular file: " + path.string());
+    throw std::runtime_error("Refusing to replace a non-regular file: " + path_to_utf8(path));
   return existing;
 }
 

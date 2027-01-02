@@ -9,6 +9,7 @@
 #include "home/ProjectList.h"
 #include "model/ConflictError.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
@@ -81,7 +82,7 @@ bool key_is_gone(const Project& home) {
 
 // The welcome card can be in the Trash: putting it away isn't using Home.
 bool is_untouched_welcome(const Project& home, const holder::model::Card& card) {
-  const fs::path root = home.root_path;
+  const fs::path root = path_from_utf8(home.root_path);
   const auto file = holder::core::parse_card_for_change(
       holder::privacy::decrypt_project_blob(
           home.project_id,
@@ -103,19 +104,19 @@ bool is_untouched_welcome(const Project& home, const holder::model::Card& card) 
 bool unused(holder::platform::Db& db, const Project& home) {
   if (home.git_remote_url && !home.git_remote_url->empty()) return false;
   if (!home.project_key_id) return false;
-  const fs::path root = home.root_path;
+  const fs::path root = path_from_utf8(home.root_path);
   std::size_t card_files = 0;
   for (auto entry = fs::recursive_directory_iterator(root);
        entry != fs::recursive_directory_iterator();
        ++entry) {
-    const auto path = entry->path().lexically_relative(root).generic_string();
+    const auto path = path_to_generic_utf8(entry->path().lexically_relative(root));
     if (path == ".git") {
       entry.disable_recursion_pending();
       continue;
     }
     if (entry->is_symlink()) return false;
     if (entry->is_directory()) continue;
-    if (holder::privacy::never_committed(entry->path().filename().string())) continue;
+    if (holder::privacy::never_committed(path_to_utf8(entry->path().filename()))) continue;
     if (path.starts_with("cards/") || path.starts_with("trash/cards/")) {
       ++card_files;
     } else if (path != ".holder/README.md" && path != holder::project::kProjectBootstrapPath &&
@@ -165,7 +166,7 @@ void forget_search(holder::platform::Db& db, const std::string& project_id) {
 }
 
 std::optional<std::string> being_taken_in(const Project& home) {
-  const auto note = fs::path(home.root_path) / kTakingInPath;
+  const auto note = path_from_utf8(home.root_path) / kTakingInPath;
   if (!fs::exists(note)) return std::nullopt;
   return holder::core::RealFs().read_file(note);
 }
@@ -187,7 +188,7 @@ void use_home(
   const auto projects = repo.list();
   const auto chosen = std::ranges::find(projects, project_id, &Project::project_id);
   if (chosen == projects.end()) throw std::invalid_argument("that project isn't here");
-  if (fs::exists(fs::path(chosen->root_path) / holder::project::kPendingRecoveryPath))
+  if (fs::exists(path_from_utf8(chosen->root_path) / holder::project::kPendingRecoveryPath))
     throw holder::model::ConflictError("your Home hasn't been fetched yet");
   if (!is_marked_home(*chosen)) {
     // It may only look that way: nothing can be read while the keyring is locked.
@@ -210,7 +211,7 @@ void use_home(
     own = other([&](const Project& project) {
       return is_marked_home(project) && unused(db, project);
     });
-  const auto note = fs::path(chosen->root_path) / kTakingInPath;
+  const auto note = path_from_utf8(chosen->root_path) / kTakingInPath;
   const auto finish = [&](const std::string& from) {
     point_links_at(db, git, from, *chosen);
     forget_copying(*chosen);
@@ -218,7 +219,7 @@ void use_home(
   };
   const auto joined = [&] {
     std::error_code ignored;
-    fs::remove(fs::path(chosen->root_path) / kJoinedHomePath, ignored);
+    fs::remove(path_from_utf8(chosen->root_path) / kJoinedHomePath, ignored);
   };
   if (own == projects.end()) {
     make_home(git, *chosen);
@@ -230,15 +231,18 @@ void use_home(
   bool can_undo = !started;
   const bool untouched = [&] {
     // Both from the start, as a card can be moving between them.
-    const holder::git::TwoRepoLocks both(own->root_path, chosen->root_path);
+    const holder::git::TwoRepoLocks both(
+        path_from_utf8(own->root_path),
+        path_from_utf8(chosen->root_path)
+    );
     // Held until it is gone: a card written meanwhile finds no project, instead of being lost.
-    const auto operation = git.lock_operation(own->root_path);
+    const auto operation = git.lock_operation(path_from_utf8(own->root_path));
     // Nothing in its folder can be read any more, so it can't sync either, wherever it did.
     const bool gone = key_is_gone(*own);
-    if (!gone && holder::project::is_unread(own->root_path))
+    if (!gone && holder::project::is_unread(path_from_utf8(own->root_path)))
       throw holder::model::ConflictError("this device's Home can't be read yet");
     const bool nothing_in_it = !gone && unused(db, *own);
-    const auto arriving = git.lock_operation(chosen->root_path);
+    const auto arriving = git.lock_operation(path_from_utf8(chosen->root_path));
     try {
       if (!nothing_in_it) {
         const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
@@ -275,7 +279,7 @@ void use_home(
       if (before_removal) before_removal(*own);
       // Its folder may stay, with the same cards. A phone that loses its database looks for
       // projects by their folders, and would read them twice.
-      holder::project::mark_deleted_here(own->root_path);
+      holder::project::mark_deleted_here(path_from_utf8(own->root_path));
       holder::platform::Tx transaction(db);
       forget_search(db, own->project_id);
       repo.remove(own->project_id);
@@ -285,8 +289,8 @@ void use_home(
     } catch (...) {
       // Two Homes would leave the next start to choose.
       std::error_code ignored;
-      if (!already) fs::remove(fs::path(chosen->root_path) / kThisDevicesHomePath, ignored);
-      holder::project::clear_deleted_here(own->root_path);
+      if (!already) fs::remove(path_from_utf8(chosen->root_path) / kThisDevicesHomePath, ignored);
+      holder::project::clear_deleted_here(path_from_utf8(own->root_path));
       // An earlier attempt left copies that can't be told from the Home's own cards, and it doesn't
       // sync while they are in both. So the note stays, and the next start tries again.
       if (!can_undo) throw;
@@ -300,11 +304,11 @@ void use_home(
     }
     std::error_code error;
     if (nothing_in_it) {
-      fs::remove_all(own->root_path, error);
+      fs::remove_all(path_from_utf8(own->root_path), error);
       if (error) spdlog::warn("Can't delete the Home that was replaced: {}", error.message());
     } else {
       // The folder stays, with its history, but it is nobody's Home any more.
-      fs::remove(fs::path(own->root_path) / kThisDevicesHomePath, error);
+      fs::remove(path_from_utf8(own->root_path) / kThisDevicesHomePath, error);
     }
     return nothing_in_it;
   }();
@@ -324,12 +328,12 @@ bool has_own_content(holder::platform::Db& db) {
   return std::ranges::any_of(projects, [&](const Project& project) {
     if (is_home(project)) return !unused(db, project);
     // One that only came with a code isn't the person's yet.
-    return !fs::exists(fs::path(project.root_path) / kJoinedHomePath);
+    return !fs::exists(path_from_utf8(project.root_path) / kJoinedHomePath);
   });
 }
 
 bool key_came_along(const Project& project) {
-  std::ifstream note(fs::path(project.root_path) / kJoinedHomePath, std::ios::binary);
+  std::ifstream note(path_from_utf8(project.root_path) / kJoinedHomePath, std::ios::binary);
   std::string what;
   std::getline(note, what);
   return what == kKeyCameAlong;
@@ -337,25 +341,25 @@ bool key_came_along(const Project& project) {
 
 bool key_is_unproven(const Project& project) {
   return key_came_along(project) &&
-         fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+         fs::exists(path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath);
 }
 
 std::optional<std::string> home_to_finish(holder::platform::Db& db) {
   const auto projects = holder::project::ProjectRepo(db).list();
   const auto is_here = [](const Project& project) {
-    return !fs::exists(fs::path(project.root_path) / holder::project::kPendingRecoveryPath);
+    return !fs::exists(path_from_utf8(project.root_path) / holder::project::kPendingRecoveryPath);
   };
   for (const auto& project : projects)
     if (being_taken_in(project) && is_here(project)) return project.project_id;
   for (const auto& project : projects)
-    if (fs::exists(fs::path(project.root_path) / kJoinedHomePath) && is_here(project))
+    if (fs::exists(path_from_utf8(project.root_path) / kJoinedHomePath) && is_here(project))
       return project.project_id;
   return std::nullopt;
 }
 
 void take_in_later(const Project& home, const std::string& from) {
   if (!is_taking_in(home))
-    holder::core::RealFs().write_file(fs::path(home.root_path) / kTakingInPath, from);
+    holder::core::RealFs().write_file(path_from_utf8(home.root_path) / kTakingInPath, from);
 }
 
 bool is_taking_in(const Project& home) { return being_taken_in(home).has_value(); }

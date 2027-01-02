@@ -1,5 +1,7 @@
 #include "platform/Db.h"
 
+#include "platform/PathText.h"
+
 #include <chrono>
 #include <cinttypes>
 #include <cstdio>
@@ -117,7 +119,7 @@ void Db::open(const std::filesystem::path& path, DbOpen mode) {
 
   path_ = path;
   int rc = sqlite3_open_v2(
-      path.string().c_str(),
+      path_to_utf8(path).c_str(),
       &db_,
       SQLITE_OPEN_READWRITE | (mode == DbOpen::CreateIfMissing ? SQLITE_OPEN_CREATE : 0),
       nullptr
@@ -125,7 +127,7 @@ void Db::open(const std::filesystem::path& path, DbOpen mode) {
 
   if (rc != SQLITE_OK) {
     // db_ may be non-null even on failure
-    throw_sqlite("sqlite open failed: " + path.string(), rc, db_);
+    throw_sqlite("sqlite open failed: " + path_to_utf8(path), rc, db_);
   }
 
   if (sqlite3_busy_timeout(db_, 5000) != SQLITE_OK) {

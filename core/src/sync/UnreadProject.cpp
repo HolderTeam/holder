@@ -1,6 +1,7 @@
 #include "sync/UnreadProject.h"
 
 #include "git/RepoLocks.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectKeyScope.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
@@ -19,13 +20,13 @@ void read_unread_project(
     holder::index::FtsIndexer* fts,
     const holder::model::Project& project
 ) {
-  if (!holder::project::is_unread(project.root_path)) return;
-  const auto mutex = holder::git::repo_mutex_for(project.root_path);
+  if (!holder::project::is_unread(path_from_utf8(project.root_path))) return;
+  const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project.root_path));
   const std::lock_guard lock(*mutex);
   // Someone else may have read it meanwhile.
-  if (!holder::project::is_unread(project.root_path)) return;
+  if (!holder::project::is_unread(path_from_utf8(project.root_path))) return;
   const holder::privacy::ProjectKeyScope keys;
-  const auto found = holder::project::read_project_manifest(project.root_path);
+  const auto found = holder::project::read_project_manifest(path_from_utf8(project.root_path));
   if (found.project_id != project.project_id)
     throw std::runtime_error("another project is in the folder: " + project.root_path);
   reconcile_index_after_pull(db, fts, project);
@@ -34,7 +35,7 @@ void read_unread_project(
   if (!project.git_remote_url && found.git_remote_url)
     projects.update_git_remote(project.project_id, found.git_remote_url, found.updated_at);
   // Last: stopped before this, it is only read again.
-  holder::project::clear_unread(project.root_path);
+  holder::project::clear_unread(path_from_utf8(project.root_path));
   spdlog::info("Project {} can be read again", project.project_id);
 }
 

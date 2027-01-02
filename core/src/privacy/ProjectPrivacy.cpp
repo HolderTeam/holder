@@ -1,6 +1,7 @@
 #include "privacy/ProjectPrivacy.h"
 #include "platform/Fs.h"
 
+#include "platform/PathText.h"
 #include "privacy/CryptoService.h"
 #include "privacy/Password.h"
 #include "privacy/PlatformKeyring.h"
@@ -153,7 +154,7 @@ void store_key_test_override(
   const auto out_path = dir / (key_id + ".key");
   std::ofstream out(out_path, std::ios::binary | std::ios::trunc);
   if (!out) {
-    throw std::runtime_error("failed to open test keystore file: " + out_path.string());
+    throw std::runtime_error("failed to open test keystore file: " + path_to_utf8(out_path));
   }
   out << key_material_b64;
 }
@@ -215,7 +216,7 @@ std::string fetch_key_material(const std::string& project_id, const std::string&
     if (!in) {
       throw PrivacyError(
           PrivacyErrorCode::KeyMaterialMissing,
-          "project key material not found in test keystore: " + in_path.string()
+          "project key material not found in test keystore: " + path_to_utf8(in_path)
       );
     }
     std::ostringstream buffer;
@@ -285,7 +286,7 @@ void write_privacy_meta(
   };
   std::ofstream out(path, std::ios::binary | std::ios::trunc);
   if (!out) {
-    throw std::runtime_error("failed to write privacy metadata file: " + path.string());
+    throw std::runtime_error("failed to write privacy metadata file: " + path_to_utf8(path));
   }
   out << body.dump(2) << '\n';
 }
@@ -386,7 +387,7 @@ void ensure_encrypted_git_setup(
     const std::string& project_id,
     const std::string& project_key_id
 ) {
-  const auto repo_root = std::filesystem::path(root_path);
+  const auto repo_root = path_from_utf8(root_path);
   auto operation = git.lock_operation(repo_root);
   git.open_or_init(repo_root);
   write_privacy_meta(repo_root, project_id, project_key_id);
@@ -679,7 +680,7 @@ bool never_committed(const std::string& name) {
 
 EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path) {
   EncryptionSafetyCheck out;
-  const auto project_root = std::filesystem::path(root_path);
+  const auto project_root = path_from_utf8(root_path);
   for (const auto* directory :
        {"cards",
         "resources",
@@ -697,8 +698,10 @@ EncryptionSafetyCheck run_encryption_safety_check(const std::string& root_path) 
       if (!entry.is_regular_file()) {
         continue;
       }
-      if (never_committed(entry.path().filename().string())) continue;
-      const auto relative = std::filesystem::relative(entry.path(), root_path).generic_string();
+      if (never_committed(path_to_utf8(entry.path().filename()))) continue;
+      const auto relative = path_to_generic_utf8(
+          std::filesystem::relative(entry.path(), project_root)
+      );
       ++out.checked_files;
       if (!has_envelope_header(entry.path())) {
         out.unsafe_paths.push_back(relative);

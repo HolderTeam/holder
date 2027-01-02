@@ -1,6 +1,7 @@
 #include "git/GitLocks.h"
 
 #include "model/GitLockedError.h"
+#include "platform/PathText.h"
 
 #include <git2.h>
 #include <spdlog/spdlog.h>
@@ -18,16 +19,6 @@ namespace holder::git {
 namespace {
 
 using Locks = std::map<fs::path, fs::file_time_type>;
-
-fs::path from_git(const char* path) {
-  const std::string_view utf8(path);
-  return fs::path(std::u8string(utf8.begin(), utf8.end()));
-}
-
-std::string to_utf8(const fs::path& path) {
-  const auto text = path.generic_u8string();
-  return {text.begin(), text.end()};
-}
 
 // The time a lock file last changed, or nothing if there's no such file.
 std::optional<fs::file_time_type> lock_time(const fs::path& path) {
@@ -53,8 +44,8 @@ std::vector<fs::path> find_blocks(git_repository* repo) {
     if (blocked(path)) found.push_back(path);
   };
   // These differ only in a linked worktree, which keeps its own index and HEAD.
-  const auto own = from_git(git_repository_path(repo));
-  const auto shared = from_git(git_repository_commondir(repo));
+  const auto own = path_from_utf8(git_repository_path(repo));
+  const auto shared = path_from_utf8(git_repository_commondir(repo));
   add(own / "index.lock");
   add(own / "HEAD.lock");
   add(shared / "config.lock");
@@ -91,7 +82,7 @@ std::map<fs::path, Locks>& opened() {
 
 void clear_leftover_locks(git_repository* repo, fs::file_time_type now) {
   const std::lock_guard guard(opened_mutex());
-  const auto [entry, first_open] = opened().try_emplace(from_git(git_repository_path(repo)));
+  const auto [entry, first_open] = opened().try_emplace(path_from_utf8(git_repository_path(repo)));
   auto& candidates = entry->second;
   if (first_open) candidates = find_locks(repo);
   std::erase_if(candidates, [&](const auto& candidate) {
@@ -105,37 +96,41 @@ void clear_leftover_locks(git_repository* repo, fs::file_time_type now) {
       spdlog::warn("Couldn't clear a leftover Git lock: {}", ec.message()); // LCOV_EXCL_LINE
       return false; // LCOV_EXCL_LINE
     }
-    spdlog::warn("Cleared a leftover Git lock: {}", to_utf8(path.filename()));
+    spdlog::warn("Cleared a leftover Git lock: {}", path_to_generic_utf8(path.filename()));
     return true;
   });
 }
 
 void require_unlocked(git_repository* repo) {
   const auto refuse_if_locked = [](const fs::path& path) {
-    if (blocked(path)) throw holder::model::GitLockedError(to_utf8(path.filename()) + " exists");
+    if (blocked(path))
+      throw holder::model::GitLockedError(path_to_generic_utf8(path.filename()) + " exists");
   };
-  refuse_if_locked(from_git(git_repository_path(repo)) / "index.lock");
+  refuse_if_locked(path_from_utf8(git_repository_path(repo)) / "index.lock");
   git_reference* head = nullptr;
   if (git_reference_lookup(&head, repo, "HEAD") != 0) return;
   if (const char* branch = git_reference_symbolic_target(head)) {
-    auto lock = from_git(git_repository_commondir(repo)) / from_git(branch);
+    auto lock = path_from_utf8(git_repository_commondir(repo)) / path_from_utf8(branch);
     lock += ".lock";
     git_reference_free(head);
     refuse_if_locked(lock);
     return;
   }
   git_reference_free(head);
-  refuse_if_locked(from_git(git_repository_path(repo)) / "HEAD.lock");
+  refuse_if_locked(path_from_utf8(git_repository_path(repo)) / "HEAD.lock");
 }
 
 std::vector<std::string> clear_all_locks(git_repository* repo) {
-  const auto shared = from_git(git_repository_commondir(repo));
+  const auto shared = path_from_utf8(git_repository_commondir(repo));
   std::vector<std::string> removed;
   for (const auto& path : find_blocks(repo)) {
     std::error_code ec;
     const bool existed = fs::remove(path, ec);
-    if (ec) throw holder::model::GitLockedError(to_utf8(path.filename()) + ": " + ec.message());
-    if (existed) removed.push_back(to_utf8(path.lexically_relative(shared)));
+    if (ec)
+      throw holder::model::GitLockedError(
+          path_to_generic_utf8(path.filename()) + ": " + ec.message()
+      );
+    if (existed) removed.push_back(path_to_generic_utf8(path.lexically_relative(shared)));
   }
   return removed;
 }

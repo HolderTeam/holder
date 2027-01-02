@@ -8,6 +8,7 @@
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
 #include "message/HolderMessage.h"
+#include "platform/PathText.h"
 #include "privacy/Password.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -141,7 +142,7 @@ RecoveryTokenGlobalImportResult import_global(
   bool configured = false;
   std::optional<std::string> remote_error;
   {
-    const auto operation = git.lock_operation(project->root_path);
+    const auto operation = git.lock_operation(path_from_utf8(project->root_path));
     // Read again under the lock: a remote saved while this waited must not be overwritten, and a
     // project removed meanwhile is NotFound.
     if (!created) project = find_project(context.db, metadata.project_id);
@@ -159,11 +160,10 @@ RecoveryTokenGlobalImportResult import_global(
     // the token's, unless this device already had one.
     const auto restored = find_project(context.db, metadata.project_id);
     const auto& remote_url = restored.git_remote_url;
-    const auto pending = std::filesystem::path(restored.root_path) /
-                         holder::project::kPendingRecoveryPath;
+    const auto pending = path_from_utf8(restored.root_path) / holder::project::kPendingRecoveryPath;
     if (remote_hint && remote_url && !remote_url->empty()) {
-      git.open_or_init(restored.root_path);
-      if (!holder::project::has_project_manifest(restored.root_path)) {
+      git.open_or_init(path_from_utf8(restored.root_path));
+      if (!holder::project::has_project_manifest(path_from_utf8(restored.root_path))) {
         // Keep the empty repository discoverable for rebuild without starting a Git history.
         holder::project::mark_import_waiting(restored);
       }

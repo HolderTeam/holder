@@ -18,6 +18,7 @@
 #include "card/TagRepo.h"
 #include "git/RepoLocks.h"
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "project/ProjectRepo.h"
 
 #include <nlohmann/json.hpp>
@@ -272,7 +273,7 @@ class ProjectHold {
   ProjectHold(holder_context& context, const std::string& project_id) {
     const auto project = holder::project::ProjectRepo(context.db).get(project_id);
     if (!project) throw NotFound("project not found: " + project_id);
-    mutex_ = holder::git::repo_mutex_for(project->root_path);
+    mutex_ = holder::git::repo_mutex_for(path_from_utf8(project->root_path));
     lock_ = std::unique_lock(*mutex_);
   }
 

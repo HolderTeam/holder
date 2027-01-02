@@ -2,6 +2,7 @@
 
 #include "card/CardMutation.h"
 #include "git/GitOps.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
@@ -86,7 +87,7 @@ std::optional<std::string> head_with_extraction(
     const std::string& id
 ) {
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   const auto head = repo.head_oid();
   if (head && repo.read_blob_at(*head, resource_rel_path(id))) return head;
   return std::nullopt;
@@ -180,7 +181,7 @@ std::optional<std::string> extraction_revision(
 ) {
   const auto project = holder::project::ProjectRepo(db).get(asset.project_id);
   if (!project) return std::nullopt;
-  const auto mutex = holder::git::repo_mutex_for(project->root_path);
+  const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project->root_path));
   const std::lock_guard guard(*mutex);
   const auto current = holder::project::ProjectRepo(db).get(asset.project_id);
   if (!current || current->root_path != project->root_path) return std::nullopt;
@@ -211,7 +212,7 @@ holder::contract::DeferredPdfOcr read_deferred_pdf_ocr(
   constexpr auto op = "pdf_embedded_text";
   const auto project = holder::project::ProjectRepo(db).get(asset.project_id);
   if (!project) return {};
-  const auto mutex = holder::git::repo_mutex_for(project->root_path);
+  const auto mutex = holder::git::repo_mutex_for(path_from_utf8(project->root_path));
   const std::lock_guard guard(*mutex);
   auto revision = deferred_ocr_revision(db, asset, op);
   if (!revision) return {};
@@ -295,7 +296,7 @@ std::optional<holder::contract::Extraction> save(
     bundle.resource.metadata[deferred_ocr].push_back(std::to_string(page));
   auto project = holder::project::ProjectRepo(db).get(extraction.project_id);
   if (!project) return std::nullopt;
-  const auto guard = git.lock_operation(project->root_path);
+  const auto guard = git.lock_operation(path_from_utf8(project->root_path));
   const auto current_project = holder::project::ProjectRepo(db).get(extraction.project_id);
   if (!current_project || current_project->root_path != project->root_path) return std::nullopt;
   ResourceRepo repo(db);
@@ -342,7 +343,7 @@ std::optional<holder::contract::Extraction> save(
         !matches_source(existing->resource, asset, provenance.operation))
       return std::nullopt;
     holder::git::GitRepo history;
-    history.open_existing(current_project->root_path);
+    history.open_existing(path_from_utf8(current_project->root_path));
     const auto head = history.head_oid();
     const auto path = resource_rel_path(id);
     if (!head || (complete_ocr && !history.head_contains_commit(*base_revision)))
@@ -427,7 +428,7 @@ std::optional<holder::contract::Extraction> save(
         encoded
     );
   }
-  git.open_for_writing(current_project->root_path);
+  git.open_for_writing(path_from_utf8(current_project->root_path));
   const auto path = resource_rel_path(id);
   std::vector<std::string> paths{path};
   std::vector<std::string> deletions;

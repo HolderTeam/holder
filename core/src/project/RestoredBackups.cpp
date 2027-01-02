@@ -1,6 +1,7 @@
 #include "project/RestoredBackups.h"
 
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 
 #include <nlohmann/json.hpp>
 #include <spdlog/spdlog.h>
@@ -14,7 +15,7 @@ namespace {
 using nlohmann::json;
 
 std::filesystem::path note_of(const holder::model::Project& project) {
-  return std::filesystem::path(project.root_path) / kRestoredBackupsPath;
+  return path_from_utf8(project.root_path) / kRestoredBackupsPath;
 }
 
 json nullable(const std::optional<std::string>& value) { return value ? json(*value) : json(); }

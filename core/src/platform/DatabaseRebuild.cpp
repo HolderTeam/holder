@@ -11,6 +11,7 @@
 #include "index/FtsIndexer.h"
 #include "platform/Fs.h"
 #include "platform/Migrations.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectKeyScope.h"
@@ -205,16 +206,21 @@ void use_delete_journal_for_rebuild(Db& db) {
   }
 }
 
+std::filesystem::path with_suffix(std::filesystem::path path, const char* suffix) {
+  path += suffix;
+  return path;
+}
+
 void remove_rebuild_sidecars(const std::filesystem::path& database_path) {
   for (const auto& path : {
-           std::filesystem::path(database_path.string() + "-wal"),
-           std::filesystem::path(database_path.string() + "-shm"),
+           with_suffix(database_path, "-wal"),
+           with_suffix(database_path, "-shm"),
        }) {
     std::error_code ec;
     std::filesystem::remove(path, ec);
     if (ec) {
       throw std::runtime_error(
-          "failed to remove rebuild database sidecar " + path.string() + ": " + ec.message()
+          "failed to remove rebuild database sidecar " + path_to_utf8(path) + ": " + ec.message()
       );
     }
   }
@@ -246,12 +252,10 @@ void require_file_rows(
     const auto* root_text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
     const auto* rel_text = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
     if (except_waiting_projects && root_text &&
-        std::filesystem::exists(
-            std::filesystem::path(root_text) / holder::project::kPendingRecoveryPath
-        ))
+        std::filesystem::exists(path_from_utf8(root_text) / holder::project::kPendingRecoveryPath))
       continue;
     if (!root_text || !rel_text ||
-        !std::filesystem::is_regular_file(std::filesystem::path(root_text) / rel_text)) {
+        !std::filesystem::is_regular_file(path_from_utf8(root_text) / rel_text)) {
       sqlite3_finalize(stmt);
       throw std::runtime_error(label + " exists only in SQLite or has a missing durable file");
     }
@@ -296,7 +300,7 @@ std::string DatabaseRebuildReport::to_json() const {
       {"reset", {"ai_run_history", "model_cooldowns", "transient_retry_state"}},
       {"warnings", std::move(warnings)},
       {"backup_path",
-       backup_path.empty() ? nlohmann::json(nullptr) : nlohmann::json(backup_path.string())},
+       backup_path.empty() ? nlohmann::json(nullptr) : nlohmann::json(path_to_utf8(backup_path))},
   }
       .dump(2);
 }
@@ -304,14 +308,14 @@ std::string DatabaseRebuildReport::to_json() const {
 DatabaseHealthResult inspect_database_health(const std::filesystem::path& path) {
   if (!std::filesystem::exists(path)) return {DatabaseHealth::Missing, "database file is absent"};
   sqlite3* db = nullptr;
-  int open_rc = sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
+  int open_rc = sqlite3_open_v2(path_to_utf8(path).c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
   // Apple's SQLite can't read a WAL database through a read-only handle if its -wal and -shm files
   // are missing, as when only holder.db was restored from a backup. A writable handle makes them.
   if (open_rc == SQLITE_OK &&
       sqlite3_exec(db, "PRAGMA schema_version;", nullptr, nullptr, nullptr) == SQLITE_CANTOPEN) {
     sqlite3_close(db);
     db = nullptr;
-    open_rc = sqlite3_open_v2(path.string().c_str(), &db, SQLITE_OPEN_READWRITE, nullptr);
+    open_rc = sqlite3_open_v2(path_to_utf8(path).c_str(), &db, SQLITE_OPEN_READWRITE, nullptr);
   }
   if (open_rc != SQLITE_OK) {
     const int code = db ? sqlite3_extended_errcode(db) : open_rc;
@@ -468,8 +472,8 @@ static nlohmann::json quarantine_cards_with_missing_files(Db& db) {
     // GCC misses the path initializer counter; the durable ownership audit tests check
     // files beneath this root and quarantine only cards whose files are missing.
     // LCOV_EXCL_START
-    const std::filesystem::path root = reinterpret_cast<const char*>(
-        sqlite3_column_text(card_stmt, 0)
+    const std::filesystem::path root = path_from_utf8(
+        reinterpret_cast<const char*>(sqlite3_column_text(card_stmt, 0))
     );
     // LCOV_EXCL_STOP
     const std::string id = reinterpret_cast<const char*>(sqlite3_column_text(card_stmt, 1));
@@ -558,7 +562,9 @@ static nlohmann::json audit_core_ownership(Db& db, bool include_identities) {
     throw std::runtime_error("prepare AI message ownership audit failed");
   }
   while (sqlite3_step(stmt) == SQLITE_ROW) {
-    const std::filesystem::path root = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+    const std::filesystem::path root = path_from_utf8(
+        reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))
+    );
     const std::string id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
     const bool deleted = sqlite3_column_type(stmt, 2) != SQLITE_NULL;
     const auto rel = deleted ? holder::core::ai_message_trash_rel_path(id)
@@ -580,7 +586,9 @@ static nlohmann::json audit_core_ownership(Db& db, bool include_identities) {
     throw std::runtime_error("prepare AI thread ownership audit failed");
   }
   while (sqlite3_step(stmt) == SQLITE_ROW) {
-    const std::filesystem::path root = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+    const std::filesystem::path root = path_from_utf8(
+        reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))
+    );
     const std::string id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
     if (!std::filesystem::is_regular_file(root / holder::ai::ai_thread_manifest_rel_path(id))) {
       sqlite3_finalize(stmt);
@@ -599,7 +607,9 @@ static nlohmann::json audit_core_ownership(Db& db, bool include_identities) {
     throw std::runtime_error("prepare Resource ownership audit failed");
   }
   while (sqlite3_step(stmt) == SQLITE_ROW) {
-    const std::filesystem::path root = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+    const std::filesystem::path root = path_from_utf8(
+        reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))
+    );
     const std::string id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
     if (!std::filesystem::is_regular_file(root / holder::resource::resource_rel_path(id))) {
       sqlite3_finalize(stmt);
@@ -619,7 +629,9 @@ static nlohmann::json audit_core_ownership(Db& db, bool include_identities) {
     throw std::runtime_error("prepare Location ownership audit failed");
   }
   while (sqlite3_step(stmt) == SQLITE_ROW) {
-    const std::filesystem::path root = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+    const std::filesystem::path root = path_from_utf8(
+        reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0))
+    );
     const std::string id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
     if (!std::filesystem::is_regular_file(root / holder::resource::location_rel_path(id))) {
       sqlite3_finalize(stmt);
@@ -650,8 +662,8 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   }
   const std::array source_files{
       request.database_path,
-      std::filesystem::path(request.database_path.string() + "-wal"),
-      std::filesystem::path(request.database_path.string() + "-shm"),
+      with_suffix(request.database_path, "-wal"),
+      with_suffix(request.database_path, "-shm"),
   };
   const bool orphan_sidecars = health.health == DatabaseHealth::Missing &&
                                (std::filesystem::exists(source_files[1]) ||
@@ -666,7 +678,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     for (const auto& [label, path] : request.required_authorities) {
       if (!std::filesystem::is_regular_file(path)) {
         throw std::runtime_error(
-            "database recovery authority is missing its " + label + ": " + path.string()
+            "database recovery authority is missing its " + label + ": " + path_to_utf8(path)
         );
       }
     }
@@ -706,10 +718,10 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     Db old_db;
     old_db.open(request.database_path);
     for (auto& listed : holder::project::ProjectRepo(old_db).list())
-      if (std::filesystem::path(listed.root_path).lexically_normal() == root.lexically_normal() ||
+      if (path_from_utf8(listed.root_path).lexically_normal() == root.lexically_normal() ||
           (known && known->project_id == listed.project_id)) {
         known = std::move(listed);
-        known->root_path = root.string();
+        known->root_path = path_to_utf8(root);
         break;
       }
     return known;
@@ -749,7 +761,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   std::vector<std::string> waiting_ids;
   for (const auto& root : request.project_roots) {
     if (!std::filesystem::is_directory(root)) {
-      throw std::runtime_error("registered project root is unavailable: " + root.string());
+      throw std::runtime_error("registered project root is unavailable: " + path_to_utf8(root));
     }
     std::optional<holder::model::Project> waiting;
     if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath)) {
@@ -764,7 +776,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
         // The import itself was interrupted. Importing the file again starts afresh.
         spdlog::error(
             "Nothing says what project is waiting in {}, so it's left out",
-            root.string()
+            path_to_utf8(root)
         );
         continue;
       }
@@ -774,7 +786,7 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
         projects.emplace_back(root, without_key ? without_key : waiting, without_key.has_value());
     if (request.dry_run && item.pending) {
       throw std::runtime_error(
-          "project has an interrupted card change to recover: " + root.string()
+          "project has an interrupted card change to recover: " + path_to_utf8(root)
       );
     }
     if (!project_ids.insert(item.project.project_id).second) {
@@ -792,7 +804,8 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
                             holder::home::waits_for_own_home(item.project, own->project);
   holder::core::RealFs files;
   for (const auto& item : projects) {
-    if (item.pending) holder::card::CardMutation::recover_files(files, item.project.root_path);
+    if (item.pending)
+      holder::card::CardMutation::recover_files(files, path_from_utf8(item.project.root_path));
   }
 
   const auto quarantine_log_path = request.database_path.parent_path() / "quarantined-cards.json";
@@ -840,13 +853,13 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   // It holds nothing of its own. A leftover journal has to go too: SQLite would apply it to the
   // new database.
   for (const auto* suffix : {"-journal", "-wal", "-shm", ""}) {
-    const std::filesystem::path leftover(temporary.string() + suffix);
+    const auto leftover = with_suffix(temporary, suffix);
     std::error_code ec;
     if (std::filesystem::remove(leftover, ec))
-      spdlog::warn("Removed {}, left by an interrupted rebuild", leftover.string());
+      spdlog::warn("Removed {}, left by an interrupted rebuild", path_to_utf8(leftover));
     if (ec) {
       throw std::runtime_error(
-          "cannot remove a leftover rebuild file: " + leftover.string() + ": " + ec.message()
+          "cannot remove a leftover rebuild file: " + path_to_utf8(leftover) + ": " + ec.message()
       );
     }
   }
@@ -894,22 +907,22 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
   } catch (...) {
     std::error_code ignored;
     std::filesystem::remove(temporary, ignored);
-    std::filesystem::remove(temporary.string() + "-wal", ignored);
-    std::filesystem::remove(temporary.string() + "-shm", ignored);
+    std::filesystem::remove(with_suffix(temporary, "-wal"), ignored);
+    std::filesystem::remove(with_suffix(temporary, "-shm"), ignored);
     throw;
   }
   populate_report(report, new_counts);
   if (request.dry_run) {
     std::error_code ignored;
     std::filesystem::remove(temporary, ignored);
-    std::filesystem::remove(temporary.string() + "-wal", ignored);
-    std::filesystem::remove(temporary.string() + "-shm", ignored);
+    std::filesystem::remove(with_suffix(temporary, "-wal"), ignored);
+    std::filesystem::remove(with_suffix(temporary, "-shm"), ignored);
     return report;
   }
 
   // Before the database that needs it.
   for (const auto& item : projects)
-    if (item.unread) holder::project::mark_unread(item.project.root_path);
+    if (item.unread) holder::project::mark_unread(path_from_utf8(item.project.root_path));
 
   std::filesystem::path backup_dir;
   const std::array backup_names{"holder.db", "holder.db-wal", "holder.db-shm"};
@@ -954,8 +967,9 @@ DatabaseRebuildReport rebuild_database_projection(const DatabaseRebuildRequest& 
     throw;
   }
   for (const auto& item : projects) {
-    if (item.pending) holder::card::CardMutation::finish_recovery(files, item.project.root_path);
-    if (!item.unread) holder::project::clear_unread(item.project.root_path);
+    if (item.pending)
+      holder::card::CardMutation::finish_recovery(files, path_from_utf8(item.project.root_path));
+    if (!item.unread) holder::project::clear_unread(path_from_utf8(item.project.root_path));
   }
   report.backup_path = backup_dir;
   return report;

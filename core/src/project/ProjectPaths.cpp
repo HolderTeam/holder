@@ -1,5 +1,6 @@
 #include "project/ProjectPaths.h"
 
+#include "platform/PathText.h"
 #include "text/Ascii.h"
 
 #include <stdexcept>
@@ -53,7 +54,7 @@ std::string slugify(const std::string& input) {
 } // LCOV_EXCL_LINE
 
 std::string name_from_folder(const std::filesystem::path& root) {
-  std::string name = root.filename().string();
+  std::string name = path_to_utf8(root.filename());
   if (name.empty()) return "Project";
 
   for (char& ch : name) {
@@ -90,11 +91,11 @@ std::string unique_project_root(
     if (attempt > 1) {
       suffix = "-" + std::to_string(attempt);
     }
-    const auto candidate = (base_root / (slug + suffix)).string();
+    const auto candidate = path_to_utf8(base_root / (slug + suffix));
     if (used.find(candidate) != used.end()) {
       continue;
     }
-    if (std::filesystem::exists(candidate)) {
+    if (std::filesystem::exists(path_from_utf8(candidate))) {
       continue;
     }
     return candidate;

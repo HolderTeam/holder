@@ -1,6 +1,7 @@
 #include "project/StartupRecovery.h"
 
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectPaths.h"
 #include "project/ProjectRepo.h"
@@ -37,7 +38,7 @@ bool looks_like_project_root(const std::filesystem::path& root) {
 }
 
 void load_privacy_metadata(holder::model::Project& project) {
-  const auto path = std::filesystem::path(project.root_path) / ".holder" / "privacy.json";
+  const auto path = path_from_utf8(project.root_path) / ".holder" / "privacy.json";
   if (!std::filesystem::exists(path)) {
     project.privacy_mode = "plain";
     project.project_key_id.reset();
@@ -46,7 +47,9 @@ void load_privacy_metadata(holder::model::Project& project) {
 
   std::ifstream in(path);
   if (!in) {
-    throw std::runtime_error("failed to open privacy metadata: " + path.string()); // LCOV_EXCL_LINE
+    // LCOV_EXCL_START
+    throw std::runtime_error("failed to open privacy metadata: " + path_to_utf8(path));
+    // LCOV_EXCL_STOP
   }
 
   std::ostringstream buffer;
@@ -108,11 +111,11 @@ std::vector<holder::model::Project> recover_project_roots(
         project = read_project_manifest(root);
       } else {
         if (require_durable_manifest) {
-          throw std::runtime_error("project has no durable manifest: " + root.string());
+          throw std::runtime_error("project has no durable manifest: " + path_to_utf8(root));
         }
         project.name = holder::core::name_from_folder(root);
         project.id_scheme = holder::model::IdScheme::Uuid4;
-        project.root_path = root.string();
+        project.root_path = path_to_utf8(root);
         project.created_at = now_epoch_seconds();
         project.updated_at = project.created_at;
         load_privacy_metadata(project);
@@ -122,12 +125,11 @@ std::vector<holder::model::Project> recover_project_roots(
         spdlog::warn(
             "Recovering legacy project without durable metadata: {}. "
             "Its identity may not be recoverable after database loss.",
-            root.string()
+            path_to_utf8(root)
         );
       }
       if (const auto existing = repo.get(project.project_id); existing.has_value()) {
-        if (std::filesystem::path(existing->root_path).lexically_normal() !=
-            root.lexically_normal()) {
+        if (path_from_utf8(existing->root_path).lexically_normal() != root.lexically_normal()) {
           throw std::runtime_error(
               "duplicate project_id discovered at different roots: " + project.project_id
           );
@@ -146,7 +148,7 @@ std::vector<holder::model::Project> recover_project_roots(
       if (require_durable_manifest) {
         throw;
       }
-      spdlog::warn("Skipping project recovery at {}: {}", root.string(), ex.what());
+      spdlog::warn("Skipping project recovery at {}: {}", path_to_utf8(root), ex.what());
     }
   }
 

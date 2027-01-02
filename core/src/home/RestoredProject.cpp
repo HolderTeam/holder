@@ -4,6 +4,7 @@
 #include "git/InterruptedPull.h"
 #include "home/MergeHome.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
 #include "project/ProjectRepo.h"
@@ -30,18 +31,19 @@ constexpr const char* kNotePath = ".git/holder-to-become-real.json";
 // A copy of the real project, where the cards are laid over it.
 constexpr const char* kCopyPath = ".git/holder-real-copy";
 
-fs::path note_of(const Project& project) { return fs::path(project.root_path) / kNotePath; }
+fs::path note_of(const Project& project) { return path_from_utf8(project.root_path) / kNotePath; }
 
 void write_note(const Project& project, const json& note) {
   const holder::core::RealFs files;
-  const fs::path temporary = note_of(project).string() + ".tmp";
+  auto temporary = note_of(project);
+  temporary += ".tmp";
   files.write_file(temporary, note.dump());
   files.rename(temporary, note_of(project));
 }
 
 void remove_copy(const Project& project) {
   std::error_code error;
-  fs::remove_all(fs::path(project.root_path) / kCopyPath, error);
+  fs::remove_all(path_from_utf8(project.root_path) / kCopyPath, error);
   if (error) spdlog::warn("Can't delete the copy of a project: {}", error.message());
 }
 
@@ -55,15 +57,16 @@ std::string lay_over(
 ) {
   remove_copy(project); // From a try that was stopped.
   auto copy = real;
-  copy.root_path = (fs::path(project.root_path) / kCopyPath).string();
-  repo.copy_fetched("origin", copy.root_path);
-  if (holder::project::read_project_manifest(copy.root_path).project_id != project.project_id)
+  copy.root_path = path_to_utf8(path_from_utf8(project.root_path) / kCopyPath);
+  repo.copy_fetched("origin", path_from_utf8(copy.root_path));
+  if (holder::project::read_project_manifest(path_from_utf8(copy.root_path)).project_id !=
+      project.project_id)
     throw std::runtime_error("another project is at that address");
   auto restored = project;
   restored.git_remote_url.reset(); // No other device has it.
   (void)copy_home_into(git, restored, copy, {}, now);
   holder::git::GitRepo laid;
-  laid.open_existing(copy.root_path);
+  laid.open_existing(path_from_utf8(copy.root_path));
   return *laid.head_oid();
 }
 
@@ -97,9 +100,9 @@ void become_real(
   if (note.at("project_key_id").is_string())
     real.project_key_id = note.at("project_key_id").get<std::string>();
 
-  const holder::git::PullUnderWay under_way(project.root_path);
+  const holder::git::PullUnderWay under_way(path_from_utf8(project.root_path));
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   // Otherwise only the database is left to do.
   if (!note.contains("commit") ||
       !repo.head_contains_commit(note.at("commit").get<std::string>())) {
@@ -108,15 +111,15 @@ void become_real(
     const auto commit = lay_over(git, repo, project, real, now);
     note["commit"] = commit;
     write_note(project, note);
-    repo.replace_with(fs::path(project.root_path) / kCopyPath, commit);
+    repo.replace_with(path_from_utf8(project.root_path) / kCopyPath, commit);
   }
   holder::store::Rebuilder(db, fts).rebuild_project(real, [&] {
     holder::project::ProjectRepo projects(db);
     projects.update_project_key_id(project.project_id, real.project_key_id, now);
-    const auto manifest = holder::project::read_project_manifest(project.root_path);
+    const auto manifest = holder::project::read_project_manifest(path_from_utf8(project.root_path));
     projects.update_name(project.project_id, manifest.name, now);
     // Until now it would be undone. From here it is finished instead.
-    holder::git::forget_pull(project.root_path);
+    holder::git::forget_pull(path_from_utf8(project.root_path));
   });
   if (project.project_key_id && real.project_key_id)
     holder::privacy::key_was_replaced(
@@ -126,7 +129,7 @@ void become_real(
     );
   fs::remove(note_of(project));
   remove_copy(project);
-  git.open_for_writing(project.root_path);
+  git.open_for_writing(path_from_utf8(project.root_path));
   spdlog::info("Restored project {} is the real one now", project.project_id);
 }
 

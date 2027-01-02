@@ -5,6 +5,7 @@
 #include "card/CardMutation.h"
 #include "git/GitOps.h"
 #include "identity/Uuid.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectRepo.h"
@@ -81,7 +82,7 @@ Extraction validate_source(
     const NewTranslation& translation
 ) {
   holder::git::GitRepo repo;
-  repo.open_existing(project.root_path);
+  repo.open_existing(path_from_utf8(project.root_path));
   auto extraction = holder::resource::read_extraction_revision(repo, project, translation.source);
   if (translation.pages.size() != extraction.pages.size())
     throw InvalidArgument("Translated pages must match the source pages in order");
@@ -145,7 +146,7 @@ std::optional<std::string> current_extraction_blob(
     const std::string& extraction_id
 ) {
   try {
-    repo.open_existing(project.root_path);
+    repo.open_existing(path_from_utf8(project.root_path));
     const auto head = repo.head_oid();
     if (head) return extraction_blob(repo, {extraction_id, *head});
   } catch (const std::runtime_error&) {
@@ -202,7 +203,7 @@ std::optional<Translation> save_translation(
     if (!project) throw NotFound("Project not found");
     holder::git::RealGitOps local_git;
     auto& git = context.git ? *context.git : local_git;
-    const auto guard = git.lock_operation(project->root_path);
+    const auto guard = git.lock_operation(path_from_utf8(project->root_path));
     const auto current = projects.get(project_id);
     if (!current || current->root_path != project->root_path) throw NotFound("Project not found");
     if (automatic) {
@@ -289,7 +290,7 @@ std::optional<Translation> save_translation(
       encoded =
           holder::privacy::encrypt_project_blob(project_id, *current->project_key_id, encoded);
     }
-    git.open_for_writing(current->root_path);
+    git.open_for_writing(path_from_utf8(current->root_path));
     const auto path = holder::resource::resource_rel_path(id);
     holder::core::RealFs fs;
     holder::platform::Tx tx(context.db);
@@ -432,7 +433,7 @@ PinnedExtraction pin_extraction(
     const auto project = holder::project::ProjectRepo(context.db).get(project_id);
     if (!project) throw NotFound("Project not found");
     holder::git::GitRepo repo;
-    repo.open_existing(project->root_path);
+    repo.open_existing(path_from_utf8(project->root_path));
     // One commit for both the reference and the text, so a concurrent save cannot split them.
     auto source = holder::resource::current_extraction_revision(repo, extraction_id);
     auto extraction = holder::resource::read_extraction_revision(repo, *project, source);
@@ -509,7 +510,7 @@ std::vector<TranslationReference> list_asset_translations(
     if (candidates.empty()) return result;
 
     holder::git::GitRepo repo;
-    repo.open_existing(project->root_path);
+    repo.open_existing(path_from_utf8(project->root_path));
     const auto head = repo.head_oid();
     struct Match {
       bool same_attachment = false;
@@ -681,7 +682,7 @@ bool save_translation_title(
   if (!project) return false;
   holder::git::RealGitOps local_git;
   auto& git_ops = context.git ? *context.git : local_git;
-  const auto lock = git_ops.lock_operation(project->root_path);
+  const auto lock = git_ops.lock_operation(path_from_utf8(project->root_path));
   const auto current_project = holder::project::ProjectRepo(context.db).get(project_id);
   if (!current_project || current_project->root_path != project->root_path) return false;
   auto saved = ResourceRepo(context.db).get(refresh.translation_id);

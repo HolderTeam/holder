@@ -206,6 +206,7 @@ add_executable(holder_core_tests
   Migrations_test.cpp
   PrivacyCryptoService_test.cpp
   PrivacyError_test.cpp
+  PathEncoding_test.cpp
   ProjectPaths_test.cpp
   ProjectPrivacy_test.cpp
   ProjectRegistry_test.cpp

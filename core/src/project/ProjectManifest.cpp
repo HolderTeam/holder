@@ -3,6 +3,7 @@
 #include "git/GitRepo.h"
 #include "home/Home.h"
 #include "platform/Fs.h"
+#include "platform/PathText.h"
 #include "privacy/PrivacyError.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ManifestBody.h"
@@ -22,7 +23,7 @@ namespace {
 std::string read_file(const std::filesystem::path& path) {
   std::ifstream in(path, std::ios::binary);
   if (!in) {
-    throw std::runtime_error("failed to open project metadata: " + path.string());
+    throw std::runtime_error("failed to open project metadata: " + path_to_utf8(path));
   }
   std::ostringstream out;
   out << in.rdbuf();
@@ -36,13 +37,13 @@ std::string required_nonempty_string(
 ) {
   if (!body.contains(field) || !body.at(field).is_string()) {
     throw std::runtime_error(
-        "project metadata field '" + std::string(field) + "' is missing: " + path.string()
+        "project metadata field '" + std::string(field) + "' is missing: " + path_to_utf8(path)
     );
   }
   auto value = body.at(field).get<std::string>();
   if (value.empty()) {
     throw std::runtime_error(
-        "project metadata field '" + std::string(field) + "' is empty: " + path.string()
+        "project metadata field '" + std::string(field) + "' is empty: " + path_to_utf8(path)
     );
   }
   return value;
@@ -51,7 +52,7 @@ std::string required_nonempty_string(
 void require_version_one(const nlohmann::json& body, const std::filesystem::path& path) {
   if (!body.contains("version") || !body.at("version").is_number_integer() ||
       body.at("version").get<int>() != 1) {
-    throw std::runtime_error("unsupported project metadata version: " + path.string());
+    throw std::runtime_error("unsupported project metadata version: " + path_to_utf8(path));
   }
 }
 
@@ -87,7 +88,7 @@ nlohmann::json manifest_body(const holder::model::Project& project) {
 void keep_other_fields(const holder::model::Project& project, nlohmann::json& body) {
   std::error_code ec;
   if (!std::filesystem::is_regular_file(
-          std::filesystem::path(project.root_path) / kProjectManifestPath,
+          path_from_utf8(project.root_path) / kProjectManifestPath,
           ec
       ))
     return;
@@ -110,13 +111,13 @@ holder::model::Project read_bootstrap(const std::filesystem::path& root_path) {
   require_version_one(bootstrap, bootstrap_path);
 
   holder::model::Project project;
-  project.root_path = root_path.string();
+  project.root_path = path_to_utf8(root_path);
   project.project_id = required_nonempty_string(bootstrap, "project_id", bootstrap_path);
   project.privacy_mode = required_nonempty_string(bootstrap, "mode", bootstrap_path);
   if (project.privacy_mode != "plain" && project.privacy_mode != "encrypted_git") {
     throw std::runtime_error(
         "unsupported project privacy mode '" + project.privacy_mode +
-        "': " + bootstrap_path.string()
+        "': " + path_to_utf8(bootstrap_path)
     );
   }
   if (bootstrap.contains("key_id") && bootstrap.at("key_id").is_string() &&
@@ -126,7 +127,7 @@ holder::model::Project read_bootstrap(const std::filesystem::path& root_path) {
   if (project.privacy_mode == "encrypted_git" && !project.project_key_id.has_value()) {
     throw holder::privacy::PrivacyError(
         holder::privacy::PrivacyErrorCode::KeyMaterialMissing,
-        "encrypted project bootstrap has no key_id: " + bootstrap_path.string()
+        "encrypted project bootstrap has no key_id: " + path_to_utf8(bootstrap_path)
     );
   }
   return project;
@@ -162,7 +163,7 @@ std::string render_project_manifest(const holder::model::Project& project) {
 }
 
 nlohmann::json read_manifest_body(const holder::model::Project& project) {
-  auto text = read_file(std::filesystem::path(project.root_path) / kProjectManifestPath);
+  auto text = read_file(path_from_utf8(project.root_path) / kProjectManifestPath);
   if (project.privacy_mode == "encrypted_git") {
     text = holder::privacy::decrypt_project_blob(
         project.project_id,
@@ -210,12 +211,12 @@ readable in Holder, with the project's key.
 }
 
 void write_project_manifest(holder::git::GitOps& git, const holder::model::Project& project) {
-  auto operation = git.lock_operation(project.root_path);
+  auto operation = git.lock_operation(path_from_utf8(project.root_path));
   if (project.privacy_mode != "encrypted_git" && holder::home::is_any_home(project))
     throw std::invalid_argument("Home has to stay encrypted");
-  if (is_unread(project.root_path))
+  if (is_unread(path_from_utf8(project.root_path)))
     throw std::runtime_error("the project hasn't been read since its key was missing");
-  git.open_for_writing(project.root_path);
+  git.open_for_writing(path_from_utf8(project.root_path));
   if (project.git_remote_url && !project.git_remote_url->empty())
     git.set_remote("origin", *project.git_remote_url);
   git.write_file(kProjectBootstrapPath, render_project_bootstrap(project));
@@ -227,7 +228,7 @@ void write_project_manifest(holder::git::GitOps& git, const holder::model::Proje
   // synced repository could point it outside the project.
   std::error_code readme_error;
   const auto readme = std::filesystem::symlink_status(
-      std::filesystem::path(project.root_path) / kProjectReadmePath,
+      path_from_utf8(project.root_path) / kProjectReadmePath,
       readme_error
   );
   if (readme.type() == std::filesystem::file_type::not_found) {
@@ -252,7 +253,7 @@ std::string pending_recovery_id(const std::filesystem::path& root_path) {
 
 void mark_import_waiting(const holder::model::Project& project) {
   // One that Home brings back needs nothing more.
-  if (!pending_recovery_id(project.root_path).empty()) return;
+  if (!pending_recovery_id(path_from_utf8(project.root_path)).empty()) return;
   nlohmann::json record{
       {"project_id", project.project_id},
       {"name", project.name},
@@ -266,7 +267,7 @@ void mark_import_waiting(const holder::model::Project& project) {
   if (project.project_key_id) record["project_key_id"] = *project.project_key_id;
   // The first line is empty, as Home doesn't bring this one back.
   holder::core::RealFs().write_file(
-      std::filesystem::path(project.root_path) / kPendingRecoveryPath,
+      path_from_utf8(project.root_path) / kPendingRecoveryPath,
       "\n" + record.dump() + "\n"
   );
 }
@@ -285,7 +286,7 @@ std::optional<holder::model::Project> waiting_import(const std::filesystem::path
     holder::model::Project project;
     project.project_id = record.at("project_id").get<std::string>();
     project.name = record.at("name").get<std::string>();
-    project.root_path = root_path.string();
+    project.root_path = path_to_utf8(root_path);
     project.git_remote_url = optional("git_remote_url");
     project.git_provider = optional("git_provider");
     project.privacy_mode = record.at("privacy_mode").get<std::string>();
@@ -296,7 +297,7 @@ std::optional<holder::model::Project> waiting_import(const std::filesystem::path
     project.updated_at = record.at("updated_at").get<long long>();
     return project;
   } catch (const std::exception& error) {
-    spdlog::warn("Can't read what is waiting in {}: {}", root_path.string(), error.what());
+    spdlog::warn("Can't read what is waiting in {}: {}", path_to_utf8(root_path), error.what());
     return std::nullopt;
   }
 }
@@ -359,14 +360,14 @@ holder::model::Project read_project_manifest(const std::filesystem::path& root_p
   const auto manifest_project_id = required_nonempty_string(manifest, "project_id", manifest_path);
   if (manifest_project_id != project.project_id) {
     throw std::runtime_error(
-        "project manifest id does not match bootstrap: " + manifest_path.string()
+        "project manifest id does not match bootstrap: " + path_to_utf8(manifest_path)
     );
   }
   project.name = required_nonempty_string(manifest, "name", manifest_path);
   if (manifest.contains("id_scheme")) {
     if (!manifest.at("id_scheme").is_string()) {
       throw std::runtime_error(
-          "project metadata field 'id_scheme' is not a string: " + manifest_path.string()
+          "project metadata field 'id_scheme' is not a string: " + path_to_utf8(manifest_path)
       );
     }
     const auto id_scheme = holder::model::id_scheme_from_string(
@@ -375,7 +376,7 @@ holder::model::Project read_project_manifest(const std::filesystem::path& root_p
     if (!id_scheme.has_value()) {
       throw std::runtime_error(
           "unsupported project id scheme '" + manifest.at("id_scheme").get<std::string>() +
-          "': " + manifest_path.string()
+          "': " + path_to_utf8(manifest_path)
       );
     }
     project.id_scheme = *id_scheme;

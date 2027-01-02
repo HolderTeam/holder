@@ -5,6 +5,7 @@
 #include "card/CardPaths.h"
 #include "card/CardRepo.h"
 #include "card/LinkRepo.h"
+#include "platform/PathText.h"
 #include "platform/Tx.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectSettings.h"
@@ -78,8 +79,8 @@ holder::model::Project ResourceStore::require_project(const std::string& project
 
 void ResourceStore::put(const holder::model::ResourceBundle& bundle) {
   const auto project = require_project(bundle.resource.project_id);
-  auto operation = git_->lock_operation(project.root_path);
-  git_->open_for_writing(project.root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project.root_path));
+  git_->open_for_writing(path_from_utf8(project.root_path));
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const auto path = resource_rel_path(bundle.resource.resource_id);
   const auto encoded = encode_manifest(project, render_resource_manifest(bundle));
@@ -117,8 +118,8 @@ void ResourceStore::restore_metadata(
     const std::string& message
 ) {
   const auto project = require_project(resource.project_id);
-  auto operation = git_->lock_operation(project.root_path);
-  git_->open_for_writing(project.root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project.root_path));
+  git_->open_for_writing(path_from_utf8(project.root_path));
   const auto path = resource_rel_path(resource.resource_id);
   const auto current = decode_manifest(project, fs_->read_file(git_->repo_dir() / path));
   const auto encoded =
@@ -141,11 +142,11 @@ void ResourceStore::remove(const std::string& resource_id) {
   auto bundle = resource_repo_.get_bundle(resource_id);
   if (!bundle.has_value()) throw std::runtime_error("resource not found: " + resource_id);
   const auto project = require_project(bundle->resource.project_id);
-  auto operation = git_->lock_operation(project.root_path);
+  auto operation = git_->lock_operation(path_from_utf8(project.root_path));
   bundle = resource_repo_.get_bundle(resource_id);
   if (!bundle || bundle->resource.project_id != project.project_id)
     throw std::runtime_error("resource not found: " + resource_id);
-  git_->open_for_writing(project.root_path);
+  git_->open_for_writing(path_from_utf8(project.root_path));
   if (project.git_remote_url.has_value()) git_->set_remote("origin", *project.git_remote_url);
   const auto path = resource_rel_path(resource_id);
   holder::card::CardRepo cards(db_);

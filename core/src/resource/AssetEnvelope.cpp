@@ -1,6 +1,7 @@
 #include "resource/AssetEnvelope.h"
 
 #include "home/MergeHome.h"
+#include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
 #include "resource/StorageProvider.h"
 
@@ -145,7 +146,7 @@ void verify_digest(const FileDigest& actual, const FileDigest& expected, const c
 
 FileDigest digest_file(const std::filesystem::path& path) {
   std::ifstream input(path, std::ios::binary);
-  if (!input) throw std::runtime_error("failed to open asset file: " + path.string());
+  if (!input) throw std::runtime_error("failed to open asset file: " + path_to_utf8(path));
   Sha256 hash;
   long long size = 0;
   std::array<char, kChunkSize> buffer{};
@@ -175,11 +176,11 @@ StagedAsset stage_asset_file(
     const std::string& asset_id
 ) {
   std::ifstream input(source, std::ios::binary);
-  if (!input) throw std::runtime_error("failed to open asset source: " + source.string());
+  if (!input) throw std::runtime_error("failed to open asset source: " + path_to_utf8(source));
   std::filesystem::create_directories(destination.parent_path());
   std::ofstream output(destination, std::ios::binary | std::ios::trunc);
   if (!output)
-    throw std::runtime_error("failed to open asset staging file: " + destination.string());
+    throw std::runtime_error("failed to open asset staging file: " + path_to_utf8(destination));
   make_private(destination);
 
   Sha256 plain_hash;

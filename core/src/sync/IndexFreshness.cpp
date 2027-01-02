@@ -1,6 +1,7 @@
 #include "sync/IndexFreshness.h"
 
 #include "git/RepoSyncMetrics.h"
+#include "platform/PathText.h"
 #include "project/ProjectManifest.h"
 
 #include <git2.h>
@@ -74,9 +75,9 @@ bool index_is_fresh(
   }
   // A clock that was put back says nothing.
   if (age < 0 || age >= (same ? kSameCommitSeconds : kChangedSeconds)) return false;
-  const std::filesystem::path root(project.root_path);
+  const std::filesystem::path root(path_from_utf8(project.root_path));
   if (std::filesystem::exists(root / holder::project::kPendingRecoveryPath) ||
-      holder::project::is_unread(project.root_path)) {
+      holder::project::is_unread(path_from_utf8(project.root_path))) {
     return false;
   }
   return age < kChangedSeconds ||
