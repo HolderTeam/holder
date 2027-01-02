@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -300,6 +301,18 @@ class GitRepo {
   // The last commit that this device and the remote both have, as far as the last sync knows. None
   // before the first one.
   std::optional<std::string> last_synced_oid(const std::string& remote_name);
+
+  // The last commit that all of [commits] come after, or that is one of them. Those that aren't in
+  // the history of HEAD don't count. None if that is none of them.
+  std::optional<std::string> where_all_began(const std::vector<std::string>& commits);
+
+  // Calls visit for each version that any of these files ever had, newest first, in the history of
+  // HEAD and of what was last fetched from [remote_name]. One that it had again later comes twice.
+  void visit_versions(
+      const std::set<std::string>& paths,
+      const std::string& remote_name,
+      const std::function<void(const std::string& path, std::string_view bytes)>& visit
+  );
 
   // Commit that introduced the file's content at HEAD. Follow a parent that already had
   // the same blob, including through merges. Return nullopt if the path is absent at HEAD.

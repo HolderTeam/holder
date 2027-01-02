@@ -244,7 +244,8 @@ ProjectSyncResult sync_once(
 
   const auto update_translations = [&] {
     // One that is waiting to take in this device's own Home can't be read into the database yet.
-    if (holder::home::is_taking_in(project)) return;
+    if (holder::home::is_taking_in(project) || holder::home::has_cards_restored_here(db, project))
+      return;
     if (!encrypted || !holder::history::point_translations_at_new_commits(git, project)) return;
     holder::store::Rebuilder(db, fts).rebuild_project(project);
     holder::history::forget_replaced_commits(project);
@@ -312,7 +313,8 @@ ProjectSyncResult sync_once(
         // The database can't have a card twice, so this Home isn't read until this device's own
         // has become part of it.
         holder::home::take_in_what_is_here(db, project);
-        const bool taking_in = holder::home::is_taking_in(project);
+        const bool taking_in = holder::home::is_taking_in(project) ||
+                               holder::home::has_cards_restored_here(db, project);
         if (taking_in || holder::home::shares_cards_with_own_home(db, project)) {
           holder::git::forget_pull(project.root_path);
           if (!taking_in)
