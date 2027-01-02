@@ -142,7 +142,7 @@
       </section>
       <section>
         <item>
-          <attribute name="label">Terminal</attribute>
+          <attribute name="label">Show or Hide Terminal</attribute>
           <attribute name="action">win.toggle-terminal</attribute>
         </item>
       </section>

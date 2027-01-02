@@ -3092,6 +3092,34 @@ private void test_a_macs_menu_bar_has_what_the_app_menu_has() {
     f.destroy();
 }
 
+private void test_settings_and_about_are_each_open_once() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var mac = HolderLinux.PLATFORM == "darwin";
+    assert(f.window.lookup_action("print").get_enabled() != mac); // No card is open.
+    f.open_card("c1");
+    assert(wait_for_condition(() => f.window.lookup_action("print").get_enabled()));
+
+    f.window.activate_action("show-preferences", null);
+    var settings = (!) f.window.get_visible_dialog();
+    assert(f.window.lookup_action("new-project").get_enabled() != mac);
+    f.window.activate_action("show-about", null);
+    var about = (!) f.window.get_visible_dialog();
+    assert(about != settings);
+    f.window.activate_action("show-about", null);
+    assert(f.window.get_visible_dialog() == about && f.window.dialogs.get_n_items() == 2);
+
+    // Settings come back to the front with all of their pages.
+    f.window.activate_action("show-preferences", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == settings));
+    var languages = f.window.workspace_for_tests.languages.page;
+    assert(languages.is_ancestor(settings));
+    settings.force_close();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    assert(f.window.lookup_action("new-project").get_enabled());
+    f.destroy();
+}
+
 private void test_the_menu_is_about_the_card_in_the_editor() {
     var f = new WindowFixture();
     var api = new WindowSyncApi();
@@ -5394,6 +5422,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
     av_add_test("/app_views/window/mac_menu_bar", test_a_macs_menu_bar_has_what_the_app_menu_has);
+    av_add_test("/app_views/window/settings_and_about_once", test_settings_and_about_are_each_open_once);
     av_add_test("/app_views/window/card_menu_loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
     av_add_test("/app_views/window/flowboard_move", test_reordering_a_card_keeps_the_flowboard_open);

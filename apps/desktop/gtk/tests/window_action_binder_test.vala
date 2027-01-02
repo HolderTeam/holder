@@ -94,9 +94,26 @@ private void test_bind_registers_actions_that_call_sink_methods() {
     assert(sink.show_about_calls == 1);
 }
 
+private void test_what_would_do_nothing_is_not_available() {
+    var actions = new SimpleActionGroup();
+    var binder = new HolderLinux.WindowActionBinder(actions, new RecordingWindowActionSink());
+    binder.bind();
+
+    binder.set_available(false, false);
+    assert(actions.get_action_enabled("new-card") && actions.get_action_enabled("show-about"));
+    assert(!actions.get_action_enabled("print") && !actions.get_action_enabled("move-selected-card-to-trash"));
+    binder.set_available(false, true);
+    foreach (var name in actions.list_actions()) assert(actions.get_action_enabled(name));
+    binder.set_available(true, true);
+    foreach (var name in actions.list_actions()) {
+        assert(actions.get_action_enabled(name) == (name == "show-preferences" || name == "show-about"));
+    }
+}
+
 public static int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/holder/window-action-binder/bind-registers-actions-that-call-sink-methods", test_bind_registers_actions_that_call_sink_methods);
+    Test.add_func("/holder/window-action-binder/availability", test_what_would_do_nothing_is_not_available);
     return Test.run();
 }
 
