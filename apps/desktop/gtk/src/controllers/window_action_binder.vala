@@ -24,8 +24,13 @@ internal interface IWindowActionSink : Object {
 }
 
 internal class WindowActionBinder : Object {
+    private const string[] FOR_A_CARD = { "print", "email-card", "move-card-to-project", "move-selected-card-to-trash" };
+    // These two deal with a dialog that is open already.
+    private const string[] IN_FRONT_OF_DIALOGS = { "show-preferences", "show-about" };
+
     private GLib.ActionMap action_map; // LCOV_EXCL_LINE: field declaration-only coverage artifact
     private IWindowActionSink sink; // LCOV_EXCL_LINE: field declaration-only coverage artifact
+    private string[] names = {};
 
     public WindowActionBinder(GLib.ActionMap action_map, IWindowActionSink sink) {
         this.action_map = action_map;
@@ -89,12 +94,22 @@ internal class WindowActionBinder : Object {
         });
     }
 
+    // For a menu bar, which can also be reached with a dialog open, or without a card: what then does
+    // nothing, or would open behind the dialog, is grey.
+    public void set_available(bool dialog_open, bool card_open) {
+        foreach (var name in names) {
+            ((SimpleAction) (!) action_map.lookup_action(name)).set_enabled(
+                (!dialog_open || name in IN_FRONT_OF_DIALOGS) && (card_open || !(name in FOR_A_CARD)));
+        }
+    }
+
     private void bind_action(string name, owned ActionCallback callback) {
         var action = new SimpleAction(name, null);
         action.activate.connect(() => {
             callback();
         });
         action_map.add_action(action);
+        names += name;
     }
 }
 

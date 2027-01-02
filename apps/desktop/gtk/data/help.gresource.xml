@@ -9,6 +9,10 @@
     <file alias="toolbox/sync.md">help/toolbox/sync.md</file>
     <file alias="toolbox/trash.md">help/toolbox/trash.md</file>
   </gresource>
+  <!-- GTK looks for an app's menus under this name. -->
+  <gresource prefix="/team/holder/Holder/gtk">
+    <file alias="menus.ui">data/mac-menus.ui</file>
+  </gresource>
   <gresource prefix="/team/holder/Holder/assets">
     <file alias="holder.jpg">img/holder.jpg</file>
   </gresource>

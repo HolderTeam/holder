@@ -550,6 +550,11 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox_event_orchestrator.bind();
         window_feedback_orchestrator.bind();
         window_action_binder.bind();
+        if (PLATFORM == "darwin") {
+            notify["visible-dialog"].connect(update_menu_bar);
+            workspace.card_bar.notify["visible"].connect(update_menu_bar);
+            update_menu_bar();
+        }
         window_sidebar_event_binder.bind();
         window_workspace_event_binder.bind();
         window_selection_editor_event_binder.bind();
@@ -916,6 +921,10 @@ public class MainWindow : Adw.ApplicationWindow {
             selected_card_id
         );
         controller.create_card.begin(selected_card_id);
+    }
+
+    private void update_menu_bar() {
+        window_action_binder.set_available(get_visible_dialog() != null, workspace.card_bar.visible);
     }
 
     // The card in the editor, whose menu it is. The list can be at another one that is still loading.
@@ -2879,9 +2888,22 @@ public class MainWindow : Adw.ApplicationWindow {
         if (controller.select_ai_thread_by_id(thread_id)) workspace.show_ai_assistant();
     }
 
+    private Adw.Dialog? open_dialog(Type type) {
+        for (uint i = 0; i < dialogs.get_n_items(); i++) {
+            var open = (Adw.Dialog) dialogs.get_item(i);
+            if (open.get_type() == type) return open;
+        }
+        return null;
+    }
+
     internal PreferencesDialog show_preferences_dialog() {
-        var open = get_visible_dialog() as PreferencesDialog;
-        if (open != null) return (!) open;
+        // A second one would take the pages that they share out of the first.
+        var open = open_dialog(typeof(PreferencesDialog)) as PreferencesDialog;
+        if (open != null) {
+            var about = get_visible_dialog() as AboutDialog;
+            if (about != null) ((!) about).close();
+            return (!) open;
+        }
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
@@ -2999,13 +3021,8 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void close_preferences() {
-        for (uint i = 0; i < dialogs.get_n_items(); i++) {
-            var open = dialogs.get_item(i) as PreferencesDialog;
-            if (open != null) {
-                ((!) open).close();
-                return;
-            }
-        }
+        var open = open_dialog(typeof(PreferencesDialog));
+        if (open != null) ((!) open).close();
     }
 
     // From Preferences, and back to the same page there afterwards. It's opened anew, as the project
@@ -3587,9 +3604,15 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void show_about_dialog(string? page = null) {
-        var dialog = new AboutDialog(toolbox.debug_log, local_info_flow_controller, new GtkTextClipboard());
+        var open = open_dialog(typeof(AboutDialog)) as AboutDialog;
+        if (open != null && get_visible_dialog() != open) {
+            // Under another dialog, where nobody would see it.
+            ((!) open).force_close();
+            open = null;
+        }
+        var dialog = open ?? new AboutDialog(toolbox.debug_log, local_info_flow_controller, new GtkTextClipboard());
         if (page != null) dialog.show_category((!) page);
-        dialog.present(this);
+        if (open == null) dialog.present(this);
     }
 
     private void refresh_connections_internal_links_from_editor() {

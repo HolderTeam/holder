@@ -272,6 +272,7 @@ sources = [
   'src/views/components/navigation_breadcrumbs.vala',
   'src/views/components/tool_action_bar.vala',
   'src/views/adapters/windows_monospace.vala',
+  'src/views/adapters/windows_text_size.vala',
   'src/views/adapters/window_close_host.vala',
   'src/views/adapters/window_inline_image_sink.vala',
   'src/views/adapters/window_local_info.vala',
@@ -4279,6 +4280,7 @@ app_test_exe = executable(
     'src/utils/main_key.vala',
     holder_config,
     'src/app.vala',
+    'src/views/adapters/windows_text_size.vala',
     'tests/app_test.vala',
   ],
   dependencies: [
@@ -5263,6 +5265,7 @@ toolbox_small_views_test_exe = executable(
     'src/views/components/navigation_breadcrumbs.vala',
     'src/views/toolbox/tool_adapter.vala',
     'src/views/adapters/windows_monospace.vala',
+    'src/views/adapters/windows_text_size.vala',
     'src/controllers/tool_scope_presenter.vala',
     'src/controllers/debug_log.vala',
     'src/services/github_sharing.vala',

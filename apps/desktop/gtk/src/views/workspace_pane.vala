@@ -744,6 +744,8 @@ public class WorkspacePane : Object {
         main_menu_btn.set_icon_name("open-menu-symbolic");
         main_menu_btn.set_tooltip_text("Open app menu");
         main_menu_btn.set_menu_model(main_menu);
+        // A Mac has all of it in the menu bar (data/mac-menus.ui).
+        main_menu_btn.visible = PLATFORM != "darwin";
 
         header.pack_start(refresh_btn);
         header.pack_end(main_menu_btn);
