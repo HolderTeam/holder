@@ -16,8 +16,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #ifdef _WIN32
 #include <aclapi.h>
@@ -1988,4 +1992,107 @@ TEST_CASE(
       std::filesystem::symlink_status(local_dir / "cards" / "planted.md").type() ==
       std::filesystem::file_type::regular
   );
+}
+
+TEST_CASE("GitRepo visits every version a file had", "[git][versions]") {
+  const auto dir = holder::test::make_temp_dir();
+  holder::git::GitRepo repo;
+  repo.open_or_init(dir);
+  git_repository* raw = nullptr;
+  REQUIRE(git_repository_open(&raw, dir.string().c_str()) == 0);
+  const std::unique_ptr<git_repository, decltype(&git_repository_free)> opened(
+      raw,
+      git_repository_free
+  );
+  // HEAD moves to it.
+  const auto commit = [&](const std::map<std::string, std::string>& files,
+                          const std::vector<git_oid>& parents) {
+    git_index* index = nullptr;
+    REQUIRE(git_repository_index(&index, raw) == 0);
+    const std::unique_ptr<git_index, decltype(&git_index_free)> held(index, git_index_free);
+    REQUIRE(git_index_clear(index) == 0);
+    for (const auto& [path, text] : files) {
+      git_index_entry entry{};
+      entry.mode = GIT_FILEMODE_BLOB;
+      entry.path = path.c_str();
+      REQUIRE(git_blob_create_from_buffer(&entry.id, raw, text.data(), text.size()) == 0);
+      REQUIRE(git_index_add(index, &entry) == 0);
+    }
+    git_oid tree_id{}, out{};
+    REQUIRE(git_index_write_tree(&tree_id, index) == 0);
+    git_tree* tree = nullptr;
+    REQUIRE(git_tree_lookup(&tree, raw, &tree_id) == 0);
+    std::vector<git_commit*> before(parents.size());
+    for (size_t i = 0; i < parents.size(); ++i)
+      REQUIRE(git_commit_lookup(&before[i], raw, &parents[i]) == 0);
+    static long long when = 1000;
+    git_signature* who = nullptr;
+    REQUIRE(git_signature_new(&who, "Test", "test@example.com", ++when, 0) == 0);
+    std::vector<const git_commit*> given(before.begin(), before.end());
+    REQUIRE(
+        git_commit_create(
+            &out,
+            raw,
+            nullptr,
+            who,
+            who,
+            nullptr,
+            "c",
+            tree,
+            given.size(),
+            given.data()
+        ) == 0
+    );
+    git_signature_free(who);
+    for (auto* each : before)
+      git_commit_free(each);
+    git_tree_free(tree);
+    REQUIRE(git_repository_set_head_detached(raw, &out) == 0);
+    return out;
+  };
+  std::map<std::string, std::vector<std::string>> versions;
+  const auto visit = [&] {
+    versions.clear();
+    repo.visit_versions(
+        {"cards/a.md", "cards/b.md", "trash/a.md"},
+        "origin",
+        [&](const std::string& path, std::string_view bytes) {
+          versions[path].emplace_back(bytes);
+        }
+    );
+  };
+  using Said = std::vector<std::string>;
+
+  const auto first = commit({{"cards/a.md", "one"}, {"cards/c.md", "other"}}, {});
+  const auto second = commit({{"cards/a.md", "two"}, {"cards/c.md", "other"}}, {first});
+  const auto ours = commit({{"cards/a.md", "one"}, {"cards/c.md", "new"}}, {second});
+  const auto theirs = commit({{"cards/b.md", "b"}, {"trash/a.md", "gone"}}, {second});
+
+  SECTION("in the order it had them") {
+    commit({{"cards/a.md", "one"}}, {ours});
+    visit();
+    CHECK(versions.at("cards/a.md") == Said{"one", "two", "one"});
+    CHECK_FALSE(versions.contains("cards/b.md"));
+    CHECK_FALSE(versions.contains("cards/c.md"));
+  }
+  SECTION("on both sides of a merge, and in the merge") {
+    commit({{"cards/a.md", "both"}, {"cards/b.md", "b"}, {"trash/a.md", "gone"}}, {ours, theirs});
+    visit();
+    CHECK(versions.at("cards/a.md") == Said{"both", "one", "two", "one"});
+    CHECK(versions.at("cards/b.md") == Said{"b"});
+    CHECK(versions.at("trash/a.md") == Said{"gone"});
+  }
+  SECTION("or says that it can't") {
+    const std::string id = [&] {
+      char text[GIT_OID_HEXSZ + 1];
+      return std::string(git_oid_tostr(text, sizeof text, &first));
+    }();
+    const auto object = dir / ".git" / "objects" / id.substr(0, 2) / id.substr(2);
+    std::filesystem::permissions(object, std::filesystem::perms::owner_all);
+    REQUIRE(std::filesystem::remove(object));
+    holder::git::GitRepo again;
+    again.open_existing(dir);
+    CHECK_THROWS(again.visit_versions({"cards/a.md"}, "origin", [](const auto&, auto) {
+    }));
+  }
 }

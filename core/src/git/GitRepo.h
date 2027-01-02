@@ -307,7 +307,7 @@ class GitRepo {
   std::optional<std::string> where_all_began(const std::vector<std::string>& commits);
 
   // Calls visit for each version that any of these files ever had, newest first, in the history of
-  // HEAD and of what was last fetched from [remote_name].
+  // HEAD and of what was last fetched from [remote_name]. One that it had again later comes twice.
   void visit_versions(
       const std::set<std::string>& paths,
       const std::string& remote_name,
