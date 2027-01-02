@@ -39,8 +39,8 @@ public class WindowsTextSize { // LCOV_EXCL_LINE: declaration-only coverage arti
         if (points <= 0) return font;
         // Text that was made larger in Windows needs that much less from here.
         var more = double.max(1, factor * double.min(1, USUAL_POINTS / points));
-        // To half a point, as in the font chooser.
-        var size = Math.round(points * 7 / 6 * more * 2) / 2;
+        // To half a point, as in the font chooser. Math.round would need the maths library on Linux.
+        var size = (int) (points * 7 / 6 * more * 2 + 0.5) / 2.0;
         if (pixels) description.set_absolute_size(size * 4 / 3 * Pango.SCALE);
         else description.set_size((int) (size * Pango.SCALE));
         return description.to_string();
