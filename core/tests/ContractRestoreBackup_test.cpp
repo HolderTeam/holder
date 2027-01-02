@@ -571,3 +571,45 @@ TEST_CASE("Restoring into Home carries on after it was stopped", "[restore-backu
   });
   CHECK(other.read(other.home, diary).title == "Diary");
 }
+
+TEST_CASE("A card comes back under a parent that is here", "[restore-backup]") {
+  const auto dir = holder::test::make_temp_dir();
+  Device lost(dir / "lost");
+  Device found(dir / "found");
+
+  SECTION("from a later backup of a Home") {
+    const auto diary = lost.write(lost.home, "Diary");
+    const auto first = lost.back_up(lost.home);
+    const auto shopping = lost.write(lost.home, "Shopping", "body", diary);
+    const auto eggs = lost.write(lost.home, "Eggs", "body", shopping);
+    const auto second = lost.back_up(lost.home);
+    found.restore(first);
+    CHECK(found.restore(second).added_cards == 2);
+    CHECK(found.read(found.home, shopping).parent_card_id == diary);
+    CHECK(found.read(found.home, eggs).parent_card_id == shopping);
+  }
+
+  SECTION("after it was deleted for good") {
+    const auto garden = lost.make("Garden");
+    const auto shed = lost.write(garden, "Shed");
+    const auto tools = lost.write(garden, "Tools", "body", shed);
+    const auto backup = lost.back_up(garden);
+    found.restore(backup);
+    const auto remove = [&](const std::string& card, bool for_good) {
+      found.use([&] {
+        contract::trash_card(found.context, garden, card, contract::TrashCardChildren::Promote);
+        if (for_good) contract::empty_trash(found.context, garden, contract::EmptyTrashType::All);
+      });
+    };
+    remove(tools, true);
+    SECTION("with its parent in place") {
+      CHECK(found.restore(backup).added_cards == 1);
+      CHECK(found.read(garden, tools).parent_card_id == shed);
+    }
+    SECTION("with its parent in the Trash") {
+      remove(shed, false);
+      CHECK(found.restore(backup).added_cards == 1);
+      CHECK_FALSE(found.read(garden, tools).parent_card_id);
+    }
+  }
+}
