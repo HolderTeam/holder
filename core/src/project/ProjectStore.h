@@ -25,11 +25,14 @@ class ProjectStore {
   // from the project name under it (see ProjectPaths.h). A git repo and durable
   // project manifest are initialized for every project. Encrypted projects also
   // get key material via ensure_encrypted_project_ready. The persisted row is
-  // removed if git/privacy/manifest setup throws.
+  // removed if git/privacy/manifest setup throws. For a restore, install the
+  // private author setting before the first commit. An empty string means
+  // anonymous while waiting for Home. A new project uses Git's defaults.
   holder::model::Project create(
       holder::model::Project project,
       const std::function<std::string()>& uuid_v4,
-      const std::optional<std::filesystem::path>& projects_root = std::nullopt
+      const std::optional<std::filesystem::path>& projects_root = std::nullopt,
+      const std::optional<std::string>& author = std::nullopt
   );
 
  private:

@@ -122,9 +122,12 @@ class GitRepo {
   void require_unlocked();
 
   // Without a preview, the very same pair used by commit and merge. An explicit
-  // choice belongs only to this checkout and never changes Git's own defaults.
+  // choice lives in this checkout and never changes Git's own defaults.
   SaveAuthor save_author(std::optional<AuthorMode> preview = std::nullopt) const;
   SaveAuthor set_save_author(const AuthorChoice& choice);
+  // Only for the owner's encrypted Home. Never use a shared project's files as a source.
+  std::optional<SaveAuthorSetting> save_author_setting() const;
+  void inherit_save_author(const std::string& value);
 
   // Removes the repository's lock files on request, whatever holds them (GitLocks.h).
   std::vector<std::string> clear_locks();

@@ -1,7 +1,9 @@
 #include "home/ProjectList.h"
 
+#include "git/GitRepo.h"
 #include "git/KnownServers.h"
 #include "git/RemoteAddress.h"
+#include "git/RepoLocks.h"
 #include "home/Home.h"
 #include "home/HomeDevices.h"
 #include "home/MergeHome.h"
@@ -197,6 +199,9 @@ void describe_project(const Project& project, json& record) {
 }
 
 constexpr auto kMyIdentity = "my_identity_id";
+// A single field so a merge can't combine one choice's mode with another's address.
+constexpr auto kSaveAuthor = "save_author";
+constexpr auto kSeenAuthors = "save_author_revisions";
 constexpr auto kPendingIdentity = "org.holder.PendingIdentity";
 
 // Without Home's key every record would look damaged.
@@ -234,14 +239,7 @@ json project_record(const Project& home, const Project& project) {
   return std::move(*record);
 }
 
-void remember(
-    holder::git::GitOps& git,
-    const Project& home,
-    const Project& project,
-    json record,
-    const std::optional<std::string>& person,
-    long long now
-) {
+void fill_project(const Project& project, json& record) {
   if (record.empty()) {
     if (holder::project::is_unread(path_from_utf8(project.root_path)))
       throw holder::privacy::PrivacyError(
@@ -252,6 +250,31 @@ void remember(
     record["name"] = project.name;
     if (auto address = address_of(project)) record["git_remote_url"] = *address;
   }
+}
+
+void write_choice(
+    holder::git::GitOps& git,
+    const Project& home,
+    const Project& project,
+    json record,
+    long long now
+) {
+  record["updated_at"] = now;
+  if (home.project_id == project.project_id)
+    update_home_mark(git, home, std::move(record));
+  else
+    put_home_record(git, home, kProjectRecords, project.project_id, std::move(record));
+}
+
+void remember(
+    holder::git::GitOps& git,
+    const Project& home,
+    const Project& project,
+    json record,
+    const std::optional<std::string>& person,
+    long long now
+) {
+  fill_project(project, record);
   if (person && !holder::identity::is_valid_uuid(*person))
     throw holder::privacy::PrivacyError(
         holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
@@ -259,11 +282,21 @@ void remember(
     );
   // An explicit clear survives a move from a device still holding an older choice.
   record[kMyIdentity] = person ? json(*person) : json(nullptr);
-  record["updated_at"] = now;
-  if (home.project_id == project.project_id)
-    update_home_mark(git, home, std::move(record));
-  else
-    put_home_record(git, home, kProjectRecords, project.project_id, std::move(record));
+  write_choice(git, home, project, std::move(record), now);
+}
+
+// A setting in another person's project is never a source. Only the owner's
+// encrypted record can supply a default for a checkout with no choice yet.
+void inherit_author(const Project& project, const json& record) {
+  if (!record.contains(kSaveAuthor)) return;
+  holder::git::GitRepo repo;
+  repo.open_existing_without_config_changes(path_from_utf8(project.root_path));
+  repo.inherit_save_author(text(record, kSaveAuthor).value_or(""));
+}
+
+void copy_choices(const json& from, json& to) {
+  for (const auto field : {kMyIdentity, kSaveAuthor})
+    if (from.contains(field) && !to.contains(field)) to[field] = from.at(field);
 }
 
 class ProjectList {
@@ -281,8 +314,57 @@ class ProjectList {
         now_(now),
         seen_path_(path_from_utf8(home.root_path) / kSeenProjectsPath) {}
 
+  // The first choice predates Home on some devices. Remember it if Home has no
+  // default yet. Only a new choice here may replace a default from another device.
+  // Keep just its revision here, never a name or address in the seen file.
+  void settle_author(
+      const Project& project,
+      const json* listed = nullptr,
+      bool just_chosen = false
+  ) {
+    const auto& id = project.project_id;
+    const holder::git::TwoRepoLocks locks(
+        path_from_utf8(project.root_path),
+        path_from_utf8(home_.root_path)
+    );
+    holder::git::GitRepo repo;
+    repo.open_existing_without_config_changes(path_from_utf8(project.root_path));
+    auto choice = repo.save_author_setting();
+    // Most projects have no explicit choice. Avoid decrypting their records twice.
+    if (listed && !listed->contains(kSaveAuthor) && !choice) return;
+    const auto revisions = seen_.find(kSeenAuthors);
+    const auto previous = revisions != seen_.end() ? text(*revisions, id) : std::nullopt;
+    if (choice && previous == choice->revision && !just_chosen &&
+        (!listed || listed->contains(kSaveAuthor)))
+      return;
+    auto operation = git_.lock_operation(path_from_utf8(home_.root_path));
+    auto record = project_record(home_, project);
+    if (!choice && record.contains(kSaveAuthor)) {
+      repo.inherit_save_author(text(record, kSaveAuthor).value_or(""));
+      choice = repo.save_author_setting();
+    }
+    if (!choice) return;
+    if (!record.contains(kSaveAuthor) || just_chosen ||
+        (previous && *previous != choice->revision)) {
+      fill_project(project, record);
+      record[kSaveAuthor] = choice->encoded;
+      write_choice(git_, home_, project, std::move(record), now_);
+      ++changes_.recorded;
+    }
+    seen_[kSeenAuthors][id] = choice->revision;
+    write_seen();
+  }
+
+  void author_changed(const Project& project) {
+    read_seen();
+    settle_author(project, nullptr, true);
+  }
+
   ProjectListChanges settle() {
     read_seen();
+    attempt(home_.project_id, [&] {
+      settle_author(home_);
+    });
     auto listed = list_home_records(home_, kProjectRecords);
     std::map<std::string, json> records;
     for (auto& record : listed.records)
@@ -305,7 +387,12 @@ class ProjectList {
         holder::sync::read_unread_project(db_, &fts, project);
         settle_one(*repo_.get(project.project_id), std::move(body));
       });
-      if (!done) keys_not_saved(project);
+      if (!done)
+        keys_not_saved(project);
+      else
+        attempt(project.project_id, [&] {
+          settle_author(project, record == records.end() ? nullptr : &record->second);
+        });
     }
     // Not until every project on a server has had its turn. One removed here stays noted, so that
     // Home doesn't bring it back.
@@ -339,31 +426,27 @@ class ProjectList {
       const auto project = repo_.get(record.id);
       const auto dest = std::ranges::find(listed.records, record.id, &HomeRecord::id);
       const bool unreadable = std::ranges::binary_search(listed.unreadable, record.id);
-      // Settling can reconstruct the name, key and address from a local project. Only the
-      // old Home knows the person's choice. A decision in the new Home takes precedence.
-      if (record.body.contains(kMyIdentity) && (project || dest != listed.records.end())) {
-        if (unreadable || text(record.body, "project_id") != record.id)
+      // A decision or explicit clear in the destination takes precedence.
+      if (dest != listed.records.end() || project) {
+        const bool choices = record.body.contains(kMyIdentity) || record.body.contains(kSaveAuthor);
+        if (choices && (unreadable || text(record.body, "project_id") != record.id))
           throw holder::privacy::PrivacyError(
               holder::privacy::PrivacyErrorCode::EnvelopeInvalid,
-              "can't move the choice of person"
+              "can't move private project choices"
           );
         if (dest != listed.records.end()) {
           auto body = dest->body;
-          if (!body.contains(kMyIdentity)) {
-            body[kMyIdentity] = record.body.at(kMyIdentity);
+          copy_choices(record.body, body);
+          if (add_from_other_home(body, record.body) || body != dest->body) {
             body["updated_at"] = now_;
             put_home_record(git_, home_, kProjectRecords, record.id, std::move(body));
           }
-        } else if (!is_any_home(*project)) {
-          remember(git_, home_, *project, json::object(), chosen_person(record.body), now_);
-        }
-      }
-      if (dest != listed.records.end()) {
-        // Read again, as the choice of person may just have been added.
-        auto body = readable_record(record.id).value_or(dest->body);
-        if (add_from_other_home(body, record.body)) {
-          body["updated_at"] = now_;
-          put_home_record(git_, home_, kProjectRecords, record.id, std::move(body));
+        } else if (choices && !is_any_home(*project)) {
+          if (record.body.contains(kMyIdentity)) (void)chosen_person(record.body);
+          auto body = json::object();
+          fill_project(*project, body);
+          copy_choices(record.body, body);
+          write_choice(git_, home_, *project, std::move(body), now_);
         }
       }
       if (project) continue;
@@ -379,13 +462,14 @@ class ProjectList {
       seen_[kSeenServers] = std::move(known);
     }
     write_seen();
-    // When the old Home's people move here they keep their IDs. Only carry the
-    // choice, never its mark or its project ID. An explicit clear here counts too.
+    // Only carry the private choices, never the other Home's mark or project ID.
     const auto from = home_mark(other.home_);
-    if (from.contains(kMyIdentity)) {
-      auto to = home_mark(home_);
-      if (!to.contains(kMyIdentity))
-        remember(git_, home_, home_, std::move(to), chosen_person(from), now_);
+    auto to = home_mark(home_);
+    const auto before = to;
+    copy_choices(from, to);
+    if (to != before) {
+      if (to.contains(kMyIdentity)) (void)chosen_person(to);
+      write_choice(git_, home_, home_, std::move(to), now_);
     }
   }
 
@@ -782,6 +866,7 @@ class ProjectList {
     // unrelated to the one on the server.
     holder::project::mark_pending_recovery(path_from_utf8(project.root_path), id);
     git_.set_remote("origin", *project.git_remote_url);
+    inherit_author(project, record);
     repo_.create(project);
     if (folder) {
       // Cards may have been written there while it waited.
@@ -935,6 +1020,7 @@ class ProjectList {
     auto operation = git_.lock_operation(path_from_utf8(project.root_path));
     git_.open_for_writing(path_from_utf8(project.root_path));
     if (project.git_remote_url) git_.set_remote("origin", *project.git_remote_url);
+    inherit_author(project, record);
     repo_.create(project);
     try {
       holder::sync::reconcile_index_after_pull(db_, fts, project);
@@ -1106,6 +1192,51 @@ std::optional<Project> listed_home(const std::vector<Project>& projects) {
 }
 
 } // namespace
+
+std::optional<std::string> author_for_restore(
+    holder::platform::Db& db,
+    const std::string& project_id
+) {
+  const auto home = listed_home(holder::project::ProjectRepo(db).list());
+  if (!home) return std::nullopt;
+  std::optional<json> record;
+  try {
+    record = get_home_record(*home, kProjectRecords, project_id);
+  } catch (const holder::privacy::PrivacyError&) {
+    // Recovery must still work if the encrypted record is damaged. Use
+    // anonymous credit until Home can supply a readable choice.
+    return "";
+  }
+  if (!record || !record->contains(kSaveAuthor)) return std::nullopt;
+  if (text(*record, "project_id") != project_id)
+    throw holder::model::ConflictError("Home record names another project");
+  return text(*record, kSaveAuthor).value_or("");
+}
+
+void prepare_home_author(const Project& chosen, const Project* from) {
+  auto record = home_mark(chosen);
+  if (!record.contains(kSaveAuthor) && from) copy_choices(home_mark(*from), record);
+  inherit_author(chosen, record);
+}
+
+void save_author_changed(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& id,
+    long long now
+) {
+  const std::lock_guard lock(one_at_a_time());
+  try {
+    const auto projects = holder::project::ProjectRepo(db).list();
+    const auto home = listed_home(projects);
+    const auto project = std::ranges::find(projects, id, &Project::project_id);
+    if (!home || project == projects.end() || awaiting_adoption(*home, *project)) return;
+    ProjectList(db, git, *home, now).author_changed(*project);
+  } catch (const std::exception& error) {
+    // The local choice still applies. Settling the list will retry.
+    spdlog::warn("Can't record Git author choice for {} in Home yet: {}", id, error.what());
+  }
+}
 
 std::optional<std::string> my_identity(
     holder::platform::Db& db,

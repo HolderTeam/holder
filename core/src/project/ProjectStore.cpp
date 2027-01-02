@@ -1,5 +1,6 @@
 #include "project/ProjectStore.h"
 
+#include "git/GitRepo.h"
 #include "identity/Uuid.h"
 #include "platform/PathText.h"
 #include "privacy/ProjectPrivacy.h"
@@ -29,7 +30,8 @@ ProjectStore::ProjectStore(holder::platform::Db& db, holder::git::GitOps* git)
 holder::model::Project ProjectStore::create(
     holder::model::Project project,
     const std::function<std::string()>& uuid_v4,
-    const std::optional<std::filesystem::path>& projects_root
+    const std::optional<std::filesystem::path>& projects_root,
+    const std::optional<std::string>& author
 ) {
   if (project.project_id.empty()) {
     project.project_id = holder::identity::generate_id(project.id_scheme);
@@ -53,6 +55,11 @@ holder::model::Project ProjectStore::create(
 
   try {
     git_->open_for_writing(path_from_utf8(project.root_path));
+    if (author) {
+      holder::git::GitRepo repo;
+      repo.open_existing_without_config_changes(path_from_utf8(project.root_path));
+      repo.inherit_save_author(*author);
+    }
     if (project.git_remote_url.has_value()) {
       git_->set_remote("origin", *project.git_remote_url);
     }

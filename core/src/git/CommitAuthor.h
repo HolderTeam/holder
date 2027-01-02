@@ -21,6 +21,12 @@ struct AuthorChoice {
   std::optional<std::string> expected_revision;
 };
 
+// Private, versioned selection for a new checkout belonging to the same owner.
+struct SaveAuthorSetting {
+  std::string revision;
+  std::string encoded;
+};
+
 struct SaveAuthor {
   AuthorMode mode;
   AuthorSource source;

@@ -292,6 +292,51 @@ Titles with(Titles titles, const Titles& more) {
 
 } // namespace
 
+TEST_CASE("Joining Home chooses Git credit before copying cards", "[restored-home][identities]") {
+  World world;
+  Device phone(world.dir / "found");
+  const auto& id = world.home;
+  const bool already_chosen = GENERATE(true, false);
+  using Choice = contract::MyCommitAuthorChoiceMode;
+  if (already_chosen) {
+    world.laptop.use([&] {
+      contract::set_my_commit_author(
+          world.laptop.context,
+          id,
+          {{}, Choice::Custom, "Editor", "editor@example.org"}
+      );
+    });
+    world.laptop.sync(id);
+  }
+  phone.use([&] {
+    contract::set_my_commit_author(
+        phone.context,
+        phone.first_home,
+        {{}, Choice::Anonymous, "Holder", "holder@localhost"}
+    );
+  });
+  phone.write(phone.first_home, "Only on this phone");
+  const holder::git::CommitAuthorScope account([](const std::string&) {
+    return holder::git::CommitAuthor{"Public", "public@example.org"};
+  });
+  phone.open(world.laptop.recovery_file(id));
+  holder::git::GitRepo repo;
+  repo.open_existing(phone.stored(id).root_path);
+  const auto before = repo.head_oid();
+  REQUIRE(before);
+  phone.use_as_home(id);
+  const auto expected = already_chosen ? "editor@example.org" : "holder@localhost";
+  CHECK(repo.save_author().author.email == expected);
+  CHECK(phone.titles(id).contains("Only on this phone"));
+  const auto history = repo.history_all(50, {});
+  REQUIRE_FALSE(history.commits.empty());
+  REQUIRE(history.commits.front().oid != *before);
+  for (const auto& commit : history.commits) {
+    if (commit.oid == *before) break;
+    CHECK(commit.author_email == expected);
+  }
+}
+
 TEST_CASE("A backup that had synced adds nothing to the real Home", "[restored-home]") {
   World world;
   auto& [dir, laptop, lost, home, shopping, milk, old, plan, clash] = world;
@@ -575,6 +620,97 @@ struct ProjectWorld : World {
 const Titles kGarden{"Seeds", "Tools", "Shed"};
 
 } // namespace
+
+TEST_CASE(
+    "Restoring a listed project uses Home's choice for the first commit",
+    "[restored-home][identities]"
+) {
+  World world;
+  const auto id = world.laptop.use([&] {
+    contract::NewProject project;
+    project.name = "Local";
+    return contract::create_project(world.laptop.context, project).project_id;
+  });
+  world.laptop.write(id, "Only in the backup");
+  const auto backup = world.laptop.back_up(id);
+  world.laptop.use([&] {
+    contract::set_my_commit_author(
+        world.laptop.context,
+        id,
+        {{}, contract::MyCommitAuthorChoiceMode::Anonymous, "Holder", "holder@localhost"}
+    );
+  });
+  world.laptop.sync(world.home);
+  world.lost.sync(world.home);
+  REQUIRE_FALSE(holder::project::ProjectRepo(world.lost.db).get(id));
+  const auto record = fs::path(world.lost.stored(world.home).root_path) / ".holder/home/projects" /
+                      (id + ".json");
+  REQUIRE(fs::exists(record));
+  const bool damaged = GENERATE(false, true);
+  if (damaged) holder::core::RealFs().write_file(record, "damaged");
+  const holder::git::CommitAuthorScope account([](const std::string&) {
+    return holder::git::CommitAuthor{"Public", "public@example.org"};
+  });
+  CHECK(world.lost.restore(backup).project.project_id == id);
+  if (damaged) CHECK(holder::core::RealFs().read_file(record) == "damaged");
+  world.lost.use([&] {
+    const auto current = contract::get_my_commit_author(
+        world.lost.context,
+        id,
+        contract::GetMyCommitAuthorPreview::Current
+    );
+    CHECK(current.revision.has_value() == !damaged);
+    const auto history = contract::list_git_authors(world.lost.context, id, 50, {});
+    REQUIRE(history.items.size() >= 2);
+    for (const auto& commit : history.items)
+      CHECK(commit.email == "holder@localhost");
+  });
+}
+
+TEST_CASE(
+    "A backup restored before Home stays anonymous until its choice arrives",
+    "[restored-home][identities]"
+) {
+  ProjectWorld world(GENERATE(true, false));
+  const auto& id = world.garden;
+  auto& found = world.found;
+  const auto alias = world.laptop.use([&] {
+    auto& context = world.laptop.context;
+    const auto proposed =
+        contract::get_my_commit_author(context, id, contract::GetMyCommitAuthorPreview::Pseudonym);
+    return contract::set_my_commit_author(
+        context,
+        id,
+        {{}, contract::MyCommitAuthorChoiceMode::Pseudonym, proposed.name, proposed.email}
+    );
+  });
+  world.laptop.sync(world.home);
+  const auto backup = world.laptop.back_up(id);
+  CHECK(backup.snapshot.find(alias.email) == std::string::npos);
+  const holder::git::CommitAuthorScope account([](const std::string&) {
+    return holder::git::CommitAuthor{"Public", "public@example.org"};
+  });
+  found.restore(backup);
+  const auto current = [&] {
+    return found.use([&] {
+      return contract::get_my_commit_author(
+          found.context,
+          id,
+          contract::GetMyCommitAuthorPreview::Current
+      );
+    });
+  };
+  CHECK_FALSE(current().revision);
+  CHECK(current().email == "holder@localhost");
+  found.use([&] {
+    const auto history = contract::list_git_authors(found.context, id, 50, {});
+    REQUIRE(history.items.size() >= 2);
+    for (const auto& commit : history.items)
+      CHECK(commit.email == "holder@localhost");
+  });
+  world.arrives();
+  CHECK(current().email == alias.email);
+}
 
 TEST_CASE("A restored project becomes the real one", "[restored-home][restored-project]") {
   ProjectWorld world(GENERATE(true, false));

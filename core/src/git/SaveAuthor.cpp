@@ -77,23 +77,25 @@ bool valid_alias(const std::string& email) {
          identity::is_valid_uuid(id) && id[14] == '4';
 }
 
-Preference read_preference(git_config* local) {
-  Preference invalid;
-  invalid.invalid = true;
-  invalid.mode = Mode::Anonymous;
-  if (!local) return invalid;
-  git_config_entry* entry = nullptr;
-  const auto rc = git_config_get_entry(&entry, local, setting);
-  if (rc == GIT_ENOTFOUND) return {};
-  std::unique_ptr<git_config_entry, decltype(&git_config_entry_free)> guard(
-      entry,
-      git_config_entry_free
-  );
-  if (rc || !entry || !entry->value || entry->include_depth) return invalid;
+Preference invalid_preference() {
+  Preference pref;
+  pref.invalid = true;
+  pref.mode = Mode::Anonymous;
+  return pref;
+}
+
+Preference parse_preference(std::string_view value) {
+  const auto invalid = invalid_preference();
   try {
-    const auto json = nlohmann::json::parse(entry->value);
+    const auto json = nlohmann::json::parse(value);
     if (json.at("version") != 1) return invalid;
     Preference pref;
+    // A backup can arrive before Home. This temporary default carries no choice
+    // to publish and may yield to the owner's real setting later.
+    if (json.at("revision").is_null() && json.at("mode") == "anonymous") {
+      pref.mode = Mode::Anonymous;
+      return pref;
+    }
     pref.revision = json.at("revision").get<std::string>();
     if (!identity::is_valid_uuid(*pref.revision)) return invalid;
     if (json.contains("alias")) {
@@ -117,6 +119,47 @@ Preference read_preference(git_config* local) {
   } catch (const nlohmann::json::exception&) {
     return invalid;
   }
+}
+
+Preference read_preference(git_config* local) {
+  const auto invalid = invalid_preference();
+  if (!local) return invalid;
+  git_config_entry* entry = nullptr;
+  const auto rc = git_config_get_entry(&entry, local, setting);
+  if (rc == GIT_ENOTFOUND) return {};
+  std::unique_ptr<git_config_entry, decltype(&git_config_entry_free)> guard(
+      entry,
+      git_config_entry_free
+  );
+  if (rc || !entry || !entry->value || entry->include_depth) return invalid;
+  return parse_preference(entry->value);
+}
+
+// Keep a pinned pair even when it can't be used on this device. Never copy
+// unrelated configuration or the account that automatic would pick here.
+std::string encode_preference(const Preference& pref) {
+  if (!pref.revision) return R"({"version":1,"mode":"anonymous","revision":null})";
+  nlohmann::json json = {{"version", 1}, {"revision", *pref.revision}};
+  switch (pref.mode) {
+  case Mode::Automatic:
+    json["mode"] = "automatic";
+    break;
+  case Mode::Anonymous:
+    json["mode"] = "anonymous";
+    break;
+  case Mode::Pseudonym:
+    json["mode"] = "pseudonym";
+    break;
+  case Mode::Custom:
+  case Mode::Git:
+  case Mode::Github:
+    json["mode"] = pref.mode == Mode::Custom ? "custom" : pref.mode == Mode::Git ? "git" : "github";
+    json["name"] = pref.pinned->name;
+    json["email"] = pref.pinned->email;
+    break;
+  }
+  if (pref.alias) json["alias"] = *pref.alias;
+  return json.dump();
 }
 
 std::optional<CommitAuthor> account(git_repository* repo, bool github_only) {
@@ -204,7 +247,9 @@ class ConfigLock {
   ConfigLock(const ConfigLock&) = delete;
   ConfigLock& operator=(const ConfigLock&) = delete;
 
-  void commit() {
+  void save(git_config* local, const Preference& pref) {
+    if (int rc = git_config_set_string(local, setting, encode_preference(pref).c_str()))
+      throw git_err("write Git author preference", rc);
     committed_ = true;
     if (int rc = git_transaction_commit(transaction_))
       throw git_err("save Git author preference", rc);
@@ -245,38 +290,48 @@ SaveAuthor GitRepo::set_save_author(const AuthorChoice& choice) {
   pref.mode = choice.mode;
   pref.pinned.reset();
   pref.revision = identity::uuid_v4();
-  nlohmann::json json = {{"version", 1}, {"revision", *pref.revision}};
   switch (pref.mode) {
   case Mode::Automatic:
-    json["mode"] = "automatic";
-    break;
   case Mode::Anonymous:
-    json["mode"] = "anonymous";
     break;
   case Mode::Pseudonym:
     if (!valid_alias(choice.author.email) || (pref.alias && pref.alias != choice.author.email))
       throw std::invalid_argument("use this project's pseudonym preview");
     pref.alias = choice.author.email;
-    json["mode"] = "pseudonym";
     break;
   case Mode::Custom:
   case Mode::Git:
   case Mode::Github:
     if (!usable(choice.author)) throw std::invalid_argument("provide a valid Git name and email");
     pref.pinned = choice.author;
-    json["mode"] = pref.mode == Mode::Custom ? "custom" : pref.mode == Mode::Git ? "git" : "github";
-    json["name"] = choice.author.name;
-    json["email"] = choice.author.email;
     break;
   }
   const auto next = resolve(repo, pref);
   if (next.source == Source::Unavailable || next.author != choice.author)
     throw model::ConflictError("Git credit changed or is unavailable. Preview again.");
-  if (pref.alias) json["alias"] = *pref.alias;
-  if (int rc = git_config_set_string(local.get(), setting, json.dump().c_str()))
-    throw git_err("write Git author preference", rc);
-  lock.commit();
+  lock.save(local.get(), pref);
   return next;
+}
+
+std::optional<SaveAuthorSetting> GitRepo::save_author_setting() const {
+  ensure_open();
+  const auto pref = read_preference(local_config(reinterpret_cast<git_repository*>(repo_)).get());
+  if (!pref.revision) return std::nullopt;
+  return SaveAuthorSetting{*pref.revision, encode_preference(pref)};
+}
+
+void GitRepo::inherit_save_author(const std::string& value) {
+  require_unlocked();
+  auto* repo = reinterpret_cast<git_repository*>(repo_);
+  auto local = local_config(repo);
+  if (!local) throw std::runtime_error("local Git configuration unavailable");
+  ConfigLock lock(local.get());
+  const auto current = read_preference(local_config(repo).get());
+  if (current.revision || current.invalid) return;
+  // A missing, damaged or newer Home setting cannot authorise naming someone.
+  const auto pref = parse_preference(value);
+  if (!pref.revision && current.mode == Mode::Anonymous) return;
+  lock.save(local.get(), pref);
 }
 
 } // namespace holder::git

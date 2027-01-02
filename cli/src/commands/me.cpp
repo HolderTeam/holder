@@ -24,7 +24,7 @@ constexpr const char* usage =
     "  holderctl me link       Link a recorded Git author to your person\n"
     "  holderctl me unlink     Withdraw one of your own Git author links\n"
     "  holderctl me author [--json]  Preview Git credit for your next save here\n"
-    "  holderctl me author choose    Choose future credit for this checkout\n"
+    "  holderctl me author choose    Choose future credit here and for new checkouts through Home\n"
     "  holderctl me author link      Share a claim for the previewed author\n"
     "Linking shares a claim with the project. It never changes Git settings or commits.\n";
 
@@ -185,6 +185,8 @@ struct Project : people::Project {
   void choose_author(const Json& current) const {
     const auto mode = ask(
         "Choose how Holder will credit future saves in this checkout.\n"
+        "Your encrypted Home remembers this for new checkouts of this project.\n"
+        "Other checkouts keep their own choices.\n"
         "  pseudonym   Use a random project address\n"
         "  reuse       Use a pseudonym you linked in this project on another device\n"
         "  anonymous   Use Holder <holder@localhost>\n"
@@ -253,7 +255,7 @@ struct Project : people::Project {
          {"name", next.at("name")},
          {"email", next.at("email")}}
     );
-    std::cout << "Saved privately in this checkout. No claim was shared.\n";
+    std::cout << "Saved privately. No claim was shared.\n";
     if (next.at("email") != "holder@localhost" && !reuse)
       std::cout << "To link this exact pair to your person, use holderctl me author link.\n";
   }

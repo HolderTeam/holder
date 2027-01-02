@@ -139,6 +139,24 @@ bool list_address_here(
     long long now
 );
 
+// Read before creating a replacement checkout, so even its first metadata
+// commit uses the owner's preference. Never take it from a shared backup.
+std::optional<std::string> author_for_restore(
+    holder::platform::Db& db,
+    const std::string& project_id
+);
+
+// Called during adoption, before any cards are copied to the chosen Home.
+void prepare_home_author(const holder::model::Project& chosen, const holder::model::Project* from);
+
+// The local Git preference has been saved. Remember it privately for fresh checkouts.
+void save_author_changed(
+    holder::platform::Db& db,
+    holder::git::GitOps& git,
+    const std::string& id,
+    long long now
+);
+
 // Private to the owner, including before the project has synced. Hold the list across the
 // project lookup and the operation. The caller checks that a newly chosen person exists here.
 struct IdentityChange {

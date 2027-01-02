@@ -100,17 +100,35 @@ to Git's configured email. A damaged preference gives anonymous credit.
 The local Git config key `holder.saveAuthor` holds one versioned record
 with a revision, mode, any pinned pair and the random address if chosen.
 Changing mode retains that address for later use. The record is plaintext
-on disk and applies to anyone using that local repository. Git sync never
-copies it. Neither Git's own `user.name` and `user.email` nor the global
-configuration are edited. Home carries the private person ID separately.
-A fresh clone starts in automatic mode. On a second device the owner can
-explicitly reuse a pseudonym from a self-attributed, undated claim as a
-fixed pair. A claim is evidence to review, never permission to impersonate
-a contributor.
+on disk and applies to anyone using that checkout. Holder leaves Git's
+`user.name`, `user.email` and global configuration alone.
 
-Choosing credit creates no commit or claim, changes no access rights and
-leaves all previous Git objects intact. Linking the pair to a person is a
-separate shared write. See [the owner operations](../../contract/interface/identities/README.md#future-git-credit)
+### How Home remembers the choice
+
+Git sync of the shared project never copies this setting. The owner's
+encrypted Home keeps a private `save_author` field alongside `my_identity_id`
+in the project's record, or in the Home mark for Home itself. The entire
+setting is one field so a merge keeps the mode and pinned address together.
+An automatic choice carries no account details from the preview.
+
+A new checkout opened through Home starts with this choice. A checkout
+with its own choice keeps it. Selecting a new policy here updates Home's
+default for future checkouts. The device notes the last local revision
+in its own list of seen projects so a later sync cannot put an old default
+back. If Home is unavailable, the local choice takes effect immediately.
+When the list settles, an earlier local choice can fill an absent default.
+
+When two Homes join, an existing choice in the destination takes precedence.
+Otherwise the old Home's choice can apply before Holder copies the cards.
+A new checkout restored from a backup uses Home's choice from the first
+metadata commit. If the setting is missing or unreadable, it starts
+anonymously with no revision, so a later choice from Home can still apply.
+An ordinary Git clone without Home or a local setting starts in automatic
+mode.
+
+Saving a choice may commit an encrypted record in Home. Earlier commits,
+project access and shared author claims stay unchanged. See [the owner
+operations](../../contract/interface/identities/README.md#future-git-credit)
 and [the CLI](../../cli/README.md#credit-for-future-saves).
 
 ## Saves and recovery

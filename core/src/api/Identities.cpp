@@ -360,7 +360,12 @@ MyCommitAuthor set_my_commit_author(
         {choice.name, choice.email},
         choice.expected_revision
     };
-    return credit(project_id, store.save_author(project_id, std::nullopt, change));
+    const auto saved = store.save_author(project_id, std::nullopt, change);
+    // Release the project lock before taking Home's list lock.
+    std::optional<git::RealGitOps> own_git;
+    auto& git = context.git ? *context.git : own_git.emplace();
+    home::save_author_changed(context.db, git, project_id, now_epoch_seconds());
+    return credit(project_id, saved);
   });
 }
 

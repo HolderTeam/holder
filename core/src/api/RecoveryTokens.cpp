@@ -5,8 +5,10 @@
 #include "api/CoreErrors.h"
 #include "capi/Context.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
 #include "git/RemoteAddress.h"
 #include "home/Home.h"
+#include "home/ProjectList.h"
 #include "message/HolderMessage.h"
 #include "platform/PathText.h"
 #include "privacy/Password.h"
@@ -117,6 +119,8 @@ RecoveryTokenGlobalImportResult import_global(
     throw RecoveryTokenInvalid("that file is for a project of another kind than this device's copy"
     );
   const bool created = !project;
+  const auto author = created ? holder::home::author_for_restore(context.db, metadata.project_id)
+                              : std::nullopt;
   if (created) {
     holder::model::Project recovered;
     recovered.project_id = metadata.project_id;
@@ -146,6 +150,11 @@ RecoveryTokenGlobalImportResult import_global(
     // Read again under the lock: a remote saved while this waited must not be overwritten, and a
     // project removed meanwhile is NotFound.
     if (!created) project = find_project(context.db, metadata.project_id);
+    if (author) {
+      holder::git::GitRepo checkout;
+      checkout.open_for_writing(path_from_utf8(project->root_path));
+      checkout.inherit_save_author(*author);
+    }
     if (created) repo.create(*project);
     if (metadata.plain) {
       // Only fills in a missing remote, as for an encrypted project's token.

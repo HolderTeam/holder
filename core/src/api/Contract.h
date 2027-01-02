@@ -4705,7 +4705,10 @@ MyCommitAuthor get_my_commit_author(
     GetMyCommitAuthorPreview preview
 );
 
-/// Choose future Git credit in this checkout only. No commit, shared claim or access change.
+/// Choose Git credit here. Encrypted Home remembers the choice for new checkouts of this project.
+/// This makes no shared attribution claim or access change. Existing choices on other devices stay
+/// local.
+///
 /// A stale revision or changed preview is a conflict. Automatic may disclose a different
 /// name or address as accounts, remotes or Git configuration change.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,

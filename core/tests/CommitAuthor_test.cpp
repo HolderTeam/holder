@@ -1,5 +1,6 @@
 #if __has_include(<catch2/catch_test_macros.hpp>)
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #else
 #include <catch2/catch.hpp>
 #endif
@@ -182,6 +183,36 @@ TEST_CASE(
   const auto automatic = project.repo.save_author(Mode::Automatic);
   project.repo.set_save_author({automatic.mode, automatic.author, hidden.revision});
   CHECK(project.change() == "Alice <2+alice@users.noreply.github.com>");
+}
+
+TEST_CASE("A Git or GitHub author inherited through Home stays pinned", "[git][identities]") {
+  Project here, there;
+  using Mode = git::AuthorMode;
+  const auto mode = GENERATE(Mode::Git, Mode::Github);
+  here.set_own("Alice", "alice@example.org");
+  there.set_own("Bob", "bob@example.org");
+  std::string user = "alice";
+  const git::CommitAuthorScope account([&](const std::string&) {
+    return git::CommitAuthor{user, "42+" + user + "@users.noreply.github.com"};
+  });
+  const auto first = here.repo.save_author(mode);
+  here.repo.set_save_author({mode, first.author, {}});
+  user = "bob";
+  const auto setting = here.repo.save_author_setting();
+  REQUIRE(setting);
+  there.repo.inherit_save_author(setting->encoded);
+  CHECK(there.repo.save_author().source == git::AuthorSource::Unavailable);
+  CHECK(there.change() == "Holder <holder@localhost>");
+  user = "alice";
+  there.set_own("Alice", "alice@example.org");
+  CHECK(
+      there.change() == (mode == Mode::Git ? "Alice <alice@example.org>"
+                                           : "alice <42+alice@users.noreply.github.com>")
+  );
+  const auto local = there.repo.save_author();
+  there.repo.set_save_author({Mode::Anonymous, {"Holder", "holder@localhost"}, local.revision});
+  there.repo.inherit_save_author(setting->encoded);
+  CHECK(there.change() == "Holder <holder@localhost>");
 }
 
 TEST_CASE("A choice saved right after another is used", "[git][identities]") {

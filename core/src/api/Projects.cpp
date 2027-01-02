@@ -4,6 +4,7 @@
 
 #include "api/CardAccess.h"
 #include "api/CoreErrors.h"
+#include "api/RecoverySnapshots.h"
 
 #include "capi/Context.h"
 #include "card/CardRepo.h"
@@ -147,7 +148,7 @@ const char* privacy_name(NewProjectPrivacyMode mode) {
   return mode == NewProjectPrivacyMode::Plain ? "plain" : "encrypted_git";
 }
 
-Project create(holder_context& context, const NewProject& request) {
+Project create(holder_context& context, const NewProject& request, bool from_backup) {
   // A relative directory would be read against wherever the host happens to run.
   if (request.root_path && !path_from_utf8(*request.root_path).is_absolute())
     throw InvalidArgument("root_path must be an absolute path");
@@ -166,9 +167,14 @@ Project create(holder_context& context, const NewProject& request) {
   if (!project.project_id.empty() &&
       holder::project::ProjectRepo(context.db).get(project.project_id))
     throw Conflict("project ID already in use: " + project.project_id);
+  auto author = project.project_id.empty()
+                    ? std::nullopt
+                    : holder::home::author_for_restore(context.db, project.project_id);
+  if (from_backup && !author) author = "";
   const bool own_root = !project.root_path.empty();
-  auto created = holder::project::ProjectStore(context.db, context.git)
-                     .create(std::move(project), holder::identity::uuid_v4, context.projects_root);
+  auto created =
+      holder::project::ProjectStore(context.db, context.git)
+          .create(std::move(project), holder::identity::uuid_v4, context.projects_root, author);
   if (!context.registry_path.empty()) {
     holder::core::ProjectRegistry(context.registry_path).restore(created);
   } else if (own_root && !context.data_dir.empty()) {
@@ -176,6 +182,7 @@ Project create(holder_context& context, const NewProject& request) {
     std::error_code ignored;
     std::filesystem::remove(holder::capi::rebuild_readiness_path(context.data_dir), ignored);
   }
+  holder::capi::settle_project_list(context);
   return to_project(created);
 }
 
@@ -600,9 +607,13 @@ Project get_project(holder_context& context, std::string project_id) {
 
 Project create_project(holder_context& context, const NewProject& project) {
   return with_contract_errors([&] {
-    const auto created = create(context, project);
-    holder::capi::settle_project_list(context);
-    return created;
+    return create(context, project, false);
+  });
+}
+
+Project create_backup_project(holder_context& context, const NewProject& project) {
+  return with_contract_errors([&] {
+    return create(context, project, true);
   });
 }
 

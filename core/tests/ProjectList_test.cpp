@@ -275,6 +275,126 @@ TEST_CASE("A second device that opens Home gets every project", "[home][project-
   laptop.sync(garden.project_id);
 }
 
+TEST_CASE(
+    "Home gives a new checkout its owner's Git credit before the first save",
+    "[home][project-list][identities]"
+) {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto project = laptop.make("Research", world.server("research"), GENERATE(true, false));
+  const auto& id = project.project_id;
+  using Preview = contract::GetMyCommitAuthorPreview;
+  using Choice = contract::MyCommitAuthorChoiceMode;
+  const holder::git::CommitAuthorScope signed_in([](const std::string&) {
+    return holder::git::CommitAuthor{"Real Name", "real@example.org"};
+  });
+  holder::git::GitRepo shared;
+  shared.open_existing(project.root_path);
+  const auto head = shared.head_oid();
+  const auto alias = laptop.as_owner([&](auto& context) {
+    const auto preview = contract::get_my_commit_author(context, id, Preview::Pseudonym);
+    CHECK_FALSE(laptop.listed(id).contains("save_author"));
+    return contract::set_my_commit_author(
+        context,
+        id,
+        {{}, Choice::Pseudonym, preview.name, preview.email}
+    );
+  });
+  CHECK(shared.head_oid() == head);
+  const auto setting = laptop.listed(id).at("save_author");
+  CHECK(setting.dump().find(alias.email) != std::string::npos);
+  const auto record_path = fs::path(laptop.home().root_path) / ".holder/home/projects" /
+                           (id + ".json");
+  std::ifstream file(record_path);
+  REQUIRE(file.good());
+  CHECK(
+      std::string(std::istreambuf_iterator<char>(file), {}).find(alias.email) == std::string::npos
+  );
+  CHECK(laptop.settle().recorded == 0);
+  laptop.sync(id);
+  laptop.sync(home_id);
+  world.open_home_on_phone();
+  auto credit = [&](Device& device) {
+    return device.as_owner([&](auto& context) {
+      return contract::get_my_commit_author(context, id, Preview::Current);
+    });
+  };
+  // The encrypted project's metadata hasn't arrived yet. The preference must
+  // already be in Git's config when the first pull begins.
+  holder::git::GitRepo waiting;
+  waiting.open_existing_without_config_changes(phone.repo().get(id)->root_path);
+  CHECK(waiting.save_author().author.email == alias.email);
+  phone.sync(id);
+  const auto inherited = credit(phone);
+  CHECK(inherited.email == alias.email);
+  CHECK(inherited.mode == contract::MyCommitAuthorMode::Pseudonym);
+  phone.write_card(*phone.repo().get(id), "First on the phone");
+  phone.as_owner([&](auto& context) {
+    const auto history = contract::list_git_authors(context, id, 10, {});
+    CHECK(history.items.at(0).email == alias.email);
+    CHECK(contract::list_git_author_claims(context, id, {}, 10, {}).items.empty());
+    contract::set_my_commit_author(
+        context,
+        id,
+        {inherited.revision, Choice::Anonymous, "Holder", "holder@localhost"}
+    );
+  });
+  CHECK(credit(phone).email == "holder@localhost");
+  const auto newer = phone.listed(id).at("save_author");
+  CHECK(newer != setting);
+  phone.sync(home_id);
+  laptop.sync(home_id);
+  // An existing checkout keeps its own choice. Settling it can't undo the new default.
+  CHECK(credit(laptop).email == alias.email);
+  CHECK(laptop.settle().recorded == 0);
+  CHECK(laptop.listed(id).at("save_author") == newer);
+  CHECK_FALSE(laptop.listed(id).contains("my_identity_id"));
+}
+
+TEST_CASE(
+    "Home adopts an earlier choice and keeps it distinct from its own",
+    "[home][project-list][identities]"
+) {
+  World world;
+  auto& [dir, laptop, phone, home_id] = world;
+  const auto project = laptop.make("Archive", world.server("archive"));
+  holder::git::GitRepo repo;
+  repo.open_existing(project.root_path);
+  repo.set_save_author({holder::git::AuthorMode::Custom, {"Editor", "editor@example.org"}, {}});
+  laptop.as_owner([&](auto& context) {
+    contract::set_my_commit_author(
+        context,
+        home_id,
+        {{}, contract::MyCommitAuthorChoiceMode::Anonymous, "Holder", "holder@localhost"}
+    );
+  });
+  laptop.settle();
+  REQUIRE(laptop.listed(project.project_id).contains("save_author"));
+  SECTION("The project and Home keep separate choices") {}
+  SECTION("Damaged evidence cannot disclose a fallback name") {
+    auto record = laptop.listed(project.project_id);
+    record["save_author"] = 7;
+    laptop.put(project.project_id, record);
+  }
+  const auto expected = laptop.listed(project.project_id).at("save_author");
+  laptop.sync(project.project_id);
+  laptop.sync(home_id);
+  world.open_home_on_phone();
+  phone.sync(project.project_id);
+  phone.as_owner([&](auto& context) {
+    using Preview = contract::GetMyCommitAuthorPreview;
+    CHECK(
+        contract::get_my_commit_author(context, home_id, Preview::Current).email ==
+        "holder@localhost"
+    );
+    const auto credit =
+        contract::get_my_commit_author(context, project.project_id, Preview::Current);
+    CHECK(credit.email == (expected.is_string() ? "editor@example.org" : "holder@localhost"));
+  });
+  phone.settle();
+  CHECK(phone.listed(project.project_id).at("save_author") == expected);
+}
+
 TEST_CASE("Home carries my choice before the person arrives", "[home][project-list]") {
   World world;
   auto& [dir, laptop, phone, home_id] = world;

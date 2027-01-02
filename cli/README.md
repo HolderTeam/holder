@@ -287,15 +287,25 @@ becomes unavailable, Holder saves anonymously. The default `automatic`
 choice follows account, remote and Git settings and may expose a different
 address if they change.
 
-The choice stays in local Git configuration. It leaves your normal Git
-settings, your chosen person and earlier commits alone. A new clone
-starts in automatic mode. Anyone using the same checkout shares its choice.
+The choice applies to everyone using this checkout. It leaves your normal
+Git settings, your chosen person and earlier commits alone.
+
+Your encrypted Home remembers the choice for this project. For example,
+choose `anonymous` on your laptop and sync Home before setting up your
+phone. When the phone opens the project through Home, its first save uses
+`Holder <holder@localhost>`. A pseudonym keeps its exact address. Existing
+checkouts with a choice keep it. Run `holderctl me author` on each device
+to check what will be visible.
+
+A new project restored from backup before Home arrives uses anonymous
+credit until Home supplies a choice or you choose one here. An ordinary
+Git clone without your Home starts in automatic mode.
 
 `holderctl me author link` asks separately before sharing a claim for your
 previewed pair, including past and future commits. First choose a person
-with `holderctl me choose`. On another device, after the claim syncs,
-choose the same person and enter `reuse` in `holderctl me author choose`
-to pick your published pseudonym as a fixed pair.
+with `holderctl me choose`. If a checkout lacks your private choice, you
+can also enter `reuse` in `holderctl me author choose` to pick a published
+pseudonym you recognise as yours.
 
 ## Sharing over GitHub
 

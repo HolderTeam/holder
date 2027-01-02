@@ -156,8 +156,12 @@ On confirmation, send the preview's `mode`, `name` and `email` with its
 `revision` as `expected_revision` (initially null). For `custom`, supply
 the exact pair the owner entered and the revision from the current read.
 On conflict, read again and ask before applying a different result. A save
-updates only [the local preference](../../../core/docs/identities.md#who-will-git-credit-on-the-next-save).
-Never infer consent to `confirm_git_author` from the preference.
+updates [the local preference](../../../core/docs/identities.md#who-will-git-credit-on-the-next-save).
+The owner's encrypted Home remembers this choice for checkouts that have
+none. Each device resolves a pinned Git or GitHub pair against its own
+settings. After a backup restore, `mode: anonymous` with a null `revision`
+can be temporary while waiting for Home. Never infer consent to
+`confirm_git_author` from the preference.
 
 ## Confirming a contributor review
 

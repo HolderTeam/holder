@@ -1080,8 +1080,9 @@ Project restore(
   project.name = project_name;
   project.privacy_mode = privacy_mode;
   if (backup) project.project_id = backup->project_id;
-  const auto created = is_new ? create_project(context, project)
-                              : get_project(context, *backup->into);
+  const auto created = !is_new  ? get_project(context, *backup->into)
+                       : backup ? create_backup_project(context, project)
+                                : create_project(context, project);
   const auto storage_root = context.data_dir / "resource-store";
   try {
     std::map<std::string, std::string> location_ids;

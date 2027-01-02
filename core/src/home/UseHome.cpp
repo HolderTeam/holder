@@ -222,6 +222,7 @@ void use_home(
     fs::remove(path_from_utf8(chosen->root_path) / kJoinedHomePath, ignored);
   };
   if (own == projects.end()) {
+    prepare_home_author(*chosen, nullptr);
     make_home(git, *chosen);
     if (started) finish(*started);
     joined();
@@ -243,6 +244,7 @@ void use_home(
       throw holder::model::ConflictError("this device's Home can't be read yet");
     const bool nothing_in_it = !gone && unused(db, *own);
     const auto arriving = git.lock_operation(path_from_utf8(chosen->root_path));
+    prepare_home_author(*chosen, gone ? nullptr : &*own);
     try {
       if (!nothing_in_it) {
         const auto taken_in = gone ? std::nullopt : commit_taken_in(*own, *chosen);
