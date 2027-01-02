@@ -150,6 +150,8 @@ internal interface IWindowActionSink : Object {
     public abstract void on_move_card_to_project_requested();
     public abstract void on_move_selected_card_to_trash_requested();
     public abstract void on_toggle_terminal_requested();
+    public abstract void on_toggle_panel_requested(string panel);
+    public abstract void on_format_requested(string accelerator);
     public abstract void on_find_replace_requested();
     public abstract void on_print_requested();
     public abstract void on_email_card_requested();
@@ -779,6 +781,14 @@ public class MainWindow : Object {
         handle_move_selected_card_to_trash_action_calls++;
         calls++;
         call_log.add("handle_move_selected_card_to_trash_action");
+    }
+
+    public void handle_toggle_panel_action(string panel) {
+        call_log.add("handle_toggle_panel_action " + panel);
+    }
+
+    public void handle_format_action(string accelerator) {
+        call_log.add("handle_format_action " + accelerator);
     }
 
     public void handle_toggle_terminal_action() {
@@ -1474,6 +1484,10 @@ private void test_window_action_sink_forwards_every_action() {
 
     sink.on_toggle_terminal_requested();
     assert(mw.handle_toggle_terminal_action_calls == 1);
+    sink.on_toggle_panel_requested("sidebar");
+    assert(mw.call_log.contains("handle_toggle_panel_action sidebar"));
+    sink.on_format_requested("<Meta>b");
+    assert(mw.call_log.contains("handle_format_action <Meta>b"));
 
     sink.on_find_replace_requested();
     assert(mw.handle_find_replace_action_calls == 1);

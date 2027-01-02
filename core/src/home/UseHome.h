@@ -42,8 +42,7 @@ void use_home(
     const std::function<void()>& send = {}
 );
 
-// Whether this device's Home syncs somewhere, so use_home would refuse to replace it. Not one whose
-// key is gone.
+// Whether this device's Home syncs somewhere. Not one whose key is gone.
 bool home_stays(holder::platform::Db& db);
 
 // In a project that this device joined as its person's Home, until use_home has made it so. It

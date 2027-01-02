@@ -181,7 +181,7 @@ fun RecoverProjectScreen(
                     HolderNative.useProjectAsHome(imported.projectId)
                 } catch (used: ConflictException) {
                     // Left as it was found: a second Home among the projects would only confuse.
-                    if (imported.projectCreated) HolderNative.deleteProject(imported.projectId)
+                    if (imported.projectCreated) runCatching { HolderNative.deleteProject(imported.projectId) }
                     throw used
                 }
             }

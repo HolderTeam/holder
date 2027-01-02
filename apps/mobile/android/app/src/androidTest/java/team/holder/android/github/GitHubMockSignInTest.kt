@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -56,6 +57,8 @@ class GitHubMockSignInTest {
 
     @Test
     fun connectAndSetUpTheHomeRepository() {
+        // As made by the person's computer.
+        mock("repository", """{"name": "$OTHER_HOME"}""")
         launchApp()
         click(By.desc("Settings"))
         click(By.text("Sync"))
@@ -63,22 +66,46 @@ class GitHubMockSignInTest {
 
         authorizeInBrowser()
 
-        // Back in the app: it offers to put the existing Home project on GitHub.
-        await(By.text(Pattern.compile("Keep your existing projects safe.*")))
-        dialogButton("Sync").click()
-        // The mock has no Git behind it, so the repository is made but its first sync can't finish.
-        await(By.text("0 of 1 synced."))
-        click(By.text("Done"))
+        // Back in the app: nothing is made before the person says what they want.
+        await(By.text("You have used Holder before"))
+        click(By.text("Bring My Cards Here"))
+        await(By.text("I Already Use Holder"))
+        assertEquals(listOf("mock-user/$OTHER_HOME"), repositories().map { it.getString("name") })
+
+        // They asked for it by mistake.
+        click(By.desc("Back"))
+        await(By.text("You have used Holder before"))
+        device.pressBack()
         await(By.text("Connected as @mock-user"))
 
-        val state = JSONObject(mock("state"))
-        val repos = state.getJSONArray("repos")
-        assertEquals("one repository created: $repos", 1, repos.length())
-        val repo = repos.getJSONObject(0)
-        assertTrue("Home's repository: $repo", repo.getString("name").startsWith("mock-user/holder-home-"))
-        assertEquals("no device key added", 0, repo.getInt("keys"))
-        assertEquals("no refresh token sent twice", 0, state.getInt("replays"))
+        // Home's own setup notices it too.
+        click(By.desc("Back"))
+        await(By.text("I Already Use Holder"))
+        click(By.desc("Back"))
+        click(By.desc("Projects"))
+        click(By.text("Home")) // The title, which lists the projects.
+        click(By.text("All projects"))
+        click(By.desc("More options for Home"))
+        click(By.text("Sync"))
+        click(By.text("Set up sync"))
+        click(By.text("Start"))
+        await(By.text("Is this the first time you have used Holder?"))
+        click(By.text("Yes"))
+        await(By.text("You have used Holder before"))
+        assertEquals("nothing made before the answer", 1, repositories().size)
+        click(By.text("Start as New"))
+        // The mock has no Git behind it, so the repository is made but its first sync can't finish.
+        await(By.textStartsWith("The repository is ready"))
+
+        val made = repositories().filterNot { it.getString("name").endsWith(OTHER_HOME) }
+        assertEquals("one repository created: $made", 1, made.size)
+        assertTrue("Home's repository: $made", made[0].getString("name").startsWith("mock-user/holder-home-"))
+        assertEquals("no device key added", 0, made[0].getInt("keys"))
+        assertEquals("no refresh token sent twice", 0, JSONObject(mock("state")).getInt("replays"))
     }
+
+    private fun repositories(): List<JSONObject> =
+        JSONObject(mock("state")).getJSONArray("repos").let { all -> List(all.length()) { all.getJSONObject(it) } }
 
     /** Taps through the browser's first-run screens, if any, then Authorize on the mock's page. */
     private fun authorizeInBrowser() {
@@ -126,16 +153,12 @@ class GitHubMockSignInTest {
         await(By.desc("Settings"))
     }
 
-    /** The button with [text] in the dialog's button row, not the screen title of the same name. */
-    private fun dialogButton(text: String): UiObject2 {
-        val notNow = await(By.text("Not now"))
-        return device.findObjects(By.text(text))
-            .minByOrNull { Math.abs(it.visibleBounds.centerY() - notNow.visibleBounds.centerY()) }
-            ?: failWithScreen("no '$text' button next to 'Not now'")
-    }
-
     private fun click(selector: BySelector) {
-        await(selector).click()
+        try {
+            await(selector).click()
+        } catch (_: StaleObjectException) {
+            await(selector).click() // The screen was changing.
+        }
     }
 
     private fun await(selector: BySelector): UiObject2 =
@@ -170,14 +193,14 @@ class GitHubMockSignInTest {
     }
 
     /** GET /_mock/state, or POST /_mock/<action>. */
-    private fun mock(action: String): String {
+    private fun mock(action: String, body: String = "{}"): String {
         val connection = URL("${BuildConfig.GITHUB_MOCK_URL}/_mock/$action").openConnection() as HttpURLConnection
         return try {
             if (action != "state") {
                 connection.requestMethod = "POST"
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
-                connection.outputStream.use { it.write("{}".toByteArray()) }
+                connection.outputStream.use { it.write(body.toByteArray()) }
             }
             check(connection.responseCode == 200) { "mock $action: HTTP ${connection.responseCode}" }
             connection.inputStream.bufferedReader().use { it.readText() }
@@ -188,6 +211,7 @@ class GitHubMockSignInTest {
 
     private companion object {
         const val TAG = "GitHubMockSignInTest"
+        const val OTHER_HOME = "holder-home-22222222-2222-4222-8222-222222222222"
         const val SETUP_WIZARD = "com.google.android.setupwizard"
 
         // Chrome's first-run and sign-in prompts across versions; any of them may appear before
