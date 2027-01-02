@@ -60,6 +60,8 @@ class Network : public holder::git::RemoteGit {
   bool off = false;
   bool cant_push = false;
   bool cant_send_home = false;
+  int lost_at = 0; // The connection goes at this push, counted down to,
+  bool arrives = false; // and whether the server had it by then.
   std::string refuses; // What the server says to a push.
   std::vector<std::string> server_keys{kServerKey};
   std::shared_ptr<holder::git::GitCredentialProvider> used;
@@ -89,6 +91,11 @@ class Network : public holder::git::RemoteGit {
     });
     if (off || cant_push || (cant_send_home && sends_home)) throw std::runtime_error("no network");
     used = transfer.access.credentials;
+    if (lost_at > 0 && --lost_at == 0) {
+      if (arrives) (void)git_->push(transfer, branch);
+      off = true;
+      throw std::runtime_error("no network");
+    }
     if (!refuses.empty()) {
       holder::git::PushResult out;
       out.error_message = refuses;
@@ -1010,6 +1017,149 @@ TEST_CASE("A device with something of its own asks before it joins Home", "[home
   CHECK(joined.project->project_id == world.laptop.home().project_id);
 }
 
+TEST_CASE("Joining Home is only given up before the other devices are told", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  auto& laptop = world.laptop;
+  world.sync_laptop();
+  const auto home = laptop.home().project_id;
+  const auto own = phone.home().project_id;
+  git_repository* made = nullptr;
+  REQUIRE(
+      git_repository_init(&made, (world.root / "servers/mine.git").generic_string().c_str(), 1) == 0
+  );
+  git_repository_free(made);
+  holder::project::ProjectRepo(phone.db)
+      .update_git_remote(own, "https://git.example.com/mine.git", kNow);
+  phone.use([&] {
+    contract::create_card(phone.context, own, {.title = "Played with it"});
+  });
+  phone.sync(own);
+
+  const auto invitation = world.invite();
+  const auto code = invitation->code();
+  const auto check = [&](bool confirmed) {
+    return phone.use([&] {
+      return contract::check_joining_home(phone.context, confirmed);
+    });
+  };
+  phone.use([&] {
+    CHECK(contract::read_home_code(phone.context, code).server == "git.example.com");
+    contract::ask_to_join_home(phone.context, code, "Alice's Pixel");
+  });
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
+  const auto shown = check(false);
+  REQUIRE(shown.number);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.confirm(*invitation, *shown.number) == DeviceInvitation::Typed::Right);
+  CHECK(check(false).needs_confirming);
+  REQUIRE(check(true).project);
+  phone.sync(home);
+
+  const auto use = [&] {
+    phone.use([&] {
+      contract::use_project_as_home(phone.context, home);
+    });
+  };
+  const auto remove = [&] {
+    phone.use([&] {
+      contract::delete_project(phone.context, home);
+    });
+  };
+  // Both Homes are sent first, then what tells the other devices.
+  const auto upload = GENERATE(1, 2, 3);
+  world.network->arrives = GENERATE(false, true);
+  CAPTURE(upload, world.network->arrives);
+  world.network->lost_at = upload;
+  CHECK_THROWS(use());
+  REQUIRE(world.network->off);
+  CHECK(phone.home().project_id == own);
+  if (upload < 3) {
+    remove();
+    world.network->off = false;
+    for (int round = 0; round < 3; ++round)
+      phone.sync(own);
+    CHECK(phone.home().project_id == own);
+    CHECK_FALSE(holder::project::ProjectRepo(phone.db).get(home));
+    return;
+  }
+  CHECK_THROWS_AS(remove(), contract::Conflict);
+  REQUIRE(holder::project::ProjectRepo(phone.db).get(home));
+  world.network->off = false;
+  use();
+  CHECK(phone.home().project_id == home);
+}
+
+TEST_CASE("A device whose own Home syncs already can join another", "[home][share-home]") {
+  World world;
+  auto& phone = world.phone;
+  auto& laptop = world.laptop;
+  world.sync_laptop();
+  const auto home = laptop.home().project_id;
+  const auto own = phone.home().project_id;
+  git_repository* made = nullptr;
+  REQUIRE(
+      git_repository_init(&made, (world.root / "servers/mine.git").generic_string().c_str(), 1) == 0
+  );
+  git_repository_free(made);
+  holder::project::ProjectRepo(phone.db)
+      .update_git_remote(own, "https://git.example.com/mine.git", kNow);
+  phone.use([&] {
+    contract::create_card(phone.context, own, {.title = "Played with it"});
+  });
+  phone.sync(own);
+
+  const auto invitation = world.invite();
+  const auto code = invitation->code();
+  const auto check = [&](bool confirmed) {
+    return phone.use([&] {
+      return contract::check_joining_home(phone.context, confirmed);
+    });
+  };
+  phone.use([&] {
+    CHECK(contract::read_home_code(phone.context, code).server == "git.example.com");
+    contract::ask_to_join_home(phone.context, code, "Alice's Pixel");
+  });
+  CHECK(world.check(*invitation) == Step::WaitingForDevice);
+  const auto shown = check(false);
+  REQUIRE(shown.number);
+  CHECK(world.check(*invitation) == Step::WaitingForNumber);
+  CHECK(world.confirm(*invitation, *shown.number) == DeviceInvitation::Typed::Right);
+  CHECK(check(false).needs_confirming);
+  REQUIRE(check(true).project);
+  phone.sync(home);
+
+  // Without the network, its other devices can't be told: nothing changes, and it isn't a refusal.
+  const auto use = [&] {
+    phone.use([&] {
+      contract::use_project_as_home(phone.context, home);
+    });
+  };
+  world.network->off = true;
+  try {
+    use();
+    FAIL("it went on without the network");
+  } catch (const contract::Conflict& error) {
+    FAIL(error.what());
+  } catch (const std::runtime_error& error) {
+    CHECK_THAT(error.what(), Catch::Matchers::ContainsSubstring("have to sync"));
+  }
+  CHECK(phone.home().project_id == own);
+  // Nor does the next start finish it, which doesn't wait for the network.
+  phone.use([&] {
+    contract::ensure_home_project(phone.context);
+  });
+  CHECK(phone.home().project_id == own);
+  world.network->off = false;
+  use();
+  CHECK(phone.home().project_id == home);
+  CHECK_FALSE(holder::project::ProjectRepo(phone.db).get(own));
+  phone.sync(home);
+  laptop.sync(home);
+  const auto cards = holder::card::CardRepo(laptop.db).list_all(home);
+  CHECK(std::ranges::count(cards, "Played with it", &holder::model::Card::title) == 1);
+}
+
 TEST_CASE("An app hears early that it can't join Home", "[home][share-home]") {
   World world;
   auto& phone = world.phone;
@@ -1032,12 +1182,6 @@ TEST_CASE("An app hears early that it can't join Home", "[home][share-home]") {
     CHECK_THROWS_AS(contract::check_joining_home(phone.context, false), contract::Conflict);
   });
 
-  holder::project::ProjectRepo(phone.db)
-      .update_git_remote(phone.home().project_id, "https://git.example.com/mine.git", kNow);
-  phone.use([&] {
-    CHECK_THROWS_AS(contract::read_home_code(phone.context, code), contract::Conflict);
-    CHECK_THROWS_AS(contract::ask_to_join_home(phone.context, code, ""), contract::Conflict);
-  });
   // As when somebody scans a second code, not sure that the first one worked.
   holder::project::ProjectRepo(phone.db)
       .update_git_remote(phone.home().project_id, "https://git.example.com/home.git", kNow);

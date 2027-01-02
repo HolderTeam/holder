@@ -34,5 +34,5 @@ fun homeNotUsedText(error: Throwable): String = when (error) {
             "syncing for Home, then make a new recovery file and choose that one here."
     is InvalidArgumentException ->
         "That file is for an ordinary project, not for your Home. The project is on this phone now."
-    else -> "Your Home is here, but Holder couldn't switch to it yet: ${error.message}"
+    else -> "Your Home is here, but Holder couldn't switch to it yet: ${error.message}\n\nChoose the file again to try once more."
 }

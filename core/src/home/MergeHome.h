@@ -6,6 +6,7 @@
 #include "platform/Db.h"
 
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -69,10 +70,11 @@ void check_can_be_moved(const holder::model::Project& home);
 
 // This device's Home has something its server doesn't. Its other devices could never get that once
 // the Home has gone from here, and they need it to tell what they changed themselves.
-class NotSentYet : public holder::model::ConflictError {
+class NotSentYet : public std::runtime_error {
  public:
   NotSentYet()
-      : ConflictError("this device's Home has something new, so it has to sync once more first") {}
+      : std::runtime_error("this device's Home has something new, so it has to sync once more first"
+        ) {}
 };
 
 // Throws ConflictError if [home] has something of the person's that isn't in Git, which no other

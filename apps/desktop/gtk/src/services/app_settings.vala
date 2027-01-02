@@ -7,6 +7,8 @@ public class AppSettings : Object {
     public const string KEY_STYLE_SCHEME_ID = "style-scheme-id";
     public const string KEY_USE_CUSTOM_EDITOR_FONT = "use-custom-editor-font";
     public const string KEY_CUSTOM_EDITOR_FONT = "custom-editor-font";
+    public const string KEY_USE_CUSTOM_APP_FONT = "use-custom-app-font";
+    public const string KEY_CUSTOM_APP_FONT = "custom-app-font";
     public const string KEY_HIDE_LINE_NUMBERS = "hide-line-numbers";
     public const string KEY_HIDE_FORMATTING_BUTTONS = "hide-formatting-buttons";
     public const string KEY_TURN_OFF_SPELL_CHECKING = "turn-off-spell-checking";

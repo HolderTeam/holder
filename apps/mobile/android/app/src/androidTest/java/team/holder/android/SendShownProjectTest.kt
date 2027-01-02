@@ -1,5 +1,7 @@
 package team.holder.android
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.NetworkType
@@ -14,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +59,8 @@ class SendShownProjectTest {
 
     @Test
     fun theProjectOnScreenIsSentAlone_andWaitsForANetwork() {
+        // As the work would: CI's emulators sometimes lose theirs (#912).
+        assumeTrue("there is no network, so nothing is sent", isOnline())
         val shown = projectWithServer("shown")
         val other = projectWithServer("other")
         val earlier = infos().map { it.id }.toSet()
@@ -70,6 +75,12 @@ class SendShownProjectTest {
         assertNull(HolderNative.gitSyncStatus(other.projectId).lastPushAt)
         // That it worked says nothing about projects that have been failing.
         assertEquals(2, runBlocking { HolderSettings.gitSyncConsecutiveFailures(context).first() })
+    }
+
+    private fun isOnline(): Boolean {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
     }
 
     private fun infos(): List<WorkInfo> = work.getWorkInfosForUniqueWork(SHOWN_WORK_NAME).get()

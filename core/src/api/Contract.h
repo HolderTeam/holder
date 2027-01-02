@@ -4147,8 +4147,9 @@ MissingProject remove_missing_project(holder_context& context, std::string proje
 /// Home is InvalidArgument.
 ///
 /// If the Home this device made syncs, the person's other devices have it too. Both Homes sync
-/// first, which uses the network, and it is a Conflict if they can't. The other devices then follow
-/// at their next sync, and bring what they hadn't sent. That Home's repository stays on its server.
+/// first, which uses the network. If they can't, it fails without being a Conflict, and can be
+/// tried again. The other devices then follow at their next sync, and bring what they hadn't sent.
+/// That Home's repository stays on its server.
 ///
 /// If the key of the Home this device made is gone, what this device's database can still tell
 /// moves: cards, conversations, people, and what is known about attachments. The attachments
@@ -4207,8 +4208,9 @@ ProjectSettings update_project_settings(
 /// projects does not bring it back; making it again does. Returns the project as it was.
 ///
 /// This device's Home can't be removed: a Conflict. It holds what opens the person's other
-/// projects.
-/// @throws NotFound, Conflict
+/// projects. Nor can a Home that it is becoming part of, once the person's other devices may have
+/// been told. For a Home, that takes the keyring.
+/// @throws NotFound, Conflict, KeyringUnavailable
 Project delete_project(holder_context& context, std::string project_id);
 
 /// Record a device given access to the project's Git repository.
@@ -5155,8 +5157,9 @@ void name_this_device(
 
 /// Read where a code scanned from another device leads, without the network.
 /// Ask the person whether that is their own Home before joining it: what is on this device would
-/// move into it. A Conflict if this device already has this Home, or its own syncs somewhere, as
-/// that can't become part of another. What isn't one of these codes is InvalidArgument.
+/// move into it. A Conflict if this device already has this Home. Its own may sync somewhere else:
+/// use_project_as_home says what happens to it then. What isn't one of these codes is
+/// InvalidArgument.
 /// @throws Conflict, KeyringUnavailable
 HomeToJoin read_home_code(holder_context& context, std::string code);
 

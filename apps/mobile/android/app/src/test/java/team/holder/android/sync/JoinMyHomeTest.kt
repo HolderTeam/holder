@@ -24,6 +24,7 @@ class JoinMyHomeTest {
         val checks: List<Any> = listOf(answered, joined),
         val fetches: List<Exception?> = listOf(null),
         val use: Exception? = null,
+        val uses: List<Exception?> = listOf(use),
         val here: Set<String> = setOf("own"),
     ) : JoinSteps {
         val calls = mutableListOf<String>()
@@ -44,7 +45,7 @@ class JoinMyHomeTest {
         override fun stop() { calls += "stop" }
         override fun projectIds() = here
         override fun fetch(projectId: String) { next("fetch", fetches)?.let { throw it } }
-        override fun useAsHome(projectId: String) { calls += "use $projectId"; use?.let { throw it } }
+        override fun useAsHome(projectId: String) { next("use $projectId", uses)?.let { throw it } }
         var remove: Exception? = null
         override fun remove(projectId: String) { calls += "remove $projectId"; remove?.let { throw it } }
     }
@@ -61,7 +62,7 @@ class JoinMyHomeTest {
     fun `Home becomes this phone's once the number was typed`() = runBlocking<Unit> {
         val steps = Steps(checks = listOf(HomeJoinProgress(needsConfirming = false), answered, answered, joined))
         assertEquals(
-            listOf(JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Fetching(), JoinState.Switching, JoinState.Joined),
+            listOf(JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.Fetching(), JoinState.Switching(), JoinState.Joined),
             join(steps),
         )
         assertEquals("use home", steps.calls.last())
@@ -76,7 +77,7 @@ class JoinMyHomeTest {
             listOf(
                 JoinState.Asking(), JoinState.Asking("no network"), JoinState.Waiting(), JoinState.ShowNumber("123456"),
                 JoinState.ShowNumber("123456", "no network"), JoinState.Fetching(), JoinState.Fetching("no network"),
-                JoinState.Switching, JoinState.Joined,
+                JoinState.Switching(), JoinState.Joined,
             ),
             join(steps),
         )
@@ -132,6 +133,36 @@ class JoinMyHomeTest {
     }
 
     @Test
+    fun `this phone's own Home that can't be sent yet is tried again`() = runBlocking<Unit> {
+        val off = IOException("no network")
+        val steps = Steps(uses = listOf(off, off, null))
+        assertEquals(listOf(JoinState.Switching(), JoinState.Switching("no network"), JoinState.Joined), join(steps).takeLast(3))
+        assertEquals(3, steps.calls.count { it == "use home" })
+        assertFalse("remove home" in steps.calls)
+
+        val stopped = Steps(uses = listOf(off))
+        assertThrows(CancellationException::class.java) {
+            runBlocking { join(stopped) { if ("use home" in stopped.calls) throw JoiningGivenUp() } }
+        }
+        assertEquals("remove home", stopped.calls.last())
+    }
+
+    @Test
+    fun `a cancel while this phone switches only counts if that fails`() = runBlocking<Unit> {
+        for (works in listOf(true, false)) {
+            val steps = Steps(uses = listOf(IOException("no network"), if (works) null else IOException("no network")))
+            val seen = mutableListOf<JoinState>()
+            val job = launch(start = CoroutineStart.LAZY) {
+                joinMyHome("code", "Pixel", 0, steps, { clock }, {}, {}) { seen += it }
+            }
+            steps.during = { if (it == "use home" && steps.calls.count { call -> call == it } == 2) job.cancel(JoiningGivenUp()) }
+            job.join()
+            assertEquals(if (works) JoinState.Joined else JoinState.Switching("no network"), seen.last())
+            assertEquals(!works, "remove home" in steps.calls)
+        }
+    }
+
+    @Test
     fun `cancelling takes away a Home whose cards don't come, and leaving doesn't`() {
         for (why in listOf(JoiningGivenUp(), CancellationException("left"))) {
             // Also one that an earlier try left behind.
@@ -178,6 +209,18 @@ class JoinMyHomeTest {
     }
 
     @Test
+    fun `a cancel after the other devices were told comes too late`() {
+        val steps = Steps(uses = listOf(IOException("no network"))).apply { remove = ConflictException("conflict: moving") }
+        val seen = mutableListOf<JoinState>()
+        assertThrows(CancellationException::class.java) {
+            runBlocking {
+                joinMyHome("code", "Pixel", 0, steps, { clock }, { if ("use home" in steps.calls) throw JoiningGivenUp() }, {}) { seen += it }
+            }
+        }
+        assertEquals(JoinState.TooLateToCancel, seen.last())
+    }
+
+    @Test
     fun `a Home that can't be opened goes again`() = runBlocking<Unit> {
         val steps = Steps(fetches = listOf(DataCorruptedException("not Home's key")))
         assertEquals(JoinState.Failed("not Home's key"), join(steps).last())
@@ -190,7 +233,7 @@ class JoinMyHomeTest {
         assertEquals(
             listOf(
                 JoinState.Asking(), JoinState.Waiting(), JoinState.ShowNumber("123456"), JoinState.WasItAdded, JoinState.Fetching(),
-                JoinState.Switching, JoinState.Joined,
+                JoinState.Switching(), JoinState.Joined,
             ),
             join(steps, wasAdded = {
                 assertFalse("confirmed" in steps.calls)

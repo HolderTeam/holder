@@ -1365,6 +1365,8 @@ inline std::optional<response> dispatch(
       return failure(404, "not_found", error.what(), "delete_project");
     } catch (const holder::contract::Conflict& error) {
       return failure(409, "conflict", error.what(), "delete_project");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "delete_project");
     } catch (const holder::contract::InvalidArgument& error) {
       return failure(400, "invalid_argument", error.what(), "delete_project");
     } catch (const std::exception& error) {

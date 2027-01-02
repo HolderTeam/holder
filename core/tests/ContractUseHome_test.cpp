@@ -571,7 +571,7 @@ TEST_CASE("A Home that can't be moved is left alone", "[contract][projects][home
     });
   }
   phone.open(world.laptop.file_of(home));
-  CHECK_THROWS_AS(phone.use_as_home(home), contract::Conflict);
+  CHECK_THROWS(phone.use_as_home(home));
   CHECK(phone.is_home(phone.first_home));
   CHECK_FALSE(phone.is_home(home));
   CHECK(fs::exists(own.root_path));
@@ -1930,7 +1930,7 @@ TEST_CASE(
     holder::home::tell_other_devices(phone.db, &phone.fts, phone.git, world.kept, 7);
   });
   fs::rename(world.dir / "server/phone-home.git", world.dir / "server/away.git");
-  CHECK_THROWS_AS(laptop.use_as_home(world.other), contract::Conflict);
+  CHECK_THROWS(laptop.use_as_home(world.other));
   CHECK(laptop.is_home(world.kept));
   fs::rename(world.dir / "server/away.git", world.dir / "server/phone-home.git");
   CHECK_THROWS_AS(laptop.use_as_home(world.other), contract::Conflict);
@@ -2067,4 +2067,74 @@ TEST_CASE(
   phone.use_as_home(world.kept);
   world.everybody_syncs();
   world.check_one_home(world.kept, {"Laptop's card", "Milk", "Shopping", "Welcome to Holder"});
+}
+
+TEST_CASE("Only removing another Home needs the keyring", "[contract][projects][use-home]") {
+  TwoSyncedHomes world;
+  auto& phone = world.phone;
+  phone.open(world.laptop.file_of(world.kept));
+  phone.sync(world.kept);
+  const auto locked = phone.make("Locked").project_id;
+  const auto plain = phone.use([&] {
+    contract::NewProject request;
+    request.name = "Plain";
+    request.privacy_mode = contract::NewProjectPrivacyMode::Plain;
+    return contract::create_project(phone.context, request).project_id;
+  });
+  holder::privacy::platform_keyring_set_external_provider(
+      [](const auto&) -> holder::privacy::PlatformKeyringLookupResult {
+        return {std::nullopt, "the keyring is locked"};
+      },
+      [](const auto&, const auto&, const auto&) {
+        return std::optional<std::string>("locked");
+      },
+      [](const auto&) {
+        return std::optional<std::string>("locked");
+      }
+  );
+  const auto remove_while_locked = [&](const std::string& id) {
+    contract::delete_project(phone.context, id);
+  };
+  {
+    holder::test::EnvGuard keys("HOLDER_TEST_KEYSTORE_DIR", "");
+    holder::test::unset_env_var("HOLDER_TEST_KEYSTORE_DIR");
+    CHECK_NOTHROW(remove_while_locked(locked));
+    CHECK_NOTHROW(remove_while_locked(plain));
+    CHECK_THROWS_AS(remove_while_locked(world.kept), contract::KeyringUnavailable);
+  }
+  holder::privacy::platform_keyring_clear_external_provider();
+  CHECK_FALSE(phone.stored(locked));
+  CHECK_FALSE(phone.stored(plain));
+  CHECK(phone.stored(world.kept));
+  phone.use([&] {
+    contract::delete_project(phone.context, world.kept);
+  });
+  CHECK_FALSE(phone.stored(world.kept));
+}
+
+TEST_CASE(
+    "A Home isn't removed if it became this device's meanwhile",
+    "[contract][projects][use-home]"
+) {
+  World world;
+  auto& phone = world.phone;
+  const auto home = world.synced_home();
+  phone.open(world.laptop.file_of(home));
+  phone.sync(home);
+  const auto own = fs::path(phone.stored(phone.first_home)->root_path);
+  const auto chosen = fs::path(phone.stored(home)->root_path);
+  phone.use([&] {
+    // As use_home does while it switches.
+    auto switching = holder::home::hold_project_list();
+    auto removed = std::async(std::launch::async, [&] {
+      contract::delete_project(phone.context, home);
+    });
+    // Long enough to get as far as waiting for the lock. If not, this can't fail.
+    CHECK(removed.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+    fs::remove(own / holder::home::kThisDevicesHomePath);
+    std::ofstream(chosen / holder::home::kThisDevicesHomePath, std::ios::binary) << home;
+    switching.unlock();
+    CHECK_THROWS_AS(removed.get(), contract::Conflict);
+  });
+  CHECK(phone.is_home(home));
 }

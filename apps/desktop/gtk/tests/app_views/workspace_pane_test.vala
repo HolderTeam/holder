@@ -395,6 +395,68 @@ private void test_finding_code_blocks_and_their_language() {
     assert(HolderLinux.CodeBlockColours.find_language("nonsense") == null);
 }
 
+private HolderLinux.WebLinkDialog ws_web_link_dialog(RecordingWorkspace f) {
+    var window = (Adw.Window) (!) f.workspace.widget.get_root();
+    var dialog = window.get_visible_dialog() as HolderLinux.WebLinkDialog;
+    assert(dialog != null);
+    wait_for_dialog_open_frames((!) dialog);
+    return (!) dialog;
+}
+
+private void test_a_web_link_is_asked_for() {
+    var f = new RecordingWorkspace();
+    f.present();
+    f.workspace.set_card_open(true);
+    f.workspace.set_editor_state("", true);
+    var button = f.workspace.card_bar.buttons[5];
+
+    // A word is its name, an address is its address.
+    f.set_text_and_select("the word here", 4, 8);
+    button.clicked();
+    var dialog = ws_web_link_dialog(f);
+    assert(dialog.name_row.text == "word" && dialog.address_row.text == "");
+    assert(!dialog.get_response_enabled("save"));
+    dialog.address_row.text = "holder.team";
+    assert(dialog.get_response_enabled("save"));
+    av_answer(dialog, "save");
+    assert(wait_for_condition(() => f.editor_text() == "the [word](https://holder.team) here"));
+
+    f.set_text_and_select("see https://holder.team now", 4, 23);
+    button.clicked();
+    dialog = ws_web_link_dialog(f);
+    assert(dialog.name_row.text == "" && dialog.address_row.text == "https://holder.team");
+    dialog.name_row.text = "Holder";
+    av_answer(dialog, "save");
+    assert(wait_for_condition(() => f.editor_text() == "see [Holder](https://holder.team) now"));
+
+    // In a link, it is that one that changes, and Undo takes it back in one step.
+    f.set_text_and_select("see [Holder](https://holder.team) now", 7, 7);
+    button.clicked();
+    dialog = ws_web_link_dialog(f);
+    assert(dialog.heading == "Change Web Link" && dialog.name_row.text == "Holder");
+    dialog.address_row.text = "https://example.org";
+    av_answer(dialog, "save");
+    assert(wait_for_condition(() => f.editor_text() == "see [Holder](https://example.org) now"));
+    f.workspace.editor_buffer.undo();
+    assert(f.editor_text() == "see [Holder](https://holder.team) now");
+
+    // Cancelled, or with another text there by then, nothing is written.
+    button.clicked();
+    av_answer(ws_web_link_dialog(f), "cancel");
+    assert(f.editor_text() == "see [Holder](https://holder.team) now");
+    f.set_text_and_select("one", 3, 3);
+    button.clicked();
+    dialog = ws_web_link_dialog(f);
+    dialog.address_row.text = "holder.team";
+    f.workspace.set_editor_state("Another card", true);
+    var said = "";
+    f.workspace.said.connect((message) => { said = message; });
+    av_answer(dialog, "save");
+    assert(said.contains("wasn't added"));
+    assert(f.editor_text() == "Another card");
+    f.destroy();
+}
+
 private void test_the_cards_bar_formats_the_text() {
     var f = new RecordingWorkspace();
     var bar = f.workspace.card_bar;
@@ -404,9 +466,10 @@ private void test_the_cards_bar_formats_the_text() {
     f.workspace.set_card_open(true);
     assert(bar.get_visible());
 
-    // In Android's order, and what each does to a selected word.
+    // What each does to a selected word.
     string[] results = {
-        "**word**", "*word*", "~~word~~", "# word", "[[word]]", "- word", "- [ ] word", "`word`"
+        "**word**", "*word*", "~~word~~", "# word", "[[word]]", "word", "- word", "1. word", "- [ ] word",
+        "word", "    word", "> word", "`word`", "word"
     };
     assert(bar.buttons.size == results.length);
     for (int i = 0; i < results.length; i++) {
@@ -415,6 +478,22 @@ private void test_the_cards_bar_formats_the_text() {
         Test.message("%s: %s", (!) bar.buttons[i].tooltip_text, f.editor_text());
         assert(f.editor_text() == results[i]);
         assert(!bar.buttons[i].focus_on_click);
+        if (i == 5) ws_web_link_dialog(f).force_close();
+    }
+    foreach (var text in new string[] { "    word", "**word**" }) {
+        f.set_text_and_select(text, 0, text.length);
+        bar.buttons[text.has_prefix(" ") ? 9 : 13].clicked();
+        assert(f.editor_text() == "word");
+    }
+    // Holder's own icons come with the app.
+    foreach (var button in bar.buttons) {
+        var name = (button.child as Gtk.Image)?.icon_name;
+        if (name == null || !((!) name).has_prefix("holder-")) continue;
+        try {
+            resources_lookup_data("/team/holder/Holder/icons/16x16/apps/%s.svg".printf((!) name), ResourceLookupFlags.NONE);
+        } catch (Error e) {
+            error("%s", e.message);
+        }
     }
     // Twice takes it off again, so the word stayed selected.
     f.set_text_and_select("word", 0, 4);
@@ -942,6 +1021,7 @@ internal void register_workspace_pane_tests() {
     av_add_test("/app_views/workspace/code_blocks_quick", test_typing_and_long_code_stay_quick);
     av_add_test("/app_views/workspace/code_blocks_closed", test_a_closed_card_is_not_coloured);
     av_add_test("/app_views/workspace/code_blocks_finding", test_finding_code_blocks_and_their_language);
+    av_add_test("/app_views/workspace/web_link", test_a_web_link_is_asked_for);
     av_add_test("/app_views/workspace/card_bar", test_the_cards_bar_formats_the_text);
     av_add_test("/app_views/workspace/dropped_images", test_dropped_images_are_inserted_at_their_mark);
     av_add_test("/app_views/workspace/card_details", test_card_details_open_beside_the_card);
