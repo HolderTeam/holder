@@ -368,6 +368,70 @@ private void test_code_is_changed_on_the_page() {
     f.close();
 }
 
+private void type_code(Fixture f, string text) {
+    f.view.code_button.clicked();
+    settle();
+    f.view.code_buffer.text = text;
+    f.view.back_button.clicked();
+    settle();
+}
+
+private void test_own_changes_are_not_asked_about() {
+    var f = new Fixture();
+    f.api.text = "About\nprint(1)\nprint(2)";
+    f.open();
+
+    // Never allowed, so writing it here isn't enough.
+    f.api.code = "print(5)";
+    type_code(f, "About\nprint(5)");
+    ((!) f.view.run_button).clicked();
+    settle();
+    f.answer("no");
+    assert(f.api.allowed_code == null);
+
+    f.api.allowed_code = "print(5)";
+    f.view.refresh();
+    settle();
+    f.api.code = "print(6)";
+    type_code(f, "About\nprint(6)");
+    assert(f.says("With the changes you made here.") && !f.says("The code has changed"));
+    ((!) f.view.run_button).clicked();
+    settle();
+    assert(f.view.asking == null && f.api.allowed_code == "print(6)" && f.view.stop_button != null);
+    f.api.end("finished");
+    assert(wait_for_condition(() => f.view.run_button != null));
+
+    // Changed here, and then somewhere else.
+    f.api.code = "print(7)";
+    type_code(f, "About\nprint(7)");
+    f.api.code = "print(8)";
+    ((!) f.view.run_button).clicked();
+    settle();
+    f.answer("no");
+    assert(f.api.allowed_code == "print(6)");
+
+    // Opening that version and typing more doesn't make it one's own.
+    f.api.text = "About\nprint(8)";
+    f.api.code = "print(8)\nprint(9)";
+    type_code(f, "About\nprint(8)\nprint(9)");
+    ((!) f.view.run_button).clicked();
+    settle();
+    f.answer("yes");
+    assert(f.api.allowed_code == "print(8)\nprint(9)");
+    f.api.end("finished");
+    assert(wait_for_condition(() => f.view.run_button != null));
+
+    // Something from elsewhere was merged in while it was saved.
+    f.api.merged = "\nprint(0)";
+    f.api.code = "print(3)\nprint(0)";
+    type_code(f, "About\nprint(3)");
+    ((!) f.view.run_button).clicked();
+    settle();
+    f.answer("no");
+    assert(f.api.allowed_code == "print(8)\nprint(9)");
+    f.close();
+}
+
 private void test_a_script_is_moved_to_the_trash() {
     var f = new Fixture();
     f.open();
@@ -452,6 +516,7 @@ int main(string[] args) {
     Test.add_func("/scripts/python", test_python_is_asked_for);
     Test.add_func("/scripts/new", test_a_script_is_made);
     Test.add_func("/scripts/code", test_code_is_changed_on_the_page);
+    Test.add_func("/scripts/own-changes", test_own_changes_are_not_asked_about);
     Test.add_func("/scripts/trash", test_a_script_is_moved_to_the_trash);
     Test.add_func("/scripts/followed", test_a_run_is_followed_from_elsewhere);
     Test.add_func("/scripts/problems", test_problems_are_said);

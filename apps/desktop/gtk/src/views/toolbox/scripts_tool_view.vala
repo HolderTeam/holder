@@ -27,6 +27,9 @@ public class ScriptsToolView : Object, IToolShellAdapter {
     private string? shown_script;
     private ScriptDetails? details;
     private CardDetail? editing; // as last saved
+    // The text of scripts that were allowed, and changed only here since. Their code needs no new question:
+    // who typed it has read it. By card, and only until Holder closes.
+    private Gee.HashMap<string, string> own_texts = new Gee.HashMap<string, string>();
     private string? shown_project;
     private string? shown_run;
 
@@ -241,7 +244,7 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             else if (last != null) when = "Last run %s.".printf(time_text(((!) last).started_at, false));
             var item = row(script.title, script.description == "" ? when : "%s\n%s".printf(script.description, when));
             item.subtitle_lines = 3;
-            if (script.permission != "allowed") {
+            if (script.permission != "allowed" && !own_texts.has_key(script.card_id)) {
                 var note = new Gtk.Label(script.permission == "changed" ? "Changed" : "Not allowed yet");
                 note.add_css_class("dim-label");
                 item.add_suffix(note);
@@ -327,14 +330,16 @@ public class ScriptsToolView : Object, IToolShellAdapter {
         if (found.code == null) {
             root.append(text("This script has no code yet. Press Show Code and write it between ```python and ```.", "dim-label"));
         } else {
-            if (script.permission == "changed")
+            if (script.permission == "changed" && !is_own(found))
                 root.append(text("The code has changed since you allowed it.", "dim-label"));
             root.append(running != null ? build_running((!) running) : build_run_button());
         }
 
         var here = new Adw.PreferencesGroup() { title = "On This Computer" };
-        if (script.permission == "allowed") {
-            var allowed = row("Allowed", "You allowed this version %s.".printf(time_text(found.allowed_at, false)));
+        if (script.permission == "allowed" || is_own(found)) {
+            var allowed = row("Allowed", script.permission == "allowed"
+                ? "You allowed this version %s.".printf(time_text(found.allowed_at, false))
+                : "With the changes you made here.");
             forbid_button = new Gtk.Button.with_label("Stop Allowing") { valign = Gtk.Align.CENTER };
             ((!) forbid_button).clicked.connect(on_forbid);
             allowed.add_suffix((!) forbid_button);
@@ -413,6 +418,9 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             // As it is at this moment, on whichever device it was written.
             var now = yield ((!) api).get_script((!) project, script.card_id);
             if (asked != generation) return;
+            if (is_own(now))
+                now = yield ((!) api).allow_script((!) project, script.card_id, (!) now.code);
+            if (asked != generation) return;
             if (now.script.permission != "allowed") {
                 show_script(now);
                 if (may_ask && now.code != null) ask_to_allow(now);
@@ -443,6 +451,7 @@ public class ScriptsToolView : Object, IToolShellAdapter {
         if (api == null || project == null || shown_script == null) return;
         var asked = ++generation;
         try {
+            own_texts.unset((!) shown_script);
             var now = yield ((!) api).forbid_script((!) project, (!) shown_script);
             if (asked == generation) show_script(now);
         } catch (Error e) {
@@ -494,6 +503,13 @@ public class ScriptsToolView : Object, IToolShellAdapter {
             if (asked != generation) return;
             clear();
             editing = card;
+            var known = details;
+            if (known != null && ((!) known).script.card_id == card.card_id
+                && ((!) known).script.permission == "allowed" && ((!) known).allowed_code != null
+                && card.content.contains((!) ((!) known).allowed_code))
+                own_texts.set(card.card_id, card.content);
+            else if (own_texts.get(card.card_id) != card.content)
+                own_texts.unset(card.card_id);
             fill(card);
             save_label.label = "Saved as you type.";
             discard_button.visible = false;
@@ -548,6 +564,13 @@ public class ScriptsToolView : Object, IToolShellAdapter {
         });
     }
 
+    // Allowed before, and everything that differs was typed here.
+    private bool is_own(ScriptDetails found) {
+        var text = own_texts.get(found.script.card_id);
+        return found.script.permission == "changed" && text != null && found.code != null
+            && ((!) text).contains((!) found.code);
+    }
+
     // False when something typed couldn't be saved.
     public async bool save_code() {
         if (autosave != 0) Source.remove(autosave);
@@ -567,6 +590,9 @@ public class ScriptsToolView : Object, IToolShellAdapter {
         try {
             var saved = yield ((!) api).save_script_card(card, title, text);
             saving = false;
+            // What was merged in from elsewhere has to be asked about.
+            if (saved.content != text) own_texts.unset(card.card_id);
+            else if (own_texts.has_key(card.card_id)) own_texts.set(card.card_id, text);
             if (editing == card) {
                 // With changes merged in from elsewhere and more typed since, the next save starts from the
                 // earlier version again, and so merges those changes once more.
