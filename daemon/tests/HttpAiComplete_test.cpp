@@ -336,7 +336,7 @@ TEST_CASE("Cloud lookups reserve the last request for the answer", "[http][proje
   http::response<http::string_body> res;
   int seq = 0;
   const auto out = run_post(req, res, server, db, nullptr, secrets.get(), nullptr, [&] {
-    return "run-" + std::to_string(++seq);
+    return "lookup-run-" + std::to_string(++seq);
   });
   INFO(res.body());
   REQUIRE(out.streamed);
