@@ -878,14 +878,19 @@ Page<IdentitySearchHit> search_identities(holder_context&, std::string, std::str
 std::vector<Link> list_identity_backlinks(holder_context&, std::string, std::string, bool) { return {}; }
 Page<Identity> list_identities(holder_context&, std::string, std::optional<std::string>, std::int32_t,
                                std::optional<std::string>) { return {}; }
+MyCommitAuthor get_my_commit_author(holder_context&, std::string, GetMyCommitAuthorPreview) { return {}; }
+MyCommitAuthor set_my_commit_author(holder_context&, std::string, const MyCommitAuthorChoice&) { return {}; }
 MyIdentity get_my_identity(holder_context&, std::string) { return {}; }
 MyIdentity set_my_identity(holder_context&, std::string, const MyIdentityChoice&) { return {}; }
 Identity set_preferred_name(holder_context&, std::string, std::string, const PreferredName&) { return {}; }
 Claim add_claim(holder_context&, std::string, const NewClaim&) { return {}; }
 Claim get_claim(holder_context&, std::string, std::string) { return {}; }
 Claim withdraw_claim(holder_context&, std::string, std::string) { return {}; }
+GitContributorPage list_git_contributors(holder_context&, std::string, std::int32_t, std::optional<std::string>) { return {}; }
 Page<GitAuthorObservation> list_git_authors(holder_context&, std::string, std::int32_t, std::optional<std::string>) { return {}; }
+GitAuthorReviewResult apply_git_author_review(holder_context&, std::string, const GitAuthorReview&) { return {}; }
 Claim confirm_git_author(holder_context&, std::string, const GitAuthorConfirmation&) { return {}; }
+Page<Claim> list_contributor_accounts(holder_context&, std::string, long long, std::int32_t, std::optional<std::string>) { return {}; }
 Page<Claim> list_git_author_claims(holder_context&, std::string, std::optional<std::string>, std::int32_t, std::optional<std::string>) { return {}; }
 GitAuthorResolution resolve_git_author(holder_context&, std::string, std::string, std::string, long long) { return {}; }
 Claim propose_identity_match(holder_context&, std::string, std::string, const IdentityMatchProposal&) { return {}; }

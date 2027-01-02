@@ -60,7 +60,7 @@ def call(transport):
 
 def test_my_identity_is_private_to_the_owner():
     contract = ContractView.model_validate(IR)
-    for name in ("get_my_identity", "set_my_identity"):
+    for name in ("get_my_identity", "set_my_identity", "get_my_commit_author", "set_my_commit_author"):
         operation = contract.operation(name)
         assert operation.authority is None
         assert operation.mcp is None
@@ -96,6 +96,68 @@ def test_my_identity(call, transport):
     assert call("get_my_identity") == unset
     assert call("get_claim", claim_id=claim["claim_id"]) == claim
     assert call("get_identity", identity_id=alice["identity_id"]) == alice
+
+
+def test_my_commit_author(call, transport):
+    project = call("get_project")
+    other = transport.create_project("Separate checkout")
+
+    def git(*args):
+        return subprocess.check_output(["git", "-C", project["root_path"], *args], text=True).strip()
+
+    def choose(preview):
+        return call("set_my_commit_author", choice={
+            "expected_revision": preview["revision"], "mode": preview["mode"],
+            "name": preview["name"], "email": preview["email"],
+        })
+
+    # No setup is needed for the first save. Private "me" is independent.
+    initial = call("get_my_commit_author")
+    assert initial["mode"] == "automatic" and initial["revision"] is None
+    alice = call("create_identity")["identity_id"]
+    me = call("set_my_identity", choice={"expected_identity_id": None, "identity_id": alice})
+    assert call("get_my_commit_author") == initial
+    before = call("list_git_authors")["items"]
+    assert before[0]["email"] == initial["email"]
+    head = git("rev-parse", "HEAD")
+    proposal = call("get_my_commit_author", preview="pseudonym")
+    assert proposal["email"].endswith("@holder.invalid")
+    assert call("get_my_commit_author") == initial
+    alias = choose(proposal)
+    assert alias["revision"] and alias == {**proposal, "revision": alias["revision"]}
+    assert call("get_my_commit_author") == alias
+    assert transport.call("get_my_commit_author", project_id=other)["revision"] is None
+    assert transport.call("get_my_commit_author", project_id=other, preview="pseudonym")["email"] != alias["email"]
+    assert git("rev-parse", "HEAD") == head
+    assert not call("list_git_author_claims")["items"]
+    refused("Conflict", call, "set_my_commit_author", choice={
+        "expected_revision": None, "mode": "anonymous", "name": "Holder", "email": "holder@localhost",
+    })
+    for bad_name, bad_email in (("Alice", "HOLDER@localhost"), ("A<lice", "a@example.org"),
+                                ("Alice", "x\ny@example.org"), (" ", "a@example.org"), ("Alice", "invalid")):
+        refused("InvalidArgument", call, "set_my_commit_author", choice={
+            "expected_revision": alias["revision"], "mode": "custom", "name": bad_name, "email": bad_email,
+        })
+    assert call("get_my_commit_author") == alias
+    call("create_card", card={"title": "Before linking", "content": "One"})
+    saved = git("rev-parse", "HEAD")
+    assert git("show", "-s", "--format=%an <%ae> %cn <%ce>") == " ".join(
+        [f"Contributor <{alias['email']}>"] * 2)
+    assert call("list_git_contributors")["items"][0]["state"] == "unknown"
+    call("confirm_git_author", confirmation={"identity_id": alice, "asserted_by": alice,
+                                             "name": alias["name"], "email": alias["email"]})
+    assert call("list_git_contributors")["items"][0]["identity_id"] == alice
+    custom = choose({**alias, "mode": "custom", "name": "A. Author", "email": "a@example.org"})
+    assert custom["source"] == "custom"
+    call("create_card", card={"title": "New credit", "content": "Two"})
+    assert git("show", "-s", "--format=%an <%ae>") == "A. Author <a@example.org>"
+    assert call("get_my_commit_author", preview="pseudonym")["email"] == alias["email"]
+    choose(call("get_my_commit_author", preview="anonymous"))
+    call("create_card", card={"title": "Anonymous", "content": "Three"})
+    assert call("list_git_contributors")["items"][0]["state"] == "fallback"
+    assert git("show", "-s", "--format=%ae", saved) == alias["email"]
+    assert call("list_git_authors")["items"][-len(before):] == before
+    assert call("get_my_identity") == me
 
 
 def test_names_and_paging(call):
@@ -899,6 +961,86 @@ def test_git_author_autosave_handover(call):
     assert page(cursor=before["next_cursor"])["entries"][0]["last_oid"] == older
 
 
+def test_git_contributors(transport, call):
+    root = call("get_project")["root_path"]
+    other = transport.create_project("Another history")
+    bob, namesake = (named(call, "Bob")["identity_id"] for _ in range(2))
+    boundary = 1700000000
+    shared = ("Editor", "desk@example.org")
+    personal = ("B Jones", "2+bob@users.noreply.github.com")
+
+    def git(*args, **env):
+        return subprocess.run(["git", "-C", root, *args], env={**os.environ, **env},
+                              text=True, check=True, capture_output=True).stdout.strip()
+
+    def commit(pair, when):
+        git("commit", "--allow-empty", "--no-gpg-sign", "-m", "Contribution",
+            GIT_AUTHOR_NAME=pair[0], GIT_AUTHOR_EMAIL=pair[1], GIT_AUTHOR_DATE=f"{when} +0000",
+            GIT_COMMITTER_NAME="Importer", GIT_COMMITTER_EMAIL="service@example.org")
+        return git("rev-parse", "HEAD")
+
+    def link(person, pair, validity=None):
+        return call("confirm_git_author", confirmation={
+            "identity_id": person, "name": pair[0], "email": pair[1], "validity": validity,
+        })["claim_id"]
+
+    mine = link(bob, personal)
+    link(bob, shared, {"kind": "until", "valid_until": boundary})
+    link(namesake, shared, {"kind": "from", "valid_from": boundary, "duration_seconds": None})
+    dispute = link(bob, shared, {"kind": "from", "valid_from": boundary + 1, "duration_seconds": 1})
+    commit(personal, boundary + 4)
+    commit(("Holder", "holder@localhost"), boundary - 5)
+    commit(("Visitor", "visitor@example.org"), boundary)
+    commit(shared, boundary + 1)
+    later = commit(shared, boundary)
+    earlier = commit(shared, boundary - 1)
+    head = commit(personal, boundary - 3)
+
+    page = call("list_git_contributors", limit=7)
+    assert page["head_oid"] == head and page["next_cursor"]
+    first, second, ambiguous, visitor, anonymous = page["items"]
+    assert first == {
+        "state": "resolved", "identity_id": bob, "display_name": "Bob",
+        "commit_count": 3, "first_authored_at": boundary - 3, "last_authored_at": boundary + 4,
+        "authors": [
+            {"name": personal[0], "email": personal[1], "commit_count": 2,
+             "example_oid": head, "example_authored_at": boundary - 3},
+            {"name": shared[0], "email": shared[1], "commit_count": 1,
+             "example_oid": earlier, "example_authored_at": boundary - 1},
+        ],
+    }
+    assert second["identity_id"] == namesake and second["display_name"] == "Bob"
+    assert second["authors"][0]["example_oid"] == later
+    assert [row["state"] for row in (ambiguous, visitor, anonymous)] == ["ambiguous", "unknown", "fallback"]
+    assert all(row["identity_id"] is None for row in (ambiguous, visitor, anonymous))
+    assert sum(row["commit_count"] for row in page["items"]) == 7
+
+    cursor = None
+    total = 0
+    while True:
+        part = call("list_git_contributors", limit=2, **({"cursor": cursor} if cursor else {}))
+        assert part["head_oid"] == head
+        total += sum(row["commit_count"] for row in part["items"])
+        cursor = part["next_cursor"]
+        if cursor is None:
+            break
+    assert total == int(git("rev-list", "--count", "HEAD"))
+    assert git("rev-parse", "HEAD") == head
+    cursor = page["next_cursor"]
+    refused("InvalidArgument", transport.call, "list_git_contributors", project_id=other, cursor=cursor)
+    refused("InvalidArgument", call, "list_git_contributors", cursor=call("list_git_authors", limit=1)["next_cursor"])
+    refused("InvalidArgument", call, "list_git_contributors", cursor="broken")
+    refused("InvalidArgument", call, "list_git_contributors", limit=201)
+    call("withdraw_claim", claim_id=dispute)
+    refused("InvalidArgument", call, "list_git_contributors", cursor=cursor)
+    call("withdraw_claim", claim_id=mine)
+    call("rebuild_project", request={"project_id": call("get_project")["project_id"]})
+    rows = call("list_git_contributors")["items"]
+    counts = {row["identity_id"]: row["commit_count"] for row in rows if row["identity_id"]}
+    assert counts == {bob: 1, namesake: 2}
+    assert all(row["state"] != "ambiguous" for row in rows)
+
+
 def test_git_author_observations(transport, call):
     project = call("get_project")
     other = transport.create_project("Another history")
@@ -957,6 +1099,38 @@ def test_a_git_author_that_is_not_utf8(transport, call):
                                              "email": first["items"][0]["email"]})
     older = next(row for row in call("list_project_history")["activities"] if row["oid"] == oid.decode())
     assert older["author"]["attribution"] == {"state": "resolved", "identity_id": person, "display_name": "Amélie"}
+
+
+def test_contributor_accounts(call, transport):
+    bob, other = named(call, "Bob"), named(call, "Bob")
+    github = {"kind": "account", "service": "github", "host": "github.com",
+              "identifier_type": "id", "identifier": "2"}
+
+    def claim(who, value, **fields):
+        return call("add_claim", claim={"subject": ref(who), "property": "account", "value": value, **fields})
+
+    one = claim(bob, github, validity={"kind": "from", "valid_from": 10, "duration_seconds": 10})
+    two = claim(other, github, validity={"kind": "until", "valid_until": 20})
+    login = claim(bob, {**github, "identifier_type": "login", "identifier": "bob"})
+    elsewhere = claim(bob, {**github, "host": "git.example.org"})
+    claim(bob, {"kind": "text", "text": "2"})
+    call("add_claim", claim={"subject": ref(other), "property": "other", "value": github})
+    foreign = transport.create_project("Separate account claims")
+    person = transport.call("create_identity", project_id=foreign)
+    transport.call("add_claim", project_id=foreign,
+                   claim={"subject": ref(person), "property": "account", "value": github})
+    page = call("list_contributor_accounts", as_of=10, limit=1)
+    cursor = page["next_cursor"]
+    assert cursor
+    refused("InvalidArgument", call, "list_contributor_accounts", as_of=20, cursor=cursor)
+    refused("InvalidArgument", transport.call, "list_contributor_accounts", project_id=foreign, as_of=10, cursor=cursor)
+    rest = call("list_contributor_accounts", as_of=10, cursor=cursor)
+    assert rest["next_cursor"] is None
+    assert page["items"] + rest["items"] == sorted([one, two, login, elsewhere], key=lambda row: row["claim_id"])
+    call("withdraw_claim", claim_id=login["claim_id"])
+    transport.call("rebuild_project", request={"project_id": bob["project_id"]})
+    assert call("list_contributor_accounts", as_of=20)["items"] == [elsewhere]
+    assert call("list_contributor_accounts", as_of=9)["items"] == sorted([two, elsewhere], key=lambda row: row["claim_id"])
 
 
 def test_git_author_associations(call, transport):
@@ -1021,6 +1195,75 @@ def test_git_author_associations(call, transport):
     assert call("get_claim", claim_id=github["claim_id"]) == {**github, "withdrawn": True}
     for claim in saved:
         assert call("get_claim", claim_id=claim["claim_id"]) == claim
+
+
+def test_git_author_review(call, transport):
+    project = call("get_project")
+    alice = named(call, "Alice")["identity_id"]
+    carol = named(call, "Carol")["identity_id"]
+    me = call("set_my_identity", choice={"expected_identity_id": None, "identity_id": alice})
+    credit = call("get_my_commit_author")
+    other = transport.create_project("Unrelated")
+    stranger = transport.call("create_identity", project_id=other)["identity_id"]
+    source = {"object_type": "card", "object_id": call("create_card", card={"title": "Evidence"})["card_id"]}
+    pair = {"name": "Editor", "email": "desk@example.org"}
+    later = {"name": "Robert", "email": "bob@example.org", "expected_claim_ids": []}
+
+    def head():
+        return call("list_git_contributors")["head_oid"]
+
+    def action(kind, ids=(), **fields):
+        return {"action": kind, "expected_head_oid": head(),
+                "authors": [{**pair, "expected_claim_ids": list(ids)}], **fields}
+
+    def apply(review):
+        return call("apply_git_author_review", review=review)["changes"]
+
+    def resolve(when):
+        return call("resolve_git_author", **pair, authored_at=when)
+
+    before = head()
+    first = action("link", new_name="Bob", asserted_by=alice, source=source)
+    first["authors"].append(later)
+    for bad, kind in (({"identity_id": carol}, "InvalidArgument"), ({"new_name": " "}, "InvalidArgument"),
+                      ({"asserted_by": stranger}, "NotFound"), ({"expected_head_oid": "stale"}, "Conflict"),
+                      ({"authors": [later, later]}, "InvalidArgument"),
+                      ({"authors": [later, {**later, "email": "HoLder@localhost"}]}, "InvalidArgument"),
+                      ({"authors": [later, {**later, "name": " "}]}, "InvalidArgument")):
+        refused(kind, call, "apply_git_author_review", review={**first, **bad})
+        assert head() == before
+    assert len(call("list_identities")["items"]) == 2
+    name_claim, original, second = apply(first)
+    bob = name_claim["subject"]["object_id"]
+    assert original["subject"] == second["subject"] == name_claim["subject"]
+    assert original["source"] == second["source"] == source
+    assert name_claim["asserted_by"] == original["asserted_by"] == alice
+    assert call("get_identity", identity_id=bob)["preferred_name_claim_id"] == name_claim["claim_id"]
+    assert subprocess.check_output(["git", "-C", project["root_path"], "rev-parse", "HEAD^"], text=True).strip() == before
+    refused("Conflict", call, "apply_git_author_review", review=first)
+    old_id = original["claim_id"]
+    # The current HEAD is insufficient when the reviewer omitted even an unrelated period.
+    refused("Conflict", call, "apply_git_author_review", review=action("link", identity_id=carol))
+    refused("Conflict", call, "apply_git_author_review",
+            review=action("withdraw", [old_id], previous_claim_id=second["claim_id"]))
+    overlap, = apply(action("link", [old_id], identity_id=carol,
+                            validity={"kind": "from", "valid_from": 10, "duration_seconds": None}))
+    assert resolve(9)["identity_id"] == bob
+    assert resolve(10)["state"] == "ambiguous"
+    ids = sorted([old_id, overlap["claim_id"]])
+    replace = action("correct", ids, previous_claim_id=old_id, identity_id=bob,
+                     validity={"kind": "until", "valid_until": 10})
+    refused("NotFound", call, "apply_git_author_review", review={**replace, "identity_id": stranger})
+    assert call("get_claim", claim_id=old_id) == original
+    withdrawn, replacement = apply(replace)
+    assert withdrawn == {**original, "withdrawn": True}
+    assert call("get_claim", claim_id=replacement["corrects"]) == withdrawn
+    assert resolve(9)["identity_id"] == bob and resolve(10)["identity_id"] == carol
+    remaining = sorted([replacement["claim_id"], overlap["claim_id"]])
+    gone, = apply(action("withdraw", remaining, previous_claim_id=overlap["claim_id"]))
+    assert gone["withdrawn"] and resolve(10)["state"] == "unknown"
+    assert call("get_my_identity") == me and call("get_my_commit_author") == credit
+    assert transport.call("list_git_author_claims", project_id=other)["items"] == []
 
 
 def test_git_author_periods_and_disputes(call):
@@ -1418,14 +1661,21 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
         history = transport.call("list_project_history", project_id=pid)["activities"]
         assert history and all("attribution" not in row["author"] for row in history)
         for op, fields in (("get_identity", {"identity_id": alice["identity_id"]}), ("list_identities", {}),
-                           ("get_my_identity", {}),
+                           ("get_my_identity", {}), ("get_my_commit_author", {}),
+                           ("set_my_commit_author", {"choice": {"expected_revision": None, "mode": "anonymous",
+                                                                "name": "Holder", "email": "holder@localhost"}}),
                            ("set_my_identity", {"choice": {"expected_identity_id": alice["identity_id"], "identity_id": None}}),
                            ("search_identities", {"q": "Alice"}),
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
-                           ("list_git_authors", {}), ("list_git_author_claims", {}),
+                           ("list_git_authors", {}), ("list_git_contributors", {}), ("list_git_author_claims", {}),
+                           ("list_contributor_accounts", {"as_of": 42}),
                            ("confirm_git_author", {"confirmation": {"identity_id": alice["identity_id"],
                                                                     "name": "A", "email": "a@example.org"}}),
+                           ("apply_git_author_review", {"review": {"action": "link", "expected_head_oid": "head",
+                                                                   "authors": [{"name": "A", "email": "a@example.org",
+                                                                                "expected_claim_ids": []}],
+                                                                   "identity_id": alice["identity_id"]}}),
                            ("resolve_git_author", {"name": "Holder", "email": "holder@localhost", "authored_at": 0}),
                            ("get_identity_group", {"identity_id": alice["identity_id"]}),
                            ("propose_identity_match", {"identity_id": alice["identity_id"], "proposal": {"other_id": "b"}}),

@@ -575,12 +575,24 @@ recorded name and email when citing a save. For a `mixed` card entry
 inspect each save's own attribution and author time. If attribution is
 absent, leave the contributor undecided.
 
+The owner's next Git author and local preference are private. MCP exposes
+neither `get_my_commit_author` nor `set_my_commit_author`. A published author
+claim says nothing about what the next save on another device will use.
+
+Use `list_git_contributors` to find who has contributed to this project's
+Git history. Each page groups commits by person or unresolved author.
+Follow `next_cursor` before reporting project totals. Keep anonymous saves
+separate and check current project access independently.
+
 Use `list_git_authors` to review the recorded author on each commit. Pass
 the original `name`, `email` and `authored_at` to `resolve_git_author`.
 Cite the commit ID and inspect the returned claim IDs with `get_claim`.
 Leave ambiguous and unknown authors unresolved. Use `list_git_author_claims`
 to check existing associations, including ones with a limited period.
-A Git author field or a matching login cannot prove account ownership.
+Use `list_contributor_accounts` for explicit account claims in this project
+at a given time. Compare IDs within the same service and host. These claims
+do not prove who signed a commit or who can sync. A Git author field or a
+matching login cannot prove account ownership.
 
 Use `list_identity_attributions` with a confirmed person's ID to find their
 works, or `list_resource_attributions` to find people on a work. Filter by
@@ -663,6 +675,10 @@ Use `withdraw_claim` on the decision or proposal to undo it. See the
 Use `confirm_git_author` only when the user has identified the exact
 author name, email and person. Include the period if the address was
 reused. Use `withdraw_claim` to retract a mistaken association.
+For several pairs or a correction, show the affected commits, dates and
+competing evidence before asking the user to confirm. Only then use
+[`apply_git_author_review`](../../contract/interface/identities/README.md#confirming-a-contributor-review).
+A conflict requires a fresh review and confirmation.
 See the [Git author example](../../core/docs/identities.md#who-wrote-a-git-commit).
 
 Only attribute a work to a person the user has

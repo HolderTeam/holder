@@ -24,12 +24,14 @@ struct Contributors {
 
 Contributors list_contributors(GitHubClient& client, const std::string& repository);
 
-// Keys Holder added for accounts that can't push any more, so their devices can still sync though
-// their people can't. Leaves out any account GitHub couldn't answer for, and keys added by hand.
-std::vector<holder::contract::DeviceKeyOwner> devices_still_syncing(
-    GitHubClient& client,
-    const std::string& repository
-);
+struct DeviceAccess {
+  // Only current keys titled for an account. A local record can outlive its key.
+  std::vector<holder::contract::DeviceKeyOwner> approved;
+  // The subset whose accounts GitHub confirms can no longer push.
+  std::vector<holder::contract::DeviceKeyOwner> still_syncing;
+};
+
+DeviceAccess list_device_access(GitHubClient& client, const std::string& repository);
 
 enum class InviteOutcome {
   Invited,

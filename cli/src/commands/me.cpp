@@ -1,11 +1,13 @@
 #include "commands/Commands.h"
 
-#include "commands/Support.h"
+#include "commands/People.h"
+#include "identity/Uuid.h"
 
 #include <iostream>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace holder::cli {
@@ -21,32 +23,63 @@ constexpr const char* usage =
     "  holderctl me clear      Forget the private choice\n"
     "  holderctl me link       Link a recorded Git author to your person\n"
     "  holderctl me unlink     Withdraw one of your own Git author links\n"
+    "  holderctl me author [--json]  Preview Git credit for your next save here\n"
+    "  holderctl me author choose    Choose future credit for this checkout\n"
+    "  holderctl me author link      Share a claim for the previewed author\n"
     "Linking shares a claim with the project. It never changes Git settings or commits.\n";
 
-std::string ask(const std::string& prompt) {
-  std::cout << prompt << std::flush;
-  std::string answer;
-  if (!std::getline(std::cin, answer)) return {};
-  return trim_ascii_whitespace(answer);
-}
-
-bool confirm(const std::string& prompt) {
-  return ask(prompt + " Type yes to confirm, or press Return to cancel. ") == "yes";
-}
+using people::ask;
+using people::confirm;
 
 std::string pair_text(const Json& author) {
   return author.at("name").get<std::string>() + " <" + author.at("email").get<std::string>() + ">";
 }
 
-enum class List { People, Authors, Links };
+// A claim can contain arbitrary author text. Offer only Holder's random addresses.
+bool is_pseudonym(std::string_view pair) {
+  constexpr std::string_view prefix = "Contributor <";
+  constexpr std::string_view suffix = "@holder.invalid>";
+  if (!pair.starts_with(prefix) || !pair.ends_with(suffix)) return false;
+  const auto id = pair.substr(prefix.size(), pair.size() - prefix.size() - suffix.size());
+  return identity::is_valid_uuid(id) && id[14] == '4';
+}
 
-struct Project {
-  const holder::core::Paths& paths;
-  std::string base;
+enum class List { Authors, Links, Pseudonyms };
 
-  Json request(Verb method, const std::string& path, const Json& body = Json::object()) const {
-    return card_api_request(paths, method, base + path, body).at("data");
-  }
+void show_credit(const Json& credit) {
+  const auto mode = json_string(credit, "mode");
+  const auto source = json_string(credit, "source");
+  std::cout << "Next save on this device (" << mode << "): " << printable(pair_text(credit))
+            << '\n';
+  if (source == "host")
+    std::cout << "Signed-in account address with your Git name if set.\n";
+  else if (source == "git")
+    std::cout << "From Git's configured name and email.\n";
+  else if (source == "github")
+    std::cout << "Your GitHub login and no-reply address identify your account.\n";
+  else if (source == "pseudonym")
+    std::cout << "A random address for this project. Saves using it can be linked together.\n";
+  else if (source == "custom")
+    std::cout << "The exact name and address you chose, even when signed out.\n";
+  else if (source == "invalid")
+    std::cout << "Unreadable preference. Using the shared anonymous author.\n";
+  else if (source == "unavailable")
+    std::cout << "The chosen account, remote or Git settings changed or are unavailable. "
+                 "Using the shared anonymous author.\n";
+  else if (mode == "automatic")
+    std::cout << "No usable account or Git settings. Using the shared anonymous author.\n";
+  else
+    std::cout << "Shared anonymous author. This pair cannot identify one person.\n";
+  if (mode == "automatic")
+    std::cout << "Automatic credit may change with your account, remote or Git settings.\n";
+  else if (mode == "git" || mode == "github")
+    std::cout << "If the exact pair becomes unavailable, saves use Holder <holder@localhost>.\n";
+  std::cout
+      << "Anyone with Git history can read the author and committer, even in an encrypted project.\n";
+}
+
+struct Project : people::Project {
+  using people::Project::Project;
 
   std::optional<Json> create_person() const {
     const auto name = ask("Name to share with this project (Return to cancel): ");
@@ -73,10 +106,9 @@ struct Project {
 
   // Numbers apply to this page only. Never resolve a choice by a possibly shared name.
   std::optional<Json> select(List list, const std::string& id) const {
-    const std::string path = list == List::People    ? "/identities?limit=10"
-                             : list == List::Authors ? "/git-authors?limit=100"
-                                                     : "/git-authors/claims?limit=20&identity_id=" +
-                                                           url_encode_component(id);
+    const std::string path = list == List::Authors ? "/git-authors?limit=100"
+                                                   : "/git-authors/claims?limit=20&identity_id=" +
+                                                         url_encode_component(id);
     std::set<std::string> shown;
     std::string cursor;
     for (;;) {
@@ -84,40 +116,40 @@ struct Project {
       std::vector<Json> choices;
       for (const auto& item : page.at("items")) {
         std::string text;
-        if (list == List::People) {
-          text = identity_label(paths, base, item);
-        } else if (list == List::Authors) {
+        if (list == List::Authors) {
           const auto pair = pair_text(item);
           if (!shown.insert(pair).second) continue;
           text = printable(pair) + "  " + json_string(item, "oid");
         } else {
           // Offer only the sort of self-attributed, all-time link made below.
           if (item.at("asserted_by") != id || !item.at("validity").is_null()) continue;
-          text = printable(json_string(item.at("value"), "text")) + "  " +
-                 json_string(item, "claim_id");
+          const auto pair = json_string(item.at("value"), "text");
+          if (list == List::Pseudonyms && !is_pseudonym(pair)) continue;
+          text = printable(pair) + "  " + json_string(item, "claim_id");
         }
         choices.push_back(item);
         std::cout << choices.size() << "  " << text << '\n';
       }
 
       const auto next = json_string(page, "next_cursor");
-      if (choices.empty() && list != List::People) {
+      if (choices.empty()) {
         // A page of repeated saves or other people's claims needs no decision.
         if (!next.empty()) {
           cursor = "&cursor=" + url_encode_component(next);
           continue;
         }
-        std::cout
-            << (list == List::Links ? "No more links to withdraw.\n" : "No more Git authors.\n");
+        if (list == List::Pseudonyms)
+          std::cout << "No more shared pseudonyms for this person.\n";
+        else
+          std::cout
+              << (list == List::Links ? "No more links to withdraw.\n" : "No more Git authors.\n");
         return {};
       }
       std::string prompt = choices.empty() ? "" : "Enter a number, ";
-      if (list == List::People) prompt += "'new' to create a person, ";
       if (!next.empty()) prompt += "'more' for the next page, ";
       for (;;) {
         const auto answer = ask(prompt + "or Return to cancel: ");
         if (answer.empty()) return {};
-        if (list == List::People && answer == "new") return create_person();
         if (!next.empty() && answer == "more") break;
         for (std::size_t i = 0; i < choices.size(); ++i)
           if (answer == std::to_string(i + 1)) return std::make_optional(choices[i]);
@@ -150,10 +182,92 @@ struct Project {
     }
   }
 
-  void link(const std::string& id) const {
-    std::cout << "Choose a name and address only you used. Each pair shows one commit ID.\n";
-    const auto selected = select(List::Authors, id);
-    if (!selected) return;
+  void choose_author(const Json& current) const {
+    const auto mode = ask(
+        "Choose how Holder will credit future saves in this checkout.\n"
+        "  pseudonym   Use a random project address\n"
+        "  reuse       Use a pseudonym you linked in this project on another device\n"
+        "  anonymous   Use Holder <holder@localhost>\n"
+        "  custom      Enter a fixed name and address\n"
+        "  git         Use the current Git name and email\n"
+        "  github      Use your GitHub login and no-reply address\n"
+        "  automatic   Follow the signed-in account, then Git, then anonymous\n"
+        "Enter a choice or press Return to cancel: "
+    );
+    if (mode.empty()) return;
+    Json next;
+    std::optional<Json> reuse;
+    if (mode == "custom" || mode == "reuse") {
+      std::string name, email;
+      if (mode == "custom") {
+        name = ask("Name (Return to cancel): ");
+        if (name.empty()) return;
+        email = ask("Address (Return to cancel): ");
+        if (email.empty()) return;
+      } else {
+        const auto me = request(Verb::get, "/my-identity");
+        if (!me.at("available").get<bool>())
+          throw CliError("identity_unavailable", "Choose a person or wait for sync first.");
+        const auto id = json_string(me, "identity_id");
+        std::cout << "Pseudonyms linked to "
+                  << identity_label(
+                         paths,
+                         base,
+                         request(Verb::get, "/identities/" + url_encode_component(id))
+                     )
+                  << "\nOnly reuse an address you recognise as yours. Anyone can make a claim.\n";
+        reuse = select(List::Pseudonyms, id);
+        if (!reuse) return;
+        const auto pair = json_string(reuse->at("value"), "text");
+        name = "Contributor";
+        email = pair.substr(name.size() + 2, pair.size() - name.size() - 3);
+      }
+      next = {{"mode", "custom"}, {"source", "custom"}, {"name", name}, {"email", email}};
+    } else {
+      if (mode != "automatic" && mode != "git" && mode != "github" && mode != "pseudonym" &&
+          mode != "anonymous")
+        throw CliError("invalid_usage", "Enter one of the listed choices.", {}, "", 2);
+      next = request(Verb::get, "/my-commit-author?preview=" + mode);
+      if (next.at("revision") != current.at("revision"))
+        throw CliError("conflict", "Your preference changed. Preview it again.");
+      if (next.at("source") == "unavailable")
+        throw CliError("author_unavailable", "That source is unavailable here. No change saved.");
+    }
+    if (printable(pair_text(next)) != pair_text(next))
+      throw CliError("invalid_author", "This Git author contains control characters.");
+    std::cout << "Proposed change\n";
+    show_credit(next);
+    if (!confirm("Use this for future saves here? Earlier commits and claims stay unchanged."))
+      return;
+    if (reuse) {
+      check_choice(json_string(*reuse, "asserted_by"));
+      const auto claim = "/claims/" + url_encode_component(json_string(*reuse, "claim_id"));
+      if (request(Verb::get, claim) != *reuse)
+        throw CliError("conflict", "The shared claim changed. Review it again.");
+    }
+    request(
+        Verb::put,
+        "/my-commit-author",
+        {{"expected_revision", current.at("revision")},
+         {"mode", next.at("mode")},
+         {"name", next.at("name")},
+         {"email", next.at("email")}}
+    );
+    std::cout << "Saved privately in this checkout. No claim was shared.\n";
+    if (next.at("email") != "holder@localhost" && !reuse)
+      std::cout << "To link this exact pair to your person, use holderctl me author link.\n";
+  }
+
+  void link(const std::string& id, bool future = false) const {
+    std::optional<Json> selected;
+    if (future) {
+      selected = request(Verb::get, "/my-commit-author");
+      show_credit(*selected);
+    } else {
+      std::cout << "Choose a name and address only you used. Each pair shows one commit ID.\n";
+      selected = select(List::Authors, id);
+      if (!selected) return;
+    }
     const auto pair = pair_text(*selected);
     if (printable(pair) != pair)
       throw CliError("invalid_author", "This Git author contains control characters.");
@@ -161,8 +275,9 @@ struct Project {
     const auto email = json_string(*selected, "email");
     const auto result = request(
         Verb::get,
-        "/git-authors/resolve?name=" + url_encode_component(name) + "&email=" +
-            url_encode_component(email) + "&authored_at=" + selected->at("authored_at").dump()
+        "/git-authors/resolve?name=" + url_encode_component(name) +
+            "&email=" + url_encode_component(email) + "&authored_at=" +
+            (future ? std::to_string(now_epoch_seconds()) : selected->at("authored_at").dump())
     );
     if (result.at("reason") == "holder_fallback" || result.at("reason") == "invalid_author")
       throw CliError(
@@ -175,11 +290,17 @@ struct Project {
           "Several people match this author. Review the claims first."
       );
     if (result.at("identity_id") == id) {
-      std::cout << "This commit is already linked to you.\n";
+      std::cout
+          << (future ? "This author is already linked to you.\n"
+                     : "This commit is already linked to you.\n");
       return;
     }
     if (result.at("reason") != "no_matching_claim")
-      throw CliError("existing_author", "This commit is already linked to someone else.");
+      throw CliError(
+          "existing_author",
+          future ? "This author is already linked to someone else."
+                 : "This commit is already linked to someone else."
+      );
 
     if (!confirm("Share a claim in your name for all past and future commits by " + pair + "?"))
       return;
@@ -190,6 +311,8 @@ struct Project {
           "This author has an existing claim. Review the person and dates first."
       );
     check_choice(id);
+    if (future && request(Verb::get, "/my-commit-author") != *selected)
+      throw CliError("conflict", "Your next Git author changed. Preview it again.");
     const auto claim = request(
         Verb::post,
         "/git-authors/claims",
@@ -217,16 +340,34 @@ struct Project {
 
 int command_me(const holder::core::Paths& paths, int argc, char* argv[]) {
   const std::string action = argc > 2 ? argv[2] : "";
-  if (action == "--help" || action == "-h") {
+  const bool author = action == "author";
+  const std::string sub = author && argc > 3 ? argv[3] : "";
+  if (action == "--help" || action == "-h" || sub == "--help" || sub == "-h") {
     std::cout << usage;
     return 0;
   }
-  if (argc > 3 || (!action.empty() && action != "--json" && action != "choose" &&
-                   action != "clear" && action != "link" && action != "unlink"))
+  if (author ? (argc > 4 || (!sub.empty() && sub != "--json" && sub != "choose" && sub != "link"))
+             : (argc > 3 || (!action.empty() && action != "--json" && action != "choose" &&
+                             action != "clear" && action != "link" && action != "unlink")))
     throw CliError("invalid_usage", usage, {}, "", 2);
 
   const auto project_id = read_current_project_id(paths);
-  const Project project{paths, "/projects/" + url_encode_component(project_id)};
+  const Project project{paths, project_id};
+  if (author && sub != "link") {
+    const auto result = card_api_request(paths, Verb::get, project.base + "/my-commit-author");
+    if (sub == "--json") {
+      std::cout << result.dump() << '\n';
+      return 0;
+    }
+    std::cout << "Project " << printable(json_string(project.request(Verb::get, ""), "name"))
+              << "  " << printable(project_id) << '\n';
+    show_credit(result.at("data"));
+    if (sub == "choose")
+      project.choose_author(result.at("data"));
+    else
+      std::cout << "Use holderctl me author choose to change future credit.\n";
+    return 0;
+  }
   const auto response = card_api_request(paths, Verb::get, project.base + "/my-identity");
   if (action == "--json") {
     std::cout << response.dump() << '\n';
@@ -253,6 +394,7 @@ int command_me(const holder::core::Paths& paths, int argc, char* argv[]) {
 
   if (action.empty()) {
     if (id.empty()) std::cout << "Use holderctl me choose to pick a person.\n";
+    std::cout << "To see Git credit for your next save, use holderctl me author.\n";
     return 0;
   }
   if (action == "clear") {
@@ -268,20 +410,25 @@ int command_me(const holder::core::Paths& paths, int argc, char* argv[]) {
     if (!id.empty() && !available && !confirm("Replace your choice before it has synced?"))
       return 0;
     std::cout << "Who are you in this project?\n";
-    const auto person = project.select(List::People, id);
-    if (!person) return 0;
+    auto selected = project.pick_person();
+    if (selected.choice == Project::Choice::Cancel) return 0;
+    if (selected.choice == Project::Choice::New) {
+      const auto created = project.create_person();
+      if (!created) return 0;
+      selected.id = json_string(*created, "identity_id");
+    }
     project.request(
         Verb::put,
         "/my-identity",
-        {{"expected_identity_id", old}, {"identity_id", person->at("identity_id")}}
+        {{"expected_identity_id", old}, {"identity_id", selected.id}}
     );
     std::cout
         << "Remembered privately. To review and share Git author details, use holderctl me link.\n";
   } else {
     if (!available)
       throw CliError("identity_unavailable", "Choose a person or wait for sync first.");
-    if (action == "link")
-      project.link(id);
+    if (action == "link" || author)
+      project.link(id, author);
     else
       project.unlink(id);
   }

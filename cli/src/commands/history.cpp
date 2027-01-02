@@ -34,11 +34,13 @@ struct HistoryOptions {
   std::optional<std::string> limit;
   std::optional<std::string> cursor;
   std::optional<std::string> kind;
+  std::optional<std::string> person;
 };
 
 std::string history_usage() {
   return "Usage:\n"
-         "  holderctl history [CARD] [--limit N] [--cursor OID] [--kind KIND] [--json]\n"
+         "  holderctl history [CARD] [--limit N] [--cursor OID] [--kind KIND] [--person ID] [--json]\n"
+         "  --person filters each page of project history by resolved Identity ID.\n"
          "  holderctl history show CARD REVISION [--json]\n"
          "  holderctl history diff CARD REVISION [REVISION] [--json]\n"
          "  holderctl history restore CARD REVISION [--json]";
@@ -53,7 +55,7 @@ HistoryOptions parse_history_options(int argc, char* argv[]) {
       options.json_output = true;
     } else if (arg == "--help" || arg == "-h") {
       options.help = true;
-    } else if (arg == "--limit" || arg == "--cursor" || arg == "--kind") {
+    } else if (arg == "--limit" || arg == "--cursor" || arg == "--kind" || arg == "--person") {
       if (i + 1 >= argc) throw std::runtime_error(history_usage());
       const std::string value = argv[++i];
       if (value.empty() || value.rfind("--", 0) == 0) {
@@ -63,6 +65,8 @@ HistoryOptions parse_history_options(int argc, char* argv[]) {
         options.limit = value;
       else if (arg == "--cursor")
         options.cursor = value;
+      else if (arg == "--person")
+        options.person = value;
       else
         options.kind = value;
     } else if (arg.rfind("--", 0) == 0) {
@@ -83,7 +87,7 @@ HistoryOptions parse_history_options(int argc, char* argv[]) {
                               (positional.size() == 3 || positional.size() == 4)) ||
                              (options.action != HistoryAction::Diff && positional.size() == 3);
     if (!valid_count || options.limit.has_value() || options.cursor.has_value() ||
-        options.kind.has_value()) {
+        options.kind.has_value() || options.person.has_value()) {
       throw std::runtime_error(history_usage());
     }
     options.card_reference = positional.at(1);
@@ -93,6 +97,8 @@ HistoryOptions parse_history_options(int argc, char* argv[]) {
 
   if (positional.size() > 1) throw std::runtime_error(history_usage());
   if (!positional.empty()) options.card_reference = positional.front();
+  if (options.card_reference && options.person)
+    throw std::runtime_error("--person is available only for project history.");
   if (options.card_reference.has_value() && options.kind.has_value()) {
     throw std::runtime_error("--kind is available only for project history.");
   }
@@ -175,10 +181,26 @@ std::string author_label(const nlohmann::json& author) {
   return display + " [Git " + recorded + "]";
 }
 
-void print_project_history(const nlohmann::json& data) {
+// Use Core's verdict for the exact commit. Keep the page's original continuation
+// even when none of its authors match. Missing attribution cannot answer this query.
+void filter_person(nlohmann::json& data, const std::string& id) {
+  auto& activities = data.at("activities").get_ref<nlohmann::json::array_t&>();
+  std::erase_if(activities, [&](const nlohmann::json& row) {
+    const auto& author = row.at("author");
+    const auto match = author.find("attribution");
+    if (match == author.end() || match->is_null())
+      throw CliError(
+          "attribution_unavailable",
+          "This history page has no contributor information."
+      );
+    return json_string(*match, "state") != "resolved" || json_string(*match, "identity_id") != id;
+  });
+}
+
+void print_project_history(const nlohmann::json& data, bool filtered) {
   const auto& activities = data.at("activities");
   if (activities.empty()) {
-    std::cout << "No project history.\n";
+    std::cout << (filtered ? "No matching commits on this page.\n" : "No project history.\n");
     print_continuation(data);
     return;
   }
@@ -309,7 +331,8 @@ int command_history(const holder::core::Paths& paths, int argc, char* argv[]) {
       method = boost::beast::http::verb::post;
     }
 
-    const auto payload = history_api_request(paths, method, target);
+    auto payload = history_api_request(paths, method, target);
+    if (options.person) filter_person(payload.at("data"), *options.person);
     if (options.json_output) {
       std::cout << payload.dump(2) << "\n";
       return 0;
@@ -325,7 +348,7 @@ int command_history(const holder::core::Paths& paths, int argc, char* argv[]) {
     else if (card_id.has_value())
       print_card_history(data);
     else
-      print_project_history(data);
+      print_project_history(data, options.person.has_value());
     return 0;
   } catch (const CliError&) {
     throw;

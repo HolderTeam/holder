@@ -1,6 +1,15 @@
 // Generated from contract/interface by compiler. Do not edit; run make -C contract update.
 package team.holder.android.contract
 
+enum class GetMyCommitAuthorPreview(val value: String) {
+    CURRENT("current"),
+    AUTOMATIC("automatic"),
+    ANONYMOUS("anonymous"),
+    GIT("git"),
+    GITHUB("github"),
+    PSEUDONYM("pseudonym"),
+}
+
 enum class ListClaimsObjectType(val value: String) {
     IDENTITY("identity"),
     CARD("card"),
@@ -26,6 +35,28 @@ enum class ListIdentityAttributionsRole(val value: String) {
     SENDER("sender"),
     RECIPIENT("recipient"),
     DEPICTED_PERSON("depicted_person"),
+}
+
+/** The selected or previewed policy. Automatic follows the host account then Git settings. */
+enum class MyCommitAuthorMode(val value: String) {
+    AUTOMATIC("automatic"),
+    ANONYMOUS("anonymous"),
+    GIT("git"),
+    GITHUB("github"),
+    CUSTOM("custom"),
+    PSEUDONYM("pseudonym"),
+}
+
+/** Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback. */
+enum class MyCommitAuthorSource(val value: String) {
+    HOST("host"),
+    GIT("git"),
+    GITHUB("github"),
+    CUSTOM("custom"),
+    PSEUDONYM("pseudonym"),
+    ANONYMOUS("anonymous"),
+    UNAVAILABLE("unavailable"),
+    INVALID("invalid"),
 }
 
 /** The kind of object being referenced. */
@@ -67,6 +98,15 @@ enum class ClaimUntilKind(val value: String) {
     UNTIL("until"),
 }
 
+/** Fallback and invalid authors are never assigned to people. Ambiguous means competing claims. */
+enum class GitContributorState(val value: String) {
+    RESOLVED("resolved"),
+    AMBIGUOUS("ambiguous"),
+    UNKNOWN("unknown"),
+    FALLBACK("fallback"),
+    INVALID("invalid"),
+}
+
 /** Resolved only for exactly one distinct Identity with applicable claims. */
 enum class GitAuthorResolutionState(val value: String) {
     RESOLVED("resolved"),
@@ -89,6 +129,23 @@ enum class IdentityMatchState(val value: String) {
     CONFIRMED("confirmed"),
     DECLINED("declined"),
     DISPUTED("disputed"),
+}
+
+/** Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+enum class MyCommitAuthorChoiceMode(val value: String) {
+    AUTOMATIC("automatic"),
+    ANONYMOUS("anonymous"),
+    GIT("git"),
+    GITHUB("github"),
+    CUSTOM("custom"),
+    PSEUDONYM("pseudonym"),
+}
+
+/** Correct and withdraw operate on one pair and require previous_claim_id. */
+enum class GitAuthorReviewAction(val value: String) {
+    LINK("link"),
+    CORRECT("correct"),
+    WITHDRAW("withdraw"),
 }
 
 /** Confirm or decline the proposed association. */
@@ -117,6 +174,22 @@ data class MyIdentity(
     val identityId: String? = null,
     /** True when the chosen person is present here and can be cited in a claim. */
     val available: Boolean,
+)
+
+/** The Git author and committer for the next Holder save on this device, or a preview. */
+data class MyCommitAuthor(
+    /** The project whose local Git checkout supplied the settings. */
+    val projectId: String,
+    /** Current private preference revision. Null until the first choice, even for previews. */
+    val revision: String? = null,
+    /** The selected or previewed policy. Automatic follows the host account then Git settings. */
+    val mode: MyCommitAuthorMode,
+    /** Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback. */
+    val source: MyCommitAuthorSource,
+    /** Name visible to everyone with Git history, even for encrypted projects. */
+    val name: String,
+    /** Address visible alongside the name. A no-reply address can identify an account. */
+    val email: String,
 )
 
 /** A person a project refers to, whether or not they use Holder. */
@@ -325,6 +398,54 @@ data class GitAuthorObservation(
     val authoredAt: Long,
 )
 
+/** One exact Git author pair in a contributor's share of this page. */
+data class GitContributorAuthor(
+    /** Recorded Git name. */
+    val name: String,
+    /** Recorded Git address. */
+    val email: String,
+    /** Commits attributed to this group under this pair on this page. */
+    val commitCount: Long,
+    /** First commit seen for the pair in this group, in Git walk order. */
+    val exampleOid: String,
+    /** Use this author time with resolve_git_author to check the example. */
+    val exampleAuthoredAt: Long,
+)
+
+/** One project person or one unresolved pair with a particular attribution state. */
+data class GitContributor(
+    /** Fallback and invalid authors are never assigned to people. Ambiguous means competing claims. */
+    val state: GitContributorState,
+    /** The project person for a resolved group. All other groups have no person. */
+    val identityId: String? = null,
+    /** Current preferred name, if available. Names are never grouping keys. */
+    val displayName: String? = null,
+    /** Number of commits in this group on this page, including merges. */
+    val commitCount: Long,
+    /** Earliest author time in this group on this page. */
+    val firstAuthoredAt: Long,
+    /** Latest author time in this group on this page. */
+    val lastAuthoredAt: Long,
+    /** Exact author pairs in order of first appearance in this group. */
+    val authors: List<GitContributorAuthor>,
+)
+
+/** A bounded portion of the contributor directory, grouped after resolving individual commits. */
+data class GitContributorPage(
+    /** Project HEAD for this walk, null for an empty repository. */
+    val headOid: String? = null,
+    /** Groups in order of first appearance. A group may continue on another page. */
+    val items: List<GitContributor>,
+    /** Resume at the same HEAD. Restart from the first page if the project changed. */
+    val nextCursor: String? = null,
+)
+
+/** The project records changed in the single review commit. */
+data class GitAuthorReviewResult(
+    /** Withdrawn original, new preferred name and new associations, as applicable. */
+    val changes: List<Claim>,
+)
+
 /** Which project person, if any, the evidence identifies at the given author time. */
 data class GitAuthorResolution(
     /** Resolved only for exactly one distinct Identity with applicable claims. */
@@ -373,6 +494,18 @@ data class MyIdentityChoice(
     val identityId: String? = null,
 )
 
+/** Confirm an exact preview or provide a custom pair. This never publishes an attribution claim. */
+data class MyCommitAuthorChoice(
+    /** Revision read before choosing. Null if no preference was saved. */
+    val expectedRevision: String? = null,
+    /** Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit. */
+    val mode: MyCommitAuthorChoiceMode,
+    /** Exact Git name to accept. */
+    val name: String,
+    /** Exact address to accept. Holder's fallback is reserved for anonymous or automatic credit. */
+    val email: String,
+)
+
 /** Select a display name only if the previous choice is still current. */
 data class PreferredName(
     /** The preferred claim ID last read, or null if none was chosen. */
@@ -413,6 +546,38 @@ data class GitAuthorConfirmation(
     val source: ClaimReference? = null,
     /** Who confirmed this association, if known. */
     val assertedBy: String? = null,
+)
+
+/** One recorded author pair and all live claims seen during review, including other periods. */
+data class ReviewedGitAuthor(
+    /** Exact name from list_git_authors. */
+    val name: String,
+    /** Exact address from the same commit. */
+    val email: String,
+    /** All live git_author claim IDs for this pair in claim ID order, empty for an unlinked pair. */
+    val expectedClaimIds: List<String>,
+)
+
+/** One confirmed review. Apply all links, any new person and any withdrawal together. */
+data class GitAuthorReview(
+    /** Correct and withdraw operate on one pair and require previous_claim_id. */
+    val action: GitAuthorReviewAction,
+    /** Project HEAD from list_git_contributors when the affected commits were reviewed. */
+    val expectedHeadOid: String,
+    /** Distinct author pairs. A link can credit several pairs to the same person. */
+    val authors: List<ReviewedGitAuthor>,
+    /** Withdraw this association. A replacement cites it in corrects and keeps the exact pair. */
+    val previousClaimId: String? = null,
+    /** Credit this existing project person. For a new person supply new_name instead. */
+    val identityId: String? = null,
+    /** Create a person with this preferred name as part of the confirmed change. */
+    val newName: String? = null,
+    /** Period for the new links, from an inclusive start to an exclusive end. */
+    val validity: ClaimValidity? = null,
+    /** Reviewer to cite on the new assertions, only with explicit consent. */
+    val assertedBy: String? = null,
+    /** Optional evidence to cite on the new Git author claims. */
+    val source: ClaimReference? = null,
 )
 
 /** Ask whether two existing records in this project describe the same person. */
@@ -486,6 +651,28 @@ object Identities {
         projectId: String,
         choice: MyIdentityChoice,
     ): MyIdentity
+
+    /**
+     * Show the next save's public Git fields privately, without changing any settings.
+     * Preview a different policy before choosing it. A pseudonym preview proposes a random
+     * address if this checkout has none. A custom choice supplies both fields directly.
+     */
+    external fun getMyCommitAuthor(
+        contextHandle: Long,
+        projectId: String,
+        preview: GetMyCommitAuthorPreview = GetMyCommitAuthorPreview.CURRENT,
+    ): MyCommitAuthor
+
+    /**
+     * Choose future Git credit in this checkout only. No commit, shared claim or access change.
+     * A stale revision or changed preview is a conflict. Automatic may disclose a different
+     * name or address as accounts, remotes or Git configuration change.
+     */
+    external fun setMyCommitAuthor(
+        contextHandle: Long,
+        projectId: String,
+        choice: MyCommitAuthorChoice,
+    ): MyCommitAuthor
 
     /**
      * Create an unnamed person in this project.
@@ -632,6 +819,18 @@ object Identities {
     ): Page<GitAuthorObservation>
 
     /**
+     * Group a page of local commits by contributor, resolving every pair at its own author time.
+     * Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+     * people and by state, name and email otherwise. Counts and date ranges cover this page only.
+     */
+    external fun listGitContributors(
+        contextHandle: Long,
+        projectId: String,
+        limit: Int = 200,
+        cursor: String? = null,
+    ): GitContributorPage
+
+    /**
      * Record the user's explicit Git author association. This creates a git_author text claim on the person.
      * Use the exact name and email from list_git_authors. Both must be nonblank with no angle brackets or
      * line breaks. Never infer consent or account ownership from an address. Use withdraw_claim to undo.
@@ -642,11 +841,36 @@ object Identities {
         confirmation: GitAuthorConfirmation,
     ): Claim
 
+    /**
+     * Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+     * Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+     * On conflict preview again. A correction can change the person or dates for the same pair.
+     * A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+     */
+    external fun applyGitAuthorReview(
+        contextHandle: Long,
+        projectId: String,
+        review: GitAuthorReview,
+    ): GitAuthorReviewResult
+
     /** Inspect unwithdrawn Git author associations in claim ID order, including past and future periods. */
     external fun listGitAuthorClaims(
         contextHandle: Long,
         projectId: String,
         identityId: String? = null,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Claim>
+
+    /**
+     * List explicit account claims about people in this project, in claim ID order.
+     * Only unwithdrawn account values applicable at as_of. These associations confer no access and
+     * establish no authorship. Compare account IDs only within their service and host.
+     */
+    external fun listContributorAccounts(
+        contextHandle: Long,
+        projectId: String,
+        asOf: Long,
         limit: Int = 100,
         cursor: String? = null,
     ): Page<Claim>

@@ -408,13 +408,20 @@ GitHubContributors list_github_contributors(
     const auto repository = required_repository(db, project_id);
     auto client = client_of(github);
     GitHubContributors result;
+    result.repository = repository;
     auto people = github::list_contributors(client, repository);
     for (auto& member : people.members)
-      result.members.push_back({member.account.id, std::move(member.account.login), member.owner});
-    for (auto& invitation : people.invited)
-      result.invitations.push_back({invitation.id, std::move(invitation.login), invitation.expired}
+      result.members.push_back(
+          {member.account.id, std::move(member.account.login), member.owner, member.account.can_push
+          }
       );
-    result.devices_still_syncing = github::devices_still_syncing(client, repository);
+    for (auto& invitation : people.invited)
+      result.invitations.push_back(
+          {invitation.id, std::move(invitation.login), invitation.expired, invitation.account_id}
+      );
+    auto devices = github::list_device_access(client, repository);
+    result.devices = std::move(devices.approved);
+    result.devices_still_syncing = std::move(devices.still_syncing);
     add_still_listed(db, project_id, repository, result);
     return result;
   });

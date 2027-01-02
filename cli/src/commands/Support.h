@@ -35,6 +35,11 @@ nlohmann::json resolve_project(const nlohmann::json& projects, const std::string
 
 // Project text with terminal control characters replaced for display.
 std::string printable(const std::string& text);
+std::string identity_name(
+    const holder::core::Paths& paths,
+    const std::string& project_path,
+    const nlohmann::json& person
+);
 // Include the project-local ID so two namesakes can be told apart.
 std::string identity_label(
     const holder::core::Paths& paths,

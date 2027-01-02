@@ -11,6 +11,9 @@
 #include "project/ProjectRepo.h"
 #include "text/Segment.h"
 
+#include <algorithm>
+#include <iterator>
+
 namespace holder::contract {
 namespace {
 
@@ -55,6 +58,15 @@ ClaimReference reference(const model::ClaimReference& ref) {
   return {Kind::Claim, ref.object_id};
 }
 
+std::optional<std::variant<model::ClaimFrom, model::ClaimUntil>> period(
+    const std::optional<ClaimValidity>& validity
+) {
+  if (!validity) return std::nullopt;
+  if (const auto* from = std::get_if<ClaimFrom>(&*validity))
+    return model::ClaimFrom{from->valid_from, from->duration_seconds};
+  return model::ClaimUntil{std::get<ClaimUntil>(*validity).valid_until};
+}
+
 model::Claim assertion(const std::string& project_id, const NewClaim& input) {
   model::Claim out;
   out.project_id = project_id;
@@ -74,12 +86,7 @@ model::Claim assertion(const std::string& project_id, const NewClaim& input) {
     const auto& target = std::get<ClaimRelationship>(input.value).target;
     out.value = model::ClaimRelationship{reference(target.object_type, target.object_id)};
   }
-  if (input.validity) {
-    if (const auto* from = std::get_if<ClaimFrom>(&*input.validity))
-      out.validity = model::ClaimFrom{from->valid_from, from->duration_seconds};
-    else
-      out.validity = model::ClaimUntil{std::get<ClaimUntil>(*input.validity).valid_until};
-  }
+  out.validity = period(input.validity);
   out.asserted_by = input.asserted_by;
   if (input.source) out.source = reference(input.source->object_type, input.source->object_id);
   out.corrects = input.corrects;
@@ -239,6 +246,122 @@ MyIdentity set_my_identity(
       project_id,
       home::IdentityChange{choice.expected_identity_id, choice.identity_id}
   );
+}
+
+namespace {
+
+std::optional<git::AuthorMode> preview_mode(GetMyCommitAuthorPreview preview) {
+  switch (preview) {
+  case GetMyCommitAuthorPreview::Current:
+    return std::nullopt;
+  case GetMyCommitAuthorPreview::Automatic:
+    return git::AuthorMode::Automatic;
+  case GetMyCommitAuthorPreview::Anonymous:
+    return git::AuthorMode::Anonymous;
+  case GetMyCommitAuthorPreview::Git:
+    return git::AuthorMode::Git;
+  case GetMyCommitAuthorPreview::Github:
+    return git::AuthorMode::Github;
+  case GetMyCommitAuthorPreview::Pseudonym:
+    return git::AuthorMode::Pseudonym;
+  }
+  throw InvalidArgument("unknown author preview");
+}
+
+git::AuthorMode chosen_mode(MyCommitAuthorChoiceMode mode) {
+  switch (mode) {
+  case MyCommitAuthorChoiceMode::Automatic:
+    return git::AuthorMode::Automatic;
+  case MyCommitAuthorChoiceMode::Anonymous:
+    return git::AuthorMode::Anonymous;
+  case MyCommitAuthorChoiceMode::Git:
+    return git::AuthorMode::Git;
+  case MyCommitAuthorChoiceMode::Github:
+    return git::AuthorMode::Github;
+  case MyCommitAuthorChoiceMode::Pseudonym:
+    return git::AuthorMode::Pseudonym;
+  case MyCommitAuthorChoiceMode::Custom:
+    return git::AuthorMode::Custom;
+  }
+  throw InvalidArgument("unknown author choice");
+}
+
+MyCommitAuthorMode author_mode(git::AuthorMode mode) {
+  switch (mode) {
+  case git::AuthorMode::Automatic:
+    return MyCommitAuthorMode::Automatic;
+  case git::AuthorMode::Anonymous:
+    return MyCommitAuthorMode::Anonymous;
+  case git::AuthorMode::Git:
+    return MyCommitAuthorMode::Git;
+  case git::AuthorMode::Github:
+    return MyCommitAuthorMode::Github;
+  case git::AuthorMode::Pseudonym:
+    return MyCommitAuthorMode::Pseudonym;
+  case git::AuthorMode::Custom:
+    return MyCommitAuthorMode::Custom;
+  }
+  throw InvalidArgument("unknown author mode");
+}
+
+MyCommitAuthorSource author_source(git::AuthorSource source) {
+  switch (source) {
+  case git::AuthorSource::Host:
+    return MyCommitAuthorSource::Host;
+  case git::AuthorSource::Git:
+    return MyCommitAuthorSource::Git;
+  case git::AuthorSource::Github:
+    return MyCommitAuthorSource::Github;
+  case git::AuthorSource::Custom:
+    return MyCommitAuthorSource::Custom;
+  case git::AuthorSource::Pseudonym:
+    return MyCommitAuthorSource::Pseudonym;
+  case git::AuthorSource::Anonymous:
+    return MyCommitAuthorSource::Anonymous;
+  case git::AuthorSource::Unavailable:
+    return MyCommitAuthorSource::Unavailable;
+  case git::AuthorSource::Invalid:
+    return MyCommitAuthorSource::Invalid;
+  }
+  throw InvalidArgument("unknown author source");
+}
+
+MyCommitAuthor credit(const std::string& project_id, const git::SaveAuthor& save) {
+  return {
+      project_id,
+      save.revision,
+      author_mode(save.mode),
+      author_source(save.source),
+      save.author.name,
+      save.author.email
+  };
+}
+
+} // namespace
+
+MyCommitAuthor get_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    GetMyCommitAuthorPreview preview
+) {
+  return with_people(context, [&](auto& store) {
+    return credit(project_id, store.save_author(project_id, preview_mode(preview)));
+  });
+}
+
+MyCommitAuthor set_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    const MyCommitAuthorChoice& choice
+) {
+  return with_people(context, [&](auto& store) {
+    const git::AuthorChoice change{
+        chosen_mode(choice.mode),
+        {choice.name, choice.email},
+        choice.expected_revision
+    };
+    return credit(project_id, store.save_author(project_id, std::nullopt, change));
+  });
 }
 
 Identity create_identity(holder_context& context, std::string project_id) {
@@ -464,6 +587,95 @@ Page<GitAuthorObservation> list_git_authors(
   });
 }
 
+namespace {
+
+GitContributorState contributor_state(identity::GitAuthorMatch::Reason reason) {
+  using Reason = identity::GitAuthorMatch::Reason;
+  switch (reason) {
+  case Reason::Exact:
+    return GitContributorState::Resolved;
+  case Reason::Competing:
+    return GitContributorState::Ambiguous;
+  case Reason::NoClaim:
+    return GitContributorState::Unknown;
+  case Reason::Fallback:
+    return GitContributorState::Fallback;
+  case Reason::Invalid:
+    return GitContributorState::Invalid;
+  }
+  throw DataCorrupted("invalid Git author resolution");
+}
+
+void count_commit(
+    GitContributorPage& page,
+    identity::IdentityStore::GitAuthorReader& reader,
+    const git::GitHistoryCommit& commit
+) {
+  // An address can change hands in the middle of this page. Resolve each commit
+  // first, even when we have already seen the same name and address.
+  const auto& name = commit.author_name;
+  const auto& email = commit.author_email;
+  const auto when = commit.authored_at;
+  const auto match = reader.resolve(name, email, when);
+  const auto state = contributor_state(match.reason);
+  const auto same_pair = [&](const GitContributorAuthor& pair) {
+    return pair.name == name && pair.email == email;
+  };
+  // The page holds at most 200 observations. Preserve encounter order for
+  // both people and their spellings, including unresolved pairs.
+  auto group = std::ranges::find_if(page.items, [&](const auto& item) {
+    if (match.identity_id) return item.identity_id == match.identity_id;
+    return item.state == state && same_pair(item.authors.front());
+  });
+  if (group == page.items.end()) {
+    auto display = match.identity_id ? reader.preferred_name(*match.identity_id) : std::nullopt;
+    page.items.push_back({state, match.identity_id, std::move(display), 0, when, when, {}});
+    group = std::prev(page.items.end());
+  }
+  ++group->commit_count;
+  group->first_authored_at = std::min(group->first_authored_at, when);
+  group->last_authored_at = std::max(group->last_authored_at, when);
+  const auto pair = std::ranges::find_if(group->authors, same_pair);
+  if (pair == group->authors.end())
+    group->authors.push_back({name, email, 1, commit.oid, when});
+  else
+    ++pair->commit_count;
+}
+
+} // namespace
+
+GitContributorPage list_git_contributors(
+    holder_context& context,
+    std::string project_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {{"project_id", project_id}, {"listing", "git_contributors"}};
+  std::optional<std::string> after;
+  std::string expected_head;
+  if (cursor) {
+    const auto decoded = decode_page(*cursor, query, "oid");
+    after = decoded.at("oid").get<std::string>();
+    if (!decoded.contains("head") || !decoded.at("head").is_string())
+      throw InvalidArgument("invalid contributor cursor");
+    expected_head = decoded.at("head").get<std::string>();
+  }
+  return with_people(context, [&](auto& store) {
+    identity::IdentityStore::GitAuthorReader reader(store, project_id);
+    const auto observed = reader.observations(after, limit);
+    if (cursor && expected_head != observed.head_oid)
+      throw InvalidArgument("Git history changed. Restart the contributor listing.");
+    GitContributorPage page{observed.head_oid, {}, {}};
+    for (const auto& commit : observed.history.commits)
+      count_commit(page, reader, commit);
+    if (observed.history.has_more)
+      page.next_cursor = encode_cursor(
+          {{"query", query}, {"head", *page.head_oid}, {"oid", observed.history.commits.back().oid}}
+      );
+    return page;
+  });
+}
+
 Claim confirm_git_author(
     holder_context& context,
     std::string project_id,
@@ -477,6 +689,61 @@ Claim confirm_git_author(
   claim.source = confirmation.source;
   claim.asserted_by = confirmation.asserted_by;
   return add_claim(context, std::move(project_id), claim);
+}
+
+GitAuthorReviewResult apply_git_author_review(
+    holder_context& context,
+    std::string project_id,
+    const GitAuthorReview& review
+) {
+  if ((review.action == GitAuthorReviewAction::Link) == review.previous_claim_id.has_value())
+    throw InvalidArgument("only corrections and withdrawals require a previous claim");
+  if (review.action == GitAuthorReviewAction::Withdraw) {
+    if (review.identity_id || review.new_name || review.validity || review.asserted_by ||
+        review.source)
+      throw InvalidArgument("a withdrawal cannot add any new assertions");
+  } else if (review.identity_id.has_value() == review.new_name.has_value()) {
+    throw InvalidArgument("choose one existing person or give one new name");
+  }
+  identity::AuthorReview change;
+  change.expected_head_oid = review.expected_head_oid;
+  for (const auto& pair : review.authors)
+    change.authors.push_back({pair.name, pair.email, pair.expected_claim_ids});
+  change.previous_claim_id = review.previous_claim_id;
+  change.identity_id = review.identity_id;
+  change.new_name = review.new_name;
+  change.validity = period(review.validity);
+  change.asserted_by = review.asserted_by;
+  if (review.source)
+    change.source = reference(review.source->object_type, review.source->object_id);
+  return with_people(context, [&](auto& store) {
+    GitAuthorReviewResult result;
+    for (const auto& record : store.apply_author_review(project_id, change, now_epoch_seconds()))
+      result.changes.push_back(claim_result(record));
+    return result;
+  });
+}
+
+Page<Claim> list_contributor_accounts(
+    holder_context& context,
+    std::string project_id,
+    long long as_of,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {
+      {"project_id", project_id},
+      {"listing", "contributor_accounts"},
+      {"as_of", as_of}
+  };
+  const auto after = page_after(cursor, query, "claim_id");
+  return with_people(context, [&](auto& store) {
+    return claim_page(
+        store.contributor_accounts(project_id, as_of, after, limit + 1),
+        query,
+        limit
+    );
+  });
 }
 
 Page<Claim> list_git_author_claims(

@@ -794,9 +794,13 @@ add_executable(holderctl
   ${HOLDER_CLI_DIR}/src/commands/Ensure.cpp
   ${HOLDER_CLI_DIR}/src/commands/MilestoneDateTime.cpp
   ${HOLDER_CLI_DIR}/src/commands/Support.cpp
+  ${HOLDER_CLI_DIR}/src/commands/People.cpp
+  ${HOLDER_CLI_DIR}/src/commands/ContributorAccess.cpp
+  ${HOLDER_CLI_DIR}/src/commands/ContributorReview.cpp
   ${HOLDER_CLI_DIR}/src/commands/ai.cpp
   ${HOLDER_CLI_DIR}/src/commands/AiRun.cpp
   ${HOLDER_CLI_DIR}/src/commands/briefing.cpp
+  ${HOLDER_CLI_DIR}/src/commands/contributors.cpp
   ${HOLDER_CLI_DIR}/src/commands/github.cpp
   ${HOLDER_CLI_DIR}/src/commands/card.cpp
   ${HOLDER_CLI_DIR}/src/commands/hierarchy.cpp

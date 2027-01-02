@@ -9,6 +9,23 @@ namespace holder::git {
 struct CommitAuthor {
   std::string name;
   std::string email;
+  bool operator==(const CommitAuthor&) const = default;
+};
+
+enum class AuthorMode { Automatic, Anonymous, Git, Github, Custom, Pseudonym };
+enum class AuthorSource { Host, Git, Github, Custom, Pseudonym, Anonymous, Unavailable, Invalid };
+
+struct AuthorChoice {
+  AuthorMode mode;
+  CommitAuthor author;
+  std::optional<std::string> expected_revision;
+};
+
+struct SaveAuthor {
+  AuthorMode mode;
+  AuthorSource source;
+  CommitAuthor author;
+  std::optional<std::string> revision;
 };
 
 // Who is making changes to a project with this remote (empty when it has none), if the host knows:
@@ -16,7 +33,7 @@ struct CommitAuthor {
 using CommitAuthorSource =
     std::function<std::optional<CommitAuthor>(const std::string& remote_url)>;
 
-// Names the author of every commit this process makes while it lives. One at a time: what it
+// Supplies the host account for automatic credit while it lives. One at a time: what it
 // replaces comes back afterwards. Without an answer, commits use Git's own settings, or "Holder".
 class CommitAuthorScope {
  public:

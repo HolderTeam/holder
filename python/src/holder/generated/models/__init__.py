@@ -301,6 +301,9 @@ from .get_projects_project_id_identities_identity_id_milestones_outcome import (
 from .get_projects_project_id_identities_identity_id_milestones_role import (
     GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole,
 )
+from .get_projects_project_id_my_commit_author_preview import (
+    GetProjectsProjectIdMyCommitAuthorPreview,
+)
 from .git_author_confirmation import GitAuthorConfirmation
 from .git_author_observation import GitAuthorObservation
 from .git_author_observation_page import GitAuthorObservationPage
@@ -309,6 +312,15 @@ from .git_author_resolution import GitAuthorResolution
 from .git_author_resolution_reason import GitAuthorResolutionReason
 from .git_author_resolution_response import GitAuthorResolutionResponse
 from .git_author_resolution_state import GitAuthorResolutionState
+from .git_author_review import GitAuthorReview
+from .git_author_review_action import GitAuthorReviewAction
+from .git_author_review_result import GitAuthorReviewResult
+from .git_author_review_result_response import GitAuthorReviewResultResponse
+from .git_contributor import GitContributor
+from .git_contributor_author import GitContributorAuthor
+from .git_contributor_page import GitContributorPage
+from .git_contributor_page_response import GitContributorPageResponse
+from .git_contributor_state import GitContributorState
 from .git_hub_account import GitHubAccount
 from .git_hub_account_status import GitHubAccountStatus
 from .git_hub_account_status_response import GitHubAccountStatusResponse
@@ -436,6 +448,12 @@ from .missing_project_list_response import MissingProjectListResponse
 from .missing_project_reason import MissingProjectReason
 from .missing_project_response import MissingProjectResponse
 from .moved_card import MovedCard
+from .my_commit_author import MyCommitAuthor
+from .my_commit_author_choice import MyCommitAuthorChoice
+from .my_commit_author_choice_mode import MyCommitAuthorChoiceMode
+from .my_commit_author_mode import MyCommitAuthorMode
+from .my_commit_author_response import MyCommitAuthorResponse
+from .my_commit_author_source import MyCommitAuthorSource
 from .my_identity import MyIdentity
 from .my_identity_choice import MyIdentityChoice
 from .my_identity_response import MyIdentityResponse
@@ -538,6 +556,7 @@ from .resource_metadata import ResourceMetadata
 from .resource_response import ResourceResponse
 from .resource_role import ResourceRole
 from .resource_update import ResourceUpdate
+from .reviewed_git_author import ReviewedGitAuthor
 from .runner_capabilities_data import RunnerCapabilitiesData
 from .runner_capabilities_response import RunnerCapabilitiesResponse
 from .runner_pull_job import RunnerPullJob
@@ -896,6 +915,7 @@ __all__ = (
     "GetProjectsProjectIdHistoryCardsCardIdCompareMode",
     "GetProjectsProjectIdIdentitiesIdentityIdMilestonesOutcome",
     "GetProjectsProjectIdIdentitiesIdentityIdMilestonesRole",
+    "GetProjectsProjectIdMyCommitAuthorPreview",
     "GitAuthorConfirmation",
     "GitAuthorObservation",
     "GitAuthorObservationPage",
@@ -904,6 +924,15 @@ __all__ = (
     "GitAuthorResolutionReason",
     "GitAuthorResolutionResponse",
     "GitAuthorResolutionState",
+    "GitAuthorReview",
+    "GitAuthorReviewAction",
+    "GitAuthorReviewResult",
+    "GitAuthorReviewResultResponse",
+    "GitContributor",
+    "GitContributorAuthor",
+    "GitContributorPage",
+    "GitContributorPageResponse",
+    "GitContributorState",
     "GitHubAccount",
     "GitHubAccountStatus",
     "GitHubAccountStatusResponse",
@@ -1031,6 +1060,12 @@ __all__ = (
     "MissingProjectReason",
     "MissingProjectResponse",
     "MovedCard",
+    "MyCommitAuthor",
+    "MyCommitAuthorChoice",
+    "MyCommitAuthorChoiceMode",
+    "MyCommitAuthorMode",
+    "MyCommitAuthorResponse",
+    "MyCommitAuthorSource",
     "MyIdentity",
     "MyIdentityChoice",
     "MyIdentityResponse",
@@ -1123,6 +1158,7 @@ __all__ = (
     "ResourceResponse",
     "ResourceRole",
     "ResourceUpdate",
+    "ReviewedGitAuthor",
     "RunnerCapabilitiesData",
     "RunnerCapabilitiesResponse",
     "RunnerPullJob",

@@ -47,6 +47,36 @@ class MyIdentityChoice(Record):
     """An existing person in this project, or null to clear the choice."""
 
 
+class MyCommitAuthor(Record):
+    """The Git author and committer for the next Holder save on this device, or a preview."""
+
+    project_id: ProjectId
+    """The project whose local Git checkout supplied the settings."""
+    revision: str | None
+    """Current private preference revision. Null until the first choice, even for previews."""
+    mode: Literal["automatic", "anonymous", "git", "github", "custom", "pseudonym"]
+    """The selected or previewed policy. Automatic follows the host account then Git settings."""
+    source: Literal["host", "git", "github", "custom", "pseudonym", "anonymous", "unavailable", "invalid"]
+    """Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback."""
+    name: str
+    """Name visible to everyone with Git history, even for encrypted projects."""
+    email: str
+    """Address visible alongside the name. A no-reply address can identify an account."""
+
+
+class MyCommitAuthorChoice(Record):
+    """Confirm an exact preview or provide a custom pair. This never publishes an attribution claim."""
+
+    expected_revision: str | None
+    """Revision read before choosing. Null if no preference was saved."""
+    mode: Literal["automatic", "anonymous", "git", "github", "custom", "pseudonym"]
+    """Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit."""
+    name: str
+    """Exact Git name to accept."""
+    email: str
+    """Exact address to accept. Holder's fallback is reserved for anonymous or automatic credit."""
+
+
 class IdentityNameMatch(Record):
     """The best matching live name or alias, with its original spelling."""
 
@@ -221,6 +251,51 @@ class GitAuthorObservation(Record):
     """Author time in Unix seconds. Use this time when resolving this observation."""
 
 
+class GitContributorAuthor(Record):
+    """One exact Git author pair in a contributor's share of this page."""
+
+    name: str
+    """Recorded Git name."""
+    email: str
+    """Recorded Git address."""
+    commit_count: Int64
+    """Commits attributed to this group under this pair on this page."""
+    example_oid: str
+    """First commit seen for the pair in this group, in Git walk order."""
+    example_authored_at: Timestamp
+    """Use this author time with resolve_git_author to check the example."""
+
+
+class GitContributor(Record):
+    """One project person or one unresolved pair with a particular attribution state."""
+
+    state: Literal["resolved", "ambiguous", "unknown", "fallback", "invalid"]
+    """Fallback and invalid authors are never assigned to people. Ambiguous means competing claims."""
+    identity_id: IdentityId | None
+    """The project person for a resolved group. All other groups have no person."""
+    display_name: str | None
+    """Current preferred name, if available. Names are never grouping keys."""
+    commit_count: Int64
+    """Number of commits in this group on this page, including merges."""
+    first_authored_at: Timestamp
+    """Earliest author time in this group on this page."""
+    last_authored_at: Timestamp
+    """Latest author time in this group on this page."""
+    authors: list[GitContributorAuthor]
+    """Exact author pairs in order of first appearance in this group."""
+
+
+class GitContributorPage(Record):
+    """A bounded portion of the contributor directory, grouped after resolving individual commits."""
+
+    head_oid: str | None
+    """Project HEAD for this walk, null for an empty repository."""
+    items: list[GitContributor]
+    """Groups in order of first appearance. A group may continue on another page."""
+    next_cursor: str | None
+    """Resume at the same HEAD. Restart from the first page if the project changed."""
+
+
 class GitAuthorConfirmation(Record):
     """One explicit association for an exact Git author name and address in this project."""
 
@@ -236,6 +311,47 @@ class GitAuthorConfirmation(Record):
     """Optional supporting evidence, such as a card or an independently verified account claim."""
     asserted_by: IdentityId | None = None
     """Who confirmed this association, if known."""
+
+
+class ReviewedGitAuthor(Record):
+    """One recorded author pair and all live claims seen during review, including other periods."""
+
+    name: Annotated[str, Field(min_length=1)]
+    """Exact name from list_git_authors."""
+    email: Annotated[str, Field(min_length=1)]
+    """Exact address from the same commit."""
+    expected_claim_ids: list[str]
+    """All live git_author claim IDs for this pair in claim ID order, empty for an unlinked pair."""
+
+
+class GitAuthorReview(Record):
+    """One confirmed review. Apply all links, any new person and any withdrawal together."""
+
+    action: Literal["link", "correct", "withdraw"]
+    """Correct and withdraw operate on one pair and require previous_claim_id."""
+    expected_head_oid: Annotated[str, Field(min_length=1)]
+    """Project HEAD from list_git_contributors when the affected commits were reviewed."""
+    authors: Annotated[list[ReviewedGitAuthor], Field(min_length=1, max_length=200)]
+    """Distinct author pairs. A link can credit several pairs to the same person."""
+    previous_claim_id: ClaimId | None = None
+    """Withdraw this association. A replacement cites it in corrects and keeps the exact pair."""
+    identity_id: IdentityId | None = None
+    """Credit this existing project person. For a new person supply new_name instead."""
+    new_name: Annotated[str, Field(min_length=1)] | None = None
+    """Create a person with this preferred name as part of the confirmed change."""
+    validity: ClaimValidity | None = None
+    """Period for the new links, from an inclusive start to an exclusive end."""
+    asserted_by: IdentityId | None = None
+    """Reviewer to cite on the new assertions, only with explicit consent."""
+    source: ClaimReference | None = None
+    """Optional evidence to cite on the new Git author claims."""
+
+
+class GitAuthorReviewResult(Record):
+    """The project records changed in the single review commit."""
+
+    changes: list[Claim]
+    """Withdrawn original, new preferred name and new associations, as applicable."""
 
 
 class GitAuthorResolution(Record):

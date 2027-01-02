@@ -20,6 +20,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -39,6 +40,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -57,6 +60,10 @@ import team.holder.android.HolderCardHistoryEntry
 import team.holder.android.HolderCardHistoryPage
 import team.holder.android.HolderCardHistorySave
 import team.holder.android.HolderNative
+import team.holder.android.authorCredit
+import team.holder.android.contract.HistoryAttributionState
+import team.holder.android.creditWithId
+import team.holder.android.sharedAuthorNames
 import team.holder.android.ui.CenteredMessage
 import team.holder.android.ui.LoadState
 import java.time.Instant
@@ -81,7 +88,6 @@ private enum class ComparisonMode { SINCE, CHANGE, VERSION }
  * for [HolderNative.restoreCardHistory], which -- like desktop's own Restore -- writes a new
  * forward commit rather than altering anything in place.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CardHistoryScreen(
     cardId: String,
@@ -89,12 +95,37 @@ fun CardHistoryScreen(
     cardTitle: String,
     onRestored: () -> Unit,
     onBack: () -> Unit,
+    refreshKey: Int = 0,
+) {
+    var reload by remember { mutableIntStateOf(0) }
+    var selectedOid by remember(projectId, cardId) { mutableStateOf<String?>(null) }
+    // Discard in-flight paging, comparison and evidence requests together on a sync.
+    key(projectId, cardId, refreshKey, reload) {
+        CardHistoryPage(
+            projectId, cardId, cardTitle, onRestored, onBack,
+            onRefresh = { reload++ },
+            selectedOid = selectedOid,
+            onSelectOid = { selectedOid = it },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CardHistoryPage(
+    projectId: String,
+    cardId: String,
+    cardTitle: String,
+    onRestored: () -> Unit,
+    onBack: () -> Unit,
+    onRefresh: () -> Unit,
+    selectedOid: String?,
+    onSelectOid: (String?) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var pageState by remember(cardId) { mutableStateOf<LoadState<HolderCardHistoryPage>>(LoadState.Loading) }
     var loadingOlder by remember { mutableStateOf(false) }
     var pagingError by remember { mutableStateOf<String?>(null) }
-    var selectedEntry by remember { mutableStateOf<HolderCardHistoryEntry?>(null) }
     var comparisonMode by remember { mutableStateOf(ComparisonMode.SINCE) }
     var comparisonState by remember { mutableStateOf<LoadState<HolderCardHistoryComparison>?>(null) }
 
@@ -108,12 +139,16 @@ fun CardHistoryScreen(
     }
 
     LaunchedEffect(cardId) { load() }
+    val loadedPage = (pageState as? LoadState.Success)?.value
+    val selectedEntry = loadedPage?.entries?.firstOrNull { it.lastOid == selectedOid }
+    LaunchedEffect(loadedPage?.headOid) {
+        if (loadedPage != null && selectedEntry == null) onSelectOid(null)
+    }
 
     // Detail is a toggled state, not a nav route, so the system back gesture should close it
     // (mirroring CardViewScreen's own focusMode) before it pops this screen off the stack.
-    BackHandler(enabled = selectedEntry != null) { selectedEntry = null }
+    BackHandler(enabled = selectedEntry != null) { onSelectOid(null) }
 
-    val loadedPage = (pageState as? LoadState.Success)?.value
     val headOid = loadedPage?.headOid
 
     // A background compare-request cancels automatically (Compose replaces the coroutine) if
@@ -157,8 +192,13 @@ fun CardHistoryScreen(
                         )
                     }
                 },
+                actions = {
+                    IconButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh history")
+                    }
+                },
                 navigationIcon = {
-                    IconButton(onClick = { if (entry != null) selectedEntry = null else onBack() }) {
+                    IconButton(onClick = { if (entry != null) onSelectOid(null) else onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -174,7 +214,7 @@ fun CardHistoryScreen(
                 onRetry = { scope.launch { load() } },
                 onSelect = { selected ->
                     comparisonMode = if (selected.lastOid == headOid) ComparisonMode.CHANGE else ComparisonMode.SINCE
-                    selectedEntry = selected
+                    onSelectOid(selected.lastOid)
                 },
                 onLoadOlder = {
                     val current = loadedPage ?: return@HistoryTimelineContent
@@ -205,6 +245,7 @@ fun CardHistoryScreen(
             )
         } else {
             HistoryDetailContent(
+                projectId = projectId,
                 modifier = Modifier.padding(innerPadding),
                 entry = entry,
                 headOid = headOid,
@@ -215,7 +256,7 @@ fun CardHistoryScreen(
                     scope.launch {
                         HolderNative.restoreCardHistory(projectId, cardId, oid)
                         onRestored()
-                        selectedEntry = null
+                        onSelectOid(null)
                         load()
                     }
                 },
@@ -253,6 +294,7 @@ private fun HistoryTimelineContent(
                     Text("No saved history yet.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             } else {
+                val namesakes = remember(page.entries) { page.entries.sharedAuthorNames() }
                 val grouped = page.entries.groupBy { it.endedAt.toLocalDate() }
                 val today = LocalDate.now(HISTORY_ZONE)
                 val yesterday = today.minusDays(1)
@@ -271,7 +313,13 @@ private fun HistoryTimelineContent(
                             )
                         }
                         items(entries, key = { it.lastOid }) { entry ->
-                            HistoryEntryRow(entry = entry, isCurrent = entry.lastOid == page.headOid, onClick = { onSelect(entry) })
+                            val author = entry.authorCredit()
+                            HistoryEntryRow(
+                                entry = entry,
+                                author = if (author in namesakes) entry.creditWithId(entry.attribution) else author,
+                                isCurrent = entry.lastOid == page.headOid,
+                                onClick = { onSelect(entry) },
+                            )
                         }
                     }
                     if (page.nextCursor != null) {
@@ -302,7 +350,7 @@ private fun HistoryTimelineContent(
 }
 
 @Composable
-private fun HistoryEntryRow(entry: HolderCardHistoryEntry, isCurrent: Boolean, onClick: () -> Unit) {
+private fun HistoryEntryRow(entry: HolderCardHistoryEntry, author: String, isCurrent: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -322,7 +370,7 @@ private fun HistoryEntryRow(entry: HolderCardHistoryEntry, isCurrent: Boolean, o
         Column(modifier = Modifier.padding(start = 12.dp).weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${TIME_FORMAT.format(Instant.ofEpochSecond(entry.startedAt))} · ${entry.authorName}",
+                    "${TIME_FORMAT.format(Instant.ofEpochSecond(entry.endedAt))} · $author",
                     style = MaterialTheme.typography.labelLarge,
                 )
                 if (entry.isMerge) {
@@ -356,6 +404,7 @@ private fun HistoryEntryRow(entry: HolderCardHistoryEntry, isCurrent: Boolean, o
 
 @Composable
 private fun HistoryDetailContent(
+    projectId: String,
     entry: HolderCardHistoryEntry,
     headOid: String?,
     mode: ComparisonMode,
@@ -365,12 +414,14 @@ private fun HistoryDetailContent(
     modifier: Modifier = Modifier,
 ) {
     var showRestoreDialog by remember { mutableStateOf(false) }
-    var detailsExpanded by remember { mutableStateOf(false) }
+    var detailsExpanded by remember(entry) {
+        mutableStateOf(entry.attribution?.state == HistoryAttributionState.MIXED)
+    }
     val isCurrent = entry.lastOid == headOid
 
     Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text(
-            "${TIMESTAMP_FORMAT.format(Instant.ofEpochSecond(entry.endedAt))} · ${entry.authorName}",
+            "${TIMESTAMP_FORMAT.format(Instant.ofEpochSecond(entry.endedAt))} · ${entry.authorCredit()}",
             style = MaterialTheme.typography.titleMedium,
         )
         Text(entry.summary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
@@ -435,7 +486,7 @@ private fun HistoryDetailContent(
             Text(if (detailsExpanded) "Details ▴" else "Details ▾")
         }
         if (detailsExpanded) {
-            SelectionContainer { GitDetails(entry) }
+            GitDetails(projectId, entry)
         }
     }
 
@@ -522,34 +573,38 @@ private fun DiffContent(comparison: HolderCardHistoryComparison) {
 }
 
 @Composable
-private fun GitDetails(entry: HolderCardHistoryEntry) {
+private fun GitDetails(projectId: String, entry: HolderCardHistoryEntry) {
     Column {
-        entry.saves.forEach { save -> GitDetailsSave(save) }
-        Text(
-            "Parents: " + if (entry.parentOids.isEmpty()) "none (creation)" else entry.parentOids.joinToString(),
-            style = MaterialTheme.typography.bodySmall,
-            fontFamily = FontFamily.Monospace,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        entry.saves.forEach { save -> GitDetailsSave(projectId, entry, save) }
+        SelectionContainer {
+            Text(
+                "Parents: " + if (entry.parentOids.isEmpty()) "none (creation)" else entry.parentOids.joinToString(),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 
 @Composable
-private fun GitDetailsSave(save: HolderCardHistorySave) {
+private fun GitDetailsSave(projectId: String, entry: HolderCardHistoryEntry, save: HolderCardHistorySave) {
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(save.oid, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
-            Text(save.message, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-            Text(
-                "Authored ${TIMESTAMP_FORMAT.format(Instant.ofEpochSecond(save.authoredAt))} · " +
-                    "Committed ${TIMESTAMP_FORMAT.format(Instant.ofEpochSecond(save.committedAt))}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(entry.creditWithId(save.attribution), style = MaterialTheme.typography.titleSmall)
+                    Text("${entry.authorName} <${entry.authorEmail}>", style = MaterialTheme.typography.bodySmall)
+                    Text("Authored ${exactTime(save.authoredAt)}\nCommitted ${exactTime(save.committedAt)}",
+                        style = MaterialTheme.typography.bodySmall)
+                    Text(save.oid, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
+                    Text(save.message, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            HistoryContributorButton(projectId, entry, save)
         }
     }
 }

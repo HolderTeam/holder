@@ -650,6 +650,12 @@ public interface IConflictComparisonApi : Object {
                                                             string review_token, string title) throws Error;
 }
 
+public interface IHistoryEvidenceApi : Object {
+    public abstract async HistoryAuthorEvidence history_author_evidence(
+        string project_id, string name, string email, int64 authored_at
+    ) throws Error;
+}
+
 public interface IHistoryApi : Object {
     public abstract async CardHistoryPage list_card_history(string project_id,
                                                             string card_id,

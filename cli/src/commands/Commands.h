@@ -28,6 +28,8 @@ int command_cards(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_search(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_card(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_briefing(const holder::core::Paths& paths, int argc, char* argv[]);
+int command_contributor_review(const holder::core::Paths& paths, int argc, char* argv[]);
+int command_contributors(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_me(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_history(const holder::core::Paths& paths, int argc, char* argv[]);
 int command_milestones(const holder::core::Paths& paths, int argc, char* argv[]);

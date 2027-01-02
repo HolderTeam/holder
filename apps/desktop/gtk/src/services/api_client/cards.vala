@@ -42,6 +42,57 @@ public class ApiClientCardsEndpoints : Object { // LCOV_EXCL_BR_LINE: declaratio
         return ApiParsersCards.parse_card_summary(data);
     }
 
+    // Only fetch evidence when a reader opens a particular save. Never infer a
+    // person from a Git name, username or another save in the same group.
+    public static async HistoryAuthorEvidence history_author_evidence(
+        ApiClient client, string project_id, string name, string email, int64 authored_at
+    ) throws Error {
+        var base_path = "/projects/" + Uri.escape_string(project_id);
+        var query = new HashTable<string, string>(str_hash, str_equal);
+        query.insert("name", name);
+        query.insert("email", email);
+        query.insert("authored_at", authored_at.to_string());
+        var root = yield client.request_json("GET", base_path + "/git-authors/resolve", null, query);
+        var resolved = root.get_object_member("data");
+        var evidence = new HistoryAuthorEvidence();
+        evidence.state = resolved.get_string_member("state");
+        evidence.identity_id = ApiParsersCommon.string_member_or_empty(resolved, "identity_id");
+        HistoryAuthorClaim[] matches = {};
+        var ids = resolved.get_array_member("claim_ids");
+        for (uint i = 0; i < ids.get_length(); i++) {
+            var path = base_path + "/claims/" + Uri.escape_string(ids.get_string_element(i));
+            var response = yield client.request_json("GET", path, null, null);
+            var claim = response.get_object_member("data");
+            if (claim.get_boolean_member("withdrawn") || claim.get_string_member("property") != "git_author" ||
+                    claim.get_object_member("value").get_string_member("text") != "%s <%s>".printf(name, email))
+                throw new ApiError.PROTOCOL("Attribution changed. Refresh History.");
+            matches += ApiParsersCards.parse_author_claim(claim);
+        }
+        evidence.claims = matches;
+        if (evidence.claims.length > 0) {
+            var page = yield client.request_json("GET", base_path + "/git-contributors", null, null);
+            ApiParsersCards.add_recent_contributions(evidence, page.get_object_member("data"));
+            // A person may have no unambiguous commits on this page.
+            foreach (var claim in evidence.claims) {
+                if (claim.commit_count > 0) continue;
+                var person = yield client.request_json(
+                    "GET", base_path + "/identities/" + Uri.escape_string(claim.identity_id), null, null
+                );
+                var preferred = ApiParsersCommon.string_member_or_empty(
+                    person.get_object_member("data"), "preferred_name_claim_id"
+                );
+                if (preferred == "") continue;
+                var spelling = yield client.request_json(
+                    "GET", base_path + "/claims/" + Uri.escape_string(preferred), null, null
+                );
+                var known_as = spelling.get_object_member("data");
+                if (!known_as.get_boolean_member("withdrawn"))
+                    claim.display_name = known_as.get_object_member("value").get_string_member("text");
+            }
+        }
+        return evidence;
+    }
+
     public static async ProjectHistoryPage list_project_history(ApiClient client,
                                                                  string project_id,
                                                                  int limit = 50,
