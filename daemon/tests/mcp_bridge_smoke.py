@@ -960,8 +960,31 @@ def test_default_daemon(root):
             assert result(process, 2)["structuredContent"]["data"]["items"]
             rest("/projects", {"name": "Private", "project_id": PROJECT, "privacy_mode": "plain"})
             card = rest(f"/projects/{PROJECT}/cards", {"title": "My beacon", "content": "Private", "created_at": 1})
-            assert rest("/ai/project-access") == []
-            assert rest("/ai/project-access", {"project_id": PROJECT, "cloud_allowed": False}, "PUT") == [PROJECT]
+            def access(allowed, *projects):
+                return {"cloud_allowed": allowed, "projects": [
+                    {"project_id": project, "cloud_allowed": own} for project, own in projects]}
+
+            def allow(project, allowed):
+                return rest("/ai/project-access", {"project_id": project, "cloud_allowed": allowed}, "PUT")
+
+            assert rest("/ai/project-access") == access(True)
+            assert allow(PROJECT, True) == access(True, (PROJECT, True))
+            assert allow(None, False) == access(False, (PROJECT, True))
+            try:
+                rest("/ai/runs", {"prompt": "test", "provider": "chadjeopardy", "cloud_auth": "api_key"})
+            except HTTPError as error:
+                assert error.code == 503 and json.load(error)["error"]["code"] == "cloud_ai_blocked"
+            else:
+                raise AssertionError("A restricted device allowed a cloud run outside any project")
+            try:
+                allow(None, None)
+            except HTTPError as error:
+                assert error.code == 400
+            else:
+                raise AssertionError("The device's own choice was removed")
+            assert allow(PROJECT, None) == access(False)
+            assert allow(None, True) == access(True)
+            assert allow(PROJECT, False) == access(True, (PROJECT, False))
             for auth in ("plan", "api_key"):
                 try:
                     rest("/ai/runs", {"prompt": "test", "provider": "chadjeopardy",

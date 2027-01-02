@@ -41,6 +41,7 @@ the full list.
 | **Appearance** | How Holder looks: themes and fonts |
 | **Editor** | How writing works: what the editor shows, and whitespace |
 | **Languages** | Translation, and reading the text in scans |
+| **Assistant** | Who answers, online services, and what the Assistant may do |
 | **Sync** | Keeping copies on a server, your devices, and how changes are combined |
 | **Privacy** | What Holder keeps, and who could read it |
 
@@ -74,14 +75,15 @@ that every switch in Preferences starts off.
    `src/services/app_settings.vala`. A setting that the daemon owns, such as the
    primary language, is read and saved through its API instead.
 2. Add the row to its category in `src/views/preferences_dialog.vala`, or in
-   `src/views/languages_settings.vala` for Languages. Search finds it by its
+   `src/views/languages_settings.vala` for Languages and
+   `src/views/assistant_settings.vala` for Assistant. Search finds it by its
    title and description, with nothing more to do.
 3. Test in `tests/preferences_dialog_test.vala` that it is saved and applied.
 4. If people could want it differently in one project, let them override it: add
    it to `choices()` in `src/views/overrides_settings.vala` with the same title,
    call `add_overrides()` after its row in Preferences, and read it with
    `ProjectOverrides.get_boolean()` wherever it is used. That is for
-   switches. The primary language is the one other setting so far: the daemon
-   keeps it, also for each project.
+   switches in GSettings. The daemon keeps the primary language and **Never use
+   online services**, also for each project.
 5. Look at it, wide and narrow. Start the app without `GTK_THEME` set, as that
    variable turns off the app's normal styling.

@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The menu bar at the top of a Mac's screen; other systems have the app menu in the window. GTK puts
+     app-menu, by that name, under the app's own name, and writes that name where there is %s. -->
+<interface>
+  <menu id="app-menu">
+    <section>
+      <item>
+        <attribute name="label">About %s</attribute>
+        <attribute name="action">app.about</attribute>
+        <attribute name="gtk-macos-special">replace-appname</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label">Settings…</attribute>
+        <attribute name="action">app.preferences</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label">Services</attribute>
+        <attribute name="gtk-macos-special">services-submenu</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label">Hide %s</attribute>
+        <attribute name="action">gtkinternal.hide</attribute>
+        <attribute name="gtk-macos-special">hide-this</attribute>
+      </item>
+      <item>
+        <attribute name="label">Hide Others</attribute>
+        <attribute name="action">gtkinternal.hide-others</attribute>
+        <attribute name="gtk-macos-special">hide-others</attribute>
+      </item>
+      <item>
+        <attribute name="label">Show All</attribute>
+        <attribute name="action">gtkinternal.show-all</attribute>
+        <attribute name="gtk-macos-special">show-all</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label">Quit %s</attribute>
+        <attribute name="action">app.quit</attribute>
+        <attribute name="gtk-macos-special">replace-appname</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="mac-menu-bar">
+    <submenu>
+      <attribute name="label">File</attribute>
+      <section>
+        <item>
+          <attribute name="label">New Card</attribute>
+          <attribute name="action">win.new-card</attribute>
+        </item>
+        <item>
+          <attribute name="label">New Child Card</attribute>
+          <attribute name="action">win.flowboard-new-child-card</attribute>
+        </item>
+        <item>
+          <attribute name="label">New Project…</attribute>
+          <attribute name="action">win.new-project</attribute>
+        </item>
+        <item>
+          <attribute name="label">Open Shared Project…</attribute>
+          <attribute name="action">win.open-shared-project</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Save</attribute>
+          <attribute name="action">win.save</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Move to Another Project…</attribute>
+          <attribute name="action">win.move-card-to-project</attribute>
+        </item>
+        <item>
+          <attribute name="label">Move to Trash</attribute>
+          <attribute name="action">win.move-selected-card-to-trash</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Send by Email…</attribute>
+          <attribute name="action">win.email-card</attribute>
+        </item>
+        <item>
+          <attribute name="label">Print…</attribute>
+          <attribute name="action">win.print</attribute>
+        </item>
+      </section>
+    </submenu>
+    <submenu>
+      <attribute name="label">Edit</attribute>
+      <section>
+        <item>
+          <attribute name="label">Undo</attribute>
+          <attribute name="action">text.undo</attribute>
+          <attribute name="accel">&lt;Meta&gt;z</attribute>
+        </item>
+        <item>
+          <attribute name="label">Redo</attribute>
+          <attribute name="action">text.redo</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;z</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Cut</attribute>
+          <attribute name="action">clipboard.cut</attribute>
+          <attribute name="accel">&lt;Meta&gt;x</attribute>
+        </item>
+        <item>
+          <attribute name="label">Copy</attribute>
+          <attribute name="action">clipboard.copy</attribute>
+          <attribute name="accel">&lt;Meta&gt;c</attribute>
+        </item>
+        <item>
+          <attribute name="label">Paste</attribute>
+          <attribute name="action">clipboard.paste</attribute>
+          <attribute name="accel">&lt;Meta&gt;v</attribute>
+        </item>
+        <item>
+          <attribute name="label">Delete</attribute>
+          <attribute name="action">selection.delete</attribute>
+        </item>
+        <item>
+          <attribute name="label">Select All</attribute>
+          <attribute name="action">selection.select-all</attribute>
+          <attribute name="accel">&lt;Meta&gt;a</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Find and Replace</attribute>
+          <attribute name="action">win.find-replace</attribute>
+        </item>
+      </section>
+    </submenu>
+    <submenu>
+      <attribute name="label">Format</attribute>
+      <section>
+        <item>
+          <attribute name="label">Bold</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;b</attribute>
+          <attribute name="accel">&lt;Meta&gt;b</attribute>
+        </item>
+        <item>
+          <attribute name="label">Italic</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;i</attribute>
+          <attribute name="accel">&lt;Meta&gt;i</attribute>
+        </item>
+        <item>
+          <attribute name="label">Strikethrough</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Shift&gt;&lt;Meta&gt;x</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;x</attribute>
+        </item>
+        <item>
+          <attribute name="label">Code</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Shift&gt;&lt;Meta&gt;c</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;c</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Heading</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;slash</attribute>
+          <attribute name="accel">&lt;Meta&gt;slash</attribute>
+        </item>
+        <item>
+          <attribute name="label">Bullet List</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Shift&gt;&lt;Meta&gt;8</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;8</attribute>
+        </item>
+        <item>
+          <attribute name="label">Numbered List</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Shift&gt;&lt;Meta&gt;7</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;7</attribute>
+        </item>
+        <item>
+          <attribute name="label">To-do List</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Shift&gt;&lt;Meta&gt;9</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;9</attribute>
+        </item>
+        <item>
+          <attribute name="label">Quote</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Shift&gt;&lt;Meta&gt;period</attribute>
+          <attribute name="accel">&lt;Shift&gt;&lt;Meta&gt;period</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Increase Indent</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;bracketright</attribute>
+          <attribute name="accel">&lt;Meta&gt;bracketright</attribute>
+        </item>
+        <item>
+          <attribute name="label">Decrease Indent</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;bracketleft</attribute>
+          <attribute name="accel">&lt;Meta&gt;bracketleft</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Link to a Card</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;l</attribute>
+          <attribute name="accel">&lt;Meta&gt;l</attribute>
+        </item>
+        <item>
+          <attribute name="label">Web Link</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;k</attribute>
+          <attribute name="accel">&lt;Meta&gt;k</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">Clear Formatting</attribute>
+          <attribute name="action">win.format</attribute>
+          <attribute name="target">&lt;Meta&gt;backslash</attribute>
+          <attribute name="accel">&lt;Meta&gt;backslash</attribute>
+        </item>
+      </section>
+    </submenu>
+    <!-- The window puts its panels in here (PanelMenu). -->
+    <submenu id="mac-view-menu">
+      <attribute name="label">View</attribute>
+      <section>
+        <item>
+          <attribute name="label">Refresh</attribute>
+          <attribute name="action">win.refresh</attribute>
+        </item>
+      </section>
+    </submenu>
+    <submenu>
+      <attribute name="label">Window</attribute>
+      <attribute name="gtk-macos-special">window-submenu</attribute>
+    </submenu>
+  </menu>
+</interface>

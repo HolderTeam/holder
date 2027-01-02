@@ -74,6 +74,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private bool page_shown = false;
     private Gee.ArrayList<string> copied_texts = new Gee.ArrayList<string>();
     private bool placing_copied_texts = false;
+    private ProjectLockWatch project_lock_watch = new ProjectLockWatch();
     private ShellKeys shell_keys; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private const int COPY_WAIT_MS = 30;
     private MainController controller; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -420,6 +421,7 @@ public class MainWindow : Adw.ApplicationWindow {
         sidebar.card_clicked.connect(back_to_card);
         workspace.place_changed.connect(() => {
             sidebar.set_open_place(workspace.open_place, workspace.card_in_view);
+            show_open_card_on_flowboard();
             if (workspace.open_place != null) {
                 place_visit.begin(controller.selected_project_id(), controller.selected_card_id());
             }
@@ -548,6 +550,16 @@ public class MainWindow : Adw.ApplicationWindow {
         toolbox_event_orchestrator.bind();
         window_feedback_orchestrator.bind();
         window_action_binder.bind();
+        if (PLATFORM == "darwin") {
+            notify["visible-dialog"].connect(update_menu_bar);
+            workspace.card_bar.notify["visible"].connect(update_menu_bar);
+            notify["focus-widget"].connect(update_menu_bar);
+            workspace.editor_view.notify["editable"].connect(update_menu_bar);
+            workspace.panel_menu.availability_changed.connect(update_menu_bar);
+            update_menu_bar();
+            var view_menu = application?.get_menu_by_id("mac-view-menu") as GLib.Menu;
+            if (view_menu != null) ((!) view_menu).insert_section(0, null, workspace.panel_menu.model);
+        }
         window_sidebar_event_binder.bind();
         window_workspace_event_binder.bind();
         window_selection_editor_event_binder.bind();
@@ -563,6 +575,7 @@ public class MainWindow : Adw.ApplicationWindow {
             controller.refresh_ai_cards.begin(project_id);
         });
         toolbox.project_history_tool.assignment_undone.connect((project_id) => {
+            ai_panel.assignment_undone(project_id);
             controller.refresh_ai_cards.begin(project_id);
         });
         toolbox.storage_requested.connect((project_id) => { show_project_settings(project_id, "storage"); });
@@ -601,6 +614,9 @@ public class MainWindow : Adw.ApplicationWindow {
         asset_preview.saved_translation_requested.connect(choice => reopen_pdf_translation.begin(choice));
         asset_preview.translation_save_requested.connect((preview) => save_pdf_translation.begin(preview));
         asset_preview.translation_languages_requested.connect(show_language_preferences);
+        ai_panel.settings.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
+        ai_panel.settings_requested.connect(() => { show_preferences_dialog().show_category(ai_panel.settings.page.name); });
+        ai_panel.said.connect(say_in_front);
         workspace.languages.overrides_requested.connect((project_id) => { leave_preferences_for_project(project_id, "overrides"); });
         workspace.automatic_translation_settings_changed.connect(() => {
             var ticket = preview_load_ticket;
@@ -731,6 +747,17 @@ public class MainWindow : Adw.ApplicationWindow {
         notify["is-active"].connect(() => { if (is_active) came_back(); });
         project_store.items_changed.connect(() => update_use_my_home_offer());
         card_store.items_changed.connect(() => update_use_my_home_offer());
+        card_store.items_changed.connect(() => {
+            project_lock_watch.cards_listed(controller.get_api_client(), controller.get_current_project(), a_card_id());
+        });
+        controller.key_refused.connect((project_id, why) => {
+            project_lock_watch.card_refused(project_id, ProjectLock.from_error(why));
+        });
+        controller.card_opened.connect((project_id) => { project_lock_watch.card_opened(project_id); });
+        project_lock_watch.changed.connect(() => { show_project_lock(); });
+        workspace.locked_page.unlock_requested.connect(() => { unlock_project.begin(); });
+        workspace.locked_page.open_file_requested.connect(() => { request_import_recovery_key(); });
+        workspace.locked_page.no_file_requested.connect(() => { show_no_recovery_file(); });
         controller.bootstrap.begin();
         queue_update_check();
     }
@@ -901,6 +928,13 @@ public class MainWindow : Adw.ApplicationWindow {
         controller.create_card.begin(selected_card_id);
     }
 
+    private void update_menu_bar() {
+        var unavailable = workspace.panel_menu.unavailable_actions();
+        // Its keys are only for the card's text, too.
+        if (get_focus() != workspace.editor_view || !workspace.editor_view.editable) unavailable += "format";
+        window_action_binder.set_available(get_visible_dialog() != null, workspace.card_bar.visible, unavailable);
+    }
+
     // The card in the editor, whose menu it is. The list can be at another one that is still loading.
     private string? card_of_menu() {
         return controller.get_current_card()?.card_id ?? controller.selected_card_id();
@@ -920,6 +954,14 @@ public class MainWindow : Adw.ApplicationWindow {
 
     internal void handle_toggle_terminal_action() {
         workspace.toggle_terminal();
+    }
+
+    internal void handle_toggle_panel_action(string panel) {
+        workspace.panel_menu.toggle(panel);
+    }
+
+    internal void handle_format_action(string accelerator) {
+        workspace.format(accelerator);
     }
 
     internal void handle_find_replace_action() {
@@ -991,7 +1033,7 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.set_ai_panel_visible(visible);
         ai_run_controller.set_panel_visible(visible);
         if (visible) {
-            ai_panel.refresh_config(controller.selected_project_id());
+            ai_panel.refresh_settings(controller.selected_project_id());
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
@@ -2061,10 +2103,15 @@ public class MainWindow : Adw.ApplicationWindow {
         }
     }
 
+    private void show_open_card_on_flowboard() {
+        toolbox.flowboard_tool.follow_open_card(workspace.card_in_view, controller.get_current_card()?.card_id);
+    }
+
     internal void set_editor_state(string text, bool editable) {
         editor_renderer.set_editor_state(text, editable);
         var card = controller.get_current_card();
         workspace.set_card_open(card != null);
+        show_open_card_on_flowboard();
         workspace.show_ai_credit(editable && card != null && card.written_by_ai && card.content == text);
         if (card != null && card.content == text) {
             workspace.set_validated_tag_occurrences(card.tag_occurrences);
@@ -2158,7 +2205,7 @@ public class MainWindow : Adw.ApplicationWindow {
         guided_setup_account.set_api_client(api_client as IGitHubSharingApi);
         refresh_missing_projects.begin();
         if (workspace.is_ai_panel_visible()) {
-            ai_panel.refresh_config(controller.selected_project_id());
+            ai_panel.refresh_settings(controller.selected_project_id());
             ai_panel.refresh_nudges(controller.selected_project_id(), controller.selected_card_id());
             ai_nudge_controller.evaluate_title_suggestion_for_current_card.begin();
         }
@@ -2857,14 +2904,26 @@ public class MainWindow : Adw.ApplicationWindow {
         if (controller.select_ai_thread_by_id(thread_id)) workspace.show_ai_assistant();
     }
 
+    private Adw.Dialog? open_dialog(Type type) {
+        for (uint i = 0; i < dialogs.get_n_items(); i++) {
+            var open = (Adw.Dialog) dialogs.get_item(i);
+            if (open.get_type() == type) return open;
+        }
+        return null;
+    }
+
     internal PreferencesDialog show_preferences_dialog() {
-        var open = get_visible_dialog() as PreferencesDialog;
-        if (open != null) return (!) open;
+        // A second one would take the pages that they share out of the first.
+        var open = open_dialog(typeof(PreferencesDialog)) as PreferencesDialog;
+        if (open != null) {
+            var about = get_visible_dialog() as AboutDialog;
+            if (about != null) ((!) about).close();
+            return (!) open;
+        }
         var safe_group = new KeepSafeGroup(sync_overview);
         safe_group.set_up_requested.connect(() => { show_keep_safe(); });
         safe_group.recovery_file_requested.connect(save_home_recovery_file);
-        var devices_group = new DevicesGroup(controller.get_api_client() as IHomeDevicesApi, sync_overview,
-                                             AddDeviceText.offered());
+        var devices_group = new DevicesGroup(controller.get_api_client() as IHomeDevicesApi, sync_overview);
         devices_group.phone_requested.connect(show_add_device);
         // What follows ends in the window, with another Home in it.
         devices_group.import_requested.connect(() => { close_preferences(); show_use_my_home(); });
@@ -2879,10 +2938,10 @@ public class MainWindow : Adw.ApplicationWindow {
             editor_font_style,
             workspace.languages.page,
             { safe_group, devices_group, projects_group },
-            listed_projects()
+            listed_projects(),
+            ai_panel.settings.page
         );
         devices_group.said.connect(dialog.show_toast);
-        dialog.privacy_page.add(ai_panel.assignments.permissions());
         dialog.inline_image_previews_changed.connect((enabled) => {
             // Otherwise the changed setting is applied, unless the project shown has its own.
             if (settings == null) set_inline_image_previews_enabled(enabled);
@@ -2896,6 +2955,10 @@ public class MainWindow : Adw.ApplicationWindow {
         workspace.languages.rows_changed.connect(dialog.search_again);
         workspace.languages.show_projects(listed_projects());
         workspace.languages.load();
+        ai_panel.settings.rows_changed.connect(dialog.search_again);
+        ai_panel.settings.show_projects(listed_projects());
+        ai_panel.settings.refresh.begin();
+        ai_panel.assignments.refresh.begin();
         return dialog;
     }
 
@@ -2974,13 +3037,8 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void close_preferences() {
-        for (uint i = 0; i < dialogs.get_n_items(); i++) {
-            var open = dialogs.get_item(i) as PreferencesDialog;
-            if (open != null) {
-                ((!) open).close();
-                return;
-            }
-        }
+        var open = open_dialog(typeof(PreferencesDialog));
+        if (open != null) ((!) open).close();
     }
 
     // From Preferences, and back to the same page there afterwards. It's opened anew, as the project
@@ -3047,6 +3105,7 @@ public class MainWindow : Adw.ApplicationWindow {
             ((!) dialog.overrides).language_changed.connect(() => {
                 workspace.automatic_translation_settings_changed();
             });
+            ((!) dialog.overrides).cloud_access_changed.connect(ai_panel.project_access_changed);
         }
         dialog.show_category(category);
         // The guided setup opens on top, and can give the project its server.
@@ -3197,7 +3256,62 @@ public class MainWindow : Adw.ApplicationWindow {
     // With only Home, and in it only the welcome card or cards that haven't loaded, nothing was made yet.
     private void update_sync_quiet() {
         var nothing_made = project_store.get_n_items() <= 1 && card_store.get_n_items() <= 1;
-        sync_overview.quiet = nothing_made || guided_setup.running;
+        // Without its key, no recovery file can be saved either.
+        sync_overview.quiet = nothing_made || guided_setup.running || project_lock_watch.reason != ProjectLock.NONE;
+    }
+
+    private string? a_card_id() {
+        var first = card_store.get_item(0) as CardSummary;
+        return first != null ? ((!) first).card_id : null;
+    }
+
+    private void show_project_lock() {
+        var project = controller.get_current_project();
+        workspace.show_lock(project != null ? ((!) project).label : "", project_lock_watch.reason);
+        update_sync_quiet();
+    }
+
+    // Asks for a card again, which makes the system offer to unlock its password store.
+    private async void unlock_project() {
+        workspace.locked_page.set_busy(true);
+        var opened = yield is_unlocked_now();
+        workspace.locked_page.set_busy(false);
+        if (!opened && project_lock_watch.reason != ProjectLock.NONE) workspace.locked_page.say("It's still locked.");
+    }
+
+    private async bool is_unlocked_now() {
+        var api = controller.get_api_client();
+        var project = controller.get_current_project();
+        var card_id = a_card_id();
+        if (api == null || project == null || card_id == null) return false;
+        if (!(yield project_lock_watch.ask((!) api, (!) card_id))) return false;
+        if (controller.get_current_project() != project) return true;
+        add_toast("“%s” is open again.".printf(((!) project).label));
+        controller.reload_everything_with_selection.begin(((!) project).project_id, controller.selected_card_id());
+        return true;
+    }
+
+    private void show_no_recovery_file() {
+        var project = controller.get_current_project();
+        var is_home = project != null && ((!) project).is_home;
+        var dialog = new Adw.AlertDialog(
+            "Does Holder Still Work on Another Device?",
+            "Then you can get everything back. On that device, open Preferences, choose Sync and save a recovery " +
+            "file. Bring it to this computer and open it.\n\n" +
+            (is_home ? "" : "If somebody else has this project too, they can also send you its file again.\n\n") +
+            "No other device? Then leave everything as it is. Your cards stay on this computer, locked, and a " +
+            "recovery file opens them if one turns up."
+        );
+        dialog.add_response("close", "Close");
+        dialog.add_response("open", "Open Recovery File…");
+        dialog.set_response_appearance("open", Adw.ResponseAppearance.SUGGESTED);
+        dialog.set_default_response("close");
+        dialog.set_close_response("close");
+        var handlers = SignalScope.until_closed(dialog);
+        handlers.add(dialog, dialog.response.connect((response) => {
+            if (response == "open") request_import_recovery_key();
+        }));
+        dialog.present(this);
     }
 
     private void new_project_sync_ended(Project project, string message, string problem) {
@@ -3208,6 +3322,7 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void came_back() {
+        ai_run_controller.came_back();
         sync_overview.refresh.begin();
         if (!guided_setup.running) new_project_sync.try_again.begin();
     }
@@ -3307,8 +3422,17 @@ public class MainWindow : Adw.ApplicationWindow {
                                                           bool made_before = false) {
         var result = yield recovery_ui_controller.import_payload(pin, recovery_token);
         if (result == null) {
+            if (!recovery_ui_controller.password_refused) return;
+            recovery_dialog_adapter.request_pin(
+                "That Didn't Open It",
+                "The password may be mistyped, or this may be a different file. Nothing has been changed, so you can " +
+                "try again.",
+                (again) => { import_recovery_key_payload.begin(again, recovery_token, as_home, made_before); }
+            );
             return;
         }
+        // Home's file has the keys of the other projects too.
+        if (!as_home && project_lock_watch.reason != ProjectLock.NONE && (yield is_unlocked_now())) return;
 
         var opened = imported_project(((!) result).project_id);
         var was_new = made_before || ((!) result).project_created;
@@ -3496,9 +3620,15 @@ public class MainWindow : Adw.ApplicationWindow {
     }
 
     private void show_about_dialog(string? page = null) {
-        var dialog = new AboutDialog(toolbox.debug_log, local_info_flow_controller, new GtkTextClipboard());
+        var open = open_dialog(typeof(AboutDialog)) as AboutDialog;
+        if (open != null && get_visible_dialog() != open) {
+            // Under another dialog, where nobody would see it.
+            ((!) open).force_close();
+            open = null;
+        }
+        var dialog = open ?? new AboutDialog(toolbox.debug_log, local_info_flow_controller, new GtkTextClipboard());
         if (page != null) dialog.show_category((!) page);
-        dialog.present(this);
+        if (open == null) dialog.present(this);
     }
 
     private void refresh_connections_internal_links_from_editor() {

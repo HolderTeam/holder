@@ -15,6 +15,7 @@ from .ai_card_draft import AiCardDraft
 from .ai_card_edit_decision import AiCardEditDecision
 from .ai_card_edit_decision_action import AiCardEditDecisionAction
 from .ai_card_outcome import AiCardOutcome
+from .ai_cloud_access import AiCloudAccess
 from .ai_connection_addition import AiConnectionAddition
 from .ai_connection_addition_kind import AiConnectionAdditionKind
 from .ai_connection_decision import AiConnectionDecision
@@ -56,6 +57,7 @@ from .ai_plan_decision import AiPlanDecision
 from .ai_plan_decision_action import AiPlanDecisionAction
 from .ai_project_access_response import AiProjectAccessResponse
 from .ai_project_access_update import AiProjectAccessUpdate
+from .ai_project_cloud_access import AiProjectCloudAccess
 from .ai_provider_account import AiProviderAccount
 from .ai_provider_accounts_response import AiProviderAccountsResponse
 from .ai_provider_catalog_api import AiProviderCatalogApi
@@ -650,6 +652,7 @@ __all__ = (
     "AiCardEditDecision",
     "AiCardEditDecisionAction",
     "AiCardOutcome",
+    "AiCloudAccess",
     "AiConnectionAddition",
     "AiConnectionAdditionKind",
     "AiConnectionDecision",
@@ -689,6 +692,7 @@ __all__ = (
     "AiPlanDecisionAction",
     "AiProjectAccessResponse",
     "AiProjectAccessUpdate",
+    "AiProjectCloudAccess",
     "AiProviderAccount",
     "AiProviderAccountsResponse",
     "AiProviderCatalogApi",

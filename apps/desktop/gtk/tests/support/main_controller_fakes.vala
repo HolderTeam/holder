@@ -318,6 +318,9 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
     public bool fail_delete_card = false;
     public bool fail_search = false;
     public bool fail_get_card = false;
+    // As when this device has no key for the cards, or can't get at it.
+    public Error? key_problem = null;
+    public Error? import_problem = null;
     public bool fail_get_card_once = false;
     public bool slow_get_card = false;
     public bool slow_health_once = false;
@@ -553,6 +556,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         string recovery_token
     ) throws Error {
         last_import_pin = pin;
+        if (import_problem != null) throw ((!) import_problem).copy();
         return new HolderLinux.RecoveryTokenImportResult(
             "p1",
             import_project_created,
@@ -623,14 +627,20 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return cards;
     }
 
+    public string[] board_card_ids = {};
+
     public async HolderLinux.CardContextData get_card_context(string project_id,
                                                               string? parent_card_id = null) throws Error {
         var project = new HolderLinux.CardContextProject(project_id, "Project 1");
+        var cards = new Gee.ArrayList<HolderLinux.CardContextCard>();
+        foreach (var id in board_card_ids) {
+            cards.add(new HolderLinux.CardContextCard(id, project_id, id, id + ".md", 1024.0, null, 20, 20, 0));
+        }
         return new HolderLinux.CardContextData(
             project,
             parent_card_id,
             new Gee.ArrayList<HolderLinux.CardContextBreadcrumb>(),
-            new Gee.ArrayList<HolderLinux.CardContextCard>()
+            cards
         );
     }
 
@@ -643,6 +653,12 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
             }
         }
         get_card_calls++;
+        if (key_problem != null) {
+            // As the real one, it doesn't answer at once.
+            Idle.add(get_card.callback);
+            yield;
+            if (key_problem != null) throw ((!) key_problem).copy();
+        }
         if (fail_get_card_once) {
             fail_get_card_once = false;
             throw new IOError.FAILED(get_card_failure_message);

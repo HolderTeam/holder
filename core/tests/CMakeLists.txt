@@ -143,6 +143,7 @@ add_executable(holder_core_tests
   ContractCardSaves_test.cpp
   ContractCardNeighbours_test.cpp
   ContractListedCards_test.cpp
+  Ascii_test.cpp
   Unicode_test.cpp
   Password_test.cpp
   ContractCardReference_test.cpp

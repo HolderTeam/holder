@@ -411,9 +411,12 @@ void check_run_project(AiRunPostInput& input, holder::platform::Db& db, bool clo
   if (project) {
     const auto stored = holder::project::ProjectRepo(db).get(*project);
     if (!stored || stored->project_id != *project) throw std::invalid_argument("Unknown project.");
-    if (!holder::core::cloud_ai_allowed(*project))
-      throw AiRunUnavailable("cloud_ai_blocked", "Cloud AI is blocked for this project.");
   }
+  if (!holder::core::cloud_ai_allowed(project))
+    throw AiRunUnavailable(
+        "cloud_ai_blocked",
+        project ? "Cloud AI is blocked for this project." : "Cloud AI is blocked on this device."
+    );
 }
 
 void ensure_ai_run_thread(

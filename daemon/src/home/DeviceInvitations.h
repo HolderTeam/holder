@@ -44,9 +44,6 @@ struct InvitationProgress {
   std::string message; // for the person
 };
 
-// Whether HOLDER_UNREVIEWED_ADD_DEVICE=1 turned it on.
-bool adding_devices_is_on();
-
 struct DeviceInvitationOptions {
   std::filesystem::path db_path;
   std::filesystem::path folder; // for its messages, which it removes again

@@ -376,6 +376,14 @@ internal class WindowActionSink : Object, IWindowActionSink {
         owner.handle_toggle_terminal_action();
     }
 
+    public void on_toggle_panel_requested(string panel) {
+        owner.handle_toggle_panel_action(panel);
+    }
+
+    public void on_format_requested(string accelerator) {
+        owner.handle_format_action(accelerator);
+    }
+
     public void on_find_replace_requested() {
         owner.handle_find_replace_action();
     }

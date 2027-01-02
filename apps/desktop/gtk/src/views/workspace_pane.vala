@@ -10,6 +10,7 @@ public class WorkspacePane : Object {
     private Gtk.ToggleButton explorer_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton search_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.ToggleButton editor_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    internal PanelMenu panel_menu = new PanelMenu();
     internal GLib.Menu terminal_menu; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     internal CardBar card_bar { get; private set; }
     private Gtk.ToggleButton asset_preview_toggle_btn; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -59,6 +60,8 @@ public class WorkspacePane : Object {
     public EditorSpellcheckController editor_spellcheck { get; private set; }
     public Gtk.SearchEntry search_entry { get; private set; }
     public Gtk.Stack content_stack { get; private set; }
+    internal LockedPage locked_page { get; private set; default = new LockedPage(); }
+    private ProjectLock project_lock = ProjectLock.NONE;
     public Gtk.Label search_summary_label { get; private set; }
     public Gtk.SingleSelection search_selection { get; private set; }
     public Gtk.ListView search_list { get; private set; }
@@ -109,6 +112,7 @@ public class WorkspacePane : Object {
 
     public void set_window_title_text(string title_text) {
         title_label.set_text(title_text);
+        title_label.set_tooltip_text(title_text);
     }
 
     public void set_save_state_text(string text) {
@@ -208,7 +212,7 @@ public class WorkspacePane : Object {
     public void show_place(string place_id, bool about_card = false) {
         waiting_place = null;
         var again = open_place == place_id;
-        if (open_place == null) content_stack.set_visible_child_name("editor");
+        if (open_place == null) content_stack.set_visible_child_name(card_page());
         open_place = place_id;
         hide_find_replace_bar();
         editor_toggle_btn.set_active(true);
@@ -300,7 +304,21 @@ public class WorkspacePane : Object {
     // The card, and only the card unless both are in view.
     public void show_editor_mode() {
         if (open_place != null && !card_in_view) leave_place();
-        content_stack.set_visible_child_name("editor");
+        content_stack.set_visible_child_name(card_page());
+    }
+
+    // Instead of the card, for as long as the project's cards can't be read.
+    internal void show_lock(string project, ProjectLock why) {
+        var was_locked = project_lock != ProjectLock.NONE;
+        project_lock = why;
+        if (why != ProjectLock.NONE) locked_page.show_lock(project, why);
+        // Search results or a saved version stay until they are left.
+        var shown = content_stack.get_visible_child_name();
+        if (shown == "editor" || (was_locked && shown == "locked")) content_stack.set_visible_child_name(card_page());
+    }
+
+    private string card_page() {
+        return project_lock == ProjectLock.NONE ? "editor" : "locked";
     }
 
     public void show_search_mode() {
@@ -367,6 +385,7 @@ public class WorkspacePane : Object {
         toolbox.terminal_panel.set_shown(visible);
         terminal_menu.remove_all();
         terminal_menu.append(visible ? "Hide Terminal" : "Terminal", "win.toggle-terminal");
+        panel_menu.set_shown("terminal", visible);
         if (!visible) {
             if (had_cursor) editor_view.grab_focus();
         } else if (content_paned.get_position() <= 0) {
@@ -618,7 +637,7 @@ public class WorkspacePane : Object {
         var outer = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
 
         var header = new Adw.HeaderBar();
-        title_label = new Gtk.Label("Editor");
+        title_label = new Gtk.Label("Editor") { ellipsize = Pango.EllipsizeMode.END };
         save_state_label = new Gtk.Label("");
         save_state_label.add_css_class("caption");
         save_state_label.add_css_class("dim-label");
@@ -728,6 +747,19 @@ public class WorkspacePane : Object {
         main_menu_btn.set_icon_name("open-menu-symbolic");
         main_menu_btn.set_tooltip_text("Open app menu");
         main_menu_btn.set_menu_model(main_menu);
+        // A Mac has all of it in the menu bar (data/mac-menus.ui).
+        main_menu_btn.visible = PLATFORM != "darwin";
+
+        // So these two, which aren't needed often, have no button there.
+        refresh_btn.visible = new_project_btn.visible = PLATFORM != "darwin";
+
+        panel_menu.add("sidebar", "Sidebar", explorer_toggle_btn);
+        panel_menu.add("search", "Search", search_toggle_btn);
+        panel_menu.add("editor", "Editor", editor_toggle_btn);
+        panel_menu.add("card-details", "Card Details", card_details_toggle_btn);
+        panel_menu.add("asset-preview", "Asset Preview", asset_preview_toggle_btn);
+        panel_menu.add("assistant", "Assistant", ai_toggle_btn);
+        panel_menu.add("terminal", "Terminal");
 
         header.pack_start(refresh_btn);
         header.pack_end(main_menu_btn);
@@ -912,6 +944,7 @@ public class WorkspacePane : Object {
         editor_page.append(editor_scroll);
         content_stack.add_named(editor_page, "editor");
         content_stack.add_named(search_page, "search");
+        content_stack.add_named(locked_page.widget, "locked");
         content_stack.set_visible_child_name("editor");
 
         toolbox = new ToolboxPane();
@@ -1037,6 +1070,14 @@ public class WorkspacePane : Object {
         if (color.parse(style.foreground)) {
             validated_tag_style.foreground_rgba = color;
         }
+    }
+
+    // With the key of one of the formatting commands.
+    internal void format(string accelerator) {
+        uint keyval;
+        Gdk.ModifierType modifiers;
+        Gtk.accelerator_parse(accelerator, out keyval, out modifiers);
+        handle_markdown_key(keyval, modifiers);
     }
 
     private bool handle_markdown_key(uint keyval, Gdk.ModifierType state) {

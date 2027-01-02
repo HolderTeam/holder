@@ -67,7 +67,8 @@ ProjectSyncWorker::ProjectSyncWorker(
     ProjectSyncWorkerIntervals intervals,
     MakeCredentials make_credentials,
     SomebodyHere somebody_here,
-    FinishHome finish_home
+    FinishHome finish_home,
+    ProjectShown project_shown
 )
     : db_path_(std::move(db_path)),
       make_credentials_(std::move(make_credentials)),
@@ -77,7 +78,11 @@ ProjectSyncWorker::ProjectSyncWorker(
       changes_push_interval_seconds_(intervals.changes_push_interval_seconds),
       open_pull_interval_seconds_(intervals.open_pull_interval_seconds),
       somebody_here_(std::move(somebody_here)),
-      finish_home_(std::move(finish_home)) {}
+      finish_home_(std::move(finish_home)),
+      project_shown_(std::move(project_shown)),
+      shown_pull_interval_seconds_(intervals.shown_pull_interval_seconds),
+      quiet_(intervals.quiet_seconds),
+      longest_wait_(intervals.longest_wait_seconds) {}
 
 void ProjectSyncWorker::run(const holder::core::SignalHandler& signals) {
   // Only syncing that is actually due counts as activity (see below). Waking up to find nothing
@@ -96,6 +101,8 @@ void ProjectSyncWorker::run(const holder::core::SignalHandler& signals) {
 
   while (!signals.is_requested()) {
     try {
+      // First, so that nothing committed during the cycle is missed.
+      watch_for_commits();
       run_push_cycle();
     } catch (const std::exception& ex) {
       spdlog::warn("sync worker push cycle failed: {}", ex.what());
@@ -105,8 +112,43 @@ void ProjectSyncWorker::run(const holder::core::SignalHandler& signals) {
     while (!signals.is_requested() && slept < poll_interval_seconds_) {
       std::this_thread::sleep_for(std::chrono::seconds(1));
       slept += 1;
+      try {
+        sync_changed_and_shown();
+      } catch (const std::exception& ex) {
+        // The regular cycle comes to them.
+        spdlog::warn("sync of a project in use failed: {}", ex.what());
+      }
     }
   }
+}
+
+void ProjectSyncWorker::watch_for_commits() {
+  holder::platform::Db db;
+  db.open(db_path_, holder::platform::DbOpen::ExistingOnly);
+  std::vector<std::pair<std::string, std::filesystem::path>> projects;
+  for (const auto& project : holder::project::ProjectRepo(db).list()) {
+    if (project.git_remote_url.value_or("").empty()) continue;
+    projects.emplace_back(project.project_id, project.root_path);
+  }
+  new_commits_.watch(projects);
+}
+
+void ProjectSyncWorker::sync_changed_and_shown() {
+  for (const auto& id : new_commits_.settled(quiet_, longest_wait_))
+    run_push_cycle(Cycle::Changed, id);
+
+  auto shown = project_shown_ ? project_shown_() : std::string();
+  if (shown != shown_) {
+    shown_ = std::move(shown);
+    shown_looked_at_.reset();
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (shown_.empty() ||
+      (shown_looked_at_ &&
+       now - *shown_looked_at_ < std::chrono::seconds(shown_pull_interval_seconds_)))
+    return;
+  shown_looked_at_ = now;
+  run_push_cycle(Cycle::Shown, shown_);
 }
 
 void ProjectSyncWorker::set_fail_post_pull_metrics_for_tests(bool enabled) {
@@ -235,9 +277,10 @@ std::function<void(const std::string&)> ProjectSyncWorker::finish_home(
   };
 }
 
-int ProjectSyncWorker::run_final_push() { return run_push_cycle(true); }
+int ProjectSyncWorker::run_final_push() { return run_push_cycle(Cycle::Final); }
 
-int ProjectSyncWorker::run_push_cycle(bool final_push) {
+int ProjectSyncWorker::run_push_cycle(Cycle cycle, const std::string& only) {
+  const bool final_push = cycle == Cycle::Final;
   int pushes_attempted = 0;
   holder::platform::Db db;
   db.open(db_path_, holder::platform::DbOpen::ExistingOnly);
@@ -249,10 +292,12 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
 
   const auto now = now_epoch_seconds();
   const int pull_interval_seconds =
-      somebody_here_ && somebody_here_()
+      cycle == Cycle::Shown ? std::min(shown_pull_interval_seconds_, pull_interval_seconds_)
+      : somebody_here_ && somebody_here_()
           ? std::min(open_pull_interval_seconds_, pull_interval_seconds_)
           : pull_interval_seconds_;
   for (const auto& project : projects.list()) {
+    if (!only.empty() && project.project_id != only) continue;
     if (!project.git_remote_url.has_value() || project.git_remote_url->empty()) {
       continue;
     }
@@ -284,7 +329,7 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
     // after a failed push. It skips a project only when the count of unpushed commits is known
     // and zero; with no remote-tracking ref the count says nothing, so the push decides.
     const int push_interval_seconds =
-        final_push             ? 0
+        final_push || (cycle == Cycle::Changed && unpushed_commits > 0) ? 0
         : unpushed_commits > 0 ? std::min(changes_push_interval_seconds_, push_interval_seconds_)
                                : push_interval_seconds_;
     const bool push_due =
@@ -322,6 +367,9 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
       );
     }
     if (push_due) ++pushes_attempted;
+    // Sending pulls too, and the next look counts from there.
+    if (pull_due && project.project_id == shown_)
+      shown_looked_at_ = std::chrono::steady_clock::now();
 
     const auto sync_result = holder::sync::run_project_sync(
         db,
@@ -334,6 +382,7 @@ int ProjectSyncWorker::run_push_cycle(bool final_push) {
          .branch = "", // LCOV_EXCL_LINE: aggregate-initializer cleanup duplicate.
          .set_upstream = true,
          .now = now,
+         .may_keep_index = !final_push,
          .finish_home = finish_home(db, fts, git)}
     );
 

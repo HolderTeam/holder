@@ -119,7 +119,14 @@ class ReviewTest(unittest.TestCase):
         self.assertEqual(review.reasons("one\ntwo", most=1), ["two"])
 
 
-@unittest.skipUnless(os.name == "posix", "the scripts are for Linux and macOS")
+# On Windows, bash is Git's own. The one in System32 belongs to Linux, and can't run these.
+BASH = [] if os.name == "posix" else [
+    str(folder / "bin" / "bash.exe") for folder in Path(shutil.which("git") or "/").parents
+    if (folder / "bin" / "bash.exe").exists()
+][:1]
+
+
+@unittest.skipUnless(BASH or os.name == "posix", "the scripts need bash")
 class RepositoryTest(unittest.TestCase):
     """show.sh and join.sh, with PRs that are branches of a repository on this computer."""
 
@@ -167,7 +174,7 @@ class RepositoryTest(unittest.TestCase):
         self.git("commit", "--quiet", "--message", message)
 
     def run_tool(self, *command: str) -> subprocess.CompletedProcess:
-        return subprocess.run([self.work / "release/tools/review" / command[0], *command[1:]],
+        return subprocess.run([*BASH, str(self.work / "release/tools/review" / command[0]), *command[1:]],
                               env=self.environment, capture_output=True, text=True)
 
     def push_to(self, number: int, message: str, files: dict[str, str], onto: str | None = None) -> None:
@@ -194,7 +201,7 @@ class RepositoryTest(unittest.TestCase):
         self.push_to(1, "Start again", {"text": "rewritten\n"}, onto="main")
         self.assertIn("rebased or rewritten", self.run_tool("show.sh", "1", "new").stdout)
 
-    @unittest.skipUnless(shutil.which("rsync"), "join.sh needs rsync")
+    @unittest.skipUnless(BASH or shutil.which("rsync"), "join.sh needs rsync")
     def test_joins_all_but_those_that_clash(self) -> None:
         before = self.git("rev-parse", "HEAD"), self.git("status", "--porcelain")
         joined = self.run_tool("join.sh", "all")

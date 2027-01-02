@@ -39,14 +39,17 @@ current project. Lookups can use additional requests. There are no per-card
 prompts or project approvals. Holder does not run cloud lookups in the
 background.
 
-For a sensitive project, open **Intelligence → Config** and select
-**Block cloud AI for this project on this device**. The daemon rejects cloud
-runs for that project, including ones from the CLI and requests that only
-name a thread. This setting persists on this device and is independent of
-local MCP and local assistants. Set it separately on other devices.
-Clients can read the blocked project IDs with `GET /ai/project-access` and
-change one with `PUT /ai/project-access` using
-`{"project_id":"…","cloud_allowed":false}`.
+To keep cards away from cloud assistants, open **Preferences → Assistant** and
+turn on **Never use online services**. One project can have it differently, in
+**Project Settings → Overrides**. The daemon then rejects cloud runs, including
+ones from the CLI and requests that only name a thread. This setting persists
+on this device and is independent of local MCP and local assistants. Set it
+separately on other devices. Clients can read it with `GET /ai/project-access`
+and change it with `PUT /ai/project-access`:
+
+- `{"project_id":null,"cloud_allowed":false}` for every project without a choice of its own
+- `{"project_id":"…","cloud_allowed":false}` for one project
+- `{"project_id":"…","cloud_allowed":null}` to remove a project's own choice
 
 If the prompt leaves no room for lookup tools, the assistant can still
 answer the prompt on its own. For API keys, Holder also checks the remaining
@@ -262,7 +265,7 @@ or edit another project. Saves can sync to other devices.
 - Holder skips changed notes. A doubtful result or an answer outside the
   list is left for review.
   Check the saved tags too. An assistant can still pick the wrong allowed tag.
-- **Stop** in the Assistant or **Revoke** under **Preferences → Privacy**
+- **Stop** in the Assistant or **Revoke** under **Preferences → Assistant**
   ends permission. A request already sent can finish, but its answer is
   discarded. Blocking cloud AI for the project ends cloud delegation.
   Local MCP access is independent and exposes no delegation operations.
@@ -359,6 +362,17 @@ unchanged. Check the results for mistakes before relying on them.
   lookup tools cannot start assignments.
 
 ### Inspect an Assistant assignment
+
+Open **Intelligence → Assignments** to find reviewed plans and delegated
+work for the current project on this device. Choose a row to open that
+assignment in **History**, even after a restart or after deleting the
+conversation. Choose **Load older assignments** to go further back.
+Opening or refreshing the list never calls a model or restarts work.
+
+While a task is running, you can check its progress or choose **Stop**.
+If a Git lock pauses it, clear the lock and choose **Resume…** to review
+and confirm the remaining work. Restarting the daemon ends the permission.
+You can still inspect the changes it saved.
 
 When delegated work ends, choose **Inspect changes** in the Assistant to
 open that assignment in project **History**. If you are in another project,

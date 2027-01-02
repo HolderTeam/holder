@@ -1,6 +1,7 @@
 #include "project/ProjectPaths.h"
 
-#include <cctype>
+#include "text/Ascii.h"
+
 #include <stdexcept>
 #include <unordered_set>
 
@@ -20,15 +21,15 @@ std::string slugify(const std::string& input) {
     if (ch > 127) {
       continue;
     }
-    if (std::isspace(ch)) {
+    if (holder::text::ascii::is_space(ch)) {
       if (!out.empty() && !prev_dash) {
         out.push_back('-');
         prev_dash = true;
       }
       continue;
     }
-    if (std::isalnum(ch) || ch == '_' || ch == '-') {
-      char lower = static_cast<char>(std::tolower(ch));
+    if (holder::text::ascii::is_letter_or_digit(ch) || ch == '_' || ch == '-') {
+      char lower = static_cast<char>(holder::text::ascii::to_lower(ch));
       if (lower == '-') {
         if (!out.empty() && !prev_dash) {
           out.push_back('-');
@@ -61,12 +62,13 @@ std::string name_from_folder(const std::filesystem::path& root) {
 
   bool capitalize = true;
   for (char& ch : name) {
-    if (std::isspace(static_cast<unsigned char>(ch))) {
+    if (holder::text::ascii::is_space(static_cast<unsigned char>(ch))) {
       capitalize = true;
       continue;
     }
-    ch = capitalize ? static_cast<char>(std::toupper(static_cast<unsigned char>(ch)))
-                    : static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    ch = capitalize
+             ? static_cast<char>(holder::text::ascii::to_upper(static_cast<unsigned char>(ch)))
+             : static_cast<char>(holder::text::ascii::to_lower(static_cast<unsigned char>(ch)));
     capitalize = false;
   }
   return name;

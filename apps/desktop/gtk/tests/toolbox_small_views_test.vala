@@ -195,6 +195,20 @@ private void test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class
     HolderLinux.WindowsMonospace.css_installed = false;
 }
 
+private void test_windows_text_is_as_large_as_in_windows_own_apps() {
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 9") == "Segoe UI 10.5");
+    // Another font, and larger text, chosen in Windows.
+    assert(HolderLinux.WindowsTextSize.enlarged("Verdana Bold 12") == "Verdana Bold 14");
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI 12px") == "Segoe UI 14px");
+    assert(HolderLinux.WindowsTextSize.enlarged("Segoe UI") == "Segoe UI");
+
+    var settings = Gtk.Settings.get_default();
+    settings.gtk_font_name = "Sans 12";
+    HolderLinux.WindowsTextSize.apply(settings);
+    assert(settings.gtk_font_name == "Sans 14");
+    settings.reset_property("gtk-font-name");
+}
+
 private void test_the_debug_log_fills_and_clears() {
     var log = new HolderLinux.DebugLog();
     log.append("first line");
@@ -257,6 +271,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/navigation-breadcrumbs/segment-styles", test_navigation_breadcrumbs_style_each_segment_kind);
     Test.add_func("/holder/search-entry-text-provider/reads-live-text", test_search_entry_text_provider_reads_the_live_entry_text);
     Test.add_func("/holder/windows-monospace/platform-branches", test_windows_monospace_uses_gtks_switch_off_windows_and_a_css_class_on_it);
+    Test.add_func("/holder/windows-text-size/enlarged", test_windows_text_is_as_large_as_in_windows_own_apps);
     Test.add_func("/holder/debug-log/fills-and-clears", test_the_debug_log_fills_and_clears);
     Test.add_func("/holder/debug-log/repeats", test_the_debug_log_folds_repeats);
     Test.add_func("/holder/debug-log/bound-last", test_the_debug_log_only_listens_to_the_activity_log_bound_last);

@@ -2558,7 +2558,11 @@ private void assert_api_error_advice(int status, string code, string advice) {
         try {
             client.list_projects.end(res);
             assert_not_reached();
-        } catch (HolderLinux.ApiError.HTTP error) {
+        } catch (HolderLinux.ApiError error) {
+            // These two lead to a page of their own.
+            assert((error is HolderLinux.ApiError.KEY_MISSING) == (code == "key_missing"));
+            assert((error is HolderLinux.ApiError.KEYRING_UNAVAILABLE) == (code == "keyring_unavailable"));
+            assert((error is HolderLinux.ApiError.HTTP) == (code != "key_missing" && code != "keyring_unavailable"));
             message = error.message;
         } catch (Error error) {
             assert_not_reached();

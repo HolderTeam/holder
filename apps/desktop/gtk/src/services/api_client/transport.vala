@@ -121,6 +121,15 @@ public class ApiClientTransport : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LI
                 throw new ApiError.REPOSITORY_LOCKED(
                     "Git has locked this project. Another program may be using it, or one stopped before it finished.");
             }
+            if (server_code == "key_missing") {
+                throw new ApiError.KEY_MISSING(http_message(status, server_code, server_message));
+            }
+            if (server_code == "keyring_unavailable") {
+                throw new ApiError.KEYRING_UNAVAILABLE(http_message(status, server_code, server_message));
+            }
+            if (server_code == "recovery_token_invalid") {
+                throw new ApiError.RECOVERY_FILE_REFUSED(http_message(status, server_code, server_message));
+            }
             if (server_code == "conflict") {
                 throw new ApiError.CONFLICT(http_message(status, server_code, server_message));
             }

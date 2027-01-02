@@ -6,6 +6,7 @@
 #include "api/support/HttpResponses.h"
 #include "auth/chadjeopardy/SessionManager.h"
 #include "core/ActivityTracker.h"
+#include "core/ShownProject.h"
 #include "extraction/PdfExtractionWorker.h"
 #include "git/SshAgentAndFileCredentialProvider.h"
 #include "github/GitHubSharing.h"
@@ -881,6 +882,7 @@ void Listener::run_lane_worker(
     // Executing the request is work: keep the daemon from going idle until it is done.
     const auto activity_scope = holder::core::activity().begin();
     holder::core::activity().request_started(prepared.path);
+    holder::core::shown_project().request_started(prepared.path);
 
     Session session(
         std::move(prepared),
@@ -976,6 +978,7 @@ void Listener::run_general_worker() {
     // Executing the request (including a streaming AI run) is work.
     const auto activity_scope = holder::core::activity().begin();
     holder::core::activity().request_started(prepared.path);
+    holder::core::shown_project().request_started(prepared.path);
 
     if (should_drop_stale_background_request(prepared)) {
       drop_stale_request(prepared);

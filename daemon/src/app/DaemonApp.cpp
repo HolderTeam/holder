@@ -17,6 +17,7 @@
 #include "card/TagExtractor.h"
 #include "card/TagRepo.h"
 #include "core/ConcurrencyProfilePolicy.h"
+#include "core/ShownProject.h"
 #include "git/CommitAuthor.h"
 #include "git/GitHelper.h"
 #include "git/GitOps.h"
@@ -544,19 +545,17 @@ int run_daemon(int argc, char* argv[]) {
             return signals.is_requested();
           },
   }));
-  std::optional<holder::home::DeviceInvitations> device_invitations;
-  if (holder::home::adding_devices_is_on())
-    device_invitations.emplace(holder::home::DeviceInvitationOptions{
-        .db_path = paths.db_path(),
-        .folder = paths.cache_dir / "add-device",
-        .credentials =
-            [&github_sharing] {
-              return holder::github::sign_in_credentials(
-                  github_sharing.sign_in,
-                  std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
-              );
-            },
-    });
+  holder::home::DeviceInvitations device_invitations(holder::home::DeviceInvitationOptions{
+      .db_path = paths.db_path(),
+      .folder = paths.cache_dir / "add-device",
+      .credentials =
+          [&github_sharing] {
+            return holder::github::sign_in_credentials(
+                github_sharing.sign_in,
+                std::make_shared<holder::git::SshAgentAndFileCredentialProvider>()
+            );
+          },
+  });
   holder::api::HttpServer server(
       bind,
       port,
@@ -570,7 +569,7 @@ int run_daemon(int argc, char* argv[]) {
       std::move(mcp_access),
       translation_jobs.get(),
       &github_sharing,
-      device_invitations ? &*device_invitations : nullptr
+      &device_invitations
   );
   const auto bound = server.start();
 
@@ -588,6 +587,12 @@ int run_daemon(int argc, char* argv[]) {
       },
       [&paths, &secret_store](auto& home_db, auto& home_fts, auto& git, const auto& home) {
         holder::app::merge_into_home(home_db, home_fts, git, paths, *secret_store, home);
+      },
+      [&server] {
+        // A window left open all day is no reason to ask its server all day.
+        return server.open_stream_count() > 0
+                   ? holder::core::shown_project().within(std::chrono::minutes(10))
+                   : std::string();
       }
   );
   std::thread sync_worker_thread([&sync_worker, &signals]() { // LCOV_EXCL_LINE

@@ -539,6 +539,103 @@ TEST_CASE(
   REQUIRE(holder::card::CardRepo(local_db).list_all("proj-1").size() == 2);
 }
 
+TEST_CASE("A pull that brings nothing leaves a fresh index alone", "[sync][operation]") {
+  const auto dir = holder::test::make_temp_dir();
+  const auto remote_root = dir / "remote";
+  const auto local_root = dir / "local";
+  const std::string first_id = "11111111-1111-4111-8111-111111111111";
+
+  auto remote_db = holder::test::open_db_with_schema(dir / "remote.db");
+  holder::index::FtsIndexer remote_fts(remote_db);
+  create_project(remote_db, "proj-1", remote_root, std::nullopt);
+  holder::git::RealGitOps remote_git;
+  const auto add = [](auto& db, auto& fts, auto& git, const std::string& id) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = "Real";
+    holder::card::CardStore(db, &fts, nullptr, &git).create(card, "text");
+  };
+  add(remote_db, remote_fts, remote_git, first_id);
+
+  auto local_db = holder::test::open_db_with_schema(dir / "local.db");
+  holder::index::FtsIndexer local_fts(local_db);
+  create_project(local_db, "proj-1", local_root, remote_root.string());
+  holder::git::RealGitOps local_git;
+  // Whether a pull at [now] rebuilt the index: a title only the database has is then gone.
+  const auto rebuilds = [&](long long now, bool may_keep = true) {
+    local_db.exec("UPDATE cards SET title = 'Only here' WHERE card_id = '" + first_id + "'");
+    const auto result = holder::sync::run_project_sync(
+        local_db,
+        &local_fts,
+        local_git,
+        "proj-1",
+        {.pull = true, .now = now, .may_keep_index = may_keep}
+    );
+    REQUIRE(result.pull.status == holder::sync::PullPhaseStatus::Succeeded);
+    return holder::card::CardRepo(local_db).get(first_id)->title != "Only here";
+  };
+  const auto by_hand = [&](const std::string& text) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(local_root / "cards"))
+      if (entry.path().filename() == first_id + ".md")
+        std::ofstream(entry.path(), std::ios::app) << text;
+  };
+
+  CHECK(rebuilds(1000));
+  CHECK_FALSE(rebuilds(1015));
+  CHECK_FALSE(rebuilds(1599));
+  CHECK(rebuilds(1600));
+  CHECK_FALSE(rebuilds(1615));
+  // Somebody asked.
+  CHECK(rebuilds(1620, false));
+  CHECK_FALSE(rebuilds(1630));
+  // The clock was put back.
+  CHECK(rebuilds(500));
+
+  SECTION("something arrives") {
+    add(remote_db, remote_fts, remote_git, "22222222-2222-4222-8222-222222222222");
+    CHECK(rebuilds(510));
+    CHECK(holder::card::CardRepo(local_db).list_all("proj-1").size() == 2);
+    CHECK_FALSE(rebuilds(520));
+  }
+  SECTION("this device's own changes wait a minute") {
+    add(local_db, local_fts, local_git, "22222222-2222-4222-8222-222222222222");
+    CHECK_FALSE(rebuilds(559));
+    CHECK(rebuilds(560));
+    CHECK_FALSE(rebuilds(700));
+  }
+  SECTION("a card changed by hand waits a minute too, and again each minute") {
+    by_hand("\nby hand\n");
+    CHECK_FALSE(rebuilds(559));
+    CHECK(rebuilds(560));
+    CHECK_FALSE(rebuilds(619));
+    CHECK(rebuilds(620));
+  }
+  SECTION("so does a file that isn't a card") {
+    std::ofstream(dir / "local" / "shopping.txt") << "milk\n";
+    CHECK_FALSE(rebuilds(515));
+    CHECK(rebuilds(560));
+    CHECK_FALSE(rebuilds(575));
+  }
+  SECTION("a rebuild that failed is tried again") {
+    add(remote_db, remote_fts, remote_git, "22222222-2222-4222-8222-222222222222");
+    local_db.exec(
+        "CREATE TRIGGER broken BEFORE INSERT ON cards BEGIN SELECT RAISE(ABORT, 'no'); END"
+    );
+    const auto failed = holder::sync::run_project_sync(
+        local_db,
+        &local_fts,
+        local_git,
+        "proj-1",
+        {.pull = true, .now = 510, .may_keep_index = true}
+    );
+    CHECK(failed.pull.status == holder::sync::PullPhaseStatus::Failed);
+    local_db.exec("DROP TRIGGER broken");
+    CHECK(rebuilds(520));
+    CHECK(holder::card::CardRepo(local_db).list_all("proj-1").size() == 2);
+  }
+}
+
 TEST_CASE("Project sync keeps external changes under the user's control", "[sync][operation]") {
   const auto dir = holder::test::make_temp_dir();
   const auto remote_root = dir / "remote";

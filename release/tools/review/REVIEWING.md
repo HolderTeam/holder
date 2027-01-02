@@ -66,7 +66,7 @@ Post it with `gh pr comment 1246 --body-file review.md`.
 - **Is it the newest commit?** Old runs stay visible for a while, and a new commit or label cancels the ones before.
 - **No checks at all?** GitHub starts none for a PR that clashes with `main`.
 - **A green result can mean nothing ran.** Look at the numbers: tests skip themselves when something they need is missing, and a wrong test name may run nothing.
-- **A clean run on Linux says nothing about a Mac, Windows or Android.** Say which one you ran.
+- **A clean run on Linux says nothing about a Mac, Windows or Android.** Say which one you ran. [What tends to break only on Windows](WINDOWS.md#what-tends-to-break-only-on-windows) is worth a look from anywhere.
 
 Tests that sometimes fail without the PR being at fault. Look at the issue before you believe it:
 

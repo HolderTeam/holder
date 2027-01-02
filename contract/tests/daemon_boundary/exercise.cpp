@@ -128,11 +128,12 @@ AiLocalModelConfigResponse put_local_model_config(
 }
 
 AiProjectAccessResponse get_ai_project_access(holder::platform::Db&) {
-  return {true, {}};
+  return {true, {false, {}}};
 }
 
 AiProjectAccessResponse set_ai_project_access(holder::platform::Db&, TagAssignments*, AiProjectAccessUpdate request) {
-  return {true, {request.project_id}};
+  if (!request.project_id) return {true, {request.cloud_allowed.value(), {}}};
+  return {true, {true, {{*request.project_id, request.cloud_allowed.value()}}}};
 }
 
 AiProviderSettingsResponse list_provider_settings(holder::platform::Db&) {

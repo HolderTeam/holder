@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,20 +38,28 @@ import team.holder.android.git.github.GitHubBackfill
  * [onFinished] is called once, whether she declined outright or the sync run completed
  * (successfully or partially) -- the caller's cue to dismiss and, if it cares, refresh its
  * own project list. [oneTime] is false when the person asked for it, as from the end of a guided
- * setup, so it doesn't say it only asks once.
+ * setup, so it doesn't say it only asks once. [startNow] is for when there's nothing to choose.
  */
 @Composable
-fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit, oneTime: Boolean = true) {
+fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit, oneTime: Boolean = true, startNow: Boolean = false) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selected by remember { mutableStateOf(projects.map { it.projectId }.toSet()) }
-    var running by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf(startNow) }
     var progress by remember { mutableStateOf<Pair<Int, HolderProject>?>(null) }
     var results by remember { mutableStateOf<List<BackfillResult>?>(null) }
 
+    suspend fun sync() {
+        running = true
+        val toSync = projects.filter { it.projectId in selected }
+        results = GitHubBackfill.backfill(context, toSync) { index, _, project -> progress = index to project }
+        running = false
+    }
+    if (startNow) LaunchedEffect(Unit) { sync() }
+
     AlertDialog(
         onDismissRequest = { if (!running) onFinished() },
-        title = { Text("Keep your existing projects safe and synced with GitHub?") },
+        title = { Text(if (startNow) "Syncing with GitHub" else "Keep your existing projects safe and synced with GitHub?") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 val settledResults = results
@@ -119,16 +128,7 @@ fun GitHubBackfillDialog(projects: List<HolderProject>, onFinished: () -> Unit, 
             } else {
                 TextButton(
                     enabled = !running && selected.isNotEmpty(),
-                    onClick = {
-                        running = true
-                        scope.launch {
-                            val toSync = projects.filter { it.projectId in selected }
-                            results = GitHubBackfill.backfill(context, toSync) { index, _, project ->
-                                progress = index to project
-                            }
-                            running = false
-                        }
-                    },
+                    onClick = { scope.launch { sync() } },
                 ) { Text("Sync") }
             }
         },

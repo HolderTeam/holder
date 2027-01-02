@@ -446,6 +446,14 @@ template <> struct codec<holder::api::AiLocalModelConfigUpdateRequest> {
   static json encode(const holder::api::AiLocalModelConfigUpdateRequest& value);
   static holder::api::AiLocalModelConfigUpdateRequest decode(const json& value);
 };
+template <> struct codec<holder::api::AiProjectCloudAccess> {
+  static json encode(const holder::api::AiProjectCloudAccess& value);
+  static holder::api::AiProjectCloudAccess decode(const json& value);
+};
+template <> struct codec<holder::api::AiCloudAccess> {
+  static json encode(const holder::api::AiCloudAccess& value);
+  static holder::api::AiCloudAccess decode(const json& value);
+};
 template <> struct codec<holder::api::AiProjectAccessResponse> {
   static json encode(const holder::api::AiProjectAccessResponse& value);
   static holder::api::AiProjectAccessResponse decode(const json& value);
@@ -2385,12 +2393,73 @@ inline holder::api::AiLocalModelConfigUpdateRequest codec<
   return result;
 }
 
+inline json codec<holder::api::AiProjectCloudAccess>::encode(
+    const holder::api::AiProjectCloudAccess& value
+) {
+  json result = json::object();
+  result["project_id"] = codec<std::string>::encode(value.project_id);
+  result["cloud_allowed"] = codec<bool>::encode(value.cloud_allowed);
+  return result;
+}
+inline holder::api::AiProjectCloudAccess codec<holder::api::AiProjectCloudAccess>::decode(
+    const json& value
+) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "project_id" && it.key() != "cloud_allowed")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiProjectCloudAccess result{};
+  if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
+  if (value.contains("project_id")) {
+    result.project_id = check_text(
+        decode_field<std::string>(value.at("project_id"), "project_id"),
+        "project_id",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
+  if (!value.contains("cloud_allowed"))
+    throw std::invalid_argument("cloud_allowed must be a boolean");
+  if (value.contains("cloud_allowed")) {
+    result.cloud_allowed = decode_field<bool>(value.at("cloud_allowed"), "cloud_allowed");
+  }
+  return result;
+}
+
+inline json codec<holder::api::AiCloudAccess>::encode(const holder::api::AiCloudAccess& value) {
+  json result = json::object();
+  result["cloud_allowed"] = codec<bool>::encode(value.cloud_allowed);
+  result["projects"] = codec<std::vector<holder::api::AiProjectCloudAccess>>::encode(value.projects
+  );
+  return result;
+}
+inline holder::api::AiCloudAccess codec<holder::api::AiCloudAccess>::decode(const json& value) {
+  if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
+  for (auto it = value.begin(); it != value.end(); ++it)
+    if (it.key() != "cloud_allowed" && it.key() != "projects")
+      throw std::invalid_argument("there is no field " + it.key());
+  holder::api::AiCloudAccess result{};
+  if (!value.contains("cloud_allowed"))
+    throw std::invalid_argument("cloud_allowed must be a boolean");
+  if (value.contains("cloud_allowed")) {
+    result.cloud_allowed = decode_field<bool>(value.at("cloud_allowed"), "cloud_allowed");
+  }
+  if (!value.contains("projects")) throw std::invalid_argument("projects must be an array");
+  if (value.contains("projects")) {
+    result.projects = decode_field<std::vector<holder::api::AiProjectCloudAccess>>(
+        value.at("projects"),
+        "projects"
+    );
+  }
+  return result;
+}
+
 inline json codec<holder::api::AiProjectAccessResponse>::encode(
     const holder::api::AiProjectAccessResponse& value
 ) {
   json result = json::object();
   result["ok"] = codec<bool>::encode(value.ok);
-  result["data"] = codec<std::vector<std::string>>::encode(value.data);
+  result["data"] = codec<holder::api::AiCloudAccess>::encode(value.data);
   return result;
 }
 inline holder::api::AiProjectAccessResponse codec<holder::api::AiProjectAccessResponse>::decode(
@@ -2405,9 +2474,9 @@ inline holder::api::AiProjectAccessResponse codec<holder::api::AiProjectAccessRe
   if (value.contains("ok")) {
     result.ok = decode_field<bool>(value.at("ok"), "ok");
   }
-  if (!value.contains("data")) throw std::invalid_argument("data must be an array");
+  if (!value.contains("data")) throw std::invalid_argument("data must be an object");
   if (value.contains("data")) {
-    result.data = decode_field<std::vector<std::string>>(value.at("data"), "data");
+    result.data = decode_field<holder::api::AiCloudAccess>(value.at("data"), "data");
   }
   return result;
 }
@@ -2416,8 +2485,10 @@ inline json codec<holder::api::AiProjectAccessUpdate>::encode(
     const holder::api::AiProjectAccessUpdate& value
 ) {
   json result = json::object();
-  result["project_id"] = codec<std::string>::encode(value.project_id);
-  result["cloud_allowed"] = codec<bool>::encode(value.cloud_allowed);
+  result["project_id"] = value.project_id ? codec<std::string>::encode(*value.project_id)
+                                          : json(nullptr);
+  result["cloud_allowed"] = value.cloud_allowed ? codec<bool>::encode(*value.cloud_allowed)
+                                                : json(nullptr);
   return result;
 }
 inline holder::api::AiProjectAccessUpdate codec<holder::api::AiProjectAccessUpdate>::decode(
@@ -2430,17 +2501,25 @@ inline holder::api::AiProjectAccessUpdate codec<holder::api::AiProjectAccessUpda
   holder::api::AiProjectAccessUpdate result{};
   if (!value.contains("project_id")) throw std::invalid_argument("project_id must be a string");
   if (value.contains("project_id")) {
-    result.project_id = check_text(
-        decode_field<std::string>(value.at("project_id"), "project_id"),
-        "project_id",
-        0,
-        std::numeric_limits<std::size_t>::max()
-    );
+    if (value.at("project_id").is_null()) {
+      result.project_id.reset();
+    } else {
+      result.project_id = check_text(
+          decode_field<std::string>(value.at("project_id"), "project_id"),
+          "project_id",
+          0,
+          std::numeric_limits<std::size_t>::max()
+      );
+    }
   }
   if (!value.contains("cloud_allowed"))
     throw std::invalid_argument("cloud_allowed must be a boolean");
   if (value.contains("cloud_allowed")) {
-    result.cloud_allowed = decode_field<bool>(value.at("cloud_allowed"), "cloud_allowed");
+    if (value.at("cloud_allowed").is_null()) {
+      result.cloud_allowed.reset();
+    } else {
+      result.cloud_allowed = decode_field<bool>(value.at("cloud_allowed"), "cloud_allowed");
+    }
   }
   return result;
 }

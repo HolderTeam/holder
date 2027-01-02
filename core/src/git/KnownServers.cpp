@@ -3,6 +3,7 @@
 #include "git/GitErrors.h"
 #include "message/SshPublicKey.h"
 #include "platform/Fs.h"
+#include "text/Ascii.h"
 
 #include <git2.h>
 #include <openssl/evp.h>
@@ -11,7 +12,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <fstream>
 #include <mutex>
 #include <set>
@@ -28,7 +28,7 @@ namespace fs = std::filesystem;
 
 std::string lowered(std::string text) {
   std::ranges::transform(text, text.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
+    return static_cast<char>(holder::text::ascii::to_lower(c));
   });
   return text;
 }
@@ -157,7 +157,7 @@ std::vector<std::string> lines_of(const fs::path& file) {
 
 bool is_host(const std::string& host) {
   return !host.empty() && std::ranges::all_of(host, [](unsigned char c) {
-    return std::isalnum(c) != 0 ||
+    return holder::text::ascii::is_letter_or_digit(c) ||
            std::string_view(".-_:%").find(static_cast<char>(c)) != std::string_view::npos;
   });
 }

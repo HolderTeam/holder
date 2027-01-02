@@ -138,6 +138,50 @@ TEST_CASE("DeviceConfigStore keeps a project's own language", "[database][config
   CHECK(project_translation_languages().empty());
 }
 
+TEST_CASE("DeviceConfigStore keeps where cloud AI is allowed", "[database][config]") {
+  using namespace holder::core;
+  const auto dir = holder::test::make_temp_dir();
+  const auto path = dir / "device.json";
+  auto db = holder::test::open_db_with_schema(dir / "holder.db");
+  initialize_device_config(db, path);
+  CHECK(cloud_ai_allowed(std::nullopt));
+  CHECK(cloud_ai_allowed("a"));
+
+  set_cloud_ai_allowed(db, "a", false);
+  CHECK_FALSE(cloud_ai_allowed("a"));
+  CHECK(cloud_ai_allowed("b"));
+
+  // A project's own choice wins both ways, and outlives a restart.
+  set_cloud_ai_allowed(db, std::nullopt, false);
+  set_cloud_ai_allowed(db, "b", true);
+  initialize_device_config(db, path);
+  CHECK_FALSE(cloud_ai_allowed(std::nullopt));
+  CHECK_FALSE(cloud_ai_allowed("a"));
+  CHECK(cloud_ai_allowed("b"));
+  CHECK_FALSE(cloud_ai_allowed("c"));
+  CHECK(cloud_access().projects.size() == 2);
+
+  set_cloud_ai_allowed(db, "b", std::nullopt);
+  CHECK_FALSE(cloud_ai_allowed("b"));
+  set_cloud_ai_allowed(db, std::nullopt, true);
+  CHECK(cloud_ai_allowed("b"));
+  CHECK_FALSE(cloud_ai_allowed("a"));
+  CHECK_THROWS_AS(set_cloud_ai_allowed(db, std::nullopt, std::nullopt), std::invalid_argument);
+
+  // What was blocked before projects could be allowed stays blocked, also once it's saved again.
+  const auto older = dir / "older.json";
+  std::ofstream(older) << R"({"version": 1, "cloud_blocked_projects": ["old"]})";
+  initialize_device_config(db, older);
+  CHECK_FALSE(cloud_ai_allowed("old"));
+  CHECK(cloud_ai_allowed("a"));
+  persist_device_config(db);
+  initialize_device_config(db, older);
+  CHECK_FALSE(cloud_ai_allowed("old"));
+
+  initialize_device_config(db, dir / "new.json");
+  CHECK(cloud_ai_allowed("old"));
+}
+
 TEST_CASE("DeviceConfigStore rolls back a partial restore", "[database][config]") {
   const auto root = holder::test::make_temp_dir();
   const auto active = root / "active.json";

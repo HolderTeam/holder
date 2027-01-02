@@ -732,57 +732,82 @@ private Gee.ArrayList<HolderLinux.AiRunnerInfo> two_runners() {
     return runners;
 }
 
-private void test_refresh_config_loads_the_config_panel_from_the_api() {
-    var api = new MainControllerFakeApi();
-    api.ai_runners.add(runner("r1", "Config Runner", true, {"llama"}));
-    var panel = new HolderLinux.AiPanel();
-    panel.set_api_client(api);
-
-    panel.refresh_config("p1");
-
-    assert(wait_for_condition(() => collect_widget_text(panel.widget).contains("Config Runner")));
-}
-
-private void test_config_panel_events_are_forwarded() {
+private void test_the_settings_are_loaded_and_their_events_passed_on() {
     var api = new MainControllerFakeApi();
     api.fail_list_ai_runners = true;
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
-    string? error_title = null;
-    string? error_details = null;
+    string? said = null;
     string? pulled = null;
     var debug_lines = new Gee.ArrayList<string>();
-    panel.error_reported.connect((title, details) => { error_title = title; error_details = details; });
+    int opened = 0;
+    panel.said.connect((message) => { said = message; });
     panel.debug_log_requested.connect((line) => { debug_lines.add(line); });
     panel.pull_model_requested.connect((tag) => { pulled = tag; });
+    panel.settings_requested.connect(() => { opened++; });
 
-    panel.refresh_config("p1");
-    assert(wait_for_condition(() => error_title != null));
-    assert(error_title == "AI Config" && error_details == "list AI runners failed");
+    panel.refresh_settings("p1");
+    settle();
+    // Nobody is looking, so it is only in the log until the panel is opened.
+    assert(said == null && debug_lines.size == 1);
+    var window = new Gtk.Window() { child = panel.widget };
+    window.present();
+    panel.refresh_settings("p1");
+    assert(wait_for_condition(() => said != null));
+    assert(((!) said).contains("list AI runners failed"));
 
-    // A recommended install offered by the config panel is passed on as a pull request.
     var caps = new HolderLinux.AiCapabilitiesInfo(
-        true, "", 1, "1.0", "user", new Gee.ArrayList<string>(),
-        strings({"llama3.2:3b"})
+        true, "", 1, "1.0", "user", new Gee.ArrayList<string>(), strings({"llama3.2:3b"})
     );
     panel.render_status(caps, status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
-    var install = find_button_with_label(panel.widget, "Install llama3.2:3b");
-    assert(install != null);
-    ((!) install).clicked();
+    panel.settings.model_button.clicked();
     assert(pulled == "llama3.2:3b");
+    ((!) find_button_with_label(panel.widget, "Set Up the Assistant…")).clicked();
+    assert(opened == 1);
+    window.destroy();
+}
 
-    // Debug lines the config panel writes (a model choice being saved) reach the panel's log too.
-    var api2 = new MainControllerFakeApi();
-    api2.ai_runners.add(runner("r1", "Config Runner", true, {"llama"}));
-    panel.set_api_client(api2);
-    panel.refresh_config("p1");
-    assert(wait_for_condition(() => collect_widget_text(panel.widget).contains("Config Runner")));
-    var model_dropdowns = new Gee.ArrayList<Gtk.DropDown>();
-    collect_dropdowns(panel.widget, model_dropdowns);
-    // Dropdowns: run target runner, run target model, then the three saved-model choices.
-    assert(model_dropdowns.size == 5);
-    model_dropdowns[2].set_selected(1);
-    assert(debug_lines.contains("Saving local model preferences..."));
+private void test_it_asks_to_be_set_up_only_when_nobody_can_answer() {
+    var api = new FakePlanTargetApi();
+    api.connected = false;
+    api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider("chadjeopardy", "ChadJeopardy", false, false, "", ""));
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    var window = new Gtk.Window() { child = panel.widget };
+    window.present();
+    var set_up = (!) find_button_with_label(panel.widget, "Set Up the Assistant…");
+    var send = (!) find_button_with_label(panel.widget, "Send");
+    var none = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    none.add(runner("auto-local", "Local Ollama", true, {}));
+    // Not before it's known that there is nobody.
+    panel.render_status(capabilities(), status(), none);
+    settle();
+    assert(!set_up.get_mapped() && send.get_mapped());
+    panel.refresh_settings();
+    settle();
+    assert(set_up.get_mapped() && !send.get_mapped() && !panel_dropdown(panel, 0).get_mapped());
+    int minimum;
+    panel.widget.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, null, null, null);
+    assert(minimum <= NARROWEST_CONTENT);
+    // What was said before can still be read.
+    panel.append_output(HolderLinux.AiMessageKind.REPLY, "", "An earlier answer");
+    panel.set_send_enabled(true);
+    settle();
+    assert(set_up.get_mapped() && collect_widget_text(panel.widget) != "" && panel_output_view(panel).get_mapped());
+    // A computer that is out of reach was set up, and a model here answers.
+    var far = new Gee.ArrayList<HolderLinux.AiRunnerInfo>();
+    far.add(runner("r1", "Studio", false, {}));
+    foreach (var runners in new Gee.ArrayList<HolderLinux.AiRunnerInfo>[] { far, two_runners() }) {
+        panel.render_status(capabilities(), status(), runners);
+        settle();
+        assert(!set_up.get_mapped() && send.get_mapped());
+    }
+    panel.render_status(capabilities(), status(), none);
+    api.connected = true;
+    panel.refresh_settings();
+    settle();
+    assert(!set_up.get_mapped() && send.get_mapped());
+    window.destroy();
 }
 
 private Gee.ArrayList<string> strings(string[] values) {
@@ -887,9 +912,8 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     }
 
     public async HolderLinux.AssignmentPermission stop_assignment(HolderLinux.AssignmentPermission permission, bool revoke) throws Error {
-        assert(revoke);
-        revoked = permission.assignment_id;
-        grant.status = "revoked";
+        if (revoke) revoked = permission.assignment_id;
+        grant.status = revoke ? "revoked" : "stopped";
         return grant;
     }
 }
@@ -898,7 +922,7 @@ private void choose_assignment(HolderLinux.AiPanel panel, TagAssignmentApi api, 
     api.ai_runtime_providers.add(new HolderLinux.AiRuntimeProvider("example", "Example", false, false, "", ""));
     api.ai_provider_credentials.add(new HolderLinux.AiProviderCredentialState("example", true, "...1234", 1));
     api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("example", true, 1));
-    panel.refresh_config("home");
+    panel.refresh_settings("home");
     panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
     settle();
     panel_dropdown(panel, 0).selected = 1;
@@ -1056,7 +1080,8 @@ private void test_assignment_permission_survives_project_selection() {
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
     panel.set_access_project("other");
-    var group = panel.assignments.permissions();
+    var group = panel.settings.page;
+    panel.assignments.refresh.begin();
     settle();
     assert(panel.assignments.busy());
     assert(((!) find_button_with_label(panel.widget, "Stop")).visible);
@@ -1088,8 +1113,176 @@ private void test_assignment_permission_survives_project_selection() {
     assert(inspections == 1);
 }
 
+private class AssignmentListApi : TagAssignmentApi, HolderLinux.IAssignmentHistoryApi {
+    public int reads;
+    public bool hold;
+    public bool fail;
+    public bool repeat;
+    public bool undone;
+    private SourceFunc? resume;
+
+    public async HolderLinux.AssignmentUndo undo_assignment(string project_id, string assignment_id,
+            string[] saves, string preview, string[] trash) throws Error {
+        assert_not_reached();
+    }
+
+    public void finish_page() {
+        assert(resume != null);
+        resume();
+    }
+
+    public async HolderLinux.AssignmentPage list_assignments(string project_id, string cursor = "") throws Error {
+        reads++;
+        if (hold) {
+            hold = false;
+            resume = list_assignments.callback;
+            yield;
+        }
+        if (fail) throw new IOError.FAILED("offline");
+        if (project_id == "other") return new HolderLinux.AssignmentPage({}, "");
+        assert(project_id == "garden");
+        if (cursor == "older") {
+            var links = new HolderLinux.AssistantAssignment("link-id", "Local model", "sam", 21, {
+                new HolderLinux.AssignmentChange("link", "a", "b", "review", "", "", "")
+            });
+            links.delegation_status = "stopped";
+            if (repeat) return new HolderLinux.AssignmentPage({ links, links }, "older");
+            return new HolderLinux.AssignmentPage({ links }, "");
+        }
+        assert(cursor == "");
+        var tags = new HolderLinux.AssistantAssignment("job", "On device / acorn", "sam", 24, {
+            new HolderLinux.AssignmentChange("tag", "a", "", "added", "tag-commit",
+                undone ? "undone" : "", undone ? "undo-commit" : "")
+        });
+        tags.delegation_status = grant.status ?? "completed";
+        var plan = new HolderLinux.AssistantAssignment("plan-id", "Model <two>", "sam", 22, {
+            new HolderLinux.AssignmentChange("edit", "b", "", "updated", "edit-commit", "", "")
+        });
+        return new HolderLinux.AssignmentPage({ tags, plan }, "older");
+    }
+}
+
+private void test_assignments_without_a_conversation() {
+    var panel = new HolderLinux.AiPanel();
+    var api = new AssignmentListApi();
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    panel.set_api_client(api);
+    panel.set_access_project("garden");
+    window.present();
+    settle();
+    assert(api.reads == 0);
+    var stack = (!) find_pages_stack(panel.widget);
+    var list = (!) stack.get_child_by_name("assignments");
+    stack.visible_child = list;
+    assert(wait_for_condition(() => find_label_with_prefix(list, "Add tags ·") != null));
+    assert(api.reads == 1 && collect_widget_text(list).contains("Model <two>"));
+    assert(collect_widget_text(list).contains("Completed · 1 of 1 saved"));
+    check_pages_fit(panel.widget);
+    panel.status_refresh_requested.connect(() => assert_not_reached());
+    var refresh = (!) find_button_with_tooltip(panel.widget, "Refresh Intelligence status");
+    refresh.clicked();
+    assert(wait_for_condition(() => api.reads == 2 && find_label_with_prefix(list, "Add tags ·") != null));
+    var older = (!) find_button_with_label(list, "Load older assignments");
+    assert(older.visible);
+    api.fail = true;
+    older.clicked();
+    assert(wait_for_condition(() => older.sensitive));
+    assert(collect_widget_text(list).contains("Couldn’t load older"));
+    assert(find_label_with_prefix(list, "Reviewed plan ·") != null);
+    api.fail = false;
+    api.repeat = true;
+    older.clicked();
+    assert(wait_for_condition(() => !older.visible));
+    assert(collect_widget_text(list).contains("1 left for review"));
+    assert(collect_widget_text(list).contains("Couldn’t load more"));
+    assert(collect_widget_text(list).split("Add links ·").length == 2);
+    var title = (!) find_label_with_prefix(list, "Add links ·");
+    var previous = (Adw.ActionRow) title.get_ancestor(typeof(Adw.ActionRow));
+    var inspected = "";
+    panel.assignments.inspect_requested.connect((project, id) => { inspected = project + "/" + id; });
+    previous.activated();
+    assert(inspected == "garden/link-id");
+    inspected = "";
+    api.undone = true;
+    panel.assignment_undone("garden");
+    assert(wait_for_condition(() => collect_widget_text(list).contains("1 undone")));
+    previous.activated();
+    assert(inspected == "");
+    api.hold = true;
+    older.clicked();
+    panel.set_access_project("other");
+    api.finish_page();
+    assert(wait_for_condition(() => collect_widget_text(list).contains("No assignments recorded")));
+    assert(find_label_with_prefix(list, "Add links ·") == null);
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+
+    api.hold = true;
+    panel.set_access_project("garden");
+    stack.visible_child_name = "assistant";
+    api.finish_page();
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+    stack.visible_child = list;
+    assert(wait_for_condition(() => find_label_with_prefix(list, "Add tags ·") != null));
+    panel.set_api_client(null);
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+    assert(api.launches == 0 && !panel.cloud_notice_seen);
+    window.destroy();
+}
+
+private void test_live_assignment_uses_one_set_of_controls() {
+    var api = new AssignmentListApi();
+    api.grant.project_id = "garden";
+    api.grant.project_name = "Garden";
+    api.grant.runner_id = "auto-local";
+    api.grant.model = "acorn";
+    api.grant.account = "local";
+    api.grant.card_ids = {"peas", "rose"};
+    api.grant.tags = {"garden"};
+    api.grant.assignment_id = "job";
+    api.grant.status = "running";
+    api.grant.max_calls = api.grant.max_changes = 2;
+    api.grant.confirmation = "token";
+    api.grant.expires_at = new DateTime.now_utc().to_unix() + 600;
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("garden");
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    window.present();
+    var stack = (!) find_pages_stack(panel.widget);
+    var list = (!) stack.get_child_by_name("assignments");
+    stack.visible_child = list;
+    var stop = (!) find_button_with_label(panel.widget, "Stop");
+    var resume = (!) find_button_with_label(panel.widget, "Resume…");
+    assert(wait_for_condition(() => stop.get_mapped() && find_label_with_prefix(list, "Reviewed plan ·") != null));
+    assert(find_label_with_prefix(list, "Add tags ·") == null);
+    assert(!resume.is_visible());
+    var reads = api.reads;
+    api.grant.processed = 1;
+    api.grant.status = "locked";
+    panel.assignments.refresh.begin();
+    assert(wait_for_condition(() => resume.is_visible()));
+    assert(api.reads == reads && api.launches == 0);
+    assert(collect_widget_text(panel.widget).contains("Paused by a Git lock · 1 of 2 checked"));
+    panel.set_access_project("other");
+    assert(!stop.is_visible() && !resume.is_visible());
+    panel.set_access_project("garden");
+    assert(wait_for_condition(() => resume.get_mapped()));
+    resume.clicked();
+    assert(wait_for_condition(() => window.get_visible_dialog() is Adw.AlertDialog));
+    var dialog = (Adw.AlertDialog) window.get_visible_dialog();
+    assert(dialog.heading == "Resume this assignment?" && api.launches == 0);
+    dialog.response("cancel");
+    settle();
+    assert(api.launches == 0 && resume.is_visible());
+    stop.clicked();
+    assert(wait_for_condition(() => find_label_with_prefix(list, "Add tags ·") != null));
+    assert(collect_widget_text(list).contains("Stopped · 1 of 1 saved"));
+    assert(!stop.is_visible() && !resume.is_visible() && api.launches == 0);
+    window.destroy();
+}
+
 private class FakePlanTargetApi : TagAssignmentApi, HolderLinux.IAiProviderSessionApi,
-                                  HolderLinux.IAiProjectAccessApi, HolderLinux.IAiCardDecisionApi {
+                                  HolderLinux.IAiCloudAccessApi, HolderLinux.IAiCardDecisionApi {
     public async Json.Array decide_ai_plan(string run_id, string body) throws Error {
         assert_not_reached();
     }
@@ -1107,15 +1300,20 @@ private class FakePlanTargetApi : TagAssignmentApi, HolderLinux.IAiProviderSessi
     }
 
     public string? blocked_project = null;
+    public bool allowed = true;
     public bool fail_access = false;
 
-    public async bool cloud_ai_allowed(string project_id) throws Error {
-        return project_id != blocked_project;
+    public async HolderLinux.AiCloudAccess get_ai_cloud_access() throws Error {
+        if (fail_access) throw new IOError.FAILED("offline");
+        var own = new Gee.HashMap<string, bool>();
+        if (blocked_project != null) own[(!) blocked_project] = false;
+        return new HolderLinux.AiCloudAccess(allowed, own);
     }
 
-    public async void set_cloud_ai_allowed(string project_id, bool allowed) throws Error {
-        if (fail_access) throw new IOError.FAILED("offline");
-        blocked_project = allowed ? null : project_id;
+    public async HolderLinux.AiCloudAccess set_ai_cloud_access(string? project_id, bool? allow) throws Error {
+        assert(project_id == null);
+        allowed = (!) allow;
+        return yield get_ai_cloud_access();
     }
 
     public bool connected = true;
@@ -1166,7 +1364,7 @@ private void test_cloud_notice_and_project_block() {
     api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("chadjeopardy-plan", true, 1));
     var panel = new HolderLinux.AiPanel();
     panel.set_api_client(api);
-    panel.refresh_config("work");
+    panel.refresh_settings("work");
     panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
     settle();
     var send = (!) find_button_with_label(panel.widget, "Send");
@@ -1175,8 +1373,6 @@ private void test_cloud_notice_and_project_block() {
     runner.set_selected(1);
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN && send.sensitive);
     panel.render_status(capabilities(), status(), two_runners());
-    var label = (!) find_label_with_prefix(panel.widget, "Block cloud AI for this project");
-    var block = (Gtk.CheckButton) label.get_parent();
     var notice = (!) find_label_with_prefix(panel.widget, "You’re using ChatGPT");
     assert(notice.visible && notice.label.contains("relevant card contents"));
     assert(notice.label.contains("eight recent messages"));
@@ -1195,7 +1391,7 @@ private void test_cloud_notice_and_project_block() {
     assert(!draft.visible && draft.sensitive);
     int draft_requests = 0;
     panel.draft_requested.connect(() => { draft_requests++; });
-    assert(!panel.cloud_notice_seen && !block.active && send.sensitive);
+    assert(!panel.cloud_notice_seen && send.sensitive);
     int sends = 0;
     panel.send_requested.connect(() => { sends++; });
     panel_prompt_view(panel).buffer.text = "Find my notes";
@@ -1216,9 +1412,11 @@ private void test_cloud_notice_and_project_block() {
 
     planning.clicked();
     assert(draft.visible && draft.sensitive && !send.visible);
-    block.active = true;
+    // From the project's settings.
+    api.blocked_project = "work";
+    panel.check_access();
     settle();
-    assert(api.blocked_project == "work" && !send.sensitive && !draft.sensitive);
+    assert(!send.sensitive && !draft.sensitive);
     draft.clicked();
     assert(draft_requests == 0);
     edit.clicked();
@@ -1227,7 +1425,7 @@ private void test_cloud_notice_and_project_block() {
     assert(!connections.sensitive && connection_requests == 0);
     plan.clicked();
     assert(!plan.sensitive && plans == 0);
-    assert(notice.visible && notice.label.contains("unavailable"));
+    assert(notice.visible && notice.label.contains("turned off for this project"));
     delegate_task.clicked();
     assert(links.visible && !links.sensitive);
     ((!) find_button_with_label(panel.widget, "Ask")).clicked();
@@ -1238,13 +1436,18 @@ private void test_cloud_notice_and_project_block() {
     runner.set_selected(2);
     panel.set_access_project("home");
     settle();
-    assert(!block.active && send.sensitive && !notice.visible);
+    assert(send.sensitive && !notice.visible);
     panel.set_access_project("work");
     settle();
-    assert(block.active && !send.sensitive);
-    block.active = false;
+    assert(!send.sensitive);
+    // From Preferences.
+    api.blocked_project = null;
+    panel.settings.never_row.active = true;
     settle();
-    assert(api.blocked_project == null && send.sensitive && !notice.visible);
+    assert(!api.allowed && !send.sensitive);
+    panel.settings.never_row.active = false;
+    settle();
+    assert(api.allowed && send.sensitive && !notice.visible);
     planning.clicked();
     draft.clicked();
     assert(draft_requests == 1 && sends == 1);
@@ -1256,13 +1459,21 @@ private void test_cloud_notice_and_project_block() {
     assert(plans == 1);
 
     api.fail_access = true;
-    block.active = true;
+    string? said = null;
+    panel.said.connect((message) => { said = message; });
+    panel.check_access();
     settle();
-    assert(block.inconsistent && !block.sensitive && !send.sensitive);
+    assert(!send.sensitive && said == null);
+    var window = new Gtk.Window() { child = panel.widget };
+    window.present();
+    panel.check_access();
+    settle();
+    assert(!send.sensitive && ((!) said).contains("Couldn't check whether online services may be used"));
+    window.destroy();
     api.fail_access = false;
-    panel.refresh_config("work");
+    panel.refresh_settings("work");
     settle();
-    assert(!block.inconsistent && !block.active && block.sensitive && send.sensitive);
+    assert(send.sensitive);
 }
 
 private void test_composer_modes_keep_the_prompt_and_wait_for_an_action() {
@@ -1333,7 +1544,7 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     var model_dropdown = panel_dropdown(panel, 1);
 
     // The plan loads before the runners here, and must still not become the default.
-    panel.refresh_config();
+    panel.refresh_settings();
     settle();
     assert(panel.get_selected_runner_id() == null);
     panel.render_status(capabilities(), status(), two_runners());
@@ -1346,13 +1557,10 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     model_dropdown.set_selected(2);
     assert(panel.get_selected_model_name() == "gpt-two");
 
-    // The daemon counts only API keys, and this provider has none.
-    assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 1"));
-
     // The choice survives a status refresh and a model listing that fails.
     api.fail_models = true;
     panel.render_status(capabilities(), status(), two_runners());
-    panel.refresh_config();
+    panel.refresh_settings();
     settle();
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
     assert(panel.get_selected_model_name() == "gpt-two");
@@ -1361,7 +1569,7 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     var send = (!) find_button_with_label(panel.widget, "Send");
     assert(send.get_sensitive());
     api.connected = false;
-    panel.refresh_config();
+    panel.refresh_settings();
     settle();
     assert(dropdown_item_count(runner_dropdown) == 3);
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
@@ -1376,7 +1584,6 @@ private void test_a_connected_chatgpt_plan_is_a_run_target() {
     assert(send.get_sensitive() && send.get_tooltip_text() == null);
     panel.render_status(capabilities(), status(), two_runners());
     assert(dropdown_item_count(runner_dropdown) == 2);
-    assert(collect_widget_text(panel.widget).contains("Cloud providers configured: 0"));
 }
 
 private string chosen_runner_label(HolderLinux.AiPanel panel) {
@@ -1402,7 +1609,7 @@ private void test_saved_api_keys_are_run_targets() {
     var send = (!) find_button_with_label(panel.widget, "Send");
 
     // A key is never the default, even when nothing else can run.
-    panel.refresh_config();
+    panel.refresh_settings();
     settle();
     assert(panel.get_selected_runner_id() == null);
     panel.render_status(capabilities(), status(), new Gee.ArrayList<HolderLinux.AiRunnerInfo>());
@@ -1422,7 +1629,7 @@ private void test_saved_api_keys_are_run_targets() {
 
     // Switched off or removed, it stays the choice and nothing takes over from it.
     api.ai_provider_settings.clear();
-    panel.refresh_config();
+    panel.refresh_settings();
     settle();
     assert(panel.get_selected_runner_id() == mechatropic);
     assert(chosen_runner_label(panel) == "API key (unavailable)");
@@ -1439,7 +1646,7 @@ private void test_saved_api_keys_are_run_targets() {
     var restored_send = (!) find_button_with_label(restored.widget, "Send");
     assert(!restored_send.get_sensitive());
     api.ai_provider_settings.add(new HolderLinux.AiProviderSettingState("mechatropic", true, 2));
-    restored.refresh_config();
+    restored.refresh_settings();
     settle();
     assert(chosen_runner_label(restored) == "Mechatropic API key");
     assert(restored_send.get_sensitive());
@@ -1467,7 +1674,7 @@ private void test_the_run_target_is_restored_when_it_becomes_available() {
     panel.render_status(capabilities(), status(), two_runners());
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
     assert(!send.get_sensitive());
-    panel.refresh_config();
+    panel.refresh_settings();
     settle();
     assert(send.get_sensitive());
     assert(panel.get_selected_runner_id() == HolderLinux.AiRunTarget.CHATGPT_PLAN);
@@ -1536,18 +1743,16 @@ private void test_every_page_fits_the_narrowest_panel() {
     window.present();
     panel.set_api_client(api);
     panel.set_thread_title("What should we plant along the north wall of the garden this spring?");
-    panel.refresh_config("p1");
+    panel.refresh_settings("p1");
     panel.refresh_nudges("p1", "c1");
     settle();
     var recommended = strings({ LONG_MODEL });
     panel.render_status(new HolderLinux.AiCapabilitiesInfo(true, "", 1, "1.0", "user", strings({ LONG_MODEL }),
                                                            recommended), status(), runners);
     settle();
-    assert(collect_widget_text(panel.widget).contains("person@example.test"));
-
     // A list measures its rows only once its page has been shown.
     var pages = find_pages_stack(panel.widget);
-    foreach (var page in new string[] { "config", "assistant" }) {
+    foreach (var page in new string[] { "assignments", "assistant" }) {
         ((!) pages).set_visible_child_name(page);
         settle();
         check_pages_fit(panel.widget);
@@ -1747,7 +1952,7 @@ private void test_dismiss_is_disabled_while_its_request_is_running() {
 
 private Gtk.Stack? find_pages_stack(Gtk.Widget root) {
     var stack = root as Gtk.Stack;
-    if (stack != null && stack.get_child_by_name("config") != null) {
+    if (stack != null && stack.get_child_by_name("assignments") != null) {
         return stack;
     }
     for (var child = root.get_first_child(); child != null; child = child.get_next_sibling()) {
@@ -2216,8 +2421,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/prompt-bubble", test_prompts_have_a_bubble);
     Test.add_func("/holder/ai-panel/bubble-after-switch", test_a_bubble_fits_after_switching_threads);
     Test.add_func("/holder/ai-panel/box-hints", test_empty_boxes_say_what_they_are_for);
-    Test.add_func("/holder/ai-panel/refresh-config", test_refresh_config_loads_the_config_panel_from_the_api);
-    Test.add_func("/holder/ai-panel/config-events-forwarded", test_config_panel_events_are_forwarded);
+    Test.add_func("/holder/ai-panel/settings", test_the_settings_are_loaded_and_their_events_passed_on);
+    Test.add_func("/holder/ai-panel/set-up", test_it_asks_to_be_set_up_only_when_nobody_can_answer);
     Test.add_func("/holder/ai-panel/run-target-survives-refresh", test_the_run_target_selection_survives_a_status_refresh);
     Test.add_func("/holder/ai-panel/fits-narrowest-width", test_every_page_fits_the_narrowest_panel);
     Test.add_func("/holder/ai-panel/no-runners", test_no_runners_means_nothing_to_choose);
@@ -2240,6 +2445,8 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/summary-picker-confirm", () => { exercise_destination_picker(true, true); });
     Test.add_func("/holder/ai-panel/summary-picker-cancel", () => { exercise_destination_picker(false, true); });
     Test.add_func("/holder/ai-panel/tag-permission", test_assignment_permission_survives_project_selection);
+    Test.add_func("/holder/ai-panel/assignments", test_assignments_without_a_conversation);
+    Test.add_func("/holder/ai-panel/active-assignment", test_live_assignment_uses_one_set_of_controls);
     Test.add_func("/holder/ai-panel/cloud-privacy", test_cloud_notice_and_project_block);
     Test.add_func("/holder/ai-panel/composer", test_composer_modes_keep_the_prompt_and_wait_for_an_action);
     Test.add_func("/holder/ai-panel/chatgpt-plan-target", test_a_connected_chatgpt_plan_is_a_run_target);

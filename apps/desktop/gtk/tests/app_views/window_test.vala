@@ -1899,10 +1899,20 @@ private void test_clicking_a_thread_opens_the_assistant() {
     }
     assert(assistant_is_open(f));
 
-    intelligence_pages(f).set_visible_child_name("config");
+    intelligence_pages(f).set_visible_child_name("assignments");
     assert(!assistant_is_open(f));
     f.window.select_ai_thread_from_history("t1");
     assert(assistant_is_open(f));
+    f.destroy();
+}
+
+private void test_the_assistants_settings_open_from_its_panel() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.window.workspace_for_tests.ai_panel.settings_requested();
+    var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
+    assert(preferences.shown_category() == "assistant");
+    preferences.force_close();
     f.destroy();
 }
 
@@ -2652,7 +2662,8 @@ private void test_removing_a_lock_with_nothing_waiting_asks_to_try_again() {
     f.open_loaded();
     connect_lockable_client(f).repository_locked("p1");
     f.wait_for_dialog().response("remove");
-    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again.")));
+    // Soon, so nothing that nobody asked about may be shown in front of it.
+    assert(wait_for_condition(() => f.has_toast("Lock removed. Try that again."), 4000));
     assert(api.cleared == "p1");
     f.destroy();
 }
@@ -3040,6 +3051,179 @@ private void test_an_open_card_has_its_own_menu() {
     f.destroy();
 }
 
+private void wt_collect_actions(GLib.MenuModel menu, Gee.ArrayList<string> actions) {
+    for (int i = 0; i < menu.get_n_items(); i++) {
+        var action = menu.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_ACTION, VariantType.STRING);
+        if (action != null) actions.add(((!) action).get_string());
+        foreach (var link in new string[] { GLib.Menu.LINK_SECTION, GLib.Menu.LINK_SUBMENU }) {
+            var inner = menu.get_item_link(i, link);
+            if (inner != null) wt_collect_actions((!) inner, actions);
+        }
+    }
+}
+
+private void test_a_macs_menu_bar_has_what_the_app_menu_has() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var builder = new Gtk.Builder.from_resource("/team/holder/Holder/gtk/menus.ui");
+    var actions = new Gee.ArrayList<string>();
+    foreach (var id in new string[] { "app-menu", "mac-menu-bar" }) {
+        wt_collect_actions((GLib.MenuModel) (!) builder.get_object(id), actions);
+    }
+    // An entry whose action isn't there would only be grey.
+    foreach (var action in actions) {
+        if (action.has_prefix("win.")) assert(f.window.lookup_action(action.substring("win.".length)) != null);
+    }
+
+    Gtk.MenuButton? app_menu = null;
+    foreach (var widget in av_descendants(f.window)) {
+        if (widget is Gtk.MenuButton && widget.get_tooltip_text() == "Open app menu") app_menu = (Gtk.MenuButton) widget;
+    }
+    foreach (var action in wt_menu_actions((!) ((!) app_menu).menu_model)) {
+        if (action == "win.show-about") action = "app.about";
+        if (action == "win.show-preferences") action = "app.preferences";
+        if (action == "win.toggle-terminal") continue; // Among the panels.
+        assert(action in actions);
+    }
+    foreach (var action in wt_menu_actions((!) f.window.workspace_for_tests.card_bar.menu_btn.menu_model)) {
+        assert(action in actions);
+    }
+    // One of the two is there, not both.
+    assert(((!) app_menu).visible == (HolderLinux.PLATFORM != "darwin"));
+    f.destroy();
+}
+
+private string wt_panel_entries(HolderLinux.MainWindow window) {
+    var model = window.workspace_for_tests.panel_menu.model;
+    var text = "";
+    for (int i = 0; i < model.get_n_items(); i++) {
+        text += ((!) model.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_LABEL, VariantType.STRING)).get_string() + "|";
+        var action = ((!) model.get_item_attribute_value(i, GLib.Menu.ATTRIBUTE_ACTION, VariantType.STRING)).get_string();
+        assert(window.lookup_action(action.substring("win.".length)) != null);
+    }
+    return text;
+}
+
+private void test_the_view_menu_shows_and_hides_the_panels() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    var all_shown = "Hide Sidebar|Hide Search|Hide Editor|Hide Card Details|Hide Asset Preview|Hide Assistant|Hide Terminal|";
+    string[] panels = { "sidebar", "search", "editor", "card-details", "asset-preview", "assistant", "terminal" };
+    var entries = wt_panel_entries(f.window).split("|");
+    // Each panel once the other way round, and back.
+    for (int i = 0; i < panels.length; i++) {
+        var before = wt_panel_entries(f.window);
+        f.window.activate_action("toggle-" + panels[i], null);
+        var changed = wt_panel_entries(f.window).split("|");
+        assert(changed[i] != entries[i]);
+        for (int other = 0; other < panels.length; other++) assert(other == i || changed[other] == entries[other]);
+        f.window.activate_action("toggle-" + panels[i], null);
+        assert(wt_panel_entries(f.window) == before);
+    }
+    for (int i = 0; i < panels.length; i++) {
+        if (entries[i].has_prefix("Show ")) f.window.activate_action("toggle-" + panels[i], null);
+    }
+    assert(wt_panel_entries(f.window) == all_shown);
+
+    // Beside a place there is no editor to show or hide.
+    var mac = HolderLinux.PLATFORM == "darwin";
+    f.window.workspace_for_tests.show_place("flowboard");
+    assert(f.window.lookup_action("toggle-editor").get_enabled() != mac);
+    f.window.workspace_for_tests.leave_place();
+    assert(f.window.lookup_action("toggle-editor").get_enabled());
+    f.destroy();
+}
+
+private void test_the_format_menu_writes_in_the_card() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    f.open_card("c1");
+    // Every entry is one of the formatting keys.
+    var builder = new Gtk.Builder.from_resource("/team/holder/Holder/gtk/menus.ui");
+    var found = 0;
+    var bar = (GLib.MenuModel) (!) builder.get_object("mac-menu-bar");
+    for (int i = 0; i < bar.get_n_items(); i++) {
+        var menu = (!) bar.get_item_link(i, GLib.Menu.LINK_SUBMENU);
+        for (int s = 0; s < menu.get_n_items(); s++) {
+            var section = (!) menu.get_item_link(s, GLib.Menu.LINK_SECTION);
+            for (int at = 0; at < section.get_n_items(); at++) {
+                var key = section.get_item_attribute_value(at, GLib.Menu.ATTRIBUTE_TARGET, VariantType.STRING);
+                if (key == null) continue;
+                uint keyval;
+                Gdk.ModifierType modifiers;
+                assert(Gtk.accelerator_parse(((!) key).get_string(), out keyval, out modifiers));
+                assert(((!) section.get_item_attribute_value(at, "accel", VariantType.STRING)).get_string() == ((!) key).get_string());
+                var as_elsewhere = HolderLinux.MainKey.as_ctrl(modifiers, true);
+                assert(HolderLinux.MarkdownKeyMap.resolve(keyval, (HolderLinux.MarkdownKeyModifiers) (int) as_elsewhere).kind !=
+                       HolderLinux.MarkdownKeyActionKind.NONE);
+                found++;
+            }
+        }
+    }
+    assert(found == 14);
+
+    var workspace = f.window.workspace_for_tests;
+    workspace.set_editor_state("word", true);
+    workspace.editor_view.grab_focus();
+    Gtk.TextIter start;
+    Gtk.TextIter end;
+    workspace.editor_buffer.get_bounds(out start, out end);
+    workspace.editor_buffer.select_range(start, end);
+    assert(f.window.lookup_action("format").get_enabled());
+    f.window.activate_action("format", new Variant.string(HolderLinux.MainKey.accel("b")));
+    workspace.editor_buffer.get_bounds(out start, out end);
+    assert(workspace.editor_buffer.get_text(start, end, false) == "**word**");
+    workspace.editor_view.editable = false;
+    assert(f.window.lookup_action("format").get_enabled() != (HolderLinux.PLATFORM == "darwin"));
+    f.destroy();
+}
+
+private void test_settings_and_about_are_each_open_once() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var mac = HolderLinux.PLATFORM == "darwin";
+    assert(f.window.lookup_action("print").get_enabled() != mac); // No card is open.
+    f.open_card("c1");
+    assert(wait_for_condition(() => f.window.lookup_action("print").get_enabled()));
+
+    f.window.activate_action("show-preferences", null);
+    var settings = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(settings);
+    assert(f.window.lookup_action("new-project").get_enabled() != mac);
+    f.window.activate_action("show-about", null);
+    var about = (!) f.window.get_visible_dialog();
+    assert(about != settings);
+    f.window.activate_action("show-about", null);
+    assert(f.window.get_visible_dialog() == about && f.window.dialogs.get_n_items() == 2);
+    wait_for_dialog_open_frames(about); // libadwaita 1.5 loses a close in the moment of opening.
+
+    // Settings come back to the front with all of their pages.
+    f.window.activate_action("show-preferences", null);
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == settings));
+    var languages = f.window.workspace_for_tests.languages.page;
+    assert(languages.is_ancestor(settings));
+    settings.force_close();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    // About comes back to the front too.
+    f.window.activate_action("show-about", null);
+    wait_for_dialog_open_frames((!) f.window.get_visible_dialog());
+    f.window.activate_action("show-preferences", null);
+    settings = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(settings);
+    f.window.activate_action("show-about", null);
+    assert(f.window.get_visible_dialog() is HolderLinux.AboutDialog);
+    assert(f.window.dialogs.get_n_items() == 2);
+    about = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(about);
+    about.force_close();
+    settings.force_close();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+    assert(f.window.lookup_action("new-project").get_enabled());
+    f.destroy();
+}
+
 private void test_the_menu_is_about_the_card_in_the_editor() {
     var f = new WindowFixture();
     var api = new WindowSyncApi();
@@ -3071,6 +3255,83 @@ private void test_printing_from_a_cards_menu_prints_that_card() {
     f.api.content_elsewhere = "";
     f.window.sidebar_for_tests.card_print_requested("c2");
     assert(wait_for_condition(() => f.has_toast("Nothing to print.")));
+    f.destroy();
+}
+
+private void test_reordering_a_card_keeps_the_flowboard_open() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.open_loaded();
+    f.open_card("c1");
+    var title = f.window.title;
+    var workspace = f.window.workspace_for_tests;
+    workspace.show_place("flowboard");
+    assert(workspace.open_place == "flowboard" && !workspace.card_in_view);
+
+    // Drop the other card on the left edge of the one open behind the board.
+    var loads = f.api.list_cards_calls;
+    workspace.toolbox.flowboard_tool.move_intent_requested("c2", "p1", "before", "c1", null);
+    assert(wait_for_condition(() => f.api.list_cards_calls > loads));
+    av_settle();
+    assert(f.api.last_move_intent == "before" && f.api.last_move_card_id == "c2");
+    assert(workspace.open_place == "flowboard");
+    assert(f.controller().selected_card_id() == "c1");
+    assert(f.controller().get_current_card().card_id == "c1");
+    workspace.leave_place();
+    assert(f.window.title == title);
+
+    // Opening the card explicitly still leaves the board.
+    workspace.show_place("flowboard");
+    workspace.toolbox.flowboard_tool.card_open_requested("c2");
+    assert(wait_for_condition(() => workspace.open_place == null &&
+        f.controller().get_current_card()?.card_id == "c2"));
+    f.destroy();
+}
+
+private Gtk.GridView? wt_grid_in(Gtk.Widget root) {
+    if (root is Gtk.GridView) return (Gtk.GridView) root;
+    for (var child = root.get_first_child(); child != null; child = ((!) child).get_next_sibling()) {
+        var found = wt_grid_in((!) child);
+        if (found != null) return found;
+    }
+    return null;
+}
+
+// Where a pinned board says which card is open, it's the one below it.
+private void test_a_pinned_flowboard_and_the_card_below_it_agree() {
+    var f = new WindowFixture();
+    f.api.include_card2 = true;
+    f.api.board_card_ids = { "c1", "c2" };
+    f.open_loaded();
+    f.open_card("c1");
+    var workspace = f.window.workspace_for_tests;
+    workspace.place_pinned = true;
+    workspace.show_place("flowboard");
+    assert(wait_for_condition(() => workspace.card_in_view));
+    var board = workspace.toolbox.flowboard_tool;
+    var grid = (Gtk.GridView) (!) wt_grid_in(board.widget);
+    var cards = (Gtk.SelectionModel) grid.get_model();
+    var selected = "";
+    SourceFunc says = () => {
+        selected = "";
+        for (uint i = 0; i < cards.get_n_items(); i++) {
+            if (cards.is_selected(i)) selected += ((HolderLinux.FlowboardTile) cards.get_item(i)).card_id + " ";
+        }
+        return true;
+    };
+    assert(wait_for_condition(() => { says(); return selected == "c1 "; }));
+
+    board.card_open_requested("c2");
+    assert(wait_for_condition(() => { says(); return selected == "c2 "; }));
+    assert(f.controller().get_current_card().card_id == "c2");
+    assert(workspace.open_place == "flowboard" && workspace.card_in_view);
+
+    // Moving another card changes neither.
+    var loads = f.api.list_cards_calls;
+    board.move_intent_requested("c1", "p1", "after", "c2", null);
+    assert(wait_for_condition(() => f.api.list_cards_calls > loads));
+    assert(wait_for_condition(() => { says(); return selected == "c2 "; }));
+    assert(f.controller().get_current_card().card_id == "c2" && workspace.card_in_view);
     f.destroy();
 }
 
@@ -3518,6 +3779,142 @@ private void test_copying_from_the_terminal_goes_to_the_card_behind_help() {
     f.window.append_text_to_current_card("$ ls");
     assert(wait_for_condition(() => f.api.create_card_calls == made + 1));
     assert(f.api.last_created_content.has_suffix("```\n$ ls\n```\n"));
+    f.destroy();
+}
+
+private bool wt_locked_page_is_shown(WindowFixture f) {
+    return f.window.workspace_for_tests.content_stack.get_visible_child_name() == "locked";
+}
+
+private void test_a_project_without_its_key_says_so() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEY_MISSING("no key");
+    f.open_loaded();
+    var page = f.window.workspace_for_tests.locked_page;
+    // Nobody had to open a card first.
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    assert(f.shows_text("Is Locked", page.widget) && f.shows_text("can't find the key", page.widget));
+    assert(av_button_with_label(page.widget, "_Unlock…").visible == false);
+
+    // Opening one says nothing else, and search still leads back here.
+    f.window.request_card_selection("c1");
+    av_settle();
+    assert(wt_locked_page_is_shown(f) && !f.reports_error("Failed to load card", "no key"));
+    f.window.show_editor_mode();
+    assert(wt_locked_page_is_shown(f));
+
+    av_button_with_label(page.widget, "I Have _No Recovery File").clicked();
+    var help = f.wait_for_dialog();
+    assert(help.heading == "Does Holder Still Work on Another Device?");
+    av_answer(help, "close");
+
+    // Its recovery file puts the key back.
+    f.picker.chosen = File.new_for_path(Path.build_filename(av_temp_dir(), "key.holder"));
+    try {
+        FileUtils.set_contents(((!) f.picker.chosen).get_path(), "{}");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    av_button_with_label(page.widget, "_Open Recovery File…").clicked();
+    f.api.key_problem = null;
+    f.enter_pin("2468");
+    assert(wait_for_condition(() => !wt_locked_page_is_shown(f)));
+    assert(wait_for_condition(() => f.controller().get_current_card() != null));
+    f.destroy();
+}
+
+private void test_a_card_that_opens_after_all_is_shown() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEYRING_UNAVAILABLE("locked");
+    f.open_loaded();
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    // Unlocked somewhere else.
+    f.api.key_problem = null;
+    f.window.request_card_selection("c1");
+    assert(wait_for_condition(() => f.controller().get_current_card() != null));
+    assert(wait_for_condition(() => !wt_locked_page_is_shown(f)));
+    f.destroy();
+}
+
+private void test_a_missing_key_is_asked_for_once_per_list() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEY_MISSING("no key");
+    f.open_loaded();
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    av_settle();
+    var asked = f.api.get_card_calls;
+    // The window leaves a list alone that is the same as before.
+    f.api.include_card2 = true;
+    f.api.include_created_card = true;
+    f.controller().reload_cards_for_selected_project.begin();
+    assert(wait_for_condition(() => f.api.get_card_calls > asked));
+    av_settle();
+    assert(f.api.get_card_calls == asked + 1);
+    f.destroy();
+}
+
+private void test_a_mistyped_password_can_be_typed_again() {
+    var f = new WindowFixture();
+    f.open_loaded();
+    var path = Path.build_filename(av_temp_dir(), "mistyped.holder");
+    f.picker.chosen = File.new_for_path(path);
+    f.api.import_problem = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("invalid recovery token or password");
+    try {
+        FileUtils.set_contents(path, "{\"type\":\"recovery.key\",\"payload\":{}}");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    f.window.request_import_recovery_key();
+    var first = f.wait_for_dialog();
+    f.enter_pin("2468");
+    var again = f.wait_for_dialog(first);
+    assert(again.heading == "That Didn't Open It");
+    assert(!f.debug_contains("Couldn't open the file"));
+
+    // The same file, without choosing it again.
+    f.picker.chosen = null;
+    f.api.import_problem = null;
+    f.enter_pin("1357", first);
+    assert(wait_for_condition(() => f.api.last_import_pin == "1357"));
+    av_answer(f.wait_for_dialog(again), "ok");
+
+    // No password opens a file that isn't one of Holder's.
+    try {
+        FileUtils.set_contents(path, "a shopping list");
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    f.picker.chosen = File.new_for_path(path);
+    f.api.import_problem = new HolderLinux.ApiError.RECOVERY_FILE_REFUSED("that file isn't a recovery key");
+    f.window.request_import_recovery_key();
+    f.enter_pin("2468");
+    assert(wait_for_condition(() => f.reports_error("Couldn't open the file", "that file isn't a recovery key")));
+    f.destroy();
+}
+
+private void test_a_locked_password_store_can_be_unlocked() {
+    var f = new WindowFixture();
+    f.api.key_problem = new HolderLinux.ApiError.KEYRING_UNAVAILABLE("locked");
+    f.open_loaded();
+    var page = f.window.workspace_for_tests.locked_page;
+    assert(wait_for_condition(() => wt_locked_page_is_shown(f)));
+    assert(f.shows_text("try the old one", page.widget));
+    assert(!av_button_with_label(page.widget, "I Have _No Recovery File").visible);
+
+    // Asking makes the system ask for a password, so a pull that lists the cards again doesn't.
+    var asked = f.api.get_card_calls;
+    f.api.include_card2 = true;
+    f.controller().reload_cards_for_selected_project.begin();
+    assert(wait_for_condition(() => f.shows_label("Card 2")));
+    av_settle();
+    assert(f.api.get_card_calls == asked);
+
+    av_button_with_label(page.widget, "_Unlock…").clicked();
+    assert(wait_for_condition(() => f.shows_text("It's still locked.", page.widget)));
+    assert(wt_locked_page_is_shown(f));
+    f.api.key_problem = null;
+    av_button_with_label(page.widget, "_Unlock…").clicked();
+    assert(wait_for_condition(() => !wt_locked_page_is_shown(f)));
     f.destroy();
 }
 
@@ -4163,7 +4560,8 @@ private void test_opening_a_project_somebody_shared() {
     assert(wait_for_condition(() => api.joined_with == shared &&
         av_shows_button((!) f.window.get_visible_dialog(), "Look for the invitation on GitHub")));
     ((!) f.window.get_visible_dialog()).close();
-    assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish.")));
+    // It's shown once the one before it has gone, which takes 5 seconds.
+    assert(wait_for_condition(() => f.has_toast("“Project 1” has no cards yet. Open the file again to finish."), 15000));
 
     // Its cards came with it, and nobody was invited: there is nothing left to do.
     try {
@@ -4514,18 +4912,6 @@ private void test_preferences_offer_to_add_a_phone() {
     };
     f.controller().reload_everything.begin();
     av_settle();
-    var before = Environment.get_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
-    Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
-    f.window.handle_show_preferences_action();
-    assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
-    assert(av_find_label((!) f.window.get_visible_dialog(), HolderLinux.AddDeviceText.ROW) == null);
-    assert(wait_for_condition(() => {
-        // libadwaita 1.5 ignores this while the dialog is still opening.
-        if (f.window.get_visible_dialog() != null) ((!) f.window.get_visible_dialog()).force_close();
-        return f.window.get_visible_dialog() == null;
-    }));
-
-    Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", "1", true);
     f.window.handle_show_preferences_action();
     assert(wait_for_condition(() => f.window.get_visible_dialog() is HolderLinux.PreferencesDialog));
     var preferences = (HolderLinux.PreferencesDialog) (!) f.window.get_visible_dialog();
@@ -4540,9 +4926,6 @@ private void test_preferences_offer_to_add_a_phone() {
     // The search finds it.
     preferences.search.text = "phone";
     assert(wait_for_condition(() => av_find_label(preferences, "Sync · Your Devices") != null));
-
-    if (before == null) Environment.unset_variable("HOLDER_UNREVIEWED_ADD_DEVICE");
-    else Environment.set_variable("HOLDER_UNREVIEWED_ADD_DEVICE", (!) before, true);
     f.destroy();
 }
 
@@ -5110,6 +5493,7 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/app_selected_thread_conversation",
                 test_threads_the_app_selects_show_their_conversation);
     av_add_test("/app_views/window/thread_click_opens_assistant", test_clicking_a_thread_opens_the_assistant);
+    av_add_test("/app_views/window/assistant_settings_open", test_the_assistants_settings_open_from_its_panel);
     av_add_test("/app_views/window/chosen_runner_saved", test_the_chosen_runner_is_saved);
     av_add_test("/app_views/window/reported_state", test_the_window_shows_what_the_controller_reports);
     av_add_test("/app_views/window/sync_now_refresh", test_sync_now_refreshes_remote_edits_and_deletions);
@@ -5141,8 +5525,14 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/storage_api_diagnostic", test_adding_a_storage_location_shows_timeout_advice);
     av_add_test("/app_views/window/email", test_sharing_a_card_opens_an_email);
     av_add_test("/app_views/window/card_menu", test_an_open_card_has_its_own_menu);
+    av_add_test("/app_views/window/mac_menu_bar", test_a_macs_menu_bar_has_what_the_app_menu_has);
+    av_add_test("/app_views/window/view_menu", test_the_view_menu_shows_and_hides_the_panels);
+    av_add_test("/app_views/window/format_menu", test_the_format_menu_writes_in_the_card);
+    av_add_test("/app_views/window/settings_and_about_once", test_settings_and_about_are_each_open_once);
     av_add_test("/app_views/window/card_menu_loading", test_the_menu_is_about_the_card_in_the_editor);
     av_add_test("/app_views/window/print_from_menu", test_printing_from_a_cards_menu_prints_that_card);
+    av_add_test("/app_views/window/flowboard_move", test_reordering_a_card_keeps_the_flowboard_open);
+    av_add_test("/app_views/window/flowboard_pinned", test_a_pinned_flowboard_and_the_card_below_it_agree);
     av_add_test("/app_views/window/move_to_project", test_a_card_moves_to_another_project);
     av_add_test("/app_views/window/project_settings", test_a_project_opens_its_own_settings);
     av_add_test("/app_views/window/sync_page", test_the_sync_page_and_the_window);
@@ -5159,6 +5549,11 @@ internal void register_window_tests() {
     av_add_test("/app_views/window/injected_backend", test_an_injected_backend_starter_is_used);
     av_add_test("/app_views/window/holderctl", test_holderctl_is_found_or_its_absence_logged);
     av_add_test("/app_views/window/help_leaves_the_card", test_help_leaves_the_open_card_alone);
+    av_add_test("/app_views/window/key_gone", test_a_project_without_its_key_says_so);
+    av_add_test("/app_views/window/opens_after_all", test_a_card_that_opens_after_all_is_shown);
+    av_add_test("/app_views/window/key_asked_once", test_a_missing_key_is_asked_for_once_per_list);
+    av_add_test("/app_views/window/mistyped_password", test_a_mistyped_password_can_be_typed_again);
+    av_add_test("/app_views/window/store_locked", test_a_locked_password_store_can_be_unlocked);
     av_add_test("/app_views/window/copy_makes_card", test_copying_from_the_terminal_makes_a_card_when_none_is_open);
     av_add_test("/app_views/window/copy_behind_help", test_copying_from_the_terminal_goes_to_the_card_behind_help);
 #if HOLDER_TERMINAL_VTE

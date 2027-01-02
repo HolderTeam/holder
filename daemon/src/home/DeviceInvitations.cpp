@@ -13,7 +13,6 @@
 
 #include <atomic>
 #include <condition_variable>
-#include <cstdlib>
 #include <stop_token>
 #include <thread>
 #include <utility>
@@ -40,11 +39,6 @@ std::string for_the_person(const std::exception& error) {
 }
 
 } // namespace
-
-bool adding_devices_is_on() {
-  const auto* on = std::getenv("HOLDER_UNREVIEWED_ADD_DEVICE");
-  return on && std::string_view(on) == "1";
-}
 
 class DeviceInvitations::Attempt {
  public:

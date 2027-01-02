@@ -25,12 +25,13 @@ internal class AiProviderPlanView : Object {
     private Gtk.Box accounts;
     private Gtk.Button sign_in_button;
     private Gtk.Button retry_button;
+    private Gtk.Button usage;
     private Gtk.Button recover_button;
     private Gtk.Button browser_button;
     private Gtk.Button check_button;
     private Gtk.Button cancel_button;
 
-    private Gtk.Switch enabled_switch;
+    private Adw.SwitchRow off_row;
     private bool showing_enabled = false;
 
     // A sign-in finished and the active account can use its plan.
@@ -42,14 +43,10 @@ internal class AiProviderPlanView : Object {
     public AiProviderPlanView(IUriLauncher launcher, IScheduler scheduler) {
         this.launcher = launcher;
         this.scheduler = scheduler;
-        root = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
-        var title = new Gtk.Label("Use your ChatGPT subscription") { xalign = 0.0f };
-        title.add_css_class("caption-heading");
-        root.append(title);
-        enabled_switch = new Gtk.Switch();
-        enabled_switch.update_property(Gtk.AccessibleProperty.LABEL, title.get_text(), -1);
-        enabled_switch.notify["active"].connect(on_enabled_switched);
-        root.append(NarrowLayout.wrapping_row({ new Gtk.Label("Enabled"), enabled_switch }));
+        root = new Gtk.Box(Gtk.Orientation.VERTICAL, 12);
+        root.append(new Gtk.Label(
+            "If you have a ChatGPT subscription, the Assistant can use it. Your browser opens to sign in."
+        ) { xalign = 0.0f, wrap = true });
         status = new Gtk.Label("") { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
         status.add_css_class("dim-label");
         root.append(status);
@@ -57,12 +54,13 @@ internal class AiProviderPlanView : Object {
         root.append(accounts);
 
         sign_in_button = new Gtk.Button.with_label("Sign in with ChatGPT");
+        sign_in_button.add_css_class("suggested-action");
         bind_click(sign_in_button, this, (view) => view.start.begin(null, null));
         recover_button = new Gtk.Button.with_label("Set Aside Sign-in Data");
         bind_click(recover_button, this, (view) => view.start.begin(null, "recover"));
         retry_button = new Gtk.Button.with_label("Refresh Accounts");
         bind_click(retry_button, this, (view) => view.refresh.begin());
-        var usage = new Gtk.Button.with_label("Manage Usage");
+        usage = new Gtk.Button.with_label("Manage Usage") { visible = false };
         bind_click(usage, this, (view) => view.open_usage());
         root.append(NarrowLayout.wrapping_row({ sign_in_button, recover_button, retry_button, usage }));
 
@@ -73,6 +71,14 @@ internal class AiProviderPlanView : Object {
         cancel_button = new Gtk.Button.with_label("Cancel Sign-in");
         bind_click(cancel_button, this, (view) => view.cancel.begin());
         root.append(NarrowLayout.wrapping_row({ browser_button, check_button, cancel_button }));
+
+        off_row = new Adw.SwitchRow() { title = "Don't use it for now", visible = false };
+        off_row.notify["active"].connect(on_off_switched);
+        var off = new Gtk.ListBox() { selection_mode = Gtk.SelectionMode.NONE, margin_top = 6 };
+        off.add_css_class("boxed-list");
+        off_row.bind_property("visible", off, "visible", BindingFlags.SYNC_CREATE);
+        off.append(off_row);
+        root.append(off);
         update_buttons();
     }
 
@@ -93,12 +99,12 @@ internal class AiProviderPlanView : Object {
     // Shows a saved setting, without reporting it as a choice.
     public void show_enabled(bool enabled) {
         showing_enabled = true;
-        enabled_switch.set_active(enabled);
+        off_row.active = !enabled;
         showing_enabled = false;
     }
 
-    private void on_enabled_switched() {
-        if (!showing_enabled) enabled_chosen(enabled_switch.get_active());
+    private void on_off_switched() {
+        if (!showing_enabled) enabled_chosen(!off_row.active);
     }
 
     public void attach(Gtk.Box parent) {
@@ -207,6 +213,10 @@ internal class AiProviderPlanView : Object {
             row.append(NarrowLayout.wrapping_row(controls));
             accounts.append(row);
         }
+        off_row.visible = !result.is_empty;
+        usage.visible = !result.is_empty;
+        if (result.is_empty) sign_in_button.add_css_class("suggested-action");
+        else sign_in_button.remove_css_class("suggested-action");
         sign_in_button.set_label(result.is_empty ? "Sign in with ChatGPT" : "Add Another Account");
         if (status.get_text() == "") {
             status.set_text(result.is_empty ? "No connected account." : "");

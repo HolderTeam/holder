@@ -1,6 +1,11 @@
 #include <gio/gio.h>
 
+#ifdef __APPLE__
+#include <sys/resource.h>
+#endif
+
 gchar *holder_macos_program_directory(void);
+void holder_macos_limit_open_files(void);
 gchar *holder_windows_program_directory(void);
 gchar *holder_windows_capture_command(gchar **argv, gint *exit_code, GError **error);
 void holder_windows_capture_async(gchar **argv, GAsyncReadyCallback callback, gpointer data);
@@ -23,6 +28,27 @@ static void test_program_directories(void) {
 #endif
     g_free(macos);
     g_free(windows);
+}
+
+static void test_open_files_are_limited_on_a_mac(void) {
+#ifdef __APPLE__
+    struct rlimit before, now;
+    g_assert_cmpint(getrlimit(RLIMIT_NOFILE, &before), ==, 0);
+    const rlim_t wanted[] = { 256, 65537 }, expected[] = { 256, 65536 };
+    for (guint i = 0; i < G_N_ELEMENTS(wanted); ++i) {
+        now = (struct rlimit){ wanted[i], before.rlim_max };
+        if (setrlimit(RLIMIT_NOFILE, &now) != 0) {
+            g_test_skip("This many files aren't allowed here");
+            break;
+        }
+        holder_macos_limit_open_files();
+        g_assert_cmpint(getrlimit(RLIMIT_NOFILE, &now), ==, 0);
+        g_assert_true(now.rlim_cur == expected[i] && now.rlim_max == before.rlim_max);
+    }
+    g_assert_cmpint(setrlimit(RLIMIT_NOFILE, &before), ==, 0);
+#else
+    holder_macos_limit_open_files();
+#endif
 }
 
 #ifndef G_OS_WIN32
@@ -71,6 +97,7 @@ static void test_async_capture_unavailable(void) {
 int main(int argc, char **argv) {
     g_test_init(&argc, &argv, NULL);
     g_test_add_func("/command-capture/program-directories", test_program_directories);
+    g_test_add_func("/command-capture/open-files", test_open_files_are_limited_on_a_mac);
 #ifndef G_OS_WIN32
     g_test_add_func("/command-capture/unavailable", test_capture_unavailable);
     g_test_add_func("/command-capture/async-unavailable", test_async_capture_unavailable);

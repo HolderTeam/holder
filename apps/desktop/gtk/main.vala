@@ -9,6 +9,9 @@ private extern void listen_for_new_holder([CCode (scope = "forever")] ShowFunc s
 private extern void stop_listening_for_new_holder();
 #endif
 
+[CCode (cname = "holder_macos_limit_open_files")]
+private extern void limit_open_files();
+
 private bool parse_dimension(string value, string name, out int result) {
     result = 0;
     if (!int.try_parse(value, out result) || result <= 0) {
@@ -19,6 +22,7 @@ private bool parse_dimension(string value, string name, out int result) {
 }
 
 public int main(string[] args) {
+    limit_open_files();
     int width = 0;
     int height = 0;
     var forwarded = new Gee.ArrayList<string>();

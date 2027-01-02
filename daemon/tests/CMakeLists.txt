@@ -121,6 +121,7 @@ add_executable(holder_daemon_tests
   StaticRoutes_test.cpp
   HttpRunner_test.cpp
   LocalModelRunner_test.cpp
+  OwnedProcess_test.cpp
   PathDiscovery_test.cpp
   Session_test.cpp
   CloudQuota_test.cpp
@@ -152,6 +153,8 @@ add_executable(holder_daemon_tests
   HolderCtlExport_test.cpp
   HolderCtlEnsure_test.cpp
   ActivityTracker_test.cpp
+  ShownProject_test.cpp
+  NewCommits_test.cpp
   DaemonIdleExit_test.cpp
   DetachedProcess_test.cpp
   MilestoneDateTime_test.cpp
@@ -197,6 +200,7 @@ add_executable(holder_daemon_tests
   ../src/ai/TitleText.cpp
   ../src/ai/AiLocalModelConfigRepo.cpp
   ../src/llm/LocalModelRunner.cpp
+  ../src/llm/OwnedProcess.cpp
   ../src/llm/LocalRunnerClient.cpp
   ../src/llm/ExecutorRunnerClient.cpp
   ../src/llm/RunnerModelRef.cpp
@@ -272,6 +276,7 @@ add_executable(holder_daemon_tests
   ../src/api/Session.cpp
   ../src/git/ExecutorGitOps.cpp
   ../src/git/HelperRemoteGit.cpp
+  ../src/sync/NewCommits.cpp
   ../src/sync/ProjectSyncWorker.cpp
   ../src/storage/S3SigV4.cpp
   ../src/storage/S3CompatibleProvider.cpp

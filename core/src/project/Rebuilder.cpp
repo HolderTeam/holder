@@ -25,12 +25,12 @@
 #include "resource/ResourcePaths.h"
 #include "resource/ResourceRepo.h"
 #include "resource/TranslationStore.h"
+#include "text/Ascii.h"
 
 #include <spdlog/spdlog.h>
 #include <sqlite3.h>
 
 #include <algorithm>
-#include <cctype>
 #include <filesystem>
 #include <optional>
 #include <stdexcept>
@@ -149,7 +149,7 @@ struct CardRecord {
 
 bool is_sha256(const std::string& value) {
   return value.size() == 64 && std::all_of(value.begin(), value.end(), [](unsigned char ch) {
-           return std::isxdigit(ch) != 0;
+           return holder::text::ascii::is_hex_digit(ch);
          });
 }
 

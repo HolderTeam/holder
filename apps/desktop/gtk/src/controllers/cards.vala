@@ -212,7 +212,6 @@ internal class CardsController : Object {
             return;
         }
 
-        var selected_at_start = owner.selected_card_id();
         owner.card_change_started(selected.project_id, card_id, intent, target_card_id);
         yield wait_for_turn();
         Error? failure = null;
@@ -248,16 +247,9 @@ internal class CardsController : Object {
             card_id
         );
         owner.status_changed("Moved card");
-        // The last of several changes loads the cards for all of them.
-        if (saving_change) return;
-        // Somebody who opened another card while this was saving stays there.
-        var stayed = owner.selected_card_id() == selected_at_start;
-        if (!(yield owner.reload_selected_project_cards_data())) {
-            return;
-        }
-        if (stayed && owner.has_card_summary(card_id)) {
-            owner.card_selection_requested(card_id);
-        }
+        // Refresh once after the last move. The sidebar keeps the current selection
+        // by ID. Selecting the moved card here would open it and close the board.
+        if (!saving_change) yield owner.reload_selected_project_cards_data();
     }
 
     // How many cards are directly under one, for asking what should happen to them; -1 if that can't

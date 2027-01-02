@@ -577,9 +577,9 @@ def register(contract: Contract) -> None:
     contract.device_setting(
         "/ai/project-access",
         read_name="get_ai_project_access", read_response=AiProjectAccessResponse,
-        read_doc="List projects that prohibit cloud AI on this device",
+        read_doc="Read where cloud AI may be used on this device",
         write_name="set_ai_project_access", write_request=AiProjectAccessUpdate,
-        write_response=AiProjectAccessResponse, write_doc="Allow or prohibit cloud AI for a project on this device",
+        write_response=AiProjectAccessResponse, write_doc="Allow or prohibit cloud AI on this device, for every project or only for one",
     )
 
     contract.device_setting(

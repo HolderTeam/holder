@@ -316,6 +316,7 @@ set(HOLDER_CORE_SOURCES
   src/resource/ResourcePaths.cpp
   src/resource/ResourceRepo.cpp
   src/resource/ResourceStore.cpp
+  src/sync/IndexFreshness.cpp
   src/sync/ProjectSyncOperation.cpp
   src/sync/ProjectSyncPolicy.cpp
   src/sync/CardMerge.cpp

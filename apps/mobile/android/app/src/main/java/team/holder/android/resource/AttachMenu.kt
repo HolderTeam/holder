@@ -1,6 +1,5 @@
 package team.holder.android.resource
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -87,11 +86,7 @@ fun rememberAttachMenu(
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) menu.flow.attach(uri)
     }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
-        if (success) pendingCameraUri?.let { menu.flow.attach(it) }
-        pendingCameraUri = null
-    }
+    val takePhoto = rememberPhotoTaker(onRefused = { currentOnError(CAMERA_REFUSED) }) { menu.flow.attach(it) }
 
     menu.open = {
         if (!menu.attaching) scope.launch(Dispatchers.Main.immediate) {
@@ -104,11 +99,7 @@ fun rememberAttachMenu(
     AttachMenuSheets(
         menu = menu,
         onPhoto = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-        onCamera = {
-            val uri = createCameraCaptureUri(context)
-            pendingCameraUri = uri
-            camera.launch(uri)
-        },
+        onCamera = takePhoto,
         onFile = { filePicker.launch(arrayOf("*/*")) },
         onFromProject = {
             menu.projectItems = null

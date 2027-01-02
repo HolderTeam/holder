@@ -886,8 +886,8 @@ paths:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
   /ai/project-access:
     get:
-      summary: List projects that prohibit cloud AI on this device
-      description: List projects that prohibit cloud AI on this device
+      summary: Read where cloud AI may be used on this device
+      description: Read where cloud AI may be used on this device
       responses:
         '200':
           description: Successful Response
@@ -910,8 +910,8 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
     put:
-      summary: Allow or prohibit cloud AI for a project on this device
-      description: Allow or prohibit cloud AI for a project on this device
+      summary: Allow or prohibit cloud AI on this device, for every project or only for one
+      description: Allow or prohibit cloud AI on this device, for every project or only for one
       requestBody:
         content:
           application/json:
@@ -14033,6 +14033,20 @@ components:
       required: [card_id, status]
       title: AiCardOutcome
       description: One result in the order of the approved selection.
+    AiCloudAccess:
+      properties:
+        cloud_allowed: {type: boolean, title: Cloud Allowed, description: 'Whether projects without a
+            choice of their own, and runs outside any project, allow explicit cloud runs.'}
+        projects:
+          items: {$ref: '#/components/schemas/AiProjectCloudAccess'}
+          type: array
+          title: Projects
+          description: The projects with a choice of their own.
+      additionalProperties: false
+      type: object
+      required: [cloud_allowed, projects]
+      title: AiCloudAccess
+      description: Where cloud AI may be used on this device.
     AiConnectionAddition:
       properties:
         kind:
@@ -14684,11 +14698,7 @@ components:
     AiProjectAccessResponse:
       properties:
         ok: {type: boolean, title: Ok, description: Whether the request succeeded.}
-        data:
-          items: {type: string}
-          type: array
-          title: Data
-          description: Project IDs where cloud AI is prohibited. Other projects allow explicit cloud runs.
+        data: {$ref: '#/components/schemas/AiCloudAccess', description: Where cloud AI may be used.}
       additionalProperties: false
       type: object
       required: [ok, data]
@@ -14696,14 +14706,36 @@ components:
       description: Cloud AI restrictions on this device.
     AiProjectAccessUpdate:
       properties:
-        project_id: {type: string, title: Project Id, description: The project to protect or unblock.}
-        cloud_allowed: {type: boolean, title: Cloud Allowed, description: False blocks all cloud assistant
-            runs in the project. Local access is unchanged.}
+        project_id:
+          anyOf:
+          - {type: string}
+          - {type: 'null'}
+          title: Project Id
+          description: The project to change, or null for every project that has no choice of its own.
+        cloud_allowed:
+          anyOf:
+          - {type: boolean}
+          - {type: 'null'}
+          title: Cloud Allowed
+          description: 'False blocks all cloud assistant runs. Local access is unchanged. Null removes
+            a project''s own choice, so that it
+
+            follows the device again, and is refused without a project.'
       additionalProperties: false
       type: object
       required: [project_id, cloud_allowed]
       title: AiProjectAccessUpdate
-      description: Set cloud AI access for a project on this device.
+      description: Allow or prohibit cloud AI on this device, for every project or only for one.
+    AiProjectCloudAccess:
+      properties:
+        project_id: {type: string, title: Project Id, description: The project.}
+        cloud_allowed: {type: boolean, title: Cloud Allowed, description: 'Whether it allows explicit
+            cloud runs, whatever the device''s choice is.'}
+      additionalProperties: false
+      type: object
+      required: [project_id, cloud_allowed]
+      title: AiProjectCloudAccess
+      description: A project's own choice about cloud AI on this device.
     AiProviderAccount:
       properties:
         id: {type: string, title: Id, description: The opaque account identifier within this provider.}

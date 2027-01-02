@@ -330,7 +330,7 @@ TEST_CASE("Adding a device says why it ended", "[http][share-home]") {
   }
 }
 
-TEST_CASE("Adding a device is off unless it's turned on", "[http][share-home]") {
+TEST_CASE("A server without invitations says so", "[http][share-home]") {
   Fixture f(false, false);
   CHECK(
       f.call(
@@ -340,8 +340,4 @@ TEST_CASE("Adding a device is off unless it's turned on", "[http][share-home]") 
           http::status::service_unavailable
       )["code"] == "add_device_unavailable"
   );
-  const holder::test::EnvGuard unset("HOLDER_UNREVIEWED_ADD_DEVICE", "");
-  CHECK_FALSE(home::adding_devices_is_on());
-  const holder::test::EnvGuard on("HOLDER_UNREVIEWED_ADD_DEVICE", "1");
-  CHECK(home::adding_devices_is_on());
 }

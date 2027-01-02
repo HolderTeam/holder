@@ -976,7 +976,7 @@ private fun HolderNavHost(
                     openedRecoveryToken = null
                     navController.navigate("recover-project")
                 },
-                onUseMyHomeClick = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onUseMyHomeClick = { navController.navigate("join-home") },
                 onSettingsClick = { navController.navigate("settings") },
                 onSearchClick = { navController.navigate("search") },
             )
@@ -997,7 +997,7 @@ private fun HolderNavHost(
                     openedRecoveryToken = null
                     navController.navigate("recover-project")
                 },
-                onUseMyHomeClick = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onUseMyHomeClick = { navController.navigate("join-home") },
                 onDevicesClick = { navController.navigate("settings/devices") },
             )
         }
@@ -1019,7 +1019,7 @@ private fun HolderNavHost(
         composable("settings/sync") {
             SyncSettingsScreen(
                 onBack = { navController.popBackStack() },
-                onUseMyHome = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onUseMyHome = { navController.navigate("join-home") },
                 onRecoveryFile = { navController.navigate("use-my-home") },
                 browserLauncher = githubBrowserLauncher,
             )
@@ -1107,7 +1107,7 @@ private fun HolderNavHost(
                 browserLauncher = githubBrowserLauncher,
                 onBack = { navController.popBackStack() },
                 onAdvanced = { navController.navigate("projects/$projectId/settings/remote") },
-                onUseMyHome = { navController.navigate(if (BuildConfig.UNREVIEWED_ADD_DEVICE) "join-home" else "use-my-home") },
+                onUseMyHome = { navController.navigate("join-home") },
                 onRecoveryFile = { navController.navigate("use-my-home") },
                 // Back to sharing it, if that's what this was for; otherwise into the project,
                 // leaving this page and the one that opened it behind.

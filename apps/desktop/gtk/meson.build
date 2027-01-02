@@ -258,6 +258,7 @@ sources = [
   'src/models/ai_connection_proposal.vala',
   'src/models/ai_change_plan.vala',
   'src/views/ai_panel.vala',
+  'src/views/ai_panel/assignments.vala',
   'src/views/ai_panel/delegation.vala',
   'src/views/ai_panel/card_review.vala',
   'src/views/asset_preview_pane.vala',
@@ -271,6 +272,7 @@ sources = [
   'src/views/components/navigation_breadcrumbs.vala',
   'src/views/components/tool_action_bar.vala',
   'src/views/adapters/windows_monospace.vala',
+  'src/views/adapters/windows_text_size.vala',
   'src/views/adapters/window_close_host.vala',
   'src/views/adapters/window_inline_image_sink.vala',
   'src/views/adapters/window_local_info.vala',
@@ -308,7 +310,7 @@ sources = [
   'src/views/toolbox/connections_tool_view.vala',
   'src/controllers/ai_config_presenter.vala',
   'src/controllers/ai_config_drafts.vala',
-  'src/views/ai_panel/config.vala',
+  'src/views/assistant_settings.vala',
   'src/views/ai_panel/narrow_layout.vala',
   'src/views/ai_panel/provider_plan.vala',
   'src/views/languages_settings.vala',
@@ -321,6 +323,8 @@ sources = [
   'src/controllers/new_project_sync.vala',
   'src/views/sync_groups.vala',
   'src/views/components/card_bar.vala',
+  'src/views/components/panel_menu.vala',
+  'src/views/components/locked_page.vala',
   'src/views/components/safety_line.vala',
   'src/views/components/server_question.vala',
   'src/controllers/server_access.vala',
@@ -388,6 +392,7 @@ sources = [
   'src/controllers/panel_width_tracker.vala',
   'src/controllers/flowboard_presenter.vala',
   'src/controllers/place_visit.vala',
+  'src/controllers/project_lock.vala',
   'src/controllers/shell_keys.vala',
   'src/controllers/toolbox_breadcrumb.vala',
   'src/controllers/toolbox_event_orchestrator.vala',
@@ -4276,6 +4281,7 @@ app_test_exe = executable(
     'src/utils/main_key.vala',
     holder_config,
     'src/app.vala',
+    'src/views/adapters/windows_text_size.vala',
     'tests/app_test.vala',
   ],
   dependencies: [
@@ -5260,6 +5266,7 @@ toolbox_small_views_test_exe = executable(
     'src/views/components/navigation_breadcrumbs.vala',
     'src/views/toolbox/tool_adapter.vala',
     'src/views/adapters/windows_monospace.vala',
+    'src/views/adapters/windows_text_size.vala',
     'src/controllers/tool_scope_presenter.vala',
     'src/controllers/debug_log.vala',
     'src/services/github_sharing.vala',
@@ -5513,8 +5520,8 @@ ai_catalog_panel_view_test_exe = executable(
 
 test('holder-gtk-ai-catalog-panel-view-tests', ai_catalog_panel_view_test_exe)
 
-ai_config_panel_view_test_exe = executable(
-  'holder-gtk-ai-config-panel-view-tests',
+assistant_settings_test_exe = executable(
+  'holder-gtk-assistant-settings-tests',
   [
     'tests/support/test_utils.vala',
     'tests/support/main_controller_fakes.vala',
@@ -5533,11 +5540,12 @@ ai_config_panel_view_test_exe = executable(
     'src/services/uri_launcher.vala',
     'src/controllers/ai_config_presenter.vala',
     'src/controllers/ai_config_drafts.vala',
-    'src/views/ai_panel/config.vala',
+    'src/views/assistant_settings.vala',
+    'src/views/project_override_row.vala',
     'src/views/ai_panel/narrow_layout.vala',
     'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
-    'tests/ai_config_panel_view_test.vala',
+    'tests/assistant_settings_test.vala',
   ],
   dependencies: [
     dependency('gtk4'),
@@ -5548,13 +5556,13 @@ ai_config_panel_view_test_exe = executable(
   ],
   vala_args: [
     '--target-glib=2.70',
-    '--internal-header=holder-gtk-ai-config-panel-view-tests.p/internal.h',
+    '--internal-header=holder-gtk-assistant-settings-tests.p/internal.h',
   ],
   c_args: vala_generated_c_args,
   install: false,
 )
 
-test('holder-gtk-ai-config-panel-view-tests', ai_config_panel_view_test_exe)
+test('holder-gtk-assistant-settings-tests', assistant_settings_test_exe)
 
 ai_panel_view_test_exe = executable(
   'holder-gtk-ai-panel-view-tests',
@@ -5578,7 +5586,8 @@ ai_panel_view_test_exe = executable(
     'src/services/uri_launcher.vala',
     'src/controllers/ai_config_presenter.vala',
     'src/controllers/ai_config_drafts.vala',
-    'src/views/ai_panel/config.vala',
+    'src/views/assistant_settings.vala',
+    'src/views/project_override_row.vala',
     'src/views/ai_panel/narrow_layout.vala',
     'src/views/ai_panel/provider_plan.vala',
     'src/views/components/signal_scope.vala',
@@ -5590,6 +5599,9 @@ ai_panel_view_test_exe = executable(
     'src/models/ai_connection_proposal.vala',
     'src/models/ai_change_plan.vala',
     'src/views/ai_panel.vala',
+    'src/controllers/history_presenter.vala',
+    'src/controllers/project_history_presenter.vala',
+    'src/views/ai_panel/assignments.vala',
     'src/views/ai_panel/delegation.vala',
     'src/views/ai_panel/card_review.vala',
     'src/views/editor_text_merger.vala',

@@ -235,14 +235,24 @@ struct AiLocalModelConfigUpdateRequest {
   std::optional<std::optional<long long>> updated_at{};
 };
 
+struct AiProjectCloudAccess {
+  std::string project_id{};
+  bool cloud_allowed{};
+};
+
+struct AiCloudAccess {
+  bool cloud_allowed{};
+  std::vector<holder::api::AiProjectCloudAccess> projects{};
+};
+
 struct AiProjectAccessResponse {
   bool ok{};
-  std::vector<std::string> data{};
+  holder::api::AiCloudAccess data{};
 };
 
 struct AiProjectAccessUpdate {
-  std::string project_id{};
-  bool cloud_allowed{};
+  std::optional<std::string> project_id{};
+  std::optional<bool> cloud_allowed{};
 };
 
 struct AiProviderSetting {

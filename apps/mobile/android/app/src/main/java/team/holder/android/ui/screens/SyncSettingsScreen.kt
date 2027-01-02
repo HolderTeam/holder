@@ -45,9 +45,11 @@ import team.holder.android.git.github.GitHubConnection
 import team.holder.android.git.github.GitHubConnectionCoordinator
 import team.holder.android.git.github.GitHubResult
 import team.holder.android.git.github.GitHubStatus
+import team.holder.android.git.github.HomeOnGitHub
 import team.holder.android.sync.GitSyncScheduler
 import team.holder.android.ui.FirstTimeQuestion
 import team.holder.android.ui.GitHubBackfillDialog
+import team.holder.android.ui.HomeOnGitHubQuestion
 import team.holder.android.ui.githubCheckFailureReason
 import team.holder.android.ui.githubErrorMessage
 import team.holder.android.ui.openUrlExternally
@@ -94,13 +96,17 @@ fun SyncSettingsScreen(
     // call from every one of those places rather than needing one single canonical trigger.
     var backfillCandidates by remember { mutableStateOf<List<HolderProject>?>(null) }
     var startsNew by rememberSaveable { mutableStateOf(false) }
+    // A Home on GitHub from another device, asked about instead of whether there is one.
+    var homeOnGitHub by remember { mutableStateOf<HomeOnGitHub?>(null) }
 
     val requestNotificationPermission = rememberSyncNotificationPermissionRequest()
 
     suspend fun maybeOfferBackfill(status: GitHubStatus) {
         if (status is GitHubStatus.Connected) {
             GitHubBackfill.projectsToOfferOnce(context).let { eligible ->
-                if (eligible.isNotEmpty()) backfillCandidates = eligible
+                if (eligible.isEmpty()) return
+                homeOnGitHub = eligible.firstOrNull { it.isHome }?.let { GitHubConnection.otherHome(context, it) }
+                backfillCandidates = eligible
             }
         }
     }
@@ -284,6 +290,23 @@ fun SyncSettingsScreen(
             backfillCandidates?.let { candidates ->
                 if (!startsNew && candidates.any { it.isHome }) {
                     // Without an answer to the offer, it comes again later, as after joining another Home.
+                    val home = homeOnGitHub
+                    if (home != null) {
+                        HomeOnGitHubQuestion(
+                            home,
+                            onUseIt = {
+                                backfillCandidates = null
+                                onUseMyHome()
+                            },
+                            onRecoveryFile = {
+                                backfillCandidates = null
+                                onRecoveryFile()
+                            },
+                            onStartNew = { startsNew = true },
+                            onDismiss = { backfillCandidates = null },
+                        )
+                        return@let
+                    }
                     FirstTimeQuestion(
                         onStartNew = { startsNew = true },
                         onOtherDevice = {
@@ -300,6 +323,8 @@ fun SyncSettingsScreen(
                 }
                 GitHubBackfillDialog(
                     projects = candidates,
+                    // They've just connected GitHub, and there's only Home to sync.
+                    startNow = candidates.singleOrNull()?.isHome == true,
                     onFinished = {
                         backfillCandidates = null
                         scope.launch { GitHubBackfill.markOffered(context) }

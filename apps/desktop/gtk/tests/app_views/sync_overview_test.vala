@@ -435,7 +435,7 @@ private void test_devices_can_be_taken_off_the_list() {
     var f = new SyncOverviewFixture();
     var api = new FakeHomeDevicesApi();
     // One device alone is no news.
-    var group = new HolderLinux.DevicesGroup(api, f.overview, false);
+    var group = new HolderLinux.DevicesGroup(api, f.overview);
     av_settle();
     assert(av_find_label(group, "alice-laptop") == null);
     // Without this one, another alone shows that it's missing.
@@ -454,7 +454,7 @@ private void test_devices_can_be_taken_off_the_list() {
                                         "Didn't finish joining, but may be able to open your Home" }) {
         assert(av_find_label(group, text) != null);
     }
-    assert(av_find_label(group, HolderLinux.AddDeviceText.ROW) == null);
+    assert(av_find_label(group, HolderLinux.AddDeviceText.ROW) != null);
     assert(HolderLinux.DevicesText.about(api.devices[1]).has_prefix("Added "));
 
     // What locks one out depends on where the projects are.
@@ -514,7 +514,7 @@ private void test_sync_groups_are_freed() {
     var f = new SyncOverviewFixture();
     lt_check("SafetyLine", new HolderLinux.SafetyLine(f.overview));
     lt_check("KeepSafeGroup", new HolderLinux.KeepSafeGroup(f.overview));
-    lt_check("DevicesGroup", new HolderLinux.DevicesGroup(new FakeHomeDevicesApi(), f.overview, true));
+    lt_check("DevicesGroup", new HolderLinux.DevicesGroup(new FakeHomeDevicesApi(), f.overview));
     lt_check("ProjectSyncGroup", new HolderLinux.ProjectSyncGroup(f.overview));
 }
 
@@ -552,17 +552,15 @@ private void test_preferences_say_which_projects_arent_here() {
     assert(so_row(group, "Newest").get_next_sibling() == row);
 }
 
-private void test_the_phone_is_offered_once_it_is_switched_on() {
+private void test_a_phone_and_what_is_here_already_can_be_added() {
     var f = new SyncOverviewFixture();
-    var off = new HolderLinux.DevicesGroup(null, f.overview, false);
-    assert(off.phone_btn.get_ancestor(typeof(Adw.ActionRow)) == null);
-    var on = new HolderLinux.DevicesGroup(null, f.overview, true);
-    assert(on.phone_btn.get_ancestor(typeof(Adw.ActionRow)) != null);
+    var group = new HolderLinux.DevicesGroup(null, f.overview);
+    assert(group.phone_btn.get_ancestor(typeof(Adw.ActionRow)) != null);
     var asked = "";
-    on.phone_requested.connect(() => { asked += "phone "; });
-    on.import_requested.connect(() => { asked += "import"; });
-    on.phone_btn.clicked();
-    on.import_btn.clicked();
+    group.phone_requested.connect(() => { asked += "phone "; });
+    group.import_requested.connect(() => { asked += "import"; });
+    group.phone_btn.clicked();
+    group.import_btn.clicked();
     assert(asked == "phone import");
 }
 
@@ -580,7 +578,7 @@ public void register_sync_overview_tests() {
     av_add_test(prefix + "freed", test_sync_groups_are_freed);
     av_add_test(prefix + "settings", test_preferences_lead_to_a_projects_settings);
     av_add_test(prefix + "missing", test_preferences_say_which_projects_arent_here);
-    av_add_test(prefix + "devices", test_the_phone_is_offered_once_it_is_switched_on);
+    av_add_test(prefix + "devices", test_a_phone_and_what_is_here_already_can_be_added);
 }
 
 }

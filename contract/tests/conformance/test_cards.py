@@ -663,6 +663,9 @@ class Cards(RuleBasedStateMachine):
     def add_card_link(self, data):
         card_id, project = self.a_card(data)
         link = data.draw(self.values().record("NewLink"))
+        if link.get("created_at") == 0:
+            # In a card's file, 0 means that nobody knows, and the card's own time is used.
+            link["created_at"] = 1
         if self.resources and data.draw(st.integers(0, 3)) == 0:
             link = {**link, "target_type": "resource", "target_id": data.draw(st.sampled_from(list(self.resources)))}
             link.pop("target_project_id", None)
@@ -699,9 +702,12 @@ class Cards(RuleBasedStateMachine):
         expected = {"source_project_id": project, "source_type": "card", "source_id": card_id,
                     "target_project_id": target_project, "target_type": link["target_type"], "target_id": target_id,
                     "kind": link.get("kind", "ref"), "label": link.get("label")}
-        assert {k: made[k] for k in expected} == expected
         links = self.links.setdefault(card_id, [])
         existing = next((old for old in links if self.link_identity(old) == self.link_identity(made)), None)
+        if existing is not None and link.get("if_absent"):
+            # Left as it is, with its own label.
+            expected["label"] = existing["label"]
+        assert {k: made[k] for k in expected} == expected
         # A link is written in its card's file, which changes unless the link is there already, as it is.
         if existing is None or existing["label"] != made["label"]:
             self.refresh(card_id, "updated_at")

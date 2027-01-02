@@ -7,6 +7,7 @@ public class AiRunController : Object {
     // The project whose Git lock is keeping a finished answer from being saved.
     private string locked_answer_project_id = "";
     private bool panel_visible = false;
+    private bool settings_visible = false;
     private Gee.HashMap<string, AiCardProposal> proposals = new Gee.HashMap<string, AiCardProposal>();
     private weak IHolderApi? proposal_api;
     internal signal void proposal_changed(AiCardProposal? proposal);
@@ -31,6 +32,7 @@ public class AiRunController : Object {
     private bool transcript_loading = false;
     private string failed_run_prompt = "";
     private AiTranscript? failed_run_output = null;
+    private bool looking_again = false;
     private Gee.ArrayList<AiRunnerInfo> last_rendered_runners = new Gee.ArrayList<AiRunnerInfo>();
 
     public signal void status_changed(string text);
@@ -62,11 +64,49 @@ public class AiRunController : Object {
 
     public void set_panel_visible(bool visible) {
         panel_visible = visible;
-        if (visible) {
-            refresh_status.begin();
-            return;
+        on_visibility_changed(visible);
+    }
+
+    // The Assistant's page in Preferences.
+    public void set_settings_visible(bool visible) {
+        settings_visible = visible;
+        on_visibility_changed(visible);
+    }
+
+    private void on_visibility_changed(bool visible) {
+        if (visible) look_again.begin();
+        else if (!somebody_looks()) stop_ai_polling();
+    }
+
+    private bool somebody_looks() {
+        return panel_visible || settings_visible;
+    }
+
+    // Somebody may have installed or switched on what couldn't be reached before, so it is tried again.
+    public async void look_again() {
+        yield refresh_status();
+        var api = main_controller.get_api_client();
+        var retry = api as IAiRunnerRetryApi;
+        if (retry == null || looking_again) return;
+        looking_again = true;
+        var found = false;
+        foreach (var runner in last_rendered_runners) {
+            if (!runner.enabled || runner.runtime.available) continue;
+            try {
+                yield ((!) retry).retry_ai_runner(runner.runner_id);
+                found = true;
+            } catch (Error e) {
+                // It stays as it was shown.
+                debug("Runner %s could not be tried again: %s", runner.runner_id, e.message);
+            }
         }
-        stop_ai_polling();
+        looking_again = false;
+        if (found && api == main_controller.get_api_client()) yield refresh_status();
+    }
+
+    // The window is looked at again, perhaps after installing something.
+    public void came_back() {
+        if (somebody_looks()) look_again.begin();
     }
 
     public async void refresh_status() {
@@ -669,7 +709,7 @@ public class AiRunController : Object {
     }
 
     private void update_ai_polling(bool should_poll) {
-        if (!panel_visible) {
+        if (!somebody_looks()) {
             stop_ai_polling();
             return;
         }
@@ -696,7 +736,7 @@ public class AiRunController : Object {
     }
 
     internal bool poll_tick() {
-        if (!panel_visible) {
+        if (!somebody_looks()) {
             ai_poll_id = 0;
             return Source.REMOVE;
         }
