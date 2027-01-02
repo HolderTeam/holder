@@ -3,11 +3,13 @@
 #include "api/support/VerifiedDownload.h"
 #include "core/ActivityTracker.h"
 
-#include <archive.h>
-#include <archive_entry.h>
+// Before libarchive, which includes windows.h: that has to come after Boost's sockets.
 #include <boost/asio/io_context.hpp>
 #include <boost/process/v2/process.hpp>
 #include <boost/process/v2/stdio.hpp>
+
+#include <archive.h>
+#include <archive_entry.h>
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
@@ -315,6 +317,12 @@ void PythonInstall::prepare() {
     for (std::string line; std::getline(input, line);) {
       if (line.find("ERROR") != std::string::npos) spdlog::warn("pip: {}", line);
     }
+#ifdef _WIN32
+    // Windows allows a path 260 characters, and Python's own take up to about 140 of them.
+    if (root_.native().size() > 110)
+      throw Problem("Python could not be installed. Holder's data folder may have too long a path."
+      );
+#endif
     throw Problem("Holder's library for Python could not be downloaded. Try again.");
   }
   if (!run_(python / kProgram, {"-I", "-c", "import holder"}, cancelled_)) {
