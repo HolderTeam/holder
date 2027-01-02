@@ -233,6 +233,9 @@ public class MainWindow : Adw.ApplicationWindow {
             settings.bind(AppSettings.KEY_PLACE_PINNED, workspace, "place-pinned", SettingsBindFlags.DEFAULT);
         }
         apply_persisted_preferences();
+#if HOLDER_WINDOWS
+        ((Gtk.Widget) this).realize.connect(watch_screen);
+#endif
         if (settings != null) settings.changed.connect(on_setting_changed);
         apply_editor_scheme();
         Adw.StyleManager.get_default().notify["dark"].connect(apply_editor_scheme);
@@ -2772,7 +2775,7 @@ public class MainWindow : Adw.ApplicationWindow {
     private void apply_persisted_preferences() {
         if (settings == null) {
             Adw.StyleManager.get_default().set_color_scheme(Adw.ColorScheme.DEFAULT);
-            AppFont.apply(Gtk.Settings.get_default(), false, "");
+            apply_app_font();
             set_inline_image_previews_enabled(false);
             return;
         }
@@ -2780,11 +2783,7 @@ public class MainWindow : Adw.ApplicationWindow {
         var style_key = settings.get_string(AppSettings.KEY_STYLE_VARIANT);
         Adw.StyleManager.get_default().set_color_scheme(AppSettings.key_to_color_scheme(style_key));
 
-        AppFont.apply(
-            Gtk.Settings.get_default(),
-            settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT),
-            settings.get_string(AppSettings.KEY_CUSTOM_APP_FONT)
-        );
+        apply_app_font();
         editor_font_style.follows_app = settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT);
         editor_font_style.apply(
             settings.get_boolean(AppSettings.KEY_USE_CUSTOM_EDITOR_FONT),
@@ -2792,6 +2791,29 @@ public class MainWindow : Adw.ApplicationWindow {
         );
         apply_editor_settings();
     }
+
+    private void apply_app_font() {
+        AppFont.apply(
+            Gtk.Settings.get_default(),
+            settings != null && settings.get_boolean(AppSettings.KEY_USE_CUSTOM_APP_FONT),
+            settings != null ? settings.get_string(AppSettings.KEY_CUSTOM_APP_FONT) : ""
+        );
+    }
+
+#if HOLDER_WINDOWS
+    private void watch_screen() {
+        get_surface().enter_monitor.connect(fit_font_to_screen);
+    }
+
+    // The window can be moved to a screen with larger or smaller dots.
+    private void fit_font_to_screen() {
+        var surface = get_surface();
+        var monitor = surface == null ? null : get_display().get_monitor_at_surface((!) surface);
+        if (monitor == null || monitor == AppFont.monitor) return;
+        AppFont.monitor = monitor;
+        apply_app_font();
+    }
+#endif
 
     // The project shown can have its own.
     private void apply_editor_settings() {
