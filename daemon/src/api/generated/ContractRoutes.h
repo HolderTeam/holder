@@ -2715,6 +2715,74 @@ inline std::optional<response> dispatch(
       return failure(500, "internal_error", error.what(), "list_git_contributors");
     }
   }
+  if (static const std::regex route("^/projects/([^/]+)/contributor\\-accounts$");
+      method == "GET" && std::regex_match(route_path, match, route)) {
+    std::string project_id{};
+    long long as_of{};
+    std::int32_t limit{};
+    std::optional<std::string> cursor{};
+    try {
+      const auto query_values = decode_query(query_string);
+      check_query_names(query_values, {"as_of", "limit", "cursor"});
+      project_id = contract_json::check_text(
+          decode_uri_component(match[1].str(), false),
+          "project_id",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+      const auto query_as_of = query_values.find("as_of");
+      if (query_as_of != query_values.end()) {
+        const auto& text = query_as_of->second;
+        as_of = decode_integer<long long>(text, "as_of");
+      } else {
+        throw std::invalid_argument("the query parameter as_of is required");
+      }
+      const auto query_limit = query_values.find("limit");
+      if (query_limit != query_values.end()) {
+        const auto& text = query_limit->second;
+        limit = contract_json::check_range<std::int32_t>(
+            decode_integer<std::int32_t>(text, "limit"),
+            "limit",
+            1,
+            1000
+        );
+      } else {
+        limit = 100;
+      }
+      const auto query_cursor = query_values.find("cursor");
+      if (query_cursor != query_values.end()) {
+        const auto& text = query_cursor->second;
+        cursor =
+            contract_json::check_text(text, "cursor", 0, std::numeric_limits<std::size_t>::max());
+      }
+    } catch (const std::invalid_argument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_contributor_accounts");
+    }
+    try {
+      auto result = holder::contract::list_contributor_accounts(
+          context,
+          std::move(project_id),
+          as_of,
+          limit,
+          std::move(cursor)
+      );
+      return success(200, contract_json::encode(result), "list_contributor_accounts");
+    } catch (const holder::contract::NotFound& error) {
+      return failure(404, "not_found", error.what(), "list_contributor_accounts");
+    } catch (const holder::contract::KeyringUnavailable& error) {
+      return failure(503, "keyring_unavailable", error.what(), "list_contributor_accounts");
+    } catch (const holder::contract::KeyMissing& error) {
+      return failure(409, "key_missing", error.what(), "list_contributor_accounts");
+    } catch (const holder::contract::DataCorrupted& error) {
+      return failure(500, "data_corrupted", error.what(), "list_contributor_accounts");
+    } catch (const holder::contract::RepositoryLocked& error) {
+      return failure(409, "repository_locked", error.what(), "list_contributor_accounts");
+    } catch (const holder::contract::InvalidArgument& error) {
+      return failure(400, "invalid_argument", error.what(), "list_contributor_accounts");
+    } catch (const std::exception& error) {
+      return failure(500, "internal_error", error.what(), "list_contributor_accounts");
+    }
+  }
   if (static const std::regex route("^/projects/([^/]+)/milestones/days$");
       method == "GET" && std::regex_match(route_path, match, route)) {
     std::string project_id{};
@@ -6727,6 +6795,9 @@ inline std::set<std::string_view> allowed_methods(const std::string& path) {
       std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/git\\-contributors$");
+      std::regex_match(route_path, route))
+    return {"GET"};
+  if (static const std::regex route("^/projects/([^/]+)/contributor\\-accounts$");
       std::regex_match(route_path, route))
     return {"GET"};
   if (static const std::regex route("^/projects/([^/]+)/github$");

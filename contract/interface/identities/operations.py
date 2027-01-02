@@ -296,6 +296,21 @@ def register(contract: Contract) -> None:
     ) -> Page[Claim]:
         """Inspect unwithdrawn Git author associations in claim ID order, including past and future periods."""
 
+    @contract.route("GET", "/projects/{project_id}/contributor-accounts",
+                    authority=ProjectAuthority("read"), mcp=McpTool(page_limit=100),
+                    errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])
+    def list_contributor_accounts(
+        project_id: Annotated[ProjectId, Path()],
+        as_of: Annotated[Timestamp, Query(description="When the association must apply, in Unix seconds.")],
+        limit: Annotated[Int32, Query(ge=1, le=1000)] = 100,
+        cursor: Annotated[str | None, Query(min_length=1, description="Continue the same project and time.")] = None,
+    ) -> Page[Claim]:
+        """List explicit account claims about people in this project, in claim ID order.
+
+        Only unwithdrawn account values applicable at as_of. These associations confer no access and
+        establish no authorship. Compare account IDs only within their service and host.
+        """
+
     @contract.route("GET", "/projects/{project_id}/git-authors/resolve",
                     authority=ProjectAuthority("read"),
                     errors=[NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked])

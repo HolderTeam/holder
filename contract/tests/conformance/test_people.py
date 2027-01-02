@@ -1101,6 +1101,38 @@ def test_a_git_author_that_is_not_utf8(transport, call):
     assert older["author"]["attribution"] == {"state": "resolved", "identity_id": person, "display_name": "Amélie"}
 
 
+def test_contributor_accounts(call, transport):
+    bob, other = named(call, "Bob"), named(call, "Bob")
+    github = {"kind": "account", "service": "github", "host": "github.com",
+              "identifier_type": "id", "identifier": "2"}
+
+    def claim(who, value, **fields):
+        return call("add_claim", claim={"subject": ref(who), "property": "account", "value": value, **fields})
+
+    one = claim(bob, github, validity={"kind": "from", "valid_from": 10, "duration_seconds": 10})
+    two = claim(other, github, validity={"kind": "until", "valid_until": 20})
+    login = claim(bob, {**github, "identifier_type": "login", "identifier": "bob"})
+    elsewhere = claim(bob, {**github, "host": "git.example.org"})
+    claim(bob, {"kind": "text", "text": "2"})
+    call("add_claim", claim={"subject": ref(other), "property": "other", "value": github})
+    foreign = transport.create_project("Separate account claims")
+    person = transport.call("create_identity", project_id=foreign)
+    transport.call("add_claim", project_id=foreign,
+                   claim={"subject": ref(person), "property": "account", "value": github})
+    page = call("list_contributor_accounts", as_of=10, limit=1)
+    cursor = page["next_cursor"]
+    assert cursor
+    refused("InvalidArgument", call, "list_contributor_accounts", as_of=20, cursor=cursor)
+    refused("InvalidArgument", transport.call, "list_contributor_accounts", project_id=foreign, as_of=10, cursor=cursor)
+    rest = call("list_contributor_accounts", as_of=10, cursor=cursor)
+    assert rest["next_cursor"] is None
+    assert page["items"] + rest["items"] == sorted([one, two, login, elsewhere], key=lambda row: row["claim_id"])
+    call("withdraw_claim", claim_id=login["claim_id"])
+    transport.call("rebuild_project", request={"project_id": bob["project_id"]})
+    assert call("list_contributor_accounts", as_of=20)["items"] == [elsewhere]
+    assert call("list_contributor_accounts", as_of=9)["items"] == sorted([two, elsewhere], key=lambda row: row["claim_id"])
+
+
 def test_git_author_associations(call, transport):
     bob, other = (named(call, "Bob") for _ in range(2))
     person, stranger = bob["identity_id"], other["identity_id"]
@@ -1637,6 +1669,7 @@ def test_missing_key_blocks_cached_reads_and_writes(transport, tmp_path):
                            ("list_identity_backlinks", {"identity_id": alice["identity_id"]}),
                            ("list_identity_milestones", {"identity_id": alice["identity_id"]}),
                            ("list_git_authors", {}), ("list_git_contributors", {}), ("list_git_author_claims", {}),
+                           ("list_contributor_accounts", {"as_of": 42}),
                            ("confirm_git_author", {"confirmation": {"identity_id": alice["identity_id"],
                                                                     "name": "A", "email": "a@example.org"}}),
                            ("apply_git_author_review", {"review": {"action": "link", "expected_head_oid": "head",

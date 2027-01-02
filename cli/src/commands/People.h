@@ -26,4 +26,12 @@ struct Project {
   Selection pick_person() const;
 };
 
+// Enrich a complete local directory without changing any Git or sharing settings.
+void add_access(
+    const Project& project,
+    nlohmann::json& data,
+    const std::string& selected,
+    bool offline
+);
+
 } // namespace holder::cli::people

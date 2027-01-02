@@ -6844,6 +6844,26 @@ int holder_list_git_author_claims(
     holder_error** out_error
 );
 
+/* List explicit account claims about people in this project, in claim ID order.
+ * Only unwithdrawn account values applicable at as_of. These associations confer no access and
+ * establish no authorship. Compare account IDs only within their service and host.
+ * as_of: When the association must apply, in Unix seconds.
+ * limit: NULL for 100.
+ * cursor: Continue the same project and time. May be NULL.
+ * Errors: HOLDER_ERROR_NOT_FOUND, HOLDER_ERROR_KEYRING_UNAVAILABLE, HOLDER_ERROR_KEY_MISSING,
+ * HOLDER_ERROR_DATA_CORRUPTED, HOLDER_ERROR_REPOSITORY_LOCKED.
+ */
+int holder_list_contributor_accounts(
+    holder_context* context,
+    const char* project_id,
+    int64_t as_of,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+);
+
 /* Resolve the exact author pair at the commit's author time using only explicit project claims.
  * Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
  * Contact details, host logins, the current remote and same-person links never assign commits.

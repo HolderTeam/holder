@@ -863,6 +863,19 @@ object Identities {
     ): Page<Claim>
 
     /**
+     * List explicit account claims about people in this project, in claim ID order.
+     * Only unwithdrawn account values applicable at as_of. These associations confer no access and
+     * establish no authorship. Compare account IDs only within their service and host.
+     */
+    external fun listContributorAccounts(
+        contextHandle: Long,
+        projectId: String,
+        asOf: Long,
+        limit: Int = 100,
+        cursor: String? = null,
+    ): Page<Claim>
+
+    /**
      * Resolve the exact author pair at the commit's author time using only explicit project claims.
      * Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
      * Contact details, host logins, the current remote and same-person links never assign commits.

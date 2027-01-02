@@ -724,6 +724,28 @@ GitAuthorReviewResult apply_git_author_review(
   });
 }
 
+Page<Claim> list_contributor_accounts(
+    holder_context& context,
+    std::string project_id,
+    long long as_of,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  const nlohmann::json query = {
+      {"project_id", project_id},
+      {"listing", "contributor_accounts"},
+      {"as_of", as_of}
+  };
+  const auto after = page_after(cursor, query, "claim_id");
+  return with_people(context, [&](auto& store) {
+    return claim_page(
+        store.contributor_accounts(project_id, as_of, after, limit + 1),
+        query,
+        limit
+    );
+  });
+}
+
 Page<Claim> list_git_author_claims(
     holder_context& context,
     std::string project_id,

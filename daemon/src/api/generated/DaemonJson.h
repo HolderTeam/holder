@@ -1513,6 +1513,7 @@ inline json codec<holder::api::GitHubContributor>::encode(
   result["account_id"] = codec<long long>::encode(value.account_id);
   result["login"] = codec<std::string>::encode(value.login);
   result["owner"] = codec<bool>::encode(value.owner);
+  result["can_push"] = value.can_push ? codec<bool>::encode(*value.can_push) : json(nullptr);
   return result;
 }
 inline holder::api::GitHubContributor codec<holder::api::GitHubContributor>::decode(
@@ -1520,7 +1521,8 @@ inline holder::api::GitHubContributor codec<holder::api::GitHubContributor>::dec
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "account_id" && it.key() != "login" && it.key() != "owner")
+    if (it.key() != "account_id" && it.key() != "login" && it.key() != "owner" &&
+        it.key() != "can_push")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::GitHubContributor result{};
   if (!value.contains("account_id")) throw std::invalid_argument("account_id must be an integer");
@@ -1540,6 +1542,14 @@ inline holder::api::GitHubContributor codec<holder::api::GitHubContributor>::dec
   if (value.contains("owner")) {
     result.owner = decode_field<bool>(value.at("owner"), "owner");
   }
+  if (!value.contains("can_push")) throw std::invalid_argument("can_push must be a boolean");
+  if (value.contains("can_push")) {
+    if (value.at("can_push").is_null()) {
+      result.can_push.reset();
+    } else {
+      result.can_push = decode_field<bool>(value.at("can_push"), "can_push");
+    }
+  }
   return result;
 }
 
@@ -1549,13 +1559,16 @@ inline json codec<holder::api::GitHubInvitation>::encode(const holder::api::GitH
   result["invitation_id"] = codec<long long>::encode(value.invitation_id);
   result["login"] = codec<std::string>::encode(value.login);
   result["expired"] = codec<bool>::encode(value.expired);
+  result["account_id"] = value.account_id ? codec<long long>::encode(*value.account_id)
+                                          : json(nullptr);
   return result;
 }
 inline holder::api::GitHubInvitation codec<holder::api::GitHubInvitation>::decode(const json& value
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "invitation_id" && it.key() != "login" && it.key() != "expired")
+    if (it.key() != "invitation_id" && it.key() != "login" && it.key() != "expired" &&
+        it.key() != "account_id")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::GitHubInvitation result{};
   if (!value.contains("invitation_id"))
@@ -1576,6 +1589,14 @@ inline holder::api::GitHubInvitation codec<holder::api::GitHubInvitation>::decod
   if (value.contains("expired")) {
     result.expired = decode_field<bool>(value.at("expired"), "expired");
   }
+  if (!value.contains("account_id")) throw std::invalid_argument("account_id must be an integer");
+  if (value.contains("account_id")) {
+    if (value.at("account_id").is_null()) {
+      result.account_id.reset();
+    } else {
+      result.account_id = decode_field<long long>(value.at("account_id"), "account_id");
+    }
+  }
   return result;
 }
 
@@ -1583,10 +1604,12 @@ inline json codec<holder::api::GitHubContributors>::encode(
     const holder::api::GitHubContributors& value
 ) {
   json result = json::object();
+  result["repository"] = codec<std::string>::encode(value.repository);
   result["members"] = codec<std::vector<holder::api::GitHubContributor>>::encode(value.members);
   result["invitations"] = codec<std::vector<holder::api::GitHubInvitation>>::encode(
       value.invitations
   );
+  result["devices"] = codec<std::vector<holder::contract::DeviceKeyOwner>>::encode(value.devices);
   result["devices_still_syncing"] = codec<std::vector<holder::contract::DeviceKeyOwner>>::encode(
       value.devices_still_syncing
   );
@@ -1599,10 +1622,19 @@ inline holder::api::GitHubContributors codec<holder::api::GitHubContributors>::d
 ) {
   if (!value.is_object()) throw std::invalid_argument("the request body must be an object");
   for (auto it = value.begin(); it != value.end(); ++it)
-    if (it.key() != "members" && it.key() != "invitations" && it.key() != "devices_still_syncing" &&
-        it.key() != "still_listed")
+    if (it.key() != "repository" && it.key() != "members" && it.key() != "invitations" &&
+        it.key() != "devices" && it.key() != "devices_still_syncing" && it.key() != "still_listed")
       throw std::invalid_argument("there is no field " + it.key());
   holder::api::GitHubContributors result{};
+  if (!value.contains("repository")) throw std::invalid_argument("repository must be a string");
+  if (value.contains("repository")) {
+    result.repository = check_text(
+        decode_field<std::string>(value.at("repository"), "repository"),
+        "repository",
+        0,
+        std::numeric_limits<std::size_t>::max()
+    );
+  }
   if (!value.contains("members")) throw std::invalid_argument("members must be an array");
   if (value.contains("members")) {
     result.members =
@@ -1614,6 +1646,11 @@ inline holder::api::GitHubContributors codec<holder::api::GitHubContributors>::d
         value.at("invitations"),
         "invitations"
     );
+  }
+  if (!value.contains("devices")) throw std::invalid_argument("devices must be an array");
+  if (value.contains("devices")) {
+    result.devices =
+        decode_field<std::vector<holder::contract::DeviceKeyOwner>>(value.at("devices"), "devices");
   }
   if (!value.contains("devices_still_syncing"))
     throw std::invalid_argument("devices_still_syncing must be an array");

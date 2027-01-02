@@ -76,6 +76,7 @@ def test_available_daemon(port, env, card, rest):
         "get_extraction_ocr", "get_translation", "list_extraction_translations",
         "get_identity", "get_identity_group", "get_identity_briefing", "get_claim", "list_identities", "search_identities", "list_identity_backlinks", "list_identity_milestones", "list_claims",
         "list_git_authors", "list_git_contributors", "list_git_author_claims", "resolve_git_author",
+        "list_contributor_accounts",
         "list_resource_attributions", "list_identity_attributions",
         "list_asset_extractions", "list_card_attachments", "list_card_backlinks", "list_card_history",
         "list_card_links", "list_card_milestones",

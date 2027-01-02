@@ -575,7 +575,10 @@ the original `name`, `email` and `authored_at` to `resolve_git_author`.
 Cite the commit ID and inspect the returned claim IDs with `get_claim`.
 Leave ambiguous and unknown authors unresolved. Use `list_git_author_claims`
 to check existing associations, including ones with a limited period.
-A Git author field or a matching login cannot prove account ownership.
+Use `list_contributor_accounts` for explicit account claims in this project
+at a given time. Compare IDs within the same service and host. These claims
+do not prove who signed a commit or who can sync. A Git author field or a
+matching login cannot prove account ownership.
 
 Use `list_identity_attributions` with a confirmed person's ID to find their
 works, or `list_resource_attributions` to find people on a work. Filter by

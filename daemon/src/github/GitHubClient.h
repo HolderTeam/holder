@@ -41,6 +41,7 @@ struct GitHubError : std::runtime_error {
 struct Account {
   long long id = 0; // never changes, unlike the login
   std::string login;
+  std::optional<bool> can_push = std::nullopt; // only on a repository collaborator listing
 };
 
 // What an account can do on a repository now, however it has access.
@@ -61,6 +62,7 @@ struct Invitation {
   long long id = 0;
   std::string login;
   bool expired = false; // it can't be accepted any more
+  std::optional<long long> account_id = std::nullopt;
 };
 
 // Where a person has allowed the app on their own account.

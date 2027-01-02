@@ -731,6 +731,17 @@ Claim confirm_git_author(holder_context& context, std::string, const GitAuthorCo
   context.invoke("confirm_git_author");
   return {};
 }
+Page<Claim> list_contributor_accounts(
+    holder_context& context,
+    std::string,
+    long long as_of,
+    std::int32_t,
+    std::optional<std::string>
+) {
+  REQUIRE(as_of == 42);
+  context.invoke("list_contributor_accounts");
+  return {};
+}
 Page<Claim>
 list_git_author_claims(holder_context& context, std::string, std::optional<std::string> person, std::int32_t, std::optional<std::string>) {
   REQUIRE(person == "i");
@@ -941,6 +952,7 @@ TEST_CASE(
        "/projects/a/git-authors/review",
        R"({"action":"correct","expected_head_oid":"head","authors":[{"name":"Bob","email":"bob@example.org","expected_claim_ids":["old"]}],"identity_id":"i","previous_claim_id":"old"})",
        author_write},
+      {"list_contributor_accounts", "GET", "/projects/a/contributor-accounts?as_of=42", "", identity_read},
       {"list_git_author_claims",
        "GET",
        "/projects/a/git-authors/claims?identity_id=i",

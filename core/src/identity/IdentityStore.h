@@ -197,6 +197,12 @@ class IdentityStore {
       const std::string& after,
       int limit
   );
+  std::vector<model::Claim> contributor_accounts(
+      const std::string& project_id,
+      std::int64_t as_of,
+      const std::string& after,
+      int limit
+  );
   // One authenticated project snapshot for a history page. Only look up author
   // pairs on that page, then check each save against the pair's validity periods.
   class GitAuthorReader {

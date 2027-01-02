@@ -381,7 +381,7 @@ TEST_CASE("A removal says which devices are left", "[github][contributors]") {
     CHECK(removal.error->kind == ErrorKind::Unexpected);
     CHECK(f.forgotten == std::vector<long long>{21});
     // It then shows up as a device that can still sync.
-    const auto left = github::devices_still_syncing(f.client, kRepo);
+    const auto left = github::list_device_access(f.client, kRepo).still_syncing;
     REQUIRE(left.size() == 1);
     CHECK(left[0].deploy_key_id == 20);
     CHECK(left[0].login == "bob");
@@ -499,30 +499,35 @@ TEST_CASE("A device's key and its record go together", "[github][contributors]")
 
 TEST_CASE("Devices that can still sync are found and checked again", "[github][contributors]") {
   Fixture f;
-  CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+  const auto before = github::list_device_access(f.client, kRepo);
+  REQUIRE(before.approved.size() == 3);
+  CHECK(before.approved[0].account_id == 2);
+  CHECK(before.approved[1].account_id == 2);
+  CHECK(before.approved[2].account_id == 3);
+  CHECK(before.still_syncing.empty());
   f.members.erase(2); // removed on GitHub's own site
-  REQUIRE(github::devices_still_syncing(f.client, kRepo).size() == 2);
+  REQUIRE(github::list_device_access(f.client, kRepo).still_syncing.size() == 2);
 
   SECTION("also of someone still listed who can only read now") {
     f.members.insert(2);
     f.read_only.insert(2);
-    CHECK(github::devices_still_syncing(f.client, kRepo).size() == 2);
+    CHECK(github::list_device_access(f.client, kRepo).still_syncing.size() == 2);
   }
   SECTION("not when they can push through an organization") {
     f.elsewhere["bob"] = "write";
-    CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+    CHECK(github::list_device_access(f.client, kRepo).still_syncing.empty());
   }
   SECTION("not when GitHub can't say") {
     f.failures["GET /user/2"] = 500;
-    CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+    CHECK(github::list_device_access(f.client, kRepo).still_syncing.empty());
     f.failures["GET /user/2"] = 0;
     CHECK(error_of([&] {
-            github::devices_still_syncing(f.client, kRepo);
+            github::list_device_access(f.client, kRepo);
           }) == ErrorKind::Offline);
   }
   SECTION("and stopped by removing their person") {
     const auto removal = github::remove_contributor(f.client, kRepo, 2, f.records);
     CHECK(removal.devices_removed == std::vector<long long>{20, 21});
-    CHECK(github::devices_still_syncing(f.client, kRepo).empty());
+    CHECK(github::list_device_access(f.client, kRepo).still_syncing.empty());
   }
 }

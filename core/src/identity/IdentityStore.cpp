@@ -951,6 +951,34 @@ git::GitHistoryPage IdentityStore::git_authors(
   return read_authors(access.project, after, limit).history;
 }
 
+// Read the project's own assertions in one pass. Keep competing associations so a
+// viewer cannot silently choose one person for an account claimed by several.
+std::vector<Claim> IdentityStore::contributor_accounts(
+    const std::string& project_id,
+    std::int64_t as_of,
+    const std::string& after,
+    int limit
+) {
+  Access access(*this, project_id);
+  Statement rows(db_, R"sql(
+SELECT c.record_json FROM claims c
+CROSS JOIN identities i ON i.project_id = c.project_id AND i.identity_id = c.subject_id
+WHERE c.project_id = ?1 AND c.claim_id > ?2 AND c.subject_type = 'identity'
+  AND c.property = 'account'
+ORDER BY c.claim_id
+)sql");
+  rows.bind(1, project_id);
+  rows.bind(2, after);
+  std::vector<Claim> result;
+  while (result.size() < static_cast<std::size_t>(limit) && rows.next()) {
+    auto claim = stored_record(parse_claim, rows.record(), "contributor account");
+    if (!claim.withdrawn && std::holds_alternative<ClaimAccount>(claim.value) &&
+        applies_at(claim, as_of))
+      result.push_back(std::move(claim));
+  }
+  return result;
+}
+
 std::vector<Claim> IdentityStore::git_author_claims(
     const std::string& project_id,
     const std::optional<std::string>& identity_id,

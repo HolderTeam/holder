@@ -4855,6 +4855,20 @@ Page<Claim> list_git_author_claims(
     std::optional<std::string> cursor
 );
 
+/// List explicit account claims about people in this project, in claim ID order.
+/// Only unwithdrawn account values applicable at as_of. These associations confer no access and
+/// establish no authorship. Compare account IDs only within their service and host.
+/// @param as_of When the association must apply, in Unix seconds.
+/// @param cursor Continue the same project and time.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_contributor_accounts(
+    holder_context& context,
+    std::string project_id,
+    long long as_of,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
 /// Resolve the exact author pair at the commit's author time using only explicit project claims.
 /// Competing people remain ambiguous. The fallback holder@localhost always stays unknown.
 /// Contact details, host logins, the current remote and same-person links never assign commits.

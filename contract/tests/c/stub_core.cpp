@@ -881,6 +881,7 @@ GitContributorPage list_git_contributors(holder_context&, std::string, std::int3
 Page<GitAuthorObservation> list_git_authors(holder_context&, std::string, std::int32_t, std::optional<std::string>) { return {}; }
 GitAuthorReviewResult apply_git_author_review(holder_context&, std::string, const GitAuthorReview&) { return {}; }
 Claim confirm_git_author(holder_context&, std::string, const GitAuthorConfirmation&) { return {}; }
+Page<Claim> list_contributor_accounts(holder_context&, std::string, long long, std::int32_t, std::optional<std::string>) { return {}; }
 Page<Claim> list_git_author_claims(holder_context&, std::string, std::optional<std::string>, std::int32_t, std::optional<std::string>) { return {}; }
 GitAuthorResolution resolve_git_author(holder_context&, std::string, std::string, std::string, long long) { return {}; }
 Claim propose_identity_match(holder_context&, std::string, std::string, const IdentityMatchProposal&) { return {}; }

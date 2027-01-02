@@ -103,6 +103,10 @@ NATIVE = {
                "Keep contradictory match decisions on two devices through plain and encrypted sync and rebuild")
         for name in ("propose_identity_match", "decide_identity_match", "get_identity_group")
     },
+    "list_contributor_accounts": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Withdraw an account association independently of Git authorship across plain and encrypted sync and rebuild",
+    ),
     "apply_git_author_review": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Credit multiple author pairs and retain both sides of a correction across sync and rebuild",
@@ -636,6 +640,9 @@ SCENARIOS = (
     ("test_people", "test_git_author_observations[{transport}]",
      "Page exact author details and times on real commits with distinct committer details",
      ("C", "HTTP"), ("list_git_authors",)),
+    ("test_people", "test_contributor_accounts[{transport}]",
+     "Page explicit project account claims at a fixed time, including conflicts and withdrawals",
+     ("C", "HTTP"), ("list_contributor_accounts",)),
     ("test_people", "test_git_author_associations[{transport}]",
      "Resolve only explicit project matches, inspect evidence and rebuild after withdrawal",
      ("C", "HTTP"), ("confirm_git_author", "resolve_git_author", "list_git_author_claims", "withdraw_claim")),
@@ -675,6 +682,7 @@ SCENARIOS = (
       "get_my_identity", "set_my_identity", "get_my_commit_author", "set_my_commit_author", "add_claim", "get_claim", "list_claims", "withdraw_claim",
       "propose_identity_match", "decide_identity_match", "get_identity_group",
       "list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
+      "list_contributor_accounts",
       "apply_git_author_review",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",

@@ -595,6 +595,35 @@ login or identifies the server used in the past. Author confirmations have
 no effect on sign-in, access, signatures, future Git author settings or
 the original author fields in history.
 
+### Checking access alongside Git credit
+
+Once you have confirmed Bob's account, use `add_claim` in this project
+(`POST /projects/{project_id}/claims`). Replace `PERSON_ID` with his
+Identity ID and `42` with his GitHub account ID. This claim syncs with
+the project and is visible to its readers.
+
+```json
+{
+  "subject": {"object_type": "identity", "object_id": "PERSON_ID"},
+  "property": "account",
+  "value": {
+    "kind": "account", "service": "github", "host": "github.com",
+    "identifier_type": "id", "identifier": "42"
+  }
+}
+```
+
+`list_contributor_accounts` reads the project's unwithdrawn account claims
+at `as_of` in Unix seconds. Keep the same time across pages and check every
+page for competing claims before attaching a host entry. A stable ID must
+point to exactly one person on that service and host. A login alone can be
+reassigned.
+
+[The contributor access report](../../cli/README.md#check-a-contributors-project-access)
+checks current GitHub sharing separately. Removing Bob's access preserves
+his work, and withdrawing the account claim leaves his author pairs intact.
+An absent member row cannot establish whether Bob had access in the past.
+
 ### Reading the contributor in History
 
 Project activities, card entries and Resource revisions keep Git's original
@@ -840,6 +869,7 @@ same operations for the C API and HTTP. The C functions take the prefix
 | `decide_identity_match` | POST /claims/{claim_id}/decision | Confirm or decline the proposal. |
 | `get_identity_group` | GET /identities/{identity_id}/group | Find the connected records and the evidence for each link. |
 | `list_git_contributors` | GET /git-contributors | Group commits by person or unresolved author. |
+| `list_contributor_accounts` | GET /contributor-accounts | Read applicable project account claims at `as_of`. |
 | `list_git_authors` | GET /git-authors | Review author fields, commit IDs and author times. |
 | `confirm_git_author` | POST /git-authors/claims | Associate one exact author pair with a person. |
 | `apply_git_author_review` | POST /git-authors/review | Apply reviewed links, a correction or a withdrawal in one commit. |

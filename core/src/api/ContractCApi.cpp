@@ -10017,6 +10017,40 @@ int holder_list_git_author_claims(
   });
 }
 
+int holder_list_contributor_accounts(
+    holder_context* context,
+    const char* project_id,
+    int64_t as_of,
+    const int32_t* limit,
+    const char* cursor,
+    holder_arena* arena,
+    const holder_claim_page** out_page,
+    holder_error** out_error
+) {
+  return guarded(arena, out_error, [&] {
+    require(context != nullptr, "context must not be null");
+    require(out_page != nullptr, "out_page must not be null");
+    *out_page = nullptr;
+    const auto project_id_value = text(project_id, "project_id", 1, SIZE_MAX);
+    const auto as_of_value = as_of;
+    const auto limit_value =
+        (limit ? in_range<std::int32_t>(*limit, "limit", 1, 1000) : std::int32_t{100});
+    const auto cursor_value = optional_text(cursor, "cursor", 1, SIZE_MAX);
+    auto* out = make<holder_claim_page>(arena);
+    *out = to_c(
+        arena,
+        contract::list_contributor_accounts(
+            *context,
+            project_id_value,
+            as_of_value,
+            limit_value,
+            cursor_value
+        )
+    );
+    *out_page = out;
+  });
+}
+
 int holder_resolve_git_author(
     holder_context* context,
     const char* project_id,

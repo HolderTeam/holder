@@ -417,6 +417,45 @@ TEST_CASE(
   );
 }
 
+TEST_CASE(
+    "Withdrawing a contributor account preserves Git credit after sync",
+    "[sync][identities]"
+) {
+  TwoDevices devices(GENERATE(false, true));
+  auto& laptop = devices.laptop;
+  auto& phone = devices.phone;
+  holder_context here(laptop.db, laptop.fts, &laptop.git);
+  holder_context there(phone.db, phone.fts, &phone.git);
+  const auto& id = laptop.project.project_id;
+  const auto bob = contract::create_identity(here, id).identity_id;
+  contract::confirm_git_author(here, id, {bob, "Bob", "bob@example.org", {}, {}, {}});
+  const auto claim = contract::add_claim(
+      here,
+      id,
+      {{contract::ClaimReferenceObjectType::Identity, bob},
+       "account",
+       contract::ClaimAccount{
+           contract::ClaimAccountKind::Account,
+           "github",
+           "github.com",
+           contract::ClaimAccountIdentifierType::Id,
+           "42"
+       },
+       {},
+       {},
+       {},
+       {}}
+  );
+  devices.converge();
+  const auto linked = contract::list_contributor_accounts(there, id, 100, 10, {});
+  REQUIRE(linked.items.size() == 1);
+  CHECK(linked.items.front().claim_id == claim.claim_id);
+  contract::withdraw_claim(here, id, claim.claim_id);
+  devices.converge();
+  CHECK(contract::list_contributor_accounts(there, id, 100, 10, {}).items.empty());
+  CHECK(contract::resolve_git_author(there, id, "Bob", "bob@example.org", 100).identity_id == bob);
+}
+
 TEST_CASE("Git authorship and its withdrawal survive sync and rebuild", "[sync][identities]") {
   TwoDevices devices(GENERATE(false, true));
   auto& laptop = devices.laptop;

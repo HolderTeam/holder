@@ -13408,6 +13408,435 @@
       }
     },
     {
+      "name": "list_contributor_accounts",
+      "description": "List explicit account claims about people in this project, in claim ID order.\n\nOnly unwithdrawn account values applicable at as_of. These associations confer no access and\nestablish no authorship. Compare account IDs only within their service and host.",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "project_id": {
+            "$ref": "#/$defs/ProjectId",
+            "description": "Omit to use the project granted to this MCP token."
+          },
+          "as_of": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "description": "When the association must apply, in Unix seconds.",
+            "format": "int64",
+            "title": "As Of"
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 100,
+            "minimum": 1,
+            "format": "int32",
+            "default": 100,
+            "title": "Limit"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Continue the same project and time.",
+            "title": "Cursor"
+          }
+        },
+        "required": [
+          "as_of"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/$defs/ClaimPage"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "additionalProperties": false,
+        "$defs": {
+          "ClaimPage": {
+            "properties": {
+              "items": {
+                "items": {
+                  "$ref": "#/$defs/Claim"
+                },
+                "type": "array",
+                "title": "Items",
+                "description": "The page's items."
+              },
+              "next_cursor": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Next Cursor",
+                "description": "Pass back to get the next page; null on the last page."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "items",
+              "next_cursor"
+            ],
+            "title": "ClaimPage"
+          },
+          "Claim": {
+            "properties": {
+              "project_id": {
+                "$ref": "#/$defs/ProjectId",
+                "description": "The owning project. All Holder references in this record are local to it."
+              },
+              "claim_id": {
+                "$ref": "#/$defs/ClaimId",
+                "description": "The stable ID used to cite, correct or challenge this assertion."
+              },
+              "subject": {
+                "$ref": "#/$defs/ClaimReference",
+                "description": "Who or what the assertion concerns."
+              },
+              "property": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Property",
+                "description": "What is asserted, such as known_as, email, account, worked_with or attributed_to."
+              },
+              "value": {
+                "$ref": "#/$defs/ClaimValue",
+                "description": "The asserted value or the other end of a relationship."
+              },
+              "validity": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ClaimValidity"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When this applied in the world, or null if neither boundary is known."
+              },
+              "recorded_at": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Recorded At",
+                "description": "When Holder recorded the assertion."
+              },
+              "asserted_by": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/IdentityId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Who made the assertion, if known. Project history records who saved it."
+              },
+              "source": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ClaimReference"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The cited evidence, such as a card or a particular edition of a work, if known."
+              },
+              "corrects": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ClaimId"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The earlier claim this one corrects, if any. Both remain independently addressable."
+              },
+              "withdrawn": {
+                "type": "boolean",
+                "title": "Withdrawn",
+                "description": "Whether this assertion has been withdrawn. Its original content remains available for citation."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "project_id",
+              "claim_id",
+              "subject",
+              "property",
+              "value",
+              "validity",
+              "recorded_at",
+              "asserted_by",
+              "source",
+              "corrects",
+              "withdrawn"
+            ],
+            "title": "Claim",
+            "description": "One assertion. Independent assertions keep distinct IDs even when their contents agree."
+          },
+          "ProjectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ClaimId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ClaimReference": {
+            "properties": {
+              "object_type": {
+                "type": "string",
+                "enum": [
+                  "identity",
+                  "card",
+                  "resource",
+                  "claim"
+                ],
+                "title": "Object Type",
+                "description": "The kind of object being referenced."
+              },
+              "object_id": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Object Id",
+                "description": "The object's ID within that kind, preserved even if the object becomes unavailable."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "object_type",
+              "object_id"
+            ],
+            "title": "ClaimReference",
+            "description": "An object in the enclosing claim's project. Its kind and ID together identify it there."
+          },
+          "ClaimValue": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ClaimText"
+              },
+              {
+                "$ref": "#/$defs/ClaimAccount"
+              },
+              {
+                "$ref": "#/$defs/ClaimRelationship"
+              }
+            ]
+          },
+          "ClaimText": {
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "text",
+                "title": "Kind",
+                "description": "Selects a text value."
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Text",
+                "description": "The text as recorded, retaining the original spelling."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "kind",
+              "text"
+            ],
+            "title": "ClaimText",
+            "description": "A literal spelling, such as a name or email address."
+          },
+          "ClaimAccount": {
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "account",
+                "title": "Kind",
+                "description": "Selects an account value."
+              },
+              "service": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Service",
+                "description": "The service, such as github or gitlab."
+              },
+              "host": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Host",
+                "description": "The service host, such as github.com or git.example.org."
+              },
+              "identifier_type": {
+                "type": "string",
+                "enum": [
+                  "id",
+                  "login"
+                ],
+                "title": "Identifier Type",
+                "description": "Whether the service assigned a stable account ID or only a login is known."
+              },
+              "identifier": {
+                "type": "string",
+                "minLength": 1,
+                "title": "Identifier",
+                "description": "The account ID or login as text, scoped to this service and host."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "kind",
+              "service",
+              "host",
+              "identifier_type",
+              "identifier"
+            ],
+            "title": "ClaimAccount",
+            "description": "An external account identifier scoped to a particular service and installation."
+          },
+          "ClaimRelationship": {
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "reference",
+                "title": "Kind",
+                "description": "Selects a reference value."
+              },
+              "target": {
+                "$ref": "#/$defs/ClaimReference",
+                "description": "The other end of the relationship."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "kind",
+              "target"
+            ],
+            "title": "ClaimRelationship",
+            "description": "A relationship from the subject to another object."
+          },
+          "ClaimValidity": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/ClaimFrom"
+              },
+              {
+                "$ref": "#/$defs/ClaimUntil"
+              }
+            ]
+          },
+          "ClaimFrom": {
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "from",
+                "title": "Kind",
+                "description": "Selects a period with a known start."
+              },
+              "valid_from": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Valid From",
+                "description": "The first second for which the assertion applies."
+              },
+              "duration_seconds": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "maximum": 9223372036854775807,
+                    "minimum": 1,
+                    "format": "int64"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Duration Seconds",
+                "description": "The length of the period in seconds, or null if its end is unknown."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "kind",
+              "valid_from",
+              "duration_seconds"
+            ],
+            "title": "ClaimFrom",
+            "description": "A period with a known beginning and possibly a known length."
+          },
+          "ClaimUntil": {
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "until",
+                "title": "Kind",
+                "description": "Selects a period with only a known end."
+              },
+              "valid_until": {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64",
+                "title": "Valid Until",
+                "description": "The first second for which the assertion no longer applies."
+              }
+            },
+            "additionalProperties": false,
+            "type": "object",
+            "required": [
+              "kind",
+              "valid_until"
+            ],
+            "title": "ClaimUntil",
+            "description": "A period whose end alone is known."
+          },
+          "IdentityId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
       "name": "list_extraction_translations",
       "description": "List saved translations for an extraction and target language.\n\nList translations of the current extraction revision first when it is available.\nWithin each group, reviewed translations precede automatic translations, and\nnewer saves come first. Each result remains readable without the PDF or its source history.",
       "annotations": {

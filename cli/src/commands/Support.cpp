@@ -223,7 +223,7 @@ std::string printable(const std::string& text) {
   return out;
 }
 
-std::string identity_label(
+std::string identity_name(
     const holder::core::Paths& paths,
     const std::string& project_path,
     const nlohmann::json& person
@@ -244,6 +244,15 @@ std::string identity_label(
       if (error.code() != "not_found") throw;
     }
   }
+  return name;
+}
+
+std::string identity_label(
+    const holder::core::Paths& paths,
+    const std::string& project_path,
+    const nlohmann::json& person
+) {
+  const auto name = identity_name(paths, project_path, person);
   return (name.empty() ? "(unnamed)" : printable(name)) + "  " +
          printable(json_string(person, "identity_id"));
 }

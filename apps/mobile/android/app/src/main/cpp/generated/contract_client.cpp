@@ -11030,6 +11030,31 @@ Java_team_holder_android_contract_Identities_listGitAuthorClaims(JNIEnv* env, jo
 }
 
 extern "C" JNIEXPORT jobject JNICALL
+Java_team_holder_android_contract_Identities_listContributorAccounts(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jlong a_as_of, jint a_limit, jstring a_cursor) {
+  if (!context_handle) { fail(env, "context is required"); return nullptr; }
+  Keep keep;
+  const char* p_project_id = nullptr;
+  if (!c_text(env, a_project_id, keep, p_project_id)) return nullptr;
+  const int64_t p_as_of = static_cast<int64_t>(a_as_of);
+  int32_t v_limit = static_cast<int32_t>(a_limit);
+  const int32_t* p_limit = &v_limit;
+  const char* p_cursor = nullptr;
+  if (!c_text(env, a_cursor, keep, p_cursor)) return nullptr;
+  Arena arena;
+  if (!arena.value) { throw_class(env, "team/holder/android/contract/AllocationFailureException", "cannot allocate a result arena"); return nullptr; }
+  const holder_claim_page* out = nullptr;
+  holder_error* error = nullptr;
+  const int status = holder_list_contributor_accounts(reinterpret_cast<holder_context*>(static_cast<intptr_t>(context_handle)),
+      p_project_id,
+      p_as_of,
+      p_limit,
+      p_cursor,
+      arena.value, &out, &error);
+  if (status != HOLDER_OK) { throw_status(env, status, error); return nullptr; }
+  return to_java_holder_claim_page(env, (*out));
+}
+
+extern "C" JNIEXPORT jobject JNICALL
 Java_team_holder_android_contract_Identities_resolveGitAuthor(JNIEnv* env, jobject, jlong context_handle, jstring a_project_id, jstring a_name, jstring a_email, jlong a_authored_at) {
   if (!context_handle) { fail(env, "context is required"); return nullptr; }
   Keep keep;

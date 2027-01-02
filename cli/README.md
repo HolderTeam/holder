@@ -127,6 +127,53 @@ the History cursor even if a page has no matches. Add `--kind card` for
 changes to cards or `--json` for the full details. The filter needs a daemon
 that supplies attribution.
 
+### Check a contributor's project access
+
+```sh
+holderctl contributors access
+holderctl contributors access --person PERSON_ID
+holderctl contributors access --offline --json
+```
+
+This reads the whole local history and the project's Git author and account
+claims. It also checks GitHub unless you use `--offline`. The report names
+the repository and when it was checked. Use `holderctl history --person PERSON_ID`
+to open the changes and `holderctl contributors claim CLAIM` to inspect a
+Git author association, including its dates and supporting evidence.
+
+For example, Bob may have saved work under two addresses and since left
+the project. His commits and the evidence for both addresses remain
+available offline. Carol can be a member with zero attributed commits.
+
+Only a unique, currently applicable project account claim can connect a
+GitHub entry to a person. The claim has property `account` and an account
+value such as this one for GitHub account 42.
+
+```json
+{"kind":"account","service":"github","host":"github.com","identifier_type":"id","identifier":"42"}
+```
+
+See [how to record the shared account claim](../core/docs/identities.md#checking-access-alongside-git-credit).
+The ID belongs to that service on that host. A login, email address,
+remote URL or private Home mapping cannot supply the link. A login-only
+claim remains visible as evidence. Entries without a unique ID match
+appear separately in the full report. A person's Git author claims are
+independent of their account claims.
+
+GitHub can report direct members, their push permission when available,
+pending or expired invitations, and current deploy keys labelled for Holder
+devices. A key shows approval. The time of the last sync remains unknown.
+An invitee may still be waiting to join. Access through an organization may be missing.
+An absent entry does not establish that someone has left. Offline, unsupported
+and denied checks leave current access unknown. No previous result is reused.
+
+In JSON, `data.accounts_as_of` gives the time used to evaluate local claims.
+`data.access` gives the status and source of the host check, with
+`checked_at` in Unix seconds on success. Each person's `access` contains
+only linked observations. An empty list alone says nothing about permission.
+Use [the GitHub sharing commands](#sharing-over-github) to change
+access. Authorship claims grant no permissions and verify no signatures.
+
 ### Review another contributor
 
 Start with the full example commit IDs from `holderctl contributors --all`.

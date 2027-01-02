@@ -1884,6 +1884,49 @@ inline nlohmann::json invoke_tool(
          ))}
     };
   }
+  if (tool_name == "list_contributor_accounts") {
+    for (auto it = arguments.begin(); it != arguments.end(); ++it) {
+      if (it.key() != "project_id" && it.key() != "as_of" && it.key() != "limit" &&
+          it.key() != "cursor")
+        throw std::invalid_argument("unknown tool argument");
+    }
+    auto project_id = check_text(
+        decode_field<std::string>(
+            arguments.value("project_id", json(default_project)),
+            "project_id"
+        ),
+        "project_id",
+        1,
+        std::numeric_limits<std::size_t>::max()
+    );
+    if (!arguments.contains("as_of")) throw std::invalid_argument("as_of is required");
+    auto as_of = decode_field<long long>(arguments.at("as_of"), "as_of");
+    auto limit = check_range<std::int32_t>(
+        decode_field<std::int32_t>(arguments.value("limit", json(100)), "limit"),
+        "limit",
+        1,
+        100
+    );
+    std::optional<std::string> cursor;
+    if (const auto value = arguments.find("cursor"); value != arguments.end() && !value->is_null())
+      cursor = check_text(
+          decode_field<std::string>(*value, "cursor"),
+          "cursor",
+          1,
+          std::numeric_limits<std::size_t>::max()
+      );
+    authorize_project(project_id);
+    return json{
+        {"data",
+         encode(holder::contract::list_contributor_accounts(
+             context,
+             std::move(project_id),
+             as_of,
+             limit,
+             std::move(cursor)
+         ))}
+    };
+  }
   if (tool_name == "list_extraction_translations") {
     for (auto it = arguments.begin(); it != arguments.end(); ++it) {
       if (it.key() != "project_id" && it.key() != "extraction_id" && it.key() != "target_language")
