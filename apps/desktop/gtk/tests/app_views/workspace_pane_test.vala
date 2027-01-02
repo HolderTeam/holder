@@ -386,9 +386,10 @@ private void test_the_cards_bar_formats_the_text() {
     f.workspace.set_card_open(true);
     assert(bar.get_visible());
 
-    // In Android's order, and what each does to a selected word.
+    // What each does to a selected word.
     string[] results = {
-        "**word**", "*word*", "~~word~~", "# word", "[[word]]", "- word", "- [ ] word", "`word`"
+        "**word**", "*word*", "~~word~~", "# word", "[[word]]", "[word]()", "- word", "1. word", "- [ ] word",
+        "word", "    word", "> word", "`word`", "word"
     };
     assert(bar.buttons.size == results.length);
     for (int i = 0; i < results.length; i++) {
@@ -397,6 +398,21 @@ private void test_the_cards_bar_formats_the_text() {
         Test.message("%s: %s", (!) bar.buttons[i].tooltip_text, f.editor_text());
         assert(f.editor_text() == results[i]);
         assert(!bar.buttons[i].focus_on_click);
+    }
+    foreach (var text in new string[] { "    word", "**word**" }) {
+        f.set_text_and_select(text, 0, text.length);
+        bar.buttons[text.has_prefix(" ") ? 9 : 13].clicked();
+        assert(f.editor_text() == "word");
+    }
+    // Holder's own icons come with the app.
+    foreach (var button in bar.buttons) {
+        var name = (button.child as Gtk.Image)?.icon_name;
+        if (name == null || !((!) name).has_prefix("holder-")) continue;
+        try {
+            resources_lookup_data("/team/holder/Holder/icons/16x16/apps/%s.svg".printf((!) name), ResourceLookupFlags.NONE);
+        } catch (Error e) {
+            error("%s", e.message);
+        }
     }
     // Twice takes it off again, so the word stayed selected.
     f.set_text_and_select("word", 0, 4);
