@@ -177,6 +177,17 @@ struct Turn {
   Json items;
 };
 
+void emit_text(std::string_view text, const PlanClient::TextDelta& on_delta) {
+  if (!on_delta) return;
+  while (!text.empty()) {
+    auto end = std::min(kChunkBytes, text.size());
+    while (end < text.size() && (static_cast<unsigned char>(text[end]) & 0xc0) == 0x80)
+      --end;
+    on_delta(text.substr(0, end));
+    text.remove_prefix(end);
+  }
+}
+
 class ResponseStream {
  public:
   explicit ResponseStream(const PlanClient::TextDelta& on_delta)
@@ -196,14 +207,9 @@ class ResponseStream {
   void flush() {
     if (!on_delta_ || emitted_ == output_.size()) return;
     last_emitted_ = Clock::now();
-    while (emitted_ < output_.size()) {
-      auto end = std::min(emitted_ + kChunkBytes, output_.size());
-      while (end < output_.size() && (static_cast<unsigned char>(output_[end]) & 0xc0) == 0x80)
-        --end;
-      const auto chunk = std::string_view(output_).substr(emitted_, end - emitted_);
-      emitted_ = end;
-      on_delta_(chunk);
-    }
+    const auto fresh = std::string_view(output_).substr(emitted_);
+    emitted_ = output_.size();
+    emit_text(fresh, on_delta_);
   }
 
   void read(std::string_view chunk) {
@@ -416,17 +422,23 @@ std::string PlanClient::run(
   }
   std::set<std::string> called;
   std::string answer;
+  const bool final_only = tools && tools->final_text_only;
+  const auto stream = final_only ? TextDelta{} : on_delta;
   for (;;) {
     require_running(stopping);
     if (tools) tools->check_access();
-    auto turn = request_turn(request_, access_token, body, on_delta, stopping);
-    append_bounded(answer, turn.text, kMaxOutput);
+    auto turn = request_turn(request_, access_token, body, stream, stopping);
+    if (!final_only) append_bounded(answer, turn.text, kMaxOutput);
     const auto is_call = [](const Json& item) {
       return item.contains("type") && item.at("type") == "function_call";
     };
     if (!body.contains("tools") || !std::ranges::any_of(turn.items, is_call)) {
       if (turn.text.empty())
         throw PlanError("provider_response_empty", "The provider returned no text.");
+      if (final_only) {
+        emit_text(turn.text, on_delta);
+        return turn.text;
+      }
       return answer;
     }
     // Stateless plan requests need the complete output, including reasoning, before results.

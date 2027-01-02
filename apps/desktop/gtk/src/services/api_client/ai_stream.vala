@@ -20,6 +20,8 @@ public class ApiClientAiStream : Object { // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LIN
         if (plan_revision != null) {
             body.set_member_name("plan_revision");
             body.add_string_value(plan_revision);
+            body.set_member_name("plan_lookups");
+            body.add_boolean_value(true);
             context_card_title = context_card_body = null;
         }
         if (connections_revision != null) {

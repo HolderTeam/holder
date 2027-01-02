@@ -39,7 +39,14 @@ public class AiPanel : Object {
     private Gtk.Stack transcript_stack;
     private AiCardReview? review;
     private AiCardProposal? proposal;
-    private Gtk.Label cloud_notice;
+    private Gtk.Label blocked_notice;
+    // Short enough to be read. PRIVACY.md has the details, and Plan and Delegate say more themselves.
+    private const string CLOUD_NOTICE = "You’re using %s. When you send, it gets:\n\n"
+        + "• your prompt and up to eight recent messages from this chat\n"
+        + "• which card is open\n"
+        + "• what it looks up in this project, such as cards, people, meetings, promises, file names and change dates\n"
+        + "• the cards that Plan and Delegate work on, when you use those\n\n"
+        + "Looking things up can use extra requests. You can turn off online services in the Assistant’s settings.";
     public bool cloud_notice_seen { get; set; default = false; }
     private string? access_project;
     private uint access_serial;
@@ -271,6 +278,13 @@ public class AiPanel : Object {
             var view = new AiCardReview(next);
             view.decision_requested.connect((item, undo) => card_decision_requested(item, undo));
             view.dismissed.connect((item) => drafts_dismissed(item));
+            delegate_btn.bind_property("sensitive", view.tasks, "sensitive", BindingFlags.SYNC_CREATE);
+            task_hint.bind_property("label", view.tasks, "tooltip-text", BindingFlags.SYNC_CREATE);
+            view.review_assignment.connect((item, task) => {
+                if (proposal != item || item.project_id != access_project || item.busy ||
+                    item.undone || item.plan == null || !item.plan.assignments.contains(task)) return;
+                select_assignment(task.kind, task);
+            });
             view.open_card.connect((source, id) => {
                 if (proposal == source && access_project == source.project_id) card_requested(id);
             });
@@ -478,7 +492,7 @@ public class AiPanel : Object {
         run_target_box.visible = !needed;
         composer.visible = !needed;
         // Earlier conversations can still be read.
-        transcript_stack.visible = !needed || proposal != null || conversation.widget.buffer.get_char_count() > 0;
+        transcript_stack.visible = !needed || proposal != null || conversation.has_messages;
     }
 
     private void update_assignment_bar() {
@@ -516,9 +530,12 @@ public class AiPanel : Object {
         assistant.append(prompt);
         assistant.append(task_hint);
 
-        cloud_notice = new Gtk.Label("") { wrap = true, xalign = 0.0f };
-        cloud_notice.add_css_class("dim-label");
-        assistant.append(cloud_notice);
+        blocked_notice = new Gtk.Label(
+            "Online services are turned off for this project. Change that in its settings or in Preferences, "
+            + "or choose a model on this computer."
+        ) { wrap = true, xalign = 0.0f, visible = false };
+        blocked_notice.add_css_class("dim-label");
+        assistant.append(blocked_notice);
 
         send_btn = new Gtk.Button.with_label("Send");
         send_btn.add_css_class("suggested-action");
@@ -596,12 +613,13 @@ public class AiPanel : Object {
         return overlay;
     }
 
-    private void select_assignment(AssignmentKind kind) {
-        if (!delegate_task.active || !delegate_task.visible || !delegate_btn.sensitive) return;
+    private void select_assignment(AssignmentKind kind, AiPlanAssignment? suggestion = null) {
+        if (suggestion == null && (!delegate_task.active || !delegate_task.visible)) return;
+        if (!delegate_btn.sensitive || !(api_client is IDelegationApi)) return;
         var runner = get_selected_runner_id();
         if (api_client != null && runner != null && access_project != null && run_target_ready())
             assignments.select_notes.begin((!) api_client, (!) access_project, (!) runner,
-                                           get_selected_model_name() ?? "", kind);
+                                           get_selected_model_name() ?? "", kind, suggestion);
     }
 
     // Switching modes never submits a request. Delegate uses the selected notes,
@@ -630,18 +648,9 @@ public class AiPanel : Object {
         ai_assistant_thread_label.set_tooltip_text(render_state.thread_title);
         var selected = selected_run_target_runner();
         var cloud = selected != null && AiRunTarget.is_cloud(selected.runner_id);
-        cloud_notice.visible = cloud && (!cloud_allowed || !cloud_notice_seen);
-        if (cloud_notice.visible && selected != null) {
-            cloud_notice.label = !cloud_allowed
-                ? "Online services are turned off for this project. Change that in its settings or in Preferences, or choose a model on this computer."
-                : ("You’re using %s. When you send, the provider receives your prompt, up to eight recent messages in this thread and the open card’s ID. "
-                   + "The assistant may search this project and send relevant card contents to the provider. "
-                   + "Suggest edit sends the open card’s saved title and body to this provider. "
-                   + "Suggest tags and links and Plan changes share the saved card and relevant tag names and card titles. "
-                   + "Delegating tags or links sends each chosen source note with the allowed tags or destination title. "
-                   + "Create summaries sends each selected note’s saved title and body. "
-                   + "Lookups can use extra requests. You can turn off online services in the Assistant’s settings.").printf(selected.name);
-        }
+        blocked_notice.visible = cloud && !cloud_allowed;
+        conversation.set_notice(cloud && cloud_allowed && !cloud_notice_seen && selected != null
+            ? CLOUD_NOTICE.printf(((!) selected).name) : "");
         var ready = run_target_ready();
         var choosing = access_project != null && proposal == null;
         plan.visible = choosing && api_client is IAiCardDecisionApi;
@@ -652,7 +661,8 @@ public class AiPanel : Object {
         more.sensitive = draft_btn.sensitive = render_state.send_enabled && ready;
         var supported = selected != null && (selected.runner_id == AiRunTarget.AUTO_LOCAL || cloud) &&
             (selected.runner_id != AiRunTarget.CHATGPT_PLAN || get_selected_model_name() != null);
-        delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy();
+        delegate_btn.sensitive = ready && supported && render_state.send_enabled && !assignments.busy()
+            && api_client is IDelegationApi && (proposal == null || !proposal.busy);
         delegate_btn.tooltip_text = supported ? "Allow one assignment to add existing tags to selected notes."
             : "Choose an on-device model, an API key or a named ChatGPT subscription model.";
         task_hint.label = assignments.busy() ? "Finish or stop the current assignment before starting another."
@@ -666,7 +676,7 @@ public class AiPanel : Object {
             : delegate_btn.tooltip_text;
         plan_btn.sensitive = draft_btn.sensitive;
         plan_btn.tooltip_text = ready
-            ? "Share the saved card and relevant titles and tags with the assistant. Review proposed changes together."
+            ? "Share the saved card and look up relevant project notes. Review changes and optional assignments before starting."
             : unavailable_reason();
         connections_btn.sensitive = draft_btn.sensitive;
         connections_btn.tooltip_text = ready

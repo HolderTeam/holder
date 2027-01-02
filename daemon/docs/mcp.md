@@ -33,11 +33,13 @@ uses 4,096 if the model does not report a limit. A larger context can use
 more memory. Other local models can still answer using the supplied context.
 
 To use a cloud assistant, select the provider in Intelligence and send a
-prompt. On first use, Holder explains that the provider receives the prompt
-and the open card’s ID, and may receive relevant card contents from the
-current project. Lookups can use additional requests. There are no per-card
-prompts or project approvals. Holder does not run cloud lookups in the
-background.
+prompt. On first use, Holder explains that the provider receives the
+prompt, up to eight recent messages from the same chat and the open card’s
+ID. It may also receive relevant card contents, names, meetings, promises,
+milestones, attachment names and the dates and types of card changes from
+the current project. Lookups can use additional requests. There are no
+per-card prompts or project approvals. Holder does not run cloud lookups
+in the background.
 
 To keep cards away from cloud assistants, open **Preferences → Assistant** and
 turn on **Never use online services**. One project can have it differently, in
@@ -67,11 +69,16 @@ During a run, the assistant can search cards, list recent cards, read a
 card and follow links or backlinks. Card and link lookups accept an ID
 or a unique exact title among live cards in this project. IDs take
 precedence. If several cards share a title, the assistant can search
-for their IDs. The daemon fixes the project and rejects writes. Each
-lookup returns at most five matches or one card with up to 8 KiB of
+for their IDs. The daemon fixes the project and rejects writes. Searches
+and lists return up to five matches. A card read returns up to 8 KiB of
 text. The run allows six lookups and up to 32 KiB of results.
 Progress appears during the run. Raw lookup results are not added to the
 conversation, though the saved answer may include information from cards.
+
+Ordinary assistant lookups exclude conversations and their replies, even
+when they match a search or a link points to them. The assistant checks
+up to 20 local search hits for five matching cards. Your own search and
+the tools available to external MCP clients are independent of this filter.
 
 The assistant is asked to cite cards as `[[Card title]]`. Click an underlined
 reference in a desktop reply or put the cursor in it and press Ctrl+Enter
@@ -79,6 +86,57 @@ reference in a desktop reply or put the cursor in it and press Ctrl+Enter
 Holder looks for the card in the current project. If several cards match,
 choose one from the list. An incorrect or outdated reference cannot create
 a card or open a browser.
+
+### What did I promise Alice?
+
+Check the project with `holderctl current` and run `holderctl me choose`
+to [choose your identity](../../cli/README.md#your-name-in-history). The
+assistant uses that private choice to look up open promises in either
+direction or meetings where both people are listed as participants. A
+scheduled start alone does not establish that a meeting took place.
+
+The `lookup_person` tool matches a name or alias in this project. When
+several people match, it returns up to five names and stops lookups for
+that answer. Ask again with a more specific name, or pick one of them: if
+both Alice and Alice Green match, answering “Alice” means the first.
+Without an available identity for you, it returns no records.
+
+For one match, the tool checks the five most recently created records for
+the requested topic, including undated and overdue promises. It flags
+omissions. Results include the matched name, short descriptions, outcomes,
+relevant dates and source card titles and IDs. The assistant can cite those
+sources as `[[card_id]]`. The lookup omits card bodies, identity IDs and
+the list of participants. Reading a card takes a separate lookup.
+
+### Where was I with the renovation?
+
+Open the starting card or give its exact title in **Ask**. Try “Where
+was I with the renovation? What did I decide and what is still open?
+Show me the sources.” The assistant can use `catch_up_card` for one live
+card, then read the current text or check relevant neighbours separately.
+Each follow-up uses another lookup. Sources open as `[[card_id]]` links.
+
+The lookup returns up to five items in each section.
+
+- **Milestones** show outstanding work first, including undated tasks,
+  followed by other outcomes. Each group lists recent updates first.
+  Short descriptions and up to five dates distinguish starts, ends,
+  due dates, recorded occurrences and resolutions. A booking alone or a
+  file name cannot establish completion or the next due date.
+- **History** gives the type and time of recent changes to this card.
+  A merge records activity without identifying who did the work. The
+  tool omits Git authors, commit messages and text from old versions.
+- **Attachments** show the names and types of recently updated resources
+  on this card. File contents and extracted text stay out of the lookup.
+- **Related cards** include titles, IDs and how each card is connected.
+  Holder considers the parent, the five most recently updated children
+  and up to five direct links in each direction, newest links first.
+  It removes duplicates and shows the most recently updated cards first.
+  It stops there, even if a linked card has further links.
+
+`more` lists sections with additional results or a limited history scan.
+`unavailable` lists sections Holder could not read. `truncated` flags
+shortened fields or omitted dates. The assistant is asked to explain gaps.
 
 ### If Git locks the project
 
@@ -121,10 +179,10 @@ to do this and makes no guesses about cards saved before this feature.
 
 - **Ask** opens by default. Type a question and choose **Send**. The
   assistant can look up information in this project without changing cards.
-- **Plan** lets you review suggestions before saving. Describe what you
-  want and choose **Plan changes** for the open card. Under **More** you
-  can also draft cards from a conversation, suggest an edit or suggest
-  tags and links.
+- **Plan** lets the assistant investigate a request, propose changes and
+  suggest assignments. Choose **Plan changes** for the open card. Under
+  **More** you can also draft cards from a conversation, suggest an edit
+  or suggest tags and links.
 - **Delegate** lets you assign one task to the assistant. Choose **Add
   tags…**, **Add links…** or **Create summaries…**, select the notes
   and check the limits. Only **Allow once and start** begins the work.
@@ -193,13 +251,24 @@ the window ends the review session.
 
 ### Plan changes
 
-Open a saved card, select **Plan**, describe what you want and choose **Plan changes**.
-For example, ask the Assistant to split research notes into two new cards,
-revise the original into a summary and link the three together. The assistant
-gets the same limited context as **Suggest tags and links** below. It has no
-write or lookup tools in this mode.
+Open a saved card, select **Plan**, describe what you want and choose
+**Plan changes**. For example, open your gardening notes and ask “Draft a
+planting guide, link it from this card and suggest which other notes I
+could delegate for tagging. Leave uncertain dates for me.”
 
-Review up to 16 proposed changes together. Expand a row to edit a new card,
+The assistant receives the saved card and the relevant titles and tags
+described under **Suggest tags and links** below. With tool support it
+can also investigate using the same read-only lookups and limits as
+**Ask**. A cloud provider can receive relevant results from this project.
+The assistant cannot write cards or start work during its investigation.
+Only its final answer goes into the review.
+
+The review can contain up to 16 changes, questions and suggested
+assignments in total. **Questions for you** shows decisions the assistant
+has left open. If a plan includes questions or assignments, an edit to
+the original card starts unchecked. Review the edit before including it.
+
+Expand a change to edit a new card,
 compare the proposed replacement with the saved body, correct a tag or
 inspect a link. Letters A through H identify new cards even if you rename
 them. For other destinations, Holder resolves titles locally and asks you
@@ -216,6 +285,21 @@ decision. **Discard** saves nothing. Holder checks the project, conversation,
 source and selected destinations before saving. If a card has changed, review
 a new plan or exclude the obsolete link. New cards get their actual IDs
 before any links are added.
+
+**Apply selected** never starts an assignment. Under **Optional
+assignments**, choose **Review assignment…** to open an editable selection
+for existing tags, links to one saved destination or summaries under one
+saved parent. Holder matches exact titles locally. Missing or ambiguous
+suggestions stay unselected. Check the notes, tags and destination,
+then choose **Review permission** to see the assistant, account, limits
+and deadline. Only **Allow once and start** starts that assignment.
+You can cancel and return to the plan. Existing text edits always stay
+in the change review.
+
+Each confirmed assignment has its own progress and undo options in
+**Assignments** and **History**. Discarding or undoing the plan leaves
+that work alone. If a delegated change makes a reviewed revision stale,
+check the current card and request a fresh plan.
 
 If the project becomes busy partway through, **Retry plan** continues the
 same selection. **Undo plan** reverses the changes already saved and leaves
@@ -234,7 +318,12 @@ Apply and undo share a local record keyed by project and run. It records the
 assistant, approver, time, affected IDs, revisions and individual outcomes.
 The selection is checked by its digest. Card bodies, titles, tag text and
 reasons are not copied into the approval log. Reviewing, applying, retrying
-and undoing make no additional provider requests.
+and undoing the reviewed changes make no additional provider requests.
+
+For clients using `POST /ai/runs`, send `plan_lookups: true` alongside
+`plan_revision` for this mode. Omitting it keeps the original proposal
+format and limited context. Questions and assignment suggestions are
+displayed locally and never appear in an apply or undo request.
 
 ### Delegate existing tags once
 

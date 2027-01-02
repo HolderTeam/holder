@@ -1147,6 +1147,9 @@ TEST_CASE(
     );
   const auto source = cards.get_text(*cards.get("north"))->revision;
   const bool loop = GENERATE(false, true);
+  const bool investigate = mixed && loop;
+  const std::string proposed = R"(["question","Confirm the date?"]
+["delegate","tags","historic","source"])";
   int turns = 0;
   const PlanClient plan([&](const auto&,
                             const auto&,
@@ -1160,8 +1163,9 @@ TEST_CASE(
     }
     const Json request = Json::parse(*body);
     CHECK(request.at("store") == false);
-    if (edit || connections || mixed) {
+    if (edit || connections || (mixed && !investigate)) {
       CHECK_FALSE(request.contains("tools"));
+      CHECK(body->find("what needs deciding") == std::string::npos);
       CHECK(body->find("Private target text") == std::string::npos);
       CHECK((body->find("one JSON array of strings per line") != std::string::npos) == mixed);
       CHECK((body->find("write the word source") != std::string::npos) == mixed);
@@ -1186,10 +1190,23 @@ TEST_CASE(
       CHECK_FALSE(request.contains("tools"));
     } else {
       CHECK(request.at("tools").at(0).at("type") == "namespace");
-      CHECK(request.at("tools").at(0).at("tools").size() == 5);
+      const auto& offered = request.at("tools").at(0).at("tools");
+      REQUIRE(offered.size() == 7);
+      CHECK(std::any_of(offered.begin(), offered.end(), [](const Json& tool) {
+        return tool.at("name") == "catch_up_card" &&
+               tool.at("parameters").at("required") == Json::array({"card_id"});
+      }));
+      const auto person = std::find_if(offered.begin(), offered.end(), [](const Json& tool) {
+        return tool.at("name") == "lookup_person";
+      });
+      REQUIRE(person != offered.end());
+      const auto& schema = person->at("parameters");
+      CHECK(schema.at("required") == Json::array({"name", "topic", "picked"}));
+      CHECK(schema.at("additionalProperties") == false);
     }
     CHECK(request.at("instructions").get<std::string>().find("32 KiB") != std::string::npos);
-    CHECK(body->find("Recent conversation text") != std::string::npos);
+    // A plan is about the card alone, also when it can look things up.
+    CHECK((body->find("Recent conversation text") == std::string::npos) == investigate);
     CHECK(body->find("Deleted conversation text") == std::string::npos);
     CHECK(body->find("Older than eight messages") == std::string::npos);
     CHECK(body->find("Secret from work") == std::string::npos);
@@ -1220,6 +1237,24 @@ TEST_CASE(
     };
     ++turns;
     if (turns > 1) CHECK(input.at(input.size() - 3).at("encrypted_content") == "opaque");
+    if (investigate) {
+      CHECK(body->find("Built in 1843") != std::string::npos);
+      CHECK(body->find("what needs deciding") != std::string::npos);
+      CHECK(
+          request.at("instructions").get<std::string>().find("question rows") != std::string::npos
+      );
+      if (turns == 1) {
+        CHECK(body->find("Private target text") == std::string::npos);
+        emit({{"type", "response.output_text.delta"}, {"delta", R"(["edit","source","Abandoned"])"}}
+        );
+        call("get_card", {{"card_id", "target"}});
+      } else {
+        CHECK(body->find("Private target text") != std::string::npos);
+        emit({{"type", "response.output_text.delta"}, {"delta", proposed}});
+        emit({{"type", "response.completed"}});
+      }
+      return 200;
+    }
     if (loop && turns == 7) {
       CHECK(input.back().at("type") == "function_call_output");
       emit({{"type", "response.output_text.delta"}, {"delta", "There is a lighthouse."}});
@@ -1272,7 +1307,8 @@ TEST_CASE(
       .draft_cards = draft,
       .edit_revision = edit ? std::optional(source) : std::nullopt,
       .connections_revision = connections ? std::optional(source) : std::nullopt,
-      .plan_revision = mixed ? std::optional(source) : std::nullopt
+      .plan_revision = mixed ? std::optional(source) : std::nullopt,
+      .plan_lookups = investigate
   };
   int id = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
@@ -1303,7 +1339,15 @@ TEST_CASE(
   CHECK(plain_cards(cards, "home") == (connections || mixed ? 2 : 1));
   CHECK(cards.get("north").has_value());
   if (connections || mixed) {
-    CHECK(turns == 1);
+    CHECK(turns == (investigate ? 2 : 1));
+    if (investigate) {
+      CHECK(reply->reply == proposed);
+      std::string shown;
+      for (const auto& event : replay->events)
+        if (event.name == "chunk") shown += event.data.at("delta").get<std::string>();
+      CHECK(shown == proposed);
+      CHECK(cards.get_text(*cards.get("target"))->content == "Private target text");
+    }
     CHECK(
         reply->prompted.proposal ==
         (mixed ? plan_metadata("north", source) : connections_metadata("north", source))
@@ -1359,6 +1403,8 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
     std::size_t input_bytes = (16384 - 1024) * 3;
     int requests = 0;
     bool reject_once = false;
+    bool planning = false;
+    std::string first;
     Json messages;
     bool stream_generate(
         const std::string&,
@@ -1372,6 +1418,12 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
       chat->input_bytes = input_bytes;
       chat->context_exceeded = false;
       if (requests == 1) {
+        first = chat->messages.dump();
+        if (planning) {
+          REQUIRE(chat->replacement_body);
+          REQUIRE_FALSE(chat->tools.empty());
+          chunk(R"(["edit","source","Abandoned"])");
+        }
         chat->thinking = "Consider the five notes";
         for (int i = 0; i < 5; ++i) {
           const Json args{{"card_id", "note-" + std::to_string(i)}};
@@ -1387,6 +1439,8 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
       return true;
     }
   } runner;
+  // The chat makes way for the cards, and a plan is never sent it.
+  const bool long_chat = GENERATE(false, true);
   std::size_t open_size = 19000;
   int expected = 4;
   SECTION("Five long cards and a long open card") {}
@@ -1400,6 +1454,10 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
   }
   SECTION("All five results fit") {
     open_size = 100;
+    expected = 5;
+  }
+  SECTION("A planning run only offers the answer after its lookups for review") {
+    runner.planning = true;
     expected = 5;
   }
   const auto root = make_temp_dir();
@@ -1419,11 +1477,22 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
   tcp::socket peer(io);
   peer.connect(acceptor.local_endpoint());
   auto socket = acceptor.accept();
-  const AiRunCreateRequest request{
+  AiRunCreateRequest request{
       .prompt = "What fact is in each note?",
       .project_id = "home",
       .context = Json{{"content", std::string(open_size, 'p')}}
   };
+  if (long_chat) {
+    holder::test::create_chat(db, "home", "chat");
+    holder::test::create_reply(db, "chat", "reply", "Long ago" + std::string(11900, '.'));
+    request.thread_id = "chat";
+  }
+  if (runner.planning) {
+    holder::test::create_card_fixture(cards, "start", "home", "Index", "The source.", 10);
+    request.context = Json{{"card_id", "start"}};
+    request.plan_revision = cards.get_text(*cards.get("start"))->revision;
+    request.plan_lookups = true;
+  }
   int seq = 0;
   REQUIRE(routes::ai::runs::execute_ai_run(
               request,
@@ -1440,6 +1509,8 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
               .streamed);
   io.run();
   CHECK(runner.requests == (runner.reject_once ? 3 : 2));
+  const bool sent = runner.first.find("Long ago") != std::string::npos;
+  CHECK(sent == (long_chat && !runner.planning));
   const auto& messages = runner.messages;
   REQUIRE(messages.size() == 8);
   CHECK(messages.at(2).at("thinking") == "Consider the five notes");
@@ -1449,6 +1520,12 @@ TEST_CASE("Local lookup batches keep the cards that fit", "[project-lookups][llm
   const auto replay = support::read_run_events(runs.front().run_id, "");
   REQUIRE(replay);
   std::vector<std::string> progress;
+  if (runner.planning) {
+    std::string shown;
+    for (const auto& event : replay->events)
+      if (event.name == "chunk") shown += event.data.at("delta").get<std::string>();
+    CHECK(shown == "Answer");
+  }
   for (const auto& event : replay->events)
     if (event.name == "progress") progress.push_back(event.data.value("message", ""));
   for (int i = 0; i < 5; ++i) {
@@ -1951,6 +2028,9 @@ TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[proje
   holder::card::CardStore cards(db, &fts);
   holder::test::create_card_fixture(cards, "card", "private", "Secret", "Private body", 10);
   request.thread_id.reset();
+  request.plan_lookups = true;
+  REQUIRE_THROWS_WITH(run(), "Plan lookups require a saved plan source.");
+  request.plan_lookups.reset();
   request.context = nlohmann::json{{"card_id", "card"}};
   REQUIRE_THROWS_WITH(run(), "The card does not belong to the current project.");
   request.project_id.reset();
@@ -2084,6 +2164,67 @@ TEST_CASE(
     CHECK(lookup("get_card", "Elsewhere") == missing);
   }
   CHECK(tools.exhausted());
+}
+
+TEST_CASE("Ordinary project lookups cannot read conversations", "[project-lookups]") {
+  using namespace holder;
+  using namespace holder::api;
+  using Json = nlohmann::json;
+  const auto root = make_temp_dir();
+  auto db = open_db_with_schema(root / "holder.db");
+  test::create_project(db, "here", (root / "here").string());
+  core::initialize_device_config(db, root / "device.json");
+  index::FtsIndexer fts(db);
+  card::CardStore cards(db, &fts);
+  test::create_card_fixture(cards, "note", "here", "Works", "Renovation plan", 1);
+  test::create_card_fixture(cards, "chat", "here", "Discussion", "Renovation prompt", 2);
+  test::create_card_fixture(cards, "reply", "here", "Response", "Renovation reply", 3);
+  db.exec("UPDATE cards SET card_type='thread' WHERE card_id='chat';"
+          "UPDATE cards SET card_type='ai' WHERE card_id='reply';");
+  card::LinkRepo(db).upsert_links(
+      "here",
+      "note",
+      {{"here", "note", "reply", "card", "ref", std::nullopt, 4, std::nullopt}}
+  );
+  card::LinkRepo(db).upsert_links(
+      "here",
+      "chat",
+      {{"here", "chat", "note", "card", "ref", std::nullopt, 5, std::nullopt}}
+  );
+  holder_context context(db, fts);
+  REQUIRE(contract::search_cards(context, "here", "Renovation", 5, 0).size() == 3);
+  const auto destination = GENERATE(LookupDestination::Local, LookupDestination::Cloud);
+  const auto tools = project_lookups(destination, db, &fts, "here", [](std::string) {
+  });
+  const auto run = [&](const std::string& name, const Json& arguments) {
+    return Json::parse(tools.call(name, arguments).output);
+  };
+  const auto found = run("search_cards", {{"q", "Renovation"}});
+  REQUIRE(found.size() == 1);
+  CHECK(found.front().at("card_id") == "note");
+  CHECK(run("get_card", {{"card_id", "reply"}}).contains("error"));
+  CHECK(run("get_card", {{"card_id", "Discussion"}}).contains("error"));
+  CHECK(run("list_card_links", {{"card_id", "note"}}) == Json::array());
+  CHECK(run("list_card_backlinks", {{"card_id", "note"}}) == Json::array());
+  CHECK(run("list_card_links", {{"card_id", "chat"}}).contains("error"));
+
+  // Chats don't get in the way of a card with the same title, a title like their ID, or the same
+  // words.
+  test::create_card_fixture(cards, "named", "here", "chat", "About chatting", 4);
+  for (int i = 0; i < 30; ++i) {
+    const auto id = "chat-" + std::to_string(i);
+    test::create_card_fixture(cards, id, "here", "Works", "Renovation Renovation", 5 + i);
+    db.exec("UPDATE cards SET card_type='thread' WHERE card_id='" + id + "'");
+  }
+  const auto later = project_lookups(destination, db, &fts, "here", [](std::string) {
+  });
+  const auto again = [&](const std::string& name, const Json& arguments) {
+    return Json::parse(later.call(name, arguments).output);
+  };
+  CHECK(again("get_card", {{"card_id", "Works"}}).at("card_id") == "note");
+  CHECK(again("catch_up_card", {{"card_id", "Works"}}).at("title") == "Works");
+  CHECK(again("get_card", {{"card_id", "chat"}}).at("card_id") == "named");
+  CHECK(again("search_cards", {{"q", "Renovation"}}) == found);
 }
 
 TEST_CASE("Project search handles everyday punctuation within one lookup", "[project-lookups]") {

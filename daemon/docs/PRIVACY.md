@@ -8,7 +8,16 @@ Using local MCP does not send cards to a cloud provider. When you select a
 cloud assistant and send a prompt, the provider receives the prompt,
 up to eight recent messages in the same conversation and the open card’s ID.
 This includes messages to and from a local model, if you switch partway through.
-It may also request relevant cards from this project.
+It may also look up relevant card contents, names, meetings, promises,
+milestones, attachment names and the dates and types of card changes in this
+project. Some actions send more:
+
+- **Suggest edit** sends the open card's saved title and body.
+- **Suggest tags and links** and **Plan changes** send the saved card, with
+  relevant tag names and card titles. Plan changes can also look up related cards.
+- **Add tags** and **Add links** send each chosen note, with the allowed tags or
+  the destination title. **Create summaries** sends each chosen note.
+
 To prevent this, turn on **Never use online services** in
 **Preferences → Assistant**. To choose differently for one project, use
 **Project Settings → Overrides**. These choices stay on the device and apply

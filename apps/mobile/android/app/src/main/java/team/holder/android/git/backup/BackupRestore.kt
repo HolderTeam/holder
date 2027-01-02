@@ -7,14 +7,14 @@ import team.holder.android.HolderProject
 
 /** One [SnapshotGroup]'s result from a [BackupRestore.restoreAll] run. */
 sealed interface RestoreOutcome {
-    data class Success(val project: HolderProject) : RestoreOutcome
+    data class Success(val project: HolderProject, val addedCards: Int) : RestoreOutcome
     data class Failure(val message: String) : RestoreOutcome
 }
 
 data class RestoreResult(val group: SnapshotGroup, val outcome: RestoreOutcome)
 
 /**
- * Bulk-restores every group a snapshot file contained, one at a time -- see
+ * Restores every group a snapshot file contained, one at a time -- see
  * [team.holder.android.ui.screens.RestoreBackupScreen], which reads the snapshot via
  * [SnapshotReader] and drives this. Same shape as
  * [team.holder.android.git.github.GitHubBackfill.backfill]: sequential, not parallel (each
@@ -36,10 +36,10 @@ object BackupRestore {
 
     private suspend fun restoreOne(group: SnapshotGroup): RestoreOutcome = runCatching {
         withContext(Dispatchers.IO) {
-            HolderNative.restoreRecoverySnapshot(group.projectName, group.privacyMode, group.snapshot, COMMIT_MESSAGE)
+            HolderNative.restoreBackup(group, COMMIT_MESSAGE)
         }
     }.fold(
-        onSuccess = { RestoreOutcome.Success(it) },
+        onSuccess = { it },
         onFailure = { RestoreOutcome.Failure(it.message ?: it::class.java.simpleName) },
     )
 }

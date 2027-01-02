@@ -54,11 +54,15 @@ import team.holder.android.contract.ListCardsParent
 import team.holder.android.contract.NewCard
 import team.holder.android.contract.HOME_PROJECT_NAME
 import team.holder.android.contract.Page
+import team.holder.android.contract.BackupRestore
+import team.holder.android.contract.BackupRestorePrivacyMode
 import team.holder.android.contract.Runtime
 import team.holder.android.contract.UserWork
 import team.holder.android.contract.UserWorkHosts
 import team.holder.android.contract.DatabaseRebuildReport
 import team.holder.android.contract.RecoverySnapshotPage
+import team.holder.android.git.backup.RestoreOutcome
+import team.holder.android.git.backup.SnapshotGroup
 import team.holder.android.contract.RecoverySnapshotRestore
 import team.holder.android.contract.RecoverySnapshotRestorePrivacyMode
 import team.holder.android.contract.Search
@@ -1186,6 +1190,22 @@ object HolderNative {
             ?: RecoverySnapshotRestorePrivacyMode.PLAIN
         val request = RecoverySnapshotRestore(projectName, mode, snapshot, commitMessage)
         return fromContractProject(saveLane.call { Recovery.restoreRecoverySnapshot(it, request) })
+    }
+
+    /** Brings back [group] as the device that made the backup had it. What is here already is never changed. */
+    fun restoreBackup(group: SnapshotGroup, commitMessage: String): RestoreOutcome.Success {
+        val request = BackupRestore(
+            projectName = group.projectName,
+            privacyMode = BackupRestorePrivacyMode.entries.singleOrNull { it.value == group.privacyMode }
+                ?: BackupRestorePrivacyMode.PLAIN,
+            isHome = group.isHome,
+            snapshot = group.snapshot,
+            commit = group.commit,
+            syncedCommit = group.syncedCommit,
+            commitMessage = commitMessage,
+        )
+        val restored = saveLane.call { Recovery.restoreBackup(it, request) }
+        return RestoreOutcome.Success(fromContractProject(restored.project), restored.addedCards)
     }
 
     /** A missing privacy mode means encrypted_git, matching the contract, Desktop and Home. */

@@ -43,6 +43,8 @@ struct AssistantTools {
   };
   std::function<void(std::string)> progress = [](std::string) {
   };
+  // Intermediate replies can contain abandoned suggestions. Never parse them as a plan.
+  bool final_text_only = false;
 };
 
 } // namespace holder::ai

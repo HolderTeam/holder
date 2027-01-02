@@ -255,6 +255,7 @@ struct AiRunPostInput {
   bool card_reference_only = false;
   std::string draft_prompt{};
   std::string card_metadata{};
+  bool plan_lookups = false;
 };
 
 // What a reply to this run proposes, for its card.
@@ -297,7 +298,7 @@ void prepare_card_proposal(
   const auto& id = *input.context_card_id;
   const auto card =
       holder::card::CardRepo(db).find_by_id(*input.project_id, id, holder::model::CardScope::Live);
-  if (!card || card->card_id != id)
+  if (!card || card->card_id != id || card->card_type)
     throw std::invalid_argument("The selected card is no longer available.");
   const auto text = holder::card::CardStore(db, fts).get_text(*card);
   if (!text || text->revision != revision)
@@ -342,8 +343,23 @@ void prepare_card_proposal(
           "For the open card, write the word source. Never substitute its title. "
           "Create cards with distinct letters A through H. "
           "Only edit source, at most once. Tag or link from source or a new letter. "
-          "Link to a different letter, source, or title: followed by an exact suggested title. "
-          "Use single-word tags starting with a letter. Include only changes relevant to the request. "
+          "Link to a different letter, source, or title: followed by an exact saved title. "
+          "Use single-word tags starting with a letter. Include only changes relevant to the request. ";
+      if (input.plan_lookups) {
+        input.draft_prompt +=
+            "Investigate only as needed. Leave uncertain changes out and ask a question instead. "
+            "For optional assignments suggest only adding existing tags, linking to one saved "
+            "destination or summarising each note under one saved parent. No delegated edits. "
+            "These extra forms count towards the 16 rows. Replace all placeholders in braces:\n"
+            "[\"question\",\"{what needs deciding}\"]\n"
+            "[\"delegate\",\"tags\",\"{existing tag}\",\"{note title}\"]\n"
+            "[\"delegate\",\"links\",\"{destination title}\",\"{note title}\"]\n"
+            "[\"delegate\",\"summaries\",\"{parent title}\",\"{note title}\"]\n"
+            "Use exact saved titles or source for the open card. Append more source note titles "
+            "as strings in the same row, up to 16 notes (8 for summaries). Never use drafts or "
+            "IDs in an assignment. Do not duplicate a reviewed change as an assignment. ";
+      }
+      input.draft_prompt +=
           "Example split, one change per line. Replace every placeholder in braces:\n"
           "[\"create\",\"A\",\"{new title}\",\"{details moved to the new card}\"]\n"
           "[\"edit\",\"source\",\"{complete revised text of the original card}\"]\n"
@@ -757,7 +773,7 @@ RouteDispatchResult execute_cloud_post_path(
       bool plan_output_started = false;
       bool lookup_started = false;
       std::optional<holder::ai::AssistantTools> tools;
-      if (project_id && input.card_metadata.empty()) {
+      if (project_id && (input.card_metadata.empty() || input.plan_lookups)) {
         tools = project_lookups(
             LookupDestination::Cloud,
             db,
@@ -766,7 +782,8 @@ RouteDispatchResult execute_cloud_post_path(
             [&](std::string message) {
               lookup_started = true;
               send_event(daemon_events::make_progress, {.message = std::move(message)});
-            }
+            },
+            input.plan_lookups
         );
       }
       std::optional<support::ThreadCompactionState> compaction_state;
@@ -1469,7 +1486,7 @@ bool stream_local_answer(
     std::string* error
 ) {
   auto prompt = history + question;
-  if (replacement_body) {
+  if (replacement_body && !tools) {
     holder::llm::ChatTurn edit;
     edit.replacement_body = true;
     edit.messages.push_back({{"role", "user"}, {"content", prompt}});
@@ -1479,6 +1496,7 @@ bool stream_local_answer(
 
   using nlohmann::json;
   holder::llm::ChatTurn chat;
+  chat.replacement_body = replacement_body;
   chat.messages = json::array(
       {{{"role", "system"}, {"content", tools->instructions}},
        {{"role", "user"}, {"content", prompt}}}
@@ -1488,6 +1506,12 @@ bool stream_local_answer(
     function.erase("strict");
     chat.tools.push_back({{"type", "function"}, {"function", std::move(function)}});
   }
+  // The question, and the cards looked up for it, matter more than what came before.
+  const auto forget_history = [&] {
+    history.clear();
+    prompt = question;
+    chat.messages.at(1)["content"] = question;
+  };
   auto before_turn = chat.messages.size();
   holder::ai::LookupBatch batch;
   const auto shrink_turn = [&] {
@@ -1510,7 +1534,7 @@ bool stream_local_answer(
         [&](const std::string& text) {
           if (content.empty()) batch.report(*tools);
           content += text;
-          on_chunk(text);
+          if (!tools->final_text_only) on_chunk(text);
         },
         error,
         &chat
@@ -1520,10 +1544,7 @@ bool stream_local_answer(
       // most six results, then the call envelope. Never re-run a lookup.
       if (chat.final_answer) {
         if (!history.empty()) {
-          // The question matters more than what came before it.
-          history.clear();
-          prompt = question;
-          chat.messages.at(1)["content"] = question;
+          forget_history();
           // Lookups already made use up the space for more.
           chat.final_answer = chat.messages.size() > 2;
           continue;
@@ -1539,7 +1560,13 @@ bool stream_local_answer(
       continue;
     }
     if (ok) batch.report(*tools);
-    if (!ok || chat.calls.empty() || chat.final_answer) return ok && !content.empty();
+    if (!ok || chat.calls.empty() || chat.final_answer) {
+      if (tools->final_text_only) {
+        if (!ok || !chat.calls.empty() || content.empty()) return false;
+        on_chunk(content);
+      }
+      return ok && !content.empty();
+    }
     // The runner may be on another executor. Resolve lookups here on the database worker.
     before_turn = chat.messages.size();
     json assistant{{"role", "assistant"}, {"content", content}, {"tool_calls", chat.calls}};
@@ -1556,6 +1583,10 @@ bool stream_local_answer(
     const json finish{{"role", "system"}, {"content", holder::ai::kFinishLookups}};
     const auto reserve = finish.dump().size() + 1;
     while (batch.size() && chat.messages.dump().size() + reserve > chat.input_bytes) {
+      if (!history.empty()) {
+        forget_history();
+        continue;
+      }
       shrink_turn();
       chat.final_answer = true;
     }
@@ -1573,6 +1604,7 @@ RouteDispatchResult execute_local_post_path(
     const std::string& context_json,
     const std::string& draft,
     const std::string& card_metadata,
+    bool plan_lookups,
     const holder::llm::RunnerStatus& runner_status,
     holder::llm::RunnerRegistry* runner_registry,
     holder::llm::RunnerClient* runner,
@@ -1838,12 +1870,18 @@ RouteDispatchResult execute_local_post_path(
   }
 
   std::optional<holder::ai::AssistantTools> tools;
-  if (card_metadata.empty() && project_id &&
+  if ((card_metadata.empty() || plan_lookups) && project_id &&
       runner_id == holder::llm::RunnerRegistry::kAutoLocalRunnerId) {
-    tools =
-        project_lookups(LookupDestination::Local, db, fts, *project_id, [&](std::string message) {
+    tools = project_lookups(
+        LookupDestination::Local,
+        db,
+        fts,
+        *project_id,
+        [&](std::string message) {
           send_event(daemon_events::make_progress, {.message = std::move(message)});
-        });
+        },
+        plan_lookups
+    );
   }
   std::optional<std::string> lookup_error;
   std::string model_error;
@@ -2019,6 +2057,9 @@ RouteDispatchResult execute_ai_run(
       throw std::invalid_argument("Unknown cloud authentication mode.");
     }
     check_run_project(input, db, !requested_provider.empty());
+    input.plan_lookups = request.plan_lookups.value_or(false);
+    if (input.plan_lookups && !request.plan_revision)
+      throw std::invalid_argument("Plan lookups require a saved plan source.");
     if (request.edit_revision || request.connections_revision || request.plan_revision) {
       if (request.draft_cards.value_or(false) ||
           (request.edit_revision && request.connections_revision) ||
@@ -2110,6 +2151,7 @@ RouteDispatchResult execute_ai_run(
         context_json,
         input.draft_prompt,
         input.card_metadata,
+        input.plan_lookups,
         runner_status,
         runner_registry,
         runner,

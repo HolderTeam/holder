@@ -21,8 +21,10 @@ With Holder running, use `holder-mcp` as your MCP client's stdio command.
 Default access is local and read-only. Use `holderctl projects` to find IDs.
 
 When you explicitly choose a cloud provider, `--project` lets it request
-relevant card contents from that project. Lookups are read-only and may
-use additional requests. For example, with a connected ChatGPT plan, run
+relevant card contents, names, meetings, promises, milestones, attachment
+names and the dates and types of card changes from that project. Lookups
+are read-only and may use additional requests. For example, with a
+connected ChatGPT plan, run
 
 ```sh
 holderctl ai run --provider chadjeopardy --auth plan --project <id> "Which cards mention the launch date?"
