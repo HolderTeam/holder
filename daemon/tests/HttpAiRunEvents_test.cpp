@@ -1123,7 +1123,7 @@ TEST_CASE(
       });
       REQUIRE(person != offered.end());
       const auto& schema = person->at("parameters");
-      CHECK(schema.at("required") == Json::array({"name", "topic"}));
+      CHECK(schema.at("required") == Json::array({"name", "topic", "picked"}));
       CHECK(schema.at("additionalProperties") == false);
     }
     CHECK(request.at("instructions").get<std::string>().find("32 KiB") != std::string::npos);

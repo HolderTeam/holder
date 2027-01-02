@@ -846,8 +846,12 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
     public string revoked = "";
     public int launches = 0;
     public bool first_too_long = false;
+    public bool refuse = false;
+    public bool lose_answer = false;
+    public bool unreachable = false;
 
     public async HolderLinux.AssignmentPermission? assignment_permission() throws Error {
+        if (unreachable) throw new IOError.CONNECTION_REFUSED("Could not connect");
         return grant.status == null || grant.status == "preview" ? null : grant;
     }
 
@@ -904,10 +908,15 @@ private class TagAssignmentApi : MainControllerFakeApi, HolderLinux.IDelegationA
 
     public async HolderLinux.AssignmentPermission run_assignment(HolderLinux.AssignmentPermission grant) throws Error {
         assert(grant.confirmation == "token");
+        if (refuse) {
+            this.grant.status = "preview";
+            throw new IOError.CONNECTION_REFUSED("Could not connect");
+        }
         launches++;
         grant.status = "completed";
         grant.processed = grant.card_ids.length;
         grant.calls = grant.changed = 1;
+        if (lose_answer) throw new IOError.TIMED_OUT("No answer");
         return grant;
     }
 
@@ -2171,12 +2180,14 @@ private void test_plan_assignment_confirmation() {
         assert(!card.active && !((!) source_choice(picker, "Card 2")).sensitive);
         card.active = true;
         assert(picker.get_response_enabled("ok"));
+        wait_for_dialog_open_frames(picker);
         ((!) find_button_with_label(picker, "Review permission")).clicked();
         assert(wait_for_condition(() => window.get_visible_dialog() != picker &&
             window.get_visible_dialog() is Adw.AlertDialog));
         var confirm = (Adw.AlertDialog) window.get_visible_dialog();
         assert(confirm.heading == "Allow this assignment once?" && api.launches == 0);
         assert(!proposal.plan.assignments[0].started);
+        wait_for_dialog_open_frames(confirm);
         ((!) find_button_with_label(confirm, allow ? "Allow once and start" : "Cancel")).clicked();
         assert(wait_for_condition(() => window.get_visible_dialog() == null));
         settle();
@@ -2186,6 +2197,49 @@ private void test_plan_assignment_confirmation() {
     start.clicked();
     settle();
     assert(window.get_visible_dialog() == null && api.launches == 1);
+    window.destroy();
+}
+
+private void test_plan_assignment_that_could_not_start() {
+    var api = new TagAssignmentApi() { include_card2 = true };
+    var panel = new HolderLinux.AiPanel();
+    panel.set_api_client(api);
+    panel.set_access_project("home");
+    var window = new Adw.Window() { default_width = 360, default_height = 680, content = panel.widget };
+    window.present();
+    choose_assignment_runner(panel, api);
+    var proposal = garden_plan("""["delegate","links","Card 2","source"]""");
+    var task = proposal.plan.assignments[0];
+    panel.show_proposal(proposal);
+    settle();
+    var start = (!) find_button_with_label(panel.widget, "Review assignment…");
+    // Refused, then with no answer although it ran.
+    foreach (bool began in new bool[] {false, true}) {
+        api.refuse = !began;
+        api.lose_answer = began;
+        start.clicked();
+        foreach (var action in new string[] {"Review permission", "Allow once and start"}) {
+            assert(wait_for_condition(() => window.get_visible_dialog() != null &&
+                find_button_with_label((!) window.get_visible_dialog(), action) != null));
+            var dialog = (!) window.get_visible_dialog();
+            wait_for_dialog_open_frames(dialog);
+            api.unreachable = action != "Review permission";
+            ((!) find_button_with_label(dialog, action)).clicked();
+        }
+        assert(wait_for_condition(() => window.get_visible_dialog() == null));
+        settle();
+        // Nobody knows yet, so it can't be started twice.
+        assert(task.started && !start.is_sensitive());
+        api.unreachable = false;
+        if (!began) assert(wait_for_condition(() => !task.started));
+        else {
+            uint waited = 0;
+            Timeout.add(1500, () => { waited = 1; return Source.REMOVE; });
+            assert(wait_for_condition(() => waited == 1));
+        }
+        assert(task.started == began && start.is_sensitive() == !began && api.launches == (began ? 1 : 0));
+        assert(start.label == (began ? "Permission confirmed" : "Review assignment…"));
+    }
     window.destroy();
 }
 
@@ -2228,6 +2282,7 @@ private void test_plan_assignment_scope() {
         assert(picker.get_response_enabled("ok"));
         first.active = false;
         assert(!picker.get_response_enabled("ok"));
+        wait_for_dialog_open_frames(picker);
         ((!) find_button_with_label(picker, "Cancel")).clicked();
         assert(wait_for_condition(() => window.get_visible_dialog() == null));
         assert(api.launches == 0 && api.grant.status == null && !proposal.plan.assignments[0].started);
@@ -2549,6 +2604,7 @@ public static int main(string[] args) {
     Test.add_func("/holder/ai-panel/plan-review", test_plan_reviews_one_selection);
     Test.add_func("/holder/ai-panel/plan-assignments", test_plan_assignments_are_not_changes);
     Test.add_func("/holder/ai-panel/plan-confirmation", test_plan_assignment_confirmation);
+    Test.add_func("/holder/ai-panel/plan-could-not-start", test_plan_assignment_that_could_not_start);
     Test.add_func("/holder/ai-panel/plan-scope", test_plan_assignment_scope);
     Test.add_func("/holder/ai-panel/connection-review", test_connections_show_reasons_and_require_a_destination);
     Test.add_func("/holder/ai-panel/connection-retry", test_connection_retry_after_source_change);

@@ -96,8 +96,9 @@ scheduled start alone does not establish that a meeting took place.
 
 The `lookup_person` tool matches a name or alias in this project. When
 several people match, it returns up to five names and stops lookups for
-that answer. Ask again with a more specific name. Without an available
-identity for you, it returns no records.
+that answer. Ask again with a more specific name, or pick one of them: if
+both Alice and Alice Green match, answering “Alice” means the first.
+Without an available identity for you, it returns no records.
 
 For one match, the tool checks the five most recently created records for
 the requested topic, including undated and overdue promises. It flags

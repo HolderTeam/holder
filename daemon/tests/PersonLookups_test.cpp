@@ -197,6 +197,26 @@ TEST_CASE(
     CHECK(Json::parse(tools().call("lookup_person", specific).output).at("items").size() == 1);
   }
 
+  SECTION("Somebody who is just called Alice can be picked") {
+    const auto plain = person("Alice");
+    record("Return ladder", {{me, Role::Responsible}, {plain, Role::PromisedTo}});
+    CHECK(ask(question).at("names").size() == 2);
+    auto lookup = [&](const std::string& name, const Json& picked) {
+      const Json arguments{{"name", name}, {"topic", "user_owes"}, {"picked", picked}};
+      return Json::parse(tools().call("lookup_person", arguments).output);
+    };
+    CHECK(lookup("Alice", false).contains("ask_user"));
+    const auto result = lookup("Alice", true);
+    CHECK(result.at("person") == "Alice");
+    REQUIRE(result.at("items").size() == 1);
+    CHECK(result.at("items").front().at("description") == "Return ladder");
+    CHECK(lookup("Alice Green", true).at("items").front().at("description") == "Send catalogue");
+    CHECK(lookup("Ali", true).contains("ask_user"));
+    CHECK(lookup("Alice", "yes").contains("error"));
+    person("Alice");
+    CHECK(lookup("Alice", true).contains("ask_user"));
+  }
+
   SECTION("The model cannot change project, viewer, counterpart or scope") {
     for (const auto* field : {"viewer_id", "project_id", "counterpart_id", "limit"}) {
       auto invalid = question;

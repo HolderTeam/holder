@@ -61,7 +61,14 @@ json definition(const Lookup& lookup) {
         {"description",
          "user_owes: what the user promised them. person_owes: what they promised the user."}
     };
+    properties["picked"] = {
+        {"type", "boolean"},
+        {"description",
+         "True only if the user has just picked this name from the names of an earlier lookup. "
+         "Then give it exactly as listed."}
+    };
     required.push_back("topic");
+    required.push_back("picked");
   }
   return {
       {"type", "function"},
@@ -169,6 +176,7 @@ json person_records(
     const std::string& project,
     const std::string& name,
     const std::string& topic,
+    bool picked,
     std::string& message
 ) {
   const bool meetings = topic == "meetings";
@@ -185,6 +193,7 @@ json person_records(
 
   const auto matches = contract::search_identities(core, project, name, 5, std::nullopt);
   json candidates = json::array();
+  std::vector<std::string> same_name;
   std::string person;
   for (const auto& hit : matches.items) {
     // A hit from words in a linked card alone does not establish a name.
@@ -192,6 +201,12 @@ json person_records(
     person = hit.identity_id;
     const auto& label = hit.preferred_name ? *hit.preferred_name : hit.matched_name->name;
     candidates.push_back(ai::title_text::utf8_prefix(label, 160));
+    if (candidates.back() == name) same_name.push_back(person);
+  }
+  // "Alice" also finds "Alice Green", so asking again with the answer "Alice" wouldn't settle it.
+  if (picked && same_name.size() == 1) {
+    person = same_name.front();
+    candidates = {name};
   }
   if (candidates.empty()) {
     message = "No matching person in this project";
@@ -200,7 +215,9 @@ json person_records(
   if (candidates.size() > 1) {
     message = "Several people match that name";
     return {
-        {"ask_user", "Ask which person the user means before looking up their records."},
+        {"ask_user",
+         "Ask which person the user means before looking up their records. Then look up the name "
+         "they picked, with picked set to true."},
         {"names", candidates},
         {"more", matches.next_cursor.has_value()}
     };
@@ -265,7 +282,9 @@ json lookup_project(
   if (lookup == std::end(allowed) || !arguments.is_object())
     throw std::invalid_argument("Unknown lookup or arguments");
   const auto fields = lookup->field.empty() ? 0u : 1u;
-  if (arguments.size() != (name == person_lookup ? 2u : fields))
+  // Not every model fills in the last one.
+  const bool has_picked = name == person_lookup && arguments.contains("picked");
+  if (arguments.size() != (name == person_lookup ? 2u + has_picked : fields))
     throw std::invalid_argument("Unknown lookup or arguments");
   const card::CardRepo cards(db);
   std::optional<model::Card> source;
@@ -305,7 +324,14 @@ json lookup_project(
     return result;
   }
   if (name == person_lookup)
-    return person_records(core, project, arguments.at("name"), arguments.at("topic"), message);
+    return person_records(
+        core,
+        project,
+        arguments.at("name"),
+        arguments.at("topic"),
+        has_picked && arguments.at("picked").get<bool>(),
+        message
+    );
   json result;
   try {
     result = invoke(core, project, name, arguments);

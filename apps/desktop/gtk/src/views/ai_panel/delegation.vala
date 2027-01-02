@@ -15,6 +15,9 @@ internal class DelegationView : Gtk.Box {
     private bool launching;
     private bool choosing;
     private bool unavailable;
+    // A suggestion whose start failed, and its permission, until the daemon says whether it has it.
+    private AiPlanAssignment? unsettled;
+    private string unsettled_id = "";
     private Gee.Map<string, string> note_titles = new Gee.HashMap<string, string>();
     public string? project_id { get; set; }
     public signal void inspect_requested(string project_id, string assignment_id);
@@ -150,6 +153,11 @@ internal class DelegationView : Gtk.Box {
                 return;
             }
             display(grant);
+            if (unsettled != null) {
+                // It never began, so the plan can offer it again.
+                if (grant == null || grant.assignment_id != unsettled_id) ((!) unsettled).started = false;
+                unsettled = null;
+            }
         } catch (Error e) {
             if (serial != request) return;
             unavailable = true;
@@ -438,6 +446,8 @@ internal class DelegationView : Gtk.Box {
         } catch (Error e) {
             if (service != api) return;
             launching = false;
+            unsettled = suggestion;
+            unsettled_id = grant.assignment_id;
             failed(e.message);
             yield refresh();
         }
