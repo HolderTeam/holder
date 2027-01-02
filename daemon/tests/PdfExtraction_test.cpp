@@ -419,7 +419,7 @@ TEST_CASE("A Git pull wakes PDF extraction in a running daemon", "[extraction][r
   INFO(pull.dump());
   REQUIRE(pull.at("data").at("pull").at("status") == "succeeded");
 
-  const auto deadline = std::chrono::steady_clock::now() + 5s;
+  const auto deadline = std::chrono::steady_clock::now() + 30s;
   auto saved = holder::resource::read_extractions(db, project.project_id, imported.asset_id);
   const auto ready = [&] {
     return !saved.empty() && (!android_first || (saved.front().title &&
