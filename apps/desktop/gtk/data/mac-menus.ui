@@ -224,7 +224,7 @@
           <attribute name="accel">&lt;Meta&gt;l</attribute>
         </item>
         <item>
-          <attribute name="label">Web Link</attribute>
+          <attribute name="label">Web Link…</attribute>
           <attribute name="action">win.format</attribute>
           <attribute name="target">&lt;Meta&gt;k</attribute>
           <attribute name="accel">&lt;Meta&gt;k</attribute>

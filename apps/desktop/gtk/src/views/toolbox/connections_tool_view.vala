@@ -391,15 +391,13 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
         connections_mentions_section.set_visible(false);
         connections_relations_column.append(connections_mentions_section);
 
-        var buttons = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 6);
-        buttons.set_margin_top(6);
         add_link_btn = new Gtk.Button.with_label("Add Link…");
         add_link_btn.set_sensitive(false);
         add_link_btn.clicked.connect(() => { open_add_graph_link_dialog(); });
-        buttons.append(add_link_btn);
         show_in_graph_btn = new Gtk.Button.with_label("Show in Graph");
         show_in_graph_btn.clicked.connect(() => { graph_requested(); });
-        buttons.append(show_in_graph_btn);
+        var buttons = NarrowLayout.wrapping_row({ add_link_btn, show_in_graph_btn });
+        buttons.set_margin_top(6);
         connections_relations_column.append(buttons);
 
         connections_relations_scroller = new Gtk.ScrolledWindow();
@@ -1205,6 +1203,8 @@ public class ConnectionsToolView : Object, IToolShellAdapter {
 
 .card-details-tabs > button {
   min-width: 0;
+  padding-left: 8px;
+  padding-right: 8px;
 }
 """);
         gtk_style_context_add_provider_for_display(

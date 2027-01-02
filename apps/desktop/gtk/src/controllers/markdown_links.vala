@@ -101,12 +101,14 @@ internal class MarkdownLinkController : Object {
         return candidate;
     }
 
-    private string trim_trailing_punctuation(string candidate) {
+    internal string trim_trailing_punctuation(string candidate) {
         var result = candidate;
         while (result.length > 0) {
             var last = result[result.length - 1];
             if (last == '.' || last == ',' || last == ';' || last == ':' ||
-                last == '!' || last == '?') {
+                last == '!' || last == '?' ||
+                // The end of bold, italic, struck-through or code text around it.
+                last == '*' || last == '_' || last == '~' || last == '`') {
                 result = result.substring(0, result.length - 1);
                 continue;
             }

@@ -292,6 +292,19 @@ private void test_the_links_load_without_the_graph_and_lead_to_it() {
     assert(h.wait(() => h.links_button("Add Link…").get_sensitive() == h.add_button().get_sensitive()));
 }
 
+private int cvr_least_width(Gtk.Widget widget) {
+    int least;
+    widget.measure(Gtk.Orientation.HORIZONTAL, -1, out least, null, null, null);
+    return least;
+}
+
+// With large text they need more than the panel beside the card has.
+private void test_the_links_buttons_go_below_each_other_where_it_is_narrow() {
+    var h = cvr_harness();
+    assert(cvr_least_width(h.view.links_widget) <
+           cvr_least_width(h.links_button("Add Link…")) + cvr_least_width(h.links_button("Show in Graph")));
+}
+
 private void test_scope_snapshot_follows_the_selection() {
     var h = cvr_harness(true);
     cvr_wait_for_card_focus(h);
@@ -351,6 +364,7 @@ public void register_connections_view_relations_tests() {
     Test.add_func(prefix + "canvas-sizing", test_the_board_canvas_and_node_layer_are_sized_from_the_nodes);
     Test.add_func(prefix + "card-focus", test_card_focus_fills_the_relations_panel);
     Test.add_func(prefix + "whole-project-links", test_the_whole_projects_graph_leaves_the_cards_own_links);
+    Test.add_func(prefix + "narrow-links", test_the_links_buttons_go_below_each_other_where_it_is_narrow);
     Test.add_func(prefix + "node-meta", test_node_meta_line_shows_child_counts_and_age);
     Test.add_func(prefix + "internal-links", test_internal_links_add_to_the_panel_and_refresh_the_board);
     Test.add_func(prefix + "selection-retitles", test_selection_changes_retitle_the_panel_and_reload);

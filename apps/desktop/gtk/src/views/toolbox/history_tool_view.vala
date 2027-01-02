@@ -485,8 +485,14 @@ public class HistoryToolView : Object, IToolShellAdapter {
         diff_scroll.set_vexpand(true);
         diff_scroll.set_hexpand(true);
         diff_scroll.set_child(diff_view);
+        diff_scroll.set_min_content_height(120);
         detail.append(diff_scroll);
-        return detail;
+
+        // So that it needs no more height than the card's text does, also with large text.
+        var page = new Gtk.ScrolledWindow();
+        page.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC);
+        page.set_child(detail);
+        return page;
     }
 
     private Gtk.Widget build_project_history() {
