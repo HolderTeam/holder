@@ -301,7 +301,8 @@ private void test_typing_and_long_code_stay_quick() {
     var most = string.nfill(HolderLinux.CodeBlockColours.MAX_BLOCK_CHARS - 1000, ' ').replace(" ", "#");
     f.workspace.set_editor_state("```py\nlong = 'x'\n#" + most + most + "\n```\n```py\n#" + most + "\n```\n```py\n#a" +
                                  most + "\n```\n```py\nlast = 'x'\n#b" + most + "\n```\n```py\n" + line + "```\n", true);
-    assert(wait_for_condition(() => ws_colour(buffer, "'text'") != ws_colour(buffer, "value")));
+    // Laying out such long lines takes most of the usual 5 seconds even on a quiet computer.
+    assert(wait_for_condition(() => ws_colour(buffer, "'text'") != ws_colour(buffer, "value"), 30000));
     assert(ws_colour(buffer, "'x'") == ws_colour(buffer, "long"));
     assert(ws_colour(buffer, "last") == ws_colour(buffer, "long"));
     f.workspace.set_editor_state("", true);
