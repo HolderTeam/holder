@@ -3102,12 +3102,14 @@ private void test_settings_and_about_are_each_open_once() {
 
     f.window.activate_action("show-preferences", null);
     var settings = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(settings);
     assert(f.window.lookup_action("new-project").get_enabled() != mac);
     f.window.activate_action("show-about", null);
     var about = (!) f.window.get_visible_dialog();
     assert(about != settings);
     f.window.activate_action("show-about", null);
     assert(f.window.get_visible_dialog() == about && f.window.dialogs.get_n_items() == 2);
+    wait_for_dialog_open_frames(about); // libadwaita 1.5 loses a close in the moment of opening.
 
     // Settings come back to the front with all of their pages.
     f.window.activate_action("show-preferences", null);
@@ -3119,12 +3121,16 @@ private void test_settings_and_about_are_each_open_once() {
 
     // About comes back to the front too.
     f.window.activate_action("show-about", null);
+    wait_for_dialog_open_frames((!) f.window.get_visible_dialog());
     f.window.activate_action("show-preferences", null);
     settings = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(settings);
     f.window.activate_action("show-about", null);
     assert(f.window.get_visible_dialog() is HolderLinux.AboutDialog);
     assert(f.window.dialogs.get_n_items() == 2);
-    ((!) f.window.get_visible_dialog()).force_close();
+    about = (!) f.window.get_visible_dialog();
+    wait_for_dialog_open_frames(about);
+    about.force_close();
     settings.force_close();
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
     assert(f.window.lookup_action("new-project").get_enabled());

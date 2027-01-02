@@ -237,6 +237,7 @@ private void test_code_blocks_are_coloured_by_their_language() {
     assert(wait_for_condition(() => ws_colour(buffer, "'text'") != of_text));
     f.workspace.set_editor_state("", true);
     HolderLinux.CodeBlockColours.wait_ms = 30;
+    f.destroy();
 }
 
 // The colours a line shows, each once. "" is for text without one.
@@ -288,6 +289,7 @@ private void test_typing_and_long_code_stay_quick() {
     f.workspace.set_editor_state("", true);
     HolderLinux.CodeBlockColours.wait_ms = 30;
     HolderLinux.CodeBlockColours.typing_wait_ms = 300;
+    f.destroy();
 }
 
 // tests/fixtures/code-examples.md is a card with code in many languages. It is good for trying things
@@ -338,6 +340,7 @@ private void test_the_example_card_is_coloured() {
     }
     f.workspace.set_editor_state("", true);
     HolderLinux.CodeBlockColours.wait_ms = 30;
+    f.destroy();
 }
 
 private void test_a_closed_card_is_not_coloured() {
