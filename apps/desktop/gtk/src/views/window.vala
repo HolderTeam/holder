@@ -923,11 +923,11 @@ public class MainWindow : Adw.ApplicationWindow {
         controller.create_card.begin(selected_card_id);
     }
 
-    // The card in the editor, whose menu it is. The list can be at another one that is still loading.
     private void update_menu_bar() {
         window_action_binder.set_available(get_visible_dialog() != null, workspace.card_bar.visible);
     }
 
+    // The card in the editor, whose menu it is. The list can be at another one that is still loading.
     private string? card_of_menu() {
         return controller.get_current_card()?.card_id ?? controller.selected_card_id();
     }
@@ -3605,6 +3605,11 @@ public class MainWindow : Adw.ApplicationWindow {
 
     private void show_about_dialog(string? page = null) {
         var open = open_dialog(typeof(AboutDialog)) as AboutDialog;
+        if (open != null && get_visible_dialog() != open) {
+            // Under another dialog, where nobody would see it.
+            ((!) open).force_close();
+            open = null;
+        }
         var dialog = open ?? new AboutDialog(toolbox.debug_log, local_info_flow_controller, new GtkTextClipboard());
         if (page != null) dialog.show_category((!) page);
         if (open == null) dialog.present(this);

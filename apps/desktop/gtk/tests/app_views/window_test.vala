@@ -3116,6 +3116,17 @@ private void test_settings_and_about_are_each_open_once() {
     assert(languages.is_ancestor(settings));
     settings.force_close();
     assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
+
+    // About comes back to the front too.
+    f.window.activate_action("show-about", null);
+    f.window.activate_action("show-preferences", null);
+    settings = (!) f.window.get_visible_dialog();
+    f.window.activate_action("show-about", null);
+    assert(f.window.get_visible_dialog() is HolderLinux.AboutDialog);
+    assert(f.window.dialogs.get_n_items() == 2);
+    ((!) f.window.get_visible_dialog()).force_close();
+    settings.force_close();
+    assert(wait_for_condition(() => f.window.get_visible_dialog() == null));
     assert(f.window.lookup_action("new-project").get_enabled());
     f.destroy();
 }

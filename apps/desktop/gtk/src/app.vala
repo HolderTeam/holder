@@ -46,6 +46,7 @@ public class App : Adw.Application {
         // The menu under the app's own name on a Mac doesn't reach the window's actions.
         pass_to_window("about", "show-about");
         pass_to_window("preferences", "show-preferences");
+        if (PLATFORM == "darwin") startup.connect(() => { menubar = get_menu_by_id("mac-menu-bar"); });
 
         set_accels_for_action("win.new-card", {MainKey.accel("n")});
         set_accels_for_action("win.new-project", {MainKey.accel("<Shift>n")});
@@ -59,20 +60,6 @@ public class App : Adw.Application {
         set_accels_for_action("win.show-preferences", {MainKey.accel("comma")});
         set_accels_for_action("app.quit", {MainKey.accel("q")}); // LCOV_EXCL_BR_LINE GCOVR_EXCL_BR_LINE: accelerator normalization branch artifact
     } // LCOV_EXCL_LINE GCOVR_EXCL_LINE: Vala constructor closing brace coverage artifact
-
-    private void pass_to_window(string name, string window_action) {
-        var action = new SimpleAction(name, null);
-        action.activate.connect(() => {
-            var window = active_window as Gtk.ApplicationWindow;
-            if (window != null) ((!) window).activate_action(window_action, null);
-        });
-        add_action(action);
-    }
-
-    protected override void startup() {
-        base.startup();
-        if (PLATFORM == "darwin") menubar = get_menu_by_id("mac-menu-bar");
-    }
 
     protected override void activate() { // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment
         var window = this.active_window as MainWindow; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: requires display-backed windowing environment
@@ -105,6 +92,15 @@ public class App : Adw.Application {
         var surface = window.get_surface();
         if (surface != null) set_foreground_window(window_handle((!) surface));
 #endif
+    }
+
+    private void pass_to_window(string name, string window_action) {
+        var action = new SimpleAction(name, null);
+        action.activate.connect(() => {
+            var window = active_window as Gtk.ApplicationWindow;
+            if (window != null) ((!) window).activate_action(window_action, null);
+        });
+        add_action(action);
     }
 }
 
