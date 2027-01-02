@@ -106,7 +106,9 @@ internal class MarkdownLinkController : Object {
         while (result.length > 0) {
             var last = result[result.length - 1];
             if (last == '.' || last == ',' || last == ';' || last == ':' ||
-                last == '!' || last == '?') {
+                last == '!' || last == '?' ||
+                // The end of bold, italic, struck-through or code text around it.
+                last == '*' || last == '_' || last == '~' || last == '`') {
                 result = result.substring(0, result.length - 1);
                 continue;
             }

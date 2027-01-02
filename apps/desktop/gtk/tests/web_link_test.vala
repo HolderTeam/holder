@@ -34,7 +34,12 @@ private void test_the_link_around_the_cursor_is_changed() {
     assert(!new HolderLinux.WebLink.at(text, 0, 20).is_there_already);
     assert(new HolderLinux.WebLink.at(text, 2, 28).name == "one");
     // A picture isn't a link, and a place in Holder stays what it is.
-    assert(!new HolderLinux.WebLink.at("![a](b.png)", 3, 3).is_there_already);
+    var picture = "ä ![a](https://a.org/b.png) and";
+    foreach (var inside in new int[] { 4, 12, 25 }) {
+        var after = new HolderLinux.WebLink.at(picture, inside, inside + 1);
+        assert(!after.is_there_already && after.address == "" && after.name == "");
+        assert(after.start == picture.char_count(picture.index_of(" and")) && after.end == after.start);
+    }
     assert(new HolderLinux.WebLink.at("[a](files/b.pdf)", 2, 2).markdown("c", "files/b.pdf") == "[c](files/b.pdf)");
 }
 
@@ -71,6 +76,10 @@ private void test_an_address_by_itself_is_kept_whole() {
     assert(mail.address == "a@example.org" && mail.start == 3 && mail.end == 18);
     assert(mail.markdown("Ann", mail.address) == "[Ann](mailto:a@example.org)");
     assert(new HolderLinux.WebLink.at("see https://a.org. Then", 18, 18).address == "");
+    foreach (var mark in new string[] { "**", "_", "~~", "`" }) {
+        var marked = new HolderLinux.WebLink.at(mark + "https://a.org/x_y" + mark, 8, 8);
+        assert(marked.address == "https://a.org/x_y" && marked.start == mark.length);
+    }
 }
 
 private void test_a_name_stays_as_it_was_written() {
@@ -79,6 +88,7 @@ private void test_a_name_stays_as_it_was_written() {
         assert(link.is_there_already && link.markdown(link.name, link.address) == text);
         assert(link.markdown(link.name, "https://b.org") == text.replace("a.org", "b.org"));
     }
+    assert(new HolderLinux.WebLink.at("", 0, 0).markdown("my dir\\\\", "https://a.org") == "[my dir\\\\](https://a.org)");
     assert(new HolderLinux.WebLink.at("", 0, 0).markdown("dir\\", "https://a.org") == "[dir\\\\](https://a.org)");
 }
 
