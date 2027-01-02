@@ -184,6 +184,29 @@ TEST_CASE(
   CHECK(project.change() == "Alice <2+alice@users.noreply.github.com>");
 }
 
+TEST_CASE("A choice saved right after another is used", "[git][identities]") {
+  Project project;
+  using Mode = git::AuthorMode;
+  using Source = git::AuthorSource;
+  const auto preview = project.repo.save_author(Mode::Pseudonym);
+  project.repo.set_save_author({preview.mode, preview.author, {}});
+  CHECK(project.repo.save_author().source == Source::Pseudonym);
+  // Some file systems and builds of libgit2 can't tell these two files apart by time and size.
+  const auto config = project.dir / ".git" / "config";
+  const auto saved = std::filesystem::last_write_time(config);
+  std::ifstream in(config, std::ios::binary);
+  std::string text(std::istreambuf_iterator<char>(in), {});
+  in.close();
+  const std::string before = "pseudonym", after = "anonymous";
+  const auto at = text.find(before);
+  REQUIRE(at != std::string::npos);
+  text.replace(at, before.size(), after);
+  std::ofstream(config, std::ios::binary) << text;
+  std::filesystem::last_write_time(config, saved);
+  CHECK(project.repo.save_author().source == Source::Anonymous);
+  CHECK(project.change() == "Holder <holder@localhost>");
+}
+
 TEST_CASE(
     "An explicit Git or GitHub pair never switches to a different address",
     "[git][identities]"

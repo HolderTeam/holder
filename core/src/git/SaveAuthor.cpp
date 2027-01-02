@@ -33,13 +33,14 @@ struct Preference {
   bool invalid = false;
 };
 
-// Read only this repository's config, never a Holder setting from a global file.
+// Read only this repository's config, never a Holder setting from a global file. Read it afresh:
+// the repository's own copy can miss a change of the same length right after another on Windows.
 Config local_config(git_repository* repo) {
-  git_config* config = nullptr;
-  if (git_repository_config(&config, repo) < 0) return {nullptr, git_config_free};
+  git_buf path = GIT_BUF_INIT;
   git_config* local = nullptr;
-  const int rc = git_config_open_level(&local, config, GIT_CONFIG_LEVEL_LOCAL);
-  git_config_free(config);
+  int rc = git_repository_item_path(&path, repo, GIT_REPOSITORY_ITEM_CONFIG);
+  if (rc == 0) rc = git_config_open_ondisk(&local, path.ptr);
+  git_buf_dispose(&path);
   return {rc == 0 ? local : nullptr, git_config_free};
 }
 
@@ -236,7 +237,8 @@ SaveAuthor GitRepo::set_save_author(const AuthorChoice& choice) {
   auto local = local_config(repo);
   if (!local) throw std::runtime_error("local Git configuration unavailable");
   ConfigLock lock(local.get());
-  auto pref = read_preference(local.get());
+  // Read again, as another program may have saved a choice just before the lock.
+  auto pref = read_preference(local_config(repo).get());
   if (pref.revision != choice.expected_revision)
     throw model::ConflictError("Git author preference changed. Preview again.");
   pref.invalid = false;
