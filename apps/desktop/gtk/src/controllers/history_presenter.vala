@@ -115,6 +115,13 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
         return "Saved %s".printf(format_when(save.committed_at));
     }
 
+    public static string exact_credit(CardHistoryEntry entry, CardHistorySave save) {
+        var match = save.attribution;
+        var text = HistoryAttribution.label(match, entry.author_name, entry.author_email, entry.author_username);
+        if (match == null || match.state != "resolved" || match.identity_id == "") return text;
+        return text + " · " + match.short_id();
+    }
+
     public static string load_older_label(bool scan_limited) {
         return scan_limited ? "Continue scanning older history" : "Load older history";
     }
@@ -259,13 +266,16 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
         return new HistoryGitDetails(false, "", "", "", "", "", "");
     }
 
+    public static string exact_time(int64 seconds) {
+        var time = new DateTime.from_unix_local(seconds);
+        return time != null ? time.format("%e %b %Y, %H:%M:%S %z") : seconds.to_string();
+    }
+
     public static HistoryGitDetails git_details(CardHistoryEntry entry) {
         if (entry.saves.length == 0) {
             return no_git_details();
         }
         var save = entry.saves[entry.saves.length - 1];
-        var authored = new DateTime.from_unix_local(save.authored_at);
-        var committed = new DateTime.from_unix_local(save.committed_at);
         return new HistoryGitDetails(
             true,
             "Commit: " + save.oid,
@@ -273,8 +283,8 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
                 ? string.joinv(", ", save.parent_oids)
                 : "None (card created)"),
             "Author: %s <%s>".printf(entry.author_name, entry.author_email),
-            "Authored: " + authored.format("%e %b %Y, %H:%M:%S %z"),
-            "Committed: " + committed.format("%e %b %Y, %H:%M:%S %z"),
+            "Authored: " + exact_time(save.authored_at),
+            "Committed: " + exact_time(save.committed_at),
             "Message: " + (save.message.length > 0 ? save.message : "(none)")
         );
     }
@@ -309,16 +319,19 @@ public class HistoryPresenter { // LCOV_EXCL_LINE: declaration-only coverage art
             { save }
         );
         entry.author_username = group.author_username;
+        entry.attribution = save.attribution;
         return entry;
     }
 
     // Finds the timeline entry whose head, or one of whose exact saves, has this OID.
     // A save match yields a single-save entry, as if that save had been selected.
-    public static HistoryEntryMatch? find_entry(CardHistoryEntry[] entries, string? oid) {
+    public static HistoryEntryMatch? find_entry(CardHistoryEntry[] entries, string? oid,
+                                                bool exact_save = false) {
         if (oid == null) return null;
         for (int index = 0; index < entries.length; index++) {
             var entry = entries[index];
-            if (entry.last_oid == oid) return new HistoryEntryMatch(index, entry);
+            if (entry.last_oid == oid && (!exact_save || entry.saves.length <= 1))
+                return new HistoryEntryMatch(index, entry);
             foreach (var save in entry.saves) {
                 if (save.oid == oid) {
                     return new HistoryEntryMatch(index, entry_for_save(entry, save));

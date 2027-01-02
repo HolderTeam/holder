@@ -148,11 +148,10 @@ Contributors list_contributors(GitHubClient& client, const std::string& reposito
   return found;
 }
 
-std::vector<DeviceKeyOwner> devices_still_syncing(
-    GitHubClient& client,
-    const std::string& repository
-) {
-  auto devices = holder::contract::read_device_key_owners({device_keys(client, repository)});
+DeviceAccess list_device_access(GitHubClient& client, const std::string& repository) {
+  DeviceAccess access;
+  auto& devices = access.approved;
+  devices = holder::contract::read_device_key_owners({device_keys(client, repository)});
   std::erase_if(devices, [](const DeviceKeyOwner& device) {
     return !device.account_id;
   });
@@ -170,10 +169,9 @@ std::vector<DeviceKeyOwner> devices_still_syncing(
       lost[account_id] = false;
     }
   }
-  std::erase_if(devices, [&](const DeviceKeyOwner& device) {
-    return !lost.at(*device.account_id);
-  });
-  return devices;
+  for (const auto& device : devices)
+    if (lost.at(*device.account_id)) access.still_syncing.push_back(device);
+  return access;
 }
 
 InviteOutcome invite_contributor(

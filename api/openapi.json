@@ -13254,6 +13254,140 @@
         }
       }
     },
+    "/projects/{project_id}/contributor-accounts": {
+      "get": {
+        "summary": "List explicit account claims about people in this project, in claim ID order.",
+        "description": "Only unwithdrawn account values applicable at as_of. These associations confer no access and\nestablish no authorship. Compare account IDs only within their service and host.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": -9223372036854775808,
+              "description": "When the association must apply, in Unix seconds.",
+              "format": "int64",
+              "title": "As Of"
+            },
+            "description": "When the association must apply, in Unix seconds."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 1,
+              "format": "int32",
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Continue the same project and time.",
+              "title": "Cursor"
+            },
+            "description": "Continue the same project and time."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/projects/{project_id}/encryption-check": {
       "get": {
         "summary": "Check whether an encrypted project's card files are safe to push.",
@@ -14352,6 +14486,226 @@
           },
           "503": {
             "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/git-authors/review": {
+      "post": {
+        "summary": "Apply a confirmed contributor review after checking HEAD and each pair's live evidence.",
+        "description": "Review commits with list_git_authors, resolve_git_author and list_git_author_claims.\nOn conflict preview again. A correction can change the person or dates for the same pair.\nA withdrawal alone takes no new person, period, reviewer or source. No private choice changes.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitAuthorReview"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitAuthorReviewResultResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none. The project's Git history cannot be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/git-contributors": {
+      "get": {
+        "summary": "Group a page of local commits by contributor, resolving every pair at its own author time.",
+        "description": "Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved\npeople and by state, name and email otherwise. Counts and date ranges cover this page only.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "description": "Commits to examine before grouping.",
+              "format": "int32",
+              "default": 200,
+              "title": "Limit"
+            },
+            "description": "Commits to examine before grouping."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Resume this project's contributor walk.",
+              "title": "Cursor"
+            },
+            "description": "Resume this project's contributor walk."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitContributorPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none. The project's Git history cannot be read right now.",
             "content": {
               "application/json": {
                 "schema": {
@@ -18925,6 +19279,208 @@
           },
           "503": {
             "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/projects/{project_id}/my-commit-author": {
+      "get": {
+        "summary": "Show the next save's public Git fields privately, without changing any settings.",
+        "description": "Preview a different policy before choosing it. A pseudonym preview proposes a random\naddress if this checkout has none. A custom choice supplies both fields directly.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          },
+          {
+            "name": "preview",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "current",
+                "automatic",
+                "anonymous",
+                "git",
+                "github",
+                "pseudonym"
+              ],
+              "type": "string",
+              "default": "current",
+              "title": "Preview"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyCommitAuthorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none. The project's Git history cannot be read right now.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Choose future Git credit in this checkout only. No commit, shared claim or access change.",
+        "description": "A stale revision or changed preview is a conflict. Automatic may disclose a different\nname or address as accounts, remotes or Git configuration change.",
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ProjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MyCommitAuthorChoice"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyCommitAuthorResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid argument.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The thing asked for does not exist, or is in the trash.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "An encrypted project's key is not on this device; the project's recovery token restores it. Git's lock files stop Holder changing the project: another program is using its repository, or one stopped before it finished and left them behind. The change is not saved. Trying again works once the other program is done; if none is running, clear_git_locks removes them. The request conflicts with what exists: what would be created already exists, such as a card with the same ID or file, or the thing to change is not in the state the request needs, such as restoring a card that is not in the trash, or removing a tag that a card would still carry in its prose.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "A project's stored data is damaged or unsafe: an encrypted file does not decrypt or holds\nplaintext, or the YAML at the top of a card's file cannot be read. Unexpected failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The keyring that holds an encrypted project's key cannot be used: it is locked, or this device has none. The project's Git history cannot be read right now.",
             "content": {
               "application/json": {
                 "schema": {
@@ -33374,6 +33930,343 @@
         ],
         "title": "GitAuthorResolutionResponse"
       },
+      "GitAuthorReview": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "link",
+              "correct",
+              "withdraw"
+            ],
+            "title": "Action",
+            "description": "Correct and withdraw operate on one pair and require previous_claim_id."
+          },
+          "expected_head_oid": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Expected Head Oid",
+            "description": "Project HEAD from list_git_contributors when the affected commits were reviewed."
+          },
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewedGitAuthor"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Authors",
+            "description": "Distinct author pairs. A link can credit several pairs to the same person."
+          },
+          "previous_claim_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Withdraw this association. A replacement cites it in corrects and keeps the exact pair."
+          },
+          "identity_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Credit this existing project person. For a new person supply new_name instead."
+          },
+          "new_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Name",
+            "description": "Create a person with this preferred name as part of the confirmed change."
+          },
+          "validity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimValidity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Period for the new links, from an inclusive start to an exclusive end."
+          },
+          "asserted_by": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reviewer to cite on the new assertions, only with explicit consent."
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClaimReference"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional evidence to cite on the new Git author claims."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action",
+          "expected_head_oid",
+          "authors"
+        ],
+        "title": "GitAuthorReview",
+        "description": "One confirmed review. Apply all links, any new person and any withdrawal together."
+      },
+      "GitAuthorReviewResult": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/Claim"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "Withdrawn original, new preferred name and new associations, as applicable."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "changes"
+        ],
+        "title": "GitAuthorReviewResult",
+        "description": "The project records changed in the single review commit."
+      },
+      "GitAuthorReviewResultResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitAuthorReviewResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitAuthorReviewResultResponse"
+      },
+      "GitContributor": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "resolved",
+              "ambiguous",
+              "unknown",
+              "fallback",
+              "invalid"
+            ],
+            "title": "State",
+            "description": "Fallback and invalid authors are never assigned to people. Ambiguous means competing claims."
+          },
+          "identity_id": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentityId"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The project person for a resolved group. All other groups have no person."
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name",
+            "description": "Current preferred name, if available. Names are never grouping keys."
+          },
+          "commit_count": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Commit Count",
+            "description": "Number of commits in this group on this page, including merges."
+          },
+          "first_authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "First Authored At",
+            "description": "Earliest author time in this group on this page."
+          },
+          "last_authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Last Authored At",
+            "description": "Latest author time in this group on this page."
+          },
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/GitContributorAuthor"
+            },
+            "type": "array",
+            "title": "Authors",
+            "description": "Exact author pairs in order of first appearance in this group."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "identity_id",
+          "display_name",
+          "commit_count",
+          "first_authored_at",
+          "last_authored_at",
+          "authors"
+        ],
+        "title": "GitContributor",
+        "description": "One project person or one unresolved pair with a particular attribution state."
+      },
+      "GitContributorAuthor": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Recorded Git name."
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "Recorded Git address."
+          },
+          "commit_count": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Commit Count",
+            "description": "Commits attributed to this group under this pair on this page."
+          },
+          "example_oid": {
+            "type": "string",
+            "title": "Example Oid",
+            "description": "First commit seen for the pair in this group, in Git walk order."
+          },
+          "example_authored_at": {
+            "type": "integer",
+            "maximum": 9223372036854775807,
+            "minimum": -9223372036854775808,
+            "format": "int64",
+            "title": "Example Authored At",
+            "description": "Use this author time with resolve_git_author to check the example."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "commit_count",
+          "example_oid",
+          "example_authored_at"
+        ],
+        "title": "GitContributorAuthor",
+        "description": "One exact Git author pair in a contributor's share of this page."
+      },
+      "GitContributorPage": {
+        "properties": {
+          "head_oid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Head Oid",
+            "description": "Project HEAD for this walk, null for an empty repository."
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GitContributor"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "Groups in order of first appearance. A group may continue on another page."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Resume at the same HEAD. Restart from the first page if the project changed."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "head_oid",
+          "items",
+          "next_cursor"
+        ],
+        "title": "GitContributorPage",
+        "description": "A bounded portion of the contributor directory, grouped after resolving individual commits."
+      },
+      "GitContributorPageResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GitContributorPage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "GitContributorPageResponse"
+      },
       "GitHubAccount": {
         "properties": {
           "account_id": {
@@ -33506,6 +34399,18 @@
             "type": "boolean",
             "title": "Owner",
             "description": "Whether they own the repository, so can't be removed."
+          },
+          "can_push": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Can Push",
+            "description": "Whether GitHub reports push permission, or null when the listing omits it."
           }
         },
         "additionalProperties": false,
@@ -33513,7 +34418,8 @@
         "required": [
           "account_id",
           "login",
-          "owner"
+          "owner",
+          "can_push"
         ],
         "title": "GitHubContributor",
         "description": "Someone who can work on a project's repository."
@@ -33586,6 +34492,11 @@
       },
       "GitHubContributors": {
         "properties": {
+          "repository": {
+            "type": "string",
+            "title": "Repository",
+            "description": "The GitHub repository checked for this response, as owner/repo."
+          },
           "members": {
             "items": {
               "$ref": "#/components/schemas/GitHubContributor"
@@ -33601,6 +34512,14 @@
             "type": "array",
             "title": "Invitations",
             "description": "Invitations not accepted yet."
+          },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceKeyOwner"
+            },
+            "type": "array",
+            "title": "Devices",
+            "description": "Current repository deploy keys titled by Holder for a particular GitHub account.\nThis records an approval. It does not show whether the device has synced."
           },
           "devices_still_syncing": {
             "items": {
@@ -33622,8 +34541,10 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "repository",
           "members",
           "invitations",
+          "devices",
           "devices_still_syncing",
           "still_listed"
         ],
@@ -33700,6 +34621,21 @@
             "type": "boolean",
             "title": "Expired",
             "description": "Whether it can't be accepted any more. Inviting them again replaces it."
+          },
+          "account_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9223372036854775807,
+                "minimum": -9223372036854775808,
+                "format": "int64"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id",
+            "description": "The invitee's stable account ID when GitHub supplies it, distinct from the invitation ID."
           }
         },
         "additionalProperties": false,
@@ -33707,7 +34643,8 @@
         "required": [
           "invitation_id",
           "login",
-          "expired"
+          "expired",
+          "account_id"
         ],
         "title": "GitHubInvitation",
         "description": "An invitation that hasn't been accepted."
@@ -36926,6 +37863,143 @@
         "title": "MovedCard",
         "description": "The ID a card had, and the one it has in its new project."
       },
+      "MyCommitAuthor": {
+        "properties": {
+          "project_id": {
+            "$ref": "#/components/schemas/ProjectId",
+            "description": "The project whose local Git checkout supplied the settings."
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision",
+            "description": "Current private preference revision. Null until the first choice, even for previews."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "anonymous",
+              "git",
+              "github",
+              "custom",
+              "pseudonym"
+            ],
+            "title": "Mode",
+            "description": "The selected or previewed policy. Automatic follows the host account then Git settings."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "host",
+              "git",
+              "github",
+              "custom",
+              "pseudonym",
+              "anonymous",
+              "unavailable",
+              "invalid"
+            ],
+            "title": "Source",
+            "description": "Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Name visible to everyone with Git history, even for encrypted projects."
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "Address visible alongside the name. A no-reply address can identify an account."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "project_id",
+          "revision",
+          "mode",
+          "source",
+          "name",
+          "email"
+        ],
+        "title": "MyCommitAuthor",
+        "description": "The Git author and committer for the next Holder save on this device, or a preview."
+      },
+      "MyCommitAuthorChoice": {
+        "properties": {
+          "expected_revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision",
+            "description": "Revision read before choosing. Null if no preference was saved."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "automatic",
+              "anonymous",
+              "git",
+              "github",
+              "custom",
+              "pseudonym"
+            ],
+            "title": "Mode",
+            "description": "Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Exact Git name to accept."
+          },
+          "email": {
+            "type": "string",
+            "title": "Email",
+            "description": "Exact address to accept. Holder's fallback is reserved for anonymous or automatic credit."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_revision",
+          "mode",
+          "name",
+          "email"
+        ],
+        "title": "MyCommitAuthorChoice",
+        "description": "Confirm an exact preview or provide a custom pair. This never publishes an attribution claim."
+      },
+      "MyCommitAuthorResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true,
+            "title": "Ok"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MyCommitAuthor"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "data"
+        ],
+        "title": "MyCommitAuthorResponse"
+      },
       "MyIdentity": {
         "properties": {
           "project_id": {
@@ -39916,6 +40990,39 @@
         "type": "object",
         "title": "ResourceUpdate",
         "description": "A change to a resource. Each field left out keeps its value."
+      },
+      "ReviewedGitAuthor": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Name",
+            "description": "Exact name from list_git_authors."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Email",
+            "description": "Exact address from the same commit."
+          },
+          "expected_claim_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Expected Claim Ids",
+            "description": "All live git_author claim IDs for this pair in claim ID order, empty for an unlinked pair."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "expected_claim_ids"
+        ],
+        "title": "ReviewedGitAuthor",
+        "description": "One recorded author pair and all live claims seen during review, including other periods."
       },
       "RevisionRef": {
         "type": "string",

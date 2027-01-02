@@ -612,6 +612,27 @@ Keyphrases extract_keyphrases(const KeyphraseRequest&) {
   dispatching->invoke("extract_keyphrases");
   return {};
 }
+MyCommitAuthor get_my_commit_author(
+    holder_context& context,
+    std::string,
+    GetMyCommitAuthorPreview preview
+) {
+  REQUIRE(preview == GetMyCommitAuthorPreview::Pseudonym);
+  context.invoke("get_my_commit_author");
+  return {};
+}
+MyCommitAuthor set_my_commit_author(
+    holder_context& context,
+    std::string,
+    const MyCommitAuthorChoice& choice
+) {
+  REQUIRE(choice.mode == MyCommitAuthorChoiceMode::Custom);
+  REQUIRE(choice.name == "Bob");
+  REQUIRE(choice.email == "bob@example.org");
+  REQUIRE_FALSE(choice.expected_revision);
+  context.invoke("set_my_commit_author");
+  return {};
+}
 MyIdentity get_my_identity(holder_context& context, std::string) {
   context.invoke("get_my_identity");
   return {};
@@ -673,10 +694,34 @@ Claim get_claim(holder_context& context, std::string, std::string) {
   context.invoke("get_claim");
   return {};
 }
+GitContributorPage list_git_contributors(
+    holder_context& context,
+    std::string,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+) {
+  REQUIRE(limit == 3);
+  REQUIRE(cursor == "next");
+  context.invoke("list_git_contributors");
+  return {};
+}
 Page<GitAuthorObservation>
 list_git_authors(holder_context& context, std::string, std::int32_t limit, std::optional<std::string>) {
   REQUIRE(limit == 2);
   context.invoke("list_git_authors");
+  return {};
+}
+GitAuthorReviewResult apply_git_author_review(
+    holder_context& context,
+    std::string,
+    const GitAuthorReview& review
+) {
+  REQUIRE(review.action == GitAuthorReviewAction::Correct);
+  REQUIRE(review.expected_head_oid == "head");
+  REQUIRE(review.authors.at(0).expected_claim_ids.at(0) == "old");
+  REQUIRE(review.identity_id == "i");
+  REQUIRE(review.previous_claim_id == "old");
+  context.invoke("apply_git_author_review");
   return {};
 }
 Claim confirm_git_author(holder_context& context, std::string, const GitAuthorConfirmation& match) {
@@ -684,6 +729,12 @@ Claim confirm_git_author(holder_context& context, std::string, const GitAuthorCo
   REQUIRE(match.name == "Bob");
   REQUIRE(match.email == "bob@example.org");
   context.invoke("confirm_git_author");
+  return {};
+}
+Page<Claim>
+list_contributor_accounts(holder_context& context, std::string, long long as_of, std::int32_t, std::optional<std::string>) {
+  REQUIRE(as_of == 42);
+  context.invoke("list_contributor_accounts");
   return {};
 }
 Page<Claim>
@@ -820,7 +871,19 @@ TEST_CASE(
   identity_write.push_back({"conflict", 409, [] {
                               throw holder::contract::Conflict("operation rejected");
                             }});
+  auto author_write = author_read;
+  author_write.push_back(identity_write.back());
   const std::vector<RouteCase> routes{
+      {"get_my_commit_author",
+       "GET",
+       "/projects/a/my-commit-author?preview=pseudonym",
+       "",
+       author_read},
+      {"set_my_commit_author",
+       "PUT",
+       "/projects/a/my-commit-author",
+       R"({"expected_revision":null,"mode":"custom","name":"Bob","email":"bob@example.org"})",
+       author_write},
       {"get_my_identity", "GET", "/projects/a/my-identity", "", identity_read},
       {"set_my_identity",
        "PUT",
@@ -868,12 +931,27 @@ TEST_CASE(
        "/projects/a/claims?object_type=identity&object_id=i",
        "",
        identity_read},
+      {"list_git_contributors",
+       "GET",
+       "/projects/a/git-contributors?limit=3&cursor=next",
+       "",
+       author_read},
       {"list_git_authors", "GET", "/projects/a/git-authors?limit=2", "", author_read},
       {"confirm_git_author",
        "POST",
        "/projects/a/git-authors/claims",
        R"({"identity_id":"i","name":"Bob","email":"bob@example.org"})",
        identity_write},
+      {"apply_git_author_review",
+       "POST",
+       "/projects/a/git-authors/review",
+       R"({"action":"correct","expected_head_oid":"head","authors":[{"name":"Bob","email":"bob@example.org","expected_claim_ids":["old"]}],"identity_id":"i","previous_claim_id":"old"})",
+       author_write},
+      {"list_contributor_accounts",
+       "GET",
+       "/projects/a/contributor-accounts?as_of=42",
+       "",
+       identity_read},
       {"list_git_author_claims",
        "GET",
        "/projects/a/git-authors/claims?identity_id=i",

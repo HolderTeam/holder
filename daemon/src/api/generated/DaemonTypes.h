@@ -106,17 +106,21 @@ struct GitHubContributor {
   long long account_id{};
   std::string login{};
   bool owner{};
+  std::optional<bool> can_push{};
 };
 
 struct GitHubInvitation {
   long long invitation_id{};
   std::string login{};
   bool expired{};
+  std::optional<long long> account_id{};
 };
 
 struct GitHubContributors {
+  std::string repository{};
   std::vector<holder::api::GitHubContributor> members{};
   std::vector<holder::api::GitHubInvitation> invitations{};
+  std::vector<holder::contract::DeviceKeyOwner> devices{};
   std::vector<holder::contract::DeviceKeyOwner> devices_still_syncing{};
   std::vector<holder::api::GitHubAccount> still_listed{};
 };

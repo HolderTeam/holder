@@ -74,6 +74,11 @@ NATIVE = {
         for name in ("get_my_identity", "set_my_identity")
     },
     **{
+        name: ("C", "core/tests/IdentitySync_test.cpp",
+               "Keep future credit private to each checkout while sharing evidence of past saves")
+        for name in ("get_my_commit_author", "set_my_commit_author")
+    },
+    **{
         name: ("C", "core/tests/IdentityStore_test.cpp",
                "Keep the selected name and withdrawn claim through encrypted project rebuilds")
         for name in ("create_identity", "get_identity", "list_identities", "set_preferred_name",
@@ -91,13 +96,21 @@ NATIVE = {
     **{
         name: ("C", "core/tests/IdentitySync_test.cpp",
                "Resolve then withdraw explicit Git authorship through plain and encrypted sync and rebuild")
-        for name in ("list_git_authors", "confirm_git_author", "resolve_git_author", "list_git_author_claims")
+        for name in ("list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims")
     },
     **{
         name: ("C", "core/tests/IdentitySync_test.cpp",
                "Keep contradictory match decisions on two devices through plain and encrypted sync and rebuild")
         for name in ("propose_identity_match", "decide_identity_match", "get_identity_group")
     },
+    "list_contributor_accounts": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Withdraw an account association independently of Git authorship across plain and encrypted sync and rebuild",
+    ),
+    "apply_git_author_review": (
+        "C", "core/tests/IdentitySync_test.cpp",
+        "Credit multiple author pairs and retain both sides of a correction across sync and rebuild",
+    ),
     "get_identity_briefing": (
         "C", "core/tests/IdentitySync_test.cpp",
         "Find an open promise in the recipient's briefing after plain and encrypted sync and rebuild",
@@ -578,6 +591,9 @@ SCENARIOS = (
     ("test_people", "test_my_identity[{transport}]",
      "Choose, correct and clear a project person without changing earlier claims", ("C", "HTTP"),
      ("get_my_identity", "set_my_identity")),
+    ("test_people", "test_my_commit_author[{transport}]",
+     "Confirm future credit separately from sharing an association", ("C", "HTTP"),
+     ("get_my_commit_author", "set_my_commit_author")),
     ("test_people", "test_names_and_paging[{transport}]",
      "Unnamed people, aliases, namesakes, paging and stale choices", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "set_preferred_name", "add_claim", "withdraw_claim")),
@@ -623,6 +639,9 @@ SCENARIOS = (
     ("test_people", "test_card_links_stay_in_the_project[{transport}]",
      "Reject foreign Identity targets and backlinks", ("C", "HTTP"),
      ("list_identity_backlinks", "add_card_link", "remove_card_link")),
+    ("test_people", "test_git_contributors[{transport}]",
+     "Group Git authors at commit time across names, disputes and paginated reads",
+     ("C", "HTTP"), ("list_git_contributors",)),
     ("test_people", "test_git_author_history[{transport}]",
      "Refresh exact Git authorship on all history views through rename, disagreement and withdrawal",
      ("C", "HTTP"), ("list_project_history", "list_card_history", "list_resource_history")),
@@ -632,9 +651,15 @@ SCENARIOS = (
     ("test_people", "test_git_author_observations[{transport}]",
      "Page exact author details and times on real commits with distinct committer details",
      ("C", "HTTP"), ("list_git_authors",)),
+    ("test_people", "test_contributor_accounts[{transport}]",
+     "Page explicit project account claims at a fixed time, including conflicts and withdrawals",
+     ("C", "HTTP"), ("list_contributor_accounts",)),
     ("test_people", "test_git_author_associations[{transport}]",
      "Resolve only explicit project matches, inspect evidence and rebuild after withdrawal",
      ("C", "HTTP"), ("confirm_git_author", "resolve_git_author", "list_git_author_claims", "withdraw_claim")),
+    ("test_people", "test_git_author_review[{transport}]",
+     "Check the reviewed commits and exact live claim IDs in a single project write", ("C", "HTTP"),
+     ("apply_git_author_review", "list_git_contributors", "resolve_git_author", "get_claim")),
     ("test_people", "test_git_author_periods_and_disputes[{transport}]",
      "Separate address reuse from disputed and corroborated claims at exact boundaries",
      ("C", "HTTP"), ("confirm_git_author", "resolve_git_author")),
@@ -665,9 +690,11 @@ SCENARIOS = (
     ("test_people", "test_missing_key_blocks_cached_reads_and_writes[{transport}]",
      "Missing project key bars cached reads and writes", ("C", "HTTP"),
      ("create_identity", "get_identity", "list_identities", "search_identities", "set_preferred_name",
-      "get_my_identity", "set_my_identity", "add_claim", "get_claim", "list_claims", "withdraw_claim",
+      "get_my_identity", "set_my_identity", "get_my_commit_author", "set_my_commit_author", "add_claim", "get_claim", "list_claims", "withdraw_claim",
       "propose_identity_match", "decide_identity_match", "get_identity_group",
-      "list_git_authors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
+      "list_git_authors", "list_git_contributors", "confirm_git_author", "resolve_git_author", "list_git_author_claims",
+      "list_contributor_accounts",
+      "apply_git_author_review",
       "add_resource_attribution", "list_resource_attributions", "list_identity_attributions")),
     ("test_provider_sign_in", "test_provider_sign_in_cancellation_and_account_list",
      "Live daemon loopback callback, progress, cancellation and empty account list", ("HTTP",),

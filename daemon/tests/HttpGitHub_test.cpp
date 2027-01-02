@@ -11,6 +11,8 @@
 #include "privacy/CryptoService.h"
 #include "privacy/ProjectPrivacy.h"
 
+#include <git2.h>
+
 #include <algorithm>
 #include <fstream>
 #include <map>
@@ -155,13 +157,16 @@ struct FakeGitHub {
       );
     json list = json::array();
     if (name == "GET " + kBase + "/collaborators") {
-      for (const auto id : members)
-        list.push_back(account(id));
+      for (const auto id : members) {
+        auto entry = account(id);
+        if (id == 1) entry["permissions"] = {{"push", true}};
+        list.push_back(std::move(entry));
+      }
       return answer(200, list);
     }
     if (name == "GET " + kBase + "/invitations") {
       for (const auto& [id, login] : invited)
-        list.push_back({{"id", id}, {"invitee", {{"id", 9}, {"login", login}}}});
+        list.push_back({{"id", id}, {"invitee", {{"id", id - 500}, {"login", login}}}});
       return answer(200, list);
     }
     if (name == "GET " + kBase + "/keys") {
@@ -187,6 +192,28 @@ struct CliResult {
   int code;
   std::string output;
   std::string error;
+};
+
+// Without the Git settings of whoever runs the tests, which would change who saves are by.
+class NoGitSettings {
+ public:
+  explicit NoGitSettings(const std::filesystem::path& nowhere) {
+    git_libgit2_init(); // Which would forget the path if it came later.
+    set(nowhere.string().c_str());
+  }
+  ~NoGitSettings() {
+    set(nullptr);
+    git_libgit2_shutdown();
+  }
+  NoGitSettings(const NoGitSettings&) = delete;
+  NoGitSettings& operator=(const NoGitSettings&) = delete;
+
+ private:
+  static void set(const char* path) {
+    for (const auto level :
+         {GIT_CONFIG_LEVEL_GLOBAL, GIT_CONFIG_LEVEL_XDG, GIT_CONFIG_LEVEL_SYSTEM})
+      git_libgit2_opts(GIT_OPT_SET_SEARCH_PATH, level, path);
+  }
 };
 
 class Fixture {
@@ -278,7 +305,9 @@ class Fixture {
     return call(method, target, body, status).at("code");
   }
 
-  CliResult cli(const std::string& args) {
+  CliResult cli(const std::string& args) { return command("github " + args); }
+
+  CliResult command(const std::string& args) {
     const auto read = [](const std::filesystem::path& path) {
       std::ifstream in(path);
       std::ostringstream out;
@@ -288,8 +317,8 @@ class Fixture {
     const auto out = dir / "cli.out";
     const auto err = dir / "cli.err";
     const int code = holder::test::run_system_command(
-        std::string("\"") + HOLDER_CTL_PATH + "\" github " + args + " > \"" + out.string() +
-        "\" 2> \"" + err.string() + "\""
+        std::string("\"") + HOLDER_CTL_PATH + "\" " + args + " > \"" + out.string() + "\" 2> \"" +
+        err.string() + "\""
     );
     return {code, read(out), read(err)};
   }
@@ -324,6 +353,7 @@ class Fixture {
   }
 
   const std::filesystem::path dir = holder::test::make_temp_dir();
+  const NoGitSettings no_git_settings{dir / "none"};
   holder::test::EnvGuard data_env, config_env, cache_env, keystore_env;
   const holder::core::Paths paths = holder::core::Paths::resolve("holder");
   FakeGitHub fake;
@@ -525,7 +555,16 @@ TEST_CASE("People are invited and removed with their devices", "[github][http]")
 
   auto people = f.get(project + "/contributors");
   REQUIRE(people["members"].size() == 2);
-  CHECK(people["members"][0] == json{{"account_id", 1}, {"login", "alice"}, {"owner", true}});
+  CHECK(people["repository"] == "alice/notes");
+  CHECK(
+      people["members"][0] ==
+      json{{"account_id", 1}, {"login", "alice"}, {"owner", true}, {"can_push", true}}
+  );
+  CHECK(people["members"][1]["can_push"].is_null());
+  REQUIRE(people["devices"].size() == 1);
+  CHECK(people["devices"][0]["account_id"] == 2);
+  CHECK(people["devices"][0]["deploy_key_id"] == 10);
+  CHECK(people["devices_still_syncing"].empty());
   CHECK(people["invitations"].empty());
 
   const auto invite = [&](const char* login) {
@@ -536,6 +575,7 @@ TEST_CASE("People are invited and removed with their devices", "[github][http]")
   CHECK(invite("bob") == "already_contributor");
   people = f.get(project + "/contributors");
   REQUIRE(people["invitations"].size() == 1);
+  CHECK(people["invitations"][0]["account_id"] == 3);
   const auto invitation = people["invitations"][0]["invitation_id"].get<long long>();
   CHECK(
       f.call(
@@ -760,6 +800,167 @@ TEST_CASE("An encrypted project's file still opens with an invitation in it", "[
       {{"pin", "Velvet Badger Lantern"}, {"recovery_token", file}}
   );
   CHECK(opened.at("project_id") == "shared");
+}
+
+TEST_CASE(
+    "holderctl keeps project credit independent of GitHub access",
+    "[github][http][cli][history]"
+) {
+  Fixture f;
+  f.signed_in();
+  REQUIRE(f.command("use shared").code == 0);
+  const std::string base = "/projects/shared";
+  const auto save = [&](std::string name, std::string email) {
+    holder::git::CommitAuthorScope author([&](const std::string&) {
+      return holder::git::CommitAuthor{name, email};
+    });
+    return f.call(http::verb::post, base + "/identities").at("identity_id").get<std::string>();
+  };
+  const auto bob = save("B. Jones", "2+bob@users.noreply.github.com");
+  const auto carol = save("bob", "work@example.org");
+  const auto unrelated = save("bob", "independent@example.org");
+  const auto credit = [&](const std::string& name, const std::string& email) {
+    f.call(
+        http::verb::post,
+        base + "/git-authors/claims",
+        {{"identity_id", bob}, {"name", name}, {"email", email}}
+    );
+  };
+  credit("B. Jones", "2+bob@users.noreply.github.com");
+  credit("bob", "work@example.org");
+
+  const auto associate = [&](const std::string& person,
+                             const std::string& host,
+                             const std::string& type,
+                             const std::string& identifier,
+                             const std::string& service = "github") {
+    return f.call(
+        http::verb::post,
+        base + "/claims",
+        {{"subject", {{"object_type", "identity"}, {"object_id", person}}},
+         {"property", "account"},
+         {"value",
+          {{"kind", "account"},
+           {"service", service},
+           {"host", host},
+           {"identifier_type", type},
+           {"identifier", identifier}}}}
+    );
+  };
+  const auto report = [&](const std::string& options) {
+    const auto result = f.command("contributors access " + options + " --json");
+    INFO(result.error);
+    REQUIRE(result.code == 0);
+    return json::parse(result.output).at("data");
+  };
+  const auto for_person = [&](const std::string& person) {
+    const auto view = report("--person " + person);
+    REQUIRE(view.at("items").size() == 1);
+    CHECK(view.at("access").at("unlinked").empty());
+    return view.at("items").at(0);
+  };
+  // No account is established by the same login, even in a GitHub noreply address.
+  associate(bob, "github.com", "login", "bob");
+  associate(bob, "elsewhere.example.org", "id", "2");
+  associate(bob, "github.com", "id", "2", "gitlab");
+  CHECK(for_person(bob).at("access").empty());
+  CHECK(for_person(unrelated).at("commit_count") == 0);
+  associate(bob, "github.com", "id", "2");
+  associate(carol, "github.com", "id", "3");
+  f.add_device();
+  f.call(http::verb::post, base + "/github/invitations", {{"login", "carol"}});
+  const auto invited = for_person(carol);
+  CHECK(invited.at("commit_count") == 0);
+  REQUIRE(invited.at("access").size() == 1);
+  CHECK(invited.at("access")[0].at("kind") == "invitation");
+  CHECK(invited.at("access")[0].at("invitation_id") == 503);
+  f.fake.invited.clear();
+  f.fake.members.insert(3);
+  const auto joined = for_person(carol);
+  CHECK(joined.at("access").at(0).at("kind") == "member");
+  CHECK(joined.at("commit_count") == 0);
+
+  f.fake.sent.clear();
+  const auto all = report("");
+  CHECK(std::ranges::all_of(f.fake.sent, [](const auto& request) {
+    return request.starts_with("GET ");
+  }));
+  CHECK(all.at("access").at("repository") == "alice/notes");
+  CHECK(all.at("access").at("checked_at").is_number());
+  CHECK(all.at("access").at("unlinked").at(0).at("login") == "alice");
+  CHECK(std::ranges::any_of(all.at("items"), [](const auto& item) {
+    return item.at("state") == "unknown" &&
+           item.at("authors")[0].at("email") == "independent@example.org";
+  }));
+  const auto before = for_person(bob);
+  CHECK(before.at("commit_count") == 2);
+  CHECK(before.at("authors").size() == 2);
+  CHECK(before.at("git_author_claims").size() == 2);
+  REQUIRE(before.at("access").size() == 2);
+  CHECK(before.at("access")[0].at("kind") == "member");
+  CHECK(before.at("access")[1].at("device_name") == "Bob's phone");
+  const auto text = f.command("contributors access --person " + bob).output;
+  CHECK(has(text, "holderctl history --person " + bob));
+  CHECK(has(text, "approved device"));
+  CHECK_FALSE(has(text, "carol"));
+
+  SECTION("a device key can outlast direct membership") {
+    f.fake.members.erase(2);
+    const auto remaining = for_person(bob);
+    REQUIRE(remaining.at("access").size() == 1);
+    CHECK(remaining.at("access")[0].at("kind") == "device");
+    CHECK(remaining.at("access")[0].at("account_can_push") == false);
+  }
+  SECTION("removal leaves both author pairs open offline") {
+    const auto removal = f.call(http::verb::delete_, base + "/github/contributors/2");
+    REQUIRE(removal.at("outcome") == "removed");
+    const auto after = for_person(bob);
+    CHECK(after.at("access").empty());
+    CHECK(after.at("authors") == before.at("authors"));
+    CHECK(after.at("git_author_claims") == before.at("git_author_claims"));
+    f.fake.sent.clear();
+    const auto local = report("--offline --person " + bob);
+    CHECK(local.at("access").at("status") == "offline");
+    CHECK(local.at("access").at("checked_at").is_null());
+    CHECK(local.at("items").at(0) == after);
+    CHECK(f.fake.sent.empty());
+  }
+  SECTION("a renamed login keeps its ID and a replacement never inherits it") {
+    f.fake.accounts[2] = "robert";
+    f.fake.accounts[4] = "bob";
+    f.fake.members.insert(4);
+    const auto renamed = for_person(bob);
+    CHECK(renamed.at("access").at(0).at("login") == "robert");
+    CHECK(renamed.at("access").size() == 2);
+    holder::project::ProjectRepo(f.db)
+        .update_git_remote("shared", "git@elsewhere.example.org:alice/notes.git", 2);
+    f.fake.sent.clear();
+    const auto moved = report("--person " + bob);
+    CHECK(moved.at("access").at("status") == "unsupported");
+    CHECK(moved.at("items").at(0).at("access").empty());
+    CHECK(moved.at("items").at(0).at("authors") == before.at("authors"));
+    CHECK(f.fake.sent.empty());
+  }
+  SECTION("conflicting account claims do not assign the member or the device") {
+    const auto other = associate(carol, "github.com", "id", "2");
+    CHECK(for_person(bob).at("access").empty());
+    CHECK(report("").at("access").dump().find("competing_claims") != std::string::npos);
+    f.call(
+        http::verb::post,
+        base + "/claims/" + other.at("claim_id").get<std::string>() + "/withdraw"
+    );
+    CHECK(for_person(bob).at("access").size() == 2);
+  }
+  SECTION("a denied check leaves credit readable and never reuses an old answer") {
+    f.fake.outsider = true;
+    const auto denied = report("--person " + bob);
+    CHECK(denied.at("access").at("status") == "unavailable");
+    CHECK(denied.at("access").at("checked_at").is_null());
+    CHECK(denied.at("items")[0].at("access").empty());
+    CHECK(denied.at("items")[0].at("authors") == before.at("authors"));
+    f.fake.online = false;
+    CHECK(report("--person " + bob).at("access").at("reason") == "github_offline");
+  }
 }
 
 TEST_CASE("holderctl shares a project over GitHub", "[github][http][cli]") {

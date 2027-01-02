@@ -2239,6 +2239,66 @@ struct HolderCtlPeople {
 
 TEST_CASE_METHOD(
     HolderCtlPeople,
+    "holderctl me author previews and saves future credit before a separate shared link",
+    "[holderctl][history][identities]"
+) {
+  const auto credit = [&] {
+    return Json::parse(run("me author --json")).at("data");
+  };
+  const auto initial = credit();
+  CHECK(initial.at("mode") == "automatic");
+  CHECK(initial.at("email") == "2+bob@users.noreply.github.com");
+  CHECK(run("me author").find("even in an encrypted project") != std::string::npos);
+  CHECK(run("me author --help").find("me author choose") != std::string::npos);
+  CHECK(Json::parse(run("me author choose --json", "", 2)).at("ok") == false);
+  const auto original = git.head_oid();
+  run("me author choose", "pseudonym\n\n");
+  CHECK(credit() == initial);
+  run("me author choose", "pseudonym\nyes\n");
+  const auto alias = credit();
+  CHECK(alias.at("mode") == "pseudonym");
+  const auto email = alias.at("email").get<std::string>();
+  CHECK(email.ends_with("@holder.invalid"));
+  CHECK(git.head_oid() == original);
+  CHECK(me().at("identity_id").is_null());
+  run("me author link", "yes\n", 1);
+
+  // Before saving any card with this address, choose and confirm a person.
+  run("me choose", "new\nAlice Smith\nyes\n");
+  const auto alice = me();
+  const auto head = git.head_oid();
+  CHECK(credit() == alias);
+  const auto cancelled = run("me author link", "\n");
+  CHECK(cancelled.find("Alice Smith") != std::string::npos);
+  CHECK(
+      cancelled.find("past and future commits by Contributor <" + email + ">") != std::string::npos
+  );
+  CHECK(git.head_oid() == head);
+  CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
+  run("me author link", "yes\n");
+  const auto linked = git.head_oid();
+  REQUIRE(linked != head);
+  const auto group = api(Verb::get, "/git-contributors", Json::object()).at("items").at(0);
+  CHECK(group.at("identity_id") == alice.at("identity_id"));
+  CHECK(group.at("authors").at(0).at("email") == email);
+  CHECK(run("me author link", "yes\n").find("already linked") != std::string::npos);
+
+  run("me author choose", "custom\nA. Smith\nalice@example.org\nyes\n");
+  CHECK(credit().at("email") == "alice@example.org");
+  run("me author choose", "anonymous\nyes\n");
+  CHECK(credit().at("email") == "holder@localhost");
+  CHECK(run("me author link", "yes\n", 1).find("cannot be linked") != std::string::npos);
+  run("me author choose", "reuse\n1\nyes\n");
+  CHECK(credit().at("email") == email);
+  run("me author choose", "github\nyes\n");
+  CHECK(credit().at("source") == "github");
+  CHECK(git.head_oid() == linked);
+  CHECK(me() == alice);
+  CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").size() == 1);
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
     "holderctl me keeps the private choice separate from a shared Git link",
     "[holderctl][history][identities]"
 ) {
@@ -2380,6 +2440,219 @@ TEST_CASE_METHOD(
     CHECK(run("me link", "1\nyes\n", 1).find("fallback") != std::string::npos);
     CHECK(api(Verb::get, "/git-authors/claims", Json::object()).at("items").empty());
   }
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
+    "holderctl contributors reviews several addresses without changing the reviewer",
+    "[holderctl][history][identities]"
+) {
+  const auto first = git.head_oid().value();
+  {
+    holder::git::CommitAuthorScope later([](const std::string&) {
+      return holder::git::CommitAuthor{"Robert", "work@example.org"};
+    });
+    git.commit("New address");
+  }
+  const auto later = git.head_oid().value();
+  const auto credit = [&] {
+    return Json::parse(run("me author --json")).at("data");
+  };
+  run("me author choose", "custom\nAlice\nalice@example.org\nyes\n");
+  run("me choose", "new\nAlice\nyes\n");
+  const auto mine = me();
+  const auto future = credit();
+  const auto alice = mine.at("identity_id").get<std::string>();
+  const auto head = git.head_oid();
+  const auto review = "contributors review " + first + " " + later;
+  const auto link = "contributors link " + first + " " + later + " --as-me --source-card " + card;
+  const auto read = [&] {
+    return Json::parse(run(review + " --json")).at("data").at("authors");
+  };
+  const auto preview = Json::parse(run(link + " --new --json")).at("data");
+  CHECK(preview.at("proposal").at("new_name") == "B. Jones");
+  CHECK(preview.at("proposal").at("asserted_by") == alice);
+  CHECK(preview.at("authors").size() == 2);
+  CHECK(read()[0].at("commits")[0].at("attribution").at("state") == "unknown");
+  CHECK(run(link, "new\n\n").find("preferred name B. Jones") != std::string::npos);
+  CHECK(git.head_oid() == head);
+  CHECK(api(Verb::get, "/identities", Json::object()).at("items").size() == 1);
+  run(link, "new\nyes\n");
+  const auto rows = read();
+  const auto bob = rows[0].at("claims")[0].at("subject").at("object_id");
+  REQUIRE(bob != alice);
+  for (const auto& row : rows) {
+    REQUIRE(row.at("claims").size() == 1);
+    const auto& claim = row.at("claims")[0];
+    CHECK(claim.at("asserted_by") == alice);
+    CHECK(claim.at("source").at("object_id") == card);
+    CHECK(row.at("commits")[0].at("attribution").at("identity_id") == bob);
+  }
+  const auto printed = run(review);
+  CHECK(printed.find("Source card  " + card) != std::string::npos);
+  CHECK(printed.find("2+bob@users.noreply.github.com") != std::string::npos);
+  CHECK(printed.find("work@example.org") != std::string::npos);
+  CHECK(printed.find(alice) != std::string::npos);
+  CHECK(printed.find(first) != std::string::npos);
+  CHECK(me() == mine);
+  CHECK(credit() == future);
+  CHECK(run("history " + card).find("B. Jones") != std::string::npos);
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
+    "holderctl contributors previews a handover, disagreement, correction and withdrawal",
+    "[holderctl][history][identities]"
+) {
+  const auto oid = git.head_oid().value();
+  const auto review = "contributors review " + oid;
+  const auto read = [&] {
+    return Json::parse(run(review + " --json")).at("data").at("authors")[0];
+  };
+  const auto time = read().at("commits")[0].at("authored_at").get<long long>();
+  const auto boundary = std::to_string(time);
+  run("me author choose", "anonymous\nyes\n");
+  run("me choose", "new\nJones\nyes\n");
+  const auto bob = me().at("identity_id").get<std::string>();
+  run("me choose", "new\nJones\nyes\n");
+  const auto carol = me().at("identity_id").get<std::string>();
+  const auto fallback = git.head_oid().value();
+  const auto link = "contributors link " + oid;
+  const auto menu = run(link, "\n");
+  CHECK(menu.find(bob) != std::string::npos);
+  CHECK(menu.find(carol) != std::string::npos);
+  run("contributors link " + fallback + " --person " + bob, "yes\n", 1);
+  run(link + " --from 10 --until 10 --person " + bob, "yes\n", 1);
+  run(link + " --person " + bob + " --new", "yes\n", 2);
+  run(link + " --person " + bob + " --until 2024-12-01", "yes\n", 1);
+  run("contributors review bad", "", 1);
+  CHECK(git.head_oid() == fallback);
+
+  const auto former = link + " --person " + bob + " --until " + boundary;
+  const auto next = link + " --person " + carol + " --from " + boundary;
+  const auto preview = [&](const std::string& cmd) {
+    return Json::parse(run(cmd + " --json")).at("data");
+  };
+  CHECK(preview(former).at("authors")[0].at("affected_count") == 0);
+  run(former, "yes\n");
+  CHECK(preview(next).at("disagreement") == false);
+  CHECK(preview(next).at("authors")[0].at("affected_count") == 1);
+  run(next, "yes\n");
+  const auto who = [&] {
+    return read().at("commits")[0].at("attribution");
+  };
+  CHECK(who().at("identity_id") == carol);
+
+  const auto overlap = link + " --person " + bob + " --from " + boundary + " --until " +
+                       std::to_string(time + 1);
+  const auto prior = git.head_oid();
+  CHECK(preview(overlap).at("disagreement") == true);
+  CHECK(run(overlap, "yes\n").find("Disagreement") != std::string::npos);
+  CHECK(git.head_oid() == prior);
+  run(overlap, "overlap\n");
+  CHECK(who().at("state") == "ambiguous");
+  CHECK(run(review).find("ambiguous") != std::string::npos);
+  const auto claims = read().at("claims");
+  const auto disputed = std::ranges::find_if(claims, [&](const Json& item) {
+    return item.at("subject").at("object_id") == bob && item.at("validity").at("kind") == "from";
+  });
+  REQUIRE(disputed != claims.end());
+  const auto mistake = disputed->at("claim_id").get<std::string>();
+  const auto correct = "contributors correct " + mistake + " --person " + carol;
+  CHECK(preview(correct).at("proposal").at("validity") == disputed->at("validity"));
+  run(correct, "yes\n");
+  CHECK(who().at("identity_id") == carol);
+  const auto original = Json::parse(run("contributors claim " + mistake + " --json")).at("data");
+  CHECK(original.at("withdrawn") == true);
+  CHECK(original.at("subject").at("object_id") == bob);
+  run(correct, "yes\n", 1);
+  const auto live = read().at("claims");
+  const auto replacement = std::ranges::find_if(live, [&](const Json& item) {
+    return item.at("corrects") == mistake;
+  });
+  REQUIRE(replacement != live.end());
+  const auto fixed = replacement->at("claim_id").get<std::string>();
+  CHECK(run("contributors claim " + fixed).find("Corrects " + mistake) != std::string::npos);
+  run("contributors withdraw " + fixed, "yes\n");
+  CHECK(who().at("identity_id") == carol);
+  CHECK(who().at("claim_ids").size() == 1);
+  CHECK(me().at("identity_id") == carol);
+}
+
+TEST_CASE_METHOD(
+    HolderCtlPeople,
+    "holderctl contributors combines history pages and filters by project identity",
+    "[holderctl][history][identities]"
+) {
+  CHECK(run("contributors --help").find("--all") != std::string::npos);
+  CHECK(Json::parse(run("contributors --json --all --limit 1", "", 2)).at("ok") == false);
+  CHECK(run("contributors").find("Unidentified author") != std::string::npos);
+  const auto first = git.head_oid().value();
+  run("me choose", "new\nRobert Jones\nyes\n");
+  const auto bob = me().at("identity_id").get<std::string>();
+  run("me link", "1\nyes\n");
+  {
+    holder::git::CommitAuthorScope later([](const std::string&) {
+      return holder::git::CommitAuthor{"Robert", "work@example.org"};
+    });
+    git.commit("New address");
+    run("me link", "1\nyes\n");
+    // The new pair spans the page boundary. The original pair is only on the last page.
+    for (int i = 0; i < 201; ++i)
+      git.commit("Another save");
+  }
+  {
+    holder::git::CommitAuthorScope anonymous([](const std::string&) {
+      return holder::git::CommitAuthor{"Holder", "holder@localhost"};
+    });
+    git.commit("Anonymous save");
+  }
+  const auto head = git.head_oid();
+  const auto partial = run("contributors --limit 1");
+  CHECK(partial.find("this page only") != std::string::npos);
+  CHECK(partial.find("Anonymous saves") != std::string::npos);
+  const auto page = Json::parse(run("contributors --json")).at("data");
+  REQUIRE(page.at("next_cursor").is_string());
+  const auto more = Json::parse(run("contributors --json --cursor " +
+                                    page.at("next_cursor").get<std::string>()))
+                        .at("data");
+  CHECK(more.at("next_cursor").is_null());
+
+  const auto full = Json::parse(run("contributors --all --json")).at("data");
+  CHECK(full.at("next_cursor").is_null());
+  const auto& groups = full.at("items");
+  REQUIRE(groups.size() == 2);
+  CHECK(groups[0].at("state") == "fallback");
+  CHECK(groups[0].at("commit_count") == 1);
+  const auto& person = groups[1];
+  CHECK(person.at("identity_id") == bob);
+  CHECK(person.at("display_name") == "Robert Jones");
+  CHECK(
+      person.at("commit_count") == page.at("items")[1].at("commit_count").get<int>() +
+                                       more.at("items")[0].at("commit_count").get<int>()
+  );
+  const auto& pairs = person.at("authors");
+  REQUIRE(pairs.size() == 2);
+  CHECK(pairs[0].at("email") == "work@example.org");
+  CHECK(pairs[0].at("commit_count") == 203);
+  CHECK(pairs[1].at("email") == "2+bob@users.noreply.github.com");
+  const auto printed = run("contributors --all");
+  CHECK(printed.find("Robert Jones  " + bob) != std::string::npos);
+  CHECK(printed.find("this page only") == std::string::npos);
+  CHECK(printed.find("work@example.org") != std::string::npos);
+
+  const auto query = "history --person " + bob;
+  const auto skipped = Json::parse(run(query + " --limit 1 --json")).at("data");
+  CHECK(skipped.at("activities").empty());
+  REQUIRE(skipped.at("next_cursor").is_string());
+  const auto next = run(
+      query + " --limit 1 --cursor " + skipped.at("next_cursor").get<std::string>()
+  );
+  CHECK(next.find("Robert Jones") != std::string::npos);
+  const auto cards_page = Json::parse(run(query + " --kind card --json")).at("data");
+  REQUIRE(cards_page.at("activities").size() == 1);
+  CHECK(cards_page.at("activities")[0].at("oid") == first);
+  CHECK(git.head_oid() == head);
 }
 
 TEST_CASE_METHOD(

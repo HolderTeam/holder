@@ -110,6 +110,8 @@ class GitHubContributor(Record):
     """Their username now."""
     owner: bool
     """Whether they own the repository, so can't be removed."""
+    can_push: bool | None
+    """Whether GitHub reports push permission, or null when the listing omits it."""
 
 
 class GitHubInvitation(Record):
@@ -121,15 +123,22 @@ class GitHubInvitation(Record):
     """Who was invited."""
     expired: bool
     """Whether it can't be accepted any more. Inviting them again replaces it."""
+    account_id: Int64 | None
+    """The invitee's stable account ID when GitHub supplies it, distinct from the invitation ID."""
 
 
 class GitHubContributors(Record):
     """Who can work on a project's repository."""
 
+    repository: str
+    """The GitHub repository checked for this response, as owner/repo."""
     members: list[GitHubContributor]
     """The repository's own collaborators, the owner first. Not those with access through an organization."""
     invitations: list[GitHubInvitation]
     """Invitations not accepted yet."""
+    devices: list[DeviceKeyOwner]
+    """Current repository deploy keys titled by Holder for a particular GitHub account.
+    This records an approval. It does not show whether the device has synced."""
     devices_still_syncing: list[DeviceKeyOwner]
     """Devices with keys of their own, which can still sync although their person can't push any more. Removing that
     person stops them."""

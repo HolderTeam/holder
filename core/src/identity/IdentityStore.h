@@ -46,6 +46,23 @@ struct GitAuthorMatch {
   std::vector<std::string> claim_ids;
 };
 
+struct ReviewedAuthor {
+  std::string name;
+  std::string email;
+  std::vector<std::string> expected_claim_ids;
+};
+
+struct AuthorReview {
+  std::string expected_head_oid;
+  std::vector<ReviewedAuthor> authors;
+  std::optional<std::string> previous_claim_id;
+  std::optional<std::string> identity_id;
+  std::optional<std::string> new_name;
+  std::optional<std::variant<model::ClaimFrom, model::ClaimUntil>> validity;
+  std::optional<std::string> asserted_by;
+  std::optional<model::ClaimReference> source;
+};
+
 struct ResourceCredit {
   std::string field;
   int index;
@@ -158,14 +175,31 @@ class IdentityStore {
   );
   // Assign an ID and check new references under the same project lock as the write.
   model::Claim add_claim(model::Claim claim);
+  git::SaveAuthor save_author(
+      const std::string& project_id,
+      std::optional<git::AuthorMode> preview,
+      const std::optional<git::AuthorChoice>& change = std::nullopt
+  );
   git::GitHistoryPage git_authors(
       const std::string& project_id,
       const std::optional<std::string>& after,
       int limit
   );
+  // Recheck all evidence before writing any part of a confirmed review.
+  std::vector<model::Claim> apply_author_review(
+      const std::string& project_id,
+      const AuthorReview& review,
+      std::int64_t now
+  );
   std::vector<model::Claim> git_author_claims(
       const std::string& project_id,
       const std::optional<std::string>& identity_id,
+      const std::string& after,
+      int limit
+  );
+  std::vector<model::Claim> contributor_accounts(
+      const std::string& project_id,
+      std::int64_t as_of,
       const std::string& after,
       int limit
   );
@@ -181,6 +215,12 @@ class IdentityStore {
         std::int64_t authored_at
     );
     std::optional<std::string> preferred_name(const std::string& identity_id);
+    // Use the same project lock as resolve() while walking the commits it describes.
+    struct Observations {
+      std::optional<std::string> head_oid;
+      git::GitHistoryPage history;
+    };
+    Observations observations(const std::optional<std::string>& after, int limit) const;
 
    private:
     struct Impl;

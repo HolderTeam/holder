@@ -81,7 +81,103 @@ internal class HistoryLaneGutter : Gtk.DrawingArea {
     }
 }
 
+// Keep each request tied to the exact save that opened the window, even across refreshes.
+private class HistoryContributorWindow : Gtk.Window {
+    private Gtk.Box content = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+
+    public HistoryContributorWindow(Gtk.Window parent, IHistoryEvidenceApi api, string project_id,
+                                    HistoryAttribution match, string name, string email,
+                                    int64 authored_at, string oid) {
+        Object(transient_for: parent, modal: true, destroy_with_parent: true,
+               title: match.state == "ambiguous" ? "Competing claims" : "Contributor",
+               default_width: 460, default_height: 630);
+        set_titlebar(new Gtk.HeaderBar());
+        var keys = new Gtk.ShortcutController();
+        keys.add_shortcut(new Gtk.Shortcut(new Gtk.KeyvalTrigger(Gdk.Key.Escape, 0),
+                                           new Gtk.NamedAction("window.close")));
+        ((Gtk.Widget) this).add_controller(keys);
+        content.margin_top = content.margin_bottom = content.margin_start = content.margin_end = 18;
+        var scroll = new Gtk.ScrolledWindow() { hscrollbar_policy = Gtk.PolicyType.NEVER };
+        scroll.set_child(content);
+        set_child(scroll);
+        line("%s <%s>".printf(name, email), "heading");
+        line("Authored: " + HistoryPresenter.exact_time(authored_at));
+        line("Commit: " + oid, "caption");
+        load.begin(api, project_id, match, name, email, authored_at);
+    }
+
+    private Gtk.Label line(string text, string? style = null) {
+        var label = new Gtk.Label(text) {
+            xalign = 0.0f, selectable = true, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
+        };
+        if (style != null) label.add_css_class((!) style);
+        content.append(label);
+        return label;
+    }
+
+    private async void load(IHistoryEvidenceApi api, string project_id, HistoryAttribution match,
+                            string name, string email, int64 authored_at) {
+        var status = line("Loading evidence…", "dim-label");
+        HistoryAuthorEvidence evidence;
+        try {
+            evidence = yield api.history_author_evidence(project_id, name, email, authored_at);
+        } catch (Error e) {
+            status.label = "Evidence unavailable. Refresh History and try again.";
+            return;
+        }
+        if (evidence.state != match.state || evidence.identity_id != match.identity_id ||
+                evidence.claims.length == 0) {
+            status.label = "Attribution changed. Refresh History.";
+            return;
+        }
+        content.remove(status);
+        var shown = new Gee.HashSet<string>();
+        foreach (var person in evidence.claims) {
+            if (!shown.add(person.identity_id)) continue;
+            content.append(new Gtk.Separator(Gtk.Orientation.HORIZONTAL));
+            line(person.display_name.strip() == "" ? "Unnamed person" : person.display_name, "title-3");
+            line("Person: " + person.identity_id, "caption");
+            if (person.commit_count > 0) {
+                line("Commits: " + person.commit_count.to_string() +
+                     (evidence.partial_directory ? " in the latest 200" : " in this project"));
+                foreach (var author in person.authors) line(author);
+            }
+            foreach (var claim in evidence.claims) {
+                if (claim.identity_id == person.identity_id) show_claim(claim);
+            }
+        }
+    }
+
+    private void show_claim(HistoryAuthorClaim claim) {
+        line("Supporting claim", "heading");
+        line(claim.claim_id, "caption");
+        if (claim.valid_from != null) line("From: " + HistoryPresenter.exact_time((!) claim.valid_from));
+        if (claim.valid_until != null) line("Before: " + HistoryPresenter.exact_time((!) claim.valid_until));
+        if (claim.valid_from == null && claim.valid_until == null) line("All author times");
+        if (claim.asserted_by != "") line("Asserted by: " + claim.asserted_by);
+        if (claim.source != "") line("Source: " + claim.source);
+        if (claim.corrects != "") line("Corrects: " + claim.corrects);
+    }
+}
+
+// Recheck all loaded rows during layout. An older page can introduce a namesake.
+private class HistoryNames : Object {
+    private Gee.HashMap<string, string> owners = new Gee.HashMap<string, string>();
+
+    public void record(string label, HistoryAttribution? match) {
+        if (match == null || match.state != "resolved" || match.identity_id == "") return;
+        if (!owners.has_key(label)) owners[label] = match.identity_id;
+        else if (owners[label] != match.identity_id) owners[label] = "";
+    }
+
+    public string suffix(string label, HistoryAttribution? match) {
+        return match != null && match.state == "resolved" && match.identity_id != "" && owners[label] == ""
+            ? " · " + match.short_id() : "";
+    }
+}
+
 private class HistoryEntryRow : Gtk.ListBoxRow {
+    public Gtk.Label meta;
     public CardHistoryEntry entry { get; construct; }
     public signal void save_activated(CardHistorySave save);
     private HistoryLaneGutter lane_gutter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -100,7 +196,7 @@ private class HistoryEntryRow : Gtk.ListBoxRow {
         summary.add_css_class("heading");
         box.append(summary);
 
-        var meta = new Gtk.Label(HistoryPresenter.entry_meta(entry)) { xalign = 0.0f };
+        meta = new Gtk.Label(null) { xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR };
         meta.add_css_class("dim-label");
         meta.add_css_class("caption");
         box.append(meta);
@@ -108,7 +204,11 @@ private class HistoryEntryRow : Gtk.ListBoxRow {
             var saves = new Gtk.Expander(HistoryPresenter.saves_expander_label(entry.saves.length));
             var saves_box = new Gtk.Box(Gtk.Orientation.VERTICAL, 2);
             foreach (var save in entry.saves) {
-                var button = new Gtk.Button.with_label(HistoryPresenter.save_button_label(save));
+                var text = HistoryPresenter.save_button_label(save);
+                if (save.attribution != null || entry.attribution?.state == "mixed")
+                    text += " · " + HistoryPresenter.exact_credit(entry, save);
+                var button = new Gtk.Button.with_label(text);
+                ((Gtk.Label) button.get_child()).wrap = true;
                 button.add_css_class("flat");
                 button.set_halign(Gtk.Align.START);
                 button.clicked.connect(() => { save_activated(save); });
@@ -133,8 +233,13 @@ private class ProjectHistoryActivityRow : Gtk.ListBoxRow {
     public ProjectHistoryActivity activity { get; construct; }
     private HistoryLaneGutter lane_gutter; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
 
-    public ProjectHistoryActivityRow(ProjectHistoryActivity activity, Gtk.Widget content) {
+    public Gtk.Label meta;
+    public string description;
+
+    public ProjectHistoryActivityRow(ProjectHistoryActivity activity, Gtk.Widget content, Gtk.Label meta) {
         Object(activity: activity);
+        this.meta = meta;
+        description = meta.label;
         lane_gutter = new HistoryLaneGutter();
         var row_box = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 0);
         row_box.append(lane_gutter);
@@ -186,6 +291,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private Gtk.ToggleButton version_button; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label detail_title; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label detail_meta; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
+    private Gtk.Box contributor;
     private Gtk.Label git_oid_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label git_parents_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
     private Gtk.Label git_author_label; // LCOV_EXCL_LINE GCOVR_EXCL_LINE: field released only by the generated finalizer
@@ -422,6 +528,8 @@ public class HistoryToolView : Object, IToolShellAdapter {
         };
         detail_meta.add_css_class("dim-label");
         detail.append(detail_meta);
+        contributor = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+        detail.append(contributor);
 
         // They wrap, so the card can be narrow while panels are open beside it.
         var copy_actions = new Gtk.FlowBox() {
@@ -641,6 +749,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
                                             IHistoryApi history_api,
                                             uint serial) {
         var selected_oid = detail_card_id == card.card_id ? selected_detail_oid() : null;
+        bool exact_save = controller.detail_entry != null && ((!) controller.detail_entry).saves.length == 1;
         content_stack.set_visible_child_name("loading");
         var load = yield controller.load_card_page(
             history_api, project.project_id, card.card_id, serial
@@ -666,7 +775,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
         }
         // Keep the user's explicit choice only when this is the same row restored by a
         // background refresh. New selections use their context-sensitive default.
-        var match = HistoryPresenter.find_entry(page.entries, selected_oid);
+        var match = HistoryPresenter.find_entry(page.entries, selected_oid, exact_save);
         selecting_initial_row = true;
         timeline.select_row(timeline.get_row_at_index(match != null ? ((!) match).index : 0));
         selecting_initial_row = false;
@@ -760,6 +869,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private void update_timeline_lanes() {
         HistoryEntryRow[] rows = {};
         HistoryLaneNode[] nodes = {};
+        var names = new HistoryNames();
         var index = 0;
         while (true) {
             var row = timeline.get_row_at_index(index++);
@@ -767,6 +877,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
             var history_row = row as HistoryEntryRow;
             if (history_row != null) {
                 rows += history_row;
+                names.record(history_row.entry.author_label, history_row.entry.attribution);
                 nodes += new HistoryLaneNode(
                     history_row.entry.last_oid, history_row.entry.visible_parent_oids
                 );
@@ -774,6 +885,9 @@ public class HistoryToolView : Object, IToolShellAdapter {
         }
         var graph = HistoryLaneAssigner.compute(nodes, HistoryLaneParentRule.AS_GIVEN);
         for (int row_index = 0; row_index < rows.length; row_index++) {
+            var row = rows[row_index];
+            var item = row.entry;
+            row.meta.label = HistoryPresenter.entry_meta(item) + names.suffix(item.author_label, item.attribution);
             rows[row_index].update_lane(graph.layouts[row_index], graph.lane_count);
         }
     }
@@ -838,9 +952,43 @@ public class HistoryToolView : Object, IToolShellAdapter {
 
     private void update_git_details(CardHistoryEntry entry) {
         apply_git_details(HistoryPresenter.git_details(entry));
+        if (entry.saves.length == 0) return;
+        var last = entry.saves[entry.saves.length - 1];
+        if (entry.attribution?.state == "mixed") {
+            contributor.append(new Gtk.Label("Choose an exact save to inspect its contributor.") {
+                xalign = 0.0f, wrap = true
+            });
+            return;
+        }
+        append_contributor(contributor, last.attribution, entry.author_name,
+                           entry.author_email, last.authored_at, last.oid, entry.saves.length > 1);
+    }
+
+    private void append_contributor(Gtk.Box box, HistoryAttribution? match, string name,
+                                    string email, int64 authored_at, string oid, bool grouped = false) {
+        var project = selected_project();
+        var evidence_api = api as IHistoryEvidenceApi;
+        if (match == null || project == null || evidence_api == null ||
+                (match.state != "ambiguous" && (match.state != "resolved" || match.identity_id == ""))) return;
+        var text = match.state == "ambiguous" ? "Review competing claims" : "View contributor";
+        if (grouped) text += " for latest save";
+        var button = new Gtk.Button.with_label(text) { halign = Gtk.Align.START };
+        button.clicked.connect((source) => {
+            var parent = source.get_root() as Gtk.Window;
+            if (parent == null) return;
+            var window = new HistoryContributorWindow((!) parent, (!) evidence_api, ((!) project).project_id,
+                                                      (!) match, name, email, authored_at, oid);
+            // Dismiss the evidence if a refresh removes this save.
+            source.unmap.connect(window.destroy);
+            window.present();
+            // Otherwise the first line gets the focus, and all of it is selected.
+            window.set_focus(null);
+        });
+        box.append(button);
     }
 
     private void apply_git_details(HistoryGitDetails details) {
+        while (contributor.get_first_child() != null) contributor.remove(contributor.get_first_child());
         copy_as_card_button.set_sensitive(false);
         copy_text_button.set_sensitive(false);
         git_oid_label.set_text(details.oid_text);
@@ -1451,10 +1599,24 @@ public class HistoryToolView : Object, IToolShellAdapter {
             var title = new Gtk.Label(presentation.title) { xalign = 0.0f, wrap = true };
             title.add_css_class("heading");
             box.append(title);
-            var meta = new Gtk.Label(presentation.meta) { xalign = 0.0f, wrap = true };
+            var meta = new Gtk.Label(presentation.meta) {
+                xalign = 0.0f, wrap = true, wrap_mode = Pango.WrapMode.WORD_CHAR
+            };
             meta.add_css_class("dim-label");
             meta.add_css_class("caption");
             box.append(meta);
+            var details = new Gtk.Expander("Git details");
+            var info = new Gtk.Box(Gtk.Orientation.VERTICAL, 4);
+            var record = git_detail_label();
+            record.set_wrap_mode(Pango.WrapMode.WORD_CHAR);
+            record.set_text("Author: %s <%s>\nAuthored: %s\nCommit: %s".printf(
+                activity.author_name, activity.author_email,
+                HistoryPresenter.exact_time(activity.authored_at), activity.oid));
+            info.append(record);
+            append_contributor(info, activity.attribution, activity.author_name, activity.author_email,
+                               activity.authored_at, activity.oid);
+            details.set_child(info);
+            box.append(details);
             if (presentation.unknown_text != null) {
                 var unknown = new Gtk.Label((!) presentation.unknown_text) { xalign = 0.0f };
                 unknown.add_css_class("dim-label");
@@ -1501,7 +1663,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
                 affected.set_child(affected_box);
                 box.append(affected);
             }
-            var row = new ProjectHistoryActivityRow(activity, box);
+            var row = new ProjectHistoryActivityRow(activity, box, meta);
             project_timeline.append(row);
         }
         if (activities.length == 0 && project_timeline.get_first_child() == null) {
@@ -1517,6 +1679,7 @@ public class HistoryToolView : Object, IToolShellAdapter {
     private void update_project_timeline_lanes() {
         ProjectHistoryActivityRow[] rows = {};
         HistoryLaneNode[] nodes = {};
+        var names = new HistoryNames();
         var index = 0;
         while (true) {
             var row = project_timeline.get_row_at_index(index++);
@@ -1524,11 +1687,15 @@ public class HistoryToolView : Object, IToolShellAdapter {
             var activity_row = row as ProjectHistoryActivityRow;
             if (activity_row != null) {
                 rows += activity_row;
+                names.record(activity_row.activity.author_label, activity_row.activity.attribution);
                 nodes += new HistoryLaneNode(activity_row.activity.oid, activity_row.activity.parent_oids);
             }
         }
         var graph = HistoryLaneAssigner.compute(nodes, HistoryLaneParentRule.LISTED_ONLY);
         for (int row_index = 0; row_index < rows.length; row_index++) {
+            var row = rows[row_index];
+            var item = row.activity;
+            row.meta.label = row.description + names.suffix(item.author_label, item.attribution);
             rows[row_index].update_lane(graph.layouts[row_index], graph.lane_count);
         }
     }

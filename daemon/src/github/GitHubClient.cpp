@@ -268,7 +268,14 @@ std::vector<Account> GitHubClient::collaborators(const std::string& repository) 
         return send_ok(request);
       },
       repo_path(repository) + "/collaborators?affiliation=direct",
-      account_in
+      [](const json& item) {
+        auto account = account_in(item);
+        if (const auto permissions = item.find("permissions"); permissions != item.end() &&
+                                                               permissions->contains("push") &&
+                                                               permissions->at("push").is_boolean())
+          account.can_push = permissions->at("push").get<bool>();
+        return account;
+      }
   );
 }
 
@@ -321,8 +328,13 @@ std::vector<Invitation> GitHubClient::invitations(const std::string& repository)
         invitation.id = item.at("id").get<long long>();
         invitation.expired = item.value("expired", false);
         // Null for an invitation sent to an email address.
-        if (const auto invitee = item.find("invitee"); invitee != item.end() && !invitee->is_null())
+        if (const auto invitee = item.find("invitee");
+            invitee != item.end() && !invitee->is_null()) {
           invitation.login = invitee->at("login").get<std::string>();
+          if (const auto id = invitee->find("id");
+              id != invitee->end() && id->is_number_integer() && id->get<long long>() > 0)
+            invitation.account_id = id->get<long long>();
+        }
         return invitation;
       }
   );

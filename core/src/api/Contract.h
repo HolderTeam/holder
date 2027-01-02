@@ -940,6 +940,20 @@ struct MyIdentityChoice {
       identity_id; ///< An existing person in this project, or null to clear the choice.
 };
 
+/// Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit.
+enum class MyCommitAuthorChoiceMode { Automatic, Anonymous, Git, Github, Custom, Pseudonym };
+
+/// Confirm an exact preview or provide a custom pair. This never publishes an attribution claim.
+struct MyCommitAuthorChoice {
+  std::optional<std::string>
+      expected_revision; ///< Revision read before choosing. Null if no preference was saved.
+  MyCommitAuthorChoiceMode
+      mode; ///< Git and GitHub pin the previewed pair. Any later mismatch gives anonymous credit.
+  std::string name; ///< Exact Git name to accept.
+  std::string email; ///< Exact address to accept. Holder's fallback is reserved for anonymous or
+                     ///< automatic credit.
+};
+
 /// Select a display name only if the previous choice is still current.
 struct PreferredName {
   std::optional<std::string>
@@ -1040,6 +1054,38 @@ struct GitAuthorConfirmation {
   std::optional<ClaimReference> source; ///< Optional supporting evidence, such as a card or an
                                         ///< independently verified account claim.
   std::optional<std::string> asserted_by; ///< Who confirmed this association, if known.
+};
+
+/// One recorded author pair and all live claims seen during review, including other periods.
+struct ReviewedGitAuthor {
+  std::string name; ///< Exact name from list_git_authors.
+  std::string email; ///< Exact address from the same commit.
+  std::vector<std::string> expected_claim_ids; ///< All live git_author claim IDs for this pair in
+                                               ///< claim ID order, empty for an unlinked pair.
+};
+
+/// Correct and withdraw operate on one pair and require previous_claim_id.
+enum class GitAuthorReviewAction { Link, Correct, Withdraw };
+
+/// One confirmed review. Apply all links, any new person and any withdrawal together.
+struct GitAuthorReview {
+  GitAuthorReviewAction
+      action; ///< Correct and withdraw operate on one pair and require previous_claim_id.
+  std::string expected_head_oid; ///< Project HEAD from list_git_contributors when the affected
+                                 ///< commits were reviewed.
+  std::vector<ReviewedGitAuthor>
+      authors; ///< Distinct author pairs. A link can credit several pairs to the same person.
+  std::optional<std::string> previous_claim_id; ///< Withdraw this association. A replacement cites
+                                                ///< it in corrects and keeps the exact pair.
+  std::optional<std::string> identity_id; ///< Credit this existing project person. For a new person
+                                          ///< supply new_name instead.
+  std::optional<std::string>
+      new_name; ///< Create a person with this preferred name as part of the confirmed change.
+  std::optional<ClaimValidity>
+      validity; ///< Period for the new links, from an inclusive start to an exclusive end.
+  std::optional<std::string>
+      asserted_by; ///< Reviewer to cite on the new assertions, only with explicit consent.
+  std::optional<ClaimReference> source; ///< Optional evidence to cite on the new Git author claims.
 };
 
 /// Ask whether two existing records in this project describe the same person.
@@ -2554,6 +2600,35 @@ struct MyIdentity {
   bool available{}; ///< True when the chosen person is present here and can be cited in a claim.
 };
 
+/// The selected or previewed policy. Automatic follows the host account then Git settings.
+enum class MyCommitAuthorMode { Automatic, Anonymous, Git, Github, Custom, Pseudonym };
+
+/// Why this pair was selected. Unavailable and invalid use Holder's anonymous fallback.
+enum class MyCommitAuthorSource {
+  Host,
+  Git,
+  Github,
+  Custom,
+  Pseudonym,
+  Anonymous,
+  Unavailable,
+  Invalid
+};
+
+/// The Git author and committer for the next Holder save on this device, or a preview.
+struct MyCommitAuthor {
+  std::string project_id; ///< The project whose local Git checkout supplied the settings.
+  std::optional<std::string> revision; ///< Current private preference revision. Null until the
+                                       ///< first choice, even for previews.
+  MyCommitAuthorMode mode; ///< The selected or previewed policy. Automatic follows the host account
+                           ///< then Git settings.
+  MyCommitAuthorSource source; ///< Why this pair was selected. Unavailable and invalid use Holder's
+                               ///< anonymous fallback.
+  std::string name; ///< Name visible to everyone with Git history, even for encrypted projects.
+  std::string
+      email; ///< Address visible alongside the name. A no-reply address can identify an account.
+};
+
 /// A person a project refers to, whether or not they use Holder.
 struct Identity {
   std::string project_id; ///< The project that owns this Identity and scopes its references.
@@ -2678,6 +2753,50 @@ struct GitAuthorObservation {
                      ///< service login.
   long long authored_at{
   }; ///< Author time in Unix seconds. Use this time when resolving this observation.
+};
+
+/// One exact Git author pair in a contributor's share of this page.
+struct GitContributorAuthor {
+  std::string name; ///< Recorded Git name.
+  std::string email; ///< Recorded Git address.
+  long long commit_count{}; ///< Commits attributed to this group under this pair on this page.
+  std::string example_oid; ///< First commit seen for the pair in this group, in Git walk order.
+  long long example_authored_at{
+  }; ///< Use this author time with resolve_git_author to check the example.
+};
+
+/// Fallback and invalid authors are never assigned to people. Ambiguous means competing claims.
+enum class GitContributorState { Resolved, Ambiguous, Unknown, Fallback, Invalid };
+
+/// One project person or one unresolved pair with a particular attribution state.
+struct GitContributor {
+  GitContributorState state; ///< Fallback and invalid authors are never assigned to people.
+                             ///< Ambiguous means competing claims.
+  std::optional<std::string>
+      identity_id; ///< The project person for a resolved group. All other groups have no person.
+  std::optional<std::string>
+      display_name; ///< Current preferred name, if available. Names are never grouping keys.
+  long long commit_count{}; ///< Number of commits in this group on this page, including merges.
+  long long first_authored_at{}; ///< Earliest author time in this group on this page.
+  long long last_authored_at{}; ///< Latest author time in this group on this page.
+  std::vector<GitContributorAuthor>
+      authors; ///< Exact author pairs in order of first appearance in this group.
+};
+
+/// A bounded portion of the contributor directory, grouped after resolving individual commits.
+struct GitContributorPage {
+  std::optional<std::string>
+      head_oid; ///< Project HEAD for this walk, null for an empty repository.
+  std::vector<GitContributor>
+      items; ///< Groups in order of first appearance. A group may continue on another page.
+  std::optional<std::string>
+      next_cursor; ///< Resume at the same HEAD. Restart from the first page if the project changed.
+};
+
+/// The project records changed in the single review commit.
+struct GitAuthorReviewResult {
+  std::vector<Claim>
+      changes; ///< Withdrawn original, new preferred name and new associations, as applicable.
 };
 
 /// Resolved only for exactly one distinct Identity with applicable claims.
@@ -4573,6 +4692,30 @@ MyIdentity set_my_identity(
     const MyIdentityChoice& choice
 );
 
+enum class GetMyCommitAuthorPreview { Current, Automatic, Anonymous, Git, Github, Pseudonym };
+
+/// Show the next save's public Git fields privately, without changing any settings.
+/// Preview a different policy before choosing it. A pseudonym preview proposes a random
+/// address if this checkout has none. A custom choice supplies both fields directly.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable
+MyCommitAuthor get_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    GetMyCommitAuthorPreview preview
+);
+
+/// Choose future Git credit in this checkout only. No commit, shared claim or access change.
+/// A stale revision or changed preview is a conflict. Automatic may disclose a different
+/// name or address as accounts, remotes or Git configuration change.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable, Conflict
+MyCommitAuthor set_my_commit_author(
+    holder_context& context,
+    std::string project_id,
+    const MyCommitAuthorChoice& choice
+);
+
 /// Create an unnamed person in this project.
 /// Record names as known_as claims. People can share names and need no account.
 /// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked, Conflict
@@ -4713,6 +4856,20 @@ Page<GitAuthorObservation> list_git_authors(
     std::optional<std::string> cursor
 );
 
+/// Group a page of local commits by contributor, resolving every pair at its own author time.
+/// Walk from HEAD in the same order as list_git_authors. Combine pages by identity_id for resolved
+/// people and by state, name and email otherwise. Counts and date ranges cover this page only.
+/// @param limit Commits to examine before grouping.
+/// @param cursor Resume this project's contributor walk.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable
+GitContributorPage list_git_contributors(
+    holder_context& context,
+    std::string project_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
 /// Record the user's explicit Git author association. This creates a git_author text claim on the
 /// person. Use the exact name and email from list_git_authors. Both must be nonblank with no angle
 /// brackets or line breaks. Never infer consent or account ownership from an address. Use
@@ -4724,6 +4881,18 @@ Claim confirm_git_author(
     const GitAuthorConfirmation& confirmation
 );
 
+/// Apply a confirmed contributor review after checking HEAD and each pair's live evidence.
+/// Review commits with list_git_authors, resolve_git_author and list_git_author_claims.
+/// On conflict preview again. A correction can change the person or dates for the same pair.
+/// A withdrawal alone takes no new person, period, reviewer or source. No private choice changes.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked,
+/// HistoryUnavailable, Conflict
+GitAuthorReviewResult apply_git_author_review(
+    holder_context& context,
+    std::string project_id,
+    const GitAuthorReview& review
+);
+
 /// Inspect unwithdrawn Git author associations in claim ID order, including past and future
 /// periods.
 /// @param identity_id Only this person's associations.
@@ -4733,6 +4902,20 @@ Page<Claim> list_git_author_claims(
     holder_context& context,
     std::string project_id,
     std::optional<std::string> identity_id,
+    std::int32_t limit,
+    std::optional<std::string> cursor
+);
+
+/// List explicit account claims about people in this project, in claim ID order.
+/// Only unwithdrawn account values applicable at as_of. These associations confer no access and
+/// establish no authorship. Compare account IDs only within their service and host.
+/// @param as_of When the association must apply, in Unix seconds.
+/// @param cursor Continue the same project and time.
+/// @throws NotFound, KeyringUnavailable, KeyMissing, DataCorrupted, RepositoryLocked
+Page<Claim> list_contributor_accounts(
+    holder_context& context,
+    std::string project_id,
+    long long as_of,
     std::int32_t limit,
     std::optional<std::string> cursor
 );

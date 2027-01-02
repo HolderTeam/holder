@@ -46,6 +46,7 @@ int main(int argc, char* argv[]) {
     if (command == "search") return holder::cli::command_search(paths, argc, argv);
     if (command == "card") return holder::cli::command_card(paths, argc, argv);
     if (command == "briefing") return holder::cli::command_briefing(paths, argc, argv);
+    if (command == "contributors") return holder::cli::command_contributors(paths, argc, argv);
     if (command == "me") return holder::cli::command_me(paths, argc, argv);
     if (command == "history") return holder::cli::command_history(paths, argc, argv);
     if (command == "milestones") return holder::cli::command_milestones(paths, argc, argv);

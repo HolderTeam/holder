@@ -48,6 +48,7 @@ Look for these when you read a PR. Each has happened in Holder.
 | A long name in a folder's name, or a deep temporary folder | A path has 260 characters at most, and Git needs some for itself: `path too long`. A test can pass or fail by the number of digits in its process ID, so count the characters rather than run it again. |
 | A file's own hash compared with Git's | Git for Windows writes `\r\n` to disk and stores `\n`, so an untouched card looks changed. |
 | A test that compares a program's output with `\n` | The output has `\r\n`. |
+| A test that compares a card of several lines after a sync | The same, as Git checks files out with `\r\n` when `core.autocrlf` is on, as on GitHub's Windows computers. [Try it on any computer](#windows-line-endings-on-any-computer). |
 | Replacing, renaming or deleting a file that something else may have open, such as another thread, Git or a virus scanner | `Access is denied`, now and then. It needs a few more tries for a moment, and the temporary file has to go if it still fails. |
 | The daemon starts a program | The daemon has no console, so Windows opens a black window for one, and somebody will close it. It needs `CREATE_NO_WINDOW`. |
 | Something must end together with Holder | Ending a program leaves those it started running. That takes a job object. Try both closing Holder and killing it. |
@@ -56,6 +57,15 @@ Look for these when you read a PR. Each has happened in Holder.
 | A large generated file, or a test that includes one | `C1128`, only in a debug build, so GitHub may be green. That file needs `/bigobj`. |
 | `const Json& body = Json::object()` as a default in a lambda | MSVC refuses it (`C2062`); GCC and Clang don't. |
 | A window that must come to the front | Windows decides who may do that. Tests can't tell: somebody has to look, with another window covering it, maximised, and once with Holder minimised. |
+
+### Windows line endings on any computer
+
+On Linux or a Mac, after `./test.sh core`:
+
+```sh
+mkdir -p /tmp/crlf && printf '[core]\n\tautocrlf = true\n' > /tmp/crlf/.gitconfig
+HOME=/tmp/crlf ~/.cache/holder-review/tree/build-core/tests/holder_core_tests "[restored-home]"
+```
 
 ## When a test fails here
 
