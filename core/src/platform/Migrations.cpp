@@ -665,6 +665,47 @@ UPDATE schema_version SET version = 27 WHERE version = 26;
   tx.commit();
 }
 
+// Conversations are cards now. What this device kept about runs in the old ones is dropped.
+void migrate_v27_to_v28(Db& db) {
+  Tx tx(db);
+  db.exec(R"SQL(
+DROP TABLE IF EXISTS ai_runs;
+DROP TABLE IF EXISTS ai_thread_compaction_state;
+CREATE TABLE IF NOT EXISTS ai_runs (
+  run_id       TEXT PRIMARY KEY,
+  project_id   TEXT NULL,
+  thread_id    TEXT NULL,
+  message_id   TEXT NULL,
+  mode         TEXT NOT NULL,
+  prompt       TEXT NOT NULL,
+  context_json TEXT NULL,
+  router_model TEXT NULL,
+  ranked_json  TEXT NULL,
+  policy_trace_json TEXT NULL,
+  chosen_model TEXT NULL,
+  status       TEXT NOT NULL,
+  error        TEXT NULL,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  FOREIGN KEY(project_id) REFERENCES projects(project_id) ON DELETE SET NULL,
+  FOREIGN KEY(thread_id)  REFERENCES cards(card_id) ON DELETE SET NULL,
+  FOREIGN KEY(message_id) REFERENCES cards(card_id) ON DELETE SET NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ai_runs_project_time ON ai_runs(project_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_ai_runs_thread_time ON ai_runs(thread_id, created_at);
+CREATE TABLE IF NOT EXISTS ai_thread_compaction_state (
+  thread_id                  TEXT PRIMARY KEY,
+  rolling_summary            TEXT NULL,
+  pinned_facts_json          TEXT NULL,
+  last_compacted_message_id  TEXT NULL,
+  updated_at                 INTEGER NOT NULL,
+  FOREIGN KEY(thread_id) REFERENCES cards(card_id) ON DELETE CASCADE
+);
+UPDATE schema_version SET version = 28 WHERE version = 27;
+)SQL");
+  tx.commit();
+}
+
 } // namespace
 
 std::string Migrations::read_file(const std::filesystem::path& p) {
@@ -841,6 +882,11 @@ bool Migrations::migrate_to_latest(Db& db) {
     case 26:
       migrate_v26_to_v27(db);
       version = 27;
+      migrated = true;
+      break;
+    case 27:
+      migrate_v27_to_v28(db);
+      version = 28;
       migrated = true;
       break;
     default:

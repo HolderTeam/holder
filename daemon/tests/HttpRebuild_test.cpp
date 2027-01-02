@@ -40,6 +40,13 @@ TEST_CASE("HTTP rebuild repopulates DB from files", "[http]") {
   const auto card_raw = holder::core::render_card_front_matter(card, {}, {}, {}) + card_content;
   write_text(root / card.rel_path, card_raw);
 
+  auto chat = card;
+  chat.card_id = "33333333-3333-4333-8333-333333333333";
+  chat.title = "Rebuilt chat";
+  chat.rel_path = holder::core::card_rel_path(chat.card_id);
+  chat.card_type = "thread";
+  write_text(root / chat.rel_path, holder::core::render_card_front_matter(chat, {}, {}, {}));
+
   holder::model::AiMessage msg;
   msg.message_id = "22222222-2222-2222-2222-222222222222";
   msg.thread_id = "thread-1";
@@ -77,7 +84,7 @@ TEST_CASE("HTTP rebuild repopulates DB from files", "[http]") {
       boost::beast::http::status::ok
   );
   REQUIRE(rebuild["ok"] == true);
-  REQUIRE(rebuild["data"]["cards"] == 1);
+  REQUIRE(rebuild["data"]["cards"] == 2);
   REQUIRE(rebuild["data"]["ai_messages"] == 1);
   REQUIRE(rebuild["data"]["ai_threads"] == 1);
 
@@ -102,6 +109,7 @@ TEST_CASE("HTTP rebuild repopulates DB from files", "[http]") {
       boost::beast::http::status::ok
   );
   REQUIRE(threads["data"].size() == 1);
+  REQUIRE(threads["data"][0]["title"] == "Rebuilt chat");
 
   auto messages = holder::test::http_json_request(
       bound.bind,

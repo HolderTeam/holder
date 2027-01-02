@@ -169,10 +169,10 @@ public class AiThreadSummary : Object {
 }
 
 public class AiMessage : Object {
+    // The AI card the prompt or reply is from.
     public string message_id { get; construct; }
     public string thread_id { get; construct; }
     public string role { get; construct; }
-    public string source { get; construct; }
     public string? provider { get; construct; }
     public string? model { get; construct; }
     public string content { get; construct; }
@@ -185,7 +185,6 @@ public class AiMessage : Object {
     public AiMessage(string message_id,
                      string thread_id,
                      string role,
-                     string source,
                      string? provider,
                      string? model,
                      string content,
@@ -196,7 +195,6 @@ public class AiMessage : Object {
             message_id: message_id,
             thread_id: thread_id,
             role: role,
-            source: source,
             provider: provider,
             model: model,
             content: content,

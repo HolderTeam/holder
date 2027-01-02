@@ -1,8 +1,7 @@
 #include "api/AiCardReview.h"
 
-#include "ai/AiMessageRepo.h"
 #include "ai/AiRunRepo.h"
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "ai/TitleText.h"
 #include "api/CardAccess.h"
 #include "api/McpCreation.h"
@@ -57,7 +56,7 @@ std::string reviewed_assistant(
     const std::string& metadata,
     const char* unavailable
 ) {
-  const auto thread = ai::AiThreadRepo(db).get(thread_id);
+  const auto thread = ai::find_conversation(db, thread_id);
   const auto run = ai::AiRunRepo(db).get(run_id);
   if (!thread || thread->project_id != project || !run || run->project_id != project ||
       run->thread_id != thread_id || run->status != "completed" || !run->message_id ||
@@ -65,9 +64,9 @@ std::string reviewed_assistant(
     throw std::invalid_argument(
         unavailable ? unavailable : "Select the original project and completed draft conversation."
     );
-  const auto message = ai::AiMessageRepo(db, fts).get(*run->message_id);
-  if (!message || message->thread_id != thread_id || message->role != "assistant" ||
-      message->deleted_at || message->meta_json != metadata)
+  const auto message = ai::find_exchange(db, *run->message_id);
+  if (!message || message->card.parent_card_id != thread_id ||
+      message->prompted.proposal != metadata)
     throw std::invalid_argument(
         unavailable ? unavailable : "The completed draft reply is unavailable."
     );

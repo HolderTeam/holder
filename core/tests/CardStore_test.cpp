@@ -3232,6 +3232,44 @@ TEST_CASE("A conversation keeps its cards together and hides no plain card", "[c
   }
 }
 
+TEST_CASE("Deleting a conversation for good takes its replies and summary", "[card][card-types]") {
+  TagFixture f("Body");
+  const std::string chat = "0c000000-0000-4000-8000-000000000001";
+  const std::string reply = "0c000000-0000-4000-8000-000000000002";
+  const auto make = [&](const std::string& id, const char* type, std::optional<std::string> parent
+                    ) {
+    holder::model::Card card;
+    card.card_id = id;
+    card.project_id = "proj-1";
+    card.title = "Chat";
+    card.created_at = card.updated_at = 1;
+    card.card_type = type;
+    card.parent_card_id = std::move(parent);
+    f.store.create(card, "Text");
+  };
+  make(chat, "thread", std::nullopt);
+  make(reply, "ai", chat);
+  const auto project = holder::project::ProjectRepo(f.db).get("proj-1");
+  REQUIRE(project);
+  const std::filesystem::path root = project->root_path;
+  const auto state = root / holder::core::thread_state_rel_path(chat);
+  std::filesystem::create_directories(state.parent_path());
+  std::ofstream(state) << "{}";
+  const auto trashed_reply = root / holder::core::card_trash_rel_path(reply);
+
+  f.store.trash(chat, 2);
+  REQUIRE(std::filesystem::exists(trashed_reply));
+  REQUIRE(std::filesystem::exists(state));
+  SECTION("on its own") { f.store.hard_delete(chat); }
+  SECTION("with the rest of the trash") { f.store.empty_trash("proj-1"); }
+
+  CHECK_FALSE(f.store.get(chat));
+  CHECK_FALSE(f.store.get(reply));
+  CHECK_FALSE(std::filesystem::exists(trashed_reply));
+  CHECK_FALSE(std::filesystem::exists(state));
+  CHECK(f.store.get(kTagged));
+}
+
 TEST_CASE("An AI card is saved with its prompt and gets its reply later", "[card][card-types]") {
   TagFixture f("Body");
   holder::model::Card card;

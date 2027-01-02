@@ -1017,7 +1017,7 @@ public class MainControllerFakeApi : Object, HolderLinux.IHolderApi, HolderLinux
         return threads;
     }
 
-    public virtual async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public virtual async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
         list_ai_messages_calls++;
         return new Gee.ArrayList<HolderLinux.AiMessage>();
     }

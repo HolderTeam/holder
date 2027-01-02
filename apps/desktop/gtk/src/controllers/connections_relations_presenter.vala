@@ -106,12 +106,15 @@ public class ConnectionsRelationsPresenter : Object {
             var targets = new Gee.ArrayList<string>();
             foreach (var link in group.links) {
                 var target_id = outgoing ? link.to_card_id : link.from_card_id;
-                if ((outgoing ? link.to_type : "card") == "card") {
+                var label = (link.label ?? "").strip();
+                if (outgoing && link.to_type == "card" && label.length > 0 && !is_listed(target_id, cards)) {
+                    // Such as an Assistant reply, which isn't among the cards the app shows.
+                    targets.add(Markup.escape_text(label));
+                } else if ((outgoing ? link.to_type : "card") == "card") {
                     targets.add(controller.link_markup("card", target_id, controller.title_for_card_id(target_id, cards)));
                 } else if (link.to_type == "ai_message") {
-                    var source = (link.label ?? "").strip();
                     targets.add(Markup.escape_text(
-                        source.length > 0 ? "Assistant reply (%s)".printf(source) : "Assistant reply"
+                        label.length > 0 ? "Assistant reply (%s)".printf(label) : "Assistant reply"
                     ));
                 } else {
                     targets.add(Markup.escape_text(target_id));
@@ -138,6 +141,13 @@ public class ConnectionsRelationsPresenter : Object {
             }
         }
         return join_parts("\n", links);
+    }
+
+    private static bool is_listed(string card_id, Gee.List<CardSummary> cards) {
+        foreach (var card in cards) {
+            if (card.card_id == card_id) return true;
+        }
+        return false;
     }
 
     private static string join_parts(string separator, Gee.List<string> parts) {

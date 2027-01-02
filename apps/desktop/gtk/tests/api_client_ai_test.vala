@@ -294,17 +294,21 @@ private void test_list_ai_runners_parses_response() {
     assert(transport.last_uri.contains("/ai/runners"));
 }
 
-private void test_list_ai_messages_parses_response() {
+private void test_list_ai_messages_reads_every_page_of_ai_cards() {
     var transport = new FakeApiHttpTransport();
     transport.enqueue_read(
         200,
-        "{\"ok\":true,\"data\":[{\"message_id\":\"m1\",\"thread_id\":\"t1\",\"role\":\"assistant\",\"source\":\"cloud\",\"provider\":\"openai\",\"model\":\"gpt-5.4\",\"content\":\"answer\",\"created_at\":1}]}"
+        "{\"ok\":true,\"data\":{\"items\":[{\"card_id\":\"c1\",\"content\":\"answer\",\"created_at\":1,\"prompted\":{\"prompt\":\"ask\",\"provider\":\"openai\",\"model\":\"gpt-5.4\",\"outcome\":\"answered\",\"failure\":null}}],\"next_cursor\":\"more\"}}"
+    );
+    transport.enqueue_read(
+        200,
+        "{\"ok\":true,\"data\":{\"items\":[{\"card_id\":\"c2\",\"content\":\"\",\"created_at\":2,\"prompted\":{\"prompt\":\"again\",\"provider\":null,\"model\":null,\"outcome\":null,\"failure\":null}}],\"next_cursor\":null}}"
     );
     var client = make_client(transport);
 
     bool done = false;
     Gee.ArrayList<HolderLinux.AiMessage>? messages = null;
-    client.list_ai_messages.begin("t1", (obj, res) => {
+    client.list_ai_messages.begin("p 1", "t1", (obj, res) => {
         try {
             messages = client.list_ai_messages.end(res);
         } catch (Error e) {
@@ -315,12 +319,17 @@ private void test_list_ai_messages_parses_response() {
 
     assert(wait_for_condition(() => done));
     assert(messages != null);
-    assert(messages.size == 1);
-    assert(messages[0].message_id == "m1");
-    assert(messages[0].provider == "openai");
-    assert(messages[0].model == "gpt-5.4");
-    assert(transport.last_uri.contains("/ai/messages"));
-    assert(transport.last_uri.contains("thread_id=t1"));
+    assert(messages.size == 3);
+    assert(messages[0].role == "user" && messages[0].content == "ask");
+    assert(messages[1].role == "assistant" && messages[1].content == "answer");
+    assert(messages[1].message_id == "c1");
+    assert(messages[1].provider == "openai");
+    assert(messages[1].model == "gpt-5.4");
+    assert(messages[2].role == "user" && messages[2].content == "again");
+    assert(transport.last_uri.contains("/projects/p%201/cards"));
+    foreach (var part in new string[] {
+        "parent=t1", "card_type=ai", "include_content=true", "order=sort_key_asc", "cursor=more"
+    }) assert(transport.last_uri.contains(part));
 }
 
 private void test_runtime_provider_and_local_model_config_endpoints() {
@@ -729,8 +738,8 @@ public static int main(string[] args) {
                   test_list_ai_provider_catalog_parses_unwrapped_response);
     Test.add_func("/api_client_ai/list_ai_runners_parses_response",
                   test_list_ai_runners_parses_response);
-    Test.add_func("/api_client_ai/list_ai_messages_parses_response",
-                  test_list_ai_messages_parses_response);
+    Test.add_func("/api_client_ai/list_ai_messages_reads_every_page_of_ai_cards",
+                  test_list_ai_messages_reads_every_page_of_ai_cards);
     Test.add_func("/api_client_ai/runtime_provider_and_local_model_config_endpoints",
                   test_runtime_provider_and_local_model_config_endpoints);
     Test.add_func("/api_client_ai/set_ai_local_model_config_serializes_null_and_string_fields",

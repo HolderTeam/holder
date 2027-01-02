@@ -83,6 +83,7 @@ def test_cards_carry_their_type_and_prompt(native, tmp_path):
             "model": "gpt",
             "outcome": None,
             "failure": None,
+            "proposal": None,
         }
     finally:
         context.close()

@@ -152,7 +152,9 @@ public class AiRunController : Object {
         transcript_loading = true;
         failed_run_output = null;
         try {
-            var messages = yield main_controller.list_ai_messages(current_thread.thread_id);
+            var messages = yield main_controller.list_ai_messages(
+                current_thread.project_id, current_thread.thread_id
+            );
             if (request_serial != transcript_request_serial) {
                 return;
             }

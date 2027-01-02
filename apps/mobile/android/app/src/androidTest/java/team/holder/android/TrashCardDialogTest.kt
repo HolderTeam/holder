@@ -137,7 +137,7 @@ class TrashCardDialogTest {
         composeRule.onNodeWithContentDescription("More options").performClick()
         composeRule.onNodeWithText("Delete").performClick()
         awaitText("Move Entire Subtree to Trash")
-        composeRule.onNodeWithText("Its 2 child cards can move up a level", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("The 2 cards and chats inside it can move up a level", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Move Entire Subtree to Trash").assertIsDisplayed().performClick()
         composeRule.waitUntil(15_000) {
             trashedIds() == setOf(parent.cardId, child.cardId, sibling.cardId, grandchild.cardId)

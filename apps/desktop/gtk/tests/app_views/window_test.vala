@@ -1830,10 +1830,10 @@ private class WindowThreadsApi : MainControllerFakeApi {
         return threads;
     }
 
-    public override async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public override async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
         var messages = new Gee.ArrayList<HolderLinux.AiMessage>();
         if (thread_id == "t1") {
-            messages.add(new HolderLinux.AiMessage("m1", "t1", "user", "local", null, null, "Earlier question", 1));
+            messages.add(new HolderLinux.AiMessage("m1", "t1", "user", null, null, "Earlier question", 1));
         }
         return messages;
     }
@@ -4570,7 +4570,7 @@ private void test_a_card_with_children_asks_what_to_trash() {
     w.confirm_move_card_to_trash("c1");
     w.confirm_move_card_to_trash("c1");
     var dialog = f.wait_for_dialog();
-    assert(((Adw.AlertDialog) dialog).body.contains("Its 2 child cards"));
+    assert(((Adw.AlertDialog) dialog).body.contains("The 2 cards and chats inside it"));
     av_answer(dialog, "subtree");
     assert(wait_for_condition(() => f.api.delete_card_calls == 1));
     f.destroy();

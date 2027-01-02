@@ -92,6 +92,13 @@ def card_payload(index=0, project_id="p-0", content=False):
     return result
 
 
+def listed_card_payload(index=0, project_id="p-0"):
+    """A card as a listing with content sends it: only an AI card has its prompt there."""
+    result = card_payload(index, project_id, content=True)
+    del result["prompted"]
+    return result
+
+
 def ok(data):
     return httpx.Response(200, json={"ok": True, "data": data})
 
@@ -1070,7 +1077,7 @@ def test_card_record_export_follows_pages_lazily():
         cursors.append(cursor)
         return ok(
             {
-                "items": [card_payload(len(cursors), content=True)],
+                "items": [listed_card_payload(len(cursors))],
                 "next_cursor": "page-two" if cursor is None else None,
             }
         )
@@ -1109,7 +1116,7 @@ def test_card_export_batches_fill_across_pages_and_keep_filters():
         cursors.append(query.get("cursor"))
         index = len(cursors)
         return ok({
-            "items": [card_payload(index, content=True)],
+            "items": [listed_card_payload(index)],
             "next_cursor": f"page-{index + 1}" if index < 3 else None,
         })
 

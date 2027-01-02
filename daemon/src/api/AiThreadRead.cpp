@@ -1,6 +1,6 @@
 #include "api/AiThreadRead.h"
 
-#include "ai/AiThreadRepo.h"
+#include "ai/Conversations.h"
 #include "api/CoreErrors.h"
 #include "index/FtsIndexer.h"
 #include "project/ProjectRepo.h"
@@ -12,11 +12,11 @@
 namespace holder::api {
 namespace {
 
-AiThread thread_item(const holder::model::AiThread& thread) {
+AiThread thread_item(const holder::model::Card& thread) {
   return {
-      thread.thread_id,
+      thread.card_id,
       thread.project_id,
-      std::optional<std::optional<std::string>>{std::in_place, thread.card_id},
+      std::optional<std::optional<std::string>>{std::in_place, thread.parent_card_id},
       thread.title,
       thread.created_at,
       thread.updated_at,
@@ -33,14 +33,14 @@ AiThreadListResponse get_ai_threads(holder::platform::Db& db, std::string projec
       holder::sync::read_unread_project(db, &fts, *project);
   });
   AiThreadListResponse response{true, {}};
-  for (const auto& thread : holder::ai::AiThreadRepo(db).list(project_id)) {
+  for (const auto& thread : holder::ai::list_conversations(db, project_id)) {
     response.data.push_back(thread_item(thread));
   }
   return response;
 }
 
 AiThreadGetResponse get_ai_thread(holder::platform::Db& db, std::string thread_id) {
-  const auto thread = holder::ai::AiThreadRepo(db).get(thread_id);
+  const auto thread = holder::ai::find_conversation(db, thread_id);
   if (!thread) throw AiThreadNotFound{};
   return {true, thread_item(*thread)};
 }

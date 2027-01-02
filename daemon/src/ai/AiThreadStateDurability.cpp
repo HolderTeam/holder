@@ -1,6 +1,7 @@
 #include "ai/AiThreadStateDurability.h"
 
-#include "ai/AiThreadRepo.h"
+#include "card/CardPaths.h"
+#include "card/CardRepo.h"
 #include "git/GitOps.h"
 #include "privacy/ProjectPrivacy.h"
 #include "project/ProjectManifest.h"
@@ -21,9 +22,7 @@ namespace holder::ai {
 namespace {
 
 std::filesystem::path relative_path(const std::string& thread_id) {
-  if (thread_id.size() < 4) throw std::invalid_argument("thread_id too short for state path");
-  return std::filesystem::path("ai_thread_state") / thread_id.substr(0, 2) /
-         thread_id.substr(2, 2) / (thread_id + ".json");
+  return holder::core::thread_state_rel_path(thread_id);
 }
 
 std::string encode(
@@ -130,7 +129,7 @@ bool persist_thread_compaction_state(
     holder::platform::Db& db,
     const holder::api::support::ThreadCompactionState& state
 ) {
-  const auto thread = holder::ai::AiThreadRepo(db).get(state.thread_id);
+  const auto thread = holder::card::CardRepo(db).get(state.thread_id);
   if (!thread.has_value()) return false;
   const auto project = holder::project::ProjectRepo(db).get(thread->project_id);
   if (!project.has_value()) throw std::runtime_error("project missing for AI thread state");
@@ -172,7 +171,7 @@ std::size_t backfill_thread_compaction_states(holder::platform::Db& db) {
     if (sqlite3_column_type(stmt, 3) != SQLITE_NULL)
       state.last_compacted_message_id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 3));
     state.updated_at = sqlite3_column_int64(stmt, 4);
-    const auto thread = holder::ai::AiThreadRepo(db).get(state.thread_id);
+    const auto thread = holder::card::CardRepo(db).get(state.thread_id);
     if (!thread.has_value()) continue;
     const auto project = holder::project::ProjectRepo(db).get(thread->project_id);
     if (!project.has_value()) continue;
@@ -209,7 +208,7 @@ std::size_t restore_thread_compaction_states(
     if (entry.path().filename() != state.thread_id + ".json") {
       throw std::runtime_error("AI thread state path does not match thread_id");
     }
-    const auto thread = holder::ai::AiThreadRepo(db).get(state.thread_id);
+    const auto thread = holder::card::CardRepo(db).get(state.thread_id);
     // Older versions left this file behind when the thread was deleted.
     if (!thread.has_value()) {
       spdlog::warn("Skipping the saved state of missing AI thread {}", state.thread_id);
@@ -228,7 +227,7 @@ bool all_thread_compaction_states_are_durable(holder::platform::Db& db) {
   sqlite3_stmt* stmt = nullptr;
   static constexpr const char* SQL =
       "SELECT s.thread_id, p.root_path FROM ai_thread_compaction_state s "
-      "JOIN ai_threads t ON t.thread_id=s.thread_id "
+      "JOIN cards t ON t.card_id=s.thread_id "
       "JOIN projects p ON p.project_id=t.project_id ORDER BY s.thread_id;";
   if (sqlite3_prepare_v2(db.handle(), SQL, -1, &stmt, nullptr) != SQLITE_OK) {
     throw std::runtime_error("prepare AI thread state ownership audit failed");

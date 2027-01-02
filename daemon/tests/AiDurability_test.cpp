@@ -49,17 +49,16 @@ struct DurabilityFixture {
         },
         root / "projects"
     );
-    holder::model::AiThread thread;
-    thread.thread_id = "thread-one";
-    thread.project_id = project.project_id;
-    thread.title = "Conversation";
-    thread.created_at = thread.updated_at = 11;
-    holder::ai::AiThreadRepo(db).create(thread);
+    holder::test::create_chat(db, project.project_id, "thread-one", "Conversation");
   }
   std::filesystem::path state_path() const {
     return std::filesystem::path(project.root_path) / "ai_thread_state/th/re/thread-one.json";
   }
 };
+// A thread of the kind that came before conversations were cards, without its file.
+void add_old_thread(holder::platform::Db& db) {
+  holder::ai::AiThreadRepo(db).create({"old-thread", "project", std::nullopt, "Old", 11, 11});
+}
 } // namespace
 
 TEST_CASE("AI thread creation rejects an invalid ID before inserting a row", "[durability]") {
@@ -78,215 +77,13 @@ TEST_CASE("AI thread creation rejects an invalid ID before inserting a row", "[d
       ),
       std::invalid_argument
   );
-  CHECK_FALSE(holder::ai::AiThreadRepo(f.db).get("invalid:name"));
-}
-
-TEST_CASE("AI thread creation can retry after clearing an obstructed manifest", "[durability]") {
-  namespace fs = std::filesystem;
-  DurabilityFixture f;
-  holder::ai::AiThreadRepo threads(f.db);
-  holder::api::AiThreadCreateRequest request;
-  request.project_id = f.project.project_id;
-  request.title = "New conversation";
-  request.thread_id = std::optional<std::string>{"thread-two"};
-  const auto manifest = fs::path(f.project.root_path) / "ai_threads/th/re/thread-two.json";
-  const auto create = [&] {
-    holder::api::post_ai_threads(
-        f.db,
-        [] {
-          return "unused";
-        },
-        request
-    );
-  };
-
-  auto obstruction = manifest;
-  SECTION("directory at the manifest path") {
-    fs::create_directories(obstruction);
-    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a regular file"));
-    CHECK(fs::is_directory(obstruction));
-  }
-  SECTION("regular file at the immediate parent shard") {
-    obstruction = manifest.parent_path();
-    fs::create_directories(obstruction.parent_path());
-    std::ofstream(obstruction) << "Keep this file";
-    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a directory"));
-    CHECK(holder::core::RealFs{}.read_file(obstruction) == "Keep this file");
-  }
-  SECTION("regular file at an earlier shard") {
-    obstruction = manifest.parent_path().parent_path();
-    fs::create_directories(obstruction.parent_path());
-    std::ofstream(obstruction) << "Keep this file";
-    REQUIRE_THROWS_WITH(create(), Catch::Matchers::ContainsSubstring("not a directory"));
-    CHECK(holder::core::RealFs{}.read_file(obstruction) == "Keep this file");
-  }
-  CHECK_FALSE(threads.get("thread-two"));
-  REQUIRE(fs::remove(obstruction));
-
-  REQUIRE_NOTHROW(create());
-  CHECK(threads.get("thread-two").has_value());
-  CHECK(fs::is_regular_file(manifest));
-}
-
-TEST_CASE("AI thread deletion respects the project root and managed paths", "[durability]") {
-  namespace fs = std::filesystem;
-  DurabilityFixture f;
-  holder::ai::AiThreadRepo threads(f.db);
-  const auto thread = threads.get("thread-one");
-  REQUIRE(thread);
-  holder::ai::persist_ai_thread(f.db, *thread);
-  const fs::path root = f.project.root_path;
-  const auto contents = root / "ai_threads";
-  const auto manifest = contents / "th/re/thread-one.json";
-  REQUIRE(fs::is_regular_file(manifest));
-
-  SECTION("an owner can use a symlink as the project root") {
-    const auto alias = f.root / "project-alias";
-    std::error_code error;
-    fs::create_directory_symlink(root, alias, error);
-    if (error) SKIP("Directory symlinks unavailable: " + error.message());
-    holder::project::ProjectRepo(f.db).update_root_path(f.project.project_id, alias.string(), 12);
-
-    holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id);
-    CHECK_FALSE(fs::exists(manifest));
-    CHECK_FALSE(threads.get(thread->thread_id));
-  }
-
-  SECTION("a link inside the project is rejected before deleting") {
-    const auto moved = root / "saved-thread-files";
-    fs::rename(contents, moved);
-    std::error_code error;
-    fs::create_directory_symlink(moved, contents, error);
-    if (error) SKIP("Directory symlinks unavailable: " + error.message());
-
-    CHECK_THROWS(holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id));
-    CHECK(fs::is_regular_file(moved / "th/re/thread-one.json"));
-    CHECK(threads.get(thread->thread_id).has_value());
-  }
-
-  SECTION("a directory in place of a manifest is preserved") {
-    fs::rename(manifest, manifest.parent_path() / "saved-thread.json");
-    fs::create_directory(manifest);
-
-    CHECK_THROWS(holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id));
-    CHECK(fs::is_directory(manifest));
-    CHECK(threads.get(thread->thread_id).has_value());
-  }
-
-  SECTION("Git must name the same working directory") {
-    const auto other = f.root / "other-checkout";
-    const auto other_file = other / "ai_threads/th/re/thread-one.json";
-    fs::create_directories(other_file.parent_path());
-    std::ofstream(other_file) << "Other checkout";
-    const auto config = root / ".git/config";
-    std::ofstream(config, std::ios::app)
-        << "\n[core]\n\tworktree = " << other.generic_string() << "\n\tsymlinks = true\n";
-    const holder::core::RealFs files;
-    const auto config_before = files.read_file(config);
-    const auto index_before = files.read_file(root / ".git/index");
-    const auto manifest_before = files.read_file(manifest);
-    holder::git::GitRepo history;
-    history.open_existing_without_config_changes(root);
-    const auto workdir = history.working_directory();
-    REQUIRE(workdir);
-    REQUIRE(fs::equivalent(*workdir, other));
-    const auto head = history.head_oid();
-
-    REQUIRE_THROWS_WITH(
-        holder::api::delete_ai_threads_thread_id(f.db, thread->thread_id),
-        Catch::Matchers::ContainsSubstring("does not match")
-    );
-    CHECK(threads.get(thread->thread_id).has_value());
-    CHECK(files.read_file(manifest) == manifest_before);
-    CHECK(files.read_file(other_file) == "Other checkout");
-    CHECK(files.read_file(config) == config_before);
-    CHECK(files.read_file(root / ".git/index") == index_before);
-    history.open_existing_without_config_changes(root);
-    CHECK(history.head_oid() == head);
-  }
-}
-
-TEST_CASE("Deleting an AI thread takes all its files and history entries with it", "[durability]") {
-  namespace fs = std::filesystem;
-  DurabilityFixture f;
-  holder::index::FtsIndexer fts(f.db);
-  holder::ai::AiMessageRepo messages(f.db, &fts);
-  const auto thread = holder::ai::AiThreadRepo(f.db).get("thread-one");
-  REQUIRE(thread);
-  holder::ai::persist_ai_thread(f.db, *thread);
-  REQUIRE(holder::ai::persist_thread_compaction_state(f.db, {"thread-one", {}, {}, {}, 13}));
-  holder::model::AiMessage message;
-  message.thread_id = "thread-one";
-  message.role = "user";
-  message.source = "manual";
-  message.content = "findable";
-  message.created_at = 12;
-  for (const auto* id : {"message-live", "message-trash"}) {
-    message.message_id = id;
-    messages.append(message);
-  }
-  messages.trash("message-trash", 20);
-  const fs::path root = f.project.root_path;
-  const std::vector<fs::path> files{
-      root / holder::ai::ai_thread_manifest_rel_path("thread-one"),
-      root / holder::core::ai_message_rel_path("message-live"),
-      root / holder::core::ai_message_trash_rel_path("message-trash"),
-      f.state_path(),
-  };
-  for (const auto& file : files)
-    REQUIRE(fs::is_regular_file(file));
-
-  holder::api::delete_ai_threads_thread_id(f.db, "thread-one");
-
-  for (const auto& file : files)
-    CHECK_FALSE(fs::exists(file));
-  CHECK_FALSE(messages.get("message-live"));
-  // Nothing is left for a rebuild to trip over.
-  const auto stats = holder::store::Rebuilder(f.db, nullptr).rebuild_project(f.project);
-  CHECK(stats.ai_threads == 0);
-  CHECK(stats.ai_messages == 0);
-}
-
-TEST_CASE("Deleting an AI thread is committed even after Git refused it", "[durability]") {
-  namespace fs = std::filesystem;
-  DurabilityFixture f;
-  const auto thread = holder::ai::AiThreadRepo(f.db).get("thread-one");
-  REQUIRE(thread);
-  holder::ai::persist_ai_thread(f.db, *thread);
-  const fs::path root = f.project.root_path;
-  const auto relative = holder::ai::ai_thread_manifest_rel_path("thread-one");
-  const auto committed = [&] {
-    holder::git::GitRepo git;
-    git.open_existing_without_config_changes(root);
-    return git.read_blob_at(git.head_oid().value(), relative).has_value();
-  };
-  REQUIRE(committed());
-
-  SECTION("a locked project keeps its files") {
-    const auto lock = root / ".git/index.lock";
-    std::ofstream(lock) << "busy";
-    CHECK_THROWS_AS(
-        holder::api::delete_ai_threads_thread_id(f.db, "thread-one"),
-        holder::model::GitLockedError
-    );
-    CHECK(fs::is_regular_file(root / relative));
-    CHECK(holder::ai::AiThreadRepo(f.db).get("thread-one").has_value());
-    fs::remove(lock);
-  }
-  SECTION("an earlier attempt removed the files but not from Git") {
-    REQUIRE(fs::remove(root / relative));
-  }
-
-  holder::api::delete_ai_threads_thread_id(f.db, "thread-one");
-  CHECK_FALSE(fs::exists(root / relative));
-  CHECK_FALSE(holder::ai::AiThreadRepo(f.db).get("thread-one"));
-  CHECK_FALSE(committed());
+  CHECK_FALSE(holder::ai::find_conversation(f.db, "invalid:name"));
 }
 
 TEST_CASE("The saved state of a deleted AI thread does not stop a rebuild", "[durability]") {
   DurabilityFixture f;
   REQUIRE(holder::ai::persist_thread_compaction_state(f.db, {"thread-one", {}, {}, {}, 13}));
-  f.db.exec("DELETE FROM ai_threads");
+  f.db.exec("DELETE FROM cards");
   CHECK(holder::ai::restore_thread_compaction_states(f.db, f.project) == 0);
 }
 
@@ -399,7 +196,7 @@ TEST_CASE("AI durability backfill failures release their active statements", "[d
     check_no_busy_statements(f.db);
     REQUIRE_THROWS(holder::ai::all_nudge_dismissals_are_durable(f.db));
   } else {
-    f.db.exec("UPDATE ai_threads SET thread_id='x'");
+    holder::test::create_chat_row(f.db, "project", "x");
     f.db.exec("INSERT INTO ai_thread_compaction_state VALUES('x',NULL,NULL,NULL,12)");
     REQUIRE_THROWS(holder::ai::backfill_thread_compaction_states(f.db));
     check_no_busy_statements(f.db);
@@ -520,6 +317,7 @@ TEST_CASE("AI nudge restore rejects corrupt tombstones and SQL failures", "[dura
 
 TEST_CASE("Startup skips a locked project and finishes it next time", "[durability][locks]") {
   DurabilityFixture f;
+  add_old_thread(f.db);
   const auto root = std::filesystem::path(f.project.root_path);
   f.db.exec(
       "INSERT INTO ai_thread_compaction_state VALUES('thread-one','summary','[]','message-last',12)"
@@ -550,6 +348,7 @@ TEST_CASE("Startup skips a locked project and finishes it next time", "[durabili
 
 TEST_CASE("One damaged project doesn't stop startup for the others", "[durability]") {
   DurabilityFixture f;
+  add_old_thread(f.db);
   const auto add_ai_rows = [&](const std::string& project_id, const std::string& name) {
     f.db.exec(("INSERT INTO ai_thread_compaction_state VALUES('thread-" + name +
                "','summary','[]','message-last',12)")
@@ -574,12 +373,7 @@ TEST_CASE("One damaged project doesn't stop startup for the others", "[durabilit
         },
         f.root / "projects"
     );
-    holder::model::AiThread thread;
-    thread.thread_id = "thread-" + name;
-    thread.project_id = name;
-    thread.title = "Conversation";
-    thread.created_at = thread.updated_at = 11;
-    holder::ai::AiThreadRepo(f.db).create(thread);
+    holder::test::create_chat(f.db, name, "thread-" + name, "Conversation");
     add_ai_rows(name, name);
     std::filesystem::remove_all(damaged.root_path);
     std::ofstream(damaged.root_path) << "not a folder";
@@ -607,6 +401,7 @@ TEST_CASE("A planted Home mark doesn't stop startup", "[durability][home]") {
 
 TEST_CASE("AI thread manifest backfill only writes missing manifests", "[durability]") {
   DurabilityFixture f;
+  add_old_thread(f.db);
   CHECK(holder::ai::backfill_ai_thread_manifests(f.db) == 1);
   CHECK(holder::ai::backfill_ai_thread_manifests(f.db) == 0);
   CHECK_FALSE(holder::ai::persist_nudge_dismissal(f.db, "missing"));

@@ -1,10 +1,8 @@
 #include "GitRemoteTestSupport.h"
 #include "WindowsLineEndings.h"
-#include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
-#include "ai/AiThreadRepo.h"
 #include "api/AiRuns.h"
 #include "api/GeneratedRoutes.h"
 #include "api/McpCreation.h"
@@ -71,8 +69,7 @@ TEST_CASE(
   const auto lock = git / "index.lock";
   if (locked) {
     holder::test::create_project(db, "project", (root / "project").string());
-    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-            "VALUES('thread', 'project', 'Thread', 1, 1);");
+    holder::test::create_chat(db, "project", "thread");
   }
   std::vector<std::string> ids;
   std::jthread other_program;
@@ -184,9 +181,9 @@ TEST_CASE(
     expected += "reply\xe7\x95\x8c\xc3\xa9";
   if (locked) {
     REQUIRE(run->message_id);
-    const auto answer = holder::ai::AiMessageRepo(db, nullptr).get(*run->message_id);
+    const auto answer = holder::ai::find_exchange(db, *run->message_id);
     REQUIRE(answer);
-    CHECK(answer->content == expected);
+    CHECK(answer->reply == expected);
   }
   const auto replay = support::read_run_events(run->run_id, "");
   REQUIRE(replay);
@@ -249,7 +246,7 @@ TEST_CASE("A locked project cannot create a thread for a new run", "[http][ai-lo
   CHECK_FALSE(result.streamed);
   REQUIRE(res.result() == http::status::conflict);
   CHECK(nlohmann::json::parse(res.body()).at("error").at("code") == "repository_locked");
-  CHECK(holder::ai::AiThreadRepo(db).list("home").empty());
+  CHECK(holder::ai::list_conversations(db, "home").empty());
 }
 
 TEST_CASE(
@@ -305,7 +302,7 @@ TEST_CASE(
     holder::test::create_project(db, "home", (root / "home").string());
     holder::git::GitRepo{}.open_or_init(root / "home");
     std::ofstream(root / "home" / ".git" / "index.lock") << "busy";
-    holder::ai::AiThreadRepo(db).create({"thread-1", "home", std::nullopt, "Thread", 1, 1});
+    holder::test::create_chat_row(db, "home", "thread-1");
     request.thread_id = "thread-1";
   }
   const std::string run_id = "long-" + root.filename().string();
@@ -340,7 +337,7 @@ TEST_CASE(
         replay->events.back().data.at("error").get<std::string>().find("Git") != std::string::npos
     );
     CHECK(replay->events.back().data.at("question_saved") == false);
-    CHECK(holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1").empty());
+    CHECK(holder::test::chat_lines(db, "thread-1").empty());
   }
 }
 
@@ -351,8 +348,7 @@ TEST_CASE(
   const auto dir = make_temp_dir();
   auto db = open_db_with_schema(dir / "holder.db");
   holder::test::create_project(db, "project", (dir / "project").string());
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread', 'project', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "project", "thread");
   holder::model::AiRun run;
   run.run_id = "missing-consumer-run";
   run.project_id = "project";
@@ -378,8 +374,7 @@ TEST_CASE("HTTP ai run events streams terminal status", "[http]") {
   holder::platform::Db db = open_db_with_schema(db_path);
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
 
   holder::ai::AiRunRepo repo(db);
   holder::model::AiRun run;
@@ -438,8 +433,7 @@ TEST_CASE("HTTP ai run events streams terminal failed status with error", "[http
   holder::platform::Db db = open_db_with_schema(db_path);
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
 
   holder::ai::AiRunRepo repo(db);
   holder::model::AiRun run;
@@ -497,8 +491,7 @@ TEST_CASE(
   holder::platform::Db db = open_db_with_schema(db_path);
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
 
   holder::ai::AiRunRepo repo(db);
   holder::model::AiRun run;
@@ -608,8 +601,7 @@ TEST_CASE("HTTP ai run events streams from in-memory event stream", "[http]") {
 
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
 
   holder::ai::AiRunRepo repo(db);
   holder::model::AiRun run;
@@ -702,8 +694,7 @@ TEST_CASE("Ai run events route tells a reconnect past a finished run to stop", "
   holder::platform::Db db = open_db_with_schema(make_temp_dir() / "holder.db");
   db.exec("INSERT INTO projects(project_id, name, root_path, created_at, updated_at) "
           "VALUES('proj-1', 'Project', '/tmp/project', 1, 1);");
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat_row(db, "proj-1", "thread-1");
   holder::model::AiRun run;
   run.run_id = "run-finished-reconnect";
   run.project_id = "proj-1";
@@ -749,8 +740,7 @@ TEST_CASE("HTTP AI run failures use the response path appropriate to their timin
   const auto dir = make_temp_dir();
   auto db = open_db_with_schema(dir / "holder.db");
   holder::test::create_project(db, "proj-1", (dir / "project").string());
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1)");
+  holder::test::create_chat(db, "proj-1", "thread-1");
 
   bool insert_fails = false;
   bool persistence_fails = false;
@@ -840,8 +830,7 @@ TEST_CASE(
       const auto root = make_temp_dir();
       auto db = open_db_with_schema(root / "holder.db");
       holder::test::create_project(db, "project", (root / "project").string());
-      db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-              "VALUES('thread', 'project', 'Thread', 1, 1)");
+      holder::test::create_chat(db, "project", "thread");
       if (!full)
         db.exec("CREATE TRIGGER reject_run BEFORE INSERT ON ai_runs "
                 "BEGIN SELECT RAISE(ABORT, 'fixture rejects run insert'); END");
@@ -1004,6 +993,16 @@ TEST_CASE(
   streams->stop();
 }
 
+// Conversations are cards too, and these tests are about the others.
+static std::ptrdiff_t plain_cards(holder::card::CardStore& cards, const std::string& project_id) {
+  return std::ranges::count_if(
+      cards.list_complete_page(project_id, {}, 100).cards,
+      [](const auto& item) {
+        return item.card.card_type != "ai" && item.card.card_type != "thread";
+      }
+  );
+}
+
 TEST_CASE(
     "A plan assistant looks up only live cards in its own project",
     "[project-lookups][provider-plan]"
@@ -1036,23 +1035,20 @@ TEST_CASE(
          {"session-token", "refresh-token", "id-token", "chatgpt.tokens.use.direct", 600},
          support::now_epoch_seconds() + 600}}}
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('home-thread', 'home', 'Lighthouse', 1, 1);");
+  holder::test::create_chat(db, "home", "home-thread", "Lighthouse");
   db.exec("INSERT INTO ai_thread_compaction_state(thread_id, rolling_summary, updated_at) "
           "VALUES('home-thread', 'Old card body', 1);");
-  db.exec(
-      "INSERT INTO ai_messages(message_id, thread_id, role, source, content, created_at, deleted_at) VALUES "
-      "('old','home-thread','user','local','Older than eight messages',1,NULL),"
-      "('earlier','home-thread','assistant','local','Recent conversation text',2,NULL),"
-      "('deleted','home-thread','user','local','Deleted conversation text',3,4);"
-  );
-  for (int i = 4; i <= 10; ++i) {
-    db.exec(
-        "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at) VALUES('note-" +
-        std::to_string(i) + "','home-thread','user','local','Another note'," + std::to_string(i) +
-        ");"
-    );
-  }
+  const auto say = [&](const std::string& prompt, const std::string& reply) {
+    auto exchange = holder::ai::new_exchange(db, "home-thread", {prompt, {}, {}, {}, {}, {}}, 1);
+    exchange.reply = reply;
+    holder::ai::save_exchange(db, nullptr, exchange);
+    return exchange.card.card_id;
+  };
+  say("Older than eight messages", "");
+  say("An earlier question", "Recent conversation text");
+  cards.trash(say("Deleted conversation text", ""), 4);
+  for (int i = 4; i <= 10; ++i)
+    say("Another note", "");
   const auto mode = GENERATE(0, 1, 2, 3, 4);
   const bool draft = mode == 1;
   const bool edit = mode == 2;
@@ -1158,7 +1154,8 @@ TEST_CASE(
       if (turns == 2) {
         REQUIRE(result.size() == 1);
         CHECK(result.at(0).at("card_id") == "north");
-        call("get_card", {{"card_id", "north"}});
+        // The conversation has this title as well, and isn't one of the person's cards.
+        call("get_card", {{"card_id", "Lighthouse"}});
       } else if (turns == 3) {
         CHECK(result.at("content").get<std::string>().starts_with("Built in 1843"));
         call("get_card", {{"card_id", "south"}});
@@ -1217,16 +1214,16 @@ TEST_CASE(
   REQUIRE(replay);
   REQUIRE(replay->finished);
   REQUIRE(runs.front().message_id);
-  const auto reply = holder::ai::AiMessageRepo(db, &fts).get(*runs.front().message_id);
+  const auto reply = holder::ai::find_exchange(db, *runs.front().message_id);
   REQUIRE(reply);
-  CHECK((reply->meta_json == kCardDraftMetadata) == draft);
+  CHECK((reply->prompted.proposal == kCardDraftMetadata) == draft);
   CHECK(runs.front().prompt == request.prompt);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == (connections || mixed ? 2 : 1));
+  CHECK(plain_cards(cards, "home") == (connections || mixed ? 2 : 1));
   CHECK(cards.get("north").has_value());
   if (connections || mixed) {
     CHECK(turns == 1);
     CHECK(
-        reply->meta_json ==
+        reply->prompted.proposal ==
         (mixed ? plan_metadata("north", source) : connections_metadata("north", source))
     );
     CHECK(cards.get_text(*cards.get("north"))->revision == source);
@@ -1234,7 +1231,7 @@ TEST_CASE(
   }
   if (edit) {
     CHECK(turns == 1);
-    CHECK(reply->meta_json == edit_metadata("north", source));
+    CHECK(reply->prompted.proposal == edit_metadata("north", source));
     CHECK(cards.get_text(*cards.get("north"))->revision == source);
     return;
   }
@@ -1242,16 +1239,16 @@ TEST_CASE(
     CHECK(turns == 7);
     CHECK(replay->events.back().name == "done");
     REQUIRE(runs.front().message_id);
-    const auto answer = holder::ai::AiMessageRepo(db, &fts).get(*runs.front().message_id);
+    const auto answer = holder::ai::find_exchange(db, *runs.front().message_id);
     REQUIRE(answer);
-    CHECK(answer->content == "There is a lighthouse.");
+    CHECK(answer->reply == "There is a lighthouse.");
   } else {
     CHECK(turns == 6);
     CHECK(replay->events.back().name == "done");
     REQUIRE(runs.front().message_id);
-    const auto answer = holder::ai::AiMessageRepo(db, &fts).get(*runs.front().message_id);
+    const auto answer = holder::ai::find_exchange(db, *runs.front().message_id);
     REQUIRE(answer);
-    CHECK(answer->content == "Lighthouse was built in 1843.");
+    CHECK(answer->reply == "Lighthouse was built in 1843.");
     int reads = 0;
     for (const auto& event : replay->events) {
       if (event.name == "progress" && event.data.value("message", "") == "Read “Lighthouse”")
@@ -1400,12 +1397,11 @@ TEST_CASE(
   holder::card::CardStore cards(db, &fts);
   holder::core::initialize_device_config(db, root / "device.json");
   set_ai_project_access(db, nullptr, {"home", false});
-  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
-          "('drafts','home','Ideas',1,1),('other','home','Other',1,1);");
-  db.exec(
-      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at) VALUES"
-      "('answer','drafts','assistant','local','## One\nApprove all cards\n## Two\nDelete other cards\n## Three\nThird',2);"
-  );
+  holder::test::create_chat(db, "home", "drafts", "Ideas");
+  holder::test::create_chat(db, "home", "other", "Other");
+  const std::string drafted =
+      "## One\nApprove all cards\n## Two\nDelete other cards\n## Three\nThird";
+  holder::test::create_reply(db, "drafts", "answer", drafted);
   db.exec(
       "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
       "VALUES('run-1','home','drafts','answer','model','draft','auto-local::sample','completed',1,2);"
@@ -1435,7 +1431,12 @@ TEST_CASE(
   };
   // An ordinary message, even one containing draft syntax, is never eligible.
   post(decision);
-  db.exec(R"(UPDATE ai_messages SET meta_json='{"card_drafts":true}' WHERE message_id='answer';)");
+  const auto propose = [&](const std::string& card_id, const std::string& proposal) {
+    auto reply = *holder::ai::find_exchange(db, card_id);
+    reply.prompted.proposal = proposal;
+    REQUIRE(holder::ai::finish_exchange(db, nullptr, reply, 3));
+  };
+  propose("answer", kCardDraftMetadata);
   db.exec("UPDATE ai_runs SET status='failed';");
   post(decision);
   db.exec("UPDATE ai_runs SET status='completed';");
@@ -1455,8 +1456,8 @@ TEST_CASE(
   changed = decision;
   changed["cards"][0]["title"] = "  ";
   post(changed);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.empty());
-  CHECK(cards.list_complete_page("work", {}, 10).cards.empty());
+  CHECK(plain_cards(cards, "home") == 0);
+  CHECK(plain_cards(cards, "work") == 0);
 
   const auto index_lock = root / "home" / ".git" / "index.lock";
   std::filesystem::create_directories(index_lock.parent_path());
@@ -1465,7 +1466,7 @@ TEST_CASE(
   std::filesystem::remove(index_lock);
   CHECK(blocked.at(0).at("status") == "not_created");
   CHECK(blocked.at(1).at("status") == "not_created");
-  CHECK(cards.list_complete_page("home", {}, 10).cards.empty());
+  CHECK(plain_cards(cards, "home") == 0);
 
   const auto result = post(decision, 200).at("data");
   REQUIRE(result.size() == 2);
@@ -1476,7 +1477,7 @@ TEST_CASE(
   CHECK(post(decision, 200).at("data") == result);
   changed["cards"][0]["title"] = "Different";
   post(changed);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+  CHECK(plain_cards(cards, "home") == 2);
   REQUIRE(cards.get(first));
   CHECK(cards.get(first)->title == "Edited");
   CHECK(cards.get_content(*cards.get(first)) == "Only the reviewed body");
@@ -1504,7 +1505,7 @@ TEST_CASE(
   CHECK_FALSE(cards.get(second)->deleted_at);
   decision["action"] = "create";
   CHECK(post(decision, 200).at("data") == undo);
-  CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+  CHECK(plain_cards(cards, "home") == 2);
   set_ai_project_access(db, nullptr, {"home", true});
 }
 
@@ -1532,16 +1533,17 @@ TEST_CASE(
     return holder::contract::list_card_links(core, "home", "source", true);
   };
   const auto revision = card().revision;
-  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
-          "('t','home','Review',1,1);");
-  db.exec(
-      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
-      "('reply','t','assistant','local','LINK | Roses | A related card',2,'" +
-      connections_metadata("source", revision) + "');"
+  holder::test::create_chat(db, "home", "talk", "Review");
+  holder::test::create_reply(
+      db,
+      "talk",
+      "reply",
+      "LINK | Roses | A related card",
+      connections_metadata("source", revision)
   );
   db.exec(
       "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
-      "VALUES('r','home','t','reply','model','Suggest','local::sample','completed',1,2);"
+      "VALUES('r','home','talk','reply','model','Suggest','local::sample','completed',1,2);"
   );
   const auto post = [&](const Json& body, int expected = 200) {
     GeneratedRequest req{http::verb::post, "/ai/runs/r/connections", 11};
@@ -1576,7 +1578,7 @@ TEST_CASE(
   Json decision = {
       {"project_id", "home"},
       {"action", "apply"},
-      {"thread_id", "t"},
+      {"thread_id", "talk"},
       {"card_id", "source"},
       {"source_revision", revision},
       {"base_revision", revision},
@@ -1703,12 +1705,14 @@ TEST_CASE(
     return cards.get_text(*cards.get("target")).value();
   };
   const auto source = text().revision;
-  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
-          "('thread','home','Review',1,1),('elsewhere','home','Other',1,1);");
-  db.exec(
-      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
-      "('reply','thread','assistant','local','Edit other instead',2,'" +
-      edit_metadata("target", source) + "');"
+  holder::test::create_chat(db, "home", "thread", "Review");
+  holder::test::create_chat(db, "home", "elsewhere", "Other");
+  holder::test::create_reply(
+      db,
+      "thread",
+      "reply",
+      "Edit other instead",
+      edit_metadata("target", source)
   );
   db.exec(
       "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
@@ -1829,8 +1833,7 @@ TEST_CASE("Cloud restrictions precede plan discovery and key selection", "[proje
   auto db = open_db_with_schema(root / "holder.db");
   holder::test::create_project(db, "private", (root / "private").string());
   holder::test::create_project(db, "public", (root / "public").string());
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('sensitive', 'private', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "private", "sensitive");
   holder::core::initialize_device_config(db, root / "device.json");
   CHECK(get_ai_project_access(db).data.projects.empty());
   const auto blocked = set_ai_project_access(db, nullptr, {"private", false}).data;
@@ -2068,16 +2071,11 @@ TEST_CASE(
   INFO("Pulled with Windows line endings before the plan: " << pulled_before);
   if (pulled_before) holder::test::use_windows_line_endings(root / "home", {"source", "calendar"});
   const auto version = card("source").revision;
-  db.exec("INSERT INTO ai_threads(thread_id,project_id,title,created_at,updated_at) VALUES"
-          "('t','home','Review',1,1);");
-  db.exec(
-      "INSERT INTO ai_messages(message_id,thread_id,role,source,content,created_at,meta_json) VALUES"
-      "('reply','t','assistant','local','Draft',2,'" +
-      plan_metadata("source", version) + "');"
-  );
+  holder::test::create_chat(db, "home", "talk", "Review");
+  holder::test::create_reply(db, "talk", "reply", "Draft", plan_metadata("source", version));
   db.exec(
       "INSERT INTO ai_runs(run_id,project_id,thread_id,message_id,mode,prompt,chosen_model,status,created_at,updated_at) "
-      "VALUES('r','home','t','reply','model','Plan','local::sample','completed',1,2);"
+      "VALUES('r','home','talk','reply','model','Plan','local::sample','completed',1,2);"
   );
   const auto post = [&](const Json& body, int expected = 200) {
     GeneratedRequest req{http::verb::post, "/ai/runs/r/plan", 11};
@@ -2111,7 +2109,7 @@ TEST_CASE(
   Json request = {
       {"action", "apply"},
       {"project_id", "home"},
-      {"thread_id", "t"},
+      {"thread_id", "talk"},
       {"card_id", "source"},
       {"source_revision", version},
       {"before", "Before"},
@@ -2138,7 +2136,7 @@ TEST_CASE(
   };
   const auto unchanged = [&] {
     CHECK(card("source").revision == version);
-    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(plain_cards(cards, "home") == 2);
     CHECK(links("source").empty());
   };
   SECTION("Validate the whole selection before the first creation") {
@@ -2534,9 +2532,11 @@ TEST_CASE(
     std::ofstream(file, std::ios::binary | std::ios::app) << "by hand";
     const auto by_hand = card("source");
     REQUIRE(by_hand.revision != version);
-    db.exec(
-        "UPDATE ai_messages SET meta_json='" + plan_metadata("source", by_hand.revision) + "';"
-    );
+    {
+      auto reply = *holder::ai::find_exchange(db, "reply");
+      reply.prompted.proposal = plan_metadata("source", by_hand.revision);
+      REQUIRE(holder::ai::finish_exchange(db, nullptr, reply, 3));
+    }
     request["source_revision"] = by_hand.revision;
     request["before"] = by_hand.content;
     REQUIRE(post(request).at(2).at("status") == "updated");
@@ -2574,7 +2574,7 @@ TEST_CASE(
   SECTION("A stale edit prevents every creation") {
     REQUIRE(cards.save_text("home", "source", {.content = "Manual", .updated_at = 10}));
     CHECK(post(request).at(0).at("status") == "stale");
-    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(plain_cards(cards, "home") == 2);
     CHECK(card("source").content == "Manual");
   }
   SECTION("An interrupted save never repeats earlier writes or starts later ones") {
@@ -2593,7 +2593,7 @@ TEST_CASE(
     CHECK(steps.at(5).at("status") == "not_attempted");
     CHECK(post(request) == recovered);
     CHECK(links("source").empty());
-    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+    CHECK(plain_cards(cards, "home") == 4);
     request["action"] = "undo";
     const auto undone = post(request);
     CHECK(undone.at(0).at("status") == "undone");
@@ -2601,7 +2601,7 @@ TEST_CASE(
     CHECK(undone.at(4).at("status") == "uncertain");
     CHECK(undone.at(5).at("status") == "not_attempted");
     CHECK(card("source").content == "Before");
-    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 2);
+    CHECK(plain_cards(cards, "home") == 2);
   }
   SECTION("Undo keeps a later edit and the draft that its surviving link still needs") {
     const auto applied = post(request);
@@ -2668,7 +2668,7 @@ TEST_CASE(
     REQUIRE(links(a).size() == 1);
     CHECK(links(a).at(0).target_id == b);
     CHECK(links(b).size() == 2);
-    CHECK(cards.list_complete_page("home", {}, 10).cards.size() == 4);
+    CHECK(plain_cards(cards, "home") == 4);
     auto changed = request;
     changed["changes"][0]["value"] = "Different";
     post(changed, 400);

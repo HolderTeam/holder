@@ -21,9 +21,9 @@ internal class DialogTextPresenter : Object { // LCOV_EXCL_LINE: declaration-onl
     }
 
     public static string move_to_trash_with_children_body(string card_title, int child_count) {
-        var children = child_count == 1 ? "Its child card" : "Its %d child cards".printf(child_count);
+        var children = child_count == 1 ? "The card or chat inside it" : "The %d cards and chats inside it".printf(child_count);
         return ("Move \"%s\" to Trash?\n\n%s can move up a level to take its place, or go to Trash "
-                + "with it, together with any cards inside them.\n\nYou can restore cards from the "
+                + "with it, together with anything inside them.\n\nYou can restore cards from the "
                 + "Trash tool, one at a time.").printf(card_title, children);
     }
 

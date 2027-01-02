@@ -110,12 +110,27 @@ public class ApiClientAiEndpoints : Object { // LCOV_EXCL_BR_LINE: declaration b
         return ApiParsersAi.parse_ai_threads(root); // LCOV_EXCL_BR_LINE: return edge artifact
     }
 
+    // A chat's AI cards, oldest first, each as its prompt and then its reply.
     public static async Gee.ArrayList<AiMessage> list_ai_messages(ApiClient client,
+                                                                  string project_id,
                                                                   string thread_id) throws Error {
         var query = new HashTable<string, string>(str_hash, str_equal);
-        query.insert("thread_id", thread_id);
-        var root = yield client.request_json("GET", "/ai/messages", null, query);
-        return ApiParsersAi.parse_ai_messages(root);
+        query.insert("parent", thread_id);
+        query.insert("card_type", "ai");
+        query.insert("include_content", "true");
+        query.insert("order", "sort_key_asc");
+        var path = "/projects/%s/cards".printf(Uri.escape_string(project_id));
+        var messages = new Gee.ArrayList<AiMessage>();
+        do {
+            var root = yield client.request_json("GET", path, null, query);
+            messages.add_all(ApiParsersAi.parse_ai_messages(root, thread_id));
+            var cursor = ApiParsersCommon.nullable_string_member_or_null(
+                root.get_object_member("data"), "next_cursor"
+            );
+            if (cursor == null) break;
+            query.insert("cursor", (!) cursor);
+        } while (true);
+        return messages;
     }
 
     public static async string create_ai_thread(ApiClient client, // LCOV_EXCL_BR_LINE: async declaration branch artifact

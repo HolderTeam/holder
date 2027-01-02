@@ -571,7 +571,7 @@ def register(contract: Contract) -> None:
     def delete_ai_threads_thread_id(
         thread_id: Annotated[str, Path()],
     ) -> AiThreadPatchResponse:
-        """Delete an AI thread"""
+        """Move an AI thread and its cards to the trash"""
 
 
     contract.device_setting(

@@ -178,12 +178,11 @@ private void test_ai_models_preserve_constructor_values() {
     assert(thread.updated_at == 777);
 
     var message = new HolderLinux.AiMessage(
-        "msg-1", "thread-1", "assistant", "runner", "openai", "gpt-4.1", "Try this next.", 888
+        "msg-1", "thread-1", "assistant", "openai", "gpt-4.1", "Try this next.", 888
     );
     assert(message.message_id == "msg-1");
     assert(message.thread_id == "thread-1");
     assert(message.role == "assistant");
-    assert(message.source == "runner");
     assert(message.provider == "openai");
     assert(message.model == "gpt-4.1");
     assert(message.content == "Try this next.");

@@ -4,6 +4,7 @@
 #include "api/generated/McpBindings.h"
 #include "capi/Context.h"
 #include "card/CardRepo.h"
+#include "card/CardTypes.h"
 #include "platform/DeviceConfigStore.h"
 
 #include <algorithm>
@@ -22,6 +23,14 @@ struct Lookup {
   std::string_view field;
   std::string_view description;
 };
+
+constexpr std::size_t kResults = 5;
+
+// Conversations are cards too, and the question being answered is already one. Only the person's
+// own cards are looked up.
+bool is_own_card(const std::optional<std::string>& card_type) {
+  return holder::card::has_trait(card_type, holder::card::CardTrait::Listed);
+}
 
 constexpr Lookup allowed[] = {
     {"search_cards",
@@ -76,9 +85,13 @@ json reduce_result(std::string_view name, const json& data, std::string& message
   if (name == "list_cards" || name == "search_cards") {
     const auto& cards = name == "list_cards" ? data.at("items") : data;
     for (const auto& card : cards) {
+      const auto& type = card.at("card_type");
+      if (!is_own_card(type.is_null() ? std::nullopt : std::optional(type.get<std::string>())))
+        continue;
       json item = {{"card_id", card.at("card_id")}, {"title", excerpt(card.at("title"), 160)}};
       if (name == "search_cards") item["snippet"] = excerpt(card.at("snippet"), 320);
       results.push_back(std::move(item));
+      if (results.size() == kResults) break;
     }
     if (name == "list_cards") message = "Listed recent cards";
     if (name == "search_cards" && results.empty()) message += " (no matches)";
@@ -88,7 +101,7 @@ json reduce_result(std::string_view name, const json& data, std::string& message
     for (const auto& link : data) {
       if (link.at("source_type") != "card" || link.at("target_type") != "card") continue;
       results.push_back({{"card_id", link.at(incoming ? "source_id" : "target_id")}});
-      if (results.size() == 5) break;
+      if (results.size() == kResults) break;
     }
   }
   return results;
@@ -133,8 +146,12 @@ json lookup_card(
       // Keep real IDs authoritative, even if another card has that title.
       const holder::card::CardRepo cards(db);
       constexpr auto live = holder::model::CardScope::Live;
-      if (!cards.find_by_id(project, text, live)) {
-        const auto matches = cards.find_by_exact_title(project, text, live, 2);
+      const auto by_id = cards.find_by_id(project, text, live);
+      if (!by_id || !is_own_card(by_id->card_type)) {
+        auto matches = cards.find_by_exact_title(project, text, live, 100);
+        std::erase_if(matches, [](const auto& card) {
+          return !is_own_card(card.card_type);
+        });
         if (matches.size() != 1) {
           message = matches.empty() ? "No matching card in this project"
                                     : "Several cards have that title";
@@ -144,7 +161,9 @@ json lookup_card(
       }
     }
   }
-  if (name == "list_cards" || name == "search_cards") arguments["limit"] = 5;
+  if (name == "list_cards") arguments["limit"] = kResults;
+  // Conversations can match as well, and are left out afterwards.
+  if (name == "search_cards") arguments["limit"] = 100;
   if (name == "list_cards") arguments["order"] = "updated_desc";
 
   std::optional<holder::index::FtsIndexer> own_fts;

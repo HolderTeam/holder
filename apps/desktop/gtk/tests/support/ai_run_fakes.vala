@@ -331,7 +331,7 @@ public class AiRunFakeApi : Object, HolderLinux.IHolderApi, HolderLinux.IAiCardD
     public async Gee.ArrayList<HolderLinux.AiThreadSummary> list_ai_threads(string project_id) throws Error {
         return new Gee.ArrayList<HolderLinux.AiThreadSummary>();
     }
-    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
         return new Gee.ArrayList<HolderLinux.AiMessage>();
     }
     public async string create_ai_thread(string project_id, string title) throws Error {
@@ -626,7 +626,7 @@ public class AiRunFakeContext : Object, HolderLinux.IAiRunContext {
         return thread;
     }
 
-    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string thread_id) throws Error {
+    public async Gee.ArrayList<HolderLinux.AiMessage> list_ai_messages(string project_id, string thread_id) throws Error {
         bool delay_this_call = list_ai_messages_delay_ms > 0
             && delayed_list_ai_messages_calls_remaining > 0;
         if (delay_this_call) {

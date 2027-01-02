@@ -5427,8 +5427,8 @@
         }
       },
       "delete": {
-        "summary": "Delete an AI thread",
-        "description": "Delete an AI thread",
+        "summary": "Move an AI thread and its cards to the trash",
+        "description": "Move an AI thread and its cards to the trash",
         "parameters": [
           {
             "name": "thread_id",

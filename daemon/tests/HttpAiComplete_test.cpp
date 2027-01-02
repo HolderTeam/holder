@@ -1,10 +1,8 @@
 #include "ai/AiLocalModelConfigRepo.h"
-#include "ai/AiMessageRepo.h"
 #include "ai/AiProviderCredentialRepo.h"
 #include "ai/AiProviderSettingRepo.h"
 #include "ai/AiRunRepo.h"
 #include "ai/AiRunnerRepo.h"
-#include "ai/AiThreadRepo.h"
 #include "api/support/CloudClient.h"
 #include "api/support/CloudQuota.h"
 #include "api/support/RunEventStore.h"
@@ -161,8 +159,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
 
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
@@ -213,11 +210,11 @@ TEST_CASE(
   const auto trace = nlohmann::json::parse(runs[0].policy_trace_json.value());
   REQUIRE(trace["compaction"]["summary_refresh"]["reason"] == "no_compact_model");
 
-  holder::ai::AiMessageRepo msg_repo(db, nullptr);
-  const auto msgs = msg_repo.list_by_thread("thread-1");
+  const auto msgs = holder::test::chat_lines(db, "thread-1");
   bool saw_user_model = false;
   for (const auto& msg : msgs) {
-    if (msg.role == "user" && msg.model.has_value() && msg.model.value() == "openrouter/auto") {
+    if (msg.role == "user" && msg.run.model.has_value() &&
+        msg.run.model.value() == "openrouter/auto") {
       saw_user_model = true;
     }
   }
@@ -385,8 +382,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -611,8 +607,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   holder::ai::AiLocalModelConfigRepo local_model_cfg_repo(db);
   local_model_cfg_repo.set(std::string("router-model"), std::nullopt, std::nullopt, 1);
 
@@ -709,12 +704,11 @@ TEST_CASE(
   REQUIRE(runs[0].ranked_json.has_value());
   REQUIRE(runs[0].ranked_json.value().find("model-a") != std::string::npos);
 
-  holder::ai::AiMessageRepo msg_repo(db, nullptr);
-  const auto msgs = msg_repo.list_by_thread("thread-1");
+  const auto msgs = holder::test::chat_lines(db, "thread-1");
   bool saw_assistant = false;
   for (const auto& msg : msgs) {
-    if (msg.role == "assistant" && msg.model.has_value() &&
-        msg.model.value() == "auto-local::model-b") {
+    if (msg.role == "assistant" && msg.run.model.has_value() &&
+        msg.run.model.value() == "auto-local::model-b") {
       saw_assistant = true;
     }
   }
@@ -746,8 +740,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
 
   holder::llm::LocalModelRunner runner;
   runner.set_fake_mode(false);
@@ -1226,8 +1219,7 @@ TEST_CASE(
         ) +
         repo_dir.string() + "', 'plain', 1, 1);"
     );
-    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-            "VALUES('thread-1', 'proj-1', 'Thread 1', 1, 1);");
+    holder::test::create_chat(db, "proj-1", "thread-1", "Thread 1");
     holder::ai::AiRunnerRepo(db).upsert(holder::model::AiRunner{
         .runner_id = "manual-a",
         .name = "Office Ollama",
@@ -1326,8 +1318,7 @@ TEST_CASE(
         ) +
         repo_dir.string() + "', 'plain', 1, 1);"
     );
-    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-            "VALUES('thread-1', 'proj-1', 'Thread 17', 1, 1);");
+    holder::test::create_chat(db, "proj-1", "thread-1", "Thread 17");
 
     holder::llm::LocalModelRunner runner;
     runner.set_fake_mode(false);
@@ -1400,8 +1391,7 @@ TEST_CASE(
 
     REQUIRE(out.handled);
     REQUIRE(out.streamed);
-    holder::ai::AiThreadRepo thread_repo(db);
-    const auto thread = thread_repo.get("thread-1");
+    const auto thread = holder::ai::find_conversation(db, "thread-1");
     REQUIRE(thread.has_value());
     REQUIRE(thread->title == "Auto Title");
 
@@ -1427,12 +1417,9 @@ TEST_CASE(
         ) +
         repo_dir.string() + "', 'plain', 1, 1);"
     );
-    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-            "VALUES('thread-1', 'proj-1', 'Thread 2', 1, 1);");
-    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-            "VALUES('thread-2', 'proj-1', 'AI Thread 2', 1, 1);");
-    db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-            "VALUES('thread-3', 'proj-1', 'Thread 3', 1, 1);");
+    holder::test::create_chat(db, "proj-1", "thread-1", "Thread 2");
+    holder::test::create_chat(db, "proj-1", "thread-2", "AI Thread 2");
+    holder::test::create_chat(db, "proj-1", "thread-3", "Thread 3");
 
     holder::llm::LocalModelRunner runner;
     runner.set_fake_mode(false);
@@ -1523,10 +1510,9 @@ TEST_CASE(
     run_for_thread("thread-2");
     run_for_thread("thread-3");
 
-    holder::ai::AiThreadRepo thread_repo(db);
-    const auto thread1 = thread_repo.get("thread-1");
-    const auto thread2 = thread_repo.get("thread-2");
-    const auto thread3 = thread_repo.get("thread-3");
+    const auto thread1 = holder::ai::find_conversation(db, "thread-1");
+    const auto thread2 = holder::ai::find_conversation(db, "thread-2");
+    const auto thread3 = holder::ai::find_conversation(db, "thread-3");
     REQUIRE(thread1.has_value());
     REQUIRE(thread2.has_value());
     REQUIRE(thread3.has_value());
@@ -1607,8 +1593,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records below_threshold reason", "[ht
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -1784,15 +1769,12 @@ TEST_CASE("AiRunPostRoute cloud failure records cooldown for selected model", "[
 
   // The question keeps the reason, for when its thread is opened again.
   REQUIRE(runs[0].thread_id.has_value());
-  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(*runs[0].thread_id);
+  const auto messages = holder::test::chat_lines(db, *runs[0].thread_id);
   REQUIRE(messages.size() == 1);
   CHECK(messages[0].role == "user");
   CHECK(messages[0].content == "cloud prompt");
-  REQUIRE(messages[0].meta_json.has_value());
-  CHECK(
-      nlohmann::json::parse(*messages[0].meta_json) ==
-      nlohmann::json{{"failed", "The service did not answer."}}
-  );
+  CHECK(messages[0].run.outcome == "failed");
+  CHECK(messages[0].run.failure == "The service did not answer.");
 
   boost::system::error_code ec;
   server_socket.shutdown(tcp::socket::shutdown_both, ec);
@@ -1916,13 +1898,10 @@ TEST_CASE("AiRunPostRoute lets a prompt be sent again at once after credit is ad
   );
   // The project is shared, so the question keeps only Holder's own words.
   REQUIRE(runs[0].thread_id.has_value());
-  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread(*runs[0].thread_id);
+  const auto messages = holder::test::chat_lines(db, *runs[0].thread_id);
   REQUIRE(messages.size() == 1);
-  REQUIRE(messages[0].meta_json.has_value());
-  CHECK(
-      nlohmann::json::parse(*messages[0].meta_json) ==
-      nlohmann::json{{"failed", "This API key's account has no credit left."}}
-  );
+  CHECK(messages[0].run.outcome == "failed");
+  CHECK(messages[0].run.failure == "This API key's account has no credit left.");
   const auto stored = holder::api::support::read_run_events(runs[0].run_id, "");
   REQUIRE(stored);
   REQUIRE_FALSE(stored->events.empty());
@@ -2008,8 +1987,7 @@ TEST_CASE("AiRunPostRoute cloud path records attempt rejection reasons on failed
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -2186,8 +2164,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records min_interval_not_elapsed reas
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
   holder::api::support::ThreadCompactionState state;
@@ -2316,8 +2293,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records min_delta_not_met reason", "[
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -2446,8 +2422,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records cooldown_active reason", "[ht
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -2586,8 +2561,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
   holder::api::support::ThreadCompactionState prior_state;
@@ -2722,8 +2696,7 @@ TEST_CASE("AiRunPostRoute cloud compaction summary refresh rejects rpm limit", "
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
   const auto now = holder::api::support::now_epoch_seconds();
@@ -2855,8 +2828,7 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread 1798404948', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1", "Thread 1798404948");
 
   holder::llm::LocalModelRunner runner;
   runner.set_fake_mode(false);
@@ -2928,14 +2900,11 @@ TEST_CASE("AiRunPostRoute local path marks run failed when all models fail", "[h
   REQUIRE(runs[0].status == "failed");
   REQUIRE(runs[0].error == std::optional<std::string>("no output"));
 
-  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  const auto messages = holder::test::chat_lines(db, "thread-1");
   REQUIRE(messages.size() == 1);
-  REQUIRE(messages[0].meta_json.has_value());
-  CHECK(
-      nlohmann::json::parse(*messages[0].meta_json) ==
-      nlohmann::json{{"failed", "The local model did not answer."}}
-  );
-  const auto thread = holder::ai::AiThreadRepo(db).get("thread-1");
+  CHECK(messages[0].run.outcome == "failed");
+  CHECK(messages[0].run.failure == "The local model did not answer.");
+  const auto thread = holder::ai::find_conversation(db, "thread-1");
   REQUIRE(thread.has_value());
   CHECK(thread->title == "local prompt");
 
@@ -2978,8 +2947,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   holder::ai::AiLocalModelConfigRepo local_model_cfg_repo(db);
   local_model_cfg_repo.set(std::string("router-model"), std::nullopt, std::nullopt, 1);
 
@@ -3088,8 +3056,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   db.exec("DROP TABLE ai_local_model_config;");
 
   holder::llm::LocalModelRunner runner;
@@ -3190,8 +3157,7 @@ TEST_CASE("AiRunPostRoute local replies use configured strong model", "[http]") 
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   holder::ai::AiLocalModelConfigRepo local_model_cfg_repo(db);
   local_model_cfg_repo.set(std::string("fast-model"), std::string("strong-model"), std::nullopt, 1);
 
@@ -3302,8 +3268,7 @@ TEST_CASE("AiRunPostRoute title generation honors configured fast model runner",
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   holder::ai::AiRunnerRepo(db).upsert(holder::model::AiRunner{
       .runner_id = "manual-a",
       .name = "Office Ollama",
@@ -3404,8 +3369,7 @@ TEST_CASE("AiRunPostRoute title generation honors configured fast model runner",
   REQUIRE(saw_main_generation);
   REQUIRE_FALSE(saw_title_generation_on_auto_local);
 
-  holder::ai::AiThreadRepo thread_repo(db);
-  const auto thread = thread_repo.get("thread-1");
+  const auto thread = holder::ai::find_conversation(db, "thread-1");
   REQUIRE(thread.has_value());
   REQUIRE(thread->title == "Thread");
 
@@ -3486,8 +3450,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records quality_guard_failed reason",
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -3618,8 +3581,7 @@ TEST_CASE("AiRunPostRoute cloud compaction records failed summary refresh cooldo
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -3765,8 +3727,7 @@ TEST_CASE("AiRunPostRoute keeps a reply that was cut short and says so", "[http]
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -3817,12 +3778,11 @@ TEST_CASE("AiRunPostRoute keeps a reply that was cut short and says so", "[http]
   CHECK(trace["compaction"]["summary_refresh"]["status"] == "failed");
   CHECK_FALSE(holder::api::support::load_cloud_model_cooldown(db, "switchyard", "compact-model"));
 
-  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  const auto messages = holder::test::chat_lines(db, "thread-1");
   REQUIRE(messages.size() == 2);
   const auto& reply = messages[0].role == "assistant" ? messages[0] : messages[1];
   CHECK(reply.content == "half an ans");
-  REQUIRE(reply.meta_json.has_value());
-  CHECK(nlohmann::json::parse(*reply.meta_json)["cut_short"] == "length");
+  CHECK(reply.run.outcome == "length");
 
   const auto stored = holder::api::support::read_run_events(runs[0].run_id, "");
   REQUIRE(stored);
@@ -3921,8 +3881,7 @@ TEST_CASE("AiRunPostRoute ends a run whose summary finds the account empty", "[h
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -3973,13 +3932,10 @@ TEST_CASE("AiRunPostRoute ends a run whose summary finds the account empty", "[h
   CHECK(
       runs[0].error == "This API key's account has no credit left. It said: Insufficient credits."
   );
-  const auto messages = holder::ai::AiMessageRepo(db, nullptr).list_by_thread("thread-1");
+  const auto messages = holder::test::chat_lines(db, "thread-1");
   REQUIRE_FALSE(messages.empty());
-  REQUIRE(messages.back().meta_json.has_value());
-  CHECK(
-      nlohmann::json::parse(*messages.back().meta_json) ==
-      nlohmann::json{{"failed", "This API key's account has no credit left."}}
-  );
+  CHECK(messages.back().run.outcome == "failed");
+  CHECK(messages.back().run.failure == "This API key's account has no credit left.");
   CHECK(trace["result"]["error_code"] == "quota_exceeded");
   CHECK_FALSE(holder::api::support::load_cloud_model_cooldown(db, "switchyard", "compact-model"));
 
@@ -4079,8 +4035,7 @@ TEST_CASE("AiRunPostRoute makes no model wait after a prompt that is too long", 
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
   seed_context_card(db);
   seed_provider_credential(db, *secret_store, "switchyard", "test-key", 1, 1);
 
@@ -4226,12 +4181,10 @@ TEST_CASE("HTTP ai runs post stores run and messages", "[http]") {
 
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
-  holder::ai::AiThreadRepo thread_repo(db);
-  const auto threads = thread_repo.list("proj-1");
+  const auto threads = holder::ai::list_conversations(db, "proj-1");
   REQUIRE(threads.size() == 1);
 
-  holder::ai::AiMessageRepo msg_repo(db, nullptr);
-  const auto msgs = msg_repo.list_by_thread(threads[0].thread_id);
+  const auto msgs = holder::test::chat_lines(db, threads[0].card_id);
   REQUIRE(msgs.size() == 2);
 
   holder::ai::AiRunRepo run_repo(db);
@@ -4500,8 +4453,7 @@ TEST_CASE("HTTP ai runs auto-creates thread with a capped title", "[http]") {
   holder::test::close_http_socket(socket);
 
   std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  holder::ai::AiThreadRepo thread_repo(db);
-  const auto threads = thread_repo.list("proj-1");
+  const auto threads = holder::ai::list_conversations(db, "proj-1");
   REQUIRE(threads.size() == 1);
   REQUIRE(threads[0].title.size() == 60);
 
@@ -4670,8 +4622,7 @@ TEST_CASE(
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
 
   const std::string token = "testtoken";
   holder::card::CardStore card_store(db, nullptr);
@@ -4733,8 +4684,7 @@ TEST_CASE(
   REQUIRE(runs[0].thread_id == std::optional<std::string>("thread-1"));
   REQUIRE(runs[0].status == "completed");
 
-  holder::ai::AiMessageRepo msg_repo(db, nullptr);
-  const auto msgs = msg_repo.list_by_thread("thread-1");
+  const auto msgs = holder::test::chat_lines(db, "thread-1");
   REQUIRE(msgs.size() == 2);
   bool saw_user = false;
   bool saw_model = false;
@@ -4742,7 +4692,7 @@ TEST_CASE(
     if (m.role == "user") {
       saw_user = true;
     }
-    if (m.model.has_value() && m.model.value() == "auto-local::fake-echo") {
+    if (m.run.model.has_value() && m.run.model.value() == "auto-local::fake-echo") {
       saw_model = true;
     }
   }
@@ -4815,8 +4765,7 @@ TEST_CASE("HTTP ai runs can target a manual runner by runner_id", "[http]") {
       ) +
       repo_dir.string() + "', 'plain', 1, 1);"
   );
-  db.exec("INSERT INTO ai_threads(thread_id, project_id, title, created_at, updated_at) "
-          "VALUES('thread-1', 'proj-1', 'Thread', 1, 1);");
+  holder::test::create_chat(db, "proj-1", "thread-1");
 
   holder::ai::AiRunnerRepo runner_repo(db);
   runner_repo.upsert(holder::model::AiRunner{
