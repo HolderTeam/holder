@@ -97,7 +97,8 @@ object SnapshotReader {
                     order.add(projectId)
                     nameByProject[projectId] = card.optString("project_name").ifBlank { "Restored project" }
                     if (card.optBoolean("is_home")) homes.add(projectId)
-                    privacyByProject[projectId] = card.optString("privacy_mode").ifBlank { "plain" }
+                    // If it isn't known, nothing should end up readable on a server by mistake.
+                    privacyByProject[projectId] = card.optString("privacy_mode").ifBlank { "encrypted_git" }
                     mutableListOf()
                 }
                 records.add(coreLine)

@@ -125,7 +125,7 @@ class SnapshotReaderTest {
         val group = SnapshotReader.readGroups(file).single()
 
         assertEquals("Restored project", group.projectName)
-        assertEquals("plain", group.privacyMode)
+        assertEquals("encrypted_git", group.privacyMode)
     }
 
     @Test

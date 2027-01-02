@@ -2916,13 +2916,14 @@ jobject to_java_holder_recovery_snapshot_page(JNIEnv* env, const holder_recovery
 jobject to_java_holder_restored_backup(JNIEnv* env, const holder_restored_backup& value) {
   static const jclass type = global_class(env, "team/holder/android/contract/RestoredBackup");
   if (!type) return nullptr;
-  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Project;I)V");
+  static const jmethodID constructor = env->GetMethodID(type, "<init>", "(Lteam/holder/android/contract/Project;II)V");
   if (!constructor) return nullptr;
   Locals locals(env);
-  jvalue args[2] = {};
+  jvalue args[3] = {};
   args[0].l = locals.add(to_java_holder_project(env, value.project));
   if (env->ExceptionCheck()) return nullptr;
   args[1].i = static_cast<jint>(value.added_cards);
+  args[2].i = static_cast<jint>(value.cards_in_trash);
   return env->NewObjectA(type, constructor, args);
 }
 

@@ -3083,6 +3083,7 @@ holder_restored_backup to_c(holder_arena* arena, const contract::RestoredBackup&
   holder_restored_backup out{};
   out.project = to_c(arena, value.project);
   out.added_cards = value.added_cards;
+  out.cards_in_trash = value.cards_in_trash;
   return out;
 }
 
