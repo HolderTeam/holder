@@ -3068,6 +3068,8 @@ holder_recovery_snapshot_page to_c(
   out.cards = to_c_list(arena, value.cards);
   out.lines = copy_strings(arena, value.lines);
   out.next_cursor = copy_text(arena, value.next_cursor);
+  out.commit = copy_text(arena, value.commit);
+  out.synced_commit = copy_text(arena, value.synced_commit);
   return out;
 }
 

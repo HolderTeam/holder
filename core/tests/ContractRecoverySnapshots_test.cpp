@@ -16,6 +16,7 @@
 #include "card/CardRepo.h"
 #include "core_test_helpers.h"
 #include "git/GitOps.h"
+#include "git/GitRepo.h"
 #include "identity/IdentityManifest.h"
 #include "identity/IdentityStore.h"
 #include "identity/Uuid.h"
@@ -26,6 +27,7 @@
 #include "resource/LocationStore.h"
 #include "resource/ResourceRepo.h"
 #include "resource/ResourceStore.h"
+#include "sync/ProjectSyncOperation.h"
 
 #include <git2.h>
 #include <holder/holder_api.h>
@@ -2243,4 +2245,94 @@ TEST_CASE(
   REQUIRE(error == nullptr);
   REQUIRE(page->cards.count == 1);
   REQUIRE(page->cards.items[0].resources.count == 1);
+}
+
+TEST_CASE("A backup says which commits it belongs to", "[contract][recovery]") {
+  Host host;
+  const auto root = holder::project::ProjectRepo(host.db).get(host.project_id)->root_path;
+  const auto server = host.dir / "server.git";
+  git_repository* bare = nullptr;
+  REQUIRE(git_repository_init(&bare, server.generic_string().c_str(), 1) == 0);
+  git_repository_free(bare);
+  holder::git::GitRepo repo;
+  repo.open_existing(root);
+  const auto push = [&](holder::git::GitRepo& from) {
+    REQUIRE(from.push_branch("origin", "", true).status == holder::git::PushStatus::Pushed);
+  };
+
+  host.card("First");
+  host.card("Second");
+  const auto local = host.read(host.project_id);
+  CHECK(local.commit == repo.head_oid());
+  CHECK_FALSE(local.synced_commit);
+
+  repo.set_remote("origin", server.generic_string());
+  push(repo);
+  const auto synced = repo.head_oid();
+  const auto first = host.read(host.project_id, std::nullopt, 1);
+  CHECK(first.commit == synced);
+  CHECK(first.synced_commit == synced);
+
+  // Saved, and another device's change fetched, before the next page is read.
+  host.card("Third");
+  const auto saved = repo.head_oid();
+  git_repository* cloned = nullptr;
+  const auto other = host.dir / "other";
+  REQUIRE(
+      git_clone(
+          &cloned,
+          server.generic_string().c_str(),
+          other.generic_string().c_str(),
+          nullptr
+      ) == 0
+  );
+  git_repository_free(cloned);
+  holder::git::GitRepo tablet;
+  tablet.open_or_init(other);
+  tablet.write_file("from-the-tablet.txt", "hello");
+  tablet.stage_path("from-the-tablet.txt");
+  tablet.commit("From the tablet");
+  push(tablet);
+  repo.fetch_remote("origin");
+  auto page = host.read(host.project_id, first.next_cursor, 1);
+  CHECK(page.commit == saved);
+  CHECK(page.synced_commit == synced);
+
+  // A pull that was interrupted is undone first.
+  static_cast<void>(repo.merge_remote_taking_theirs_for_conflicts(
+      "origin",
+      *saved,
+      repo.fetched_remote_oid_hex("origin")
+  ));
+  REQUIRE(repo.head_oid() != saved);
+  page = host.read(host.project_id);
+  CHECK(repo.head_oid() == saved);
+  CHECK(page.commit == saved);
+  CHECK(page.synced_commit == synced);
+
+  // Once that has synced, its commit is still in the history of every device.
+  holder::project::ProjectRepo(host.db)
+      .update_git_remote(host.project_id, server.generic_string(), 1);
+  holder::git::RealGitOps real;
+  REQUIRE(holder::sync::run_project_sync(
+              host.db,
+              &host.fts,
+              real,
+              host.project_id,
+              {.pull = true, .push = false, .branch = "", .now = 1}
+  )
+              .succeeded());
+  push(repo);
+  tablet.pull_remote_ff_only("origin");
+  CHECK(tablet.head_contains_commit(*page.commit));
+  page = host.read(host.project_id);
+  CHECK(page.commit == repo.head_oid());
+  CHECK(page.synced_commit == repo.head_oid());
+
+  // Something that no commit has can't be vouched for. The rest still can.
+  std::ofstream(std::filesystem::path(root) / "cards" / "stray.md") << "stray";
+  page = host.read(host.project_id);
+  CHECK_FALSE(page.commit);
+  CHECK(page.synced_commit == repo.head_oid());
+  CHECK(page.cards.size() == 3);
 }

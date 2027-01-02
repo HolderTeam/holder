@@ -196,6 +196,10 @@ data class RecoverySnapshotPage(
     val lines: List<String>,
     /** Pass back to read the next page; null on the last page. */
     val nextCursor: String? = null,
+    /** The project's last commit when this page was read. Everything on this page and the ones before it is in its history. Null if something wasn't committed. */
+    val commit: String? = null,
+    /** The last commit of the project that its remote had too, when this page was read. Null if it never synced. */
+    val syncedCommit: String? = null,
 )
 
 /** A password Core made up. */
@@ -282,6 +286,9 @@ object Recovery {
      * Read up to limit records of a project's recovery snapshot.
      * Store every line until next_cursor is null. People and claims have their own lines without
      * card previews. The daemon serves the complete snapshot separately.
+     *
+     * The project can change between two pages. For the whole snapshot, use the last page's commit and the first
+     * page's synced_commit.
      */
     external fun readRecoverySnapshot(
         contextHandle: Long,

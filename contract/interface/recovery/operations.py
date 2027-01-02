@@ -30,6 +30,9 @@ def register(contract: Contract) -> None:
 
         Store every line until next_cursor is null. People and claims have their own lines without
         card previews. The daemon serves the complete snapshot separately.
+
+        The project can change between two pages. For the whole snapshot, use the last page's commit and the first
+        page's synced_commit.
         """
 
     @contract.core_operation(errors=[RepositoryLocked])

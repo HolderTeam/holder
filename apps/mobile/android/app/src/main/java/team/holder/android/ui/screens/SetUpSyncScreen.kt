@@ -301,6 +301,7 @@ internal fun SetUpSyncContent(
     }
 
     val waiting = others.orEmpty()
+    var asking by remember { mutableStateOf(false) }
     fun offerOthers() {
         val home = waiting.firstOrNull { it.isHome }
         fun offer() = afterAsking(home != null) {
@@ -308,7 +309,14 @@ internal fun SetUpSyncContent(
             // Seen and opened here, so Settings' one-time offer needn't ask again.
             scope.launch { HolderSettings.setGithubBackfillOfferShown(context, true) }
         }
-        scope.launch { if (!asksAboutOther(home, ::offer)) offer() }
+        scope.launch {
+            asking = true
+            try {
+                if (!asksAboutOther(home, ::offer)) offer()
+            } finally {
+                asking = false
+            }
+        }
     }
     if (offeringOthers && waiting.isNotEmpty()) {
         GitHubBackfillDialog(waiting, oneTime = false, startNow = waiting.size == 1, onFinished = {
@@ -317,7 +325,7 @@ internal fun SetUpSyncContent(
         })
     }
     if (finished && step == null) {
-        AllSet(project, waiting.size, ::offerOthers, onDone, doneLabel)
+        AllSet(project, waiting.size, asking, ::offerOthers, onDone, doneLabel)
         return
     }
     if (!project.gitRemoteUrl.isNullOrBlank() && step == null) {
@@ -427,7 +435,7 @@ internal fun SetUpSyncContent(
         }
     }
     if (finished) {
-        AllSet(project, waiting.size, ::offerOthers, onDone, doneLabel, modifier = Modifier.padding(top = 24.dp))
+        AllSet(project, waiting.size, asking, ::offerOthers, onDone, doneLabel, modifier = Modifier.padding(top = 24.dp))
         return
     }
     problem?.let { message ->
@@ -467,7 +475,7 @@ internal fun whatIsSafe(encrypted: Boolean): String = if (encrypted) {
 /** The end of a setup: the project syncs, and the way into it. With [others] projects still kept
  * on this phone only, syncing them is the next thing to do, and opening the project waits. */
 @Composable
-private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit, onDone: () -> Unit, doneLabel: String?, modifier: Modifier = Modifier) {
+private fun AllSet(project: HolderProject, others: Int, asking: Boolean, onSyncOthers: () -> Unit, onDone: () -> Unit, doneLabel: String?, modifier: Modifier = Modifier) {
     Column(modifier = modifier) {
         Text("You're all set", style = MaterialTheme.typography.titleMedium)
         Text(
@@ -482,8 +490,8 @@ private fun AllSet(project: HolderProject, others: Int, onSyncOthers: () -> Unit
                 if (others == 1) "You have 1 other project kept only on this phone." else "You have $others other projects kept only on this phone.",
                 modifier = Modifier.padding(top = 16.dp),
             )
-            Button(onClick = onSyncOthers, modifier = Modifier.padding(top = 12.dp)) {
-                Text(if (others == 1) "Sync it too" else "Sync them too")
+            Button(onClick = onSyncOthers, enabled = !asking, modifier = Modifier.padding(top = 12.dp)) {
+                Text(if (asking) "Asking GitHub…" else if (others == 1) "Sync it too" else "Sync them too")
             }
             TextButton(onClick = onDone) { Text(open) }
         } else {

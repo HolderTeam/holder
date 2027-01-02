@@ -2,7 +2,10 @@ namespace HolderLinux {
 
 // A Markdown link to a web page, [name](address), and where it is or will be in the text.
 internal class WebLink : Object {
-    private const string LINK = "(?<!!)\\[((?:\\\\.|[^\\[\\]\\\\])*)\\]\\(<?((?:[^()<>\\s]|\\([^()\\s]*\\))*)>?((?:\\s+\"[^\"]*\")?)\\)";
+    private const string LINK_OR_PICTURE = "\\[((?:\\\\.|[^\\[\\]\\\\])*)\\]\\(<?((?:[^()<>\\s]|\\([^()\\s]*\\))*)>?((?:\\s+\"[^\"]*\")?)\\)";
+
+    private const string LINK = "(?<!!)" + LINK_OR_PICTURE;
+    private const string PICTURE = "!" + LINK_OR_PICTURE;
 
     private const string PLAIN_ADDRESS = "<[^\\s<>]+@[^\\s<>]+>|<(?:https?://|mailto:)[^\\s<>]+>|(?:https?://|mailto:|www\\.)[^\\s<>\"']+|" +
         "[a-z0-9.!#$%&*+/=?^_{}~-]+@[a-z0-9-]+(?:\\.[a-z0-9-]+)+";
@@ -50,8 +53,10 @@ internal class WebLink : Object {
 
     private static string in_brackets(string name) {
         var safe = name.replace("[", "\\[").replace("]", "\\]");
-        // It would take the closing bracket with it.
-        return safe.has_suffix("\\") ? safe + "\\" : safe;
+        // A single one at the end would take the closing bracket with it.
+        var end = safe.length;
+        while (end > 0 && safe[end - 1] == '\\') end--;
+        return (safe.length - end) % 2 == 1 ? safe + "\\" : safe;
     }
 
     public static bool looks_like_address(string text) {
@@ -81,6 +86,11 @@ internal class WebLink : Object {
         try {
             int first;
             int last;
+            if (match_around(new Regex(PICTURE), paragraph, from, to, false, out first, out last) != null) {
+                // A link inside would break the picture, so it goes after it.
+                start = end = text.char_count(paragraph_start + last);
+                return true;
+            }
             var link = match_around(new Regex(LINK), paragraph, from, to, false, out first, out last);
             if (link != null) {
                 written_name = (!) ((!) link).fetch(1);
